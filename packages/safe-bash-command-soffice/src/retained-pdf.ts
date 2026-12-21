@@ -2571,7 +2571,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (!localUnderline && typeof active.underline === "number" && active.underline > 0 && bodyPaint
           && (!!decorationOriginOffset || odtBodyPaint && active.underline === 1
             && (active.fontFamily === "Helvetica" && ["arial", "helvetica", "liberation sans"].includes(active.sourceFontFamily?.toLowerCase() ?? "")
-              || active.fontFamily === "Courier")
+              || active.fontFamily === "Courier"
+              || active.fontFamily === "Times-Roman" && active.sourceFontFamily?.toLowerCase() === "times new roman")
             && !active.verticalAlign && !active.revision && (active.horizontalScale ?? 100) === 100)
           && (!hasTab || active.underline <= 3 && active.start === 0 && active.length === markerUnderlineEnd)
           && !hasInlineImages && !hasEscapement && !hasRunBorders && !active.rotation
@@ -2612,7 +2613,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await paintOverline(active, left, right, size, rise, paint);
         joinedOverline = undefined;
       };
-      const decorate = async (active: NonNullable<typeof paragraphStyle>, runLeft: number, runRight: number, rise: number, paint: string, space = false, underlineLeft = runLeft, hardBlank = false, width = runRight - runLeft, physicalStrikeWidth?: number, strikeLeft = runLeft) => {
+      const decorate = async (active: NonNullable<typeof paragraphStyle>, runLeft: number, runRight: number, rise: number, paint: string, space = false, underlineLeft = runLeft, hardBlank = false, width = runRight - runLeft, physicalStrikeWidth?: number, strikeLeft = runLeft, underlineFontLoss = 0) => {
         if (joinedUnderline && !hardBlankUnderline && !sameDocxRunProperties(joinedUnderline.active, active)) await finishJoinedUnderline();
         while (active.start >= commonEnd && commonIndex < commonCount) {
           commonStart = Number(await commonUnderlines.get(BigInt(commonIndex * 3)));
@@ -2678,7 +2679,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if (offset < 0 && joinUnderline) {
             // The incoming pair positions an isolated selection; its advance
             // belongs to the preceding text, not the selection's device span.
-            const underlineWidth = isolated && active.autoKerning ? width - (underlineLeft - runLeft) : width;
+            // GetTextWidth measures the physical Times face, not its Standard 14
+            // fit font. Keep that loss out of strikes and the joining endpoint.
+            const underlineWidth = isolated && odtBodyPaint && active.underline === 1 && active.fontFamily === "Times-Roman"
+              && active.sourceFontFamily?.toLowerCase() === "times new roman" ? width + underlineFontLoss
+              : isolated && active.autoKerning ? width - (underlineLeft - runLeft) : width;
             if (joinedUnderline && (!sameDocxRunProperties(joinedUnderline.active, active) || joinedUnderline.rise !== underlineRise || joinedUnderline.size !== underlineSize || joinedUnderline.offset !== offset || joinedUnderline.thickness !== thickness || joinedUnderline.paint !== linePaint || joinedUnderline.local !== local || Math.abs(joinedUnderline.right - lineLeft) > 0.001)) await finishJoinedUnderline();
             if (joinedUnderline) { joinedUnderline.right = lineRight; joinedUnderline.width += underlineWidth; }
             else {
@@ -3051,7 +3056,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             let physicalStrikeWidth = odtBodyPaint && !frame && !range.space && active && active.start >= range.start && active.start + active.length <= limit && (active.strike === true || active.strike === "double" || active.strike === "bold")
               && !active.strikeWords && !active.characterSpacing && !active.autoKerning && !active.rotation
               && !active.verticalAlign && !active.smallCaps && !active.emphasis && !wordSpacing ? 0 : undefined;
-            const underlineLayoutLoss = layoutLoss;
+            const underlineLayoutLoss = layoutLoss, underlineFontLoss = odtFontLoss;
             if (pdf.tags && hasInlineImages && (range.space || !active?.image)) {
               const tag = await pdf.tags.begin(outline?.level ?? (heading ? 1 : 0));
               if (tag) await pdf.append(`ET\n${tag}BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
@@ -3546,7 +3551,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               // strike-through retains the original uncontracted origin.
               const underlineLeft = runLeft + underlineLeadingKern - underlineGap + (previousPaintedStyle === active && (active.underline === 1 && !active.outline || active.underline === 2)
                 ? Math.min(0, docxCharacterSpacing(active.characterSpacing, script.size)) : 0);
-              await decorate(active.strikeWords ? {...active, strike: false} : active, runLeft + (paintFamily !== active.fontFamily ? underlineLayoutLoss + odtDecorationLoss : 0), x + endnoteDecorationLoss + (paintFamily !== active.fontFamily ? layoutLoss + odtDecorationLoss : 0), active.baselineRise ?? script.baselineRise, paint, range.space || active.underline === 3, underlineLeft + (paintFamily !== active.fontFamily ? underlineLayoutLoss + odtDecorationLoss : 0), hardBlank, x - runLeft + layoutLoss - underlineLayoutLoss, physicalStrikeWidth, odtBodyPaint ? runLeft + (paintFamily !== active.fontFamily ? underlineLayoutLoss : 0) : undefined);
+              await decorate(active.strikeWords ? {...active, strike: false} : active, runLeft + (paintFamily !== active.fontFamily ? underlineLayoutLoss + odtDecorationLoss : 0), x + endnoteDecorationLoss + (paintFamily !== active.fontFamily ? layoutLoss + odtDecorationLoss : 0), active.baselineRise ?? script.baselineRise, paint, range.space || active.underline === 3, underlineLeft + (paintFamily !== active.fontFamily ? underlineLayoutLoss + odtDecorationLoss : 0), hardBlank, x - runLeft + layoutLoss - underlineLayoutLoss, physicalStrikeWidth, odtBodyPaint ? runLeft + (paintFamily !== active.fontFamily ? underlineLayoutLoss : 0) : undefined, odtFontLoss - underlineFontLoss);
             }
             if (active?.markerAdvance && end === active.start + active.length) {
               x += active.markerAdvance;

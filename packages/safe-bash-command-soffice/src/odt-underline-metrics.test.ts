@@ -55,6 +55,13 @@ function check(page: Awaited<ReturnType<typeof convert>>, sample: typeof metrics
     // margin. Retain the qualified span and metrics, including fractional sizes.
     assert.ok(Math.abs(start.x - page.glyphs[0]!.matrix[4]) < 0.001, "underline follows the text device origin");
     assert.ok(Math.abs(end.x - start.x - (sample.endpoints[1]! - sample.endpoints[0]!)) < 0.001, "qualified underline span");
+  } else if (sample.font === "Times New Roman") {
+    // These older endpoint samples retained logical layout bounds. The physical
+    // stroke starts at the text device origin and has an integer 720dpi span.
+    assert.ok(Math.abs(start.x - page.glyphs[0]!.matrix[4]) < 0.0001);
+    const span = end.x - start.x;
+    assert.ok(Math.abs(span * 10 - Math.round(span * 10)) < 0.0001);
+    assert.ok(Math.abs(span - (sample.endpoints[1]! - sample.endpoints[0]!)) < 0.1);
   } else for (const [index, x] of [start.x, end.x].entries()) assert.ok(Math.abs(x - sample.endpoints[index]!) < 0.001, "recorded line endpoints");
   assert.deepEqual(path.strokeColor, page.glyphs[0]!.color);
 }
@@ -239,6 +246,14 @@ it(`completes fractional Times ${face} ${size}pt nested underline selections`, a
   const nested = 'Before<text:span text:style-name="T1">Te<text:span text:style-name="T2">s<text:span text:style-name="T1">t</text:span></text:span></text:span>After';
   const actual = await convert(document(sample, "neighbors", true, nested));
   assert.deepEqual(actual, await convert(document(sample, "neighbors", true, flat)), "nested on/off selections have the same effective boundaries");
+  assert.equal(actual.paths.length, 2);
+  for (const [index, path] of actual.paths.entries()) {
+    const [start, end] = path.segments;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    assert.ok(Math.abs(start.x - actual.glyphs[index === 0 ? 6 : 9]!.matrix[4]) < 0.0001, "nested selection uses its completed device origin");
+    const width = end.x - start.x;
+    assert.ok(Math.abs(width * 10 - Math.round(width * 10)) < 0.0001, "nested selection has an integer 720dpi span");
+  }
   const plain = await convert(document(sample, "neighbors", false, nested));
   // Writer advances by each completed SwTwips width, including when underline
   // is reset inside an outer selection. Glyphs within a portion stay fractional.
@@ -274,4 +289,68 @@ it(`completes fractional Times ${face} ${size}pt nested underline selections`, a
     assert.deepEqual(glyph.color, control.color);
     assert.ok(Math.abs(glyph.advanceWidth - control.advanceWidth) < 0.0001);
   }
+});
+
+// Actual @matbee/libreoffice-converter 2.7.2, LibreOfficeDev 24.8.8.0.0
+// Emscripten, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0.
+// Recorded stroke bounds, independent of neighboring glyph completion. The
+// four whole-word controls already had exact glyphs before the stroke fix.
+const timesStrokes = [
+  {face: "regular", whole: [54.099998, 85], neighbors: [103.050003, 133.949997]},
+  {face: "bold", whole: [54.099998, 87], neighbors: [105.050003, 137.950012]},
+  {face: "italic", whole: [54.099998, 84.099998], neighbors: [102.099998, 132.100006]},
+  {face: "bolditalic", whole: [54.099998, 85], neighbors: [104.099998, 135]}
+];
+for (const recorded of timesStrokes) for (const mode of ["whole", "neighbors"] as const)
+it(`matches recorded Times underline bounds: ${recorded.face} ${mode}`, async () => {
+  const sample = metrics.find(sample => sample.font === "Times New Roman" && sample.size === 18 && sample.face === recorded.face)!;
+  const text = mode === "whole" ? "Test" : 'Before<text:span text:style-name="T1">Test</text:span>After';
+  const actual = await convert(document(sample, mode === "whole" ? "paragraph" : mode, true, text));
+  const plain = await convert(document(sample, mode === "whole" ? "paragraph" : mode, false, text));
+  assert.equal(plain.paths.length, 0);
+  assert.equal(actual.paths.length, 1);
+  if (mode === "whole") assert.deepEqual(actual.glyphs, plain.glyphs);
+  const path = actual.paths[0]!, [start, end] = path.segments;
+  assert.ok(start?.kind === "move" && end?.kind === "line");
+  for (const [index, x] of [start.x, end.x].entries())
+    assert.ok(Math.abs(x - recorded[mode][index]!) < 0.0001, `recorded ${mode} stroke: ${x}, expected ${recorded[mode][index]}`);
+  assert.ok(Math.abs(start.y - (792 - 72.79998779296875)) < 0.0001);
+  assert.equal(start.y, end.y);
+  assert.equal(path.strokeWidth, 1);
+  assert.deepEqual(path.strokeColor, {r: 52 / 255, g: 102 / 255, b: 163 / 255});
+  for (const [index, glyph] of actual.glyphs.entries()) {
+    const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
+    assert.equal(start.x < middle && end.x > middle, mode === "whole" || index >= 6 && index < 10);
+  }
+});
+
+// Independent hmtx sums (2048 UPEM): Test = 3526/3754/3414/3526,
+// space = 512. At 12.5pt their two-word 720dpi spans are as follows.
+for (const [face, width] of [["regular", 46.1], ["bold", 48.9], ["italic", 44.8], ["bolditalic", 46.1]] as const)
+it(`accumulates fractional Times ${face} stroke width across words and equivalent nested spans`, async () => {
+  const sample = metrics.find(sample => sample.font === "Times New Roman" && sample.size === 12.5 && sample.face === face)!;
+  const actual = await convert(document(sample, "inherited", true, "Test Test"));
+  const nested = await convert(document(sample, "inherited", true, '<text:span text:style-name="T1">Te<text:span text:style-name="T1">st Test</text:span></text:span>'));
+  const plain = await convert(document(sample, "inherited", false, "Test Test"));
+  const appearance = (page: typeof actual) => page.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, color: g.color,
+    matrix: g.matrix.map(value => Math.round(value * 1e9) / 1e9), advance: Math.round(g.advanceWidth * 1e9) / 1e9}));
+  assert.deepEqual(appearance(nested), appearance(actual));
+  assert.deepEqual(nested.paths, actual.paths);
+  assert.deepEqual(appearance(actual), appearance(plain));
+  assert.equal(plain.paths.length, 0);
+  assert.equal(actual.paths.length, 1);
+  const [start, end] = actual.paths[0]!.segments;
+  assert.ok(start?.kind === "move" && end?.kind === "line");
+  assert.ok(Math.abs(start.x - actual.glyphs[0]!.matrix[4]) < 0.0001);
+  assert.ok(Math.abs(end.x - start.x - width) < 0.0001, `physical span ${end.x - start.x}, expected ${width}`);
+});
+
+for (const route of ["file", "async"] as const) it(`preserves recorded Times horizontal bounds through ${route}`, async () => {
+  const sample = metrics.find(sample => sample.font === "Times New Roman" && sample.size === 18 && sample.face === "bolditalic")!;
+  const actual = await convert(document(sample), route);
+  assert.deepEqual(actual, await convert(document(sample)));
+  const [start, end] = actual.paths[0]!.segments;
+  assert.ok(start?.kind === "move" && end?.kind === "line");
+  assert.ok(Math.abs(start.x - 54.099998474121094) < 0.0001);
+  assert.ok(Math.abs(end.x - 85) < 0.0001);
 });

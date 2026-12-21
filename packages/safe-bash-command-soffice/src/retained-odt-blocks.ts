@@ -1309,7 +1309,11 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           const level = Number.isInteger(value) && value >= 1 ? Math.min(value, 10) : 1;
           await blocks.setOutline(firstParagraph, lastParagraph + 1, level);
         }
-        await blocks.setLineSpacing(firstParagraph, lastParagraph + 1, lineSpacing);
+        // Writer CalcRealHeight (itrform2.cxx) floors positive proportional
+        // leading at 50%, independently of first-line shrinking. Keep the
+        // shared ODT spacing importer unchanged for editable exports.
+        await blocks.setLineSpacing(firstParagraph, lastParagraph + 1,
+          lineSpacing?.rule === "auto" && lineSpacing.line < 120 ? {...lineSpacing, line: 120} : lineSpacing);
       }
     }
   }

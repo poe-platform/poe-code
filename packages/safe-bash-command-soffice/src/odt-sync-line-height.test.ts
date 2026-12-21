@@ -90,6 +90,13 @@ it("inherits line height independently of signed indents, alignment and paired v
   ]);
 });
 
+for (const [height, line] of [["1%", 120], ["49%", 120], ["50%", 120], ["51%", 123], ["0%", 240]] as const)
+it(`sync ODT clamps only positive percentages below 50%: ${height}`, () => {
+  const parts = document({direct: `fo:line-height="${height}"`});
+  const blocks = odtPdfBlocks(parts["content.xml"], new Map(Object.entries(parts)));
+  assert.deepEqual(blocks[0]!.lineSpacing, {line, rule: "auto"});
+});
+
 it("keeps integer-percent precision and leaves minimum and added leading separate", () => {
   const parts = document({direct: 'fo:line-height="101%" style:line-height-at-least="30pt" style:line-spacing="9pt"',
     following: '<text:p>Unstyled</text:p>'});

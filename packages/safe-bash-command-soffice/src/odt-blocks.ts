@@ -91,7 +91,9 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
           ? Math.ceil(Math.trunc(Number(height.slice(0, -1))) * 240 / 100)
           : Math.round(odtLength(height) * 20);
         if (!Number.isSafeInteger(line) || line <= 0 || line > 2147483647) throw new Error("Invalid ODT line height");
-        lineSpacing = {line, rule: proportional ? "auto" : "exact"};
+        // Writer CalcRealHeight (itrform2.cxx) floors positive proportional
+        // leading at 50%. This PDF-only import keeps the first-line ascent.
+        lineSpacing = {line: proportional ? Math.max(120, line) : line, rule: proportional ? "auto" : "exact"};
       }
       const marginLeft = properties && attribute(properties, "margin-left");
       if (left === undefined && marginLeft !== undefined) left = odtLength(marginLeft);

@@ -73,7 +73,7 @@ for (const height of ["200%", "0%"]) it(`inherits default paragraph ${height} li
 });
 
 for (const [family, size, natural] of [["Arial", 11, 12.65], ["Arial", 24, 27.6], ["Courier New", 24, 27.2]] as const)
-for (const [height, percent] of [["200%", 200], ["101%", 101], ["150%", 150]] as const)
+for (const [height, percent] of [["1%", 50], ["49%", 50], ["50%", 50], ["51%", 51], ["200%", 200], ["101%", 101], ["150%", 150]] as const)
 it(`scales actual ${family} ${size}pt font metrics by ${height}`, async () => {
   const glyphs = await convert(document("", style("P", `fo:line-height="${height}"`), paragraph("P"), family, size));
   assert.equal(glyphs.map(g => g.unicode).join(""), "AB");

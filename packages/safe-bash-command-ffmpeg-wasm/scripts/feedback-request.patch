@@ -1,15 +1,22 @@
 --- a/libavfilter/vf_feedback.c
 +++ b/libavfilter/vf_feedback.c
-@@ -246,9 +246,10 @@
- 
-     if (!s->feed || ctx->is_disabled) {
-         if (ff_outlink_frame_wanted(ctx->outputs[0])) {
+@@ -190 +190 @@
+-    if (!s->feed || ctx->is_disabled) {
++    if (!s->feed || !av_fifo_can_read(s->fifo) || ctx->is_disabled) {
+@@ -235 +235,2 @@
+-    if (ff_inlink_acknowledge_status(ctx->inputs[0], &status, &pts)) {
++    if (!av_fifo_can_read(s->fifo) &&
++        ff_inlink_acknowledge_status(ctx->inputs[0], &status, &pts)) {
+@@ -241 +242 @@
+-    if (ff_inlink_acknowledge_status(ctx->inputs[1], &status, &pts)) {
++    if (!s->feed && ff_inlink_acknowledge_status(ctx->inputs[1], &status, &pts)) {
+@@ -247 +248 @@
+-    if (!s->feed || ctx->is_disabled) {
++    if (!s->feed || !av_fifo_can_read(s->fifo) || ctx->is_disabled) {
+@@ -249,2 +250 @@
 -            ff_inlink_request_frame(ctx->inputs[0]);
 -            if (!ctx->is_disabled)
 +            if (!ctx->is_disabled && av_fifo_can_read(s->fifo))
-                 ff_inlink_request_frame(ctx->inputs[1]);
+@@ -251,0 +252,2 @@
 +            else
 +                ff_inlink_request_frame(ctx->inputs[0]);
-             return 0;
-         }
-     }

@@ -151,7 +151,7 @@ for (const [columns, flags, expected] of [
 test("SDK accepts column ranges and preserves invalid endpoint errors", async () => {
   for (const [columns, status, output, error] of [
     ["1:", 0, "x,y\na,a\n", ""],
-    ["1:3", 1, "", "error: Column 3 does not exist\n"],
+    ["1:3", 1, "", "error: ColumnIdentifierError: Column 3 is invalid. The last column is 'y' at index 2.\n"],
   ] as const) {
     const f = await fixture([], "x,y\na,a\na,b\n");
     const result = await csvgrep(f.context, { columns, match: "a" });

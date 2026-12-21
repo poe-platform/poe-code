@@ -85,7 +85,7 @@ for (const options of [{ columns: "x", regex: "a", file: "first" }, { names: tru
   });
 
 for (const [input, columns, expected] of [
-  ["x\na\n", "missing", "error: Column missing does not exist\n"],
+  ["x\na\n", "missing", "error: ColumnIdentifierError: Column 'missing' is invalid. It is neither an integer nor a column name. Column names are: 'x'\n"],
   ["not-a-number\n", "1", "numeric"],
 ] as const) test(`header/column errors precede invalid regex: ${columns}`, async () => {
   const f = await fixture([`-c${columns}`, "-r(", ...(expected === "numeric" ? ["-u2"] : [])], input);
@@ -100,7 +100,7 @@ test("invalid columns do not consume match-file content", async () => {
   const f = await fixture(["-cmissing", "-ffirst"]);
   assert.equal((await csvgrep(f.context)).exitCode, 1);
   assert.equal(f.output(), "");
-  assert.equal(f.error(), "error: Column missing does not exist\n");
+  assert.equal(f.error(), "error: ColumnIdentifierError: Column 'missing' is invalid. It is neither an integer nor a column name. Column names are: 'x'\n");
   assert.deepEqual(f.events, ["open", "stdin", "release"]);
 });
 

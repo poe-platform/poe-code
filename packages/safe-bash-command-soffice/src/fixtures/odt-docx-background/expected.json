@@ -1,0 +1,1262 @@
+[
+  {
+    "file": "odt-docx-background-arial-normal-span.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-arial-normal-paragraph.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-arial-normal-inherited.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-arial-normal-nested.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-arial-yellow-span.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFF00",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-arial-yellow-paragraph.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "FFFF00",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFF00",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFF00",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-arial-yellow-inherited.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFF00",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-arial-yellow-nested.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "FFFF00",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFF00",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-arial-red-span.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "D22B2B",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-arial-red-paragraph.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "D22B2B",
+        "val": "clear"
+      },
+      {
+        "fill": "D22B2B",
+        "val": "clear"
+      },
+      {
+        "fill": "D22B2B",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-arial-red-inherited.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "D22B2B",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-arial-red-nested.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "D22B2B",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "D22B2B",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-arial-black-span.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "000000",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-arial-black-paragraph.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "000000",
+        "val": "clear"
+      },
+      {
+        "fill": "000000",
+        "val": "clear"
+      },
+      {
+        "fill": "000000",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-arial-black-inherited.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "000000",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-arial-black-nested.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "000000",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "000000",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-arial-white-span.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFFFF",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-arial-white-paragraph.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "FFFFFF",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFFFF",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFFFF",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-arial-white-inherited.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFFFF",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-arial-white-nested.odt",
+    "text": "ABC",
+    "family": "Arial",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "FFFFFF",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFFFF",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-times-normal-span.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-times-normal-paragraph.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-times-normal-inherited.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-times-normal-nested.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-times-yellow-span.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFF00",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-times-yellow-paragraph.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "FFFF00",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFF00",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFF00",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-times-yellow-inherited.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFF00",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-times-yellow-nested.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "FFFF00",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFF00",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-times-red-span.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "D22B2B",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-times-red-paragraph.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "D22B2B",
+        "val": "clear"
+      },
+      {
+        "fill": "D22B2B",
+        "val": "clear"
+      },
+      {
+        "fill": "D22B2B",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-times-red-inherited.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "D22B2B",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-times-red-nested.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "D22B2B",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "D22B2B",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-times-black-span.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "000000",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-times-black-paragraph.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "000000",
+        "val": "clear"
+      },
+      {
+        "fill": "000000",
+        "val": "clear"
+      },
+      {
+        "fill": "000000",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-times-black-inherited.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "000000",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-times-black-nested.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "000000",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "000000",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-times-white-span.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFFFF",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-times-white-paragraph.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "FFFFFF",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFFFF",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFFFF",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-times-white-inherited.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFFFF",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-times-white-nested.odt",
+    "text": "ABC",
+    "family": "Times New Roman",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "FFFFFF",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFFFF",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-courier-normal-span.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-courier-normal-paragraph.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-courier-normal-inherited.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-courier-normal-nested.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-courier-yellow-span.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFF00",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-courier-yellow-paragraph.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "FFFF00",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFF00",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFF00",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-courier-yellow-inherited.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFF00",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-courier-yellow-nested.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "FFFF00",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFF00",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-courier-red-span.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "D22B2B",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-courier-red-paragraph.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "D22B2B",
+        "val": "clear"
+      },
+      {
+        "fill": "D22B2B",
+        "val": "clear"
+      },
+      {
+        "fill": "D22B2B",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-courier-red-inherited.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "D22B2B",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-courier-red-nested.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "D22B2B",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "D22B2B",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-courier-black-span.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "000000",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-courier-black-paragraph.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "000000",
+        "val": "clear"
+      },
+      {
+        "fill": "000000",
+        "val": "clear"
+      },
+      {
+        "fill": "000000",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-courier-black-inherited.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "000000",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-courier-black-nested.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "000000",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "000000",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-courier-white-span.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFFFF",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-courier-white-paragraph.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "FFFFFF",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFFFF",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFFFF",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-courier-white-inherited.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFFFF",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-background-courier-white-nested.odt",
+    "text": "ABC",
+    "family": "Courier New",
+    "size": "36",
+    "color": "3466A3",
+    "shading": [
+      {
+        "fill": "FFFFFF",
+        "val": "clear"
+      },
+      {
+        "fill": "auto",
+        "val": "clear"
+      },
+      {
+        "fill": "FFFFFF",
+        "val": "clear"
+      }
+    ]
+  }
+]

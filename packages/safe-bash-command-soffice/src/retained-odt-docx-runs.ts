@@ -6,7 +6,7 @@ import { OfficeXml } from "./retained-office-xml.js";
 import { retainOdtColors } from "./retained-odt-colors.js";
 import { retainOdtFonts } from "./retained-odt-fonts.js";
 
-export interface OdtDocxRuns { readonly positions: IntegerTable; readonly scales: IntegerTable; readonly spacing: IntegerTable; readonly fonts: IntegerTable; readonly colors: IntegerTable; readonly underlineColors: IntegerTable; readonly families: IntegerTable }
+export interface OdtDocxRuns { readonly positions: IntegerTable; readonly scales: IntegerTable; readonly spacing: IntegerTable; readonly fonts: IntegerTable; readonly colors: IntegerTable; readonly backgrounds: IntegerTable; readonly underlineColors: IntegerTable; readonly families: IntegerTable }
 
 /** Resolve run properties once; scope stacks and text offsets stay in caller storage. */
 export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal): Promise<OdtDocxRuns | undefined> {
@@ -15,8 +15,9 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
   if (definitions) await definitions.retain();
   const font = await retainOdtFonts(content, definitions, storage, signal);
   const paint = await retainOdtColors(content, definitions, storage, signal);
+  const backgroundPaint = await retainOdtColors(content, definitions, storage, signal, "background-color");
   const underlinePaint = await retainOdtColors(content, definitions, storage, signal, "text-underline-color");
-  const positions = new IntegerTable(storage), scales = new IntegerTable(storage), spacing = new IntegerTable(storage), colors = new IntegerTable(storage), underlineColors = new IntegerTable(storage), families = new IntegerTable(storage);
+  const positions = new IntegerTable(storage), scales = new IntegerTable(storage), spacing = new IntegerTable(storage), colors = new IntegerTable(storage), backgrounds = new IntegerTable(storage), underlineColors = new IntegerTable(storage), families = new IntegerTable(storage);
   let face: SofficeSnapshot | undefined, headingFace: SofficeSnapshot | undefined;
   const formats = new IntegerTable(storage), scopes = new IntegerTable(storage);
   // Numeric records: low byte is offset + 101; next byte is proportional size.
@@ -41,6 +42,8 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
       }
       const color = await paint.get(BigInt(at));
       if (color) { await colors.set(BigInt(token.range.start), color); hasRuns = true; }
+      const background = await backgroundPaint.get(BigInt(at));
+      if (background) { await backgrounds.set(BigInt(token.range.start), background); hasRuns = true; }
       const underlineColor = await underlinePaint.get(BigInt(at));
       if (underlineColor && underlineColor <= 0x1000000n) { await underlineColors.set(BigInt(token.range.start), underlineColor); hasRuns = true; }
       if (characterSpacing) { await spacing.set(BigInt(token.range.start), characterSpacing); hasRuns = true; }
@@ -108,5 +111,5 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
       face = size ? {position: Number(await scopes.get(BigInt(depth * 6 + 1))), size} : undefined;
     }
   }
-  return hasRuns ? {positions, scales, spacing, fonts: formats, colors, underlineColors, families} : undefined;
+  return hasRuns ? {positions, scales, spacing, fonts: formats, colors, backgrounds, underlineColors, families} : undefined;
 }

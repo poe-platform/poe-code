@@ -446,6 +446,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const runProperties = async (offset: number) => {
     const format = await runs?.fonts.get(BigInt(offset)) ?? 0n;
     const color = await runs?.colors.get(BigInt(offset));
+    const background = await runs?.backgrounds.get(BigInt(offset));
     const underlineColor = await runs?.underlineColors.get(BigInt(offset));
     const underlinePaint = underlineColor ? ` w:color="${(underlineColor - 1n).toString(16).padStart(6, "0").toUpperCase()}"` : "";
     const underline = Number((format >> 5n) & 31n) - 1;
@@ -465,6 +466,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       (spacing ? `<w:spacing w:val="${spacing - 2147483649n}"/>` : "") +
       `<w:kern w:val="${format & 65536n ? 2 : 0}"/>` +
       (scale ? `<w:w w:val="${scale}"/>` : "") +
+      (background ? `<w:shd w:val="clear" w:fill="${background === 0x1000001n ? "auto" : (background - 1n).toString(16).padStart(6, "0").toUpperCase()}"/>` : "") +
       (halfPoints ? `<w:sz w:val="${halfPoints}"/>` : "") +
       (numeric ? `<w:position w:val="${Math.sign(displacement) * Math.round(size * Math.abs(displacement) / 100)}"/>` : "") +
       ((format & 3072n) === 3072n ? '<w:dstrike/>' : format & 1024n ? '<w:strike/>' : format & 2048n ? '<w:strike w:val="0"/><w:dstrike w:val="0"/>' : "") +

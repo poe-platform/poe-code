@@ -170,5 +170,17 @@
         "fieldUnderline": []
       }
     ]
+  },
+  {
+    "file": "decoration-arial-double-underline-nested.odt",
+    "parts": [
+      {
+        "part": "document",
+        "text": "ABC",
+        "underline": "202",
+        "fields": [],
+        "fieldUnderline": []
+      }
+    ]
   }
 ]

@@ -1482,6 +1482,8 @@ function* applyMagickRemapSteps(img: RgbaImage, palImg: RgbaImage, dither: boole
     // Native assigns and diffuses against the original palette, then makes Gray bilevel.
     const white = (palImg.space === "b-w" || palImg.space === "grey16") && palette.length === 2
         ? palette[palette[0]!.r > palette[1]!.r ? 0 : 1] : undefined;
+    // Six bits per channel bound the cache; entries retain the exact palette color.
+    const nearest = dither ? new Map<number, typeof palette[number]>() : undefined;
     const w = img.width;
     const h = img.height;
     const buf = paletteSamples && img.hueSamples ? Float32Array.from(img.hueSamples, value => value * 255)
@@ -1510,9 +1512,12 @@ function* applyMagickRemapSteps(img: RgbaImage, palImg: RgbaImage, dither: boole
             const oldB = Math.max(0, Math.min(255, buf[idx + 2]!));
             const oldA = Math.max(0, Math.min(255, buf[idx + 3]!));
             const alpha = palImg.hasAlpha ? oldA / 255 : 1;
-            let best = palette[0]!;
+            const key = (Math.round(oldR) >> 2) | (Math.round(oldG) >> 2) << 6 | (Math.round(oldB) >> 2) << 12
+                | (palImg.hasAlpha ? (Math.round(oldA) >> 2) << 18 : 0);
+            const cached = nearest?.get(key);
+            let best = cached ?? palette[0]!;
             let bestDist = Infinity;
-            for (const p of palette) {
+            if (!cached) for (const p of palette) {
                 if (++cooperativeWork % 65536 === 0)
                     yield;
                 const beta = palImg.hasAlpha ? p.a / 255 : 1;
@@ -1522,6 +1527,7 @@ function* applyMagickRemapSteps(img: RgbaImage, palImg: RgbaImage, dither: boole
                     best = p;
                 }
             }
+            if (!cached) nearest?.set(key, best);
             if (hueSamples) hueSamples.set([best.r / 255, best.g / 255, best.b / 255, best.a / 255], idx);
             const gray = white ? best === white ? 255 : 0 : undefined;
             out[idx] = Math.round(gray ?? best.r);

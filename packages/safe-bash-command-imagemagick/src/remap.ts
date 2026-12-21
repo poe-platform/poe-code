@@ -35,6 +35,9 @@ export async function remapStoredImage(image: StoredRgbaImage, paletteImage: Sto
     const white = (paletteImage.space === "b-w" || paletteImage.space === "grey16") && palette.length === 2
         ? palette[palette[0]![0]! > palette[1]![0]! ? 0 : 1] : undefined;
     const count = image.width * image.height, cache = new RasterBackingCache(storage, signal);
+    // Keep the fixed six-bit lookup table in caller-backed storage with the raster pages.
+    // Zero marks an unused entry; stored palette indices are one-based.
+    const nearest = dither ? await cache.allocate((paletteImage.hasAlpha ? 1 << 24 : 1 << 18) * 4) : undefined;
     const source16 = dither ? undefined : image.storedData16;
     const sourceBytes = source16 ? 2 : 1;
     const errors = dither ? { position: storage.allocate(count * 16), length: count * 16 } : undefined;
@@ -77,12 +80,18 @@ export async function remapStoredImage(image: StoredRgbaImage, paletteImage: Sto
             const b = errors ? Math.max(0, Math.min(255, await cache.float32(errors, current * 16 + 8))) : input[offset + 2]! * inputAlpha;
             const a = errors ? Math.max(0, Math.min(255, await cache.float32(errors, current * 16 + 12))) : input[offset + 3]!;
             const alpha = paletteImage.hasAlpha ? a / 255 : 1;
-            let best = palette[0]!, distance = Infinity;
-            for (const color of palette) {
+            const key = (Math.round(r) >> 2) | (Math.round(g) >> 2) << 6 | (Math.round(b) >> 2) << 12
+                | (paletteImage.hasAlpha ? (Math.round(a) >> 2) << 18 : 0);
+            const cached = nearest ? await cache.uint32(nearest, key * 4) : 0;
+            let bestIndex = cached ? cached - 1 : 0, distance = Infinity;
+            if (!cached) for (let index = 0; index < palette.length; index++) {
+                const color = palette[index]!;
                 const beta = paletteImage.hasAlpha ? color[3]! / 255 : 1;
                 const next = (r * alpha - color[0]! * beta) ** 2 + (g * alpha - color[1]! * beta) ** 2 + (b * alpha - color[2]! * beta) ** 2 + (a - color[3]!) ** 2;
-                if (next < distance) { best = color; distance = next; }
+                if (next < distance) { bestIndex = index; distance = next; }
             }
+            if (nearest && !cached) await cache.setUint32(nearest, key * 4, bestIndex + 1);
+            const best = palette[bestIndex]!;
             for (let c = 0; c < 4; c++) {
                 const value = white && c < 3 ? best === white ? 255 : 0 : best[c]!;
                 pixels[offset + c] = Math.round(value);

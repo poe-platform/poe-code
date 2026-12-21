@@ -2928,7 +2928,7 @@ export function buildProbeResultFromDoc(
 
   const startTime = Number.isFinite(formatStart) ? formatStart : 0;
   const duration = Number.isFinite(formatEnd) ? Math.max(0, formatEnd - startTime) : doc.durationSeconds;
-  const unknownDuration = unknownStreamDuration || doc.containerFormat === "ico" || (doc.containerFormat === "ffmetadata" && !doc.chapters?.length) ||
+  const unknownDuration = unknownStreamDuration || doc.containerFormat === "apng" || doc.containerFormat === "ico" || (doc.containerFormat === "ffmetadata" && !doc.chapters?.length) ||
     (doc.containerFormat === "aiff" && duration === 0);
   // Buffered pipe bytes are not an avio_size: IRCAM and AMR use stream rates,
   // while SPHERE's declared duration leaves the container bit rate unknown.
@@ -2949,8 +2949,8 @@ export function buildProbeResultFromDoc(
       nb_stream_groups: 0,
       format_name: options.formatName ?? "mov,mp4,m4a,3gp,3g2,mj2",
       format_long_name: options.formatLongName ?? "QuickTime / MOV",
-      // Packet timestamps in these PCM containers do not declare a container start.
-      start_time: ["wav", "ircam", "nistsphere"].includes(doc.containerFormat) ? undefined : startTime.toFixed(6),
+      // Packet timestamps in these containers do not declare a container start.
+      start_time: ["apng", "wav", "ircam", "nistsphere"].includes(doc.containerFormat) ? undefined : startTime.toFixed(6),
       ...(unknownDuration ? {} : { duration: duration.toFixed(6) }),
       ...(doc.containerFormat === "amr" && options.seekable === false ? {} : { size: String(byteLength) }),
       ...(overallBitRate === undefined ? {} : { bit_rate: overallBitRate }),

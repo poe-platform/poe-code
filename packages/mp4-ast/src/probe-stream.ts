@@ -69,7 +69,7 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
       .join("");
 
   // These containers do not declare stream starts; packet PTS is synthesized.
-  const unknownStart = containerFormat === "wav" || containerFormat === "ircam" || containerFormat === "nistsphere" || containerFormat === "amr";
+  const unknownStart = containerFormat === "apng" || containerFormat === "wav" || containerFormat === "ircam" || containerFormat === "nistsphere" || containerFormat === "amr";
   const aviTiming = containerFormat === "avi" ? track.aviTiming : undefined;
   const aviClockDivisor = aviTiming ? gcd(aviTiming.scale, aviTiming.rate) : 1;
   const durationSec = aviTiming ? aviTiming.length * aviTiming.scale / aviTiming.rate
@@ -233,7 +233,7 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
     start_pts: unknownStart ? undefined : aviTiming ? Math.round(stats.firstPts * aviTiming.rate / (track.timescale * aviTiming.scale)) : stats.firstPts,
     start_time: unknownStart ? undefined : ((stats.firstPts) / Math.max(1, track.timescale)).toFixed(6),
     duration_ts: matroska || containerFormat === "apng" || containerFormat === "ico" || containerFormat === "webvtt" || containerFormat === "wav" && track.duration === 0 ? undefined : aviTiming?.length ?? track.duration,
-    duration: matroska || containerFormat === "ico" || containerFormat === "webvtt" || containerFormat === "wav" && track.duration === 0 ? undefined : durationSec.toFixed(6),
+    duration: matroska || containerFormat === "apng" || containerFormat === "ico" || containerFormat === "webvtt" || containerFormat === "wav" && track.duration === 0 ? undefined : durationSec.toFixed(6),
     bit_rate: containerFormat === "ico" || containerFormat === "webvtt" ? undefined : bitRate,
     nb_frames: adts || matroska || containerFormat === "apng" || containerFormat === "ico" || containerFormat === "au" || containerFormat === "wav" || containerFormat === "webvtt" || track.declaredSampleCount === 0
       ? undefined : String(track.declaredSampleCount ?? nbFrames),

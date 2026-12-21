@@ -47,7 +47,9 @@ interface Projection {
   files?: FuseDirectoryProjection;
 }
 
-export function createProjectedFuseFileSystem(backing: FuseFileSystem, projections: readonly FuseDirectoryProjection[]): FuseFileSystem {
+/** A supplied revision must change whenever projected names, metadata or access
+ * change. Omitting it preserves live behavior without certifying metadata reuse. */
+export function createProjectedFuseFileSystem(backing: FuseFileSystem, projections: readonly FuseDirectoryProjection[], metadataRevision?: () => object | undefined): FuseFileSystem {
   const root: Projection = { path: "/", children: new Map() };
   for (const files of projections) {
     if (!files.path.startsWith("/") || files.path === "/" || files.path.endsWith("/")) fail("EINVAL");
@@ -64,7 +66,7 @@ export function createProjectedFuseFileSystem(backing: FuseFileSystem, projectio
     if (directory.files) fail("EINVAL");
     directory.files = files;
   }
-  return createSyntheticFileSystem(backing, [], undefined, root);
+  return createSyntheticFileSystem(backing, [], undefined, root, metadataRevision);
 }
 
 type DeviceName = typeof deviceNames[number];
@@ -138,7 +140,7 @@ export function createDeviceFuseFileSystem(backing?: FuseFileSystem,
 }
 
 function createSyntheticFileSystem(backing: FuseFileSystem | undefined, visibleDevices: readonly DeviceName[],
-  descriptors?: { get(fd: number): FuseDescriptorSource | undefined; keys(): Iterable<number> }, projectionRoot?: Projection): FuseFileSystem {
+  descriptors?: { get(fd: number): FuseDescriptorSource | undefined; keys(): Iterable<number> }, projectionRoot?: Projection, projectionRevision?: () => object | undefined): FuseFileSystem {
   const dispatch = <Args extends unknown[], Value>(method: (...args: Args) => Promise<Value>, options: FsOptions, ...args: Args): Promise<Value> => {
     options.signal?.throwIfAborted();
     return Reflect.apply(method, backing, args) as Promise<Value>;
@@ -1408,6 +1410,19 @@ function createSyntheticFileSystem(backing: FuseFileSystem | undefined, visibleD
   if (backing) {
     inheritFuseRuntimeIdentity(core, backing);
   }
-  Object.defineProperty(core, "metadataRevision", { get: () => closed || descriptors || projectionRoot ? undefined : backing?.metadataRevision });
+  let lastBackingRevision: object | undefined, lastProjectionRevision: object | undefined, revision: object | undefined;
+  Object.defineProperty(core, "metadataRevision", { get: () => {
+    if (closed || descriptors) return undefined;
+    const backingRevision = backing?.metadataRevision;
+    if (!projectionRoot || backingRevision === undefined) return backingRevision;
+    const projectedRevision = projectionRevision?.();
+    if (projectedRevision === undefined) return undefined;
+    if (backingRevision !== lastBackingRevision || projectedRevision !== lastProjectionRevision) {
+      lastBackingRevision = backingRevision;
+      lastProjectionRevision = projectedRevision;
+      revision = {};
+    }
+    return revision;
+  } });
   return core;
 }

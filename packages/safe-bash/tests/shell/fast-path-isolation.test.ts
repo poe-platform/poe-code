@@ -321,7 +321,7 @@ for (const [command, expected] of [
   ["grep a /f.txt | sort -V", "abeta  two\nalpha  one\n"],
   ["grep a /f.txt | grep -i ALPHA", "alpha  one\n"],
   ["grep a /f.txt | head -n -1", "alpha  one\n"],
-  ["find / -path /dev -prune -o -print0 | wc -c", "9\n"],
+  ["find / -path /dev -prune -o -path /bin -prune -o -path /usr -prune -o -print0 | wc -c", "9\n"],
 ] as const) test(`promise-returning pipeline stages survive repeated execution: ${command}`, async context => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/f.txt", new TextEncoder().encode("alpha  one\nabeta  two\n"));

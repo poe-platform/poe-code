@@ -114,3 +114,32 @@ test("nested projection directories take precedence over duplicate generated nam
     assert.equal((await statFusePath(fs, "/a/nested")).mode, 0o40555);
   } finally { await fs.destroy(); await backing.destroy(); }
 });
+
+test("projection revisions combine backing and live entry changes", async () => {
+  const backing = createMemoryFuseFileSystem();
+  let projectionRevision: object | undefined = {};
+  const fs = createProjectedFuseFileSystem(backing, [], () => projectionRevision);
+  try {
+    const initial = fs.metadataRevision;
+    assert.ok(initial);
+    assert.equal(fs.metadataRevision, initial);
+    await writeFuseFile(backing, "/changed", bytes("changed"));
+    const changedBacking = fs.metadataRevision;
+    assert.ok(changedBacking);
+    assert.notEqual(changedBacking, initial);
+    projectionRevision = {};
+    const changedProjection = fs.metadataRevision;
+    assert.ok(changedProjection);
+    assert.notEqual(changedProjection, changedBacking);
+    assert.equal(fs.metadataRevision, changedProjection);
+    projectionRevision = undefined;
+    assert.equal(fs.metadataRevision, undefined);
+  } finally { await fs.destroy(); await backing.destroy(); }
+});
+
+test("untracked backing filesystems do not query projection revisions", async () => {
+  const backing = createMemoryFuseFileSystem();
+  const fs = createProjectedFuseFileSystem({ ...backing, metadataRevision: undefined }, [], () => assert.fail("untracked backing cannot certify metadata"));
+  try { assert.equal(fs.metadataRevision, undefined); }
+  finally { await fs.destroy(); await backing.destroy(); }
+});

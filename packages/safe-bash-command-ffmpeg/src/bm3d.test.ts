@@ -57,7 +57,10 @@ it("accepts positional options and selects all three planes", async () => {
   const expected = inflateSync(Buffer.from(cases[2]!.delta, "base64")).map((value, i) => value ^ source[i]!);
   const luma = inflateSync(Buffer.from(cases[0]!.delta, "base64")).map((value, i) => value ^ source[i]!);
   const size = width * height;
-  for (let frame = 0; frame < 4; frame++) luma.copy(expected, frame * size * 3, frame * size * 3, frame * size * 3 + size);
+  for (let frame = 0; frame < 4; frame++) {
+    const offset = frame * size * 3;
+    expected.set(luma.subarray(offset, offset + size), offset);
+  }
   const result = await run(source, width, height, "bm3d=12:8:4:1:4:2:1000:2.7:basic:0:7");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(result.output, expected);

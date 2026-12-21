@@ -66,6 +66,7 @@ import { measureAstats, parseAstatsMeasurements } from "./audio-astats.js";
 import { updateAudioMetadata } from "./audio-metadata.js";
 import { measureReplayGain } from "./audio-replaygain.js";
 import { colorcontrast } from "./colorcontrast.js";
+import { huesaturation } from "./huesaturation.js";
 import { parseFilterExpression, parseFilterExpressionSteps } from "./filter-expression.js";
 import { compileFilterExpressionSteps, type FilterExpression } from "./filter-expression-syntax.js";
 import { parseWavMaxSize } from "./wav-max-size.js";
@@ -5827,6 +5828,8 @@ async function applyVideoFilterChain(
       current = await selectivecolor(current, argStr, budget, signal);
     } else if (name === "colorbalance") {
       current = await colorbalance(current, argStr, budget, signal);
+    } else if (name === "huesaturation") {
+      current = await huesaturation(current, argStr, budget, signal);
     } else if (name === "colorcontrast") {
       current = await colorcontrast(current, argStr, pixelFormat, budget, signal);
     } else if (name === "colorcorrect") {

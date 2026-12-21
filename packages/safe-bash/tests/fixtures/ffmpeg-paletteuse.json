@@ -1,0 +1,52 @@
+{
+  "reference": "FFmpeg 7.0.2; raw RGBA output",
+  "inputHex": "135699dc2063a6e92d70b3f63a7dc003478acd105497da1d61a4e72a6eb1f4373275b8fb3f82c5084c8fd215599cdf2266a9ec2f73b6f93c80c306498dd013565194d71a5ea1e4276baef13478bbfe4185c80b4e92d5185b9fe22568acef327570b3f6397dc003468acd105397da1d60a4e72a6db1f4377abe014487cb0e51948fd215589cdf2265a9ec2f72b6f93c7fc306498cd0135699dd2063a6ea2d70b3aef13477bbfe4184c80b4e91d5185b9ee22568abef3275b8fc3f82c5094c8fd2cd105396da1d60a3e72a6db0f4377abd014487ca0e5194d71b5ea1e4286baef1ec2f72b5f93c7fc206498ccf135699dc2063a6e92d70b3f63a7dc003478acd10488bce115598db1e62a5e82b6fb2f5387cbf024589cc0f5296d91c5fa3e6296c67aaed3074b7fa3d81c4074a8ed114579bde2164a8eb2e71b5f83b7ec205488b86c90c4f93d6195ca0e32669adf03376bafd4083c70a4d90d4175a9de12467aaa5e82b6eb2f5387bbf024588cc0f5295d91c5fa2e6296caff33679bc004386c9c4074a8dd114579ade2164a7eb2e71b4f83b7ec105488bce125598db1f62a5e8e32669acf03376b9fd4083c60a4d90d3175a9de02467aaed3174b7fa3e81c407024588cb0f5295d81c5fa2e5296caff23679bcff4386c90c5093d6195da0e3262164a7ea2e71b4f73b7ec104488bce115598db1e62a5e82b6fb2f5387cbf02457dc003468acd105397da1d60a4e72a6db1f4377abe014487cb0e5194d81b5ea19cdf2265a9ec2f72b6f93c7fc306498cd0135699dd2063a6ea2d70b3f73a7dc0bbfe4184c80b4e91d5185b9ee22568abef3275b8fc3f82c5094c8fd216599cdfda1d60a3e72a6db0f4377abd014487ca0e5194d71b5ea1e4286baef13578bbfef93c7fc206498ccf135699dc2063a6e92d70b3f63a7dc003478acd105497da1d185b9ee12568abee3275b8fb3f82c5084c8fd215599cdf2266a9ec2f73b6f93c377abd004487ca0d5194d71a5ea1e4276baef13478bbfe4185c80b4e92d5185b5699dc1f63a6e92c70b3f6397dc003468acd105397da1d60a4e72a6db1f4377a",
+  "paletteHex": "000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff000000ff0000ffff00ff00ff00ffffffff0000ffff00ffffffff00ffffffffff",
+  "cases": [
+    {
+      "filter": "paletteuse=diff_mode=rectangle",
+      "bytes": 768,
+      "sha256": "eae68352dfd96bd61fac245dbc7b2f2973a316976f9fc66a49b002acb1ab3ad8"
+    },
+    {
+      "filter": "paletteuse=dither=atkinson",
+      "bytes": 768,
+      "sha256": "a33a22c41800e7b90cb55a06f64ff075a9d4873a2f030af802a5606a1058e763"
+    },
+    {
+      "filter": "paletteuse=dither=bayer",
+      "bytes": 768,
+      "sha256": "59d766d0b4c99e79533cdce713b4f9caace36c0a2eefd60fc54e8afba58d324b"
+    },
+    {
+      "filter": "paletteuse=dither=burkes",
+      "bytes": 768,
+      "sha256": "c6984feac780c0695435f1a5b28bd263776d402b797e74493d5458eea4a91094"
+    },
+    {
+      "filter": "paletteuse=dither=floyd_steinberg",
+      "bytes": 768,
+      "sha256": "0ef9792f3f8f6bc233f8f634edcecf9e7484793960bb08b7d4e56d4cd3430261"
+    },
+    {
+      "filter": "paletteuse=dither=heckbert",
+      "bytes": 768,
+      "sha256": "04044971b264b0c19b3e6d7c53820e0771a15fde812a3392a01f5fdcfb3dd247"
+    },
+    {
+      "filter": "paletteuse=dither=sierra2",
+      "bytes": 768,
+      "sha256": "fed3dc5dde8e9e8c3fb6403a5e99fba225876c5b9736582a5b60aefea006c823"
+    },
+    {
+      "filter": "paletteuse=dither=sierra2_4a",
+      "bytes": 768,
+      "sha256": "eae68352dfd96bd61fac245dbc7b2f2973a316976f9fc66a49b002acb1ab3ad8"
+    },
+    {
+      "filter": "paletteuse=dither=sierra3",
+      "bytes": 768,
+      "sha256": "eb985b3066aaad3e2d791154bc86857887f80066d4221b89289480b99ad6452e"
+    }
+  ]
+}

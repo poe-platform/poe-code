@@ -17,7 +17,7 @@ const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`./fixture
 const reference = JSON.parse(readFileSync(new URL("./fixtures/odt-docx-author-metadata/reference.json", import.meta.url), "utf8")) as {
   cases: {id: string; sha256: string; kind: string; author: string | null; paragraphs: string[]}[];
 };
-function inspect(output: Uint8Array, expected: string | null, title?: string, editor?: string) {
+function inspect(output: Uint8Array, expected: string | null, title?: string, editor?: string, created?: string) {
   const entries = readZipArchiveEntries(output);
   const relationships = parseXml(decode(entries.get("_rels/.rels")));
   const types = parseXml(decode(entries.get("[Content_Types].xml")));
@@ -34,7 +34,7 @@ function inspect(output: Uint8Array, expected: string | null, title?: string, ed
     assert.equal(attr(properties, "xmlns:cp"), "http://schemas.openxmlformats.org/package/2006/metadata/core-properties");
     assert.equal(attr(properties, "xmlns:dc"), "http://purl.org/dc/elements/1.1/");
     assert.deepEqual(properties.children.map(node => [node.name, node.text]).sort(), [
-      ...(title ? [["dc:title", title]] : []), ...(editor ? [["cp:lastModifiedBy", editor]] : []), ...(expected === null ? [] : [["dc:creator", expected]])
+      ...(title ? [["dc:title", title]] : []), ...(created ? [["dcterms:created", created]] : []), ...(editor ? [["cp:lastModifiedBy", editor]] : []), ...(expected === null ? [] : [["dc:creator", expected]])
     ].sort());
   } else {
     assert.equal(expected, null, "document author requires a core properties part");
@@ -64,7 +64,7 @@ async function convert(input: Uint8Array) {
 for (const expected of reference.cases) it(`retains the recorded WASM document author (${expected.id})`, async () => {
   const input = fixture(expected.id);
   assert.equal(createHash("sha256").update(input).digest("hex"), expected.sha256);
-  const actual = inspect(await convert(input), expected.author);
+  const actual = inspect(await convert(input), expected.author, undefined, undefined, expected.kind === "absent" ? undefined : "2020-01-02T03:04:05");
   const withoutMetadata = readZipArchiveEntries(input);
   withoutMetadata.delete("meta.xml");
   const baseline = inspect(await convert(createStoredZipArchive(Object.fromEntries(withoutMetadata))), null);

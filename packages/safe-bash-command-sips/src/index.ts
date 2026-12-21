@@ -508,10 +508,14 @@ function* runSipsCliSteps<Bytes,Image>(argv: readonly string[], files: Map<strin
                 if (effectiveActions.length || targetFormat || formatOptionsStr || outFmt !== meta.format) {
                 let image = (yield* performImage(backend.decode(inBytes!)));
                 let resizeInput: Image | undefined;
+                const finalPngTransform = meta.format === "png" && outFmt === "png" && formatOptionsStr === undefined
+                    ? effectiveActions.at(-1) : undefined;
                 for (const act of effectiveActions) {
                     yield;
                     if (act.kind === "rotate") {
                         const rotatedImage=yield* performImage(backend.rotate(image,act.degrees,parseColor(effectivePadColor)));
+                        // The final PNG encode already materializes this lossless transform.
+                        if (act === finalPngTransform) { image = rotatedImage; continue; }
                         const rotated=yield* performImage(backend.encode(rotatedImage,{}));
                         image = (yield* performImage(backend.decode(rotated)));
                         resizeInput = undefined;
@@ -521,7 +525,7 @@ function* runSipsCliSteps<Bytes,Image>(argv: readonly string[], files: Map<strin
                     }
                     else if (act.kind === "flip") {
                         const flipped=yield* performImage(act.direction === "horizontal"?backend.flop(image):backend.flip(image));
-                        image=yield* roundtripImage(backend,flipped);
+                        image=act === finalPngTransform ? flipped : yield* roundtripImage(backend,flipped);
                         resizeInput = undefined;
                     }
                     else if (act.kind === "resampleMax") {

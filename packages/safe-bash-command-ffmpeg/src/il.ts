@@ -56,7 +56,7 @@ export function createIl(argument: string, pixelFormat: string | undefined, budg
       const planeWidth = chroma && native?.format === 33 ? Math.ceil(width / 2) : width;
       const planeHeight = chroma && native?.format === 33 ? Math.ceil(height / 2) : height;
       const mode = modes[plane === 3 ? 2 : chroma ? 1 : 0]!;
-      const field = plane !== 3 && swaps[chroma ? 1 : 0] ? 1 : 0;
+      const field = swaps[plane === 3 ? 2 : chroma ? 1 : 0] ? 1 : 0;
       if ((mode !== 0 || field !== 0) && planeHeight % 2 !== 0) throw new Error("il: requires an even plane height");
       for (let target = 0; target < planeWidth * planeHeight;) {
         if (target % 4096 === 0) {

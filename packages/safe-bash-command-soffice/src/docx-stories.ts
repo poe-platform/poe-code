@@ -26,7 +26,7 @@ import { docxPortionTracking, docxTextTracking, docxCharacterSpacing, docxRunPos
 import { docxRunColor } from "./docx-color.js";
 import { docxEmphasisMetrics, docxFontDescent, docxFontHeight, docxParagraphAscent, docxPosition, docxScript } from "./docx-font-height.js";
 import { docxTabLeader, nextDocxTab, type DocxTabStop } from "./docx-tab-stops.js";
-import { docxFitWidth } from "./docx-pdf-font.js";
+import { docxCursorWidth, docxFitWidth } from "./docx-pdf-font.js";
 import { PdfError } from "@poe-code/pdf-ast";
 
 export interface DocxStoryStyle {
@@ -745,10 +745,15 @@ export class DocxStoryLines<Image = never> {
       const width = this.runs.reduce((width, run) => {
         if (!("text" in run)) return width;
         const measured = this.measureText(run.text, run);
-        return width + Math.round(measured * 20) / 20 - measured;
+        const size = run.layoutSize ?? run.size ?? 11;
+        const layout = this.roundFootnotePortions ? measured + (docxCursorWidth(run.text, size, !!run.bold, !!run.italic, run.fontFamily)
+          - this.measure(run.text, size, !!run.bold, !!run.italic, run.fontFamily)) * (run.horizontalScale ?? 100) / 100 : measured;
+        return width + Math.round(layout * 20) / 20 - measured;
       }, this.width);
       // Subtract in whole twips: 8.4pt / 14 gaps must not floor to 11 twips.
-      const spacingTwips = gaps ? Math.max(0, Math.round((this.maximum - this.right - width) * 20)) / gaps : 0;
+      const spacingTwips = gaps ? Math.max(0, this.roundFootnotePortions
+        ? Math.round((this.maximum - this.right) * 20) + 1 - Math.round(width * 20)
+        : Math.round((this.maximum - this.right - width) * 20)) / gaps : 0;
       const spacing = spacingTwips / 20;
       if (spacing) {
         let offset = 0;

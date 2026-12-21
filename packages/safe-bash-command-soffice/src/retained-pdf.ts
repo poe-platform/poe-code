@@ -2018,30 +2018,32 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const alignmentWidth = paintWidth + alignmentAdjustment + (bodyPaint && alignment && end > first && await words.get(BigInt((end - 1) * 9 + 7)) !== 1n
         ? (terminalLength !== undefined && end === count ? terminalWord!.kern : Number(await paintAdjustments.get(BigInt((end - 1) * 3 + 2)) ?? 0n) / 20) : 0);
       let justificationWidth = paintWidth;
-      if (endnoteSeparator !== undefined && alignment === "both" && end > first) {
-        gaps = 0;
+      if ((endnoteSeparator !== undefined && alignment === "both" || bodyPaint && !odtBodyPaint && text.writerPageGeometry && paintWidth <= lineWidth(firstLine) && (alignment === "both" || alignment === "distribute")) && end > first) {
+        if (endnoteSeparator !== undefined) gaps = 0;
         const start = Number(await words.get(BigInt(first * 9)));
         const last = Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1)));
         // Round complete styled portions, including blanks, before expansion.
         const portions = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
-        let portion = await portions?.next(), offset = start, portionWidth = 0;
+        let portion = await portions?.next(), offset = start, portionWidth = 0, layoutWidth = 0;
         const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
         for await (const bytes of text.streamBlock(snapshot, block, {start, length: last - start})) {
+          signal.throwIfAborted();
           for (const character of decoder.decode(bytes, {stream: true})) {
             while (portion && !portion.done && portion.value.start + portion.value.length <= offset) {
-              justificationWidth += Math.round(portionWidth * 20) / 20 - portionWidth;
-              portionWidth = 0;
+              justificationWidth += Math.round(layoutWidth * 20) / 20 - portionWidth;
+              portionWidth = layoutWidth = 0;
               portion = await portions!.next();
             }
             const active = portion && !portion.done && portion.value.start <= offset ? portion.value : undefined;
             const paintSize = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
-            portionWidth += docxRunWidth(character, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint);
-            if (character === " ") gaps++;
+            portionWidth += docxRunWidth(character, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint && shrinkLines);
+            layoutWidth += docxCursorWidth(character, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
+            if (endnoteSeparator !== undefined && character === " ") gaps++;
             const point = character.codePointAt(0)!;
             offset += point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
           }
         }
-        justificationWidth = Math.round((justificationWidth - portionWidth) * 20) / 20 + Math.round(portionWidth * 20) / 20;
+        justificationWidth = Math.round((justificationWidth - portionWidth) * 20) / 20 + Math.round(layoutWidth * 20) / 20;
         await portions?.return?.();
       }
       // Writer seeks before the paragraph end for the empty line after an ODT
@@ -2251,7 +2253,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (pdf.tags && !hasInlineImages) await pdf.append(await pdf.tags.begin(outline?.level ?? (heading ? 1 : 0)));
       await pdf.append(`q\n${paint} rg\nBT\n/${heading ? "Heading" : "Body"} ${heading ? 18 : 11} Tf\n1 0 0 1 ${lineLeft + textOriginOffset} ${y} Tm\n`);
       const manualBreak = end < count && await words.get(BigInt(end * 9 + 1)) === 0n;
-      const spacingWidth = lineWidth(firstLine) - justificationWidth;
+      // SwTextMargin::GetLineWidth includes the right endpoint; CalcNewBlock
+      // distributes integer glue after rounding each complete layout portion.
+      // Leave negative fitting allowances and non-Word layout unchanged.
+      const spacingWidth = text.writerPageGeometry && text.bodyGlyphOriginOffset === undefined && !bidi && !frame && paintWidth <= lineWidth(firstLine) && justificationWidth <= lineWidth(firstLine)
+        ? (Math.round(lineWidth(firstLine) * 20) + 1 - Math.round(justificationWidth * 20)) / 20
+        : lineWidth(firstLine) - justificationWidth;
       const wordSpacing = (alignment === "distribute" || alignment === "both" && end < count || shrinkLines && spacingWidth < 0) && gaps && !hasTab && !shaped && !(manualBreak && text.doNotExpandShiftReturn)
         ? (shrinkLines ? spacingWidth : Math.max(0, spacingWidth)) / gaps : 0;
       // Paint positive body expansion on Writer's twip grid. Keep line fitting

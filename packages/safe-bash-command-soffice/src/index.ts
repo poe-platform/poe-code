@@ -2398,11 +2398,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             ascent = Math.max(ascent, docxParagraphAscent(size, heading) + ascentOffset);
             descent = Math.max(descent, Math.round(docxFontHeight(size, heading) * 20) / 20 - docxParagraphAscent(size, heading));
           }
-          // Note justification uses integer-twip portion widths, not PDF advances.
-          if (alignment === "both" && block.endnoteSeparator !== undefined) {
+          // Justification uses complete integer-twip layout portions.
+          if (alignment === "both" && block.endnoteSeparator !== undefined || bodyPaint && writerPageGeometry && !odtFonts && lineWidths[lineIndex]! <= lineWidth(lineIndex === 0) && (alignment === "both" || alignment === "distribute")) {
             const paintSize = docxScript(style.size ?? runSize, style.verticalAlign, style.bold, !!style.italic, style.fontFamily, style.emphasis).size;
-            const width = docxRunWidth(text.slice(Math.max(start, style.start), Math.min(end, style.end)), paintSize, style.bold, !!style.italic, style.fontFamily);
-            justificationWidth += Math.round(width * 20) / 20 - width;
+            const portion = text.slice(Math.max(start, style.start), Math.min(end, style.end));
+            const width = docxRunWidth(portion, paintSize, style.bold, !!style.italic, style.fontFamily, false, 0, bodyPaint && shrinkLines);
+            const layoutWidth = docxCursorWidth(portion, paintSize, style.bold, !!style.italic, style.fontFamily);
+            justificationWidth += Math.round(layoutWidth * 20) / 20 - width;
           }
           covered = Math.max(covered, style.end);
           const rotation = rotations.get(style.start);
@@ -2427,7 +2429,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           descent = Math.max(descent, graphicOnly ? 0 : style.math ? Math.max(textDescent, style.math.descent * runSize - docxMathRise(style.math, mathAscent, mathDescent)) : offset?.descent ?? Math.round(docxFontHeight(runSize, style.bold, !!style.italic, style.fontFamily) * 20) / 20 - docxParagraphAscent(runSize, style.bold, !!style.italic, style.fontFamily));
         }
         const gaps = line.split(" ").length - 1;
-        const spacingWidth = lineWidth(lineIndex === 0) - (block.endnoteSeparator === undefined ? justificationWidth : Math.round(justificationWidth * 20) / 20);
+        // Writer's inclusive line interval leaves integer-twip glue after
+        // complete portion rounding, independently of glyph painting and fit.
+        const spacingWidth = writerPageGeometry && !odtFonts && !bidi && !block.pagePosition && lineWidths[lineIndex]! <= lineWidth(lineIndex === 0) && justificationWidth <= lineWidth(lineIndex === 0)
+          ? (Math.round(lineWidth(lineIndex === 0) * 20) + 1 - Math.round(justificationWidth * 20)) / 20
+          : lineWidth(lineIndex === 0) - (block.endnoteSeparator === undefined ? justificationWidth : Math.round(justificationWidth * 20) / 20);
         const wordSpacing = (alignment === "distribute" || alignment === "both" && !lastLine || shrinkLines && spacingWidth < 0) && gaps && !(manualBreaks.has(lineIndex) && block.doNotExpandShiftReturn) && !line.includes("\t")
           ? (shrinkLines ? spacingWidth : Math.max(0, spacingWidth)) / gaps : 0;
         const shaped = bidi?.line(byteOffsets[start]!, byteOffsets[end]!, lineWidth(lineIndex === 0), tabStops ? tabPositions : undefined, wordSpacing);

@@ -53,7 +53,7 @@ for (const filter of ["eq", "eq=saturation=1", "eq=1:0:1:1:1:1:1:1:0"]) {
   });
 }
 
-for (const filter of ["eq=saturation=NaN", "eq=saturation=", "eq=gamma=2", "eq=unknown=1", "eq=eval=frame"]) {
+for (const filter of ["eq=saturation=NaN", "eq=saturation=", "eq=gamma_r=2", "eq=unknown=1", "eq=eval=frame"]) {
   it(`rejects unsupported equalizer settings without replacing output: ${filter}`, async () => {
     const fixture = fixtures[0]!;
     const args = [...fixture.args];

@@ -277,7 +277,7 @@ for (const route of ["sync", "command"] as const) for (const hanging of [360, 72
   });
 
 // The same recorded WASM marker spans apply to the synchronous shaped painter.
-// Select only marker strokes: the overlapping suffix gap has a separate painter.
+// Check the marker separately, then the complete ordered marker and suffix paint.
 for (const record of kernedMarkers)
   it(`completes recorded synchronous marker ${record.family} kern${record.kerning} h${record.hanging} ${record.decoration}`, async () => {
     const page = await convert(document(record.decoration, "tab", undefined, record.hanging, record.family, 14, record.kerning), "sync");
@@ -302,6 +302,19 @@ for (const record of kernedMarkers)
       assert.equal(path.strokeMatrix?.[4], origin, "completed local paint origin");
     }
     if (record.decoration === "words") assert.equal(page.paths.length, marker.length, "word-only marker leaves the suffix unpainted");
+    const strokes = page.paths.map(path => {
+      const [start, end] = path.segments;
+      assert.ok(start?.kind === "move" && end?.kind === "line");
+      return [start.x, end.x, start.y, path.strokeWidth];
+    });
+    const round = (lines: number[][]) => lines.map(line => line.map(value => Math.round(value * 1e9) / 1e9));
+    assert.deepEqual(round(strokes), round(record.strokes), "recorded gap strokes paint after the overlapping marker strokes");
+    for (const path of page.paths.slice(marker.length)) {
+      const start = path.segments[0]!;
+      assert.ok(start.kind === "move");
+      assert.equal(path.strokeMatrix?.[4], start.x, "gap keeps its completed logical origin separate from the marker origin");
+      assert.equal(path.strokeMatrix?.[5], page.glyphs[0]!.baselineY, "local tab baseline preserves stroke rasterization");
+    }
   });
 
 for (const family of ["Courier New", "Arial", "Times New Roman"])
@@ -320,10 +333,14 @@ it(`preserves shaped ${family} marker pairs, word gaps, colors and equivalent st
     const markerGlyphs = page.glyphs.filter(glyph => glyph.fontSize === 14);
     assert.equal(markerGlyphs.filter(glyph => glyph.unicode.trim()).map(glyph => glyph.unicode).join(""), "AVTo");
     assert.ok(markerGlyphs.every(glyph => glyph.color.b === 1 && glyph.color.r === 0));
-    assert.equal(page.paths.length, decoration === "single" ? 1 : 2);
+    const markerCount = decoration === "single" ? 1 : 2;
+    // Courier/Arial can advance this long label to the next tab stop; their
+    // eligible suffix strokes are separate from the marker's word selection.
+    const gapCount = suffix === "tab" && family !== "Times New Roman" && decoration !== "words" ? markerCount : 0;
+    assert.equal(page.paths.length, markerCount + gapCount);
     assert.ok(page.paths.every(path => path.strokeColor?.r === 0.8 && path.strokeColor.g === 0 && path.strokeColor.b === 0));
     const tab = suffix === "tab" ? page : await convert(document(decoration, "tab", body, 720, family, 14, 2, "AV To", properties), "sync");
-    if (suffix !== "space" || decoration === "words") assert.deepEqual(page.paths, tab.paths, "suffix leaves completed marker spans and word gaps intact");
+    if (suffix !== "space" || decoration === "words") assert.deepEqual(page.paths.slice(0, markerCount), tab.paths.slice(0, markerCount), "suffix leaves completed marker spans and word gaps intact");
     if (decoration === "words") {
       const [first, second] = page.paths;
       const end = first!.segments.at(-1)!, start = second!.segments[0]!;
@@ -353,4 +370,29 @@ it(`ends the ${family} generated ${decoration} selection before identically styl
   const authored = page.paths.filter(path => !marker.includes(path));
   assert.deepEqual(authored, plain.paths, "same decoration and font cannot extend the marker selection into authored text");
   assert.ok(authored.every(path => path.strokeMatrix?.[4] === 0), "authored tab selection retains its original global strokes");
+});
+
+for (const family of ["Courier New", "Arial", "Times New Roman"])
+for (const hanging of [360, 720]) for (const kerning of [0, 2])
+it(`keeps suffix paint in the label style across body resets: ${family} h${hanging} kern${kerning}`, async () => {
+  const body = '<w:r><w:rPr><w:color w:val="00CC00"/><w:u w:val="none"/><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/></w:rPr><w:t>Body</w:t></w:r>';
+  const label = '<w:color w:val="0000FF"/><w:u w:val="double" w:color="CC0000"/>';
+  for (const suffix of ["tab", "space", "nothing"]) {
+    const page = await convert(document("double", suffix, body, hanging, family, 14, kerning, "%1)", label), "sync");
+    const plain = await convert(document("none", suffix, body, hanging, family, 14, kerning, "%1)", '<w:color w:val="0000FF"/>'), "sync");
+    assert.deepEqual(page.glyphs, plain.glyphs, "suffix paint leaves every glyph and style boundary unchanged");
+    assert.ok(page.glyphs.filter(glyph => glyph.fontSize === 14).every(glyph => glyph.color.b === 1 && glyph.color.r === 0));
+    assert.ok(page.glyphs.filter(glyph => glyph.fontSize === 12).every(glyph => glyph.color.g === 0.8 && glyph.color.r === 0));
+    assert.ok(page.paths.every(path => path.strokeColor?.r === 0.8 && path.strokeColor.g === 0 && path.strokeColor.b === 0));
+    if (suffix === "tab") {
+      const record = kernedMarkers.find(record => record.family === family && record.hanging === hanging && record.kerning === kerning && record.decoration === "double")!;
+      const strokes = page.paths.map(path => {
+        const [start, end] = path.segments;
+        assert.ok(start?.kind === "move" && end?.kind === "line");
+        return [start.x, end.x, start.y, path.strokeWidth];
+      });
+      const round = (lines: number[][]) => lines.map(line => line.map(value => Math.round(value * 1e9) / 1e9));
+      assert.deepEqual(round(strokes), round(record.strokes), "body resets cannot change the label font's gap width or underline metrics");
+    }
+  }
 });

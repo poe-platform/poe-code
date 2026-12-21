@@ -1,3 +1,5 @@
+import {docxFitWidth} from "./docx-pdf-font.js";
+import {docxNumberingTabUnderlineWidth} from "./docx-tab-stops.js";
 import {docxHighlightBounds} from "./docx-highlight.js";
 import {docxTrackedGlyphs} from "./docx-tracked-glyphs.js";
 import {docxRunWidth, sameDocxRunProperties} from "./docx-run-size.js";
@@ -308,6 +310,29 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
     }
     if (glyph.cluster && glyph.cluster !== glyphs[index + 1]?.cluster)
       content.push({kind: "state-op", operator: "EMC", operands: []});
+    // Generated suffixes own a separate blank portion. Paint it after the
+    // marker underline: their small overlap makes stroke order observable.
+    if (bodyBidiOrigin && style?.start === 0 && style.underlineTab === false
+      && (style.underline === 1 && !style.outline || style.underline === 2)
+      && (glyphs[index + 1]?.index ?? Infinity) >= style.end) {
+      const tab = line.tabs?.find(tab => tab.style === style);
+      const width = tab && docxNumberingTabUnderlineWidth(tab.advance, docxFitWidth(" ", tab.size, style.bold, !!style.italic, style.fontFamily));
+      if (tab && width) {
+        const single = style.underline === 1 ? docxSingleUnderline(tab.size, style.bold, !!style.italic, style.fontFamily, tab.font) : undefined;
+        const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(tab.size, style.bold, !!style.italic, style.fontFamily, tab.font);
+        const rise = style.baselineRise ?? docxScript(style.size ?? tab.size, style.verticalAlign, style.bold, style.italic, style.fontFamily, style.emphasis).baselineRise;
+        const paint = style.underlineColor ?? style.color ?? "000000";
+        content.push({kind: "graphics-group", ops: [
+          // Complete the logical tab origin in twips, independently of the
+          // marker's glyph origin. Keep the baseline and stroke offset local.
+          {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, Math.round((x + tab.x) * 20) / 20, y + rise].map(value => cosNumber(value))},
+          {kind: "state-op", operator: "RG", operands: [0, 2, 4].map(i => cosNumber(parseInt(paint.slice(i, i + 2), 16) / 255))},
+          {kind: "state-op", operator: "w", operands: [cosNumber(metrics.width)]},
+          ...metrics.offsets.map(offset => ({kind: "path-op" as const,
+            segments: [{kind: "move" as const, x: 0, y: offset}, {kind: "line" as const, x: width, y: offset}], paint: "S" as const}))
+        ]});
+      }
+    }
   }
   if (link) page.addLinkAnnotation(link);
   if (deviceUnderline) {

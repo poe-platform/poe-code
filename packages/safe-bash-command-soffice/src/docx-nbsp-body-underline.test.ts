@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import {it} from "node:test";
+import {PdfDocument} from "@poe-code/pdf-ast";
+import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
+import {createCommandArguments, toByteSource} from "safe-bash-contracts";
+import {createSofficeCommand, createStoredZipArchive, runSofficeCliSync} from "./index.js";
+
+const encode = (text: string) => new TextEncoder().encode(text);
+function document(family: string, underline: string, text = "HH\u00a0HH", color = "000000") {
+  return createStoredZipArchive({
+    "word/styles.xml": encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="200" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:sz w:val="24"/><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr></w:style></w:styles>'),
+    "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:jc w:val="left"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}" w:eastAsia="${family}" w:cs="${family}"/><w:spacing w:val="0"/><w:sz w:val="24"/><w:color w:val="${color}"/><w:u w:val="${underline}"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r></w:p><w:p><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr><w:t>Second body paragraph.</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1800" w:bottom="1440" w:left="1800" w:header="720" w:footer="720"/></w:sectPr></w:body></w:document>`)
+  });
+}
+
+async function convert(input: Uint8Array, route: "command" | "sync") {
+  const original = input.slice(), fs = createMemoryFuseFileSystem();
+  const files = new Map([["/input.docx", input]]), args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.docx"];
+  try {
+    await writeFuseFile(fs, "/input.docx", input);
+    let stderr = "";
+    const result = route === "sync" ? runSofficeCliSync(args, files) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
+      stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
+    assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+    assert.deepEqual(input, original);
+    assert.deepEqual(files.get("/input.docx"), original);
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
+    const pdf = PdfDocument.load(route === "sync" ? files.get("/output/input.pdf")! : await readFuseFile(fs, "/output/input.pdf"));
+    assert.equal(pdf.pageCount, 1);
+    assert.equal(pdf.getPage(0).width, 612);
+    assert.equal(pdf.getPage(0).height, 792);
+    return pdf.getPage(0).evaluateDisplayList();
+  } finally {await fs.destroy();}
+}
+
+// Foreground glyphs and underline paths recorded from Matbee 2.7.2,
+// LibreOfficeDev 24.8.8.0.0 Emscripten, explicit untracked 12pt DOCX body.
+// Invisible DrawStretchText blanks are not foreground glyphs.
+const references = [
+  {family: "Arial", font: "LiberationSans", baseline: 708.75, glyphs: [90.1, 98.764, 107.45, 110.8, 119.464], spans: [[90, 107.3], [107.35, 110.65], [110.7, 128]], single: [1.3], double: [0.9, 2.2], widths: [0.6, 0.4], ordinaryWidth: 38},
+  {family: "Times New Roman", font: "LiberationSerif", baseline: 708.8, glyphs: [90.1, 98.764, 107.45, 110.45, 119.114], spans: [[90, 107.3], [107.35, 110.35], [110.35, 127.65]], single: [1.4], double: [1, 2.3], widths: [0.7, 0.4], ordinaryWidth: 37.6},
+  {family: "Courier New", font: "LiberationMono", baseline: 710, glyphs: [90.1, 97.3, 104.5, 111.7, 118.9], spans: [[90, 104.4], [104.4, 111.6], [111.6, 126]], single: [1.9], double: [1.4, 2.9], widths: [0.8, 0.5], ordinaryWidth: 36}
+];
+const round = (value: number) => +value.toFixed(6);
+const glyphs = (page: Awaited<ReturnType<typeof convert>>) => page.glyphs.map(glyph => ({text: glyph.unicode, font: glyph.fontName,
+  size: glyph.fontSize, color: glyph.color, matrix: glyph.matrix.map(round), baseline: round(glyph.baselineY)}));
+
+for (const route of ["command", "sync"] as const) for (const reference of references)
+it(`preserves recorded ${reference.family} NBSP body underline portions (${route})`, async () => {
+  const plain = await convert(document(reference.family, "none"), route);
+  assert.equal(plain.paths.length, 0);
+  assert.equal(plain.glyphs.map(g => g.unicode).join(""), "HH\u00a0HHSecond body paragraph.");
+  assert.deepEqual(plain.glyphs.slice(0, 5).map(g => round(g.matrix[4])), reference.glyphs);
+  assert.ok(plain.glyphs.slice(0, 5).every(g => g.fontName.endsWith(reference.font) && g.fontSize === 12 && round(g.baselineY) === reference.baseline));
+  for (const kind of ["single", "double"] as const) {
+    const page = await convert(document(reference.family, kind), route);
+    assert.deepEqual(glyphs(page), glyphs(plain), "all text, fonts, color, baseline and positions survive decoration");
+    assert.deepEqual(page.paths.map(path => {
+      const [start, end] = path.segments;
+      assert.ok(start?.kind === "move" && end?.kind === "line");
+      assert.equal(start.y, end.y);
+      assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
+      assert.equal(path.strokeWidth, reference.widths[kind === "single" ? 0 : 1]);
+      assert.deepEqual(path.strokeMatrix?.map(round), [1, 0, 0, 1, round(start.x), reference.baseline], "serialize relative to the existing baseline");
+      return [round(start.x), round(end.x), round(reference.baseline - start.y)];
+    }), reference.spans.flatMap(([left, right]) => reference[kind].map(offset => [left, right, offset])));
+  }
+});
+
+for (const route of ["command", "sync"] as const) for (const reference of references)
+it(`keeps ${reference.family} ordinary-space underline continuous (${route})`, async () => {
+  const plain = await convert(document(reference.family, "none", "HH HH", "0033CC"), route);
+  for (const kind of ["single", "double"] as const) {
+    const page = await convert(document(reference.family, kind, "HH HH", "0033CC"), route);
+    assert.deepEqual(glyphs(page), glyphs(plain));
+    assert.equal(page.paths.length, kind === "single" ? 1 : 2);
+    for (const path of page.paths) {
+      const [start, end] = path.segments;
+      assert.ok(start?.kind === "move" && end?.kind === "line");
+      assert.equal(start.x, 90.1);
+      assert.equal(round(end.x - start.x), reference.ordinaryWidth);
+      assert.deepEqual(path.strokeColor, {r: 0, g: 0.2, b: 0.8});
+    }
+  }
+});
+
+for (const failure of ["output limit", "cancel publication"] as const)
+it(`keeps NBSP body source and existing PDF atomic on ${failure}`, async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController();
+  const input = document("Arial", "double"), previous = encode("existing PDF");
+  try {
+    await writeFuseFile(fs, "/input.docx", input);
+    await writeFuseFile(fs, "/input.pdf", previous);
+    const publish = fs.publish!.bind(fs);
+    if (failure === "cancel publication") fs.publish = async (...args) => {controller.abort(); return publish(...args);};
+    await assert.rejects(async () => createSofficeCommand({limits: failure === "output limit" ? {maxOutputBytes: 10} : {}}).execute({command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(["--convert-to", "pdf", "/input.docx"]), signal: controller.signal, stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}}),
+    failure === "output limit" ? {message: "Output byte limit exceeded"} : {name: "AbortError"});
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
+  } finally {await fs.destroy();}
+});
+
+for (const route of ["command", "sync"] as const)
+it(`keeps colored text portions continuous over ordinary spaces beside NBSP (${route})`, async () => {
+  const text = "HH HH\u00a0HH HH", color = "0033CC";
+  const plain = await convert(document("Arial", "none", text, color), route);
+  const page = await convert(document("Arial", "double", text, color), route);
+  assert.deepEqual(glyphs(page), glyphs(plain));
+  assert.equal(page.paths.length, 6, "ordinary spaces remain in their text portions; only NBSP splits decoration");
+  for (const path of page.paths) assert.deepEqual(path.strokeColor, {r: 0, g: 0.2, b: 0.8});
+  const spans = page.paths.map(path => {
+    const [start, end] = path.segments;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    return [round(start.x), round(end.x - start.x)];
+  });
+  // The ordinary-space control's complete text width is retained on each side.
+  assert.deepEqual(spans.map(([, width]) => width), [38, 38, 3.3, 3.3, 38, 38]);
+  assert.equal(spans[0]![0], 90);
+  assert.equal(spans[2]![0], 128);
+  assert.equal(spans[4]![0], 131.35);
+});

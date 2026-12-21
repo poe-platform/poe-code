@@ -2029,7 +2029,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const bodyGlyphOriginOffset = bodyPaint && block.direction !== "rtl" ? block.bodyGlyphOriginOffset ?? 0 : 0;
       const glyphOriginOffset = textOriginOffset + bodyGlyphOriginOffset;
       const underlineStyle = styles[0];
-      const hasTab = text.includes("\t");
+      const hasTab = text.includes("\t"), hasHardBlank = text.includes("\u00a0");
       // A generated label owns its suffix tab; authored tabs have their own style.
       const markerUnderline = underlineStyle?.start === 0 && underlineStyle.underlineTab === false
         && text[underlineStyle.end - 1] === "\t" ? underlineStyle : undefined;
@@ -2731,6 +2731,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const deviceUnderline = localUnderline && (underlineStyle?.underline === 1 || underlineStyle?.underline === 2 || underlineStyle?.underline === 3 || underlineStyle?.underline === 5 || underlineStyle?.underline === 6)
             && !underlineStyle?.characterSpacing && !underlineStyle?.autoKerning
             && (!underlineStyle?.verticalAlign || underlineStyle.underline === 3) && !underlineStyle?.smallCaps && !underlineStyle?.emphasis && !wordSpacing;
+          // SwBlankPortion owns its decoration separately from adjacent text.
+          // These ordinary layouts use logical portion origins, with physical
+          // font spans converted by PDFWriter only after each portion completes.
+          const hardBlankUnderline = deviceUnderline && !odtFonts && hasHardBlank
+            && (underlineStyle?.underline === 1 || underlineStyle?.underline === 2)
+            && !underlineStyle.position
+            && !underlineStyle.math && !underlineStyle.pageField && (underlineStyle.horizontalScale ?? 100) === 100;
           let joinedUnderline: {options: Parameters<typeof page.drawLine>[0]; baseline: number; width: number; style: typeof styles[number]; size: number; local: boolean} | undefined;
           const finishJoinedUnderline = () => {
             if (!joinedUnderline) return;
@@ -2758,7 +2765,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               page.drawLine({...options, x1: 0, x2: span, y1: options.y1 - baseline + shift, y2: options.y2 - baseline + shift});
               const content = page.getContentAst(), drawing = content.pop()!;
               content.push({kind: "graphics-group", ops: [
-                {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, left + (local ? textOriginOffset : 0), baseline].map(value => cosNumber(value))}, drawing
+                {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, left + (local && !hardBlankUnderline ? textOriginOffset : 0), baseline].map(value => cosNumber(value))}, drawing
               ]});
               page.setContentAst(content);
             }
@@ -3271,10 +3278,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const hardBlankPortion = bodyPaint && text[offset] === "\u00a0";
               const hardPortion = hardBlankPortion || bodyPaint && text[offset] === "\u2011";
               if (hardPortion) {
+                if (hardBlankPortion && hardBlankUnderline) finishJoinedUnderline();
                 // Hard blanks and nonbreaking hyphens have independent Writer layout widths.
-                // A hard blank's underline joins the preceding rounded glyph origin.
                 const next = portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20;
-                underlineGap += next - x;
+                underlineGap = hardBlankPortion && hardBlankUnderline ? 0 : underlineGap + next - x;
                 x = next;
                 portionLeft = x; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; layoutLoss = 0; trackedGlyphs = undefined;
                 previousStyle = undefined;
@@ -3504,9 +3511,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   const strikeWidth = physicalStrike
                     ? docxFitWidth(segment.text, segment.size, bold, !!italic, paintFamily) * (active?.horizontalScale ?? 100) / 100
                     : advance + segmentLayoutLoss;
+                  const underlineWidth = hardBlankUnderline ? docxFitWidth(segment.text, segment.size, bold, !!italic, active?.fontFamily) : advance + segmentLayoutLoss;
                   if (deviceStrike && quantizedTracking || scriptWords) {
                     if (decorationStart) { decorationLeft = x; decorationWordLeft = wordLeft; decorationWidth = decorationStrikeWidth = 0; }
-                    decorationWidth += scriptWords ? scriptWidth : advance + segmentLayoutLoss;
+                    decorationWidth += scriptWords ? scriptWidth : underlineWidth;
                     decorationStrikeWidth += strikeWidth;
                   }
                   // Script doubles join their unrounded layout advances just like singles.
@@ -3515,7 +3523,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   if (!deviceStraightUnderline || !quantizedTracking && !scriptWords || end === decorationEnd) {
                     for (const offset of doubleUnderline?.offsets.slice(0, (commonUnderlines.has(active!) || deviceUnderline || isolatedUnderlines.has(active!)) && !wordSpacing ? 1 : 2) ?? (active?.underline && active.underline < 4 && !(active.underline === 1 && active.outline) ? [underline ? -underline.offset : segment.size * (active.underlineOffset ?? -0.1)] : [])) for (const [left, right] of active?.underline === 3 ? wordUnderlineRanges(segment.text, value => (!block.pagePosition && active.verticalAlign ? docxFitWidth(value, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) : font.widthOfTextAtSize(value, segment.size)) * (active.horizontalScale ?? 100) / 100) : [[0, advance + (hardBlank ? 0 : Math.min(0, tracking))]]) {
                       if ((active?.emboss || active?.imprint) && active.underline === 1 && (!bodyPaint || active.rotation)) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x + left! - underlineGap, x + right!, y + rise + offset, underline?.width ?? segment.size * 0.05, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor, active.imprint ? -0.3 : 0.3)]);
-                      else drawUnderline({x1: deviceStraightUnderline && (quantizedTracking || scriptWords) ? active?.underline === 3 ? decorationWordLeft : decorationLeft : wordLeft + left! - underlineGap, x2: hardBlankPortion ? portionLeft + Math.round((x + right! + layoutLoss + segmentLayoutLoss - portionLeft) * 20) / 20 : x + right!, y1: y + rise + offset, y2: y + rise + offset, stroke: underlinePaint ? rgb(Number.parseInt(underlinePaint.slice(0, 2), 16) / 255, Number.parseInt(underlinePaint.slice(2, 4), 16) / 255, Number.parseInt(underlinePaint.slice(4, 6), 16) / 255) : color, strokeWidth: underline?.width ?? doubleUnderline?.width ?? segment.size * 0.05}, y + rise, active!, segment.size, localUnderline, deviceStraightUnderline && (quantizedTracking || scriptWords) ? decorationWidth : advance + segmentLayoutLoss);
+                      else drawUnderline({x1: deviceStraightUnderline && (quantizedTracking || scriptWords) ? active?.underline === 3 ? decorationWordLeft : decorationLeft : wordLeft + left! - underlineGap, x2: hardBlankPortion ? portionLeft + Math.round((x + right! + layoutLoss + segmentLayoutLoss - portionLeft) * 20) / 20 : x + right!, y1: y + rise + offset, y2: y + rise + offset, stroke: underlinePaint ? rgb(Number.parseInt(underlinePaint.slice(0, 2), 16) / 255, Number.parseInt(underlinePaint.slice(2, 4), 16) / 255, Number.parseInt(underlinePaint.slice(4, 6), 16) / 255) : color, strokeWidth: underline?.width ?? doubleUnderline?.width ?? segment.size * 0.05}, y + rise, active!, segment.size, localUnderline, deviceStraightUnderline && (quantizedTracking || scriptWords) ? decorationWidth : underlineWidth);
                     }
                   }
                   underlineGap = 0;
@@ -3548,6 +3556,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 page.setContentAst(content); x = rotationPaint.x + rotation.width;
               }
               if (hardPortion) {
+                if (hardBlankPortion && hardBlankUnderline) finishJoinedUnderline();
                 hardPortionAt = Math.min(...[text.indexOf("\u00a0", end), text.indexOf("\u2011", end)].filter(position => position >= 0), limit);
                 x = portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20;
                 portionLeft = x; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; layoutLoss = 0; trackedGlyphs = undefined;

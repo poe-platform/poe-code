@@ -1556,7 +1556,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       count++; wordBytes = 0; wordUnits = 0; wordDecimal = undefined; ascent = 0; descent = 0; natural = 0; hasImage = false;
     };
     let previousCharacter = "", previousStyle = paragraphStyle, previousPaintSize = size, previousFitSize = size;
-    let previousSourceCharacter = "", pendingSpace = "";
+    let previousSourceCharacter = "", pendingSpace = "", hasHardBlank = false;
     const scan = async (value: string, final = false) => {
       value = pendingSpace + value;
       // Retain at most one trailing space so its neighbor is known even when
@@ -1569,6 +1569,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const joinedSpace = discretionaryHyphens && !bidi && character === " " && previousSourceCharacter === "\u2060" && value[offset + 1] !== " ";
         const startsBlankSuffix = character === " " && previousSourceCharacter !== " ";
         previousSourceCharacter = character;
+        hasHardBlank ||= character === "\u00a0";
         if (character !== " ") terminalWord = undefined;
         offset += character.length;
         // Unicode B2 permits breaks on either side of an em-dash group,
@@ -2404,6 +2405,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const deviceUnderline = localUnderline && (underlineStyle?.underline === 1 || underlineStyle?.underline === 2 || underlineStyle?.underline === 3 || underlineStyle?.underline === 5 || underlineStyle?.underline === 6)
         && !underlineStyle?.characterSpacing && (!underlineStyle?.autoKerning || underlineStyle.underline === 1 || underlineStyle.underline === 5)
         && (!underlineStyle?.verticalAlign || underlineStyle.underline === 3) && !underlineStyle?.smallCaps && !underlineStyle?.emphasis && !wordSpacing;
+      // SwBlankPortion paints independently. Retain that ownership for ordinary
+      // uniform DOCX text; actual common formatting selections stay joined.
+      const hardBlankUnderline = deviceUnderline && !odtBodyPaint && hasHardBlank
+        && (underlineStyle?.underline === 1 || underlineStyle?.underline === 2)
+        && !underlineStyle.autoKerning && !underlineStyle.position && !underlineStyle.revision
+        && !underlineStyle.math && !underlineStyle.pageField && (underlineStyle.horizontalScale ?? 100) === 100;
       let joinedUnderline: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; width: number; rise: number; size: number; offset: number; thickness: number; paint: string; local: boolean} | undefined;
       const finishJoinedUnderline = async () => {
         if (!joinedUnderline) return;
@@ -2422,7 +2429,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         else {
           // Common underlines use the logical origin; uniform and isolated ones
           // use the text paint origin. Both serialize relative to the baseline.
-          await pdf.append(`1 0 0 1 ${left + (local ? decorationOriginOffset : 0)} ${y + rise} cm\n`);
+          await pdf.append(`1 0 0 1 ${left + (local && !hardBlankUnderline ? decorationOriginOffset : 0)} ${y + rise} cm\n`);
           // Writer stretches a common portion to its rounded twip width before
           // truncating to the PDF device span; glyph paint keeps its own advances.
           const common = !local && commonUnderline && active.start >= commonStart && active.start + active.length <= commonEnd
@@ -2524,7 +2531,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         joinedOverline = undefined;
       };
       const decorate = async (active: NonNullable<typeof paragraphStyle>, runLeft: number, runRight: number, rise: number, paint: string, space = false, underlineLeft = runLeft, hardBlank = false, width = runRight - runLeft, physicalStrikeWidth?: number, strikeLeft = runLeft) => {
-        if (joinedUnderline && !sameDocxRunProperties(joinedUnderline.active, active)) await finishJoinedUnderline();
+        if (joinedUnderline && !hardBlankUnderline && !sameDocxRunProperties(joinedUnderline.active, active)) await finishJoinedUnderline();
         while (active.start >= commonEnd && commonIndex < commonCount) {
           commonStart = Number(await commonUnderlines.get(BigInt(commonIndex * 3)));
           commonEnd = Number(await commonUnderlines.get(BigInt(commonIndex * 3 + 1)));
@@ -2560,7 +2567,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         // GetBoldStrikeoutOffset/Size, integer half-thickness and HCONV. Reuse
         // the physical device metrics rather than the raw OS/2 strike position.
         const strike = active.fontStrike || active.strike === true ? (active.fontStrike && !(odtBodyPaint && active.strike === "bold") ? docxFontStrike : docxSingleStrike)(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, undefined, active.strike === "bold") : undefined;
-        const doubleUnderline = active.underline === 2 ? docxDoubleUnderline(underlineSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
+        const doubleUnderline = active.underline === 2 && (!hardBlankUnderline || space) ? docxDoubleUnderline(underlineSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const joinStrike = physicalStrikeWidth !== undefined || active.strike === "/" || active.strike === "X" || active.strike && bodyPaint && !frame && !!decorationOriginOffset && !active.revision
           && !active.characterSpacing && !active.rotation && !active.verticalAlign
           && !active.smallCaps && !active.emphasis && !wordSpacing;
@@ -2572,7 +2579,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             offsets: doubleStrike?.offsets ?? [strike ? Math.round(strike.offset * 20) / 20 : paintSize * 0.3],
             thickness: strike ? Math.round(strike.width * 20) / 20 : doubleStrike?.width ?? paintSize * 0.05};
         }
-        for (const offset of [...(doubleUnderline ? doubleUnderline.offsets.slice(0, joinUnderline ? 1 : 2) : active.underline && active.underline < 4 && !(active.underline === 1 && active.outline) && !(space && active.underline === 3) ? [underline ? -underline.offset : (active.underlineOffset ?? -0.1) * paintSize] : []), ...(joinStrike ? [] : doubleStrike?.offsets ?? (active.strike ? [paintSize * 0.3] : []))]) {
+        for (const offset of [...(doubleUnderline ? doubleUnderline.offsets.slice(0, joinUnderline ? 1 : 2) : active.underline && (!hardBlankUnderline || space) && active.underline < 4 && !(active.underline === 1 && active.outline) && !(space && active.underline === 3) ? [underline ? -underline.offset : (active.underlineOffset ?? -0.1) * paintSize] : []), ...(joinStrike ? [] : doubleStrike?.offsets ?? (active.strike ? [paintSize * 0.3] : []))]) {
           const local = offset < 0 ? localUnderline || isolated
             : active.noteLabel && active.strike === true || bodyPaint && !!textOriginOffset && !active.characterSpacing && !active.rotation;
           // Untracked body strikes use the full layout span in integer 720dpi units.
@@ -3158,6 +3165,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 }
                 const hardPortion = boundary !== undefined;
                 if (hardPortion) {
+                  if (boundary === "\u00a0" && hardBlankUnderline) await finishJoinedUnderline();
                   // Hard blanks and nonbreaking hyphens have independent Writer layout widths.
                   x = portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20;
                   portionLeft = x; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; layoutLoss = 0; trackedGlyphs = undefined;
@@ -3267,6 +3275,20 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     x += (await paintText(part.text, part.size)) * scale;
                     paintedCharacter = part.text.slice(-1); paintedSize = part.size; firstCharacter = false;
                   }
+                  if (hardBlankUnderline && active) {
+                    // Accumulate the physical font width across streamed chunks,
+                    // never truncated glyph advances. Ordinary spaces can extend
+                    // this same text portion through decorate().
+                    const width = docxFitWidth(part.text, part.size, active.bold ?? heading, !!active.italic, active.fontFamily);
+                    if (joinedUnderline) { joinedUnderline.right = x; joinedUnderline.width += width; }
+                    else {
+                      const single = active.underline === 1 ? docxSingleUnderline(part.size, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
+                      const double = active.underline === 2 ? docxDoubleUnderline(part.size, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
+                      joinedUnderline = {active, left: patternLeft, right: x, width, rise, size: part.size,
+                        offset: single ? -single.offset : double!.offsets[0]!, thickness: single?.width ?? double!.width,
+                        paint: active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint, local: true};
+                    }
+                  }
                   // Positive tracking advances the next glyph, but stays outside the border.
                   if (runBox && part.text) runBox.right = x + layoutLoss - Math.max(0, tracking);
                   if (active?.strike && active.strikeWords || active?.overline && active.overlineWords) {
@@ -3312,6 +3334,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   }
                 }
                 if (hardPortion) {
+                  if (boundary === "\u00a0" && hardBlankUnderline) await finishJoinedUnderline();
                   x = portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20;
                   portionLeft = x; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; layoutLoss = 0; trackedGlyphs = undefined;
                   paintedCharacter = ""; kernEnabled = false;

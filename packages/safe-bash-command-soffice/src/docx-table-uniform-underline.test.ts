@@ -3,10 +3,11 @@ import {createHash} from "node:crypto";
 import {readFile} from "node:fs/promises";
 import {it} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
-import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
+import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCliSync} from "./index.js";
 import {RetainedOfficeBlocks} from "./retained-office-blocks.js";
+import nbsp from "./fixtures/docx-table-nbsp-underline.json" with {type: "json"};
 import widths from "./fixtures/docx-table-underline-width.json" with {type: "json"};
 import reference from "./fixtures/docx-table-uniform-underline.json" with {type: "json"};
 
@@ -43,9 +44,11 @@ async function convert(family: string, kind: string, route: "command" | "sync", 
 
 // Actual converter 2.7.2 / LibreOfficeDev 24.8.8.0.0 Emscripten,
 // wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Recorded PDF glyphs,
-// strokes and pixels, including six plain controls across both public APIs.
+// strokes and pixels, including plain controls across both public APIs.
+// NBSP references omit DrawStretchText ASCII blanks used only to paint the
+// underline; every source glyph, including NBSP and body spaces, is retained.
 for (const route of ["command", "sync"] as const)
-for (const record of [...reference.records.map(record => ({...record, text: "xxxx"})), ...widths])
+for (const record of [...reference.records.map(record => ({...record, text: "xxxx"})), ...widths, ...nbsp])
 it(`matches uniform table ${record.family} ${record.kind} underline ${record.text} (${route})`, async () => {
   const page = await convert(record.family, record.kind, route, record.text);
   assert.equal(page.width, 612); assert.equal(page.height, 792);
@@ -58,7 +61,7 @@ it(`matches uniform table ${record.family} ${record.kind} underline ${record.tex
     assert.deepEqual([start.x, end.x, start.y, path.strokeWidth!].map(v => +v.toFixed(3)), record.lines[index]);
     assert.equal(start.y, end.y);
     assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
-    assert.deepEqual(path.strokeMatrix, [1, 0, 0, 1, 90.1, glyphs[0]!.baselineY]);
+    assert.deepEqual(path.strokeMatrix, [1, 0, 0, 1, record.text.includes("\u00a0") ? start.x : 90.1, glyphs[0]!.baselineY]);
   }
   for (const glyph of glyphs) assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
   for (const [index, scale] of [2, 4, 8].entries())
@@ -96,8 +99,8 @@ it(`keeps uniform table ${family} underline origins with ${kerning} kerning (${r
 // NBSP controls retain their existing logical origins and separate portion widths.
 // Ordinary-space spans use the recorded physical device widths.
 const controls = [
-  {family: "Arial", glyphs: [90.1, 98.764, 107.45, 110.8, 119.464], spans: [[90, 107.328], [107.35, 110.686], [110.7, 128.028]], width: 38},
-  {family: "Times New Roman", glyphs: [90.1, 98.764, 107.45, 110.45, 119.114], spans: [[90, 107.328], [107.35, 110.35], [110.35, 127.678]], width: 37.6},
+  {family: "Arial", glyphs: [90.1, 98.764, 107.45, 110.8, 119.464], spans: [[90, 107.3], [107.35, 110.65], [110.7, 128]], width: 38},
+  {family: "Times New Roman", glyphs: [90.1, 98.764, 107.45, 110.45, 119.114], spans: [[90, 107.3], [107.35, 110.35], [110.35, 127.65]], width: 37.6},
   {family: "Courier New", glyphs: [90.1, 97.3, 104.5, 111.7, 118.9], spans: [[90, 104.4], [104.4, 111.6], [111.6, 126]], width: 36}
 ];
 for (const route of ["command", "sync"] as const)
@@ -124,7 +127,7 @@ it(`preserves ${control.family} ${kind} table NBSP origins and ordinary-space wi
 
 for (const kind of ["single", "double"])
 for (const kerning of ["absent", "on"] as const)
-for (const text of ["HH\u00a0HH", "mm mm"])
+for (const text of ["HH\u00a0HH", "mm mm", ...(kerning === "absent" ? ["mm\u00a0mm", "nnnn\u00a0nnnn"] : [])])
 it(`keeps table ${kind} ${text} spans across one-byte storage chunks (${kerning})`, async t => {
   const whole = await convert("Arial", kind, "command", text, kerning);
   const table = RetainedOfficeBlocks.prototype.table;
@@ -144,7 +147,7 @@ it(`keeps table ${kind} ${text} spans across one-byte storage chunks (${kerning}
   const {glyphs, paths} = split.evaluateDisplayList();
   const positions = (page: typeof whole) => page.evaluateDisplayList().glyphs.map(g => [g.unicode, +g.matrix[4].toFixed(6), +g.baselineY.toFixed(6)]);
   assert.deepEqual(positions(split), positions(whole));
-  if (text === "mm mm") {
+  if (text === "mm mm" || kerning === "absent") {
     assert.deepEqual(paths, whole.evaluateDisplayList().paths);
     return;
   }
@@ -181,4 +184,26 @@ it(`keeps ordinary ${kind} widths with disabled kerning and missing defaults (${
     assert.deepEqual(actual.paths, expected.paths);
     assert.deepEqual(actual.glyphs.slice(0, 5).map(g => [g.unicode, g.matrix, g.color]), expected.glyphs.slice(0, 5).map(g => [g.unicode, g.matrix, g.color]));
   }
+});
+
+for (const failure of ["output limit", "cancel publication"] as const)
+it(`keeps table NBSP source and existing PDF atomic on ${failure}`, async () => {
+  const entries = readZipArchiveEntries(source);
+  entries.set("word/document.xml", new TextEncoder().encode(reference.xml.replace("xxxx", "mm\u00a0mm")));
+  const input = createStoredZipArchive(Object.fromEntries(entries)), original = input.slice();
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), previous = new TextEncoder().encode("existing PDF");
+  try {
+    await writeFuseFile(fs, "/input.docx", input);
+    await writeFuseFile(fs, "/input.pdf", previous);
+    const publish = fs.publish!.bind(fs);
+    if (failure === "cancel publication") fs.publish = async (...args) => {controller.abort(); return publish(...args);};
+    await assert.rejects(async () => createSofficeCommand({limits: failure === "output limit" ? {maxOutputBytes: 10} : {}}).execute({
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(["--convert-to", "pdf", "/input.docx"]),
+      signal: controller.signal, stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}
+    }), failure === "output limit" ? {message: "Output byte limit exceeded"} : {name: "AbortError"});
+    assert.deepEqual(input, original);
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
+  } finally {await fs.destroy();}
 });

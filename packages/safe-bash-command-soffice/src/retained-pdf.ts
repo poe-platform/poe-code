@@ -911,7 +911,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await pdf.append(`Q\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
             runBox = undefined;
           };
-          let isolatedUnderline = false, uniformUnderline = false, hardUnderlinePortion = false;
+          let isolatedUnderline = false, uniformUnderline = false, hardUnderlinePortion = false, commonUnderline = false;
           let localUnderline: {x: number; y: number; width: number; size: number; bold: boolean; italic: boolean; family: DocxFontFamily | undefined; kind: number; paint: string; deviceSpan: boolean; physicalWidth: number | undefined} | undefined;
           const finishLocalUnderline = async () => {
             if (!localUnderline) return;
@@ -919,12 +919,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const single = kind === 1 ? docxSingleUnderline(size, bold, italic, family) : undefined;
             const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, bold, italic, family);
             // Keep the painted extent until the selection is known to contain no hard blanks.
-            const deviceWidth = deviceSpan ? width : !hardUnderlinePortion ? physicalWidth : undefined;
-            const span = deviceWidth !== undefined ? Math.trunc(Math.round(deviceWidth * 120) / 12) / 10 : width;
-            const logical = !deviceSpan && hardUnderlinePortion;
+            const deviceWidth = deviceSpan ? width : !hardUnderlinePortion || commonUnderline ? physicalWidth : undefined;
+            // A common hard-blank selection completes each text/blank portion in
+            // twips before device conversion, unlike an isolated physical span.
+            const span = commonUnderline && !deviceSpan && deviceWidth !== undefined ? Math.trunc(Math.round(deviceWidth * 20) / 2) / 10
+              : deviceWidth !== undefined ? Math.trunc(Math.round(deviceWidth * 120) / 12) / 10 : width;
+            const logical = !deviceSpan && hardUnderlinePortion && !commonUnderline;
             // Use one text-local transform, including the table translation.
             // Nested absolute coordinates lose precision at high resolution.
-            await pdf.append(`ET\nq\n${logical ? matrix : `1 0 0 1 ${transform[4]! + x + textOriginOffset} ${transform[5]! + y}`} cm\n${paint} RG\n${metrics.width} w\n`);
+            await pdf.append(`ET\nq\n${logical ? matrix : `1 0 0 1 ${transform[4]! + x + (commonUnderline && !deviceSpan ? 0 : textOriginOffset)} ${transform[5]! + y}`} cm\n${paint} RG\n${metrics.width} w\n`);
             for (const offset of metrics.offsets) await pdf.append(`${logical ? x : 0} ${(logical ? y : 0) + offset} m\n${(logical ? x : 0) + span} ${(logical ? y : 0) + offset} l S\n`);
             await pdf.append(`Q\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
             localUnderline = undefined;
@@ -1111,8 +1114,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               // A hard blank keeps the entire selection on the logical grid,
               // including text buffered before a storage chunk boundary.
               hardUnderlinePortion = true;
+              commonUnderline ||= uniformUnderline;
               await finishLocalUnderline();
-              uniformUnderline = false;
+              uniformUnderline = commonUnderline;
               if (Number.isFinite(portionFit)) {
                 if (Number.isFinite(commentFit)) commentCorrection += (Math.round(commentFit * 20 + 1e-9) - Math.round(portionFit * 20 + 1e-9)) / 20;
                 runX += Math.round(portionFit * 20 + 1e-9) / 20 - portionWidth;
@@ -1253,7 +1257,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   || following && !following.underline && active.start + active.length === following.start)
                 && !(precedingStyle && precedingStyle.underline === active.underline && precedingStyle.start + precedingStyle.length === active.start)
                 && !(following && following.underline === active.underline && active.start + active.length === following.start);
-              uniformUnderline = ordinaryUnderline && active?.start === 0 && !precedingStyle && !following && !hardUnderlinePortion;
+              uniformUnderline = ordinaryUnderline && active?.start === 0 && !precedingStyle && !following && (!hardUnderlinePortion || commonUnderline);
               while (nextImage && !nextImage.done && nextImage.value.textOffset <= position) {
                 const image = nextImage.value;
                 textY -= image.height * Math.min(1, Math.max(1, cellWidth - 12) / image.width) + (image.textOffset > previousText ? 16 : 0);

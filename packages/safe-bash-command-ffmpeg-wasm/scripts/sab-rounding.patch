@@ -1,0 +1,40 @@
+--- a/libavfilter/vf_sab.c
++++ b/libavfilter/vf_sab.c
+@@ -27,6 +27,7 @@
+ #include "libavutil/opt.h"
+ #include "libavutil/pixdesc.h"
+ #include "libswscale/swscale.h"
++#include "libswscale/swscale_internal.h"
+ 
+ #include "avfilter.h"
+ #include "filters.h"
+@@ -140,6 +141,19 @@
+     close_filter_param(&s->chroma);
+ }
+ 
++/* Match the native x86 vertical prefilter's per-tap truncation. */
++static void sab_yuv2plane(const int16_t *filter, int filter_size,
++                          const int16_t **src, uint8_t *dst, int width,
++                          const uint8_t *dither, int offset)
++{
++    for (int x = 0; x < width; x++) {
++        int value = (dither[(x + offset) & 7] + (filter_size - 1) * 8) >> 4;
++        for (int j = 0; j < filter_size; j++)
++            value += (src[j][x] * filter[j]) >> 16;
++        dst[x] = av_clip_uint8(value >> 3);
++    }
++}
++
+ static int open_filter_param(FilterParam *f, int width, int height, unsigned int sws_flags)
+ {
+     SwsVector *vec;
+@@ -159,6 +173,9 @@
+                                            width, height, AV_PIX_FMT_GRAY8,
+                                            sws_flags, &sws_f, NULL, NULL);
+     sws_freeVec(vec);
++    if (!f->pre_filter_context)
++        return AVERROR(ENOMEM);
++    sws_internal(f->pre_filter_context)->yuv2planeX = sab_yuv2plane;
+ 
+     vec = sws_getGaussianVec(f->strength, 5.0);
+     for (i = 0; i < COLOR_DIFF_COEFF_SIZE; i++) {

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import recordedThick from "./fixtures/odt-docx-thick/expected.json" with { type: "json" };
 import recordedDotted from "./fixtures/odt-docx-dotted/expected.json" with { type: "json" };
 import recordedColors from "./fixtures/odt-docx-underline-color/expected.json" with { type: "json" };
 import recorded from "./fixtures/odt-docx-underline/expected.json" with { type: "json" };
@@ -12,7 +13,7 @@ import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, ru
 const encode = (text: string) => new TextEncoder().encode(text);
 const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"';
 function document(body: string, family = "Arial", story = "", kind = "single", color = "font-color") {
-  const underline = `style:text-underline-style="${kind === "dotted" ? "dotted" : "solid"}" style:text-underline-type="${kind === "dotted" ? "single" : kind}" style:text-underline-width="auto" style:text-underline-color="${color}"`;
+  const underline = `style:text-underline-style="${kind === "dotted" ? "dotted" : "solid"}" style:text-underline-type="${kind === "dotted" || kind === "thick" ? "single" : kind}" style:text-underline-width="${kind === "thick" ? "bold" : "auto"}" style:text-underline-color="${color}"`;
   const styles = `<style:style style:name="Base" style:family="paragraph"><style:text-properties fo:font-family="${family}" fo:font-size="18pt" fo:color="#3466A3"/></style:style><style:style style:name="Paragraph" style:family="paragraph" style:parent-style-name="Base"><style:text-properties ${underline}/></style:style><style:style style:name="On" style:family="text"><style:text-properties ${underline}/></style:style><style:style style:name="Inherited" style:family="text" style:parent-style-name="On"/><style:style style:name="Off" style:family="text"><style:text-properties style:text-underline-style="none"/></style:style>`;
   return createStoredZipArchive({
     "content.xml": encode(`<office:document-content ${ns}><office:body><office:text>${body}</office:text></office:body></office:document-content>`),
@@ -33,6 +34,7 @@ function inspect(bytes: Uint8Array, part: string) {
       const properties = run.children.find(node => node.localName === "rPr")?.children ?? [];
       return {text: [...elements(run)].filter(node => node.localName === "t").map(node => node.text).join(""),
         underline: attribute(properties.find(node => node.localName === "u"), "val"),
+        bold: properties.some(node => node.localName === "b" && !["0", "false", "off"].includes(attribute(node, "val") ?? "")),
         underlineColor: attribute(properties.find(node => node.localName === "u"), "color"),
         size: attribute(properties.find(node => node.localName === "sz"), "val"),
         color: attribute(properties.find(node => node.localName === "color"), "val"),
@@ -51,8 +53,8 @@ async function convert(input: Uint8Array, route: "command" | "file" | "map" = "c
   assert.deepEqual(files.get("/input.odt"), input);
   return route === "map" ? files.get("/input.docx")! : readFuseFile(fs, "/input.docx");
 }
-// Recorded LibreOffice WASM 2.7.2 exports retain single/double/dotted/none in all three fonts.
-for (const kind of ["single", "double", "dotted"]) {
+// Recorded LibreOffice WASM 2.7.2 exports retain single/double/dotted/thick/none in all three fonts.
+for (const kind of ["single", "double", "dotted", "thick"]) {
   for (const family of ["Arial", "Times New Roman", "Courier New"]) {
     for (const mode of ["span", "paragraph", "inherited", "nested"] as const) it(`retains ${family} ${mode} ${kind} underline in DOCX`, async () => {
       const body = mode === "paragraph" ? '<text:p text:style-name="Paragraph">ABC</text:p>' : mode === "nested" ? '<text:p text:style-name="Paragraph"><text:span>A<text:span text:style-name="Off">B</text:span>C</text:span></text:p>' : `<text:p text:style-name="Base">A<text:span text:style-name="${mode === "inherited" ? "Inherited" : "On"}">B</text:span>C</text:p>`;
@@ -134,4 +136,15 @@ for (const sample of recordedDotted) it(`matches recorded DOCX dotted underline 
   assert.deepEqual(runs.flatMap(run => [...run.text].map(text => ({text, underline: run.underline ?? "none"}))),
     sample.runs.flatMap(run => [...run.text].map(text => ({text, underline: run.underline}))));
   for (const run of runs) assert.deepEqual([run.family, run.size, run.color], [sample.family, "36", "3466A3"]);
+});
+
+// Exact ODT inputs and resolved run/style underlines from LibreOffice WASM 2.7.2.
+// Bold underline width changes the decoration, never the glyph weight.
+for (const sample of recordedThick) it(`matches recorded DOCX thick underline for ${sample.file}`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-docx-thick/${sample.file}`, import.meta.url)));
+  const {runs} = inspect(await convert(input), "document");
+  assert.equal(runs.map(run => run.text).join(""), "AAAA BBBB CCCC");
+  assert.deepEqual(runs.flatMap(run => [...run.text].map(text => ({text, underline: run.underline ?? "none"}))),
+    sample.runs.flatMap(run => [...run.text].map(text => ({text, underline: run.underline}))));
+  for (const run of runs) assert.deepEqual([run.family, run.size, run.color, run.bold], [sample.family, "36", "3466A3", false]);
 });

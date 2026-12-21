@@ -1,0 +1,608 @@
+[
+  {
+    "file": "odt-docx-heavy-underline-arial-normal-span.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-arial-normal-paragraph.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-arial-normal-inherited.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-arial-normal-nested.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-arial-single-span.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "single"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-arial-single-paragraph.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "single"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-arial-single-inherited.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "single"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-arial-single-nested.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "single"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "single"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-arial-bold-solid-span.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "thick"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-arial-bold-solid-paragraph.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "thick"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-arial-bold-solid-inherited.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "thick"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-arial-bold-solid-nested.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "thick"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "thick"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-times-normal-span.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-times-normal-paragraph.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-times-normal-inherited.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-times-normal-nested.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-times-single-span.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "single"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-times-single-paragraph.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "single"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-times-single-inherited.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "single"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-times-single-nested.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "single"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "single"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-times-bold-solid-span.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "thick"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-times-bold-solid-paragraph.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "thick"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-times-bold-solid-inherited.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "thick"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-times-bold-solid-nested.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "thick"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "thick"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-courier-normal-span.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-courier-normal-paragraph.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-courier-normal-inherited.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-courier-normal-nested.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-courier-single-span.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "single"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-courier-single-paragraph.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "single"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-courier-single-inherited.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "single"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-courier-single-nested.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "single"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "single"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-courier-bold-solid-span.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "thick"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-courier-bold-solid-paragraph.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "thick"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-courier-bold-solid-inherited.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "thick"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-courier-bold-solid-nested.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "thick"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "thick"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-arial-bold-solid-width-reset.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "thick"
+      },
+      {
+        "text": "BBBB",
+        "underline": "single"
+      },
+      {
+        "text": " CCCC",
+        "underline": "thick"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-times-bold-solid-width-reset.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "thick"
+      },
+      {
+        "text": "BBBB",
+        "underline": "single"
+      },
+      {
+        "text": " CCCC",
+        "underline": "thick"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-heavy-underline-courier-bold-solid-width-reset.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "thick"
+      },
+      {
+        "text": "BBBB",
+        "underline": "single"
+      },
+      {
+        "text": " CCCC",
+        "underline": "thick"
+      }
+    ]
+  }
+]

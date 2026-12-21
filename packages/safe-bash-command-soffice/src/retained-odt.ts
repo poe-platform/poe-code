@@ -1,3 +1,4 @@
+import { retainOdtDocxInsertions } from "./retained-odt-docx-insertions.js";
 import { retainOdtDocxTableWidths } from "./retained-odt-docx-table-widths.js";
 import { odtTableNames, retainOdtTableNames } from "./retained-odt-table-names.js";
 import { retainOdtDocxCellProperties } from "./retained-odt-docx-cell-properties.js";
@@ -359,9 +360,10 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     }
   }
   let ordinaryParagraph = false;
+  const insertions = docx ? await retainOdtDocxInsertions(xml, storage, signal) : undefined;
   let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
-    if (token.kind === "start-name" && ["text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:page-number", "text:page-count", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
+    if (token.kind === "start-name" && ["text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:page-number", "text:page-count", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
   }
   const bookmarkEnds = new SpanMap(storage, signal);
   const commentEnds = new SpanMap(storage, signal);
@@ -384,13 +386,39 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const docxRuns = async (end: string, deleted = false) => {
     wordStart = true;
     let hyperlink = false, pageField = false, conditionalField = false, collapseSpace = false;
+    let insertion: SofficeSnapshot | undefined;
     for (;;) {
       signal.throwIfAborted();
       const next = await tokens.next();
       if (next.done) return;
       const token = next.value;
-      if (token.kind === "end-name" && await name(token) === end) return;
-      if (token.kind === "start-name" && await name(token) === "text:change") {
+      if (token.kind === "end-name" && await name(token) === end) {
+        if (insertion) throw new Error("Unsupported paragraph-spanning ODT insertion");
+        return;
+      }
+      if (token.kind === "start-name" && ["text:change-start", "text:change-end"].includes(await name(token))) {
+        const closing = await name(token) === "text:change-end";
+        let attribute = "", key: SofficeSnapshot | undefined;
+        for (;;) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done || next.value.kind === "start-end") break;
+          const part = next.value;
+          if (part.kind === "attribute-name") attribute = await name(part);
+          if (part.kind === "attribute-value" && attribute === "text:change-id") key = await retainXmlText(storage, xml.read(part.range), signal, false);
+        }
+        const metadata = key && await insertions?.get(key);
+        if (!metadata) continue;
+        if (closing) {
+          if (insertion?.position === metadata.position) { await markup("</w:ins>"); insertion = undefined; }
+        } else {
+          if (insertion) throw new Error("Unsupported nested ODT insertion");
+          await markup(`<w:ins w:id="${revisionCount++}"`);
+          await add(metadata);
+          await markup(">");
+          insertion = metadata;
+        }
+      } else if (token.kind === "start-name" && await name(token) === "text:change") {
         if (deleted) throw new Error("Unsupported nested ODT deletion");
         let attribute = "", key: SofficeSnapshot | undefined;
         for (;;) {

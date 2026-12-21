@@ -1,0 +1,176 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 (LibreOffice WASM); saved DOCX XML",
+  "cases": [
+    {
+      "id": "odt-docx-tracked-arial-none",
+      "sha256": "c5eb19937bbcd3d6e58ad5f4de9c8910f7020f224944f4a81d0ac96d6f6cbe64",
+      "paragraphs": {
+        "all": [
+          "DocStart",
+          "Before MARKER after.",
+          "DocEnd"
+        ],
+        "accepted": [
+          "DocStart",
+          "Before MARKER after.",
+          "DocEnd"
+        ],
+        "rejected": [
+          "DocStart",
+          "Before MARKER after.",
+          "DocEnd"
+        ]
+      },
+      "revisions": []
+    },
+    {
+      "id": "odt-docx-tracked-arial-insertion",
+      "sha256": "f16956e8b94ed061701574cd8e7ed942d4e618c6798f8bae96e2f0169b272266",
+      "paragraphs": {
+        "all": [
+          "DocStart",
+          "Before MARKER after.",
+          "DocEnd"
+        ],
+        "accepted": [
+          "DocStart",
+          "Before MARKER after.",
+          "DocEnd"
+        ],
+        "rejected": [
+          "DocStart",
+          "Before  after.",
+          "DocEnd"
+        ]
+      },
+      "revisions": [
+        {
+          "tag": "ins",
+          "paragraph": 1,
+          "start": 7,
+          "end": 13,
+          "text": "MARKER",
+          "textTags": [
+            "t"
+          ],
+          "author": "Test Editor",
+          "date": "2020-01-02T03:04:05Z"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-tracked-times-none",
+      "sha256": "a99f9218df6f64a7e6f9e42a2f9e1a5ed00f899532db32671068c3a5f62c36f7",
+      "paragraphs": {
+        "all": [
+          "DocStart",
+          "Before MARKER after.",
+          "DocEnd"
+        ],
+        "accepted": [
+          "DocStart",
+          "Before MARKER after.",
+          "DocEnd"
+        ],
+        "rejected": [
+          "DocStart",
+          "Before MARKER after.",
+          "DocEnd"
+        ]
+      },
+      "revisions": []
+    },
+    {
+      "id": "odt-docx-tracked-times-insertion",
+      "sha256": "c70d44bc8aefdfb96f8b413952adda82231bdb0c7e1d97e3afb6c54129103f5b",
+      "paragraphs": {
+        "all": [
+          "DocStart",
+          "Before MARKER after.",
+          "DocEnd"
+        ],
+        "accepted": [
+          "DocStart",
+          "Before MARKER after.",
+          "DocEnd"
+        ],
+        "rejected": [
+          "DocStart",
+          "Before  after.",
+          "DocEnd"
+        ]
+      },
+      "revisions": [
+        {
+          "tag": "ins",
+          "paragraph": 1,
+          "start": 7,
+          "end": 13,
+          "text": "MARKER",
+          "textTags": [
+            "t"
+          ],
+          "author": "Test Editor",
+          "date": "2020-01-02T03:04:05Z"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-tracked-courier-none",
+      "sha256": "1dc2569434c0526eb474517f08b4bffc40cf068ae1c4c118f8762cb95c03ec12",
+      "paragraphs": {
+        "all": [
+          "DocStart",
+          "Before MARKER after.",
+          "DocEnd"
+        ],
+        "accepted": [
+          "DocStart",
+          "Before MARKER after.",
+          "DocEnd"
+        ],
+        "rejected": [
+          "DocStart",
+          "Before MARKER after.",
+          "DocEnd"
+        ]
+      },
+      "revisions": []
+    },
+    {
+      "id": "odt-docx-tracked-courier-insertion",
+      "sha256": "3bbe65bda04e2ab9450e4d96805a5e8823f54baf2db36a7462125af80d2ba323",
+      "paragraphs": {
+        "all": [
+          "DocStart",
+          "Before MARKER after.",
+          "DocEnd"
+        ],
+        "accepted": [
+          "DocStart",
+          "Before MARKER after.",
+          "DocEnd"
+        ],
+        "rejected": [
+          "DocStart",
+          "Before  after.",
+          "DocEnd"
+        ]
+      },
+      "revisions": [
+        {
+          "tag": "ins",
+          "paragraph": 1,
+          "start": 7,
+          "end": 13,
+          "text": "MARKER",
+          "textTags": [
+            "t"
+          ],
+          "author": "Test Editor",
+          "date": "2020-01-02T03:04:05Z"
+        }
+      ]
+    }
+  ]
+}

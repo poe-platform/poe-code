@@ -1,0 +1,206 @@
+{
+  "converter": "@matbee/libreoffice-converter 2.7.2",
+  "edit": "Set only common Effect fo:letter-spacing to normal",
+  "cases": [
+    {
+      "name": "positive-inherited",
+      "sha256": "c4d6e911f21bc87cd507d36a10694d61fa6e35731922cb5fcfb9784881626437",
+      "commonSpacing": "2pt",
+      "referenceCommonSpacing": "0.028in",
+      "originalBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          264.0820007324219,
+          200.69802856445312
+        ]
+      },
+      "editedBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          242.08200073242188,
+          200.69802856445312
+        ]
+      },
+      "initialPixelsExact144And288Dpi": true
+    },
+    {
+      "name": "positive-direct-same",
+      "sha256": "93eff6ffebe6a076fcd43b6d541c4e3dbf076dd68778b3978ccf990a820e3bf9",
+      "commonSpacing": "2pt",
+      "referenceCommonSpacing": "0.028in",
+      "originalBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          264.0820007324219,
+          200.69802856445312
+        ]
+      },
+      "editedBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          264.0820007324219,
+          200.69802856445312
+        ]
+      },
+      "initialPixelsExact144And288Dpi": true
+    },
+    {
+      "name": "positive-direct-off",
+      "sha256": "318d8696407d9f0670ae41fbf12291f73cb8004b88837bc301785382eac2f932",
+      "commonSpacing": "2pt",
+      "referenceCommonSpacing": "0.028in",
+      "originalBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          242.08200073242188,
+          200.69802856445312
+        ]
+      },
+      "editedBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          242.08200073242188,
+          200.69802856445312
+        ]
+      },
+      "initialPixelsExact144And288Dpi": true
+    },
+    {
+      "name": "positive-child",
+      "sha256": "0f45668e53c12c11c22faaf0060f0aced4ede7499df96e116a2c95c59476658b",
+      "commonSpacing": "2pt",
+      "referenceCommonSpacing": "0.028in",
+      "originalBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          264.0820007324219,
+          200.69802856445312
+        ]
+      },
+      "editedBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          242.08200073242188,
+          200.69802856445312
+        ]
+      },
+      "initialPixelsExact144And288Dpi": true
+    },
+    {
+      "name": "negative-inherited",
+      "sha256": "90be2e4dc4bbdbd23f0477a4d699f30760d1ec6f2912a8491b6ce71fc7e3623a",
+      "commonSpacing": "-1pt",
+      "referenceCommonSpacing": "-0.0138in",
+      "originalBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          232.08200073242188,
+          200.69802856445312
+        ]
+      },
+      "editedBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          242.08200073242188,
+          200.69802856445312
+        ]
+      },
+      "initialPixelsExact144And288Dpi": true
+    },
+    {
+      "name": "negative-direct-same",
+      "sha256": "263b79fe13048d944e3dcc2f862acca85945992b7126338c47476d45829666ff",
+      "commonSpacing": "-1pt",
+      "referenceCommonSpacing": "-0.0138in",
+      "originalBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          232.08200073242188,
+          200.69802856445312
+        ]
+      },
+      "editedBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          232.08200073242188,
+          200.69802856445312
+        ]
+      },
+      "initialPixelsExact144And288Dpi": true
+    },
+    {
+      "name": "negative-direct-off",
+      "sha256": "e536e1372ad5ba5cbcd8a78bd75add0dbdb760735c71cc16934497e5eea9bfad",
+      "commonSpacing": "-1pt",
+      "referenceCommonSpacing": "-0.0138in",
+      "originalBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          242.08200073242188,
+          200.69802856445312
+        ]
+      },
+      "editedBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          242.08200073242188,
+          200.69802856445312
+        ]
+      },
+      "initialPixelsExact144And288Dpi": true
+    },
+    {
+      "name": "negative-child",
+      "sha256": "70476b64c536a5c5d6068912e4f552757cb09109d9d7b62fcce9c3e1bc6b23f5",
+      "commonSpacing": "-1pt",
+      "referenceCommonSpacing": "-0.0138in",
+      "originalBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          232.08200073242188,
+          200.69802856445312
+        ]
+      },
+      "editedBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          242.08200073242188,
+          200.69802856445312
+        ]
+      },
+      "initialPixelsExact144And288Dpi": true
+    }
+  ]
+}

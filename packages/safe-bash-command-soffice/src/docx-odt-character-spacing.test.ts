@@ -23,7 +23,8 @@ function inspect(output: Uint8Array) {
   assert.equal(header.getUint16(8, true), 0);
   assert.equal(header.getUint16(28, true), 0);
   assert.equal(decode(output.subarray(30, 38)), "mimetype");
-  const content = [...elements(parseXml(decode(parts.get("content.xml")), {retainContent: true}))];
+  const document = parseXml(decode(parts.get("content.xml")), {retainContent: true});
+  const content = [...elements(document)];
   const styles = [...elements(parseXml(decode(parts.get("styles.xml"))))];
   const manifest = [...elements(parseXml(decode(parts.get("META-INF/manifest.xml"))))];
   for (const node of manifest.filter(node => node.localName === "file-entry")) {
@@ -34,11 +35,23 @@ function inspect(output: Uint8Array) {
     const name = attr(node, "style-name");
     if (name) assert.ok([...content, ...styles].some(style => attr(style, "name") === name), name);
   }
-  return content.filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(span => {
-    const style = content.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
-    const properties = style.children.find(node => node.localName === "text-properties")!;
-    return {text: text(span), spacing: attr(properties, "letter-spacing"), properties};
-  });
+  const definitions = [...content, ...styles].filter(node => node.localName === "style");
+  function spacing(style: XmlElement | undefined): string | undefined {
+    if (!style) return undefined;
+    const properties = style.children.find(node => node.localName === "text-properties");
+    return (properties && attr(properties, "letter-spacing")) ?? spacing(definitions.find(node => attr(node, "name") === attr(style, "parent-style-name")));
+  }
+  const runs: {text: string; spacing: string | undefined; properties: XmlElement}[] = [];
+  function visit(node: XmlElement, inherited?: string) {
+    const style = definitions.find(style => attr(style, "name") === attr(node, "style-name"));
+    const resolved = spacing(style) ?? inherited;
+    if (node.localName === "span" && !node.children.some(child => child.localName === "span")) {
+      runs.push({text: text(node), spacing: resolved, properties: style!.children.find(node => node.localName === "text-properties")!});
+    }
+    for (const child of node.children) visit(child, resolved);
+  }
+  visit(document);
+  return runs;
 }
 
 // Recorded LibreOffice WASM converter 2.7.2 ODT: -0.0138in and 0.028in.
@@ -82,7 +95,7 @@ it("keeps inherited spacing, direct overrides and resets within streamed table-c
     ["Before ", "", undefined],
     [" café  🙂 ".repeat(2000), '<w:rStyle w:val="Child"/>', "2pt"],
     ["Condensed", '<w:rStyle w:val="Child"/><w:spacing w:val="-20"/>', "-1pt"],
-    ["Reset", '<w:rStyle w:val="Child"/><w:spacing w:val="0"/>', undefined],
+    ["Reset", '<w:rStyle w:val="Child"/><w:spacing w:val="0"/>', "normal"],
     ["Fraction", '<w:spacing w:val="1"/>', "0.05pt"],
     ["Scaled", '<w:w w:val="150"/>', undefined],
     ["Kerned", '<w:kern w:val="24"/>', undefined],

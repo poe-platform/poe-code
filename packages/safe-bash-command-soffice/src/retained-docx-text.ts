@@ -1008,8 +1008,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const characterStyleSpacing = spacingOwner === undefined ? undefined : spacingOwner === 1n;
         const hiddenOwner = characterStyle ? await runProperties?.characterStyleHidden.get(BigInt(run.name.start)) : undefined;
         const characterStyleHidden = hiddenOwner === undefined ? undefined : hiddenOwner === 1n;
-        // Keep direct visible resets and resolved paragraph toggles explicit.
-        const hidden = documentBlocks?.preserveHiddenText ? inherited & (1n << 50n) ? true : characterStyleHidden === false ? false : directHidden : undefined;
+        // Keep editable visibility and PDF visible-reset portion boundaries explicit.
+        const hidden = documentBlocks?.preserveHiddenText ? inherited & (1n << 50n) ? true : characterStyleHidden === false ? false : directHidden
+          : pdf && directHidden === false ? false : undefined;
         const characterStyleScale = characterStyle && !!await runProperties?.characterStyleScales.get(BigInt(run.name.start)) || undefined;
         const characterStyleKerning = characterStyle && !!await runProperties?.characterStyleKernings.get(BigInt(run.name.start)) || undefined;
         const characterStyleItalic = characterStyle && !!await runProperties?.characterStyleItalics.get(BigInt(run.name.start)) || undefined;

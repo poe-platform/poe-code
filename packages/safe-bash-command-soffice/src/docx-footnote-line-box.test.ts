@@ -12,7 +12,7 @@ function fixture(size: number, reverse: boolean, spacing: string, pageHeight = 7
   return createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document xmlns:w="${w}"><w:body>${filler}<w:p><w:r><w:t>Body</w:t><w:footnoteReference w:id="1"/></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="${pageHeight * 20}"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`,
     "word/_rels/document.xml.rels": '<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/></Relationships>',
-    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:rPr><w:sz w:val="24"/></w:rPr></w:style></w:styles>`,
+    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr></w:style></w:styles>`,
     "word/footnotes.xml": `<w:footnotes xmlns:w="${w}"><w:footnote w:id="1"><w:p><w:pPr>${spacing}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="${size * 2}"/></w:rPr><w:footnoteRef/></w:r>${runs.join("")}</w:p></w:footnote></w:footnotes>`
   }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
 }
@@ -34,9 +34,9 @@ async function convert(input: Uint8Array, mode: "command" | "sync") {
 }
 
 // Writer's rounded font boxes: Arial 8pt = 7.5 + 1.7; Courier 8pt = 6.65 + 2.4.
-// At 24pt they are 22.5 + 5.1 and 20 + 7.2. Combining portions retains both maxima.
+// At 24pt they are 22.55 + 5.1 and 20 + 7.2. Combining portions retains both maxima.
 for (const mode of ["command", "sync"] as const) for (const reverse of [false, true])
-for (const [size, natural, descent] of [[8, 9.9, 2.4], [24, 29.7, 7.2]] as const)
+for (const [size, natural, descent] of [[8, 9.9, 2.4], [24, 29.75, 7.2]] as const)
 for (const [rule, spacing, height, baseline] of [
   ["natural", "", natural, descent],
   ["auto", '<w:spacing w:line="360" w:lineRule="auto"/>', natural, descent],

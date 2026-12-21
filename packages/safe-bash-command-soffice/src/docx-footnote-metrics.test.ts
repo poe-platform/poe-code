@@ -87,7 +87,7 @@ for (const [size, rule, line, expected] of [
   const input = createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document xmlns:w="${w}"><w:body><w:p><w:r><w:t>Body</w:t><w:footnoteReference w:id="1"/></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/></Relationships>`,
-    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:style w:type="paragraph" w:styleId="Note"><w:pPr>${spacing}</w:pPr></w:style></w:styles>`,
+    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Note"><w:pPr>${spacing}</w:pPr></w:style></w:styles>`,
     "word/footnotes.xml": `<w:footnotes xmlns:w="${w}"><w:footnote w:id="1"><w:p><w:pPr>${inherited ? '<w:pStyle w:val="Note"/>' : spacing}</w:pPr><w:r><w:rPr><w:sz w:val="${size * 2}"/></w:rPr><w:footnoteRef/><w:t>First</w:t><w:br/><w:t>Second</w:t><w:br/><w:t>Last</w:t></w:r></w:p></w:footnote></w:footnotes>`
   }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
   const fs = createMemoryFuseFileSystem(), files = new Map([["/input.docx", input]]);

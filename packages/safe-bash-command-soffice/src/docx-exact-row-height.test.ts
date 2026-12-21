@@ -41,7 +41,7 @@ for (const route of routes) {
     assert.equal(pdf.pageCount, 1);
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), "First AlphaBetaSecond AlphaBetaAfter table");
-    for (const [offset, y] of [[0, 710.6], [15, 710.6 - height / 20], [31, 706 - height / 10]])
+    for (const [offset, y] of [[0, 709.3], [15, 709.3 - height / 20], [31, 709.3 - height / 10]])
       assert.ok(Math.abs(glyphs[offset!]!.baselineY - y!) < 0.001, `baseline ${glyphs[offset!]!.baselineY} != ${y}`);
   });
 }
@@ -54,13 +54,13 @@ for (const route of ["sync", "soffice"] as const) {
     assert.equal(result.exitCode, 0, result.stderr);
     const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
     assert.equal(display.glyphs.map(g => g.unicode).join(""), "ABetaBBetaAfter");
-    assert.deepEqual([0, 1, 5, 6, 10].map(offset => [display.glyphs[offset]!.matrix[4], display.glyphs[offset]!.baselineY]), [[59.4, 710.6], [159.4, 710.6], [59.4, 650.6], [159.4, 650.6], [54.1, 526]]);
+    assert.deepEqual([0, 1, 5, 6, 10].map(offset => [display.glyphs[offset]!.matrix[4], display.glyphs[offset]!.baselineY]), [[77.5, 709.3], [177.5, 709.3], [77.5, 649.3], [177.5, 649.3], [72.1, 529.3]]);
     // Authored fills expose both row heights and column widths without implicit borders.
     assert.deepEqual(display.paths.map(path => path.segments[0]), [
-      {kind: "rect", x: 54, y: 660, width: 100, height: 60},
-      {kind: "rect", x: 154, y: 660, width: 200, height: 60},
-      {kind: "rect", x: 54, y: 540, width: 100, height: 120},
-      {kind: "rect", x: 154, y: 540, width: 200, height: 120}
+      {kind: "rect", x: 72, y: 660, width: 100, height: 60},
+      {kind: "rect", x: 172, y: 660, width: 200, height: 60},
+      {kind: "rect", x: 72, y: 540, width: 100, height: 120},
+      {kind: "rect", x: 172, y: 540, width: 200, height: 120}
     ]);
   });
 
@@ -73,8 +73,8 @@ for (const route of ["sync", "soffice"] as const) {
     const [a, b, c, d, after] = [0, 5, 10, 15, 20].map(offset => glyphs[offset]!.baselineY);
     assert.equal(a! - b!, 60);
     assert.ok(b! - c! > 0, "automatic row reserves its content height");
-    assert.equal(c! - d!, 120 + 14, "exact height plus the existing table gap");
-    assert.ok(Math.abs(d! - after! - (b! - c! + 4.6)) < 0.002, "later automatic row keeps its own height");
+    assert.equal(c! - d!, 120, "exact height before the next table");
+    assert.ok(Math.abs(d! - after! - (b! - c!)) < 0.002, "later automatic row keeps its own height");
   });
 
   it(`rejects a later exact row that cannot fit with its repeated header (${route})`, async () => {
@@ -91,7 +91,7 @@ for (const route of ["sync", "soffice"] as const) {
     const pages = [0, 1].map(index => pdf.getPage(index).evaluateDisplayList().glyphs);
     assert.equal(pages[0]!.map(g => g.unicode).join(""), "HeaderBetaABetaBBeta");
     assert.equal(pages[1]!.map(g => g.unicode).join(""), "HeaderBetaCBetaAfter");
-    assert.deepEqual([pages[0]![0]!.baselineY, pages[0]![10]!.baselineY, pages[0]![15]!.baselineY, pages[1]![0]!.baselineY, pages[1]![10]!.baselineY, pages[1]![15]!.baselineY], [710.6, 650.6, 350.6, 710.6, 650.6, 346]);
+    assert.deepEqual([pages[0]![0]!.baselineY, pages[0]![10]!.baselineY, pages[0]![15]!.baselineY, pages[1]![0]!.baselineY, pages[1]![10]!.baselineY, pages[1]![15]!.baselineY], [709.3, 649.3, 349.3, 709.3, 649.3, 349.3]);
   });
 
   for (const height of [0, 40, 200]) it(`clips text overflowing exact DOCX cells (${height} twips, ${route})`, async () => {

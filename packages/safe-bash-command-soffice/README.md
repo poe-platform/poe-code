@@ -116,6 +116,9 @@ the line box; percentages scale the resolved font metrics and retain the followi
 paragraph's position. Proportional and exact spacing also survive DOCX and RTF
 exports and header/footer PDF layout, including inherited values and normal resets.
 Exact spacing stays fixed even when it is smaller than the text's natural height.
+Minimum paragraph heights survive body, header and footer PDF, DOCX and RTF export,
+including inherited and default styles; zero resets restore natural line height,
+and taller fonts expand beyond the minimum.
 DOCX/RTF use Writer's integer conversion: 101% saves 242 units and can reopen
 as ordinary spacing, while 150% and 200% retain their larger advances. Positive percentages from 1% to below 50% use 50% leading.
 Numeric zero percentages, including `0.0%` and `00%`, keep ordinary single spacing.

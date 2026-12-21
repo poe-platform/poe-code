@@ -39,9 +39,9 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
     const margins = heading ?? resolvedSpacing;
     const lineSpacing = resolvedSpacing.lineSpacing;
     if (lineSpacing) {
-      // Keep the exact rule in the low bit of the unsigned table value.
+      // Keep the spacing rule in the low two bits of the unsigned table value.
       const value = lineSpacing.rule === "auto" ? odtExportProportionalSpacing(lineSpacing.line) : lineSpacing.line;
-      await line.set(BigInt(paragraph.name.start), BigInt(value) * 2n + (lineSpacing.rule === "exact" ? 1n : 0n));
+      await line.set(BigInt(paragraph.name.start), BigInt(value) * 4n + (lineSpacing.rule === "atLeast" ? 2n : lineSpacing.rule === "exact" ? 1n : 0n));
     }
     if (margins.before !== undefined) await before.set(BigInt(paragraph.name.start), BigInt(Math.round(margins.before * 20)));
     if (margins.after !== undefined) await after.set(BigInt(paragraph.name.start), BigInt(Math.round(margins.after * 20)));

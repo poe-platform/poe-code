@@ -1,0 +1,282 @@
+[
+  {
+    "name": "body-arial-18-minimum30-default",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      80.2,
+      110.2,
+      130.9,
+      151.6,
+      181.6,
+      211.6
+    ],
+    "size": 18
+  },
+  {
+    "name": "body-arial-18-minimum30-direct",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      80.2,
+      110.2,
+      130.9,
+      151.6,
+      181.6,
+      211.6
+    ],
+    "size": 18
+  },
+  {
+    "name": "body-arial-18-minimum30-inherited",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      80.2,
+      110.2,
+      130.9,
+      151.6,
+      181.6,
+      211.6
+    ],
+    "size": 18
+  },
+  {
+    "name": "body-arial-36-minimum30-default",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      87.8,
+      129.2,
+      170.6,
+      212.0,
+      253.4,
+      294.8
+    ],
+    "size": 36
+  },
+  {
+    "name": "body-arial-36-minimum30-direct",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      87.8,
+      129.2,
+      170.6,
+      212.0,
+      253.4,
+      294.8
+    ],
+    "size": 36
+  },
+  {
+    "name": "body-arial-36-minimum30-inherited",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      87.8,
+      129.2,
+      170.6,
+      212.0,
+      253.4,
+      294.8
+    ],
+    "size": 36
+  },
+  {
+    "name": "body-courier-18-minimum30-default",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      78.6,
+      108.6,
+      129.0,
+      149.4,
+      179.4,
+      209.4
+    ],
+    "size": 18
+  },
+  {
+    "name": "body-courier-18-minimum30-direct",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      78.6,
+      108.6,
+      129.0,
+      149.4,
+      179.4,
+      209.4
+    ],
+    "size": 18
+  },
+  {
+    "name": "body-courier-18-minimum30-inherited",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      78.6,
+      108.6,
+      129.0,
+      149.4,
+      179.4,
+      209.4
+    ],
+    "size": 18
+  },
+  {
+    "name": "body-courier-36-minimum30-default",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      83.95,
+      124.75,
+      165.55,
+      206.35,
+      247.15,
+      287.95
+    ],
+    "size": 36
+  },
+  {
+    "name": "body-courier-36-minimum30-direct",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      83.95,
+      124.75,
+      165.55,
+      206.35,
+      247.15,
+      287.95
+    ],
+    "size": 36
+  },
+  {
+    "name": "body-courier-36-minimum30-inherited",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      83.95,
+      124.75,
+      165.55,
+      206.35,
+      247.15,
+      287.95
+    ],
+    "size": 36
+  },
+  {
+    "name": "body-times-18-minimum30-default",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      80.1,
+      110.1,
+      130.8,
+      151.5,
+      181.5,
+      211.5
+    ],
+    "size": 18
+  },
+  {
+    "name": "body-times-18-minimum30-direct",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      80.1,
+      110.1,
+      130.8,
+      151.5,
+      181.5,
+      211.5
+    ],
+    "size": 18
+  },
+  {
+    "name": "body-times-18-minimum30-inherited",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      80.1,
+      110.1,
+      130.8,
+      151.5,
+      181.5,
+      211.5
+    ],
+    "size": 18
+  },
+  {
+    "name": "body-times-36-minimum30-default",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      87.65,
+      129.05,
+      170.45,
+      211.85,
+      253.25,
+      294.65
+    ],
+    "size": 36
+  },
+  {
+    "name": "body-times-36-minimum30-direct",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      87.65,
+      129.05,
+      170.45,
+      211.85,
+      253.25,
+      294.65
+    ],
+    "size": 36
+  },
+  {
+    "name": "body-times-36-minimum30-inherited",
+    "kind": "body",
+    "line": 600,
+    "baselines": [
+      87.65,
+      129.05,
+      170.45,
+      211.85,
+      253.25,
+      294.65
+    ],
+    "size": 36
+  },
+  {
+    "name": "story-arial-minimum-8",
+    "kind": "story",
+    "line": 160,
+    "pitch": 12.65,
+    "size": 11
+  },
+  {
+    "name": "story-arial-minimum-24",
+    "kind": "story",
+    "line": 480,
+    "pitch": 24.0,
+    "size": 11
+  },
+  {
+    "name": "story-arial-minimum-inherited",
+    "kind": "story",
+    "line": 480,
+    "pitch": 24.0,
+    "size": 11
+  },
+  {
+    "name": "story-arial-minimum-reset",
+    "kind": "story",
+    "line": 0,
+    "pitch": 12.65,
+    "size": 11
+  }
+]

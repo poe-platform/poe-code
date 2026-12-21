@@ -9,9 +9,11 @@ import { tokenizeRtf } from "safe-bash-command-unrtf";
 import { createSofficeCommand, readZipArchiveEntries } from "./index.js";
 import proportional from "./fixtures/odt-proportional/wasm.json" with {type: "json"};
 import exact from "./fixtures/odt-exact/wasm.json" with {type: "json"};
+import minimum from "./fixtures/odt-minimum/wasm.json" with {type: "json"};
 
 const cases = [...proportional.map(sample => ({...sample, fixture: "odt-proportional", rule: "auto"})),
-  ...exact.map(sample => ({...sample, fixture: "odt-exact", rule: sample.line === 240 ? "auto" : "exact"}))];
+  ...exact.map(sample => ({...sample, fixture: "odt-exact", rule: sample.line === 240 ? "auto" : "exact"})),
+  ...minimum.map(sample => ({...sample, fixture: "odt-minimum", rule: "atLeast"}))];
 
 const attribute = (node: XmlElement, name: string) => node.attributes.find(value => value.localName === name)?.value;
 function* elements(node: XmlElement): Generator<XmlElement> {
@@ -34,6 +36,7 @@ it(`preserves ODT spacing: ${sample.name} -> ${format}`, async () => {
     assert.equal(result.exitCode, 0);
     assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
     const output = await readFuseFile(fs, `/input.${format}`);
+    const reset = sample.rule === "atLeast" ? 0 : 240;
     if (format === "docx") {
       const parts = readZipArchiveEntries(output);
       for (const path of sample.kind === "body" ? ["word/document.xml"] : ["word/header1.xml", "word/footer1.xml"]) {
@@ -43,9 +46,9 @@ it(`preserves ODT spacing: ${sample.name} -> ${format}`, async () => {
         assert.deepEqual(paragraphs.map((paragraph, index) => {
           const spacing = [...elements(paragraph)].find(node => node.localName === "spacing");
           if (!spacing) return 240;
-          assert.equal(attribute(spacing, "lineRule"), sample.kind === "body" && index === 1 ? "auto" : sample.rule);
+          assert.equal(attribute(spacing, "lineRule"), sample.kind === "body" && index === 1 && sample.rule !== "atLeast" ? "auto" : sample.rule);
           return Number(attribute(spacing, "line"));
-        }), sample.kind === "body" ? [sample.line, 240, sample.line] : [sample.line]);
+        }), sample.kind === "body" ? [sample.line, reset, sample.line] : [sample.line]);
         if (sample.kind === "body") {
           assert.equal(nodes.filter(node => node.localName === "br").length, 3);
           assert.equal(nodes.filter(node => node.localName === "t").map(node => node.text).join(""), "First markerBody lineReset markerBody lineResume markerBody line");
@@ -68,7 +71,7 @@ it(`preserves ODT spacing: ${sample.name} -> ${format}`, async () => {
           const value = text.get(state.part) ?? {text: "", lines: []};
           value.text += String.fromCharCode(token.byte);
           value.lines.push(state.line);
-          assert.equal(state.mult, state.line < 0 ? 0 : 1);
+          assert.equal(state.mult, sample.rule === "atLeast" && (sample.kind === "body" || state.part !== "body") || state.line < 0 ? 0 : 1);
           text.set(state.part, value);
         }
       }
@@ -78,7 +81,7 @@ it(`preserves ODT spacing: ${sample.name} -> ${format}`, async () => {
         const line = sample.rule === "exact" ? -sample.line : sample.line;
         if (sample.kind === "body") {
           assert.equal(value.text, "First markerBody lineReset markerBody lineResume markerBody line");
-          assert.deepEqual(value.lines, [...Array<number>(21).fill(line), ...Array<number>(21).fill(240), ...Array<number>(22).fill(line)]);
+          assert.deepEqual(value.lines, [...Array<number>(21).fill(line), ...Array<number>(21).fill(reset), ...Array<number>(22).fill(line)]);
         } else {
           assert.ok(value.text.startsWith(part === "header" ? "HDR Alpha" : "FTR Alpha"));
           assert.ok(value.lines.every(value => value === line));
@@ -117,9 +120,10 @@ it(`preserves ODT spacing: ${sample.name} -> ${format}`, async () => {
 });
 
 for (const format of ["docx", "rtf", "pdf"] as const)
+for (const fixture of ["odt-exact/story-arial-exact-8", "odt-minimum/story-arial-minimum-24"])
 for (const failure of ["output limit", "cancellation"] as const)
-it(`keeps exact ODT source and existing ${format} output on ${failure}`, async () => {
-  const input = new Uint8Array(await readFile(new URL("./fixtures/odt-exact/story-arial-exact-8.odt", import.meta.url)));
+it(`keeps ${fixture} source and existing ${format} output on ${failure}`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/${fixture}.odt`, import.meta.url)));
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), previous = Uint8Array.of(1, 2, 3);
   try {
     await writeFuseFile(fs, "/input.odt", input);

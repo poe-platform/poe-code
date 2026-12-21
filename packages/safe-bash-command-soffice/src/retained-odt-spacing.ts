@@ -48,6 +48,13 @@ export async function retainOdtSpacing(content: OfficeXml, styles: OfficeXml | u
           : Math.round(odtLength(height) * 20);
         if (!Number.isSafeInteger(line) || line <= 0 || line > 2147483647) throw new Error("Invalid ODT line height");
         value.lineSpacing = {line, rule: proportional ? "auto" : "exact"};
+      } else {
+        const minimum = await small(owner, properties, "line-height-at-least");
+        if (minimum !== undefined) {
+          const line = Math.round(odtLength(minimum) * 20);
+          if (!Number.isSafeInteger(line) || line < 0 || line > 2147483647) throw new Error("Invalid ODT minimum line height");
+          value.lineSpacing = {line, rule: "atLeast"};
+        }
       }
     }
     return value;
@@ -81,7 +88,7 @@ export async function retainOdtSpacing(content: OfficeXml, styles: OfficeXml | u
       if (before !== undefined && after !== undefined && line !== undefined) {
         if (before) value.before ??= Number(before - 1n) / 20;
         if (after) value.after ??= Number(after - 1n) / 20;
-        if (line) value.lineSpacing ??= {line: Number(line / 2n), rule: line % 2n ? "exact" : "auto"};
+        if (line) value.lineSpacing ??= {line: Number(line / 4n), rule: line % 4n === 2n ? "atLeast" : line % 4n === 1n ? "exact" : "auto"};
         break;
       }
       const owner = span.position >= offset ? content : styles!;
@@ -106,7 +113,7 @@ export async function retainOdtSpacing(content: OfficeXml, styles: OfficeXml | u
     if (first !== undefined) {
       await resolved.set(BigInt(first * 3), result.before === undefined ? 0n : BigInt(Math.round(result.before * 20)) + 1n);
       await resolved.set(BigInt(first * 3 + 1), result.after === undefined ? 0n : BigInt(Math.round(result.after * 20)) + 1n);
-      await resolved.set(BigInt(first * 3 + 2), result.lineSpacing ? BigInt(result.lineSpacing.line) * 2n + (result.lineSpacing.rule === "exact" ? 1n : 0n) : 0n);
+      await resolved.set(BigInt(first * 3 + 2), result.lineSpacing ? BigInt(result.lineSpacing.line) * 4n + (result.lineSpacing.rule === "atLeast" ? 2n : result.lineSpacing.rule === "exact" ? 1n : 0n) : 0n);
     }
     return result;
   };

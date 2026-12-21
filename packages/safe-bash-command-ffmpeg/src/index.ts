@@ -252,6 +252,7 @@ import { blockdetect } from "./blockdetect.js";
 import { idet } from "./idet.js";
 import { blackdetect } from "./blackdetect.js";
 import { fixedSin, rotateYuvFrame } from "./rotate.js";
+import { v360 } from "./v360.js";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
 import {
   commandRuntimeIdentity,
@@ -4993,6 +4994,8 @@ async function applyVideoFilterChain(
           data: padded.data
         };
       }, signal);
+    } else if (name === "v360") {
+      current = await v360(current, argStr, pixelFormat, budget, signal);
     } else if (name === "hflip" || name === "vflip") {
       if (positional.at(-1) === "") positional.pop();
       for (const part of argStr ? positional : []) {

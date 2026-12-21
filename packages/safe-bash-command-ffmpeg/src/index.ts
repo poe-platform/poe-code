@@ -1,3 +1,4 @@
+import { noiseSourceSteps } from "./anoisesrc.js";
 import { renderDrawgraph } from "./drawgraph.js";
 import { assCaptions, type CaptionColor } from "./ass-captions.js";
 import { parseLogLevel } from "./loglevel.js";
@@ -760,6 +761,7 @@ function* lavfiSteps(
   const eqIdx = spec.indexOf("=");
   const filterName = (eqIdx >= 0 ? spec.slice(0, eqIdx) : spec).trim().toLowerCase();
   const argsPart = eqIdx >= 0 ? spec.slice(eqIdx + 1) : "";
+  if (filterName === "anoisesrc") return yield* noiseSourceSteps(argsPart, budget, durationOverride);
   const kv: Record<string, string> = {};
   let positionalIndex = 0;
   let decimals = 0;
@@ -13856,12 +13858,16 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     ? (input?.startSeconds ?? 0) + (outputSs ?? 0) + outputDuration
                     : outputTo !== undefined ? (input?.startSeconds ?? 0) + outputTo : undefined), generateFrames);
                 let step = steps.next();
-                while (!step.done) {
-                  await yieldTurn(context.signal);
-                  context.signal.throwIfAborted();
-                  step = steps.next();
+                try {
+                  while (!step.done) {
+                    await yieldTurn(context.signal);
+                    context.signal.throwIfAborted();
+                    step = steps.next();
+                  }
+                  return step.value;
+                } finally {
+                  if (!step.done) steps.return(undefined!);
                 }
-                return step.value;
               }
 
               const imageDemuxer = explicitFormat === "image2" || (!explicitFormat &&

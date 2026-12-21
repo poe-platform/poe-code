@@ -31,6 +31,7 @@ flowchart LR
 | Shift audio phase | `ffmpeg -i /input.wav -af allpass=f=1000:t=q:w=0.5 /output.wav` (one- or two-pole filtering with per-channel history) |
 | Select or delete audio frame side data | `ffmpeg -i /input.wav -af asidedata=mode=delete:type=REPLAYGAIN /output.wav` (PCM has no frame side data: deletion preserves samples and metadata; `mode=select` produces empty audio; supports frame `enable` expressions) |
 | Generate a tone           | `ffmpeg -f lavfi -i sine=r=8000:d=0.25:f=400 /tone.wav` |
+| Generate repeatable noise | `ffmpeg -f lavfi -i anoisesrc=r=8000:a=0.25:d=1:c=pink:s=314 /noise.wav` (mono white, pink, brown, blue, violet or velvet noise; `s` and `seed` select the same seed) |
 | Transition between clips | `ffmpeg -i /a.mp4 -i /b.mp4 -filter_complex "[0:v][1:v]xfade=transition=slideright:duration=1:offset=2" /joined.mp4` |
 | Encode quality-based MP3 | `ffmpeg -i /input.wav -c:a libmp3lame -q:a 2 /output.mp3` |
 | Write a dash-prefixed filename | `ffmpeg -i /input.wav -- -output.wav` (later options resume normally) |

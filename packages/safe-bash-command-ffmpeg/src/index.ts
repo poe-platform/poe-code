@@ -869,6 +869,10 @@ function* lavfiSteps(
     };
   }
 
+  if (!["color", "testsrc", "testsrc2", "smptebars", "smptehdbars"].includes(filterName)) {
+    throw new Error(`Unsupported lavfi source: ${filterName}`);
+  }
+
   const sizeStr = kv.size ?? kv.s ?? "320x240";
   const dimensions = parseImageSize(sizeStr);
   if (!dimensions) throw new Error(`${filterName}: Invalid image size '${sizeStr}'`);

@@ -1,4 +1,3 @@
-import { storedIdnaLabel } from "./stored-idna.js";
 import type { Budget } from "./budget.js";
 import { StoredBuilder } from "./stored-builder.js";
 import type { TextStore } from "./stored-text.js";
@@ -104,6 +103,7 @@ async function idnaHost(text: TextStore, root: number, budget: HostBudget): Prom
     const value = await label.finish();
     if (native) {
       if ((await text.info(value)).length > 256) {
+        const { storedIdnaLabel } = await import("./stored-idna.js");
         const mapped = await storedIdnaLabel(text, value, unicode, budget);
         if (mapped === undefined) return false;
         await domain.append(mapped);

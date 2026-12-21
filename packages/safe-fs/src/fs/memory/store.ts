@@ -1918,7 +1918,7 @@ private admitSize(node: FileNode | undefined, length: number, syscall: string, p
       this.fail("ENOSPC", syscall, path);
     }
   }
-private allocate(length: number, syscall: string, path: string): MemoryAllocation {
+private allocate(length: number, syscall: string, path: string, usedLength = length): MemoryAllocation {
     this.ledger.fileSize(length, syscall, path);
     this.ledger.reserve(length, 0, syscall, path);
     if (length === 0) {
@@ -1926,7 +1926,7 @@ private allocate(length: number, syscall: string, path: string): MemoryAllocatio
     }
     // Views can outlive files: never recycle their backing buffers across owners.
     try {
-      return new MemoryAllocation(new Uint8Array(length), this.ledger);
+      return new MemoryAllocation(new Uint8Array(length), this.ledger, usedLength);
     } catch (cause) {
       this.ledger.release(length, 0);
       throw new FsError("EFBIG", { syscall, path, cause });
@@ -2007,8 +2007,10 @@ private writableAllocation(node: FileNode, length: number, syscall: string, path
         capacity = Math.min(baseCap,
           this.ledger.limits.maxFileBytes, this.ledger.availableBytes);
       }
-      allocation = this.allocate(capacity, syscall, path);
+      allocation = this.allocate(capacity, syscall, path, length);
     }
+    // Mark before copying: a failed write can still have touched the destination.
+    allocation.usedLength = Math.max(allocation.usedLength, length);
     return allocation;
   }
 private writeAtRange(node: FileNode, data: Uint8Array, dataLen: number, position: number, syscall: string, path: string, now: bigint): void {

@@ -1,0 +1,111 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs";
+import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
+
+async function run(source: string, output: string[] = []) {
+  const fs = createMemoryFuseFileSystem();
+  let stderr = "";
+  let reserved = 0, peak = 0, checks = 0;
+  try {
+    const result = await createFfmpegCommand().execute({
+      command: "ffmpeg", args: ["-v", "error", "-f", "lavfi", "-i", source,
+        "-f", "s16le", ...output, "/out"],
+      fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
+      stdin: (async function* () {})(), stdout: { async write() {} },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+      checkBudget() { checks++; },
+      memoryBudget: { reserve(bytes) {
+        reserved += bytes;
+        peak = Math.max(peak, reserved);
+        return () => { reserved -= bytes; };
+      } }
+    });
+    assert.equal(result.exitCode, 0, stderr);
+    assert.ok(peak > 0);
+    assert.ok(checks > 1);
+    return Buffer.from(await readFuseFile(fs, "/out"));
+  } finally {
+    assert.equal(reserved, 0);
+    fs.destroy();
+  }
+}
+
+// FFmpeg 7.0.2 and an independent integer-delay model agree on these PCM16 bytes.
+for (const taps of [65, 257, 1025]) test(`bundled afdelaysrc emits the ${taps}-tap stereo impulse`, async () => {
+  const bytes = await run(`afdelaysrc=delay=3:sample_rate=8000:nb_samples=32:taps=${taps}:channel_layout=stereo`);
+  const expected = Buffer.alloc(taps * 4);
+  expected.writeInt16LE(32767, 12);
+  expected.writeInt16LE(32767, 14);
+  assert.deepEqual(bytes, expected);
+});
+
+for (const source of ["afdelaysrc=d=2.5:r=8000:n=4:t=17:c=mono", "afdelaysrc=2.5:8000:4:17:mono"])
+  test(`bundled ${source} emits fractional coefficients across packet boundaries`, async () => {
+    const bytes = await run(source, ["-f", "f32le"]);
+    assert.equal(bytes.length, 17 * 4);
+    // Independent cotangent form of the finite fractional-delay kernel.
+    for (let i = 0; i < 17; i++) {
+      const offset = i - 2.5;
+      const expected = Math.sin(Math.PI * offset) / (17 * Math.tan(Math.PI * offset / 17));
+      assert.ok(Math.abs(bytes.readFloatLE(i * 4) - expected) < 2e-6, `coefficient ${i}`);
+    }
+  });
+
+test("bundled afdelaysrc derives default taps and honors frame limits", async () => {
+  assert.deepEqual(await run("afdelaysrc"), Buffer.from("ff7fff7f", "hex"));
+  assert.equal((await run("afdelaysrc=d=2.5:c=mono")).length, 21 * 2);
+  const copied = await run("afdelaysrc=d=2.5:n=4:t=17:c=mono", ["-c:a", "copy", "-frames:a", "2", "-f", "f32le"]);
+  assert.equal(copied.length, 32);
+  assert.deepEqual(copied, await run("afdelaysrc=d=2.5:n=4:t=17:c=mono", ["-frames:a", "2", "-f", "f32le"]));
+});
+
+test("bundled afdelaysrc supports audio filtering, output trim and multichannel layouts", async () => {
+  const bytes = await run("afdelaysrc=d=3:r=8000:n=4:t=65:c=5.1",
+    ["-af", "volume=0.5", "-ss", "0.00025", "-t", "0.0005"]);
+  const expected = Buffer.alloc(4 * 6 * 2);
+  for (let c = 0; c < 6; c++) expected.writeInt16LE(16384, (6 + c) * 2);
+  assert.deepEqual(bytes, expected);
+});
+
+for (const limits of [{ maxFileBytes: 127 }, { maxOutputBytes: 127 }, { maxOperations: 1 }]) {
+  test(`bundled afdelaysrc preserves ${Object.keys(limits)[0]}`, async t => {
+    const fs = createMemoryFuseFileSystem();
+    t.after(() => fs.destroy());
+    let stderr = "";
+    const result = await createFfmpegCommand({ limits }).execute({
+      command: "ffmpeg", args: ["-v", "error", "-f", "lavfi", "-i",
+        "afdelaysrc=d=3:r=8000:n=32:t=65", "-f", "s16le", "maxOutputBytes" in limits ? "pipe:1" : "/out"],
+      fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
+      stdin: (async function* () {})(), stdout: { async write() {} },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+    });
+    assert.notEqual(result.exitCode, 0);
+    assert.ok(stderr.includes("limit exceeded"), stderr);
+  });
+}
+
+for (const stop of ["cancel", "budget"]) {
+  test(`bundled afdelaysrc propagates ${stop} and releases reserved memory`, async t => {
+    const fs = createMemoryFuseFileSystem();
+    t.after(() => fs.destroy());
+    const controller = new AbortController();
+    const reason = new Error(`stop afdelaysrc: ${stop}`);
+    let reserved = 0, reservations = 0;
+    await assert.rejects(Promise.resolve(createFfmpegCommand().execute({
+      command: "ffmpeg", args: ["-v", "error", "-f", "lavfi", "-i",
+        "afdelaysrc=d=3:t=65", "-f", "s16le", "pipe:1"],
+      fs, cwd: "/", env: {}, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
+      stdin: (async function* () {})(), stdout: { async write() { assert.fail("output after cancellation"); } },
+      stderr: { async write() {} },
+      checkBudget() {
+        if (reserved === 0) return;
+        if (stop === "cancel") controller.abort(reason);
+        else throw reason;
+      },
+      memoryBudget: { reserve(bytes) { reservations++; reserved += bytes; return () => { reserved -= bytes; }; } }
+    })), error => error === reason);
+    assert.ok(reservations > 0);
+    assert.equal(reserved, 0);
+  });
+}

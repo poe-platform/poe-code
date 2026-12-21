@@ -87,6 +87,7 @@ export async function hdcdAudio(
   channels: readonly (Float32Array | Float64Array)[], sampleRate: number, argument: string,
   sampleFormat: string, budget: MediaBudgetTracker, signal?: AbortSignal
 ): Promise<void> {
+  let bitsPerSample = "16";
   let forcePe = false;
   let analyzePe = false;
   const options = argument ? argument.split(":") : [];
@@ -100,11 +101,18 @@ export async function hdcdAudio(
       if (!["off", "0", "pe", "2"].includes(value)) throw new Error("hdcd: unsupported analyze_mode");
       analyzePe = value === "pe" || value === "2";
     }
+    else if (key === "bits_per_sample") {
+      if (value !== "16" && value !== "24") throw new Error("hdcd: unsupported bits_per_sample");
+      bitsPerSample = value;
+    }
     else if (key === "disable_autoconvert") parseFilterBoolean(value, "hdcd: invalid disable_autoconvert");
     else throw new Error(`hdcd: unsupported option ${key}`);
   }
-  if (sampleFormat !== "s16" || channels.length !== 2) {
-    throw new Error("hdcd: expected stereo PCM16 input");
+  if (sampleFormat !== (bitsPerSample === "24" ? "s32" : "s16") || channels.length !== 2) {
+    throw new Error(`hdcd: expected stereo PCM${bitsPerSample} input${bitsPerSample === "24" ? " in signed 32-bit containers" : ""}`);
+  }
+  if (bitsPerSample === "24" && (forcePe || analyzePe)) {
+    throw new Error("hdcd: 24-bit peak extension and analysis are unsupported");
   }
   // Unencoded PCM needs no detector state. All table values are multiples of
   // 256, so normalized PCM32 remains exact even in the existing Float32 buffers.
@@ -117,6 +125,12 @@ export async function hdcdAudio(
       budget.checkCpu();
       const end = Math.min(start + 1024, channel.length);
       for (let i = start; i < end; i++) {
+        if (bitsPerSample === "24") {
+          // Aligned PCM24 is already normalized by the PCM32 input decoder.
+          // The unencoded HDCD transfer halves it without reducing precision.
+          channel[i] = channel[i]! / 2;
+          continue;
+        }
         const sample = channel[i]! * 32768;
         const magnitude = Math.abs(sample);
         let output = sample * 32768;

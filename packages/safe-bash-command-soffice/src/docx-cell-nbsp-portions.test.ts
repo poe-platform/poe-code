@@ -10,6 +10,7 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCliSync} from "./index.js";
 import alignment from "./fixtures/docx-nbsp-tracking/table-alignment.json" with {type: "json"};
 import negative from "./fixtures/docx-nbsp-tracking/table-negative-portions.json" with {type: "json"};
+import positive from "./fixtures/docx-nbsp-tracking/table-positive-portions.json" with {type: "json"};
 import reference from "./fixtures/docx-nbsp-tracking/table-portions.json" with {type: "json"};
 
 // Recorded converter 2.7.2 / LibreOfficeDev 24.8.8 WASM, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0.
@@ -61,7 +62,10 @@ it(`aligns measured table portions ${JSON.stringify(sample.text)} ${sample.align
 });
 
 for (const route of ["command", "sync"] as const)
-for (const sample of [...reference, ...negative])
+// The positive matrix includes -40/-20/0 controls for Arial, Times and Courier.
+// Courier's final pair detects device state leaking through the hard blank;
+// checking only the first glyph after it would miss that error.
+for (const sample of [...reference, ...negative, ...positive])
 it(`rounds only table hard-blank portions: ${sample.name} (${route})`, async () => {
   const glyphs = await convert(sample.xml, route);
   assert.equal(glyphs.length, sample.glyphs.length);
@@ -107,7 +111,7 @@ it(`aligns the first glyph and preserves relative portions: ${name} ${alignment}
 });
 
 for (const route of ["command", "sync"] as const)
-for (const sample of [reference.find(sample => sample.name === "table-nbsp-12")!, ...negative.filter(sample => sample.name.startsWith("s12-"))])
+for (const sample of [reference.find(sample => sample.name === "table-nbsp-12")!, ...negative.filter(sample => sample.name.startsWith("s12-")), ...positive.filter(sample => sample.name.endsWith("-k20"))])
 it(`keeps table portion widths across identical XML runs and UTF-8 chunks: ${sample.name} (${route})`, async t => {
   const whole = await convert(sample.xml, route);
   const table = RetainedOfficeBlocks.prototype.table;
@@ -149,18 +153,19 @@ it(`keeps repeated table hard blanks and starts each line afresh (${route})`, as
 });
 
 for (const route of ["command", "sync"] as const)
-it(`keeps a table hard-blank word on one line (${route})`, async () => {
-  const sample = reference[0]!;
-  const glyphs = await convert(sample.xml.replace("A\u00a0Z", "Before A\u00a0Z").replaceAll('w:w="6000"', 'w:w="1100"'), route);
+for (const sample of [reference[0]!, positive.find(sample => sample.name === "font-Arial-12-left-k20")!])
+it(`keeps a table hard-blank word on one line: ${sample.name} (${route})`, async () => {
+  const text = sample.glyphs.slice(0, sample.cellLength).map(glyph => glyph.text).join("");
+  const glyphs = await convert(sample.xml.replace(text, `Before ${text}`).replaceAll('w:w="6000"', 'w:w="1100"'), route);
   const lines = new Map<number, string>();
   for (const glyph of glyphs) lines.set(glyph.baselineY, (lines.get(glyph.baselineY) ?? "") + glyph.unicode);
-  assert.deepEqual([...lines.values()], ["Before", "A\u00a0Z", "Second body paragraph."]);
-  assert.ok(Math.abs(glyphs[7]!.matrix[4] - 98.1) < 0.002);
-  assert.ok(Math.abs(glyphs[8]!.matrix[4] - 101.45) < 0.002);
+  assert.deepEqual([...lines.values()], ["Before", text, "Second body paragraph."]);
+  for (let index = 0; index < sample.cellLength; index++)
+    assert.ok(Math.abs(glyphs[6 + index]!.matrix[4] - sample.glyphs[index]!.x) < 0.002);
 });
 
 const underlined = negative.find(sample => sample.name === "s12-k-40-left")!;
-for (const [separator, sample] of [["\u00a0", {...underlined, name: "negative-double-underline", xml: underlined.xml.replace('w:val="none"', 'w:val="double"')}], ["\u00a0", reference[0]!], ["\u2011", reference[0]!], ["\u00a0", negative.find(sample => sample.name === "s12-k-40-left")!]] as const)
+for (const [separator, sample] of [["\u00a0", {...underlined, name: "negative-double-underline", xml: underlined.xml.replace('w:val="none"', 'w:val="double"')}], ["\u00a0", reference[0]!], ["\u2011", reference[0]!], ["\u00a0", negative.find(sample => sample.name === "s12-k-40-left")!], ["\u00a0", positive.find(sample => sample.name === "font-Arial-12-left-k20")!]] as const)
 for (const failure of ["none", "input limit", "output limit", "cancel", "storage"] as const)
 it(`bounds table portion storage and preserves atomic output on ${failure} (${sample.name}, U+${separator.codePointAt(0)!.toString(16)})`, async t => {
   const input = fixture(sample.xml.replaceAll("\u00a0", separator)), backing = createMemoryFuseFileSystem(), scratch = new Set<unknown>();

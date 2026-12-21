@@ -928,7 +928,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           };
           const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike: boolean | "double" | "bold" | "/" | "X" = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100, outlined = false, emphasis = 0, rise = 0, shadow = false, color?: string, emboss = false, imprint = false, border?: DocxRunBorder, smallCaps = false, escapementSize?: number, turkishCase = false, position?: number, image?: RetainedImage, strikeWords = false) => {
             const scale = horizontalScale / 100, originalSize = size;
-            const hardBlankPortions = integerPaintWidths && characterSpacing <= 0
+            const hardBlankPortions = integerPaintWidths && (characterSpacing <= 0 || !underline)
               && !border && !position && !smallCaps && !escapementSize && horizontalScale === 100
               && !previousStyle?.autoKerning && !previousStyle?.rotation && !previousStyle?.pageField;
             commentFont = {size, bold, italic, family};
@@ -1054,7 +1054,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               portionWidth += width;
               // Completed text uses layout tracking, not quantized PDF TJ advances.
               // SwBlankPortion owns its width; negative kern adds nothing beside it.
-              portionFit += characterSpacing <= 0 && !border && !position && !smallCaps && !escapementSize && horizontalScale === 100
+              // Positive SwKernPortion keeps the final tracking width. Completing
+              // both boundaries also restarts the following text's device paint.
+              portionFit += (characterSpacing <= 0 || hardBlankPortions) && !border && !position && !smallCaps && !escapementSize && horizontalScale === 100
                 ? docxFitWidth(chunk, size, bold, italic, family)
                   + docxTextTracking(chunk, docxFitSpacing(characterSpacing, size))
                   + (leadingTracking < 0 ? docxFitSpacing(characterSpacing, size) : 0)

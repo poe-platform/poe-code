@@ -3990,7 +3990,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               tab = cellText.indexOf("\t", offset);
               continue;
             }
-            const roundHardPortions = !!bodyTextOriginOffset && (active?.characterSpacing ?? 0) <= 0 && !active?.border && !active?.position
+            const roundHardPortions = !!bodyTextOriginOffset && ((active?.characterSpacing ?? 0) <= 0 || !active?.underline) && !active?.border && !active?.position
               && !active?.smallCaps && !active?.escapementSize && (active?.horizontalScale ?? 100) === 100
               && !active?.autoKerning && !active?.rotation && !active?.pageField && !active?.image && !active?.math;
             if (hardBlankAt >= 0 && hardBlankAt < offset) hardBlankAt = cellText.indexOf("\u00a0", offset);
@@ -4196,6 +4196,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             x += advance; draws++;
             commentFit += cellComments.length && roundHardPortions && !active?.characterSpacing ? docxCursorWidth(value, size, !!active?.bold, !!active?.italic, active?.fontFamily) : NaN;
             portionWidth += advance;
+            // Positive SwKernPortion retains the final tracking width beside
+            // each hard blank. Measure it in twips, then restart device paint
+            // at both boundaries; PDF TJ widths must not carry into the next text.
             portionFit += roundHardPortions || autoKerning && !active?.characterSpacing && !active?.border && !active?.position && scale === 1
               ? docxFitWidth(value, size, !!active?.bold, !!active?.italic, active?.fontFamily)
                 + docxTextTracking(value, docxFitSpacing(active?.characterSpacing, size))

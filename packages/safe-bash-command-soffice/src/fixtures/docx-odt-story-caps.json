@@ -1,0 +1,432 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 (gitHead b72a3d584bc28c5111afafcf25def7a24fb5fcb0), LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "source": "LibreOffice/core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1 xmloff/source/text/txtprmap.cxx: CharCaseMap maps to FO TEXT_TRANSFORM / XML_TYPE_TEXT_CASEMAP. Nested reset spans export none; authored letters remain Mixed Case.",
+  "baseline": "8ab8f694f4cc5dceff37ba6c82b447c8aa2f4b01",
+  "pixelHash": "Whole-page RGB MD5 at 144 and 288 DPI; reference ODT rereads equal direct DOCX renders. Before values are evidence of the source gap, not expected output.",
+  "cases": [
+    {
+      "name": "body-inherited-reset",
+      "fixture": "docx-rtf-body-caps/inherited-reset.docx",
+      "region": "body",
+      "sha256": "ce88fd19ae1ace8e97a6396de051c25205312995caa1f86c33707505b22a289a",
+      "textTransform": "none",
+      "text": "Mixed Case",
+      "font": "Arial",
+      "size": "18pt",
+      "color": "#3466a3",
+      "directPixels": {
+        "144": [
+          "8f3cf32ab38a07a0d5ce5ba8171de661"
+        ],
+        "288": [
+          "a733d6aa6d9661f0c9b5927f260811b6"
+        ]
+      },
+      "referencePixels": {
+        "144": [
+          "8f3cf32ab38a07a0d5ce5ba8171de661"
+        ],
+        "288": [
+          "a733d6aa6d9661f0c9b5927f260811b6"
+        ]
+      },
+      "beforePixels": {
+        "144": [
+          "8f3cf32ab38a07a0d5ce5ba8171de661"
+        ],
+        "288": [
+          "a733d6aa6d9661f0c9b5927f260811b6"
+        ]
+      }
+    },
+    {
+      "name": "body-inherited",
+      "fixture": "docx-rtf-body-caps/inherited.docx",
+      "region": "body",
+      "sha256": "8d23ae7df3ee3c0448072e9d244b5a885973d514d2ddad47e7d632a13ccb0764",
+      "textTransform": "uppercase",
+      "text": "Mixed Case",
+      "font": "Arial",
+      "size": "18pt",
+      "color": "#3466a3",
+      "directPixels": {
+        "144": [
+          "941a1362776a684be5a7852f0efa53fa"
+        ],
+        "288": [
+          "d41ef5ae6034fb67b389f5c68e5d8f2d"
+        ]
+      },
+      "referencePixels": {
+        "144": [
+          "941a1362776a684be5a7852f0efa53fa"
+        ],
+        "288": [
+          "d41ef5ae6034fb67b389f5c68e5d8f2d"
+        ]
+      },
+      "beforePixels": {
+        "144": [
+          "941a1362776a684be5a7852f0efa53fa"
+        ],
+        "288": [
+          "d41ef5ae6034fb67b389f5c68e5d8f2d"
+        ]
+      }
+    },
+    {
+      "name": "body-off",
+      "fixture": "docx-rtf-body-caps/off.docx",
+      "region": "body",
+      "sha256": "39b1c108c452a187bcf737b2dae43c5649c50aa7973591ecdb2bf606fe1ad220",
+      "textTransform": "none",
+      "text": "Mixed Case",
+      "font": "Arial",
+      "size": "18pt",
+      "color": "#3466a3",
+      "directPixels": {
+        "144": [
+          "8f3cf32ab38a07a0d5ce5ba8171de661"
+        ],
+        "288": [
+          "a733d6aa6d9661f0c9b5927f260811b6"
+        ]
+      },
+      "referencePixels": {
+        "144": [
+          "8f3cf32ab38a07a0d5ce5ba8171de661"
+        ],
+        "288": [
+          "a733d6aa6d9661f0c9b5927f260811b6"
+        ]
+      },
+      "beforePixels": {
+        "144": [
+          "8f3cf32ab38a07a0d5ce5ba8171de661"
+        ],
+        "288": [
+          "a733d6aa6d9661f0c9b5927f260811b6"
+        ]
+      }
+    },
+    {
+      "name": "body-on",
+      "fixture": "docx-rtf-body-caps/on.docx",
+      "region": "body",
+      "sha256": "c92c1ecc59f156b5afc8d9ffac92c98255984b7e56b99aa57aaac72fb0b792e5",
+      "textTransform": "uppercase",
+      "text": "Mixed Case",
+      "font": "Arial",
+      "size": "18pt",
+      "color": "#3466a3",
+      "directPixels": {
+        "144": [
+          "941a1362776a684be5a7852f0efa53fa"
+        ],
+        "288": [
+          "d41ef5ae6034fb67b389f5c68e5d8f2d"
+        ]
+      },
+      "referencePixels": {
+        "144": [
+          "941a1362776a684be5a7852f0efa53fa"
+        ],
+        "288": [
+          "d41ef5ae6034fb67b389f5c68e5d8f2d"
+        ]
+      },
+      "beforePixels": {
+        "144": [
+          "941a1362776a684be5a7852f0efa53fa"
+        ],
+        "288": [
+          "d41ef5ae6034fb67b389f5c68e5d8f2d"
+        ]
+      }
+    },
+    {
+      "name": "footer-inherited-reset",
+      "fixture": "docx-rtf-story-caps/footer-inherited-reset.docx",
+      "region": "footer",
+      "sha256": "ad9ea8a0eb687726d6bfee5e465dd3a124a16897c0d0160b1777f067e4fa4484",
+      "textTransform": "none",
+      "text": "Mixed Case",
+      "font": "Arial",
+      "size": "18pt",
+      "color": "#3466a3",
+      "directPixels": {
+        "144": [
+          "2ef0b24e3483505ea622ce7c0294312d"
+        ],
+        "288": [
+          "5b03a7476c19d13290d039f001f3d0f2"
+        ]
+      },
+      "referencePixels": {
+        "144": [
+          "2ef0b24e3483505ea622ce7c0294312d"
+        ],
+        "288": [
+          "5b03a7476c19d13290d039f001f3d0f2"
+        ]
+      },
+      "beforePixels": {
+        "144": [
+          "2ef0b24e3483505ea622ce7c0294312d"
+        ],
+        "288": [
+          "5b03a7476c19d13290d039f001f3d0f2"
+        ]
+      }
+    },
+    {
+      "name": "footer-inherited",
+      "fixture": "docx-rtf-story-caps/footer-inherited.docx",
+      "region": "footer",
+      "sha256": "f40693a0a8590fb5b2e00f569cb54d48e49f3ae924ddd15ba5d01e35a3bf0d9d",
+      "textTransform": "uppercase",
+      "text": "Mixed Case",
+      "font": "Arial",
+      "size": "18pt",
+      "color": "#3466a3",
+      "directPixels": {
+        "144": [
+          "0573ef035ef04e407c61e29da1765ea5"
+        ],
+        "288": [
+          "1b8ad23b49164b7ca7ac37431004a69a"
+        ]
+      },
+      "referencePixels": {
+        "144": [
+          "0573ef035ef04e407c61e29da1765ea5"
+        ],
+        "288": [
+          "1b8ad23b49164b7ca7ac37431004a69a"
+        ]
+      },
+      "beforePixels": {
+        "144": [
+          "2ef0b24e3483505ea622ce7c0294312d"
+        ],
+        "288": [
+          "5b03a7476c19d13290d039f001f3d0f2"
+        ]
+      },
+      "propertyOnlyRepairExact": true
+    },
+    {
+      "name": "footer-off",
+      "fixture": "docx-rtf-story-caps/footer-off.docx",
+      "region": "footer",
+      "sha256": "23478882f0fd53a5c4f73f9563cee6b93810afb9ed203698e2aff4ded0b25b47",
+      "textTransform": "none",
+      "text": "Mixed Case",
+      "font": "Arial",
+      "size": "18pt",
+      "color": "#3466a3",
+      "directPixels": {
+        "144": [
+          "2ef0b24e3483505ea622ce7c0294312d"
+        ],
+        "288": [
+          "5b03a7476c19d13290d039f001f3d0f2"
+        ]
+      },
+      "referencePixels": {
+        "144": [
+          "2ef0b24e3483505ea622ce7c0294312d"
+        ],
+        "288": [
+          "5b03a7476c19d13290d039f001f3d0f2"
+        ]
+      },
+      "beforePixels": {
+        "144": [
+          "2ef0b24e3483505ea622ce7c0294312d"
+        ],
+        "288": [
+          "5b03a7476c19d13290d039f001f3d0f2"
+        ]
+      }
+    },
+    {
+      "name": "footer-on",
+      "fixture": "docx-rtf-story-caps/footer-on.docx",
+      "region": "footer",
+      "sha256": "fe7aee26848a60fe7246c81d5971c41b928da57c86e24168ed593bf1fbcddfb5",
+      "textTransform": "uppercase",
+      "text": "Mixed Case",
+      "font": "Arial",
+      "size": "18pt",
+      "color": "#3466a3",
+      "directPixels": {
+        "144": [
+          "0573ef035ef04e407c61e29da1765ea5"
+        ],
+        "288": [
+          "1b8ad23b49164b7ca7ac37431004a69a"
+        ]
+      },
+      "referencePixels": {
+        "144": [
+          "0573ef035ef04e407c61e29da1765ea5"
+        ],
+        "288": [
+          "1b8ad23b49164b7ca7ac37431004a69a"
+        ]
+      },
+      "beforePixels": {
+        "144": [
+          "2ef0b24e3483505ea622ce7c0294312d"
+        ],
+        "288": [
+          "5b03a7476c19d13290d039f001f3d0f2"
+        ]
+      },
+      "propertyOnlyRepairExact": true
+    },
+    {
+      "name": "header-inherited-reset",
+      "fixture": "docx-rtf-story-caps/header-inherited-reset.docx",
+      "region": "header",
+      "sha256": "4517ed14742406901f9ecf213b8f41b17d3f9c00c8126d4c2799b34688c86663",
+      "textTransform": "none",
+      "text": "Mixed Case",
+      "font": "Arial",
+      "size": "18pt",
+      "color": "#3466a3",
+      "directPixels": {
+        "144": [
+          "ff93d5955600af26bcdaf091373bde15"
+        ],
+        "288": [
+          "a14a0278d1b09e1bf7733ecff05c39a9"
+        ]
+      },
+      "referencePixels": {
+        "144": [
+          "ff93d5955600af26bcdaf091373bde15"
+        ],
+        "288": [
+          "a14a0278d1b09e1bf7733ecff05c39a9"
+        ]
+      },
+      "beforePixels": {
+        "144": [
+          "ff93d5955600af26bcdaf091373bde15"
+        ],
+        "288": [
+          "a14a0278d1b09e1bf7733ecff05c39a9"
+        ]
+      }
+    },
+    {
+      "name": "header-inherited",
+      "fixture": "docx-rtf-story-caps/header-inherited.docx",
+      "region": "header",
+      "sha256": "a5606d37ce7e400b5bdfe96013b83c7223815263ba4afb5f990aaa27caac096d",
+      "textTransform": "uppercase",
+      "text": "Mixed Case",
+      "font": "Arial",
+      "size": "18pt",
+      "color": "#3466a3",
+      "directPixels": {
+        "144": [
+          "5f8eb063c72a7f8e0f83f4b7c0113111"
+        ],
+        "288": [
+          "164d6ab5c4df501db3b2baa57a732cc4"
+        ]
+      },
+      "referencePixels": {
+        "144": [
+          "5f8eb063c72a7f8e0f83f4b7c0113111"
+        ],
+        "288": [
+          "164d6ab5c4df501db3b2baa57a732cc4"
+        ]
+      },
+      "beforePixels": {
+        "144": [
+          "ff93d5955600af26bcdaf091373bde15"
+        ],
+        "288": [
+          "a14a0278d1b09e1bf7733ecff05c39a9"
+        ]
+      },
+      "propertyOnlyRepairExact": true
+    },
+    {
+      "name": "header-off",
+      "fixture": "docx-rtf-story-caps/header-off.docx",
+      "region": "header",
+      "sha256": "b840be5c5afbd500ad89aac7475fa51219b3d5b2d0990d07439a55ea2cd97376",
+      "textTransform": "none",
+      "text": "Mixed Case",
+      "font": "Arial",
+      "size": "18pt",
+      "color": "#3466a3",
+      "directPixels": {
+        "144": [
+          "ff93d5955600af26bcdaf091373bde15"
+        ],
+        "288": [
+          "a14a0278d1b09e1bf7733ecff05c39a9"
+        ]
+      },
+      "referencePixels": {
+        "144": [
+          "ff93d5955600af26bcdaf091373bde15"
+        ],
+        "288": [
+          "a14a0278d1b09e1bf7733ecff05c39a9"
+        ]
+      },
+      "beforePixels": {
+        "144": [
+          "ff93d5955600af26bcdaf091373bde15"
+        ],
+        "288": [
+          "a14a0278d1b09e1bf7733ecff05c39a9"
+        ]
+      }
+    },
+    {
+      "name": "header-on",
+      "fixture": "docx-rtf-story-caps/header-on.docx",
+      "region": "header",
+      "sha256": "8b82ce02d3c276e797ec918efc7aafc070fd631280d06783154fd0f6c1291fdf",
+      "textTransform": "uppercase",
+      "text": "Mixed Case",
+      "font": "Arial",
+      "size": "18pt",
+      "color": "#3466a3",
+      "directPixels": {
+        "144": [
+          "5f8eb063c72a7f8e0f83f4b7c0113111"
+        ],
+        "288": [
+          "164d6ab5c4df501db3b2baa57a732cc4"
+        ]
+      },
+      "referencePixels": {
+        "144": [
+          "5f8eb063c72a7f8e0f83f4b7c0113111"
+        ],
+        "288": [
+          "164d6ab5c4df501db3b2baa57a732cc4"
+        ]
+      },
+      "beforePixels": {
+        "144": [
+          "ff93d5955600af26bcdaf091373bde15"
+        ],
+        "288": [
+          "a14a0278d1b09e1bf7733ecff05c39a9"
+        ]
+      },
+      "propertyOnlyRepairExact": true
+    }
+  ]
+}

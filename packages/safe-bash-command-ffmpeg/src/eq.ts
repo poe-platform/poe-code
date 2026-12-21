@@ -1,12 +1,19 @@
 import { scaleVideoPicture, type MediaBudgetTracker, type MediaVideoFrame } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { parseFilterExpression } from "./filter-expression.js";
+import { parseFilterExpression, parseFilterExpressionSteps } from "./filter-expression.js";
+import { compileFilterExpressionSteps, type FilterExpression } from "./filter-expression-syntax.js";
 
 export function createEq(argument: string, budget: MediaBudgetTracker, signal?: AbortSignal) {
   const keys = ["contrast", "brightness", "saturation", "gamma", "gamma_r", "gamma_g", "gamma_b", "gamma_weight", "eval"];
   let saturation = 1;
   let gamma = 1;
   let gammaWeight = 1;
+  let gammaR = 1;
+  let gammaG = 1;
+  let gammaB = 1;
+  let gammaExpression: FilterExpression | undefined;
+  let evalFrame = false;
+  let n = 0;
   const parts = argument ? argument.split(":") : [];
   if (parts.at(-1) === "") parts.pop();
   for (const [index, part] of parts.entries()) {
@@ -15,13 +22,26 @@ export function createEq(argument: string, budget: MediaBudgetTracker, signal?: 
     const text = (separator < 0 ? part : part.slice(separator + 1)).trim();
     if (!key || !keys.includes(key)) throw new Error(`eq: unsupported option ${key ?? part}`);
     if (key === "eval") {
-      if (text !== "init" && text !== "0") throw new Error("eq: only eval=init is supported");
+      if (!["init", "0", "frame", "1"].includes(text)) throw new Error("eq: invalid eval mode");
+      evalFrame = text === "frame" || text === "1";
       continue;
     }
-    const value = parseFilterExpression(text, `eq ${key}`, {});
+    if (key === "gamma") {
+      const work = compileFilterExpressionSteps(text, "eq gamma");
+      let step = work.next();
+      while (!step.done) {
+        signal?.throwIfAborted(); budget.checkCpu();
+        step = work.next();
+      }
+      gammaExpression = step.value;
+    }
+    const value = parseFilterExpression(key === "gamma" ? gammaExpression! : text, `eq ${key}`, key === "gamma" ? { n: 0 } : {});
     if (!text || !Number.isFinite(value)) throw new Error(`eq: invalid ${key}`);
     if (key === "saturation") saturation = Math.max(0, Math.min(3, value));
     else if (key === "gamma") gamma = Math.max(0.1, Math.min(10, value));
+    else if (key === "gamma_r") gammaR = Math.max(0.1, Math.min(10, value));
+    else if (key === "gamma_g") gammaG = Math.max(0.1, Math.min(10, value));
+    else if (key === "gamma_b") gammaB = Math.max(0.1, Math.min(10, value));
     else if (key === "gamma_weight") gammaWeight = Math.max(0, Math.min(1, value));
     else if (value !== (key === "brightness" ? 0 : 1)) {
       throw new Error(`eq: only default ${key} is supported`);
@@ -30,16 +50,23 @@ export function createEq(argument: string, budget: MediaBudgetTracker, signal?: 
   // FFmpeg's gamma=1 path uses a 12-bit fixed-point contrast and integer bias.
   const contrast = Math.trunc(saturation * 4096);
   const brightness = 127 - Math.trunc(contrast / 32);
-  let luma: Uint8Array | undefined;
-  if (gamma !== 1) {
+  function gammaTable(planeGamma: number, planeContrast: number, table?: Uint8Array) {
+    if (planeGamma === 1) return table;
     signal?.throwIfAborted(); budget.checkCpu();
-    budget.allocateMemory(256);
-    luma = new Uint8Array(256);
-    for (let value = 0; value < luma.length; value++) {
-      const v = value / 255;
-      luma[value] = Math.min(255, Math.floor(256 * ((1 - gammaWeight) * v + gammaWeight * Math.pow(v, 1 / gamma))));
+    if (!table) {
+      budget.allocateMemory(256);
+      table = new Uint8Array(256);
     }
+    for (let value = 0; value < table.length; value++) {
+      const v = planeContrast * (value / 255 - 0.5) + 0.5;
+      table[value] = v <= 0 ? 0 : Math.min(255,
+        Math.floor(256 * ((1 - gammaWeight) * v + gammaWeight * Math.pow(v, 1 / planeGamma))));
+    }
+    return table;
   }
+  let luma = gammaTable(gamma * gammaG, 1);
+  const cb = gammaTable(Math.sqrt(gammaB / gammaG), saturation);
+  const cr = gammaTable(Math.sqrt(gammaR / gammaG), saturation);
   return async (frame: MediaVideoFrame): Promise<MediaVideoFrame> => {
     await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
     const source = frame.native;
@@ -47,15 +74,32 @@ export function createEq(argument: string, budget: MediaBudgetTracker, signal?: 
         ![0, 4, 5, 12, 13, 14].includes(source.format)) {
       throw new Error("eq: requires 8-bit planar YUV input");
     }
-    if (saturation === 1 && !luma) return frame;
+    if (evalFrame && gammaExpression) {
+      const work = parseFilterExpressionSteps(gammaExpression, "eq gamma", { n });
+      let step = work.next();
+      while (!step.done) {
+        await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
+        step = work.next();
+      }
+      if (!Number.isFinite(step.value)) throw new Error("eq: invalid gamma");
+      const value = Math.max(0.1, Math.min(10, step.value));
+      if (value !== gamma) { gamma = value; luma = gammaTable(gamma * gammaG, 1, luma); }
+    }
+    n++;
+    if (saturation === 1 && gamma * gammaG === 1 && !cb && !cr) return frame;
     budget.allocateMemory(source.pixels.byteLength + frame.data.byteLength);
     const pixels = new Uint8Array(source.pixels.length);
     const lumaSize = frame.width * frame.height;
+    const crStart = lumaSize + (pixels.length - lumaSize) / 2;
     for (let offset = 0; offset < pixels.length; offset++) {
       if (offset % 65536 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
       const value = source.pixels[offset]!;
-      pixels[offset] = offset < lumaSize ? (luma?.[value] ?? value) :
-        saturation === 1 ? value : Math.max(0, Math.min(255, (value * contrast >> 12) + brightness));
+      if (offset < lumaSize) pixels[offset] = gamma * gammaG === 1 ? value : luma![value]!;
+      else {
+        const table = offset < crStart ? cb : cr;
+        pixels[offset] = table ? table[value]! : saturation === 1 ? value :
+          Math.max(0, Math.min(255, (value * contrast >> 12) + brightness));
+      }
     }
     const native = { ...source, pixels };
     const data = scaleVideoPicture({ ...frame, native }, frame.width, frame.height)!;

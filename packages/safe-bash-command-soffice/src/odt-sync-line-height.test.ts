@@ -69,6 +69,9 @@ for (const [name, options, expected] of [
   ["named override", {defaults: 'fo:line-height="200%"', named: style("Child", 'fo:line-height="18pt"')}, "18pt"],
   ["direct override", {direct: 'fo:line-height="30pt"', named: style("Child", 'fo:line-height="150%"')}, "30pt"],
   ["direct normal reset", {direct: 'fo:line-height="normal"', named: style("Child", 'fo:line-height="30pt"'), defaults: 'fo:line-height="200%"'}, "normal"],
+  ["direct zero reset", {direct: 'fo:line-height="0%"', named: style("Child", 'fo:line-height="30pt"'), defaults: 'fo:line-height="200%"'}, "normal"],
+  ["named zero reset", {named: style("Child", 'fo:line-height="0%"'), defaults: 'fo:line-height="200%"'}, "normal"],
+  ["default zero", {defaults: 'fo:line-height="0%"'}, "normal"],
   ["named normal reset", {named: style("Child", 'fo:line-height="normal"'), defaults: 'fo:line-height="200%"'}, "normal"],
   ["absent height", {}, "normal"],
   ["physical units", {direct: 'fo:line-height="0.25in"'}, "18pt"]
@@ -95,7 +98,7 @@ it("keeps integer-percent precision and leaves minimum and added leading separat
 });
 
 for (const [name, options, diagnostic] of [
-  ["zero", {direct: 'fo:line-height="0%"'}, "Invalid ODT line height"],
+  ["zero exact", {direct: 'fo:line-height="0pt"'}, "Invalid ODT line height"],
   ["negative", {direct: 'fo:line-height="-18pt"'}, "Invalid ODT line height"],
   ["nonfinite", {direct: 'fo:line-height="Infinity%"'}, "Invalid ODT line height"],
   ["overflow", {direct: 'fo:line-height="1000000000%"'}, "Invalid ODT line height"],

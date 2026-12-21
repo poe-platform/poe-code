@@ -86,7 +86,8 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
         const proportional = height === "normal" || height.endsWith("%");
         // Match retained ODT import: Writer's PROP percent uses 240ths in
         // shared layout; round up to preserve integer percentages like 101%.
-        const line = height === "normal" ? 240 : proportional
+        // Writer treats an explicit zero percentage as ordinary single spacing.
+        const line = height === "normal" || height === "0%" ? 240 : proportional
           ? Math.ceil(Math.trunc(Number(height.slice(0, -1))) * 240 / 100)
           : Math.round(odtLength(height) * 20);
         if (!Number.isSafeInteger(line) || line <= 0 || line > 2147483647) throw new Error("Invalid ODT line height");

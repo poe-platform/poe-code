@@ -56,18 +56,19 @@ for (const [height, expected] of [["24pt", 24], ["0.3333333333in", 24], ["200%",
     assert.equal(glyphs.map(g => g.unicode).join(""), "AB".repeat(4));
     glyphs.slice(1).forEach((g, index) => assert.ok(Math.abs(glyphs[index]!.baselineY - g.baselineY - expected) < 0.002));
   });
-  it(`normal resets inherited ${height} for repeated paragraphs`, async () => {
-    const glyphs = await convert(document(style("Base", `fo:line-height="${height}"`), style("Normal", 'fo:line-height="normal"', "Base"), paragraph("Normal").repeat(3)));
+  for (const reset of ["normal", "0%"]) it(`${reset} resets inherited ${height} for repeated paragraphs`, async () => {
+    const glyphs = await convert(document(style("Base", `fo:line-height="${height}"`), style("Normal", `fo:line-height="${reset}"`, "Base"), paragraph("Normal").repeat(3)));
     assert.equal(glyphs.map(g => g.unicode).join(""), "AB".repeat(3));
     glyphs.slice(1).forEach((g, index) => assert.ok(Math.abs(glyphs[index]!.baselineY - g.baselineY - 13.8) < 0.002));
   });
 }
 
-it("inherits default paragraph line height and allows a normal reset", async () => {
-  const defaults = '<style:default-style style:family="paragraph"><style:paragraph-properties fo:line-height="200%"/></style:default-style>';
+for (const height of ["200%", "0%"]) it(`inherits default paragraph ${height} line height and allows a normal reset`, async () => {
+  const defaults = `<style:default-style style:family="paragraph"><style:paragraph-properties fo:line-height="${height}"/></style:default-style>`;
   const glyphs = await convert(document(defaults, style("Normal", 'fo:line-height="normal"'), paragraph("") + paragraph("Normal") + paragraph("")));
   assert.equal(glyphs.map(g => g.unicode).join(""), "ABABAB");
-  const expected = [27.6, 27.6, 13.8, 13.8, 27.6];
+  const inherited = height === "200%" ? 27.6 : 13.8;
+  const expected = [inherited, inherited, 13.8, 13.8, inherited];
   glyphs.slice(1).forEach((g, index) => assert.ok(Math.abs(glyphs[index]!.baselineY - g.baselineY - expected[index]!) < 0.002));
 });
 
@@ -81,11 +82,15 @@ it(`scales actual ${family} ${size}pt font metrics by ${height}`, async () => {
   assert.ok(Math.abs(glyphs[0]!.baselineY - glyphs[1]!.baselineY - expected) < 0.002);
 });
 
-for (const height of ["24pt", "200%"])
-for (const failure of ["output limit", "cancellation"] as const)
+for (const height of ["24pt", "200%", "0%"])
+for (const failure of ["output limit", "cancellation", "publication cancellation"] as const)
 it(`preserves source and existing output on ${failure} with ${height} line height`, async () => {
   const input = document("", style("P", `fo:line-height="${height}"`), paragraph("P"));
-  const previous = Uint8Array.of(1, 2, 3), fs = createMemoryFuseFileSystem(), controller = new AbortController();
+  const previous = Uint8Array.of(1, 2, 3), backing = createMemoryFuseFileSystem(), controller = new AbortController();
+  const fs = {...backing, async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {
+    if (failure === "publication cancellation") controller.abort();
+    return backing.publish!(...args);
+  }};
   try {
     await writeFuseFile(fs, "/input.odt", input);
     await writeFuseFile(fs, "/input.pdf", previous);

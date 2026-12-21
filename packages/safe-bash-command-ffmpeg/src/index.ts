@@ -2218,7 +2218,7 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
     const filters = parseFilterChain(expression);
     for (const filter of filters) {
       const name = filter.split("=", 1)[0]!.split("@", 1)[0]!;
-      if (name !== "biquad" && name !== "allpass" && !audioGraphFilterNames.has(name)) unsupportedFilter ??= name;
+      if (name !== "tiltshelf" && name !== "biquad" && name !== "allpass" && !audioGraphFilterNames.has(name)) unsupportedFilter ??= name;
     }
     const last = filters.at(-1)!;
     const split = last === "channelsplit" || last.startsWith("channelsplit=") || last.startsWith("channelsplit@") ? parseChannelSplit(last) : undefined;
@@ -16469,7 +16469,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                             : action === "start_threshold" || action === "stop_threshold" ? "silenceremove" : requestedTarget;
                           const supported = action === "enable" && ["tremolo", "vibrato", "dcshift", "deesser", "adecorrelate"].some(name => target === name || target?.startsWith(`${name}@`))
                             || ["f", "frequency", "g", "gain"].includes(action!)
-                              && ["lowpass", "highpass", "bandpass", "bandreject", "allpass", "equalizer", "bass", "lowshelf", "treble", "highshelf"].includes(target?.split("@", 1)[0] ?? "")
+                              && ["lowpass", "highpass", "bandpass", "bandreject", "allpass", "equalizer", "bass", "lowshelf", "treble", "highshelf", "tiltshelf"].includes(target?.split("@", 1)[0] ?? "")
                             || ["n", "nb_out_samples", "p", "pad"].includes(action!) && (target === "asetnsamples" || target?.startsWith("asetnsamples@"))
                             || target === "silenceremove" || target?.startsWith("silenceremove@")
                             || ["sigma", "softness", "profile", "adaptive", "percent"].includes(action!) && (target === "afwtdn" || target?.startsWith("afwtdn@"))
@@ -16814,7 +16814,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         budget.releaseMemory(senderFrameBytes);
                       }
 
-                      if (["highpass", "lowpass", "bandpass", "bandreject", "allpass", "equalizer", "bass", "lowshelf", "treble", "highshelf", "biquad"].includes(filterName) || filterName === "aecho") {
+                      if (["highpass", "lowpass", "bandpass", "bandreject", "allpass", "equalizer", "bass", "lowshelf", "treble", "highshelf", "tiltshelf", "biquad"].includes(filterName) || filterName === "aecho") {
                         // These planar filters share their input/output format. Negotiate downstream
                         // requirements through filters that preserve sample formats before rounding.
                         // A compatible planar input fixes precision before downstream conversion.
@@ -17017,7 +17017,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                           // window-sized blocks, rounded up again to whole upstream frames.
                           initialDemand = Math.min(length, Math.ceil(((frameLimit - 1) * hop - skip + size) / size) * size);
                         }
-                        const pass = next && ["highpass", "lowpass", "bandpass", "bandreject", "allpass", "equalizer", "bass", "lowshelf", "treble", "highshelf", "biquad"]
+                        const pass = next && ["highpass", "lowpass", "bandpass", "bandreject", "allpass", "equalizer", "bass", "lowshelf", "treble", "highshelf", "tiltshelf", "biquad"]
                           .includes(next.split("=", 1)[0]!.split("@", 1)[0]!) ? parsePassOptions(next) : undefined;
                         let pending = 0;
                         let pendingPts = 0;
@@ -17695,7 +17695,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                           .sort((a, b) => a.sample - b.sample);
                         audioCommands = audioCommands.filter(command => command.target !== "asubcut" && command.target !== filterTarget);
                         stretched = await cutSubAudio(stretched, origRate, trimmed, t.codecDescriptions[0]?.codecName, budget, context.signal, audioTimestamps, commands);
-                      } else if (["highpass", "lowpass", "bandpass", "bandreject", "allpass", "equalizer", "bass", "lowshelf", "treble", "highshelf", "biquad"].includes(filterName)) {
+                      } else if (["highpass", "lowpass", "bandpass", "bandreject", "allpass", "equalizer", "bass", "lowshelf", "treble", "highshelf", "tiltshelf", "biquad"].includes(filterName)) {
                         if (!audioTimestamps) {
                           audioTimestamps = [];
                           const length = stretched[0]?.length ?? 0;
@@ -24043,7 +24043,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               return { exitCode: msg === "separatefields: height must be even" ? 183
                 : msg === "surround: unsupported transform size" ? 218 : 234 };
             }
-            for (const filter of ["lowpass", "highpass", "bandpass", "bandreject", "allpass", "equalizer", "bass", "lowshelf", "treble", "highshelf", "biquad"]) {
+            for (const filter of ["lowpass", "highpass", "bandpass", "bandreject", "allpass", "equalizer", "bass", "lowshelf", "treble", "highshelf", "tiltshelf", "biquad"]) {
               if (msg.startsWith(`${filter}: unsupported option `)) return { exitCode: 8 };
               if (msg.startsWith(`${filter}:`) || msg.startsWith(`${filter} enable:`)) {
                 return { exitCode: err instanceof RangeError ? 222 : 234 };

@@ -12,7 +12,7 @@ export function parsePassOptions(filter: string) {
   const equalizer = name === "equalizer";
   const bandreject = name === "bandreject";
   const lowShelf = name === "bass" || name === "lowshelf";
-  const shelf = lowShelf || name === "treble" || name === "highshelf";
+  const shelf = lowShelf || name === "treble" || name === "highshelf" || name === "tiltshelf";
   const coefficients = name === "biquad" ? { a0: 1, a1: 0, a2: 0, b0: 0, b1: 0, b2: 0 } : undefined;
   let csg = false;
   let enable: string | undefined;
@@ -145,7 +145,8 @@ export async function passAudio(
   const bandpass = name === "bandpass";
   const equalizer = name === "equalizer";
   const bandreject = name === "bandreject";
-  const lowShelf = name === "bass" || name === "lowshelf";
+  const tilt = name === "tiltshelf";
+  const lowShelf = name === "bass" || name === "lowshelf" || tilt;
   const shelf = lowShelf || name === "treble" || name === "highshelf";
   const { precision, transform, selected, enable, normalize, csg, coefficients, ...options } = parsePassOptions(filter);
   const inputFormat = sampleFormat;
@@ -185,7 +186,8 @@ export async function passAudio(
     if (bypass) return;
     const angle = 2 * Math.PI * options.frequency / sampleRate;
     const sine = Math.sin(angle);
-    const amplitude = Math.pow(10, options.gain / 40);
+    const gainDb = options.gain * (tilt ? 2 : 1);
+    const amplitude = Math.pow(10, gainDb / 40);
     let alpha = sine / (2 * options.width);
     switch (options.width_type) {
       case 1: alpha = sine * options.width / (2 * options.frequency); break;
@@ -216,7 +218,7 @@ export async function passAudio(
         : 2 * Math.sqrt(amplitude);
       let denominator;
       if (options.poles === 1) {
-        const gain = Math.pow(10, options.gain / 20);
+        const gain = Math.pow(10, gainDb / 20);
         const ro = -direction * Math.sin(angle / 2 - Math.PI / 4) / Math.sin(angle / 2 + Math.PI / 4);
         const n = (gain + 1) / (gain - 1);
         const alpha1 = gain === 1 ? 0 : n - Math.sign(n) * Math.sqrt(n * n - 1);
@@ -263,6 +265,7 @@ export async function passAudio(
       const factor = (1 + a1 + a2) / (b0 + b1 + b2);
       b0 *= factor; b1 *= factor; b2 *= factor;
     }
+    if (tilt) { b0 /= amplitude; b1 /= amplitude; b2 /= amplitude; }
     a0 = 1;
     if (transform === 4) {
       const k0 = a1 / (1 + a2);
@@ -294,6 +297,7 @@ export async function passAudio(
       b0 = shelf ? lowShelf ? 1 : amplitude * amplitude : lowpass || bandpass ? 0 : 1;
       b1 = shelf ? lowShelf ? k * (amplitude - 1) : k * (1 - amplitude) * amplitude : equalizer ? k * (amplitude * amplitude - 1) : bandpass ? csg ? 1 : k : lowpass ? 0 : allpass ? -2 * k : -k;
       b2 = shelf ? lowShelf ? amplitude * amplitude - 1 : 1 - amplitude * amplitude : allpass || bandpass || bandreject || equalizer ? 0 : lowpass ? 1 : -1;
+      if (tilt) { b0 /= amplitude; b1 /= amplitude; b2 /= amplitude; }
     }
     if (single) {
       a0 = Math.fround(a0);

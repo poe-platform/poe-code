@@ -154,7 +154,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await pdf.shapedLine(shaped, left + span.x, baselines[index]!, line.direction === "ltr" ? text.bodyTextOriginOffset ?? 0 : 0, line.direction === "ltr" && !!text.bodyTextOriginOffset && shaped.glyphs.some(glyph => !!glyph.bidiOriginOffset)
           && shaped.glyphs.every(glyph => !glyph.bidiOriginOffset || [...glyph.unicode].every(char => char >= "א" && char <= "ת")));
       }
-      for (const run of typeof line === "string" ? [{text: line, x: 0}] : line.runs) {
+      // Only an ordinary isolated note span follows drawTextLine's local text frame.
+      // Common selections, tabs, controls and transformed/effect runs keep their own origins.
+      const ordinaryUnderlineLine = typeof line !== "string" && line.direction === "ltr" && !line.bidiSpan
+        && line.runs.every(run => "text" in run && run.tabWidth === undefined);
+      for (const [runIndex, run] of (typeof line === "string" ? [{text: line, x: 0}] : line.runs).entries()) {
         if (!("text" in run)) continue;
         const style: DocxStoryStyle = run, scale = (style.horizontalScale ?? 100) / 100, size = style.size ?? 11, baseline = baselines[index]! + (style.baselineRise ?? 0);
         // Writer applies one 720dpi device pixel to LTR text after layout.
@@ -237,11 +241,22 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await pdf.append(serializeContentAst(docxUnderlineShadow(style, left + run.x, left + run.x + (("tabWidth" in run ? run.tabWidth : undefined) ?? advance + (run.text.includes("\u00a0") ? 0 : Math.min(0, spacing))), baseline, size)));
           await pdf.append("\n");
         }
+        const previous = typeof line === "string" ? undefined : line.runs[runIndex - 1];
+        const next = typeof line === "string" ? undefined : line.runs[runIndex + 1];
+        const localUnderline = ordinaryUnderlineLine
+          && previous && "text" in previous && !previous.underline && next && "text" in next && !next.underline
+          && (style.underline === 1 || style.underline === 5 || style.underline === 6)
+          && !style.noteLabel && !style.rotation && !style.outline && !style.shadow && !style.emboss && !style.imprint
+          && !style.characterSpacing && !style.autoKerning && !style.layoutSize && !style.escapementSize
+          && !style.baselineRise && !style.position && !style.border && !style.smallCaps && !style.emphasis
+          && (style.horizontalScale ?? 100) === 100 && [...run.text].every(character => character > " " && character <= "~");
+        const underlineX = localUnderline ? 0 : left + run.x, underlineBaseline = localUnderline ? 0 : baseline;
+        if (localUnderline) await pdf.append(`q\n1 0 0 1 ${paintX} ${baseline} cm\n`);
         const underlinePaint = style.underlineColor ? [0, 2, 4].map(i => parseInt(style.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : rgb;
         if (typeof style.underline === "number" && style.underline >= 4 || (style.underline === true || style.underline === 1) && style.outline) {
           await pdf.append(`${underlinePaint} RG\n`);
           for (const [start, end] of patternUnderlineRanges(run.text, value => docxRunWidth(value, style.layoutSize ?? size, !!style.bold, !!style.italic, style.fontFamily, style.autoKerning) * scale, spacing))
-            await pdf.patternUnderline(style.underline === true ? 1 : style.underline!, left + run.x + start, left + run.x + (style.noteLabel ? Math.trunc(end * 10 + 1e-9) / 10 : end), baseline, size, !!style.bold, !!style.italic, style.fontFamily);
+            await pdf.patternUnderline(style.underline === true ? 1 : style.underline!, underlineX + start, underlineX + (style.noteLabel ? Math.trunc(end * 10 + 1e-9) / 10 : end), underlineBaseline, size, !!style.bold, !!style.italic, style.fontFamily);
         } else if (style.underline) {
           const single = style.underline === 2 ? undefined : docxSingleUnderline(size, !!style.bold, !!style.italic, style.fontFamily);
           const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, !!style.bold, !!style.italic, style.fontFamily);
@@ -251,9 +266,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               await pdf.append(serializeContentAst([docxReliefUnderline(left + run.x + start!, left + run.x + end!, baseline + offset, metrics.width, style.color, style.underlineColor, style.imprint ? -0.3 : 0.3)]));
               await pdf.append("\n");
             }
-            else await pdf.append(`${underlinePaint} RG\n${metrics.width} w\n${left + run.x + start!} ${baseline + offset} m ${left + run.x + (style.noteLabel ? Math.trunc(end! * 10 + 1e-9) / 10 : end!)} ${baseline + offset} l S\n`);
+            else await pdf.append(`${underlinePaint} RG\n${metrics.width} w\n${underlineX + start!} ${underlineBaseline + offset} m ${underlineX + (style.noteLabel ? Math.trunc(end! * 10 + 1e-9) / 10 : end!)} ${underlineBaseline + offset} l S\n`);
           }
         }
+        if (localUnderline) await pdf.append("Q\n");
         if (style.strike) {
           const single = style.strike === "double" ? undefined : (typeof line !== "string" && line.fontStrike === false ? docxSingleStrike : docxFontStrike)(size, !!style.bold, !!style.italic, style.fontFamily, undefined, style.strike === "bold");
           const metrics = single ? {width: Math.round(single.width * 20) / 20, offsets: [Math.round(single.offset * 20) / 20]} : docxDoubleStrike(size, !!style.bold, !!style.italic, style.fontFamily);
@@ -1432,7 +1448,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await isolatedUnderlines.set(BigInt(isolatedCount * 2), BigInt(selectionStyle.start));
         await isolatedUnderlines.set(BigInt(isolatedCount * 2 + 1), BigInt(selectionEnd));
         isolatedCount++;
-      } else if (selectionStyle && (!odtBodyPaint || selectionStyle.underline === 1
+      } else if (bodyPaint && selectionStyle && (!odtBodyPaint || selectionStyle.underline === 1
         && (selectionStyle.fontFamily === "Helvetica" && ["arial", "helvetica", "liberation sans"].includes(selectionStyle.sourceFontFamily?.toLowerCase() ?? "")
           || selectionRetainedPortions && selectionUniform && (selectionStyle.fontFamily === "Times-Roman" && selectionStyle.sourceFontFamily?.toLowerCase() === "times new roman"
             || selectionStyle.fontFamily === "Courier"))
@@ -1473,9 +1489,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       underlineStyle ??= style;
       // Off portions and automatic subscripts end the common single selection
       // (Writer's IsUnderlineBreak). Subscripts retain their local underline.
-      if (selectionStyle && (style.underline !== selectionStyle.underline || style.start !== selectionEnd
+      if (selectionStyle && ((endnotePaint ? !style.underline : style.underline !== selectionStyle.underline) || style.start !== selectionEnd
         || selectionStyle.underline === 1 && (style.verticalAlign === "subscript" || selectionStyle.verticalAlign === "subscript"))) await finishUnderlineSelection();
-      if (bodyPaint && typeof style.underline === "number" && style.underline > 0) {
+      if ((bodyPaint || endnotePaint) && typeof style.underline === "number" && style.underline > 0) {
         if (selectionStyle) {
           selectionUniform &&= sameDocxRunProperties(selectionStyle, style);
           // Writer's IsUnderlineBreak does not break on weight or posture changes.
@@ -1492,6 +1508,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         selectionRetainedPortions ||= retainedUnderlinePortion && (!!selectionStyle || !odtBodyPaint);
         selectionStyle ??= style;
         selectionEnd = style.start + style.length;
+        // Do not move ordinary-space continuations or Unicode control portions.
+        if (endnotePaint) for await (const bytes of text.streamBlock(snapshot, block, {start: style.start, length: style.length})) {
+          await yieldTurn(signal);
+          if (bytes.some(byte => byte <= 32 || byte > 126)) { selectionUniform = false; break; }
+        }
       }
       if (style.rotation) {
         const decoder = new TextDecoder(); let advance = 0;
@@ -2725,7 +2746,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         joinedStrike = undefined;
       };
       const isolatedUnderline = async (active: NonNullable<typeof paragraphStyle>) => {
-        if (!localUnderline && typeof active.underline === "number" && active.underline > 0 && bodyPaint
+        if (!localUnderline && typeof active.underline === "number" && active.underline > 0 && (bodyPaint || endnotePaint)
+          && (!endnotePaint || (active.underline === 1 || active.underline === 5 || active.underline === 6)
+            && !hasTab && !active.noteLabel && !active.autoKerning && !active.verticalAlign && !active.baselineRise
+            && (active.horizontalScale ?? 100) === 100)
           && (!!decorationOriginOffset || odtBodyPaint && active.underline === 1
             && (active.fontFamily === "Helvetica" && ["arial", "helvetica", "liberation sans"].includes(active.sourceFontFamily?.toLowerCase() ?? "")
               || active.fontFamily === "Courier"
@@ -2746,7 +2770,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             isolatedEnd = Number(await isolatedUnderlines.get(BigInt(isolatedIndex * 2 + 1)));
             isolatedIndex++;
           }
-          return active.start >= isolatedStart && active.start + active.length <= isolatedEnd;
+          return active.start >= isolatedStart && active.start + active.length <= isolatedEnd
+            && (!endnotePaint || isolatedStart > 0 && isolatedEnd < position);
         }
         return false;
       };
@@ -2889,7 +2914,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             // drawLayout/GetDrawPosition feeds the physical text origin to
             // drawTextLine. Underline rounding must not move ordinary strikes.
             if (local) await pdf.append(`1 0 0 1 ${offset > 0 ? strikeLeft + textOriginOffset : lineLeft + decorationOriginOffset} ${y + rise} cm\n`);
-            await pdf.append(`${linePaint} RG\n${thickness} w\n${local ? 0 : lineLeft} ${lineY} m\n${local ? offset > 0 && physicalStrikeWidth !== undefined ? Math.trunc(physicalStrikeWidth * 10 + 1e-9) / 10 : deviceStrike || offset < 0 && isolated ? Math.trunc(Math.round(width * 120) / 12) / 10 : offset < 0 && deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : lineRight - lineLeft : lineRight} ${lineY} l\nS\n`);
+            await pdf.append(`${linePaint} RG\n${thickness} w\n${local ? 0 : lineLeft} ${lineY} m\n${local ? offset > 0 && physicalStrikeWidth !== undefined ? Math.trunc(physicalStrikeWidth * 10 + 1e-9) / 10 : deviceStrike || offset < 0 && isolated && bodyPaint ? Math.trunc(Math.round(width * 120) / 12) / 10 : offset < 0 && deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : lineRight - lineLeft : lineRight} ${lineY} l\nS\n`);
           }
           await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         }

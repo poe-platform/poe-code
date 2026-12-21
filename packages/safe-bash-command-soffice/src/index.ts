@@ -1734,7 +1734,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         drawDocxBidiLine(doc, page, shaped, left() + span.x, baselines[index]!, 11, line.direction === "ltr" ? bodyTextOriginOffset : 0, line.direction === "ltr" && !!bodyTextOriginOffset && shaped.glyphs.some(glyph => !!glyph.bidiOriginOffset)
           && shaped.glyphs.every(glyph => !glyph.bidiOriginOffset || [...glyph.unicode].every(char => char >= "א" && char <= "ת")));
       }
-      for (const run of typeof line === "string" ? [{text: line, x: 0}] : line.runs) {
+      // Only an ordinary isolated note span follows drawTextLine's local text frame.
+      // Common selections, tabs, controls and transformed/effect runs keep their own origins.
+      const ordinaryUnderlineLine = typeof line !== "string" && line.direction === "ltr" && !line.bidiSpan
+        && line.runs.every(run => "text" in run && run.tabWidth === undefined);
+      for (const [runIndex, run] of (typeof line === "string" ? [{text: line, x: 0}] : line.runs).entries()) {
         if (!("text" in run)) continue;
         const size = "size" in run ? run.size ?? 11 : 11, family = "fontFamily" in run ? run.fontFamily : undefined;
         const font = runFont(family, "bold" in run && run.bold, "italic" in run && run.italic, run.text), x = left() + run.x;
@@ -1828,9 +1832,20 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const underlinePaint = "underlineColor" in run ? run.underlineColor : undefined;
         if ("shadow" in run && run.shadow) page.setContentAst([...page.getContentAst(), ...docxUnderlineShadow(run, x, x + (("tabWidth" in run ? run.tabWidth : undefined) ?? width + (run.text.includes("\u00a0") ? 0 : Math.min(0, spacing))), baseline, size)]);
         const underlineStroke = underlinePaint ? rgb(parseInt(underlinePaint.slice(0, 2), 16) / 255, parseInt(underlinePaint.slice(2, 4), 16) / 255, parseInt(underlinePaint.slice(4, 6), 16) / 255) : color;
+        const previousRun = typeof line === "string" ? undefined : line.runs[runIndex - 1];
+        const nextRun = typeof line === "string" ? undefined : line.runs[runIndex + 1];
+        const localUnderline = ordinaryUnderlineLine
+          && previousRun && "text" in previousRun && !previousRun.underline && nextRun && "text" in nextRun && !nextRun.underline
+          && "underline" in run && (run.underline === 1 || run.underline === 5 || run.underline === 6)
+          && !run.noteLabel && !run.rotation && !run.outline && !run.shadow && !run.emboss && !run.imprint
+          && !run.characterSpacing && !run.autoKerning && !run.layoutSize && !run.escapementSize
+          && !run.baselineRise && !run.position && !run.border && !run.smallCaps && !run.emphasis
+          && (run.horizontalScale ?? 100) === 100 && [...run.text].every(character => character > " " && character <= "~");
+        const underlineX = localUnderline ? 0 : x, underlineBaseline = localUnderline ? 0 : baseline;
+        const underlineStart = page.getContentAst().length;
         if ("underline" in run && (typeof run.underline === "number" && run.underline >= 4 || (run.underline === true || run.underline === 1) && run.outline)) {
           for (const [left, right] of patternUnderlineRanges(run.text, value => docxRunWidth(value, layoutSize ?? size, !!run.bold, !!run.italic, family, run.autoKerning) * scale, spacing)) {
-            const pattern = docxPatternUnderline(run.underline === true ? 1 : run.underline!, x + left, x + (run.noteLabel ? Math.trunc(right * 10 + 1e-9) / 10 : right), baseline, size, !!run.bold, !!run.italic, family);
+            const pattern = docxPatternUnderline(run.underline === true ? 1 : run.underline!, underlineX + left, underlineX + (run.noteLabel ? Math.trunc(right * 10 + 1e-9) / 10 : right), underlineBaseline, size, !!run.bold, !!run.italic, family);
             drawDocxPatternUnderline(page, pattern, underlineStroke);
           }
         } else if ("underline" in run && run.underline) {
@@ -1839,8 +1854,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const ranges = run.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, layoutSize ?? size, !!run.bold, !!run.italic, family, run.autoKerning) * scale + value.length * spacing) : [[0, ("tabWidth" in run ? run.tabWidth : undefined) ?? width + (run.text.includes("\u00a0") ? 0 : Math.min(0, spacing))]];
           for (const [left, right] of ranges) for (const offset of metrics.offsets) {
             if ((run.emboss || run.imprint) && (run.underline === 1 || run.underline === true)) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x + left!, x + right!, baseline + offset, metrics.width, run.color, run.underlineColor, run.imprint ? -0.3 : 0.3)]);
-            else page.drawLine({x1: x + left!, x2: x + (run.noteLabel ? Math.trunc(right! * 10 + 1e-9) / 10 : right!), y1: baseline + offset, y2: baseline + offset, stroke: underlineStroke, strokeWidth: metrics.width});
+            else page.drawLine({x1: underlineX + left!, x2: underlineX + (run.noteLabel ? Math.trunc(right! * 10 + 1e-9) / 10 : right!), y1: underlineBaseline + offset, y2: underlineBaseline + offset, stroke: underlineStroke, strokeWidth: metrics.width});
           }
+        }
+        if (localUnderline) {
+          const content = page.getContentAst(), drawing = content.splice(underlineStart);
+          content.push({kind: "graphics-group", ops: [
+            {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, paintX, baseline].map(value => cosNumber(value))}, ...drawing
+          ]});
+          page.setContentAst(content);
         }
         if (rotation) {
           const content = rotationContent!, drawing = page.getContentAst();
@@ -2062,7 +2084,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const uniformUnderline = uniformUnderlineFont && styles.every(style => sameDocxRunProperties(underlineStyle, style));
       const isolatedUnderlines = new Set<typeof styles[number]>();
       const commonUnderlines = new Map<typeof styles[number], number>();
-      if ((!uniformUnderline || controlUnderline && underlineStyle?.underline === 1) && bodyPaint && textOriginOffset && (!hasTab || markerUnderline)
+      if ((!uniformUnderline || controlUnderline && underlineStyle?.underline === 1) && (bodyPaint || endnotePaint) && textOriginOffset && (!hasTab || markerUnderline)
         && !styles.some(style => style.image || style.escapementSize !== undefined || style.border)) {
         for (let first = 0; first < styles.length;) {
           const selection = styles[first]!;
@@ -2081,6 +2103,18 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               // Eligible ordinary portions still share one full-size font.
               superscriptOnly &&= style.verticalAlign !== "subscript" && sameDocxRunProperties({...selection, verticalAlign: style.verticalAlign, size: selection.underline === 1 && style.verticalAlign === "superscript" ? style.size : selection.size}, style);
               end++;
+            }
+            if (endnotePaint) {
+              if (uniform && first > 0 && !styles[first - 1]!.underline && end < styles.length && !styles[end]!.underline
+                && (selection.underline === 1 || selection.underline === 5 || selection.underline === 6)
+                && !hasTab && !selection.noteLabel && !selection.rotation && !selection.outline && !selection.shadow && !selection.emboss && !selection.imprint
+                && !selection.characterSpacing && !selection.autoKerning && !selection.verticalAlign && !selection.baselineRise && !selection.position
+                && !selection.smallCaps && !selection.emphasis && (selection.horizontalScale ?? 100) === 100
+                && [...text.slice(selection.start, styles[end - 1]!.end)].every(character => character > " " && character <= "~")) {
+                for (let index = first; index < end; index++) isolatedUnderlines.add(styles[index]!);
+              }
+              first = end;
+              continue;
             }
             // Zero-width controls remain Writer portions even with uniform formatting.
             if (controlUnderline && selection.underline === 1) {
@@ -2879,7 +2913,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               finishJoinedUnderline();
               if (!local) { page.drawLine(options); return; }
               const left = options.x1;
-              page.drawLine({...options, x1: 0, x2: !localUnderline ? Math.trunc(Math.round(width * 120) / 12) / 10 : deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : options.x2 - left, y1: options.y1 - baseline, y2: options.y2 - baseline});
+              page.drawLine({...options, x1: 0, x2: bodyPaint && !localUnderline ? Math.trunc(Math.round(width * 120) / 12) / 10 : deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : options.x2 - left, y1: options.y1 - baseline, y2: options.y2 - baseline});
               const content = page.getContentAst(), drawing = content.pop()!;
               content.push({kind: "graphics-group", ops: [
                 {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, left + textOriginOffset, baseline].map(value => cosNumber(value))}, drawing

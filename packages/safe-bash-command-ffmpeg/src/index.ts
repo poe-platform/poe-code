@@ -58,6 +58,7 @@ import { parseRawVideo, serializeRawVideo, synchronizeRawVideoFrames } from "./r
 import { formatYuv } from "./format-yuv.js";
 import { swapUv } from "./swapuv.js";
 import { swapRect } from "./swaprect.js";
+import { createScroll } from "./scroll.js";
 import { extractStereoColumns } from "./stereo3d-columns.js";
 import { packStereoPair } from "./stereo3d-pack.js";
 import { colorcorrect } from "./colorcorrect.js";
@@ -5540,6 +5541,8 @@ async function applyVideoFilterChain(
         return { ...f, data };
       }, signal);
       pixelFormat = diagnostics.pixelFormat = "gbrap";
+    } else if (name === "scroll") {
+      current = await mapWork(current, createScroll(argStr, pixelFormat, budget, signal), signal);
     } else if (name === "swaprect") {
       const keys = ["w", "h", "x1", "y1", "x2", "y2"];
       const expressions = ["w/2", "h/2", "w/2", "h/2", "0", "0"];

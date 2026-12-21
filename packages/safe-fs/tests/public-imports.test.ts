@@ -39,6 +39,7 @@ describe("public package boundary", () => {
     [contracts, "FsError"],
     [contracts, "isFsError"],
     [memory, "createMemoryFuseFileSystem"],
+    [memory, "createReadOnlyMemoryFuseFileSystem"],
     [real, "openRealFuseFileSystem"],
     [s3, "createS3FuseFileSystem"],
     [s3, "S3RenameError"],

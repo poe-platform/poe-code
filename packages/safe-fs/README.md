@@ -62,6 +62,7 @@ explicitly grants the complete provider namespace.
 | Backend or wrapper                                    | Use it for                                                              |
 | ----------------------------------------------------- | ----------------------------------------------------------------------- |
 | `createMemoryFuseFileSystem(options?)`                | Isolated files with links, permissions, timestamps, and optional quotas |
+| `createReadOnlyMemoryFuseFileSystem(files)`           | Trusted immutable buffers, borrowed until destruction without copying   |
 | `openRealFuseFileSystem(root)`                        | Retained native access beneath an existing absolute host directory      |
 | `openGithubFuseFileSystem(options)`                   | Read a repository at one resolved commit without cloning                |
 | `openGithubNamespaceFuseFileSystem(options)`          | Discover repositories through a shared host commit resolver             |

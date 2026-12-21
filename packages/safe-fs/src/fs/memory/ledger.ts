@@ -81,13 +81,13 @@ export class MemoryAllocation {
   declare private ledger: MemoryLedger;
 
   // High-water mark: shrinking a file must never reduce its cleanup range.
-  constructor(data: Uint8Array, ledger: MemoryLedger, public usedLength = data.byteLength) {
+  constructor(data: Uint8Array, ledger: MemoryLedger, public usedLength = data.byteLength, private readonly borrowed = false) {
     this.references = 1;
     this.data = data;
     this.ledger = ledger;
   }
 
-  get shared(): boolean { return this.references > 1; }
+  get shared(): boolean { return this.borrowed || this.references > 1; }
 
   retain(): void {
     if (this.data.byteLength === 0) return;
@@ -98,7 +98,7 @@ export class MemoryAllocation {
     if (this.data.byteLength === 0) return;
     if (this.references <= 0) throw new Error("Memory allocation already released");
     if (--this.references === 0) {
-      this.data.fill(0, 0, this.usedLength);
+      if (!this.borrowed) this.data.fill(0, 0, this.usedLength);
       this.ledger.release(this.data.byteLength, 0);
     }
   }

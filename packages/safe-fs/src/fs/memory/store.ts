@@ -1708,12 +1708,37 @@ export class MemoryStore {createFuseFileSystem(): FuseFileSystem {
     });
     return core;
   }
-constructor(options: MemoryFileSystemOptions = {}) {
+constructor(options: MemoryFileSystemOptions = {}, borrowedFiles?: Readonly<Record<string, Uint8Array>>) {
  this.ledger = new MemoryLedger(normalizeMemoryFileSystemLimits(options));
  this.locks = new MemoryFileLocks(this.ledger);
  if(this.ledger.hasInfiniteRetained && this.ledger.hasInfiniteFileBytes) replenishSharedMemoryPools();
  this._cache = new MemoryCache(); memoryCaches.set(this.ledger,this._cache);
  this.ledger.reserve(0,1,"mkdir","/"); this.root = this.directory(0o755);
+ if (borrowedFiles) {
+   const encoder = new TextEncoder(), decoder = new TextDecoder();
+   for (const [path, data] of Object.entries(borrowedFiles)) {
+     const names = path.slice(1).split("/");
+     if (!path.startsWith("/") || path.includes("\0") || decoder.decode(encoder.encode(path)) !== path
+         || names.some(name => !name || name === "." || name === "..") || !(data instanceof Uint8Array)) {
+       this.fail("EINVAL", "create", path);
+     }
+     let parent = this.root;
+     for (const name of names.slice(0, -1)) {
+       const existing = parent.entries.get(name);
+       if (existing && existing.type !== "directory") this.fail("ENOTDIR", "create", path);
+       const directory = existing ?? this.addDirectoryNode(parent, name, 0o555, "mkdir", path);
+       if (!existing) this.directoryLocations.set(directory, { parent, name });
+       parent = directory;
+     }
+     const name = names.at(-1)!;
+     if (parent.entries.has(name)) this.fail("EEXIST", "create", path);
+     this.addNode(parent, name, () => new MemoryFileNode(typeModes.file | 0o444, this.nextInode++,
+       BigInt(Date.now()) * 1000000n, data.byteLength,
+       new MemoryAllocation(new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
+         this.ledger, data.byteLength, true)), "create", path, data.byteLength);
+   }
+ }
+
 }
 private readonly locks: MemoryFileLocks;
 private readonly root: DirectoryNode;

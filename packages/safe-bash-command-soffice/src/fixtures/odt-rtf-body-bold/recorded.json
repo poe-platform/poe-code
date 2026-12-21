@@ -1,0 +1,12 @@
+[
+  {"name": "bold-default-empty","text": ["First","","Last"],"marks": [true,true,true],"runs": [true,true,true]},
+  {"name": "bold-default-trailing","text": ["First\n","Middle","Last"],"marks": [true,true,true],"runs": [true,true,true]},
+  {"name": "bold-named-empty","text": ["First","","Last"],"marks": [true,true,true],"runs": [true,true,true]},
+  {"name": "bold-named-trailing","text": ["First\n","Middle","Last"],"marks": [true,true,true],"runs": [true,true,true]},
+  {"name": "bold-direct-empty","text": ["First","","Last"],"marks": [false,false,false],"runs": [true,false,true]},
+  {"name": "bold-direct-trailing","text": ["First\n","Middle","Last"],"marks": [false,false,false],"runs": [true,false,true]},
+  {"name": "bold-reset-empty","text": ["First","","Last"],"marks": [true,true,true],"runs": [false,true,false]},
+  {"name": "bold-reset-trailing","text": ["First\n","Middle","Last"],"marks": [true,true,true],"runs": [false,true,false]},
+  {"name": "bold-normal-empty","text": ["First","","Last"],"marks": [false,false,false],"runs": [false,false,false]},
+  {"name": "bold-normal-trailing","text": ["First\n","Middle","Last"],"marks": [false,false,false],"runs": [false,false,false]}
+]

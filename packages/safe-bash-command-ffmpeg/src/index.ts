@@ -69,6 +69,7 @@ import { createColorkey } from "./colorkey.js";
 import { extractStereoColumns } from "./stereo3d-columns.js";
 import { packStereoPair } from "./stereo3d-pack.js";
 import { colorcorrect } from "./colorcorrect.js";
+import { createEq } from "./eq.js";
 import { lutyuv } from "./lutyuv.js";
 import { createAudioSideDataSelection } from "./audio-asidedata.js";
 import { deessAudio } from "./audio-deesser.js";
@@ -6080,6 +6081,8 @@ async function applyVideoFilterChain(
         }
         return { ...frame, data };
       }, signal);
+    } else if (name === "eq") {
+      current = await mapWork(current, createEq(argStr, budget, signal), signal);
     } else if (name === "hue") {
       for (const option of (argStr ? positional : [])) {
         const separator = option.indexOf("=");

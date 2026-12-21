@@ -2373,7 +2373,7 @@ function parseGif(bytes: Uint8Array, options?: ParseMediaOptions, packetInfo = g
     if (image) frames!.push({ width, height, data: image.data.subarray(index * frameSize, (index + 1) * frameSize),
       ptsSeconds: duration / 100, durationSeconds: ticks / 100, keyframe: true });
     const packet = packets[index]!;
-    samples.push({ data: packet, dts: duration, pts: duration, cts: 0,
+    samples.push({ data: packet, offset: packet.byteOffset - bytes.byteOffset, dts: duration, pts: duration, cts: 0,
       duration: ticks, size: packet.byteLength, isKeyframe: index === 0, sampleDescriptionIndex: 1 });
     duration += ticks;
   }

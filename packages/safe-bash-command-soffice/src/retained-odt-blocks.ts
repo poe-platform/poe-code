@@ -383,6 +383,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     let portionStart: number | undefined;
     let normalRun: {position: number; start: number; length: number} | undefined;
     let namedHint = 0, paintedHint = 0;
+    let automaticFamily = false, paintedFamily: SofficeSnapshot | undefined;
     let uri: SofficeSnapshot | undefined;
     let emptyParagraph: {start: number; size: number | undefined; bold: boolean | undefined; italic: boolean | undefined; family: bigint} | undefined;
     const retainEmptyParagraph = async () => {
@@ -627,9 +628,11 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             bytes[62] = (overlineWords === undefined ? 128 : overlineWords ? 64 : 0) | (turkishCase === undefined ? 32 : turkishCase ? 16 : 0) | (rotation === undefined ? 2 : rotation === 270 ? 3 : Number(rotation)) | (combine === undefined ? 8 : combine ? 4 : 0);
             bytes[63] = ((emphasis ?? 15) << 4) | (overline === "double-wave" ? 8 : overline === "dot-dot-dash" ? 7 : overline === "dot-dash" ? 6 : overline === "long-dash" ? 5 : overline === "dash" ? 4 : overline === "dotted" ? 3 : overline === "wave" ? 2 : Number(overline === "double"));
             bytes[49] = underline === undefined ? 255 : Number(underline);
-            view.setFloat64(64, face?.position ?? 0); view.setFloat64(72, face?.size ?? 0);
+            // Font names are nonempty; their saved length sign retains declaration presence.
+            view.setFloat64(64, face?.position ?? 0); view.setFloat64(72, automaticFamily ? -face!.size : face?.size ?? 0);
             stack = storage.allocate(104); await storage.write(stack, bytes);
             if (view.getFloat64(88)) namedHint = stack;
+            automaticFamily ||= hintStart >= 0 && !resolved.namedStyle && resolved.hasFontFamily;
             ({face, size, bold, italic, strikeWords, underlineWords, overlineWords, combine, rotation, emphasis, overline, underline, strike, textPosition, hidden, outline, shadow, relief, autoKerning, characterSpacing, horizontalScale, smallCaps, textTransform, turkishCase} = resolved);
           }
           at = span.open; break;
@@ -640,7 +643,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         // Compare effective byte offsets, after ordinary whitespace collapse.
         // Empty hints carry a boundary, never the discarded font's metrics.
         if (view.getFloat64(80) === length) portionStart = length;
-        face = view.getFloat64(72) ? {position: view.getFloat64(64), size: view.getFloat64(72)} : undefined;
+        automaticFamily = view.getFloat64(72) < 0;
+        face = view.getFloat64(72) ? {position: view.getFloat64(64), size: Math.abs(view.getFloat64(72))} : undefined;
         overlineWords = bytes[62]! & 128 ? undefined : !!(bytes[62]! & 64);
         turkishCase = bytes[62]! & 32 ? undefined : !!(bytes[62]! & 16);
         rotation = (bytes[62]! & 3) === 3 ? 270 : bytes[62]! & 2 ? undefined : !!(bytes[62]! & 1);
@@ -773,6 +777,19 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         for (let offset = 0; offset < run.size; offset += 16384) inspect(decoder.decode(await storage.read(run.position + offset, Math.min(16384, run.size - offset)), {stream: true}));
         inspect(decoder.decode());
         if (run.size) {
+          // Automatic font hints merge equal declarations, including nested copies.
+          // Presence still distinguishes an explicit family from paragraph inheritance.
+          const familyHint = automaticFamily ? face : undefined;
+          if (length && familyHint !== paintedFamily) {
+            if (familyHint?.size !== paintedFamily?.size) portionStart = length;
+            else if (familyHint && paintedFamily) for (let at = 0; at < familyHint.size; at += 16384) {
+              signal.throwIfAborted();
+              const size = Math.min(16384, familyHint.size - at);
+              const left = await storage.read(familyHint.position + at, size), right = await storage.read(paintedFamily.position + at, size);
+              if (!left.every((byte, index) => byte === right[index])) { portionStart = length; break; }
+            }
+          }
+          paintedFamily = familyHint;
           // Writer joins equal adjacent hint sets, but keeps a nested copy of
           // the same named style. Compare identity and count, not effective paint.
           // The existing paged span stack owns both chains; no name cache or

@@ -68,7 +68,7 @@ async function evaluate(t: TestContext, filter: string, remaining: number, failu
     return undefined;
   });
   assert.ok(budget, "the fixture must reach decoded audio");
-  assert.equal(budget.getStats().currentMemoryBytes, 16, "only the decoded input channels remain charged");
+  assert.equal(budget.getStats().currentMemoryBytes, 0, "execution releases the decoded inputs and expression buffers");
   return { result, stderr, volume, allocations, randomAllocations, admitted, released };
 }
 

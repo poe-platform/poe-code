@@ -75,7 +75,7 @@ it("checks CPU and cancellation inside pixel work", async () => {
 });
 
 it("rejects invalid options and missing high-depth samples", async () => {
-  for (const argument of ["radius=0", "radius=128", "radius=NaN", "radius=", "bogus=1", "1:2"]) {
+  for (const argument of ["radius=0", "radius=128", "radius=NaN", "radius=", "bogus=1", "1:2:0.5:9"]) {
     await assert.rejects(tmedian([], argument, "gray", new MediaBudgetTracker()), /tmedian:/);
   }
   await assert.rejects(tmedian([], "", "rgba", new MediaBudgetTracker()), /grayscale input/);

@@ -41,6 +41,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+`maskfun=low=30:high=200:sum=65535` sets grayscale samples at or below 30 to zero and above 200 to the plane maximum, retaining values in between. It preserves 8-bit or 16-bit samples, frame order, and timing. If the input average reaches `sum`, the frame uses `fill` (default zero); `planes=0` bypasses filtering.
+
 `tmedian=radius=1` takes each pixel's median over complete three-frame windows of grayscale video. Radius `r` uses `2*r+1` frames and preserves 8-bit or 16-bit samples and the oldest frame's timestamp. Incomplete windows produce no output.
 
 `il=l=d` groups even rows before odd rows; `il=l=i` interleaves rows from the top and bottom halves. Both require even-height grayscale frames and preserve 8-bit or 16-bit samples and frame timing.

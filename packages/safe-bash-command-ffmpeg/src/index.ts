@@ -60,6 +60,7 @@ import { swapUv } from "./swapuv.js";
 import { swapRect } from "./swaprect.js";
 import { createScroll } from "./scroll.js";
 import { createIl } from "./il.js";
+import { createMaskfun } from "./maskfun.js";
 import { extractStereoColumns } from "./stereo3d-columns.js";
 import { packStereoPair } from "./stereo3d-pack.js";
 import { colorcorrect } from "./colorcorrect.js";
@@ -5545,6 +5546,8 @@ async function applyVideoFilterChain(
       pixelFormat = diagnostics.pixelFormat = "gbrap";
     } else if (name === "il") {
       current = await mapWork(current, createIl(argStr, pixelFormat, budget, signal), signal);
+    } else if (name === "maskfun") {
+      current = await mapWork(current, createMaskfun(argStr, pixelFormat, budget, signal), signal);
     } else if (name === "scroll") {
       current = await mapWork(current, createScroll(argStr, pixelFormat, budget, signal), signal);
     } else if (name === "swaprect") {

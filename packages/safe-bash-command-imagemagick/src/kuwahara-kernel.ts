@@ -1,3 +1,4 @@
+import type { CommandContext } from "safe-bash-contracts/command";
 import { regionContains, type Region } from "./region.js";
 import type { LookupInterpolation } from "./sequence-kernel.js";
 import { virtualPixelIndex } from "./virtual-pixel.js";
@@ -6,7 +7,7 @@ import type { ConvolveRequest } from "./convolve-kernel.js";
 import { catromSamples, splineSamples, type VirtualPixelMethod } from "./warp-kernel.js";
 
 /** Native Kuwahara: rank-three blur, minimum luma variance, quadrant-center interpolation. */
-export function* kuwaharaPixelSteps(image: Pick<RgbaImage, "width" | "height" | "data16" | "evaluateSamples" | "space" | "hueSamples"> & Partial<Pick<StoredRgbaImage, "storedData16" | "storedEvaluateSamples" | "storedHueSamples">> & { alphaBlend?: boolean | undefined; region?: Region | undefined }, geometry: { width?: number; height?: number }, background: RgbaColor, method: VirtualPixelMethod = "edge", channels?: { r: boolean; g: boolean; b: boolean; a: boolean; k?: boolean }, interpolation: LookupInterpolation = "bilinear", writeMask?: { width: number; height: number }): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
+export function* kuwaharaPixelSteps(image: Pick<RgbaImage, "width" | "height" | "data16" | "evaluateSamples" | "space" | "hueSamples"> & Partial<Pick<StoredRgbaImage, "storedData16" | "storedEvaluateSamples" | "storedHueSamples">> & { alphaBlend?: boolean | undefined; region?: Region | undefined }, geometry: { width?: number; height?: number }, background: RgbaColor, method: VirtualPixelMethod = "edge", channels?: { r: boolean; g: boolean; b: boolean; a: boolean; k?: boolean }, interpolation: LookupInterpolation = "bilinear", writeMask?: { width: number; height: number }, memoryBudget?: CommandContext["memoryBudget"]): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
     const { width, height } = image, radius = geometry.width ?? 0, sigma = Math.abs(geometry.height ?? 1);
     if (!Number.isFinite(radius) || radius < 0 || radius >= 5000 || !Number.isFinite(sigma)) throw new Error("Kuwahara radius or sigma exceeds limit");
     const evaluate = !!image.evaluateSamples || image.storedEvaluateSamples !== undefined, highDepth = !!(image.data16 || image.storedData16);
@@ -25,6 +26,14 @@ export function* kuwaharaPixelSteps(image: Pick<RgbaImage, "width" | "height" | 
         }
     }
     if (half >= 5000) throw new Error("Kuwahara blur radius exceeds limit");
+    // Quadrants share their top-left coordinates across neighboring outputs.
+    // Keep virtual coordinates distinct and preserve both scan orders: changing
+    // floating-point accumulation can change which quadrant wins a tie.
+    const cacheWidth = width + quadrant - 1;
+    const cacheSize = Math.min(4096, cacheWidth * (height + quadrant - 1));
+    const release = memoryBudget?.reserve(cacheSize * 2 * Float64Array.BYTES_PER_ELEMENT);
+    try {
+    const quadrantKeys = new Float64Array(cacheSize), variances = new Float64Array(cacheSize);
     const weights = new Float64Array(half * 2 + 1);
     let total = 0;
     for (let k = -half; k <= half; k++) {
@@ -122,20 +131,28 @@ export function* kuwaharaPixelSteps(image: Pick<RgbaImage, "width" | "height" | 
             let minimum = Infinity, targetX = x, targetY = y;
             for (let q = 0; q < 4; q++) {
                 const left = x - (q % 2 === 0 ? quadrant - 1 : 0), top = y - (q < 2 ? quadrant - 1 : 0);
-                const mean = [0, 0, 0];
-                for (let dy = 0; dy < quadrant; dy++) for (let dx = 0; dx < quadrant; dx++) {
-                    yield;
-                    const pixel = yield* sample(left + dx, top + dy, 2);
-                    for (let c = 0; c < 3; c++) mean[c]! += pixel[c]!;
-                }
-                for (let c = 0; c < 3; c++) mean[c]! /= quadrant * quadrant;
-                const meanLuma = mean[0]! * 0.212656 + mean[1]! * 0.715158 + mean[2]! * 0.072186;
-                let variance = 0;
-                for (let dy = 0; dy < quadrant; dy++) for (let dx = 0; dx < quadrant; dx++) {
-                    yield;
-                    const pixel = yield* sample(left + dx, top + dy, 2);
-                    const luma = pixel[0]! * 0.212656 + pixel[1]! * 0.715158 + pixel[2]! * 0.072186;
-                    variance += (luma - meanLuma) ** 2;
+                const key = (top + quadrant - 1) * cacheWidth + left + quadrant;
+                const slot = key % cacheSize;
+                let variance = variances[slot]!;
+                // Random virtual pixels must retain every fresh sample and draw.
+                if (method === "random" || quadrantKeys[slot] !== key) {
+                    const mean = [0, 0, 0];
+                    for (let dy = 0; dy < quadrant; dy++) for (let dx = 0; dx < quadrant; dx++) {
+                        yield;
+                        const pixel = yield* sample(left + dx, top + dy, 2);
+                        for (let c = 0; c < 3; c++) mean[c]! += pixel[c]!;
+                    }
+                    for (let c = 0; c < 3; c++) mean[c]! /= quadrant * quadrant;
+                    const meanLuma = mean[0]! * 0.212656 + mean[1]! * 0.715158 + mean[2]! * 0.072186;
+                    variance = 0;
+                    for (let dy = 0; dy < quadrant; dy++) for (let dx = 0; dx < quadrant; dx++) {
+                        yield;
+                        const pixel = yield* sample(left + dx, top + dy, 2);
+                        const luma = pixel[0]! * 0.212656 + pixel[1]! * 0.715158 + pixel[2]! * 0.072186;
+                        variance += (luma - meanLuma) ** 2;
+                    }
+                    quadrantKeys[slot] = key;
+                    variances[slot] = variance;
                 }
                 if (variance < minimum) { minimum = variance; targetX = left; targetY = top; }
             }
@@ -182,4 +199,5 @@ export function* kuwaharaPixelSteps(image: Pick<RgbaImage, "width" | "height" | 
         yield { kind: "write", highDepth: true, position: start * 4, data: new Uint8Array(data.buffer) };
         yield { kind: "write", evaluate: true, position: start * 4, data: new Uint8Array(samples.buffer) };
     }
+    } finally { release?.(); }
 }

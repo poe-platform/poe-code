@@ -22086,7 +22086,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                 const expanded = await formatRetainedIdentify(raw, image, { ...(image as StoredMagickImage)[magickInput], optionProperties }, async () => ({ image, storage: backend.storage }), signal);
                 validateMagickTransformGeometry(expanded, "-kuwahara");
                 const geometry = parseMagickGeometry(expanded);
-                return transformStoredMagickRaster(image, backend, kuwaharaPixelSteps(image, geometry, background, virtualPixel, channels, interpolation, image.storedWriteMask), signal, image, image.storedWriteMask ? [image, image.storedWriteMask] : [image]);
+                return transformStoredMagickRaster(image, backend, kuwaharaPixelSteps(image, geometry, background, virtualPixel, channels, interpolation, image.storedWriteMask, backend.storage.memoryBudget), signal, image, image.storedWriteMask ? [image, image.storedWriteMask] : [image]);
             });
         } else if (!operandsOnly && token === "-motion-blur") {
             let images: StoredImageStack, sceneIdx = 0;

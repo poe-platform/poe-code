@@ -6,16 +6,21 @@ import type { SignalFrame } from "./signalstats.js";
 export async function corr(
   main: SignalFrame[], reference: SignalFrame[], argument: string, budget: MediaBudgetTracker, signal?: AbortSignal
 ): Promise<SignalFrame[]> {
-  let shortest = false, endall = false;
+  let shortest = false, endall = false, pass = false, repeatLast = true;
   for (const option of argument ? argument.split(":") : []) {
     const separator = option.indexOf("=");
     const key = option.slice(0, separator), value = option.slice(separator + 1);
     if (key === "shortest") shortest = parseFilterBoolean(value, "corr: invalid shortest");
-    else if (key === "eof_action" && (value === "endall" || value === "repeat")) endall = value === "endall";
+    else if (key === "repeatlast") repeatLast = parseFilterBoolean(value, "corr: invalid repeatlast");
+    else if (key === "eof_action" && (value === "endall" || value === "repeat" || value === "pass")) {
+      endall = value === "endall";
+      pass = value === "pass";
+    }
     else throw new Error("corr: unsupported options");
   }
+  pass ||= !repeatLast;
   const stop = shortest || endall;
-  if (!stop && (reference.length > main.length || main.length > 0 && reference.length === 0)) {
+  if (!stop && !pass && (reference.length > main.length || main.length > 0 && reference.length === 0)) {
     throw new Error("corr: inputs must have matching frame counts or a final reference to repeat");
   }
   const count = stop ? Math.min(main.length, reference.length) : main.length;
@@ -24,7 +29,15 @@ export async function corr(
   try {
     for (let index = 0; index < count; index++) {
       await yieldTurn(signal); budget.checkCpu(); signal?.throwIfAborted();
-      const frame = main[index]!, other = reference[Math.min(index, reference.length - 1)]!;
+      const frame = main[index]!;
+      if (pass && index >= reference.length) {
+        // The input owns its frame and metadata; retain only the array entry.
+        retainedBytes += 8;
+        budget.allocateMemory(8);
+        output.push(frame);
+        continue;
+      }
+      const other = reference[Math.min(index, reference.length - 1)]!;
       const size = frame.width * frame.height;
       if (frame.width !== other.width || frame.height !== other.height) {
         throw new Error("corr: inputs must have matching dimensions");

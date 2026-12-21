@@ -64,7 +64,7 @@ export async function dctdnoiz(
       await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
       const rows = Math.floor(Math.min(y, h - block) / step) - Math.max(0, Math.ceil((y - block + 1) / step)) + 1;
       for (let x = 0; x < w; x++) {
-          if (x > 0 && x % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+        if (x > 0 && x % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
         const columns = Math.floor(Math.min(x, w - block) / step) - Math.max(0, Math.ceil((x - block + 1) / step)) + 1;
         weights[y * w + x] = 1 / (rows * columns);
       }

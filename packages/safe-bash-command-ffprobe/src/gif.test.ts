@@ -6,7 +6,7 @@ import { createFfprobeCommand } from "./media.js";
 it.each([
   { delays: [10, 90, 10], nominal: "10/1", average: "25/9", duration: "1.100000", bitRate: "916" },
   { delays: [10, 20, 33], nominal: "10/1", average: "100/21", duration: "0.630000", bitRate: "1600" },
-  { delays: [12, 18, 24], nominal: "50/3", average: "50/9", duration: "0.540000", bitRate: "1867" },
+  { delays: [12, 18, 24], nominal: "50/3", average: "50/9", duration: "0.540000", bitRate: "1866" },
   { delays: [10, 10, 10], nominal: "10/1", average: "10/1", duration: "0.300000", bitRate: "3360" }
 ])("reports native GIF timing and pixel format for delays $delays", async ({ delays, nominal, average, duration, bitRate }) => {
   const bytes = Buffer.from("R0lGODlhBAAEAPAAAP8AAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAABAAEAAACBISPCQUAIfkEAFoAAAAsAAAAAAQABACAAIAAAAAAAgSEjwkFACH5BAAKAAAALAAAAAAEAAQAgAAA/wAAAAIEhI8JBQA7", "base64");

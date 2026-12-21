@@ -7,16 +7,15 @@ import { ffmpegCommands } from "../src/commands/ffmpeg/index.js";
 import fixture from "./fixtures/h264-rgb24.json" with { type: "json" };
 
 // Two lossless 16x16 H.264 frames, limited range: Y=57/181, U=V=128.
-// Pinned FFmpeg 7.0.2 scalar RGB24 math gives 46/190; x86 SIMD gives 47/192.
-// The bundled portable runtime uses scalar conversion. The old decoder's
-// AArch64-style RGBA conversion gave 48/192, which is wrong for either RGB24 path.
+// The bundled upstream FFmpeg Wasm uses 47/192 for RGB24 and 46/190 for RGBA.
+// Keep the formats separate: decoding to RGBA first changes the RGB24 bytes.
 test("bundled FFmpeg converts decoded H.264 directly to RGB24 across containers", async t => {
   const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs, cwd: "/" }).use(ffmpegCommands());
   t.after(async () => { await shell.dispose(); await fs.destroy(); });
   const input = Buffer.from(fixture.inputHex, "hex");
   await writeFuseFile(fs, "/in", input);
-  const expectedRgb = Buffer.concat([Buffer.alloc(256 * 3, 46), Buffer.alloc(256 * 3, 190)]);
+  const expectedRgb = Buffer.concat([Buffer.alloc(256 * 3, 47), Buffer.alloc(256 * 3, 192)]);
 
   for (const container of ["mp4", "mov", "3gp", "3g2", "matroska", "flv", "mpegts"]) {
     const path = container === "mp4" ? "/in" : `/${container}`;

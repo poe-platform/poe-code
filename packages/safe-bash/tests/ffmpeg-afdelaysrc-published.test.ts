@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
+import fractional from "./fixtures/ffmpeg-afdelaysrc-fractional.json" with { type: "json" };
 
 async function run(source: string, output: string[] = []) {
   const fs = createMemoryFuseFileSystem();
@@ -107,5 +108,22 @@ for (const stop of ["cancel", "budget"]) {
     })), error => error === reason);
     assert.ok(reservations > 0);
     assert.equal(reserved, 0);
+  });
+}
+
+// Recorded FFmpeg 7.0.2 float32 coefficients; sinf/cosf can vary by one ulp.
+for (const { delay, taps, monoHex } of fractional) {
+  test(`bundled afdelaysrc emits ${taps} stereo fractional coefficients at delay ${delay}`, async () => {
+    const canonical = await run(`afdelaysrc=delay=${delay}:sample_rate=8000:nb_samples=4:taps=${taps}:channel_layout=stereo`,
+      ["-c:a", "pcm_f32le", "-f", "f32le"]);
+    const aliases = await run(`afdelaysrc=d=${delay}:r=8000:n=4:t=${taps}:c=stereo`,
+      ["-c:a", "pcm_f32le", "-f", "f32le"]);
+    assert.equal(canonical.length, taps * 2 * 4);
+    assert.deepEqual(aliases, canonical);
+    const expected = Buffer.from(monoHex, "hex");
+    for (let i = 0; i < taps; i++) {
+      assert.deepEqual(canonical.subarray(i * 8, i * 8 + 4), canonical.subarray(i * 8 + 4, i * 8 + 8));
+      assert.ok(Math.abs(canonical.readFloatLE(i * 8) - expected.readFloatLE(i * 4)) <= 1.5e-8, `coefficient ${i}`);
+    }
   });
 }

@@ -62,7 +62,11 @@ export async function retainOdtTabs(content: OfficeXml, styles: OfficeXml | unde
       const start = span.position - (owner === content ? offset : 0);
       name = undefined;
       for await (const style of owner.elements(start, start + span.size, ["style"], true)) {
-        result = {...await properties(owner, style), ...result};
+        const inherited = await properties(owner, style);
+        // Writer's RTF emits no clear for an empty list, so parent stops remain
+        // effective on reread. Keep the PDF/DOCX empty-list interpretation.
+        if (authoredOnly && inherited.stops?.length === 0) delete inherited.stops;
+        result = {...inherited, ...result};
         name = await key(owner, style, "parent-style-name");
       }
     }

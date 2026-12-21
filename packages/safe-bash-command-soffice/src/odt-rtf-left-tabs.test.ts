@@ -77,15 +77,29 @@ for (const origin of ["direct", "named", "default-ignored", "none"]) it(`exports
   assert.ok(rtf.includes("\\red52\\green102\\blue163;"));
 });
 
+// Fresh recorded WASM RTF exports/rereads retain Base's left 4800 in all
+// three paragraphs through both named and automatic empty child lists.
+// An absent list also inherits; a nonempty child list replaces only the middle.
+for (const font of ["arial", "times", "courier"])
+for (const child of ["child-inherit", "child-empty", "direct-empty", "child-120"]) it(`exports recorded ${font} ${child} left-stop inheritance`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-rtf-left-tabs/${font}-${child}.odt`, import.meta.url)));
+  const output = await convert(input);
+  assert.deepEqual(await paragraphs(output), [
+    {stops: [4800], tabs: 1},
+    {stops: [child === "child-120" ? 2400 : 4800], tabs: 2},
+    {stops: [4800], tabs: 1}
+  ]);
+});
+
 const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"';
 const stop = (position: number, type = "left") => `<style:tab-stop style:position="${position}pt" style:type="${type}"/>`;
 const fixture = (stops: string, cycle = false) => createStoredZipArchive({
   "styles.xml": encode(`<office:document-styles ${ns}><office:styles><style:style style:name="Base" style:family="paragraph"${cycle ? ' style:parent-style-name="Child"' : ""}><style:paragraph-properties><style:tab-stops>${stops}</style:tab-stops></style:paragraph-properties></style:style></office:styles></office:document-styles>`),
   "content.xml": encode(`<office:document-content ${ns}><office:automatic-styles><style:style style:name="Child" style:family="paragraph" style:parent-style-name="Base"/><style:style style:name="Reset" style:family="paragraph" style:parent-style-name="Base"><style:paragraph-properties><style:tab-stops/></style:paragraph-properties></style:style></office:automatic-styles><office:body><office:text>${["Child", "Reset", "Child", ""].map(style => `<text:p text:style-name="${style}">A<text:tab/>B</text:p>`).join("")}</office:text></office:body></office:document-content>`)
 });
-it("keeps inherited left stops in mixed lists and clears them at paragraph resets through the file API", async () => {
+it("keeps inherited left stops through empty mixed lists without leaking to unstyled paragraphs through the file API", async () => {
   const output = await convert(fixture(stop(120) + stop(240, "right")), "file");
-  assert.deepEqual(await paragraphs(output), [[2400], [], [2400], []].map(stops => ({stops, tabs: 1})));
+  assert.deepEqual(await paragraphs(output), [[2400], [2400], [2400], []].map(stops => ({stops, tabs: 1})));
 });
 for (const failure of ["output", "cancel", "stops", "cycle"] as const) it(`keeps source and existing RTF atomic on ${failure}`, async () => {
   await convert(fixture(failure === "stops" ? Array.from({length: 65}, (_, i) => stop(i + 1)).join("") : stop(240), failure === "cycle"), "command", failure);

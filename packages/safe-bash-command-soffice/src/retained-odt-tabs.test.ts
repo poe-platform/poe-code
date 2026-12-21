@@ -75,6 +75,32 @@ it("quantizes interval units before the grid, preserving inherited custom stops 
   }
 });
 
+it("keeps empty-list inheritance specific to RTF and lets nonempty replacements mask the parent", async () => {
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal}, 1);
+  const stylesXml = await openRetainedXml(toByteSource('<office:document-styles><office:styles><style:style style:name="Base" style:family="paragraph"><style:paragraph-properties><style:tab-stops><style:tab-stop style:position="240pt"/></style:tab-stops></style:paragraph-properties></style:style><style:style style:name="Empty" style:family="paragraph" style:parent-style-name="Base"><style:paragraph-properties><style:tab-stops/></style:paragraph-properties></style:style></office:styles></office:document-styles>'), {signal, workingStorage: {fs, directory: "/"}});
+  const contentXml = await openRetainedXml(toByteSource('<office:document-content><office:automatic-styles><style:style style:name="Child" style:family="paragraph" style:parent-style-name="Empty"><style:paragraph-properties><style:tab-stops/></style:paragraph-properties></style:style><style:style style:name="Replace" style:family="paragraph" style:parent-style-name="Child"><style:paragraph-properties><style:tab-stops><style:tab-stop style:position="120pt" style:type="right"/></style:tab-stops></style:paragraph-properties></style:style></office:automatic-styles><office:body><text:p text:style-name="Child"/><text:p text:style-name="Replace"/><text:p text:style-name="Base"/><text:p/></office:body></office:document-content>'), {signal, workingStorage: {fs, directory: "/"}});
+  try {
+    const styles = new OfficeXml(stylesXml, storage, signal), content = new OfficeXml(contentXml, storage, signal);
+    await styles.retain(); await content.retain();
+    const tabs = await retainOdtTabs(content, styles, storage, signal);
+    const left = [{position: 240, alignment: "left"}], right = [{position: 120, alignment: "right"}];
+    const expected = [[[], left], [right, right], [left, left], [[], []]];
+    let index = 0;
+    for await (const paragraph of content.elements(0, content.count, ["p"], true)) {
+      assert.deepEqual(await tabs.stops(paragraph), expected[index]![0]);
+      assert.deepEqual(await tabs.stops(paragraph, undefined, true), expected[index]![1]);
+      // A preceding RTF lookup must not mutate the PDF/DOCX interpretation.
+      assert.deepEqual(await tabs.stops(paragraph), expected[index++]![0]);
+    }
+    assert.equal(index, expected.length);
+  } finally {
+    await contentXml.close(); await stylesXml.close(); await storage.close();
+    assert.deepEqual(await readFuseDirectory(fs, "/"), []);
+    await fs.destroy();
+  }
+});
+
 for (const failure of ["zero twips", "stop limit", "output limit", "cancel publication"] as const) {
   it(`preserves ODT input and previous PDF on ${failure}`, async () => {
     const backing = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error(failure);

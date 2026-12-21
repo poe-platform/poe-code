@@ -37,7 +37,7 @@ for (const fixture of cases) {
 it("matches the reference transfer across every PCM16 value without allocating audio buffers", async () => {
   const channel = Float32Array.from({ length: 65536 }, (_, i) => (i - 32768) / 32768);
   const budget = new MediaBudgetTracker({ maxMemoryBytes: 0 });
-  await hdcdAudio([channel, new Float32Array(0)], "force_pe=1", "s16", budget);
+  await hdcdAudio([channel, new Float32Array(0)], 44100, "force_pe=1", "s16", budget);
   const output = Buffer.alloc(channel.length * 4);
   for (let i = 0; i < channel.length; i++) output.writeInt32LE(channel[i]! * 2147483648, i * 4);
   // SHA-256 of the complete FFmpeg 7.0.2 peak table with signed PCM16 scaling.
@@ -94,7 +94,7 @@ it("checks CPU and cancellation within bounded sample blocks", async t => {
         controller.abort(reason);
       }
     });
-    await assert.rejects(hdcdAudio([channel, new Float32Array(0)], "force_pe=1", "s16", budget, controller.signal),
+    await assert.rejects(hdcdAudio([channel, new Float32Array(0)], 44100, "force_pe=1", "s16", budget, controller.signal),
       error => error === reason);
     assert.equal(channel[0], 0.125);
     assert.equal(channel[2048], 0.25, "cancellation stops before the third block");

@@ -84,10 +84,11 @@ const peakSegments = [
 ] as const;
 
 export async function hdcdAudio(
-  channels: readonly (Float32Array | Float64Array)[], argument: string,
+  channels: readonly (Float32Array | Float64Array)[], sampleRate: number, argument: string,
   sampleFormat: string, budget: MediaBudgetTracker, signal?: AbortSignal
 ): Promise<void> {
   let forcePe = false;
+  let analyzePe = false;
   const options = argument ? argument.split(":") : [];
   if (options.at(-1) === "") options.pop();
   for (const [position, option] of options.entries()) {
@@ -95,6 +96,10 @@ export async function hdcdAudio(
     const key = separator < 0 ? ["disable_autoconvert", "process_stereo", "cdt_ms", "force_pe"][position] : option.slice(0, separator).trim();
     const value = option.slice(separator + 1).trim();
     if (key === "force_pe") forcePe = parseFilterBoolean(value, "hdcd: invalid force_pe");
+    else if (key === "analyze_mode") {
+      if (!["off", "0", "pe", "2"].includes(value)) throw new Error("hdcd: unsupported analyze_mode");
+      analyzePe = value === "pe" || value === "2";
+    }
     else if (key === "disable_autoconvert") parseFilterBoolean(value, "hdcd: invalid disable_autoconvert");
     else throw new Error(`hdcd: unsupported option ${key}`);
   }
@@ -105,6 +110,7 @@ export async function hdcdAudio(
   // 256, so normalized PCM32 remains exact even in the existing Float32 buffers.
   // Work in bounded blocks in place: no duration-sized output or scratch copy.
   for (const channel of channels) {
+    let toneSample = 0;
     for (let start = 0; start < channel.length; start += 1024) {
       await yieldTurn(signal);
       signal?.throwIfAborted();
@@ -114,7 +120,15 @@ export async function hdcdAudio(
         const sample = channel[i]! * 32768;
         const magnitude = Math.abs(sample);
         let output = sample * 32768;
-        if (forcePe && magnitude >= peakSegments[0][0]) {
+        if (analyzePe) {
+          // Match FFmpeg's 300 Hz tone, inclusive phase wrap, and retained bits:
+          // bit 0 is the input LSB; bit 1 marks samples above the PE threshold.
+          const peak = magnitude >= peakSegments[0][0];
+          const tone = Math.trunc(Math.sin(6.28318530718 * toneSample * 300 / sampleRate) * 0.1 * 32767);
+          const flags = (sample & 1) | (peak ? 2 : 0);
+          output = ((tone & ~3) | flags) * 32768 * (forcePe && peak ? 19 : 1);
+          if (++toneSample > Math.trunc(sampleRate / 300)) toneSample = 0;
+        } else if (forcePe && magnitude >= peakSegments[0][0]) {
           let low = 0;
           let high: number = peakSegments.length;
           while (low + 1 < high) {

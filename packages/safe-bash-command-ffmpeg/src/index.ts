@@ -19038,7 +19038,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                           }
                         }
                       } else if (trimmed === "hdcd" || trimmed.startsWith("hdcd=")) {
-                        await hdcdAudio(stretched, trimmed === "hdcd" ? "" : trimmed.slice("hdcd=".length),
+                        await hdcdAudio(stretched, origRate, trimmed === "hdcd" ? "" : trimmed.slice("hdcd=".length),
                           filteredSampleFormat, budget, context.signal);
                         filteredSampleFormat = panSampleFormat = "s32";
                       } else if (trimmed === "dcshift" || trimmed.startsWith("dcshift=")) {

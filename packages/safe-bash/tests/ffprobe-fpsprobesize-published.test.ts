@@ -80,12 +80,11 @@ for (const limit of ["input", "operations", "memory", "work", "cancellation"]) {
           return () => { memory -= count; };
         } }
       });
-      if (limit === "cancellation") {
+      if (limit === "cancellation" || limit === "memory" || limit === "work") {
         await assert.rejects(run, error => error === reason);
       } else {
         assert.equal((await run()).exitCode, 1);
-        assert.ok(stderr.includes(limit === "memory" || limit === "work" ? reason.message
-          : `Media ${limit === "operations" ? "operation" : limit} limit exceeded`), stderr);
+        assert.ok(stderr.includes(`Media ${limit === "operations" ? "operation" : limit} limit exceeded`), stderr);
       }
       assert.equal(stdout, "");
       assert.equal(memory, 0);

@@ -12,6 +12,7 @@ import type { SofficeSnapshot } from "./retained-input.js";
 export class OdtDocxParts {
   readonly metadata: Record<string, string> = {...docxMetadata};
   documentTitle?: SofficeSnapshot | undefined;
+  documentKeywordField?: SofficeSnapshot | undefined;
   documentSubject?: SofficeSnapshot | undefined;
   documentDescription?: SofficeSnapshot | undefined;
   documentKeywords?: SofficeSnapshot | undefined;

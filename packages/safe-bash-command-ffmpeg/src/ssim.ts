@@ -8,6 +8,7 @@ export async function ssim(
 ): Promise<MediaVideoFrame[]> {
   let file: string | undefined;
   let shortest = false, endall = false, repeat = false;
+  let pass = false, repeatLast = true;
   for (const [index, option] of (argument ? argument.split(":") : []).entries()) {
     const separator = option.indexOf("=");
     const key = separator < 0 && index === 0 ? "stats_file" : option.slice(0, separator);
@@ -17,13 +18,17 @@ export async function ssim(
       file = value;
     } else if (key === "shortest") {
       shortest = parseFilterBoolean(value, "ssim: invalid shortest");
+    } else if (key === "repeatlast") {
+      repeatLast = parseFilterBoolean(value, "ssim: invalid repeatlast");
     } else if (key === "eof_action") {
-      if (value !== "endall" && value !== "repeat") throw new Error("ssim: unsupported eof_action");
+      if (value !== "endall" && value !== "repeat" && value !== "pass") throw new Error("ssim: unsupported eof_action");
+      pass = value === "pass";
       endall = value === "endall";
       repeat = value === "repeat";
     } else throw new Error("ssim: unsupported option");
   }
-  if (!shortest && !endall && main.length !== reference.length &&
+  pass ||= !repeatLast;
+  if (!shortest && !endall && !pass && main.length !== reference.length &&
       !(repeat && reference.length > 0 && main.length > reference.length)) {
     throw new Error("ssim: inputs must have matching frame counts");
   }
@@ -36,6 +41,7 @@ export async function ssim(
     const scores = [0, 0, 0];
     for (let index = 0; index < count; index++) {
       await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
+      if (pass && index >= reference.length) continue;
       const frame = main[index]!, other = reference[Math.min(index, reference.length - 1)]!;
       const size = frame.width * frame.height;
       if (frame.width !== other.width || frame.height !== other.height) {

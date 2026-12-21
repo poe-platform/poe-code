@@ -8,8 +8,8 @@ import { ffmpegCommands } from '../src/commands/ffmpeg/index.js';
 test('bundled FFmpeg accepts independent feedback input and preserves native FIFO EOF', async () => {
   const main = Buffer.from('00112233445566771d2e3f50617283943a4b5c6d7e8fa0b15768798a9bacbdce748596a7b8c9daeb91a2b3c4d5e6f7081f304152637485963c4d5e6f8091a2b3596a7b8c9daebfd0768798a9bacbdced93a4b5c6d7e8f90ab0c1d2e3f4051627', 'hex');
   const feed = Buffer.from('648db6719ac37ea7d077a0c984add691bae3', 'hex');
-  // FFmpeg 7.0.2 emitted only the first main frame in four independent recordings.
-  const expected = Buffer.from('00112233445566771d648db6617283943a719ac37e8fa0b1577ea7d09bacbdce748596a7b8c9daeb91a2b3c4d5e6f708', 'hex');
+  // Patched FFmpeg 8.0.1 drains both complete frames despite trailing partial return input.
+  const expected = Buffer.from('00112233445566771d648db6617283943a719ac37e8fa0b1577ea7d09bacbdce748596a7b8c9daeb91a2b3c4d5e6f7081f304152637485963c77a0c98091a2b35984add69daebfd07691bae3bacbdced93a4b5c6d7e8f90ab0c1d2e3f4051627', 'hex');
   const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs, cwd: '/' }).use(ffmpegCommands());
   try {

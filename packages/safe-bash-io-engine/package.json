@@ -110,6 +110,10 @@
     "./commands/archive/scratch": {
       "types": "./dist/commands/archive/scratch.d.ts",
       "import": "./dist/commands/archive/scratch.js"
+    },
+    "./virtual-child": {
+      "types": "./dist/virtual-child.d.ts",
+      "import": "./dist/virtual-child.js"
     }
   },
   "files": [

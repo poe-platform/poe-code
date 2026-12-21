@@ -1,0 +1,20 @@
+[
+  {
+    "width": 32,
+    "height": 32,
+    "frames": 4,
+    "sha256": "defa071691c7ae97f9fbd8def166ae16443a5c7480fe67dd8bb10b800153140a"
+  },
+  {
+    "width": 64,
+    "height": 48,
+    "frames": 4,
+    "sha256": "d3efecbbcfa74e52908fca04b745bc8a57566fe1d4e11fe03f02e9ece33bb729"
+  },
+  {
+    "width": 64,
+    "height": 48,
+    "frames": 8,
+    "sha256": "9ac14020b386ad8b8b1adda24e47f7c7982f314c56d34e9001d1b491c5a63370"
+  }
+]

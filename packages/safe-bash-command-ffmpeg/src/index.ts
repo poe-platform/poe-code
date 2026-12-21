@@ -3137,7 +3137,7 @@ async function applyVideoFilterChain(
     // A final pixel conversion preserves frame counts and timestamps, so output limits can stop replay first.
     if (pending && (name === "format" || name === "noformat") && filterIndex === filters.length - 1) {
       await materializePending(output);
-    } else if (pending && !["select", "framestep", "trim", "null", "noformat", "metadata", "entropy", "freezedetect", "vfrdet", "vmafmotion", "siti", "blurdetect", "idet", "blockdetect"].includes(name)) {
+    } else if (pending && !["select", "framestep", "trim", "null", "latency", "noformat", "metadata", "entropy", "freezedetect", "vfrdet", "vmafmotion", "siti", "blurdetect", "idet", "blockdetect"].includes(name)) {
       // Keep replay lazy through filters that can discard frames or stop the source.
       if (!pendingBounded) throw new Error("loop: infinite replay requires a downstream trim before buffered filters");
       await materializePending();
@@ -8574,6 +8574,10 @@ async function applyVideoFilterChain(
         }
         return { ...f, data: nextData };
       }, signal);
+    } else if (name === "latency") {
+      if (argStr) throw new Error("latency: options are not supported");
+      // Unbuffered delivery has no latency measurements: retain frames and clocks
+      // without copying pixels or inventing a min/max summary (FFmpeg f_latency).
     } else if (name === "copy") {
       if (argStr) throw new Error("copy: options are not supported");
       current = await mapWork(current, async frame => {

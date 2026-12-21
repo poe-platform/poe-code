@@ -52,7 +52,7 @@ async function convert(input: Uint8Array, route: "command" | "file" | "async") {
     assert.ok(body.every(g => g.fontName === "LiberationSans" && g.fontSize === 12));
     assert.equal(plain.paths.length, 0);
     assert.ok(marked.paths.length > 0);
-    let right = body[0]!.matrix[4] - 0.1;
+    let right = body[0]!.matrix[4];
     for (const path of marked.paths) {
       const [start, end] = path.segments;
       assert.ok(start?.kind === "move" && end?.kind === "line");
@@ -64,9 +64,9 @@ async function convert(input: Uint8Array, route: "command" | "file" | "async") {
       assert.ok(Math.abs(path.strokeWidth - 0.6) < 0.001);
       assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
     }
-    assert.ok(Math.abs(body[0]!.matrix[4] - 54.1) < 0.11);
-    assert.ok(Math.abs(right - 120.1) < 0.11);
-    assert.ok(Math.abs(right - (body[0]!.matrix[4] - 0.1) - 66) < 0.001);
+    assert.ok(Math.abs(body[0]!.matrix[4] - 54.1) < 0.001);
+    assert.ok(Math.abs(right - 120.1) < 0.001);
+    assert.ok(Math.abs(right - body[0]!.matrix[4] - 66) < 0.001);
     assert.ok(Math.abs(marked.height - body[0]!.baselineY - 65.25) < 0.001);
   });
 

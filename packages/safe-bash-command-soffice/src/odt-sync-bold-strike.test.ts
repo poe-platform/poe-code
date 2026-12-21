@@ -24,13 +24,14 @@ function convert(body: string, styles: string, automatic = "") {
 function compare(actual: ReturnType<typeof convert>, plain: ReturnType<typeof convert>, bold: string, single: string, double = "") {
   assert.deepEqual(actual.glyphs, plain.glyphs, "strike width preserves glyphs, positions, fonts and colors");
   for (const glyph of actual.glyphs) {
-    // Decorations use layout positions, independently of the body glyph origin.
-    const left = glyph.matrix[4] - 0.1, middle = left + glyph.advanceWidth / 2;
+    // Strike ink starts at the body glyph paint origin.
+    const left = glyph.matrix[4], middle = left + glyph.advanceWidth / 2;
     const strokes = (page: typeof actual) => page.paths.filter(path => {
       const [start, end] = path.segments;
       return start?.kind === "move" && end?.kind === "line" && start.x < middle && end.x > middle && start.y > glyph.baselineY && start.y < glyph.baselineY + 9;
-    // Compare ink within each glyph: adjacent equal styles may share one stroke.
-    }).map(path => ({...path, segments: path.segments.map(point => "x" in point
+    // Compare world-space ink within each glyph: adjacent equal styles may
+    // share one stroke, whose local translation belongs to the whole span.
+    }).map(path => ({...path, strokeMatrix: path.strokeMatrix?.slice(0, 4), segments: path.segments.map(point => "x" in point
       ? {...point, x: Math.round(Math.max(left, Math.min(left + glyph.advanceWidth, point.x)) * 1e6) / 1e6} : point)}));
     const paths = strokes(actual), controls = strokes(plain);
     assert.equal(paths.length, double.includes(glyph.unicode) ? 2 : (bold + single).includes(glyph.unicode) ? 1 : 0, glyph.unicode);

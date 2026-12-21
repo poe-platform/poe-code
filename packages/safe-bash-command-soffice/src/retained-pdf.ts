@@ -2544,10 +2544,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
         for (const offset of [...(doubleUnderline ? doubleUnderline.offsets.slice(0, joinUnderline ? 1 : 2) : active.underline && active.underline < 4 && !(active.underline === 1 && active.outline) && !(space && active.underline === 3) ? [underline ? -underline.offset : (active.underlineOffset ?? -0.1) * paintSize] : []), ...(joinStrike ? [] : doubleStrike?.offsets ?? (active.strike ? [paintSize * 0.3] : []))]) {
           const local = offset < 0 ? localUnderline || isolated
-            : active.noteLabel && active.strike === true || bodyPaint && !!decorationOriginOffset && !active.characterSpacing && !active.rotation;
+            : active.noteLabel && active.strike === true || bodyPaint && !!textOriginOffset && !active.characterSpacing && !active.rotation;
           // Untracked body strikes use the full layout span in integer 720dpi units.
           // The supplied width includes layout loss; glyph paint advances stay unchanged.
-          const deviceStrike = offset > 0 && local && (active.noteLabel && active.strike === true || bodyPaint && (!active.verticalAlign || active.citationSize !== undefined && active.strike === true)
+          const deviceStrike = offset > 0 && local && (active.noteLabel && active.strike === true || bodyPaint && !!decorationOriginOffset && (!active.verticalAlign || active.citationSize !== undefined && active.strike === true)
             && !active.smallCaps && !active.emphasis && !wordSpacing);
           const lineY = (local ? 0 : y + rise) + (offset > 0 && strike ? Math.round(strike.offset * 20) / 20 : offset);
           const linePaint = offset < 0 && active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
@@ -2576,7 +2576,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await pdf.append("\n");
           }
           else {
-            if (local) await pdf.append(`1 0 0 1 ${lineLeft + decorationOriginOffset} ${y + rise} cm\n`);
+            // Strikes share the glyph paint origin, including ODT's separate offset.
+            if (local) await pdf.append(`1 0 0 1 ${lineLeft + (offset > 0 ? textOriginOffset : decorationOriginOffset)} ${y + rise} cm\n`);
             await pdf.append(`${linePaint} RG\n${thickness} w\n${local ? 0 : lineLeft} ${lineY} m\n${local ? deviceStrike || offset < 0 && isolated ? Math.trunc(Math.round(width * 120) / 12) / 10 : offset < 0 && deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : lineRight - lineLeft : lineRight} ${lineY} l\nS\n`);
           }
           await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);

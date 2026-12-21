@@ -12,6 +12,8 @@ import reference from "./fixtures/docx-nbsp-tracking/table-underlined-negative.j
 // Cell x positions include the authored NBSP but exclude synthetic ASCII spaces:
 // SwKernPortion paints those under CLIP, so raw path lengths are not visible widths.
 // Decorations below record our unchanged geometry, NOT a claim of WASM parity.
+// Zero tracking retains completed common NBSP spans; negative tracking retains
+// the earlier raw spans. Color-only body paint must not alter either path.
 const source = await readFile(new URL("./fixtures/docx-nbsp-tracking/table.docx", import.meta.url));
 async function convert(xml: string, route: "command" | "sync") {
   const entries = readZipArchiveEntries(source);
@@ -49,7 +51,7 @@ it(`completes authored cell glyph portions without changing ${sample.underline} 
     assert.equal(start!.kind, "move"); assert.equal(end!.kind, "line");
     if (start!.kind !== "move" || end!.kind !== "line") throw new Error("Expected underline line");
     assert.equal(start!.y, end!.y);
-    return [start!.x, end!.x, start!.y, path.strokeWidth];
+    return [start!.x, end!.x, start!.y, path.strokeWidth].map(value => Math.round(value * 1e6) / 1e6);
   }), sample.decorations);
   assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "HH\u00a0HH" + reference.body.text);
   for (const [index, glyph] of display.glyphs.entries()) {

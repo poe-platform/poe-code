@@ -27,14 +27,15 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
     && (underlineStyle?.underline === 1 || underlineStyle?.underline === 2)
     && underlineStyle.underlineOffset === undefined && !underlineStyle.position
     && !underlineStyle.math && !underlineStyle.pageField && (underlineStyle.horizontalScale ?? 100) === 100;
-  // Uniform kerning-enabled Latin body underlines share one layout-device span.
+  // A common hardblank underline can span text colors with the same font/style.
   // Sum shaped advances, including real pair adjustments, without changing glyph paint.
   const deviceUnderline = (latinBody && underlineStyle?.underline === 1 || hardBlankUnderline)
     && !!first && !!textOriginOffset && underlineStyle?.autoKerning
     && !underlineStyle.characterSpacing && !underlineStyle.spaceExpansion && !underlineStyle.verticalAlign
     && !underlineStyle.escapementSize && !underlineStyle.smallCaps && !underlineStyle.emphasis && !underlineStyle.border
     && !underlineStyle.outline && !underlineStyle.shadow && !underlineStyle.emboss && !underlineStyle.imprint
-    && glyphs.every((glyph, index) => sameDocxRunProperties(underlineStyle, glyph.style) && glyph.font === first.font
+    && glyphs.every((glyph, index) => sameDocxRunProperties(underlineStyle,
+      hardBlankUnderline ? {...glyph.style, color: underlineStyle.color} : glyph.style) && glyph.font === first.font
       && glyph.size === first.size && glyph.y === first.y && glyph.baselineRise === first.baselineRise && !glyph.rotation
       && (!index || glyph.index === glyphs[index - 1]!.index + glyphs[index - 1]!.unicode.length
         && Math.abs(glyph.x - glyphs[index - 1]!.x - glyphs[index - 1]!.advance) < 0.001));
@@ -291,12 +292,14 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
     const metrics = docxSingleUnderline(first.size, false, false, underlineStyle.fontFamily, first.font);
     const double = underlineStyle.underline === 2 ? docxDoubleUnderline(first.size, false, false, underlineStyle.fontFamily, first.font) : undefined;
     const baseline = y + first.y + (first.baselineRise ?? underlineStyle.baselineRise ?? 0);
-    const color = underlineStyle.underlineColor ?? underlineStyle.color ?? "000000";
     let left = x + first.x + (hardBlankUnderline ? 0 : textOriginOffset), width = 0;
     for (const [index, glyph] of glyphs.entries()) {
       width += glyph.advance;
-      if (index + 1 < glyphs.length && !(hardBlankUnderline && (glyph.unicode === "\u00a0" || glyphs[index + 1]!.unicode === "\u00a0"))) continue;
-      // Common text and hardblank portions complete separately in twips.
+      const next = glyphs[index + 1];
+      if (next && !(hardBlankUnderline && (glyph.unicode === "\u00a0" || next.unicode === "\u00a0"
+        || (glyph.style?.color ?? "000000") !== (next.style?.color ?? "000000")))) continue;
+      const color = glyph.style?.underlineColor ?? glyph.style?.color ?? "000000";
+      // Common text, color and hardblank portions complete separately in twips.
       // Their integer device spans do not move or serialize the shaped glyphs.
       const span = hardBlankUnderline ? Math.trunc(Math.round(width * 20) / 2) / 10
         : Math.trunc(Math.round(width * 120) / 12) / 10;

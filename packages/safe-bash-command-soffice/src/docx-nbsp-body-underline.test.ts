@@ -4,6 +4,10 @@ import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, runSofficeCliSync} from "./index.js";
+import colorOrigins from "./fixtures/docx-body-color-kerning.json" with {type: "json"};
+import {docxBidiText} from "./docx-bidi.js";
+import {drawDocxBidiLine} from "./docx-bidi-pdf.js";
+import type {DocBlock} from "./html.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 function document(family: string, underline: string, text: string | {text: string; underline: string; color?: string | undefined; underlineColor?: string | undefined}[] = "HH\u00a0HH", color = "000000", kerning: "off" | "on" | "absent" | "no defaults" = "absent") {
@@ -20,11 +24,15 @@ async function convert(input: Uint8Array, route: "command" | "sync") {
   const files = new Map([["/input.docx", input]]), args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.docx"];
   try {
     await writeFuseFile(fs, "/input.docx", input);
+    const read = fs.read.bind(fs), write = fs.write!.bind(fs);
+    fs.read = async (...args) => {assert.ok(args[3] <= 16384); return read(...args);};
+    fs.write = async (...args) => {assert.ok(args[3].length <= 16384); return write(...args);};
     let stderr = "";
     const result = route === "sync" ? runSofficeCliSync(args, files) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
       ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+    fs.read = read; fs.write = write;
     assert.deepEqual(input, original);
     assert.deepEqual(files.get("/input.docx"), original);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
@@ -47,7 +55,7 @@ const references = [
 ];
 const round = (value: number) => +value.toFixed(6);
 const glyphs = (page: Awaited<ReturnType<typeof convert>>) => page.glyphs.map(glyph => ({text: glyph.unicode, font: glyph.fontName,
-  size: glyph.fontSize, color: glyph.color, matrix: glyph.matrix.map(round), baseline: round(glyph.baselineY)}));
+  size: glyph.fontSize, color: glyph.color, matrix: glyph.matrix.map(round), baseline: round(glyph.baselineY), advance: round(glyph.advanceWidth)}));
 
 for (const route of ["command", "sync"] as const) for (const reference of references)
 for (const kerning of ["off", "on", "absent", ...(reference.family === "Arial" ? ["no defaults"] as const : [])] as const)
@@ -120,7 +128,7 @@ it(`preserves recorded ${reference.family} ${kind} NBSP ${boundary} boundaries (
 });
 
 for (const kerning of ["off", "on"] as const)
-for (const failure of ["output limit", "cancel publication"] as const)
+for (const failure of ["input limit", "output limit", "cancel publication"] as const)
 it(`keeps NBSP body source and existing PDF atomic on ${failure}, kerning ${kerning}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
   const input = document("Arial", "double", [{text: "HH\u00a0", underline: "double"}, {text: "HH", underline: "double", color: "FF0000"}], "000000", kerning), previous = encode("existing PDF");
@@ -129,13 +137,38 @@ it(`keeps NBSP body source and existing PDF atomic on ${failure}, kerning ${kern
     await writeFuseFile(fs, "/input.pdf", previous);
     const publish = fs.publish!.bind(fs);
     if (failure === "cancel publication") fs.publish = async (...args) => {controller.abort(); return publish(...args);};
-    await assert.rejects(async () => createSofficeCommand({limits: failure === "output limit" ? {maxOutputBytes: 10} : {}}).execute({command: "soffice", cwd: "/", env: {}, fs,
+    await assert.rejects(async () => createSofficeCommand({limits: failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 10} : {}}).execute({command: "soffice", cwd: "/", env: {}, fs,
       ...createCommandArguments(["--convert-to", "pdf", "/input.docx"]), signal: controller.signal, stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}}),
-    failure === "output limit" ? {message: "Output byte limit exceeded"} : {name: "AbortError"});
+    failure === "input limit" ? /limit/i : failure === "output limit" ? {message: "Output byte limit exceeded"} : {name: "AbortError"});
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
   } finally {await fs.destroy();}
+});
+
+// These boundaries deliberately retain their existing per-glyph paint. Common
+// NBSP color portions must not opt font, size, script or rotated runs into it.
+for (const [name, change] of Object.entries({
+  font: {fontFamily: "Times New Roman"}, size: {size: 18}, underline: {underline: 0},
+  scale: {horizontalScale: 80}, script: {verticalAlign: "superscript"}, rotation: {rotation: true}
+} satisfies Record<string, Partial<NonNullable<DocBlock["styles"]>[number]>>))
+it(`retains NBSP underline paint and layout at a real ${name} boundary`, () => {
+  type Style = NonNullable<DocBlock["styles"]>[number] & {length: number};
+  const texts = ["AV\u00a0", "To", "\u00a0AV"], styles: Style[] = [];
+  let start = 0;
+  for (const [index, text] of texts.entries()) {
+    const length = encode(text).length;
+    styles.push({start, end: start + length, length, fontFamily: "Arial", size: 12, bold: false, italic: false,
+      autoKerning: true, underline: 1, color: index === 1 ? "FF0000" : "000000", ...(index === 1 ? change : {})});
+    start += length;
+  }
+  const paragraph = docxBidiText(texts.join(""), styles, false, new AbortController().signal)!;
+  const line = paragraph.line(0, start), before = line.glyphs.map(g => [g.x, g.y, g.advance]);
+  const doc = PdfDocument.create(), control = doc.addPage(), page = doc.addPage();
+  drawDocxBidiLine(doc, control, line, 90, 700, 12, 0.1);
+  drawDocxBidiLine(doc, page, line, 90, 700, 12, 0.1, true);
+  assert.deepEqual(page.evaluateDisplayList().paths, control.evaluateDisplayList().paths, "retain the existing fallback decoration");
+  assert.deepEqual(line.glyphs.map(g => [g.x, g.y, g.advance]), before, "paint never alters fitting or glyph advances");
 });
 
 for (const route of ["command", "sync"] as const)
@@ -190,20 +223,43 @@ it(`preserves recorded ${reference.family} ${reference.word} ${layout} ${kind} w
   }), spans.flatMap(([left, right]) => metrics[kind].map(offset => [left, right, offset])));
 });
 
-// Derived controls exercise real pairs across equivalent XML runs. They do not
-// replace the recorded WASM portion geometry above.
+// Recorded Matbee 2.7.2 / LibreOfficeDev 24.8.8.0.0 Emscripten common
+// portions with real pairs: black AVAV+NBSP, red ToTo, black NBSP+AVAV.
+const pairSpans = [
+  [[90, 119.3], [119.35, 122.65], [122.7, 148], [148.05, 151.35], [151.4, 180.7]],
+  [[90, 120], [120, 123], [123, 148], [148, 151], [151, 181]]
+];
 for (const route of ["command", "sync"] as const) for (const family of ["Arial", "Times New Roman"])
 for (const kind of ["single", "double"] as const)
-it(`keeps real pairs and equivalent runs in ${family} NBSP ${kind} portions (${route})`, async () => {
+for (const colored of [false, true])
+it(`keeps real pairs and equivalent runs in ${family} NBSP ${kind} portions, colored=${colored} (${route})`, async () => {
   const text = "AVAV\u00a0ToTo\u00a0AVAV";
-  const plain = await convert(document(family, "none", text, "000000", "on"), route);
-  const page = await convert(document(family, kind, text, "000000", "on"), route);
-  const split = await convert(document(family, kind, Array.from(text, text => ({text, underline: kind})), "000000", "on"), route);
-  const off = await convert(document(family, kind, text, "000000", "off"), route);
+  const runs = [{text: "AVAV\u00a0", underline: kind}, {text: "ToTo", underline: kind, color: colored ? "FF0000" : "000000"}, {text: "\u00a0AVAV", underline: kind}];
+  const plainRuns = runs.map(run => ({...run, underline: "none"}));
+  const plain = await convert(document(family, "none", plainRuns, "000000", "on"), route);
+  const page = await convert(document(family, kind, runs, "000000", "on"), route);
+  const split = await convert(document(family, kind, runs.flatMap(run => Array.from(run.text, text => ({...run, text}))), "000000", "on"), route);
+  const off = await convert(document(family, kind, runs, "000000", "off"), route);
   assert.deepEqual(glyphs(page), glyphs(plain));
   assert.deepEqual(glyphs(split), glyphs(page));
   assert.deepEqual(split.paths, page.paths);
-  assert.equal(page.paths.length, kind === "single" ? 5 : 10);
+  assert.deepEqual(glyphs(off), glyphs(await convert(document(family, "none", plainRuns, "000000", "off"), route)));
+  const recorded = colorOrigins.find(sample => sample.family === family && sample.colored === colored && sample.separator === "nbsp" && sample.repetitions === 1)!;
+  assert.equal(page.glyphs.map(g => g.unicode).join(""), text + "Second body paragraph.");
+  for (const [index, glyph] of page.glyphs.slice(0, text.length).entries()) {
+    assert.ok(Math.abs(glyph.matrix[4] - recorded.x[index]!) < 0.0001, `recorded glyph ${index} origin`);
+    assert.ok(Math.abs(glyph.baselineY - recorded.baseline) < 0.0001);
+  }
+  const metrics = references.find(sample => sample.family === family)!;
+  assert.deepEqual(page.paths.map(path => {
+    const [start, end] = path.segments;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    assert.equal(start.y, end.y);
+    assert.equal(path.strokeWidth, metrics.widths[kind === "single" ? 0 : 1]);
+    assert.deepEqual(path.strokeMatrix?.map(round), [1, 0, 0, 1, round(start.x), metrics.baseline]);
+    return [round(start.x), round(end.x), round(metrics.baseline - start.y), path.strokeColor];
+  }), pairSpans[family === "Arial" ? 0 : 1]!.flatMap(([left, right], index) => metrics[kind].map(offset =>
+    [left, right, offset, {r: colored && index === 2 ? 1 : 0, g: 0, b: 0}])));
   assert.ok(page.glyphs[1]!.matrix[4] < off.glyphs[1]!.matrix[4], "AV pair remains kerned");
   const widths = (value: typeof page) => value.paths.map(path => {
     const [start, end] = path.segments;
@@ -211,4 +267,32 @@ it(`keeps real pairs and equivalent runs in ${family} NBSP ${kind} portions (${r
     return round(end.x - start.x);
   });
   assert.ok(widths(page)[0]! < widths(off)[0]!, "common text width retains pair kerning");
+});
+
+for (const family of ["Arial", "Times New Roman"]) for (const kind of ["single", "double"] as const)
+it(`completes internal text colors independently of hardblanks in ${family} ${kind}`, async () => {
+  const runs = [
+    {text: "AVAV\u00a0", color: "000000", underline: kind}, {text: "To", color: "00FF00", underline: kind},
+    {text: "To", color: "0000FF", underline: kind}, {text: "\u00a0AVAV", color: "000000", underline: kind}
+  ];
+  const page = await convert(document(family, kind, runs, "000000", "on"), "sync");
+  const plain = await convert(document(family, "none", runs.map(run => ({...run, underline: "none"})), "000000", "on"), "sync");
+  const split = await convert(document(family, kind, runs.flatMap(run => [...run.text].map(text => ({...run, text}))), "000000", "on"), "sync");
+  assert.deepEqual(glyphs(page), glyphs(plain));
+  assert.deepEqual(split, page);
+  assert.equal(page.paths.length, kind === "single" ? 6 : 12, "each text color and hardblank owns a completed portion");
+  const command = await convert(document(family, kind, runs, "000000", "on"), "command");
+  for (const [index, path] of page.paths.entries()) {
+    const expected = command.paths[index]!;
+    assert.deepEqual(path.strokeColor, expected.strokeColor);
+    assert.equal(path.strokeWidth, expected.strokeWidth);
+    assert.deepEqual(path.strokeMatrix?.map(round), expected.strokeMatrix?.map(round));
+    assert.deepEqual(path.segments.map(segment => {
+      assert.ok(segment.kind === "move" || segment.kind === "line");
+      return [round(segment.x), round(segment.y)];
+    }), expected.segments.map(segment => {
+      assert.ok(segment.kind === "move" || segment.kind === "line");
+      return [round(segment.x), round(segment.y)];
+    }));
+  }
 });

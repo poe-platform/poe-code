@@ -30,7 +30,7 @@ export const mediaFilters: Readonly<Record<string, readonly string[]>> = {
     "ametadata", "anull", "apad", "aphasemeter", "aphaser", "aphaseshift",
     "apsyclip", "apulsator", "arealtime", "aresample", "areverse", "aselect",
     "asendcmd", "asetnsamples", "asetpts", "asetrate", "asettb", "ashowinfo",
-    "asoftclip", "astats", "asubboost", "asubcut", "asupercut", "atempo",
+    "asoftclip", "astats", "asubboost", "asubcut", "asupercut", "asuperpass", "atempo",
     "atilt", "atrim", "bandpass", "bandreject", "bass", "channelmap",
     "chorus", "compand", "compensationdelay", "crossfeed", "crystalizer", "dcshift",
     "deesser", "dialoguenhance", "drmeter", "dynaudnorm", "earwax",

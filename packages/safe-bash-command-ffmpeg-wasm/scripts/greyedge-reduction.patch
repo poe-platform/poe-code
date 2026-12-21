@@ -1,0 +1,29 @@
+--- a/libavfilter/vf_colorconstancy.c
++++ b/libavfilter/vf_colorconstancy.c
+@@ -452,7 +452,8 @@
+         const int slice_end     = (height * (jobnr+1)) / nb_jobs;
+         const uint8_t *img_data = in->data[plane];
+         const double *src       = td->data[INDEX_NORM][plane];
+-        double *dst             = td->data[INDEX_DST][plane];
++        /* Reductions must not overwrite derivatives another slice reads. */
++        double *dst             = td->data[INDEX_TEMP][plane];
+         int r, c;
+ 
+         dst[jobnr] = 0;
+@@ -509,14 +510,14 @@
+         for (plane = 0; plane < NUM_PLANES; ++plane) {
+             white[plane] = 0; // All values are absolute
+             for (job = 0; job < nb_jobs; ++job) {
+-                white[plane] = FFMAX(white[plane] , td.data[INDEX_DST][plane][job]);
++                white[plane] = FFMAX(white[plane] , td.data[INDEX_TEMP][plane][job]);
+             }
+         }
+     } else {
+         for (plane = 0; plane < NUM_PLANES; ++plane) {
+             white[plane] = 0;
+             for (job = 0; job < nb_jobs; ++job) {
+-                white[plane] += td.data[INDEX_DST][plane][job];
++                white[plane] += td.data[INDEX_TEMP][plane][job];
+             }
+             white[plane] = pow(white[plane], 1./minknorm);
+         }

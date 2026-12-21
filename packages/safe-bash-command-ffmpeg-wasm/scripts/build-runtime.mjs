@@ -154,6 +154,9 @@ run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
 // Match native SPP forward-DCT fixed-point rounding on 8-bit video.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./spp-rounding.patch', import.meta.url))]);
+// Keep greyedge illumination reductions separate from derivative samples.
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
+  fileURLToPath(new URL('./greyedge-reduction.patch', import.meta.url))]);
 // Preserve native Snow motion-search rounding and serialize USPP accumulation.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./uspp-rounding.patch', import.meta.url))]);

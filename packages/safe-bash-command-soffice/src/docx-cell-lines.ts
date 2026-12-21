@@ -107,9 +107,8 @@ export class DocxCellLines {
     const field = style?.documentField;
     const named = field?.name === "sequence" && !field.formulaFromCache;
     const hardBlankBoundary = character === "\u00a0" || this.previousCharacter === "\u00a0";
-    if (!sameDocxRunProperties(this.previousStyle, style)
-      || tracking <= 0 && this.previousTracking <= 0 && hardBlankBoundary) {
-      // Writer's hard blank owns a portion between text portions. Negative
+    if (!sameDocxRunProperties(this.previousStyle, style) || hardBlankBoundary) {
+      // Writer's hard blank owns a portion at every tracking sign. Negative
       // kern contracts within text portions, never across a hard blank.
       // Alignment completes each resolved portion in twips, independently of
       // the advances used to fit and paint the line. Equivalent XML runs do not
@@ -137,14 +136,14 @@ export class DocxCellLines {
       && !style?.smallCaps && !style?.rotation && !style?.escapementSize
       && (style?.horizontalScale ?? 100) === 100 ? docxFitWidth(character, size, bold, italic, family) : NaN;
     // Field fitting retains its existing untracked contract. Ordinary tracked
-    // text and negatively tracked hard blanks can align on the layout grid;
+    // text and hard blanks can align on the layout grid at every kern sign;
     // other specialized characters retain their separate portion/paint rules.
     const fit = tracking || style?.autoKerning ? NaN : measured;
     const kern = docxFitSpacing(style?.characterSpacing ?? tracking * 20, size);
     // Enabling automatic kerning does not change ordinary hmtx layout widths.
     // Word-compatible cells include unrounded pairs in their layout portions.
     const pair = Number.isFinite(measured) && style?.autoKerning && runKerning(this.previousCharacter, character, bold, italic, family);
-    let alignmentAdvance = pair && this.defaultTabStop === undefined || kern && (character < " " || character > "~") && !(kern < 0 && character === "\u00a0") ? NaN : measured;
+    let alignmentAdvance = pair && this.defaultTabStop === undefined || kern && (character < " " || character > "~") && character !== "\u00a0" ? NaN : measured;
     if (Number.isFinite(alignmentAdvance) && family === "Courier") {
       // Courier paints through Standard 14, but Writer lays it out with the
       // bundled metric-compatible face's unrounded hmtx advances.

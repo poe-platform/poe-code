@@ -10,6 +10,7 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCliSync} from "./index.js";
 import alignment from "./fixtures/docx-nbsp-tracking/table-alignment.json" with {type: "json"};
 import negative from "./fixtures/docx-nbsp-tracking/table-negative-portions.json" with {type: "json"};
+import positiveAlignment from "./fixtures/docx-nbsp-tracking/table-positive-alignment.json" with {type: "json"};
 import positive from "./fixtures/docx-nbsp-tracking/table-positive-portions.json" with {type: "json"};
 import reference from "./fixtures/docx-nbsp-tracking/table-portions.json" with {type: "json"};
 
@@ -81,6 +82,27 @@ it(`rounds only table hard-blank portions: ${sample.name} (${route})`, async () 
   }
 });
 
+// Actual WASM recordings cover all glyphs at 8/12/18pt, +20/+40twips,
+// three fonts and all alignments. The following paragraph detects width or
+// font-state leakage. Coordinates are PDF points, rounded only to six decimals.
+for (const route of ["command", "sync"] as const)
+for (const sample of positiveAlignment.samples)
+for (const [alignmentIndex, alignment] of ["left", "center", "right"].entries())
+it(`aligns completed positive hard-blank portions: ${sample.name} ${alignment} (${route})`, async () => {
+  const glyphs = await convert(sample.xml.replace('w:val="left"', `w:val="${alignment}"`), route);
+  assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "HH\u00a0HH" + positiveAlignment.body.text);
+  for (const [index, glyph] of glyphs.entries()) {
+    const cell = index < 5, x = cell ? sample.x[alignmentIndex]![index]! : positiveAlignment.body.x[index - 5]!;
+    assert.ok(Math.abs(glyph.matrix[4] - x) < 0.0001, `glyph ${index} x=${glyph.matrix[4]}, expected ${x}`);
+    assert.ok(Math.abs(glyph.baselineY - (cell ? sample.y : sample.bodyY)) < 0.0001);
+    assert.equal(glyph.fontSize, cell ? sample.size : 12);
+    assert.equal(glyph.fontName.split("+").at(-1), cell ? sample.font : "LiberationSans");
+    assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
+    if (cell) assert.ok(Math.abs(glyph.matrix[4] - glyphs[0]!.matrix[4]
+      - sample.x[0]![index]! + sample.x[0]![0]!) < 0.0001, "relative glyph positions");
+  }
+});
+
 // Recorded first origins from the same WASM matrix as the left paint samples.
 const trackedAlignment = [
   ["s8-k-20-left", [222.55, 355.05]],
@@ -111,7 +133,8 @@ it(`aligns the first glyph and preserves relative portions: ${name} ${alignment}
 });
 
 for (const route of ["command", "sync"] as const)
-for (const sample of [reference.find(sample => sample.name === "table-nbsp-12")!, ...negative.filter(sample => sample.name.startsWith("s12-")), ...positive.filter(sample => sample.name.endsWith("-k20"))])
+for (const sample of [reference.find(sample => sample.name === "table-nbsp-12")!, ...negative.filter(sample => sample.name.startsWith("s12-")), ...positive.filter(sample => sample.name.endsWith("-k20")),
+  ...positiveAlignment.samples.map(sample => ({...sample, xml: sample.xml.replace('w:val="left"', 'w:val="right"')}))])
 it(`keeps table portion widths across identical XML runs and UTF-8 chunks: ${sample.name} (${route})`, async t => {
   const whole = await convert(sample.xml, route);
   const table = RetainedOfficeBlocks.prototype.table;
@@ -165,11 +188,15 @@ it(`keeps a table hard-blank word on one line: ${sample.name} (${route})`, async
 });
 
 const underlined = negative.find(sample => sample.name === "s12-k-40-left")!;
-for (const [separator, sample] of [["\u00a0", {...underlined, name: "negative-double-underline", xml: underlined.xml.replace('w:val="none"', 'w:val="double"')}], ["\u00a0", reference[0]!], ["\u2011", reference[0]!], ["\u00a0", negative.find(sample => sample.name === "s12-k-40-left")!], ["\u00a0", positive.find(sample => sample.name === "font-Arial-12-left-k20")!]] as const)
-for (const failure of ["none", "input limit", "output limit", "cancel", "storage"] as const)
+for (const [separator, sample] of [["\u00a0", {...underlined, name: "negative-double-underline", xml: underlined.xml.replace('w:val="none"', 'w:val="double"')}], ["\u00a0", reference[0]!], ["\u2011", reference[0]!], ["\u00a0", negative.find(sample => sample.name === "s12-k-40-left")!], ["\u00a0", {...positiveAlignment.samples[1]!, xml: positiveAlignment.samples[1]!.xml.replace('w:val="left"', 'w:val="right"')}]] as const)
+for (const failure of ["none", "input limit", "output limit", "cancel", "storage", "cancel publication"] as const)
 it(`bounds table portion storage and preserves atomic output on ${failure} (${sample.name}, U+${separator.codePointAt(0)!.toString(16)})`, async t => {
   const input = fixture(sample.xml.replaceAll("\u00a0", separator)), backing = createMemoryFuseFileSystem(), scratch = new Set<unknown>();
   const fs = {...backing,
+    async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {
+      if (failure === "cancel publication") controller.abort();
+      return backing.publish!(...args);
+    },
     async createAnonymous(...args: Parameters<NonNullable<typeof backing.createAnonymous>>) {
       const entry = await backing.createAnonymous!(...args); scratch.add(entry.fh); return entry;
     },
@@ -198,7 +225,7 @@ it(`bounds table portion storage and preserves atomic output on ${failure} (${sa
       limits: failure === "output limit" ? {maxOutputBytes: 1000} : failure === "input limit" ? {maxInputBytes: 1} : {}
     });
     if (failure === "storage" || failure === "none") assert.equal((await operation).exitCode, failure === "none" ? 0 : 1);
-    else await assert.rejects(operation, failure === "cancel" ? {name: "AbortError"} : /limit/i);
+    else await assert.rejects(operation, failure.startsWith("cancel") ? {name: "AbortError"} : /limit/i);
     assert.equal(injected, failure !== "input limit");
     assert.equal(scratch.size, 0, "temporary handles released");
     assert.ok(largestRead <= 16384);

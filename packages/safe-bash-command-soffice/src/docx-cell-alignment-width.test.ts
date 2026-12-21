@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import {it} from "node:test";
 import {DocxCellLines} from "./docx-cell-lines.js";
+import type {DocxDocumentField} from "./docx-body-fields.js";
 import {docxCharacterSpacing, docxRunWidth} from "./docx-run-size.js";
 
-function layout(parts: {text: string; color?: string; characterSpacing?: number; autoKerning?: boolean}[], maximum = 200, size = 12, table = false) {
+function layout(parts: {text: string; color?: string; characterSpacing?: number; autoKerning?: boolean; documentField?: DocxDocumentField}[], maximum = 200, size = 12, table = false) {
   const lines = new DocxCellLines(maximum, undefined, undefined, 0, undefined, table ? 36 : undefined), spans = [];
   let start = 0;
   for (const part of parts) {
-    const style = {start, length: part.text.length, color: part.color, characterSpacing: part.characterSpacing, autoKerning: part.autoKerning};
+    const style = {start, length: part.text.length, color: part.color, characterSpacing: part.characterSpacing, autoKerning: part.autoKerning, documentField: part.documentField};
     for (const character of part.text) spans.push(...lines.add(character, 1,
       docxRunWidth(character, size, false, false, "Arial"), size, false, false, "Arial",
       undefined, undefined, docxCharacterSpacing(part.characterSpacing, size), 0, undefined, undefined, 0, 0, style));
@@ -104,8 +105,17 @@ it(`completes negative hard-blank alignment portions at ${size}pt, ${characterSp
   }
 });
 
-it("retains the separate positive hard-blank alignment path", () => {
-  assert.ok(Number.isNaN(layout([{text: "HH\u00a0HH", characterSpacing: 40}], 200, 8)[0]!.alignment));
+// Completed widths from recorded WASM right origins, including the one-twip
+// differences that disappear if only the whole line is rounded.
+for (const [size, characterSpacing, expected] of [[8, 20, 586], [12, 40, 921], [18, 20, 1220]] as const)
+it(`completes positive hard-blank alignment portions at ${size}pt, ${characterSpacing}twips`, () => {
+  const text = "HH\u00a0HH", whole = layout([{text, characterSpacing}], 200, size);
+  assert.equal(whole[0]!.alignment, expected);
+  assert.deepEqual(layout([...text].map(text => ({text, characterSpacing})), 200, size), whole);
+  for (const separator of [" ", "\n"]) {
+    const wrapped = layout([{text: text + separator + text, characterSpacing}], whole[0]!.width + 0.1, size);
+    assert.deepEqual(wrapped.map(line => [line.text, line.alignment]), [[text, expected], [text, expected]]);
+  }
 });
 
 for (const [text, size, expected] of [
@@ -153,4 +163,23 @@ it("does not apply pair alignment across a real formatting boundary", () => {
   const parts = [{text: "A", color: "FF0000"}, {text: "V", color: "0000FF"}];
   assert.deepEqual(layout(parts.map(part => ({...part, autoKerning: true})), 200, 12, true),
     layout(parts.map(part => ({...part, autoKerning: false})), 200, 12, true));
+});
+
+for (const characterSpacing of [-40, 0, 40])
+it(`keeps tab and cached-field ownership around hard blanks: ${characterSpacing}`, () => {
+  const text = "HH\u00a0HH", plain = layout([{text, characterSpacing}], 200, 8, true);
+  const documentField: DocxDocumentField = {name: "sequence", id: 1, fixed: true, sequence: "Label", formulaFromCache: true};
+  const field = layout([{text, characterSpacing, documentField}], 200, 8, true);
+  assert.deepEqual(field, plain, "cached field text keeps its portion metrics");
+  assert.deepEqual(layout([...text].map(text => ({text, characterSpacing, documentField: {...documentField}})), 200, 8, true), field);
+  const tabbed = layout([{text: text + "\tHH", characterSpacing}], 200, 8, true);
+  assert.ok(Number.isNaN(tabbed[0]!.alignment), "tabs retain their separate glue contract");
+  const afterBreak = layout([{text: text + "\tHH\n" + text, characterSpacing}], 200, 8, true).at(-1)!;
+  assert.deepEqual(afterBreak, plain[0], "a tab cannot poison the next line");
+  assert.deepEqual(layout([{text, characterSpacing, autoKerning: true}], 200, 8, true), plain);
+});
+
+it("does not admit other tracked non-ASCII portions into Western alignment", () => {
+  for (const text of ["HH\u2011HH", "HHéHH"])
+    assert.ok(Number.isNaN(layout([{text, characterSpacing: 40}], 200, 8, true)[0]!.alignment));
 });

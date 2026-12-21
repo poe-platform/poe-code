@@ -291,10 +291,10 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
       const latinMarks = [...value].some(char => isLatinMark(char.codePointAt(0)!));
       // Composition cannot consume a mark owned by a different paint color.
       const separatePaint = selected.slice(start, stop).some(item => item.style?.color !== style?.color);
-      // Retained Latin admission follows Writer's fixed-spacing rule per run:
+      // Writer's fixed-spacing rule applies to every shaped run:
       // suppress only optional liga/clig, independently of pair kerning. Required
-      // shaping remains enabled; existing callers keep their feature selection.
-      const shaped = (engine.layout as (text: string, features: {kern?: false; ccmp?: false; liga?: false; clig?: false} | undefined, script: undefined, language: undefined, direction: "ltr" | "rtl") => GlyphRun)(latinMarks && !separatePaint ? value.normalize("NFC") : value, {...(style?.autoKerning ? {} : {kern: false as const}), ...(separatePaint ? {ccmp: false as const} : {}), ...(shapeLigatures && style?.characterSpacing ? {liga: false as const, clig: false as const} : {})}, undefined, undefined, level % 2 ? "rtl" : "ltr");
+      // shaping and mark composition remain enabled.
+      const shaped = (engine.layout as (text: string, features: {kern?: false; ccmp?: false; liga?: false; clig?: false} | undefined, script: undefined, language: undefined, direction: "ltr" | "rtl") => GlyphRun)(latinMarks && !separatePaint ? value.normalize("NFC") : value, {...(style?.autoKerning ? {} : {kern: false as const}), ...(separatePaint ? {ccmp: false as const} : {}), ...(style?.characterSpacing ? {liga: false as const, clig: false as const} : {})}, undefined, undefined, level % 2 ? "rtl" : "ltr");
       const scale = size / engine.unitsPerEm, widthScale = scale * (style?.horizontalScale ?? 100) / 100;
       // Writer's frame/run direction XOR (fntcache.cxx) and right-aligned
       // DrawOffset (vcl text.cxx) change the origin by one 720dpi device pixel.
@@ -358,7 +358,7 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
         i = end - 1;
       }
       const tracking = docxFitSpacing(style?.characterSpacing, size);
-      // Apply fixed kerning to shaped glyphs, preserving ligatures and marks.
+      // Apply fixed kerning to shaped glyphs, preserving required ligatures and marks.
       // Writer omits the final RTL gap and offsets contracted RTL text from
       // its left edge. Negative gaps do not cross a script boundary.
       // An embedded LTR portion returning to RTL also omits its final positive

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {it} from "node:test";
 import {docxLigatureParagraph} from "./docx-ligatures.js";
+import {docxBidiText} from "./docx-bidi.js";
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const style = {bold: false, italic: false, size: 12, fontFamily: "Carlito" as const, autoKerning: false};
@@ -93,4 +94,18 @@ for (const characterSpacing of [-1, 1]) it(`preserves required shaping in a trac
   const line = await shaped.line(0, bytes.length);
   assert.ok(!("segments" in line));
   assert.deepEqual(line.glyphs.map(g => g.unicode), [..."office ", "لا"]);
+});
+
+for (const characterSpacing of [-1, 1]) for (const autoKerning of [false, true])
+it(`preserves required buffered shaping with tracking ${characterSpacing}, kern ${autoKerning}`, () => {
+  const text = "staff لا A\u0301", bytes = encode(text);
+  const shaped = docxBidiText(text, [{...style, autoKerning, characterSpacing, start: 0, length: bytes.length}], false, new AbortController().signal)!;
+  const line = shaped.line(0, bytes.length);
+  assert.equal(line.text, text);
+  assert.deepEqual(line.glyphs.map(g => g.unicode), [..."staff ", "لا", " ", "Á"]);
+  assert.ok(line.glyphs.every(g => g.id !== 0));
+  // Carlito's st pair subtracts 23 font units only when pair kerning is on.
+  const plain = docxBidiText(text, [{...style, autoKerning, start: 0, length: bytes.length}], false, new AbortController().signal)!;
+  assert.equal(plain.widthAt(0), style.size * (801 - (autoKerning ? 23 : 0)) / 2048);
+  assert.equal(shaped.widthAt(0), plain.widthAt(0) + characterSpacing / 20);
 });

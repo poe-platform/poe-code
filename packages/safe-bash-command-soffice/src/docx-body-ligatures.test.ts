@@ -62,21 +62,32 @@ for (const sync of [false, true]) for (const expected of reference) it(`${sync ?
 
 // Recorded WASM controls suppress optional ligatures for either tracking sign,
 // independently of pair kerning. Zero tracking still admits the original clusters.
-for (const kern of [undefined, 0]) for (const spacing of [-20, 0, 20])
-it(`retained ligatures respect tracking ${spacing}, kern ${kern ?? "default"}`, async () => {
-  const pdf = await convert(document([[literal, `<w:spacing w:val="${spacing}"/>`]], "Calibri", 24, kern));
+for (const sync of [false, true]) for (const [family, kern] of [["Calibri", undefined], ["Calibri", 0], ["Arial", undefined]] as const) for (const spacing of [-20, 0, 20])
+it(`ligatures respect tracking ${spacing}, ${family}, kern ${kern ?? "default"}, sync ${sync}`, async () => {
+  const pdf = await convert(document([[literal, `<w:spacing w:val="${spacing}"/>`]], family, 24, kern), sync);
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
   assert.equal(glyphs.map(g => g.unicode).join(""), literal);
-  assert.deepEqual(glyphs.map(g => g.unicode), spacing ? [...literal] : reference.find(row => row.id === "Calibri-24-default")!.clusters);
-  assert.ok(glyphs.every(g => g.fontName === "Carlito-Regular" && g.fontSize === 24));
+  assert.deepEqual(glyphs.map(g => g.unicode), spacing || family === "Arial" ? [...literal] : reference.find(row => row.id === "Calibri-24-default")!.clusters);
+  assert.ok(glyphs.every(g => g.fontName === (family === "Calibri" ? "Carlito-Regular" : "LiberationSans") && g.fontSize === 24));
+  assert.ok(glyphs.every(g => Math.abs(g.baselineY - (792 - (family === "Calibri" ? 95.3 : 94.55))) < 0.0001));
 });
 
-for (const spacing of [-20, 20]) it(`keeps unspaced ligatures in mixed tracking ${spacing}`, async () => {
+for (const sync of [false, true]) for (const kern of [undefined, 0]) for (const spacing of [-20, 20]) it(`keeps unspaced ligatures in mixed tracking ${spacing}, kern ${kern ?? "default"}, sync ${sync}`, async () => {
   const input = document([["office ", `<w:spacing w:val="${spacing}"/>`], ["office ", '<w:spacing w:val="0"/>'],
-    ["office ", `<w:spacing w:val="${-spacing}"/>`], ["office", ""]], "Calibri", 24, 0);
-  const glyphs = (await convert(input)).getPage(0).evaluateDisplayList().glyphs;
+    ["office ", `<w:spacing w:val="${-spacing}"/>`], ["office", ""]], "Calibri", 24, kern);
+  const glyphs = (await convert(input, sync)).getPage(0).evaluateDisplayList().glyphs;
   assert.deepEqual(glyphs.map(g => g.unicode), [..."office ", "o", "ffi", "c", "e", " ", ..."office ", "o", "ffi", "c", "e"]);
   assert.ok(glyphs.every(g => g.baselineY === glyphs[0]!.baselineY));
+});
+
+// Recorded WASM also suppresses optional clusters for just one twip of spacing
+// in every bundled Carlito face. Zero spacing retains the same Latin clusters.
+for (const sync of [false, true]) for (const [face, properties] of [["Regular", ""], ["Bold", "<w:b/>"], ["Italic", "<w:i/>"], ["BoldItalic", "<w:b/><w:i/>"]] as const)
+for (const spacing of [-1, 0, 1]) it(`one-twip tracking ${spacing} in ${face}, sync ${sync}`, async () => {
+  const pdf = await convert(document([[literal, `${properties}<w:spacing w:val="${spacing}"/>`]], "Calibri", 24), sync);
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+  assert.deepEqual(glyphs.map(g => g.unicode), spacing ? [...literal] : reference.find(row => row.id === "Calibri-24-default")!.clusters);
+  assert.ok(glyphs.every(g => g.fontName === `Carlito-${face}` && g.fontSize === 24));
 });
 
 for (const sync of [false, true]) it(`keeps ligatures across equivalent run splits and wraps by shaped width, sync ${sync}`, async () => {

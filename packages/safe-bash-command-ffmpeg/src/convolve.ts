@@ -5,17 +5,17 @@ import { parseFilterExpression } from "./filter-expression.js";
 export async function convolve(
   inputs: MediaVideoFrame[][], argument: string, budget: MediaBudgetTracker, signal?: AbortSignal
 ): Promise<MediaVideoFrame[]> {
-  const options = { planes: 7, impulse: 1, noise: 1e-7, shortest: 0, eof_action: 0, repeatlast: 1 };
-  const keys = ["planes", "impulse", "noise", "eof_action", "shortest", "repeatlast"] as const;
+  const options = { planes: 7, impulse: 1, noise: 1e-7, shortest: 0, eof_action: 0, repeatlast: 1, ts_sync_mode: 0 };
+  const keys = ["planes", "impulse", "noise", "eof_action", "shortest", "repeatlast", "ts_sync_mode"] as const;
   let position = 0;
   for (const part of argument ? argument.split(":") : []) {
     const equal = part.indexOf("=");
     const key = equal < 0 ? keys[position++] : part.slice(0, equal).trim();
-    if (key !== "planes" && key !== "impulse" && key !== "noise" && key !== "shortest" && key !== "eof_action" && key !== "repeatlast") throw new Error(`convolve: unsupported option ${key}`);
+    if (key !== "planes" && key !== "impulse" && key !== "noise" && key !== "shortest" && key !== "eof_action" && key !== "repeatlast" && key !== "ts_sync_mode") throw new Error(`convolve: unsupported option ${key}`);
     if (equal >= 0) position = keys.indexOf(key) + 1;
     const text = (equal < 0 ? part : part.slice(equal + 1)).trim();
     const value = parseFilterExpression(text, "convolve", key === "impulse" ? { first: 0, all: 1 } :
-      key === "eof_action" ? { repeat: 0, endall: 1, pass: 2 } : {});
+      key === "eof_action" ? { repeat: 0, endall: 1, pass: 2 } : key === "ts_sync_mode" ? { default: 0, nearest: 1 } : {});
     if (!text || !Number.isFinite(value) || value < 0 || value > (key === "planes" ? 15 : key === "eof_action" ? 2 : 1) ||
         key !== "noise" && !Number.isInteger(value)) throw new Error(`convolve: invalid ${key}`);
     options[key] = value;
@@ -24,20 +24,33 @@ export async function convolve(
   if (inputs.length !== 2 || !main || !impulses?.length) throw new Error("convolve: requires two video inputs");
   const pass = !options.repeatlast || options.eof_action === 2;
   const stop = options.shortest || !pass && options.eof_action === 1;
-  let retained = 0;
+  const lastImpulsePts = impulses.at(-1)!.ptsSeconds;
+  let retained = 0, impulseIndex = -1;
   try {
     const output: MediaVideoFrame[] = [];
-    const count = stop ? Math.min(main.length, impulses.length) : main.length;
-    for (let index = 0; index < count; index++) {
-      const frame = main[index]!;
+    for (let index = 0; index < main.length || !stop && !pass && impulseIndex + 1 < impulses.length; index++) {
+      const frame = main[index] ?? main.at(-1);
+      if (!frame) break;
+      // Main timestamps drive output until EOF. Remaining impulse timestamps
+      // then drive repetitions of the final main picture.
+      const timing = main[index] ?? impulses[impulseIndex + 1]!;
+      if (stop && timing.ptsSeconds > lastImpulsePts + 1e-9) break;
       await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
-      if (pass && index >= impulses.length) { output.push(frame); continue; }
-      const impulse = impulses[options.impulse ? Math.min(index, impulses.length - 1) : 0]!;
+      while (impulses[impulseIndex + 1]) {
+        const next = impulses[impulseIndex + 1]!, previous = impulses[impulseIndex];
+        // A midpoint tie retains the earlier impulse.
+        if (next.ptsSeconds > timing.ptsSeconds + 1e-9 && !(options.ts_sync_mode && previous &&
+            next.ptsSeconds - timing.ptsSeconds < timing.ptsSeconds - previous.ptsSeconds - 1e-9)) break;
+        impulseIndex++;
+        if (impulseIndex % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+      }
+      signal?.throwIfAborted();
+      if (pass && timing.ptsSeconds > lastImpulsePts + 1e-9) { output.push(frame); continue; }
+      if (impulseIndex < 0) continue;
+      const impulse = impulses[options.impulse ? impulseIndex : 0]!;
       const { width, height } = frame, size = width * height;
-      if (width % 2 || height % 2 || impulse.width !== width || impulse.height !== height ||
-          options.impulse && (index < impulses.length && Math.abs(impulse.ptsSeconds - frame.ptsSeconds) > 1e-9 ||
-            Math.abs(impulse.durationSeconds - frame.durationSeconds) > 1e-9)) {
-        throw new Error("convolve: requires matching even dimensions and frame timing");
+      if (width % 2 || height % 2 || impulse.width !== width || impulse.height !== height) {
+        throw new Error("convolve: requires matching even dimensions");
       }
       for (const input of [frame, impulse]) {
         const native = input.native;
@@ -46,7 +59,16 @@ export async function convolve(
           throw new Error("convolve: requires retained 8-bit YUV444P input");
         }
       }
-      if (!(options.planes & 7)) { output.push(frame); continue; }
+      if (!(options.planes & 7)) {
+        if (index < main.length) output.push(frame);
+        else {
+          budget.recordFrame(width, height);
+          retained += 136;
+          budget.allocateMemory(136);
+          output.push({ ...frame, ptsSeconds: timing.ptsSeconds });
+        }
+        continue;
+      }
       budget.recordFrame(width, height);
       const bytes = size * 7;
       retained += bytes;
@@ -99,7 +121,7 @@ export async function convolve(
           signal?.throwIfAborted(); budget.checkCpu();
         }
       } finally { budget.releaseMemory(scratch); }
-      output.push({ ...frame, data, native: { ...frame.native!, pixels, rgba: data } });
+      output.push({ ...frame, ptsSeconds: timing.ptsSeconds, data, native: { ...frame.native!, pixels, rgba: data } });
     }
     retained = 0;
     return output;

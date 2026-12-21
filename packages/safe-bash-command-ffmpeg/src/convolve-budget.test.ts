@@ -91,11 +91,11 @@ it("rejects invalid options and incompatible inputs without leaking retained fra
   for (const argument of ["planes=-1", "planes=16", "planes=1.5", "noise=NaN", "noise=2", "noise=", "impulse=2", "unknown=1"]) {
     await assert.rejects(convolve([[frame()], [frame(8, 8, true)]], argument, new MediaBudgetTracker()), /convolve:/);
   }
-  for (const change of [{ width: 6 }, { ptsSeconds: 4 }, { durationSeconds: 1 },
+  for (const change of [{ width: 6 },
     { native: { ...frame().native, format: 0 } }, { native: { ...frame().native, pixels: new Uint8Array(191) } }]) {
     const budget = new MediaBudgetTracker();
-    const bad = { ...frame(8, 8, true), ...change };
-    await assert.rejects(convolve([[frame(), frame()], [frame(8, 8, true), bad]], "", budget), /convolve:/);
+    const bad = { ...frame(8, 8, true), ptsSeconds: 1.5, ...change };
+    await assert.rejects(convolve([[frame(), { ...frame(), ptsSeconds: 1.5 }], [frame(8, 8, true), bad]], "", budget), /convolve:/);
     assert.equal(budget.getStats().currentMemoryBytes, 0);
   }
   for (const impulse of [frame(), { ...frame(), native: { ...frame().native, pixels: new Uint8Array(192) } }]) {

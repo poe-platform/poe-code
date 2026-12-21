@@ -33,7 +33,8 @@ it("repeats the final impulse by default and explicitly, preserving main timing 
   }
   assert.deepEqual([...main, ...impulses].map(input => input.native.pixels), before);
   const outputs = await convolve([main.slice(0, 1), impulses], "noise=0", new MediaBudgetTracker());
-  assert.equal(outputs.length, 1);
+  assert.equal(outputs.length, 2);
+  assert.deepEqual(outputs.map(frame => frame.ptsSeconds), [0, 0.25]);
 });
 
 it("bounds all repeated outputs plus scratch and releases only its own reservations on failure", async () => {

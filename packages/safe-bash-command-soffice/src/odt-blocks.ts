@@ -354,11 +354,17 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
             }
             else {
               const start = text.length;
-              inline(part, part.localName === "span" ? font(part, "text", format) : format);
-              // Writer retains a named span hint even when lexical whitespace
-              // collapse leaves its range empty. It ends the preceding portion.
-              if (word && body && part.localName === "span" && stylesByName.has(`text:${attribute(part, "style-name")}`)
-                && text.length === start && portionBoundaries.at(-1) !== start) portionBoundaries.push(start);
+              const resolved = part.localName === "span" ? font(part, "text", format) : format;
+              const spanStyle = part.localName === "span" ? stylesByName.get(`text:${attribute(part, "style-name")}`) : undefined;
+              // Named strike/reset hints complete portions even when the
+              // inherited effective properties match the surrounding text.
+              const strikeHint = word && body && spanStyle && namedStyles.has(spanStyle)
+                && [false, true, "double"].includes(resolved.strike ?? "");
+              if (strikeHint && portionBoundaries.at(-1) !== start) portionBoundaries.push(start);
+              inline(part, resolved);
+              // Empty styled spans retain their existing hint boundary too.
+              if (word && body && spanStyle && (strikeHint || text.length === start)
+                && portionBoundaries.at(-1) !== text.length) portionBoundaries.push(text.length);
             }
           } else if (part.kind === "text" || part.kind === "cdata") {
             append(part.text, format);

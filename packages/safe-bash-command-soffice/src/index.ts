@@ -2632,7 +2632,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           : 0;
         const lineLeft = left() + (block.direction === "rtl" ? block.indent?.right ?? 0 : lineIndent(lineIndex === 0)) + alignmentOffset;
         const contentStart = tags ? page.getContentAst().length : 0;
-        let layoutLoss = 0, commentLayoutLoss = 0;
+        let layoutLoss = 0, commentLayoutLoss = 0, odtFontLoss = 0;
         const emitComments = (offset: number, x: number) => {
           while (comments[commentIndex] && comments[commentIndex]!.offset <= offset) {
             const comment = comments[commentIndex++]!;
@@ -2998,7 +2998,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   page.setContentAst(content);
                 }
               }
-              x = next; commentLayoutLoss = 0; portionLeft = x; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; afterTab = true; trackedGlyphs = undefined;
+              x = next; commentLayoutLoss = 0; portionLeft = x; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; afterTab = true; trackedGlyphs = undefined;
               continue;
             }
             if (index && !(tabStops && words[index - 1] === "\t")) {
@@ -3043,16 +3043,22 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 const previous = styles[paintStyleIndex];
                 const sameProperties = !portionBoundary && !commentBoundary && sameDocxRunProperties(previous, active);
                 const courierComment = commentBoundary && previous?.fontFamily === "Courier";
+                const odtStrikeBoundary = odtFonts && bodyPaint && previous && active
+                  && previous.strike !== active.strike
+                  && [false, true, "double"].includes(previous.strike ?? false)
+                  && [false, true, "double"].includes(active.strike ?? false);
+                const odtPhysicalBoundary = odtFonts && bodyPaint && (portionBoundary || odtStrikeBoundary)
+                  && paintFamily !== active?.fontFamily;
                 // Round the completed layout portion, preserving identical XML run splits.
                 if (!sameProperties && (bodyPaint || endnotePaint && !previous?.verticalAlign) && (!wordSpacing || endnoteLayout) && previous
-                  && (courierComment || previous.verticalAlign || previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman" || bodyPaint && previous.fontFamily === "Carlito" && !previous.pageField)
+                  && (courierComment || odtPhysicalBoundary || previous.verticalAlign || previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman" || bodyPaint && previous.fontFamily === "Carlito" && !previous.pageField)
                   && !previous.characterSpacing && !previous.autoKerning && !previous.smallCaps
                   && !previous.rotation && !previous.image && !previous.math && (!previous.pageField || bodyPaint)
                   && (previous.horizontalScale ?? 100) === 100) {
                   const width = x + layoutLoss + (endnoteLayout ? spacingLoss : 0) - portionLeft;
-                  // Comment portions use physical Courier advances; glyph paint
-                  // and the independent annotation cursor keep their own widths.
-                  const physicalLoss = courierComment ? commentLayoutLoss - commentPortionStart : 0;
+                  // GetTextSize completes the physical advance array in twips;
+                  // glyph paint and the annotation cursor keep their own widths.
+                  const physicalLoss = odtPhysicalBoundary ? odtFontLoss : courierComment ? commentLayoutLoss - commentPortionStart : 0;
                   const rounding = Math.round((width + physicalLoss) * 20 + 1e-9) / 20 - width;
                   layoutLoss += rounding;
                   if (courierComment) commentLayoutLoss -= rounding;
@@ -3065,7 +3071,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   x += layoutLoss; layoutLoss = 0;
                 }
                 x += spacingLoss; spacingLoss = 0; paintStyleIndex = styleIndex;
-                if (!sameProperties) { portionLeft = x; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; }
+                if (!sameProperties) { portionLeft = x; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; }
               }
               const tracking = docxCharacterSpacing(active?.characterSpacing, spaceSize);
               const roundBodySpaces = bodyFit && wordSpacing > 0 && !tracking;
@@ -3104,6 +3110,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 commentLayoutLoss += (physical.getAdvanceWidthUnits(physical.getGlyphId(32)) * spaceSize / physical.unitsPerEm
                   - font.widthOfTextAtSize(" ", spaceSize)) * (active.horizontalScale ?? 100) / 100;
               }
+              if (odtFonts && bodyPaint && paintFamily !== active?.fontFamily && !wordSpacing)
+                odtFontLoss += (docxFitWidth(" ", spaceSize, active?.bold ?? heading, !!active?.italic, paintFamily)
+                  - docxFitWidth(" ", spaceSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * (active?.horizontalScale ?? 100) / 100;
               const spaceLayoutLoss = preciseLayout
                 ? (docxFitWidth(" ", spaceSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) - font.widthOfTextAtSize(" ", spaceSize)) * (active?.horizontalScale ?? 100) / 100 : 0;
               const advance = (!block.pagePosition && active?.verticalAlign ? docxFitWidth(" ", script.layoutSize, active.bold ?? heading, !!active.italic, active.fontFamily) : font.widthOfTextAtSize(" ", spaceSize)) * (active?.horizontalScale ?? 100) / 100 + expansion + beforeSpace + afterSpace;
@@ -3211,16 +3220,22 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 const previous = styles[paintStyleIndex];
                 const sameProperties = !portionBoundary && !commentBoundary && sameDocxRunProperties(previous, active);
                 const courierComment = commentBoundary && previous?.fontFamily === "Courier";
+                const odtStrikeBoundary = odtFonts && bodyPaint && previous && active
+                  && previous.strike !== active.strike
+                  && [false, true, "double"].includes(previous.strike ?? false)
+                  && [false, true, "double"].includes(active.strike ?? false);
+                const odtPhysicalBoundary = odtFonts && bodyPaint && (portionBoundary || odtStrikeBoundary)
+                  && paintFamily !== active?.fontFamily;
                 // Round the completed layout portion, preserving identical XML run splits.
                 if (!sameProperties && (bodyPaint || endnotePaint && !previous?.verticalAlign) && (!wordSpacing || endnoteLayout) && previous
-                  && (courierComment || previous.verticalAlign || previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman" || bodyPaint && previous.fontFamily === "Carlito" && !previous.pageField)
+                  && (courierComment || odtPhysicalBoundary || previous.verticalAlign || previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman" || bodyPaint && previous.fontFamily === "Carlito" && !previous.pageField)
                   && !previous.characterSpacing && !previous.autoKerning && !previous.smallCaps
                   && !previous.rotation && !previous.image && !previous.math && (!previous.pageField || bodyPaint)
                   && (previous.horizontalScale ?? 100) === 100) {
                   const width = x + layoutLoss + (endnoteLayout ? spacingLoss : 0) - portionLeft;
-                  // Comment portions use physical Courier advances; glyph paint
-                  // and the independent annotation cursor keep their own widths.
-                  const physicalLoss = courierComment ? commentLayoutLoss - commentPortionStart : 0;
+                  // GetTextSize completes the physical advance array in twips;
+                  // glyph paint and the annotation cursor keep their own widths.
+                  const physicalLoss = odtPhysicalBoundary ? odtFontLoss : courierComment ? commentLayoutLoss - commentPortionStart : 0;
                   const rounding = Math.round((width + physicalLoss) * 20 + 1e-9) / 20 - width;
                   layoutLoss += rounding;
                   if (courierComment) commentLayoutLoss -= rounding;
@@ -3232,7 +3247,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   x += layoutLoss; layoutLoss = 0;
                 }
                 x += spacingLoss; spacingLoss = 0; paintStyleIndex = styleIndex;
-                if (!sameProperties) { portionLeft = x; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; }
+                if (!sameProperties) { portionLeft = x; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; }
               }
               const hardBlankPortion = bodyPaint && text[offset] === "\u00a0";
               const hardPortion = hardBlankPortion || bodyPaint && text[offset] === "\u2011";
@@ -3242,7 +3257,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 const next = portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20;
                 underlineGap += next - x;
                 x = next;
-                portionLeft = x; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; layoutLoss = 0; trackedGlyphs = undefined;
+                portionLeft = x; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; layoutLoss = 0; trackedGlyphs = undefined;
                 previousStyle = undefined;
               }
               const paintHyphen = bodyPaint && text[offset] === "\u00ad" && discretionaryBreaks.has(lineIndex) && index === words.length - 1 && offset === limit - 1;
@@ -3250,7 +3265,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 // Invisible controls retain source offsets and a whole-twip portion boundary.
                 const width = x + layoutLoss - portionLeft;
                 x = portionLeft + Math.round(width * 20) / 20;
-                portionLeft = x; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; layoutLoss = 0; trackedGlyphs = undefined;
+                portionLeft = x; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; layoutLoss = 0; trackedGlyphs = undefined;
                 previousStyle = undefined;
                 if (!paintHyphen) {
                   offset++;
@@ -3340,6 +3355,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                         - font.widthOfTextAtSize(character, segment.size)) * (active.horizontalScale ?? 100) / 100;
                     }
                   }
+                  if (odtFonts && bodyPaint && paintFamily !== active?.fontFamily)
+                    odtFontLoss += (docxFitWidth(segment.text, segment.size, bold, !!italic, paintFamily)
+                      - docxFitWidth(segment.text, segment.size, bold, !!italic, active?.fontFamily)) * (active?.horizontalScale ?? 100) / 100;
                   const segmentLayoutLoss = (preciseLayout
                     ? (docxFitWidth(segment.text, segment.size, bold, !!italic, active?.fontFamily) - font.widthOfTextAtSize(segment.text, segment.size)) * (active?.horizontalScale ?? 100) / 100 : 0)
                     + Math.max(0, trackingLoss) + (tracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(text[offset - 1] ?? "", segment.text[0]!, trackingLoss) : 0);
@@ -3511,7 +3529,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (hardPortion) {
                 hardPortionAt = Math.min(...[text.indexOf("\u00a0", end), text.indexOf("\u2011", end)].filter(position => position >= 0), limit);
                 x = portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20;
-                portionLeft = x; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; layoutLoss = 0; trackedGlyphs = undefined;
+                portionLeft = x; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; layoutLoss = 0; trackedGlyphs = undefined;
                 previousStyle = undefined;
               }
               if (active && end === active.end) x += active.markerAdvance ?? 0;

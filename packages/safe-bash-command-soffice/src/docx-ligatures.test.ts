@@ -6,6 +6,29 @@ import {docxBidiText} from "./docx-bidi.js";
 const encode = (value: string) => new TextEncoder().encode(value);
 const style = {bold: false, italic: false, size: 12, fontFamily: "Carlito" as const, autoKerning: false};
 
+for (const [size, plainWidth, kernedWidth] of [[11, 111.04736328125, 110.51025390625],
+  [12, 121.142578125, 120.556640625], [24, 242.28515625, 241.11328125]] as const)
+for (const autoKerning of [false, true]) it(`keeps ligature fitting advances separate from paint (${size}, kern ${autoKerning})`, () => {
+  const text = "staff often left office fluff", length = encode(text).length;
+  const shaped = docxBidiText(text, [{...style, size, autoKerning, start: 0, length}], false,
+    new AbortController().signal, "ltr", undefined, true, false, true, true)!;
+  const line = shaped.line(0, length);
+  assert.equal(line.width, autoKerning ? kernedWidth : plainWidth);
+  assert.equal(shaped.widthAt(0), size * (801 - (autoKerning ? 23 : 0)) / 2048);
+  assert.equal(Array.from({length}, (_, byte) => shaped.widthAt(byte)).reduce((sum, width) => sum + width, 0), line.width);
+  assert.equal(line.glyphs.reduce((sum, glyph) => sum + glyph.advance, 0), line.width);
+  assert.notEqual(line.glyphs[1]!.x, shaped.widthAt(0));
+  const shared = docxBidiText(text, [{...style, size, autoKerning, start: 0, length}], false,
+    new AbortController().signal, "ltr", undefined, true, false, false, true)!.line(0, length);
+  assert.equal(shared.width, line.width);
+  let position = 0;
+  for (const [i, glyph] of shared.glyphs.entries()) {
+    assert.equal(glyph.x, position, "shared hosts keep their previous glyph positions");
+    assert.equal(glyph.advance, line.glyphs[i]!.advance);
+    position += glyph.advance;
+  }
+});
+
 it("bounds retained text and style windows, including a single oversized line", async () => {
   const bytes = encode("f".repeat(70000));
   let largestRead = 0, visitedStyles = 0;

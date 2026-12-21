@@ -6,6 +6,7 @@ import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, runSofficeCliSync} from "./index.js";
 import reference from "./fixtures/docx-body-ligatures.json" with {type: "json"};
+import paintReference from "./fixtures/docx-ligature-paint.json" with {type: "json"};
 
 const literal = "staff often left office fluff";
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -38,7 +39,7 @@ async function convert(input: Uint8Array, sync = false) {
 
 // Compact actual LibreOffice WASM 24.8.8 evidence, Matbee converter 2.7.2,
 // wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Font subset IDs are not stable;
-// compare source clusters and retain the separate pre-existing metric residual.
+// compare source clusters and every recorded glyph origin.
 for (const sync of [false, true]) for (const expected of reference) it(`${sync ? "synchronous" : "retained"} Latin ligatures: ${expected.id}`, async () => {
   const pdf = await convert(document(literal, expected.family, expected.size, expected.mode === "kern-off" ? 0 : expected.mode === "kern-large" ? 1998 : undefined), sync);
   assert.equal(pdf.pageCount, 1);
@@ -48,15 +49,29 @@ for (const sync of [false, true]) for (const expected of reference) it(`${sync ?
   assert.ok(glyphs.every(g => g.fontName === (expected.family === "Calibri" ? "Carlito-Regular" : "LiberationSans") && g.fontSize === expected.size));
   assert.ok(Math.abs(glyphs[0]!.matrix[4] - expected.x[0]!) < 0.0001);
   assert.ok(Math.abs(glyphs[0]!.baselineY - (792 - expected.y)) < 0.0001);
-  // Carlito's unkerned s advance is 801/2048 em. Preserve it before t while
-  // later ff/ft/ffi/fl clusters form; WASM's separate paint quantization remains.
-  if (expected.mode === "kern-off") assert.ok(Math.abs(glyphs[1]!.matrix[4] - glyphs[0]!.matrix[4] - expected.size * 801 / 2048) < 0.000001);
-  if (expected.family === "Arial") for (const [i, glyph] of glyphs.entries()) assert.ok(Math.abs(glyph.matrix[4] - expected.x[i]!) < 0.0001);
-  else if (!sync) {
+  for (const [i, glyph] of glyphs.entries()) assert.ok(Math.abs(glyph.matrix[4] - expected.x[i]!) < 0.0001,
+    `glyph ${i} (${glyph.unicode}) x: ${glyph.matrix[4]} != ${expected.x[i]}`);
+  if (expected.family === "Calibri" && !sync) {
     const control = await convert(document(literal, expected.family, expected.size, expected.mode === "kern-off" ? 0 : expected.mode === "kern-large" ? 1998 : undefined), true);
     const wanted = control.getPage(0).evaluateDisplayList().glyphs;
     assert.deepEqual(glyphs.map(g => g.unicode), wanted.map(g => g.unicode));
     for (const [i, glyph] of glyphs.entries()) assert.ok(Math.abs(glyph.matrix[4] - wanted[i]!.matrix[4]) < 0.000001);
+  }
+});
+
+for (const sync of [false, true]) for (const expected of paintReference)
+it(`matches recorded ligature paint: ${expected.id}, sync ${sync}`, async () => {
+  const pdf = await convert(document([[expected.text, expected.face === "bolditalic" ? "<w:b/><w:i/>" : ""]],
+    "Calibri", expected.size, expected.mode === "kern-off" ? 0 : undefined), sync);
+  assert.equal(pdf.pageCount, 1);
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+  assert.equal(glyphs.map(g => g.unicode).join(""), expected.text);
+  assert.deepEqual(glyphs.map(g => g.unicode), expected.clusters);
+  for (const [i, glyph] of glyphs.entries()) {
+    assert.equal(glyph.fontName, expected.face === "bolditalic" ? "Carlito-BoldItalic" : "Carlito-Regular");
+    assert.equal(glyph.fontSize, expected.size);
+    assert.ok(Math.abs(glyph.matrix[4] - expected.x[i]!) < 0.0001, `glyph ${i} (${glyph.unicode})`);
+    assert.ok(Math.abs(792 - glyph.baselineY - expected.y) < 0.0001);
   }
 });
 

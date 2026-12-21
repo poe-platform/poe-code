@@ -6,6 +6,7 @@ import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive} from "./index.js";
 import reference from "./fixtures/docx-endnote-ligatures.json" with {type: "json"};
+import bodyReference from "./fixtures/docx-body-ligatures.json" with {type: "json"};
 
 const literal = "staff often left office fluff";
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -52,7 +53,14 @@ for (const expected of reference) it(`retained endnote ligatures: ${expected.id}
   assert.ok(Math.abs(label.matrix[4] - expected.labelX) < 0.0001);
   assert.ok([label, ...note].every(g => Math.abs(792 - g.baselineY - expected.noteY) < 0.0001));
   assert.ok(note.every(g => g.fontName === (expected.family === "Calibri" ? "Carlito-Regular" : "LiberationSans") && g.fontSize === expected.size));
-  if (expected.kern === 0) assert.ok(Math.abs(note[1]!.matrix[4] - note[0]!.matrix[4] - expected.size * 801 / 2048) < 0.000001);
+  if (expected.family === "Calibri" && !expected.spacing) {
+    // The note's generated-label origin retains its separate residual; only
+    // relative glyph paint shares the ordinary body reference.
+    assert.ok(Math.abs(note[0]!.matrix[4] - 74.6244140625) < 0.000001);
+    const positions = bodyReference.find(row => row.family === expected.family && row.size === expected.size
+      && row.mode === (expected.kern === 0 ? "kern-off" : "default"))!.x;
+    for (const [i, glyph] of note.entries()) assert.ok(Math.abs(glyph.matrix[4] - note[0]!.matrix[4] - (positions[i]! - positions[0]!)) < 0.0001);
+  }
 });
 
 for (const spacing of [-20, 20]) it(`keeps endnote ligatures local to untracked runs (${spacing})`, async () => {

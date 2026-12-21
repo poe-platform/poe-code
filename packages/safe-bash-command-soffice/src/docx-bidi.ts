@@ -240,6 +240,7 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
   // Preserve ordinary Latin-only painters and unqualified formatting transitions.
   const paintStyle = selected.find((_, index) => text[index] !== "\t")?.style;
   const hasComplexScript = selected.some(item => item.complexScript);
+  const hasNoteLabel = selected.some(item => item.style?.noteLabel);
   const uniformMixedScript = hasComplexScript
     && selected.every((item, index) => text[index] === "\t" || item.style === selected[index - 1]?.style
       || sameDocxRunProperties(item.style, paintStyle));
@@ -410,9 +411,14 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
       const bodyPaint = !ordinary && uniformMixedScript && !skew && !latinMarks
         && !style?.smallCaps && !style?.verticalAlign && !baselineRise && !style?.border
         && [...value].every(char => char >= " " && (level % 2 || char <= "~"));
-      if ((ordinary || bodyPaint) && !tracking && !style?.rotation && !style?.combine && !style?.ruby
+      const latinLigaturePaint = (roundRtlWidths || hasNoteLabel) && direction === "ltr" && level === 0
+        && !hasTabs && !hasComplexScript && !skew && !baselineRise
+        && !style?.smallCaps && !style?.verticalAlign && !style?.border
+        && shaped.glyphs.some(glyph => glyph.codePoints.length > 1)
+        && [...value].every(char => char >= " " && char <= "~");
+      if ((ordinary || bodyPaint || latinLigaturePaint) && !tracking && !style?.rotation && !style?.combine && !style?.ruby
           && (style?.horizontalScale ?? 100) === 100
-          && (arabicFootnote || shaped.glyphs.every(glyph => glyph.codePoints.length === 1))
+          && (arabicFootnote || latinLigaturePaint || shaped.glyphs.every(glyph => glyph.codePoints.length === 1))
           && shaped.positions.every(position => position.xAdvance > 0 && !position.xOffset && !position.yOffset)) {
         // Writer's SpaceDistribution copies a ligature's cumulative advance to
         // its remaining characters through KernArray::get/set (whole twips).
@@ -472,7 +478,13 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
         let previousLayout = notePositions?.[0] ?? glyphs[0]?.x ?? 0;
         let painted = glyphs[0]?.x ?? 0;
         for (let i = 1; i < glyphs.length; i++) {
-          const glyph = glyphs[i]!, layout = notePositions?.[i] ?? glyph.x;
+          const glyph = glyphs[i]!;
+          // SpaceDistribution copies a ligature's cumulative endpoint through
+          // whole-twip KernArray entries. The next glyph starts there, while
+          // later endpoints retain their original layout-grid positions.
+          const layout = notePositions?.[i] ?? (latinLigaturePaint
+            ? (glyphs[i - 1]!.unicode.length > 1 ? Math.round(Math.round(glyph.x * 120) / 6) / 20 : Math.round(glyph.x * 120) / 120)
+            : glyph.x);
           // Use the original hmtx width, independently of parsed metric overrides.
           const nativeWidth = Math.trunc(shaped.glyphs[i - 1]!.advanceWidth * 1000 / engine.unitsPerEm);
           const advance = notePositions ? layout - previousLayout

@@ -1,14 +1,9 @@
-export type JobOutcome = Readonly<{ kind: "status"; status: number } | { kind: "failure"; reason: unknown }>;
-export type JobCleanup = () => void | Promise<void>;
+import { VirtualChild, type ChildOutcome, type ChildCleanup, type ChildTaskContext, type PreparedChild } from "safe-bash-io-engine/virtual-child";
 
-export interface JobTaskContext {
-  readonly signal: AbortSignal;
-  registerCleanup(cleanup: JobCleanup): void;
-}
-
-export interface PreparedJob {
-  run(): number | Promise<number>;
-}
+export type JobOutcome = ChildOutcome;
+export type JobCleanup = ChildCleanup;
+export type JobTaskContext = ChildTaskContext;
+export type PreparedJob = PreparedChild;
 
 export interface JobHandle {
   readonly jobId: number;
@@ -62,9 +57,7 @@ interface JobRecord {
   readonly handle: JobHandle;
   readonly order: number;
   readyIndex: number;
-  readonly controller: AbortController;
-  readonly cleanups: JobCleanup[];
-  readonly cleanupFailures: unknown[];
+  readonly child: VirtualChild;
   readonly complete: (outcome: JobOutcome) => void;
   listed: boolean;
   notified: boolean;
@@ -73,8 +66,6 @@ interface JobRecord {
   nohup: boolean;
   state: JobSnapshot["state"];
   outcome?: JobOutcome;
-  terminationStatus?: number;
-  cleaning?: Promise<void>;
 }
 
 interface JobLimits {
@@ -122,36 +113,29 @@ class JobRegistry implements JobState {
     const handle = Object.freeze({ jobId, completion });
     const record: JobRecord = {
       order: this.#order++, readyIndex: -1,
-      handle, complete, controller: new AbortController(), cleanups: [], cleanupFailures: [],
+      handle, complete, child: new VirtualChild({ ...(this.#owner ? {signal:this.#owner} : {}), maxCleanups:this.limits.maxCleanupsPerJob }),
       listed: false, notified: false, saved: false, disowned: false, nohup: false, state: "preparing",
     };
     this.#records.set(handle, record);
     this.#occupied.set(jobId, record);
     this.#highestOccupied = jobId;
     this.#notify();
-    const context: JobTaskContext = Object.freeze({
-      signal: record.controller.signal,
-      registerCleanup: (cleanup: JobCleanup): void => {
-        if (record.cleaning || record.controller.signal.aborted || record.state === "done") throw new Error("job cleanup admission is closed");
-        if (typeof cleanup !== "function") throw new TypeError("job cleanup must be a function");
-        if (record.cleanups.length >= this.limits.maxCleanupsPerJob) throw new Error("job limit exceeded: maxCleanupsPerJob");
-        record.cleanups.push(cleanup);
-      },
-    });
-    let run: (() => number | Promise<number>) | undefined;
-    let failure: { reason: unknown } | undefined;
-    try {
+    try { await record.child.prepare(async context => {
       const prepared = await prepare(context);
-      if (!record.controller.signal.aborted) {
-        const runner = prepared?.run;
-        if (typeof runner !== "function") throw new TypeError("job preparation must return a runner");
-        run = () => Reflect.apply(runner, prepared, []);
-      }
-    } catch (reason) { failure = { reason }; }
-    if (failure || record.controller.signal.aborted) {
-      await this.#settle(record, failure);
+      if (context.signal.aborted) return prepared;
+      const runner = prepared?.run;
+      if (typeof runner !== "function") throw new TypeError("job preparation must return a runner");
+      return { run: () => {
+        record.state = "running";
+        if (!record.listed) this.#releaseId(record);
+        this.#notify();
+        return Reflect.apply(runner, prepared, []);
+      } };
+    }); }
+    catch (reason) {
+      await this.#settle(record);
       this.#forget(record);
-      throw (record.outcome as Extract<JobOutcome, { kind: "failure" }>).reason;
+      throw reason;
     }
     this.retireNotified();
     record.listed = listed;
@@ -161,50 +145,13 @@ class JobRegistry implements JobState {
       this.listingVersion++;
     }
     this.#notify();
-    queueMicrotask(() => { void this.#execute(record, run!); });
+    record.child.start();
+    void record.child.completion.then(() => this.#settle(record));
     return handle;
   }
 
-  async #execute(record: JobRecord, run: () => number | Promise<number>): Promise<void> {
-    let result = 0;
-    let failure: { reason: unknown } | undefined;
-    if (!record.controller.signal.aborted) {
-      record.state = "running";
-      if (!record.listed) this.#releaseId(record);
-      this.#notify();
-      try {
-        result = await run();
-        if (!Number.isInteger(result) || result < 0 || result > 255) throw new TypeError("job exit status must be an integer from 0 to 255");
-      } catch (reason) { failure = { reason }; }
-    }
-    await this.#settle(record, failure, result);
-  }
-
-  #clean(record: JobRecord): Promise<void> {
-    if (!record.cleaning) {
-      record.cleaning = Promise.resolve().then(async () => {
-        const results = await Promise.allSettled(record.cleanups.map(async cleanup => cleanup()));
-        for (const result of results) if (result.status === "rejected") record.cleanupFailures.push(result.reason);
-        record.cleanups.length = 0;
-      });
-    }
-    return record.cleaning;
-  }
-
-  async #settle(record: JobRecord, failure?: { reason: unknown }, result = 0): Promise<void> {
-    await this.#clean(record);
-    let outcome: JobOutcome;
-    if (this.#owner?.aborted) outcome = { kind: "failure", reason: this.#owner.reason };
-    else if (record.terminationStatus !== undefined && (!failure || failure.reason === record.controller.signal.reason)) {
-      outcome = record.cleanupFailures.length
-        ? { kind: "failure", reason: record.cleanupFailures[0] }
-        : { kind: "status", status: record.terminationStatus };
-    }
-    else if (failure) outcome = { kind: "failure", reason: failure.reason };
-    else if (record.controller.signal.aborted) outcome = { kind: "failure", reason: record.controller.signal.reason };
-    else if (record.cleanupFailures.length) outcome = { kind: "failure", reason: record.cleanupFailures[0] };
-    else outcome = { kind: "status", status: result };
-    record.outcome = Object.freeze(outcome);
+  async #settle(record: JobRecord): Promise<void> {
+    record.outcome = await record.child.completion;
     record.state = "done";
     if (!record.listed) this.#releaseId(record);
     if (!record.saved && !record.notified) {
@@ -343,8 +290,7 @@ class JobRegistry implements JobState {
     const record = this.#records.get(handle);
     if (!record || record.state === "done") return false;
     if (signal !== 0) {
-      record.terminationStatus ??= 128 + signal;
-      record.controller.abort(new Error(`Job terminated by signal ${signal}`));
+      record.child.cancel(new Error(`Job terminated by signal ${signal}`), 128 + signal);
     }
     return true;
   }
@@ -490,8 +436,8 @@ class JobRegistry implements JobState {
     if (!this.#finished && !this.#cancelling) {
       this.#cancelling = true;
       for (const record of this.#records.values()) if (record.state !== "done") {
-        record.controller.abort(reason);
-        void this.#clean(record);
+        record.child.cancel(reason);
+        void record.child.clean();
       }
     }
     return this.#drain();
@@ -507,7 +453,7 @@ class JobRegistry implements JobState {
             const failure = records.find(record => record.outcome?.kind === "failure");
             if (failure?.outcome?.kind === "failure") throw failure.outcome.reason;
           }
-          const errors = records.flatMap(record => record.cleanupFailures);
+          const errors = records.flatMap(record => record.child.cleanupFailures);
           if (errors.length) throw new AggregateError(errors, "job cleanup failed");
         } finally {
           this.#finished = true;

@@ -48,7 +48,10 @@ operations remain a separate structured capability, not command strings.
 | `cwd`, `env` | Default to current Python cwd/environment; relative cwd resolves there; supplied env replaces child environment |
 | `timeout` | Host deadline and cancellation; partial captured bytes on expiration |
 | `stdin`, `stdout`, `stderr` | Inherited, `PIPE`, or `DEVNULL`; no file descriptors or merging |
-| `Popen`, process groups, PTY, executable override, other options | Explicitly unsupported |
+| `Popen` | Requires the separate opt-in `subprocess` capability described below |
+| Process groups, PTY, executable override, OS descriptors | Explicitly unsupported |
+
+For concurrent virtual children, grant `subprocess: createPythonSubprocessCapability(context)` from `@poe-platform/safe-bash/commands/python/executor` in `createCapabilities`. This opt-in supports `Popen`, `wait`, `poll`, `communicate`, `kill`, `terminate`, context cleanup, and `stderr=STDOUT`. It also routes `run` and `check_output` through CPython's process API. Only registered virtual executables launch; missing executables raise `FileNotFoundError`. No OS process is created. A `Popen` timeout leaves the child running so callers can kill it and drain the remaining output. The invocation cancels and drains forgotten children on exit.
 
 Default stdin inherits the parent's stream. `PIPE` without input and `DEVNULL`
 produce EOF. Python-buffered data is visible to shell commands after ordinary

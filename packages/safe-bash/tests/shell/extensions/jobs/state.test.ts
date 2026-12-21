@@ -392,7 +392,7 @@ test("cleanup registration has a finite per-job quota", async () => {
   const state = createJobState({ maxJobs: Infinity, maxWaiters: Infinity, maxCleanupsPerJob: 1 }); let releases = 0;
   const handle = await state.start(task => ({ run() { task.registerCleanup(() => { releases++; }); task.registerCleanup(() => {}); return 0; } }));
   const outcome = await handle.completion;
-  assert.equal(outcome.kind, "failure"); if (outcome.kind === "failure") assert.match(String(outcome.reason), /maxCleanupsPerJob/u);
+  assert.equal(outcome.kind, "failure"); if (outcome.kind === "failure") assert.match(String(outcome.reason), /child cleanup limit/u);
   assert.equal(releases, 1); await state.close();
 });
 

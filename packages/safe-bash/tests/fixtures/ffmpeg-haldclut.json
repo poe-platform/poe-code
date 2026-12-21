@@ -1,0 +1,79 @@
+{
+  "reference": "FFmpeg 7.0.2, RGB24 8x8 main at 4 fps (3 frames), changing level-2 CLUT (2 frames). Each recorded case matched in two native runs.",
+  "inputHex": "1356992063a62d70b33a7dc0478acd5497da61a4e76eb1f43275b83f82c54c8fd2599cdf66a9ec73b6f980c3068dd0135194d75ea1e46baef178bbfe85c80b92d5189fe225acef3270b3f67dc0038acd1097da1da4e72ab1f437be0144cb0e518fd2159cdf22a9ec2fb6f93cc30649d01356dd2063ea2d70aef134bbfe41c80b4ed5185be22568ef3275fc3f82094c8fcd1053da1d60e72a6df4377a0144870e51941b5ea1286baeec2f72f93c7f06498c1356992063a62d70b33a7dc0478acd488bce5598db62a5e86fb2f57cbf0289cc0f96d91ca3e62967aaed74b7fa81c4078ed1149bde21a8eb2eb5f83bc2054886c90c93d619a0e326adf033bafd40c70a4dd4175ae12467a5e82bb2f538bf0245cc0f52d91c5fe6296cf33679004386c4074ad11457de2164eb2e71f83b7e05488b1255981f62a5e32669f03376fd40830a4d90175a9d2467aa3174b73e81c40245880f52951c5fa2296caf3679bc4386c95093d65da0e32164a72e71b43b7ec1488bce5598db62a5e86fb2f57cbf027dc0038acd1097da1da4e72ab1f437be0144cb0e51d81b5e9cdf22a9ec2fb6f93cc30649d01356dd2063ea2d70f73a7dbbfe41c80b4ed5185be22568ef3275fc3f82094c8f16599cda1d60e72a6df4377a0144870e51941b5ea1286bae3578bbf93c7f06498c1356992063a62d70b33a7dc0478acd5497da185b9e2568ab3275b83f82c54c8fd2599cdf66a9ec73b6f9377abd4487ca5194d75ea1e46baef178bbfe85c80b92d5185699dc63a6e970b3f67dc0038acd1097da1da4e72ab1f437",
+  "clutHex": "0000002c0000850000ff0000002c002c2c00852c00ff2c000085002c8500858500ff850000ff002cff0085ff00ffff0000002c2c002c85002cff002c002c2c2c2c2c852c2cff2c2c00852c2c852c85852cff852c00ff2c2cff2c85ff2cffff2c0000852c0085850085ff0085002c852c2c85852c85ff2c850085852c8585858585ff858500ff852cff8585ff85ffff850000ff2c00ff8500ffff00ff002cff2c2cff852cffff2cff0085ff2c85ff8585ffff85ff00ffff2cffff85ffffffffff0000007d0000c40000ff0000007d007d7d00c47d00ff7d0000c4007dc400c4c400ffc40000ff007dff00c4ff00ffff0000007d7d007dc4007dff007d007d7d7d7d7dc47d7dff7d7d00c47d7dc47dc4c47dffc47d00ff7d7dff7dc4ff7dffff7d0000c47d00c4c400c4ff00c4007dc47d7dc4c47dc4ff7dc400c4c47dc4c4c4c4c4ffc4c400ffc47dffc4c4ffc4ffffc40000ff7d00ffc400ffff00ff007dff7d7dffc47dffff7dff00c4ff7dc4ffc4c4ffffc4ff00ffff7dffffc4ffffffffff",
+  "cases": [
+    {
+      "filter": "haldclut=clut=all",
+      "clutRate": "4",
+      "bytes": 576,
+      "sha256": "42a7543054ce3073c153bf3b12e6539b49eac91199b30edb31ab63a036cebe0b"
+    },
+    {
+      "filter": "haldclut=clut=first",
+      "clutRate": "4",
+      "bytes": 576,
+      "sha256": "4e46b104b2a379acc9eee51985cf9e359785223f3ec81c2dc248a5adac14d0f4"
+    },
+    {
+      "filter": "haldclut=eof_action=endall",
+      "clutRate": "4",
+      "bytes": 384,
+      "sha256": "60478d1c538bdc9fed0f7ff846454dab43e80f5186b3a18fa95847320e342086"
+    },
+    {
+      "filter": "haldclut=eof_action=pass",
+      "clutRate": "4",
+      "bytes": 576,
+      "sha256": "43660bd65decf0311c5a8241b2ddb5d086812a6abb847aa2a1030d14de2cab9a"
+    },
+    {
+      "filter": "haldclut=eof_action=repeat",
+      "clutRate": "4",
+      "bytes": 576,
+      "sha256": "42a7543054ce3073c153bf3b12e6539b49eac91199b30edb31ab63a036cebe0b"
+    },
+    {
+      "filter": "haldclut=interp=nearest",
+      "clutRate": "4",
+      "bytes": 576,
+      "sha256": "6103b31d97ac727119d60f5d3acba769907255c87285cc9f9617419f484160b8"
+    },
+    {
+      "filter": "haldclut=interp=prism",
+      "clutRate": "4",
+      "bytes": 576,
+      "sha256": "59e94f9c35c105dcf4d4ec004c21ca16b867050d33694e5c23c6797732071b35"
+    },
+    {
+      "filter": "haldclut=interp=pyramid",
+      "clutRate": "4",
+      "bytes": 576,
+      "sha256": "59e94f9c35c105dcf4d4ec004c21ca16b867050d33694e5c23c6797732071b35"
+    },
+    {
+      "filter": "haldclut=interp=tetrahedral",
+      "clutRate": "4",
+      "bytes": 576,
+      "sha256": "42a7543054ce3073c153bf3b12e6539b49eac91199b30edb31ab63a036cebe0b"
+    },
+    {
+      "filter": "haldclut=interp=trilinear",
+      "clutRate": "4",
+      "bytes": 576,
+      "sha256": "59e94f9c35c105dcf4d4ec004c21ca16b867050d33694e5c23c6797732071b35"
+    },
+    {
+      "filter": "haldclut=ts_sync_mode=default",
+      "clutRate": "3",
+      "bytes": 576,
+      "sha256": "d86c6ad95e5225f04f5a16e6d3f71307f8238d6fbca51bc8c0045396bba04908"
+    },
+    {
+      "filter": "haldclut=ts_sync_mode=nearest",
+      "clutRate": "3",
+      "bytes": 576,
+      "sha256": "42a7543054ce3073c153bf3b12e6539b49eac91199b30edb31ab63a036cebe0b"
+    }
+  ]
+}

@@ -4148,11 +4148,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (active?.underline === 1 || active?.underline === 2 || active?.underline === 3) {
               const preceding = styles[styleIndex - 1], following = styles[styleIndex + 1];
               const ordinaryUnderline = !!textOriginOffset && paragraph.top !== undefined && active.underline !== 3
-                && !active.characterSpacing && !active.autoKerning && !active.verticalAlign && !active.baselineRise && !active.position
+                && !active.characterSpacing && !active.verticalAlign && !active.baselineRise && !active.position
                 && !active.smallCaps && !active.emphasis && !active.rotation && !active.outline && !active.shadow && !active.emboss && !active.imprint
                 && !active.border && !active.image && !active.math && !active.pageField && active.escapementSize === undefined
                 && active.underlineOffset === undefined && scale === 1;
-              const local = ordinaryUnderline
+              // Kerning only excludes the isolated device-width calculation.
+              const local = ordinaryUnderline && !active.autoKerning
                 && (preceding && !preceding.underline && preceding.end === active.start || following && !following.underline && active.end === following.start)
                 && !(preceding?.underline === active.underline && preceding.end === active.start)
                 && !(following?.underline === active.underline && active.end === following.start);

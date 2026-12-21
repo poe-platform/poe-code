@@ -10,9 +10,16 @@ import {RetainedOfficeBlocks} from "./retained-office-blocks.js";
 import reference from "./fixtures/docx-table-uniform-underline.json" with {type: "json"};
 
 const source = await readFile(new URL("./fixtures/docx-nbsp-tracking/table.docx", import.meta.url));
-async function convert(family: string, kind: string, route: "command" | "sync", text = "xxxx") {
+async function convert(family: string, kind: string, route: "command" | "sync", text = "xxxx", kerning: "on" | "off" | "absent" | "no-docdefaults" = "absent") {
   const entries = readZipArchiveEntries(source);
-  const xml = reference.xml.replace('w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="Arial" w:cs="Arial"', `w:ascii="${family}" w:hAnsi="${family}" w:eastAsia="${family}" w:cs="${family}"`).replace('w:val="single"', `w:val="${kind}"`).replace("xxxx", text);
+  let xml = reference.xml.replace('w:ascii="Arial" w:hAnsi="Arial" w:eastAsia="Arial" w:cs="Arial"', `w:ascii="${family}" w:hAnsi="${family}" w:eastAsia="${family}" w:cs="${family}"`).replace('w:val="single"', `w:val="${kind}"`).replace("xxxx", text);
+  if (kerning === "on" || kerning === "off") xml = xml.replace("</w:rPr>", `<w:kern w:val="${kerning === "on" ? 2 : 0}"/></w:rPr>`);
+  if (kerning === "no-docdefaults") {
+    const styles = new TextDecoder().decode(entries.get("word/styles.xml"));
+    const start = styles.indexOf("<w:docDefaults>"), end = styles.indexOf("</w:docDefaults>") + "</w:docDefaults>".length;
+    assert.ok(start >= 0 && end > start);
+    entries.set("word/styles.xml", new TextEncoder().encode(styles.slice(0, start) + styles.slice(end)));
+  }
   entries.set("word/document.xml", new TextEncoder().encode(xml));
   const input = createStoredZipArchive(Object.fromEntries(entries)), original = input.slice();
   const fs = createMemoryFuseFileSystem(), files = new Map([["/input.docx", input]]);
@@ -57,6 +64,34 @@ it(`matches uniform table ${record.family} ${record.kind} underline origin (${ro
     assert.equal(createHash("sha256").update(page.renderToBitmap({scale}).data).digest("hex"), record.pixels[index], `${scale * 72} DPI`);
 });
 
+// Fresh recorded WASM controls keep the same cell glyphs and strokes with
+// explicit w:kern=0/2 or absent w:kern, including missing docDefaults in Arial.
+// Compare every foreground glyph to the matching plain conversion as well.
+for (const route of ["command", "sync"] as const)
+for (const family of ["Arial", "Times New Roman", "Courier New"])
+for (const kerning of ["on", "off", "absent", ...(family === "Arial" ? ["no-docdefaults" as const] : [])] as const)
+it(`keeps uniform table ${family} underline origins with ${kerning} kerning (${route})`, async () => {
+  const plain = (await convert(family, "none", route, "xxxx", kerning)).evaluateDisplayList();
+  assert.equal(plain.paths.length, 0);
+  const foreground = (glyphs: typeof plain.glyphs) => glyphs.map(g => [g.unicode, g.matrix, g.fontName, g.fontSize, g.color]);
+  for (const kind of ["single", "double"]) {
+    const expected = reference.records.find(record => record.family === family && record.kind === kind)!;
+    const {glyphs, paths} = (await convert(family, kind, route, "xxxx", kerning)).evaluateDisplayList();
+    assert.deepEqual(foreground(glyphs), foreground(plain.glyphs));
+    assert.deepEqual(glyphs.slice(0, 4).map(g => [g.unicode, +g.matrix[4].toFixed(3), +g.baselineY.toFixed(3), g.fontName.split("+").at(-1), g.fontSize]), expected.glyphs.slice(0, 4));
+    assert.equal(paths.length, expected.lines.length);
+    for (const [index, path] of paths.entries()) {
+      const [start, end] = path.segments;
+      assert.ok(start?.kind === "move" && end?.kind === "line");
+      assert.equal(start.x, glyphs[0]!.matrix[4]);
+      assert.deepEqual([start.x, end.x, start.y, path.strokeWidth!].map(v => +v.toFixed(3)), expected.lines[index]);
+      assert.equal(start.y, end.y);
+      assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
+      assert.deepEqual(path.strokeMatrix, [1, 0, 0, 1, 90.1, glyphs[0]!.baselineY]);
+    }
+  }
+});
+
 // These controls record existing spans, including the separate ordinary-space
 // width defect. They are intentionally not claims of reference width parity.
 const controls = [
@@ -87,8 +122,9 @@ it(`preserves ${control.family} ${kind} table NBSP origins and ordinary-space wi
 });
 
 for (const kind of ["single", "double"])
-it(`keeps table ${kind} NBSP origins across one-byte storage chunks`, async t => {
-  const whole = await convert("Arial", kind, "command", "HH\u00a0HH");
+for (const kerning of ["absent", "on"] as const)
+it(`keeps table ${kind} NBSP origins across one-byte storage chunks (${kerning})`, async t => {
+  const whole = await convert("Arial", kind, "command", "HH\u00a0HH", kerning);
   const table = RetainedOfficeBlocks.prototype.table;
   let chunks = 0;
   t.mock.method(RetainedOfficeBlocks.prototype, "table", async function(this: RetainedOfficeBlocks, ...args: Parameters<typeof table>) {
@@ -101,7 +137,7 @@ it(`keeps table ${kind} NBSP origins across one-byte storage chunks`, async t =>
       })()};
     }};
   });
-  const split = await convert("Arial", kind, "command", "HH\u00a0HH");
+  const split = await convert("Arial", kind, "command", "HH\u00a0HH", kerning);
   assert.ok(chunks >= 6);
   const {glyphs, paths} = split.evaluateDisplayList();
   const positions = (page: typeof whole) => page.evaluateDisplayList().glyphs.map(g => [g.unicode, +g.matrix[4].toFixed(6), +g.baselineY.toFixed(6)]);
@@ -113,7 +149,18 @@ it(`keeps table ${kind} NBSP origins across one-byte storage chunks`, async t =>
   });
   // Storage chunks can split strokes; each hard-blank portion must still
   // begin on the logical grid, including text buffered before the NBSP.
-  for (const start of [90, 107.35, 110.7]) assert.ok(starts.includes(start));
+  for (const start of kerning === "on" ? [90, 107.328, 110.664] : [90, 107.35, 110.7]) assert.ok(starts.includes(start), String(start));
   assert.equal(starts[0], 90);
   assert.equal(glyphs[0]!.matrix[4], 90.1);
+});
+
+for (const route of ["command", "sync"] as const)
+it(`preserves kerned NBSP logical origins (${route})`, async () => {
+  const {glyphs, paths} = (await convert("Arial", "double", route, "HH\u00a0HH", "on")).evaluateDisplayList();
+  assert.deepEqual(glyphs.slice(0, 5).map(g => +g.matrix[4].toFixed(3)), [90.1, 98.764, 107.428, 110.752, 119.416]);
+  assert.deepEqual(paths.map(path => {
+    const [start, end] = path.segments;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    return [start.x, end.x, start.y, path.strokeWidth!].map(value => +value.toFixed(3));
+  }), [[90, 127.992, 707.85, 0.4], [90, 127.992, 706.55, 0.4]]);
 });

@@ -9,9 +9,9 @@ import {createSofficeCommand, createStoredZipArchive, runSofficeCliSync, runSoff
 import {RetainedOfficeBlocks} from "./retained-office-blocks.js";
 import records from "./fixtures/docx-table-isolated-underline.json" with {type: "json"};
 
-function input(family: string, host: string, kind: string, common = false, uniform = false) {
+function input(family: string, host: string, kind: string, common = false, uniform = false, kerning = false) {
   const runs = (uniform ? ["xxxx"] : ["Before ", "HH HH", " After"])
-    .map((text, index) => `<w:r><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="24"/>${(uniform || index === 1 || common && index === 0) && kind !== "plain" ? `<w:u w:val="${kind}"/>` : ""}${common && index === 1 ? '<w:color w:val="CC0000"/>' : ""}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`).join("");
+    .map((text, index) => `<w:r><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="24"/>${kerning ? '<w:kern w:val="2"/>' : ""}${(uniform || index === 1 || common && index === 0) && kind !== "plain" ? `<w:u w:val="${kind}"/>` : ""}${common && index === 1 ? '<w:color w:val="CC0000"/>' : ""}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`).join("");
   const paragraph = `<w:p>${runs}</w:p>`;
   const body = host === "body" ? paragraph : `<w:tbl><w:tblPr><w:tblW w:w="6000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="6000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="6000" w:type="dxa"/></w:tcPr>${paragraph}</w:tc></w:tr></w:tbl>`;
   const encode = (text: string) => new TextEncoder().encode(text);
@@ -71,7 +71,7 @@ for (const kind of ["single", "double"])
 for (const selection of ["isolated", "uniform"])
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
 it(`keeps ${selection} table ${kind} output bounded and atomic on ${failure}`, async t => {
-  const bytes = input("Arial", "table", kind, false, selection === "uniform"), previous = new TextEncoder().encode("existing PDF");
+  const bytes = input("Arial", "table", kind, false, selection === "uniform", selection === "uniform"), previous = new TextEncoder().encode("existing PDF");
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), scratch = new Set<unknown>();
   let painted = false, largestRead = 0, largestWrite = 0;
   const read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;
@@ -148,4 +148,18 @@ it(`preserves common table ${kind} underline origins and widths (${route})`, asy
     assert.deepEqual([start.x, end.x].map(v => +v.toFixed(3)), index < count ? [90, 128.688] : [128.7, 166.692]);
   }
   assert.equal(+glyphs.find(g => g.unicode === "H")!.matrix[4].toFixed(3), 128.8);
+});
+
+for (const route of ["command", "sync"] as const)
+for (const common of [false, true])
+it(`preserves kerned ${common ? "common" : "isolated"} table selection spans (${route})`, async () => {
+  const {paths} = (await convert(input("Arial", "table", "single", common, false, true), route)).evaluateDisplayList();
+  // Existing selection widths remain layout spans when kerning is enabled.
+  assert.deepEqual(paths.map(path => {
+    const [start, end] = path.segments;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    assert.equal(start.y, 707.45); assert.equal(end.y, start.y);
+    assert.equal(path.strokeWidth, 0.6);
+    return [start.x, end.x].map(value => +value.toFixed(3));
+  }), common ? [[90, 128.688], [128.7, 166.692]] : [[128.7, 166.692]]);
 });

@@ -75,16 +75,6 @@ it(`compares document-default underlines with shared table controls (${route})`,
     const page = pdf.getPage(0).evaluateDisplayList(), expected = control.getPage(0).evaluateDisplayList();
     assert.deepEqual(geometry(page.glyphs), geometry(expected.glyphs), "default precedence preserves text, fonts, color and layout");
     const expectedPaths = expected.paths.map(path => ({...path, strokeColor: {...path.strokeColor!, r: 0, g: 0, b: 0}}));
-    if (kind === "no-docdefaults") for (const path of expectedPaths) {
-      // Without docDefaults, automatic kerning is enabled. Preserve that
-      // painter's logical origin; only ordinary unkerned runs move with text.
-      path.segments = path.segments.map(segment => {
-        assert.ok(segment.kind === "move" || segment.kind === "line");
-        return {...segment, x: segment.x - 0.1};
-      });
-      const matrix = path.strokeMatrix!;
-      path.strokeMatrix = route === "sync" ? [1, 0, 0, 1, 0, 0] : [1, 0, 0, 1, matrix[4] - 0.1, matrix[5]];
-    }
     assert.deepEqual(geometry(page.paths), geometry(expectedPaths), "default precedence preserves underline scope, color and geometry");
   });
 });

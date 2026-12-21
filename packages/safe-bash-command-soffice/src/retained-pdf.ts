@@ -1194,6 +1194,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 // cursor completes the hard blanks inside the unsplit chunk.
                 const hardPortion = hardBlankPortions && (!characterSpacing || !underline)
                   && (character === "\u00a0" || character === "\u2011" && !characterSpacing);
+                if (!hardBlankPortions && uniformUnderline && (character === "\u00a0" || character === "\u2011")) {
+                  // Kerning bypasses hard-blank splitting, but its selection
+                  // still keeps the logical underline origin, across chunks.
+                  hardUnderlinePortion = true;
+                  await finishLocalUnderline();
+                  uniformUnderline = false;
+                }
                 if (hardPortion) await finishHardPortion();
                 chunk += display;
                 if (hardPortion) await finishHardPortion();
@@ -1232,13 +1239,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const following = followingStyle && !followingStyle.done ? followingStyle.value : undefined;
               const ordinaryUnderline = !!textOriginOffset && paragraph.top !== undefined && !!active
                 && (active.underline === 1 || active.underline === 2)
-                && !active.characterSpacing && !active.autoKerning && !active.verticalAlign && !active.baselineRise && !active.position
+                && !active.characterSpacing && !active.verticalAlign && !active.baselineRise && !active.position
                 && !active.smallCaps && !active.emphasis && !active.rotation && !active.outline && !active.shadow && !active.emboss && !active.imprint
                 && !active.border && !active.image && !active.math && !active.pageField && active.escapementSize === undefined
                 && (active.horizontalScale ?? 100) === 100;
-              // Only isolated selections use device spans. A uniform selection
-              // keeps its existing width and only moves into the text paint frame.
-              isolatedUnderline = ordinaryUnderline && !!active
+              // Only unkerned isolated selections use device spans. A uniform
+              // selection keeps its width and uses the text origin with or without kerning.
+              isolatedUnderline = ordinaryUnderline && !!active && !active.autoKerning
                 && !!(precedingStyle && !precedingStyle.underline && precedingStyle.start + precedingStyle.length === active.start
                   || following && !following.underline && active.start + active.length === following.start)
                 && !(precedingStyle && precedingStyle.underline === active.underline && precedingStyle.start + precedingStyle.length === active.start)

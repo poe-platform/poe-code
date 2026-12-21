@@ -1,3 +1,4 @@
+import { odtTableNames, retainOdtTableNames } from "./retained-odt-table-names.js";
 import { retainOdtDocxCellMargins } from "./retained-odt-docx-cell-margins.js";
 import { docxPageEdges } from "./docx-page-borders.js";
 import { odtExportLineSpacing } from "./retained-odt-spacing.js";
@@ -228,13 +229,14 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         }
       } finally { await styleXml?.close(); }
     }
-    const result = await extract(xml, storage, signal, options, resources, section, documentPrefix, runs, paragraphs, lists, prefixes, fieldValues);
+    const tableNames = await retainOdtTableNames(xml, storage, context);
+    const result = await extract(xml, storage, signal, tableNames, options, resources, section, documentPrefix, runs, paragraphs, lists, prefixes, fieldValues);
     failed = false;
     return result;
   } finally { await xml.close().catch(error => { if (!failed) throw error; }); }
 }
 
-async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, options: OdtOutput, resources: SpanMap, section: string, documentPrefix: string, runs?: OdtDocxRuns, paragraphs?: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>>, lists?: IntegerTable, prefixes?: IntegerTable, fieldValues?: IntegerTable): Promise<SofficeSnapshot> {
+async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, tableNames: IntegerTable | undefined, options: OdtOutput, resources: SpanMap, section: string, documentPrefix: string, runs?: OdtDocxRuns, paragraphs?: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>>, lists?: IntegerTable, prefixes?: IntegerTable, fieldValues?: IntegerTable): Promise<SofficeSnapshot> {
   const spans = new IntegerTable(storage), tokens = xml.tokens(), decoder = new TextDecoder();
   const html = options.htmlTitle !== undefined, docx = options.docx !== undefined, structured = html || docx, encoder = new TextEncoder();
   const cellMargins = docx ? await retainOdtDocxCellMargins(xml, storage, signal) : undefined;
@@ -275,6 +277,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   if (html) await markup(`<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(options.htmlTitle!)}</title></head><body>\n`);
   if (docx) await markup(documentPrefix);
   const name = async (token: XmlLexicalToken): Promise<string> => {
+    const tableName = await tableNames?.get(BigInt(token.range.start));
+    if (tableName !== undefined) return odtTableNames[Number(tableName)]!;
     if (token.range.length > 26) return "";
     let result = "";
     for await (const bytes of xml.read(token.range)) result += decoder.decode(bytes);

@@ -123,13 +123,14 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
     let tables: Awaited<ReturnType<typeof retainOdtDocxTableWidths>> | undefined;
     if (options.docx) {
       if (metadata) {
+        options.docx.documentAuthor = await retainDocumentProperty(storage, metadata, context, "initial-creator", "urn:oasis:names:tc:opendocument:xmlns:meta:1.0");
         options.docx.documentTitle = await retainDocumentProperty(storage, metadata, context, "title");
         options.docx.documentKeywordField = await retainDocumentProperty(storage, metadata, context, "keyword", "urn:oasis:names:tc:opendocument:xmlns:meta:1.0", ", ");
         options.docx.documentSubject = await retainDocumentProperty(storage, metadata, context, "subject");
         options.docx.documentDescription = await retainDocumentProperty(storage, metadata, context, "description");
         options.docx.documentKeywords = await retainDocumentProperty(storage, metadata, context, "keyword", "urn:oasis:names:tc:opendocument:xmlns:meta:1.0", " ");
       }
-      if (options.docx.documentTitle?.size || options.docx.documentSubject?.size || options.docx.documentDescription?.size || options.docx.documentKeywords?.size) {
+      if (options.docx.documentAuthor?.size || options.docx.documentTitle?.size || options.docx.documentSubject?.size || options.docx.documentDescription?.size || options.docx.documentKeywords?.size) {
         options.docx.metadata["_rels/.rels"] = options.docx.metadata["_rels/.rels"]!.replace("</Relationships>", '<Relationship Id="core" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>');
         options.docx.metadata["[Content_Types].xml"] = options.docx.metadata["[Content_Types].xml"]!.replace("</Types>", '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>');
       }

@@ -1,0 +1,138 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "wrapperCommit": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "id": "odt-docx-authorship-author-arial-absent",
+      "sha256": "1b05d2ee90a2ff82dc6074f3ecb7c34a123ee563f319b5371494a9ffd467dd25",
+      "author": null,
+      "kind": "absent",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-author-arial-metadata-only",
+      "sha256": "a6f18d24f7557b74ed4ec62d99890df94a4fa4f2b23bcfe3b01674bdf5afaaf1",
+      "author": "Original Author",
+      "kind": "metadata-only",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-author-arial-linked",
+      "sha256": "75ea80541db068ee8ad7a2f4ee83e0f1f9be5c2594e6a5dbfbeffa4256e31250",
+      "author": "Original Author",
+      "kind": "linked",
+      "paragraphs": [
+        "DocStart",
+        "Value: Original Author end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-author-arial-fixed",
+      "sha256": "0301213ddc6ba245e30dd99672c6c2c4f6e4a61b09a718afa3b9ab64e36fedc3",
+      "author": "Original Author",
+      "kind": "fixed",
+      "paragraphs": [
+        "DocStart",
+        "Value: Cached Author end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-author-times-absent",
+      "sha256": "ec4f09bfc27971a2e2b9e2d924b45a6eac3b325130e0efb993b0c7f02a58501b",
+      "author": null,
+      "kind": "absent",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-author-times-metadata-only",
+      "sha256": "9ced942f45791e7499c83f8d729ddfff2af31c641ef71eede3e39812725bd297",
+      "author": "Original Author",
+      "kind": "metadata-only",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-author-times-linked",
+      "sha256": "c4030178abf5ef88ec0cec8bd0360d422d742fc27fd82e4d479c873083811919",
+      "author": "Original Author",
+      "kind": "linked",
+      "paragraphs": [
+        "DocStart",
+        "Value: Original Author end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-author-times-fixed",
+      "sha256": "23a505b56e76338354f372119b7cda0c3cfb8a6fc78bc988cea3f8a416be77d4",
+      "author": "Original Author",
+      "kind": "fixed",
+      "paragraphs": [
+        "DocStart",
+        "Value: Cached Author end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-author-courier-absent",
+      "sha256": "616093e6cfdc37c5cfbfe3ef59276c43dae36866db08d2ffcef16b44f540a1fc",
+      "author": null,
+      "kind": "absent",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-author-courier-metadata-only",
+      "sha256": "bc56b3b24467e5775aa04488386eac06ef879ac3db94d11f09d293a9788b849b",
+      "author": "Original Author",
+      "kind": "metadata-only",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-author-courier-linked",
+      "sha256": "afa404dc0d63cc63e566f4a6a22ab10f333ada0c58e23daceb5e1418e0389aa1",
+      "author": "Original Author",
+      "kind": "linked",
+      "paragraphs": [
+        "DocStart",
+        "Value: Original Author end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-author-courier-fixed",
+      "sha256": "f7f722f3b6601bde7e09a519c6768440920c5b637d50960e0b550dc24c838d1c",
+      "author": "Original Author",
+      "kind": "fixed",
+      "paragraphs": [
+        "DocStart",
+        "Value: Cached Author end.",
+        "DocEnd"
+      ]
+    }
+  ]
+}

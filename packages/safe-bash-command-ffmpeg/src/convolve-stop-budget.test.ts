@@ -63,11 +63,8 @@ it("checks work and cancellation before each frame and frees retained outputs", 
   }
 });
 
-it("rejects unsupported stop options and preserves the default matching-count requirement", async () => {
+it("rejects unsupported stop options", async () => {
   for (const argument of ["shortest=2", "shortest=0.5", "shortest=", "eof_action=pass", "eof_action=2", "eof_action="]) {
     await assert.rejects(convolve([[frame(0)], [frame(0, true)]], argument, new MediaBudgetTracker()), /convolve:/);
-  }
-  for (const argument of ["shortest=0", "eof_action=repeat"]) {
-    await assert.rejects(convolve([[frame(0), frame(1)], [frame(0, true)]], argument, new MediaBudgetTracker()), /matching frame counts/);
   }
 });

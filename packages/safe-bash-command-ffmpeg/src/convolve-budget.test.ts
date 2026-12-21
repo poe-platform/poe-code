@@ -104,5 +104,4 @@ it("rejects invalid options and incompatible inputs without leaking retained fra
     assert.equal(budget.getStats().currentMemoryBytes, 0);
   }
   await assert.rejects(convolve([[frame()], []], "", new MediaBudgetTracker()), /two video inputs/);
-  await assert.rejects(convolve([[frame(), frame()], [frame(8, 8, true)]], "", new MediaBudgetTracker()), /matching frame counts/);
 });

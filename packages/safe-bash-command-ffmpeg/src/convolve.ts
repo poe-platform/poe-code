@@ -23,7 +23,6 @@ export async function convolve(
   const [main, impulses] = inputs;
   if (inputs.length !== 2 || !main || !impulses?.length) throw new Error("convolve: requires two video inputs");
   const stop = options.shortest || options.eof_action;
-  if (!stop && options.impulse && impulses.length !== main.length) throw new Error("convolve: inputs must have matching frame counts");
   let retained = 0;
   try {
     const output: MediaVideoFrame[] = [];
@@ -31,10 +30,10 @@ export async function convolve(
     for (let index = 0; index < count; index++) {
       const frame = main[index]!;
       await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
-      const impulse = impulses[options.impulse ? index : 0]!;
+      const impulse = impulses[options.impulse ? Math.min(index, impulses.length - 1) : 0]!;
       const { width, height } = frame, size = width * height;
       if (width % 2 || height % 2 || impulse.width !== width || impulse.height !== height ||
-          options.impulse && (Math.abs(impulse.ptsSeconds - frame.ptsSeconds) > 1e-9 ||
+          options.impulse && (index < impulses.length && Math.abs(impulse.ptsSeconds - frame.ptsSeconds) > 1e-9 ||
             Math.abs(impulse.durationSeconds - frame.durationSeconds) > 1e-9)) {
         throw new Error("convolve: requires matching even dimensions and frame timing");
       }

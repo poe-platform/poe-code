@@ -1,0 +1,722 @@
+[
+  {
+    "file": "odt-docx-spacing-kern-on-arial-normal-span.odt",
+    "family": "Arial",
+    "spacing": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-arial-normal-paragraph.odt",
+    "family": "Arial",
+    "spacing": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-arial-normal-inherited.odt",
+    "family": "Arial",
+    "spacing": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-arial-normal-nested.odt",
+    "family": "Arial",
+    "spacing": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-arial-plus2-span.odt",
+    "family": "Arial",
+    "spacing": [
+      0,
+      0,
+      40,
+      40,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-arial-plus2-paragraph.odt",
+    "family": "Arial",
+    "spacing": [
+      40,
+      40,
+      40,
+      40,
+      40,
+      40
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-arial-plus2-inherited.odt",
+    "family": "Arial",
+    "spacing": [
+      0,
+      0,
+      40,
+      40,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-arial-plus2-nested.odt",
+    "family": "Arial",
+    "spacing": [
+      40,
+      40,
+      0,
+      0,
+      40,
+      40
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-arial-minus1-span.odt",
+    "family": "Arial",
+    "spacing": [
+      0,
+      0,
+      -20,
+      -20,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-arial-minus1-paragraph.odt",
+    "family": "Arial",
+    "spacing": [
+      -20,
+      -20,
+      -20,
+      -20,
+      -20,
+      -20
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-arial-minus1-inherited.odt",
+    "family": "Arial",
+    "spacing": [
+      0,
+      0,
+      -20,
+      -20,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-arial-minus1-nested.odt",
+    "family": "Arial",
+    "spacing": [
+      -20,
+      -20,
+      0,
+      0,
+      -20,
+      -20
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-arial-plus125-span.odt",
+    "family": "Arial",
+    "spacing": [
+      0,
+      0,
+      25,
+      25,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-arial-plus125-paragraph.odt",
+    "family": "Arial",
+    "spacing": [
+      25,
+      25,
+      25,
+      25,
+      25,
+      25
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-arial-plus125-inherited.odt",
+    "family": "Arial",
+    "spacing": [
+      0,
+      0,
+      25,
+      25,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-arial-plus125-nested.odt",
+    "family": "Arial",
+    "spacing": [
+      25,
+      25,
+      0,
+      0,
+      25,
+      25
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-arial-minus075-span.odt",
+    "family": "Arial",
+    "spacing": [
+      0,
+      0,
+      -15,
+      -15,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-arial-minus075-paragraph.odt",
+    "family": "Arial",
+    "spacing": [
+      -15,
+      -15,
+      -15,
+      -15,
+      -15,
+      -15
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-arial-minus075-inherited.odt",
+    "family": "Arial",
+    "spacing": [
+      0,
+      0,
+      -15,
+      -15,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-arial-minus075-nested.odt",
+    "family": "Arial",
+    "spacing": [
+      -15,
+      -15,
+      0,
+      0,
+      -15,
+      -15
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-times-normal-span.odt",
+    "family": "Times New Roman",
+    "spacing": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-times-normal-paragraph.odt",
+    "family": "Times New Roman",
+    "spacing": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-times-normal-inherited.odt",
+    "family": "Times New Roman",
+    "spacing": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-times-normal-nested.odt",
+    "family": "Times New Roman",
+    "spacing": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-times-plus2-span.odt",
+    "family": "Times New Roman",
+    "spacing": [
+      0,
+      0,
+      40,
+      40,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-times-plus2-paragraph.odt",
+    "family": "Times New Roman",
+    "spacing": [
+      40,
+      40,
+      40,
+      40,
+      40,
+      40
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-times-plus2-inherited.odt",
+    "family": "Times New Roman",
+    "spacing": [
+      0,
+      0,
+      40,
+      40,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-times-plus2-nested.odt",
+    "family": "Times New Roman",
+    "spacing": [
+      40,
+      40,
+      0,
+      0,
+      40,
+      40
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-times-minus1-span.odt",
+    "family": "Times New Roman",
+    "spacing": [
+      0,
+      0,
+      -20,
+      -20,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-times-minus1-paragraph.odt",
+    "family": "Times New Roman",
+    "spacing": [
+      -20,
+      -20,
+      -20,
+      -20,
+      -20,
+      -20
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-times-minus1-inherited.odt",
+    "family": "Times New Roman",
+    "spacing": [
+      0,
+      0,
+      -20,
+      -20,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-times-minus1-nested.odt",
+    "family": "Times New Roman",
+    "spacing": [
+      -20,
+      -20,
+      0,
+      0,
+      -20,
+      -20
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-times-plus125-span.odt",
+    "family": "Times New Roman",
+    "spacing": [
+      0,
+      0,
+      25,
+      25,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-times-plus125-paragraph.odt",
+    "family": "Times New Roman",
+    "spacing": [
+      25,
+      25,
+      25,
+      25,
+      25,
+      25
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-times-plus125-inherited.odt",
+    "family": "Times New Roman",
+    "spacing": [
+      0,
+      0,
+      25,
+      25,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-times-plus125-nested.odt",
+    "family": "Times New Roman",
+    "spacing": [
+      25,
+      25,
+      0,
+      0,
+      25,
+      25
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-times-minus075-span.odt",
+    "family": "Times New Roman",
+    "spacing": [
+      0,
+      0,
+      -15,
+      -15,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-times-minus075-paragraph.odt",
+    "family": "Times New Roman",
+    "spacing": [
+      -15,
+      -15,
+      -15,
+      -15,
+      -15,
+      -15
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-times-minus075-inherited.odt",
+    "family": "Times New Roman",
+    "spacing": [
+      0,
+      0,
+      -15,
+      -15,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-times-minus075-nested.odt",
+    "family": "Times New Roman",
+    "spacing": [
+      -15,
+      -15,
+      0,
+      0,
+      -15,
+      -15
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-courier-normal-span.odt",
+    "family": "Courier New",
+    "spacing": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-courier-normal-paragraph.odt",
+    "family": "Courier New",
+    "spacing": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-courier-normal-inherited.odt",
+    "family": "Courier New",
+    "spacing": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-courier-normal-nested.odt",
+    "family": "Courier New",
+    "spacing": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-courier-plus2-span.odt",
+    "family": "Courier New",
+    "spacing": [
+      0,
+      0,
+      40,
+      40,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-courier-plus2-paragraph.odt",
+    "family": "Courier New",
+    "spacing": [
+      40,
+      40,
+      40,
+      40,
+      40,
+      40
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-courier-plus2-inherited.odt",
+    "family": "Courier New",
+    "spacing": [
+      0,
+      0,
+      40,
+      40,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-courier-plus2-nested.odt",
+    "family": "Courier New",
+    "spacing": [
+      40,
+      40,
+      0,
+      0,
+      40,
+      40
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-courier-minus1-span.odt",
+    "family": "Courier New",
+    "spacing": [
+      0,
+      0,
+      -20,
+      -20,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-courier-minus1-paragraph.odt",
+    "family": "Courier New",
+    "spacing": [
+      -20,
+      -20,
+      -20,
+      -20,
+      -20,
+      -20
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-courier-minus1-inherited.odt",
+    "family": "Courier New",
+    "spacing": [
+      0,
+      0,
+      -20,
+      -20,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-courier-minus1-nested.odt",
+    "family": "Courier New",
+    "spacing": [
+      -20,
+      -20,
+      0,
+      0,
+      -20,
+      -20
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-courier-plus125-span.odt",
+    "family": "Courier New",
+    "spacing": [
+      0,
+      0,
+      25,
+      25,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-courier-plus125-paragraph.odt",
+    "family": "Courier New",
+    "spacing": [
+      25,
+      25,
+      25,
+      25,
+      25,
+      25
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-courier-plus125-inherited.odt",
+    "family": "Courier New",
+    "spacing": [
+      0,
+      0,
+      25,
+      25,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-courier-plus125-nested.odt",
+    "family": "Courier New",
+    "spacing": [
+      25,
+      25,
+      0,
+      0,
+      25,
+      25
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-courier-minus075-span.odt",
+    "family": "Courier New",
+    "spacing": [
+      0,
+      0,
+      -15,
+      -15,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-courier-minus075-paragraph.odt",
+    "family": "Courier New",
+    "spacing": [
+      -15,
+      -15,
+      -15,
+      -15,
+      -15,
+      -15
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-courier-minus075-inherited.odt",
+    "family": "Courier New",
+    "spacing": [
+      0,
+      0,
+      -15,
+      -15,
+      0,
+      0
+    ]
+  },
+  {
+    "file": "odt-docx-spacing-kern-on-courier-minus075-nested.odt",
+    "family": "Courier New",
+    "spacing": [
+      -15,
+      -15,
+      0,
+      0,
+      -15,
+      -15
+    ]
+  }
+]

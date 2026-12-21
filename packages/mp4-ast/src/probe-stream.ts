@@ -232,9 +232,9 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
     duration_ts: matroska || containerFormat === "ico" || containerFormat === "webvtt" || containerFormat === "wav" && track.duration === 0 ? undefined : aviTiming?.length ?? track.duration,
     duration: matroska || containerFormat === "ico" || containerFormat === "webvtt" || containerFormat === "wav" && track.duration === 0 ? undefined : durationSec.toFixed(6),
     bit_rate: containerFormat === "ico" || containerFormat === "webvtt" ? undefined : bitRate,
-    nb_frames: adts || matroska || containerFormat === "ico" || containerFormat === "au" || containerFormat === "wav" || containerFormat === "webvtt" || track.declaredSampleCount === 0
+    nb_frames: adts || matroska || containerFormat === "apng" || containerFormat === "ico" || containerFormat === "au" || containerFormat === "wav" || containerFormat === "webvtt" || track.declaredSampleCount === 0
       ? undefined : String(track.declaredSampleCount ?? nbFrames),
-    ...(!adts && !matroska && containerFormat !== "ico" && containerFormat !== "au" && containerFormat !== "webvtt" && track.declaredSampleCount === undefined ? {} : {
+    ...(!adts && !matroska && containerFormat !== "apng" && containerFormat !== "ico" && containerFormat !== "au" && containerFormat !== "webvtt" && track.declaredSampleCount === undefined ? {} : {
       nb_read_packets: String(stats.count),
       nb_read_frames: String(track.type === "data" ? 0 : stats.count)
     }),

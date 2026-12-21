@@ -131,7 +131,15 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     await text(Infinity);
   };
   if (document.hasUnsupportedOdtTable) throw new Error("Unsupported ODT-to-RTF table structure");
-  await append("{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff1{\\fonttbl");
+  await append("{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff1");
+  // Writer exports authored intervals with deftab; an omitted ODT interval
+  // keeps RTF's 36pt default instead of importing ODT's 2cm layout fallback.
+  if (document.odtDefaultTabDistance !== undefined) {
+    const twips = Math.round(document.odtDefaultTabDistance * 20);
+    if (twips > 2147483647) throw new Error("ODT tab distance exceeds RTF range");
+    await append(`\\deftab${twips}`);
+  }
+  await append("{\\fonttbl");
   for (const [id, font] of bodyFonts.entries()) await append(`{\\f${id} ${font.name};}`);
   // Each source style/level has one editable RTF list. Definitions and lookups
   // remain in caller storage, independent of the document's number of items.

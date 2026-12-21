@@ -61,6 +61,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   const spacing = await retainOdtSpacing(index, definitions, storage, signal);
   const lists = await retainOdtLists(index, definitions, storage, signal);
   const tabs = await retainOdtTabs(index, definitions, storage, signal);
+  blocks.odtDefaultTabDistance = tabs.authoredDefaultDistance;
   const attribute = async (element: OfficeElement, name: string, maximum = 64, source = index) => {
     const range = await source.attribute(element, name);
     if (!range) return undefined;

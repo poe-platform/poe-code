@@ -51,7 +51,7 @@ export async function retainOdtTabs(content: OfficeXml, styles: OfficeXml | unde
   }
   // ODF's unauthored Writer default is 2 cm, in the same integer-twip units.
   const defaultDistance = defaults.distance ?? Math.round(144 / 2.54 * 20) / 20;
-  return {defaultDistance, stops: async (paragraph: OfficeElement, width?: number, authoredOnly = false): Promise<DocxTabStop[]> => {
+  return {defaultDistance, authoredDefaultDistance: defaults.distance, stops: async (paragraph: OfficeElement, width?: number, authoredOnly = false): Promise<DocxTabStop[]> => {
     let name = await key(content, paragraph, "style-name"), result: typeof defaults = {};
     for (let visited = 0; name; visited++) {
       signal.throwIfAborted();

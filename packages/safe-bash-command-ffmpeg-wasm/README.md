@@ -35,6 +35,9 @@ Gray8, Gray16 and 10-bit YUV retain native sample precision and nearest-even rou
 Use `spp=quality=2:qp=3` or `fspp=quality=4:qp=3` to reduce block artifacts
 in 8-bit grayscale video while preserving frame count and timing.
 
+Use `zscale=w=16:h=16:filter=point` to resize grayscale video with nearest-neighbor
+sampling while preserving frame count and timing.
+
 The `hue` filter processes 10-bit and 16-bit planar YUV at native depth.
 Use `hue=s=0` to neutralize chroma while preserving every luma bit.
 

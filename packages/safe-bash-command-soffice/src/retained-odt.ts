@@ -1,3 +1,4 @@
+import { retainOdtDocxCellMargins } from "./retained-odt-docx-cell-margins.js";
 import { docxPageEdges } from "./docx-page-borders.js";
 import { odtExportLineSpacing } from "./retained-odt-spacing.js";
 import { odtCapitalize } from "./odt-capitalize.js";
@@ -235,6 +236,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
 async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, options: OdtOutput, resources: SpanMap, section: string, runs?: OdtDocxRuns, paragraphs?: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>>, lists?: IntegerTable, prefixes?: IntegerTable, fieldValues?: IntegerTable): Promise<SofficeSnapshot> {
   const spans = new IntegerTable(storage), tokens = xml.tokens(), decoder = new TextDecoder();
   const html = options.htmlTitle !== undefined, docx = options.docx !== undefined, structured = html || docx, encoder = new TextEncoder();
+  const cellMargins = docx ? await retainOdtDocxCellMargins(xml, storage, signal) : undefined;
   let count = 0, size = 0, blocks = 0, terminalTable = false, wordStart = true;
   const newline = { position: await storage.append(Uint8Array.of(10)), size: 1 };
   const separatorBytes = encoder.encode(options.paragraphSeparator ?? "\n");
@@ -589,7 +591,15 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           if (structured) await markup(html ? "  <tr>" : "<w:tr>");
           rows++;
         } else if (!structured) await add(tab);
-        if (hasRuns) { await markup("<w:tc><w:p>"); await docxRuns(tag); await markup("</w:p></w:tc>"); }
+        if (hasRuns) {
+          await markup("<w:tc><w:tcPr><w:tcMar>");
+          const marginSize = Number(await cellMargins?.sizes.get(BigInt(token.range.start)) ?? 0n);
+          if (marginSize) await add({position: Number(await cellMargins!.positions.get(BigInt(token.range.start))), size: marginSize});
+          else for (const side of ["top", "left", "bottom", "right"]) await markup(`<w:${side} w:w="0" w:type="dxa"/>`);
+          await markup("</w:tcMar></w:tcPr><w:p>");
+          await docxRuns(tag);
+          await markup("</w:p></w:tc>");
+        }
         else if (structured) { await markup(html ? "<td>" : "<w:tc><w:p><w:r><w:t>"); await add(await escaped(cell!)); await markup(html ? "</td>" : "</w:t></w:r></w:p></w:tc>"); }
         else await add(cell!);
         cells++;

@@ -2860,8 +2860,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (scale !== 1) await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
             let runLeft = x, hardBlank = false, endnoteDecorationLoss = 0;
             // ODT keeps its fit font separate from the physical face. Measure only
-            // ordinary strikes from the complete painted portion, before PDF rounding.
-            let physicalStrikeWidth = odtBodyPaint && !frame && !range.space && range.start === active?.start && range.length === active?.length && (active?.strike === true || active?.strike === "double" || active?.strike === "bold")
+            // ordinary strikes from complete resolved portions inside this word.
+            // A style continuing across whitespace must keep its continuous span.
+            let physicalStrikeWidth = odtBodyPaint && !frame && !range.space && active && active.start >= range.start && active.start + active.length <= limit && (active.strike === true || active.strike === "double" || active.strike === "bold")
               && !active.strikeWords && !active.characterSpacing && !active.autoKerning && !active.rotation
               && !active.verticalAlign && !active.smallCaps && !active.emphasis && !wordSpacing ? 0 : undefined;
             const underlineLayoutLoss = layoutLoss;

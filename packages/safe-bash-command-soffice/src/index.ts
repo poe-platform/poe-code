@@ -3466,7 +3466,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     }
                     if (segment.text.endsWith("\u00a0")) finishPatternUnderline();
                   }
-                  const physicalStrike = odtFonts && bodyPaint && active?.start === limit - word.length && active?.end === limit
+                  const physicalStrike = odtFonts && bodyPaint && active && active.start >= limit - word.length && active.end <= limit
                     && !active.autoKerning && !active.strikeWords && (active.strike === true || active.strike === "double" || active.strike === "bold")
                     && !active.characterSpacing && !active.rotation && !active.verticalAlign && !active.smallCaps && !active.emphasis && !wordSpacing;
                   const deviceStrike = physicalStrike || bodyPaint && !!textOriginOffset && !active?.characterSpacing && !active?.rotation
@@ -3478,7 +3478,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     : isolatedWords || deviceUnderline && active?.underline === 3 ? portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20 : x;
                   const scriptWidth = scriptWords ? docxScriptUnderlineWidth(segment.text, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) * (active.horizontalScale ?? 100) / 100 : 0;
                   if (scriptWords) scriptWordLayout += scriptWidth;
-                  // PDFWriterImpl truncates the full physical layout width to
+                  // decorationEnd completes a resolved portion inside this word;
+                  // styles continuing across whitespace retain their joined span.
+                  // PDFWriterImpl truncates its full physical layout width to
                   // 720dpi units. Fit widths and PDF glyph advances remain separate.
                   const strikeWidth = physicalStrike
                     ? docxFitWidth(segment.text, segment.size, bold, !!italic, paintFamily) * (active?.horizontalScale ?? 100) / 100

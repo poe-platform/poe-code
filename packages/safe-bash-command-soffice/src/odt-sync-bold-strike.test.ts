@@ -29,9 +29,9 @@ function compare(actual: ReturnType<typeof convert>, plain: ReturnType<typeof co
     const strokes = (page: typeof actual) => page.paths.filter(path => {
       const [start, end] = path.segments;
       return start?.kind === "move" && end?.kind === "line" && start.x < middle && end.x > middle && start.y > glyph.baselineY && start.y < glyph.baselineY + 9;
-    // Compare world-space ink within each glyph: adjacent equal styles may
-    // share one stroke, whose local translation belongs to the whole span.
-    }).map(path => ({...path, strokeMatrix: path.strokeMatrix?.slice(0, 4), segments: path.segments.map(point => "x" in point
+    // Compare world-space origins within each glyph. Bold/auto boundaries
+    // can split the continuous control; recorded portion tests check ends.
+    }).map(path => ({...path, strokeMatrix: path.strokeMatrix?.slice(0, 4), segments: path.segments.slice(0, 1).map(point => "x" in point
       ? {...point, x: Math.round(Math.max(left, Math.min(left + glyph.advanceWidth, point.x)) * 1e6) / 1e6} : point)}));
     const paths = strokes(actual), controls = strokes(plain);
     assert.equal(paths.length, double.includes(glyph.unicode) ? 2 : (bold + single).includes(glyph.unicode) ? 1 : 0, glyph.unicode);
@@ -39,7 +39,12 @@ function compare(actual: ReturnType<typeof convert>, plain: ReturnType<typeof co
     else {
       assert.equal(paths.length, controls.length);
       assert.ok(paths[0]!.strokeWidth! > controls[0]!.strokeWidth!, `bold width at ${glyph.unicode}`);
-      assert.deepEqual(paths[0]!.segments.map(point => "x" in point ? point.x : undefined), controls[0]!.segments.map(point => "x" in point ? point.x : undefined));
+      // A bold/auto boundary can complete a portion inside the word, while
+      // the all-auto control stays continuous. Recorded portion widths are
+      // checked in odt-strike-portions; compare their unchanged origins here.
+      const start = paths[0]!.segments[0], controlStart = controls[0]!.segments[0];
+      assert.ok(start?.kind === "move" && controlStart?.kind === "move");
+      assert.equal(start.x, controlStart.x);
       assert.deepEqual(paths[0]!.strokeColor, controls[0]!.strokeColor);
       assert.deepEqual(paths[0]!.dashArray ?? [], []);
     }

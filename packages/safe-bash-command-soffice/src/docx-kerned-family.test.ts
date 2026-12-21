@@ -6,13 +6,19 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, runSofficeCliSync} from "./index.js";
 import {RetainedPdf} from "./retained-pdf-storage.js";
 import recorded from "./fixtures/docx-kerned-family.json" with {type: "json"};
+import authoredNames from "./fixtures/docx-authored-font-name.json" with {type: "json"};
 
-function document(sample: typeof recorded[number], firstFamily = "Arial", split = false, pageWidth = 5760) {
-  const runs = [{text: sample.text, family: firstFamily}, {text: sample.tail, family: sample.family}];
+function document(sample: typeof recorded[number], firstFamily = "Arial", split = false, pageWidth = 5760, fontSource: "direct" | "defaults" | "style" | "inherited style" = "direct") {
+  const fonts = (family: string) => `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/>`;
+  const namedStyle = fontSource === "style" || fontSource === "inherited style";
+  const runs = [{text: sample.text, fonts: fonts(firstFamily)}, {text: sample.tail,
+    fonts: namedStyle ? '<w:rStyle w:val="Alias"/>' : fontSource === "defaults" ? "" : fonts(sample.family)}];
+  const aliasStyle = `<w:style w:type="character" w:styleId="Alias" w:customStyle="1"><w:name w:val="Font Alias"/>${fontSource === "inherited style" ? '<w:basedOn w:val="Base"/>' : `<w:rPr>${fonts(sample.family)}</w:rPr>`}</w:style>`;
+  const baseStyle = `<w:style w:type="character" w:styleId="Base" w:customStyle="1"><w:name w:val="Base Font"/><w:rPr>${fonts(sample.family)}</w:rPr></w:style>`;
   const encode = (value: string) => new TextEncoder().encode(value);
   return createStoredZipArchive({
-    "word/styles.xml": encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:kern w:val="2"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>'),
-    "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:ind w:left="360"/></w:pPr>${(split ? runs.flatMap(run => [...run.text].map(text => ({...run, text}))) : runs).map(run => `<w:r><w:rPr><w:rFonts w:ascii="${run.family}" w:hAnsi="${run.family}"/><w:sz w:val="28"/><w:kern w:val="${sample.kern}"/></w:rPr><w:t xml:space="preserve">${run.text}</w:t></w:r>`).join("")}</w:p><w:sectPr><w:pgSz w:w="${pageWidth}" w:h="15840"/><w:pgMar w:top="1440" w:left="1440" w:right="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`)
+    "word/styles.xml": encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:kern w:val="2"/>${fontSource === "defaults" ? fonts(sample.family) : ""}</w:rPr></w:rPrDefault></w:docDefaults>${namedStyle ? aliasStyle : ""}${fontSource === "inherited style" ? baseStyle : ""}</w:styles>`),
+    "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:ind w:left="360"/></w:pPr>${(split ? runs.flatMap(run => [...run.text].map(text => ({...run, text}))) : runs).map(run => `<w:r><w:rPr>${run.fonts}<w:sz w:val="28"/><w:kern w:val="${sample.kern}"/></w:rPr><w:t xml:space="preserve">${run.text}</w:t></w:r>`).join("")}</w:p><w:sectPr><w:pgSz w:w="${pageWidth}" w:h="15840"/><w:pgMar w:top="1440" w:left="1440" w:right="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`)
   });
 }
 async function convert(input: Uint8Array, route: "command" | "sync") {
@@ -74,9 +80,9 @@ it(`preserves declared-name controls and continuous equivalent runs (${route})`,
   const expected = await convert(document(sample), route);
   const alias = await convert(document({...sample, family: "arial"}), route);
   assert.deepEqual(alias.glyphs.slice(0, sample.text.length), expected.glyphs.slice(0, sample.text.length));
-  // Preserve the existing declared-name reset; it is not a physical-family
-  // boundary and must not acquire completed-portion rounding.
-  const origin = route === "command" ? 129.276758 : 129.272;
+  // The command completes the authored-name portion. The synchronous route
+  // retains its separate source-name import behavior.
+  const origin = route === "command" ? 129.300003 : 129.272;
   for (const [index, glyph] of alias.glyphs.slice(sample.text.length).entries()) {
     const original = expected.glyphs[sample.text.length + index]!;
     assert.equal(glyph.fontName, original.fontName);
@@ -88,6 +94,41 @@ it(`preserves declared-name controls and continuous equivalent runs (${route})`,
   assert.deepEqual(await convert(document(sample, "Arial", true), route), expected);
 });
 
+// Recorded direct aliases and properly named custom character-style aliases have
+// identical Matbee glyph traces. Canonical Arial character-style entry/exit is a
+// separate layout boundary; the exact-name controls above use ordinary runs.
+for (const fontSource of ["direct", "defaults", "style"] as const) for (const sample of authoredNames)
+it(`completes authored font-name portions ${sample.id} (${fontSource})`, async () => {
+  const page = await convert(document(sample, "Arial", false, 5760, fontSource), "command");
+  assert.equal(page.glyphs.map(g => g.unicode).join(""), sample.text + sample.tail);
+  assert.equal(page.paths.length, 0);
+  for (const [index, glyph] of page.glyphs.entries()) {
+    assert.ok(glyph.fontName.endsWith("LiberationSans"));
+    assert.equal(glyph.fontSize, 14);
+    assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
+    assert.deepEqual(glyph.matrix.slice(0, 4), [1, 0, 0, 1]);
+    assert.ok(Math.abs(glyph.matrix[4] - sample.x[index]!) < 0.0001,
+      `glyph ${index} ${glyph.unicode}: ${glyph.matrix[4]}, expected ${sample.x[index]}`);
+    assert.ok(Math.abs(glyph.baselineY - sample.baseline) < 0.0001);
+  }
+  assert.deepEqual(await convert(document(sample, "Arial", true, 5760, fontSource), "command"), page);
+});
+
+for (const sample of recorded.filter(row => row.family === "Arial" && row.tail === "World"))
+it(`keeps exact default font-name portions continuous ${sample.id}`, async () => {
+  assert.deepEqual(await convert(document(sample, "Arial", false, 5760, "defaults"), "command"),
+    await convert(document(sample), "command"));
+});
+
+it("selects an inherited named font alias and honors a direct font override", async () => {
+  const sample = authoredNames.find(row => row.kern === 2 && row.text.startsWith(" "))!;
+  const inherited = await convert(document(sample, "Arial", false, 5760, "inherited style"), "command");
+  assert.deepEqual(inherited, await convert(document(sample), "command"));
+  // The explicit prefix remains Arial even when the document default is arial.
+  const defaults = await convert(document(sample, "Arial", false, 5760, "defaults"), "command");
+  assert.deepEqual(defaults, inherited);
+});
+
 for (const route of ["command", "sync"] as const) for (const family of ["Times New Roman", "Courier New"])
 it(`keeps reverse ${family} family boundaries independent of equivalent run splits (${route})`, async () => {
   const sample = recorded.find(row => row.kern === 2 && row.family === "Arial" && row.text.startsWith(" "))!;
@@ -97,9 +138,10 @@ it(`keeps reverse ${family} family boundaries independent of equivalent run spli
   assert.ok(page.glyphs.slice(sample.text.length).every(g => g.fontName.endsWith("LiberationSans") && g.fontSize === 14));
 });
 
-for (const failure of ["input limit", "output limit", "cancel"] as const)
-it(`keeps kerned family-boundary output atomic on ${failure}`, async t => {
-  const input = document(recorded.find(row => row.kern === 2 && row.family === "Times New Roman")!);
+for (const family of ["Times New Roman", "arial"]) for (const failure of ["input limit", "output limit", "cancel"] as const)
+it(`keeps kerned ${family} boundary output atomic on ${failure}`, async t => {
+  const sample = [...recorded, ...authoredNames].find(row => row.kern === 2 && row.family === family)!;
+  const input = document(sample);
   const previous = new TextEncoder().encode("saved PDF"), fs = createMemoryFuseFileSystem();
   const controller = new AbortController(), reason = new Error("cancel family boundary");
   try {
@@ -107,9 +149,12 @@ it(`keeps kerned family-boundary output atomic on ${failure}`, async t => {
     let reachedFamily = false;
     if (failure === "cancel") {
       const append = RetainedPdf.prototype.append;
+      let paintedGlyphs = 0;
       t.mock.method(RetainedPdf.prototype, "append", async function (this: RetainedPdf, value: string | Uint8Array) {
         await append.call(this, value);
-        if (typeof value === "string" && value.includes("/Embedded1 14 Tf")) {reachedFamily = true; controller.abort(reason);}
+        if (typeof value === "string" && value.includes(" 14 Tf\n") && ++paintedGlyphs === sample.text.length + 1) {
+          reachedFamily = true; controller.abort(reason);
+        }
       });
     }
     await assert.rejects(async () => createSofficeCommand({limits: failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 1} : {}}).execute({

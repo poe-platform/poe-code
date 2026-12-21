@@ -2909,10 +2909,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (odtHintBoundary) await finishStrike();
             if (paintedStyle !== active || bookmarkBoundary || emptyFieldBoundary || odtHintBoundary || commentBoundary) {
               const sameProperties = !bookmarkBoundary && !emptyFieldBoundary && !odtHintBoundary && !commentBoundary && sameDocxRunProperties(paintedStyle, active);
-              // Family, size, text color and underline color changes end Writer portions;
+              // Authored font name, family, size and text/underline colors end Writer portions;
               // decoration selections do not. Keep script, bidi and tracking guards.
               const kernedPortionBoundary = !odtBodyPaint && simpleUnderlineText && quantizedKerning && paintedStyle?.autoKerning
-                && (paintedStyle.fontFamily !== active?.fontFamily || paintedSize !== (active?.size ?? size)
+                && (paintedStyle.fontFamily !== active?.fontFamily || paintedStyle.sourceFontFamily !== active?.sourceFontFamily
+                  || paintedSize !== (active?.size ?? size)
                   || (paintedStyle.color ?? "000000") !== (active?.color ?? "000000")
                   || paintedStyle.underline && active?.underline
                   && (paintedStyle.underlineColor ?? paintedStyle.color ?? "000000") !== (active?.underlineColor ?? active?.color ?? "000000"))

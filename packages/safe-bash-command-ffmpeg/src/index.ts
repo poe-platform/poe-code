@@ -15,6 +15,7 @@ import { inflate } from "./inflate.js";
 import { hsvhold } from "./hsvhold.js";
 import { colorlevels } from "./colorlevels.js";
 import { colorbalance } from "./colorbalance.js";
+import { selectivecolor } from "./selectivecolor.js";
 import { edgedetect } from "./edgedetect.js";
 import { scharr } from "./scharr.js";
 import { sobel } from "./sobel.js";
@@ -5853,6 +5854,8 @@ async function applyVideoFilterChain(
         return { ...frame, width, height, data };
       }, signal);
       pixelFormat = diagnostics.pixelFormat = "gray";
+    } else if (name === "selectivecolor") {
+      current = await selectivecolor(current, argStr, budget, signal);
     } else if (name === "colorbalance") {
       current = await colorbalance(current, argStr, budget, signal);
     } else if (name === "colorcontrast") {

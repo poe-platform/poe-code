@@ -1,0 +1,101 @@
+[
+  {
+    "name": "guided/16x16/3",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "rawvideo",
+      "-pixel_format",
+      "gray",
+      "-video_size",
+      "16x16",
+      "-framerate",
+      "4",
+      "-i",
+      "/0",
+      "-filter_complex",
+      "[0:v]guided=radius=2[v]",
+      "-map",
+      "[v]",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "gray",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "files": {
+      "0": "eNpLSRnZIHWEg7QRDgA1Cy8Q"
+    },
+    "expected": "eNpLTh7ZIGWEg7QRDgAzzy0Q"
+  },
+  {
+    "name": "guided/32x32/3",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "rawvideo",
+      "-pixel_format",
+      "gray",
+      "-video_size",
+      "32x32",
+      "-framerate",
+      "4",
+      "-i",
+      "/0",
+      "-filter_complex",
+      "[0:v]guided=radius=2[v]",
+      "-map",
+      "[v]",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "gray",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "files": {
+      "0": "eNrtwQEBAAAIAqCz1v8JDhFIgFUHzHpgVgESdLw9"
+    },
+    "expected": "eNrtwQENAAAMAqCwfu8fwSACCbDqgFkPzCoKtLQ9"
+  },
+  {
+    "name": "guided/32x32/6",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "rawvideo",
+      "-pixel_format",
+      "gray",
+      "-video_size",
+      "32x32",
+      "-framerate",
+      "4",
+      "-i",
+      "/0",
+      "-filter_complex",
+      "[0:v]guided=radius=2[v]",
+      "-map",
+      "[v]",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "gray",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "files": {
+      "0": "eNrtwQcBADAMwCCz3fNvYEICzABVC8jaQNYBsi6Q9YCsD5ftnIg="
+    },
+    "expected": "eNrtwQENACAMwDCxJ+T4N4CQtZ0Bqg6QdQGAnAWyHpD1AYY1kIg="
+  }
+]

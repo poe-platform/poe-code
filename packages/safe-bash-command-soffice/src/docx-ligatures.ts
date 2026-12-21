@@ -106,7 +106,7 @@ export function docxLigatureText<T extends Parameters<typeof docxBidiText>[1][nu
               for (const char of value.slice(0, stop)) if (char === " ") width += spacing;
             }
             yield {line: {...line, text: value.slice(0, stop), width,
-              glyphs: line.glyphs.filter(glyph => glyph.index < stop),
+              glyphs: line.glyphs.filter(glyph => glyph.sourceOffset < consumed),
               images: line.images.filter(image => image.index < stop),
               equations: line.equations.filter(equation => equation.index < stop),
               borders: line.borders.filter(border => border.left < width).map(border => ({...border, right: Math.min(border.right, width)})),
@@ -233,7 +233,9 @@ export async function docxLigatureParagraph(
             for (let byte = 0; byte < consumed; byte++) width += shaped.widthAt(byte);
           }
           yield {line: {...line, text: value.slice(0, stop), width,
-            glyphs: line.glyphs.filter(glyph => glyph.index < stop),
+            // Expanded capitals keep their authored byte offset. Rendered
+            // character indices cannot delimit this source window's lookahead.
+            glyphs: line.glyphs.filter(glyph => glyph.sourceOffset < consumed),
             images: line.images.filter(image => image.index < stop),
             equations: line.equations.filter(equation => equation.index < stop),
             borders: line.borders.filter(border => border.left < width).map(border => ({...border, right: Math.min(border.right, width)})),

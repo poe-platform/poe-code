@@ -161,6 +161,62 @@ for (const autoKerning of [false, true]) it(`keeps retained URI ownership separa
   assert.deepEqual(tail.glyphs.map(g => [g.unicode, g.id, g.x, g.advance]), plain.glyphs.map(g => [g.unicode, g.id, g.x, g.advance]));
 });
 
+it("preserves repeated small-cap expansions, formatting and linked source ranges", async () => {
+  const prefix = "ﬀ ﬃ ﬄ ﬁ ﬂ open", control = "ff ffi ffl fi fl open", suffix = " after";
+  const text = prefix + suffix, bytes = encode(text), uri = {position: 10, size: 20};
+  const properties = {...style, bold: true, italic: true, smallCaps: true};
+  const shaped = (await docxLigatureParagraph(async function* (range = {start: 0, length: bytes.length}) {
+    yield bytes.subarray(range.start, range.start + range.length);
+  }, async function* () {
+    yield {...properties, start: 0, length: encode(prefix).length, uri};
+    yield {...style, start: encode(prefix).length, length: suffix.length};
+  }, false, new AbortController().signal))!;
+  const line = await shaped.line(0, bytes.length);
+  const expected = docxLigatureText(control + suffix, [
+    {...properties, start: 0, length: control.length}, {...style, start: control.length, length: suffix.length}
+  ], false, new AbortController().signal)!.line(0, control.length + suffix.length);
+  assert.equal(line.glyphs.map(g => g.unicode).join(""), control.toUpperCase() + suffix);
+  assert.equal(line.glyphs.filter(g => g.style?.uri === uri).map(g => g.unicode).join(""), control.toUpperCase());
+  assert.deepEqual(line.glyphs.map(g => [g.id, g.size, g.x, g.advance, g.font.postScriptName]),
+    expected.glyphs.map(g => [g.id, g.size, g.x, g.advance, g.font.postScriptName]));
+});
+
+for (const sync of [false, true]) it(`trims expanded glyphs at authored byte boundaries (sync ${sync})`, async () => {
+  const prefix = "office " + "x".repeat(4085) + " ", middle = " AV " + "x".repeat(12280) + " ";
+  const pieces = [prefix, "ﬃ", middle, "ﬃ", " office after"], value = pieces.join("");
+  const text = value + "x".repeat(66000), bytes = encode(text), uri = {position: 20, size: 30};
+  let start = 0;
+  const styles = [...pieces, "x".repeat(66000)].map((part, index) => {
+    const run = {...style, autoKerning: true, start, length: encode(part).length,
+      ...([1, 3].includes(index) ? {smallCaps: true, uri} : {})};
+    start += run.length;
+    return run;
+  });
+  const signal = new AbortController().signal;
+  const shaped = sync ? docxLigatureText(text, styles, false, signal)! : (await docxLigatureParagraph(async function* (range = {start: 0, length: bytes.length}) {
+    assert.ok(range.length <= 16384);
+    for (let offset = range.start; offset < Math.min(bytes.length, range.start + range.length); offset += 1023)
+      yield bytes.subarray(offset, Math.min(offset + 1023, range.start + range.length, bytes.length));
+  }, async function* () {yield* styles;}, false, signal))!;
+  const length = encode(value).length, line = await shaped.line(0, length);
+  assert.ok("segments" in line);
+  let actual = "", linked = "", width = 0;
+  for await (const segment of line.segments()) {
+    actual += segment.line.glyphs.map(g => g.unicode).join("");
+    linked += segment.line.glyphs.filter(g => g.style?.uri === uri).map(g => g.unicode).join("");
+    width += segment.line.width;
+  }
+  assert.equal(actual, value.replaceAll("ﬃ", "FFI"));
+  assert.equal(linked, "FFIFFI");
+  assert.equal(width, line.width);
+  let measured = 0;
+  for (let byte = 0; byte < length; byte++) {
+    await shaped.fontAt(byte);
+    measured += shaped.widthAt(byte);
+  }
+  assert.ok(Math.abs(measured - width) < 0.000001);
+});
+
 it("bounds retained text and style windows, including a single oversized line", async () => {
   const bytes = encode("f".repeat(70000));
   let largestRead = 0, visitedStyles = 0;

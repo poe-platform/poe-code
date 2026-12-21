@@ -91,6 +91,7 @@ import { noiseUniform } from "./noise-uniform.js";
 import { amplify } from "./amplify.js";
 import { prewitt } from "./prewitt.js";
 import { avgblur } from "./avgblur.js";
+import { convolution } from "./convolution.js";
 import { doubleweave } from "./doubleweave.js";
 import { fieldmatch } from "./fieldmatch.js";
 import { padTinterlace } from "./tinterlace-pad.js";
@@ -5478,6 +5479,8 @@ async function applyVideoFilterChain(
       }
     } else if (name === "prewitt") {
       current = await prewitt(current, argStr, pixelFormat, budget, signal);
+    } else if (name === "convolution") {
+      current = await convolution(current, argStr, budget, signal);
     } else if (name === "avgblur") {
       current = await avgblur(current, argStr, pixelFormat, budget, signal);
     } else if (name === "sobel") {

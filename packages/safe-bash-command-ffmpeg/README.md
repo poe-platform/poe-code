@@ -78,6 +78,8 @@ console.log(result.exitCode, result.stdout);
 
 `floodfill=x=0:y=0:s0=-1:d0=110` replaces the connected grayscale region at the seed with 110, leaving disconnected pixels unchanged. It preserves 8-bit and 16-bit samples and frame timing; `s0=-1` picks the seed value separately for each frame.
 
+`convolution=0m=0 1 0 1 4 1 0 1 0:0rdiv=0.125:0bias=3:0mode=square` applies a 3×3 square kernel to Y in 8-bit YUVA444P video. Use prefixes `1`, `2`, and `3` for Cb, Cr, and alpha, each with its own matrix, reciprocal divisor, and bias. Unconfigured planes retain their exact bytes. A zero reciprocal divisor uses the reciprocal of the matrix sum (or 1 when the sum is zero); output is rounded and clipped to 0–255.
+
 `pixelize=w=3:h=4:m=avg:p=2` pixelates only Cb in 8-bit YUV444P video; `p=5` selects Y and Cr. Modes `avg`, `min`, and `max` use each clipped edge block’s actual size, with averages truncated. Unselected planes and frame timing stay unchanged. The long option names are `width`, `height`, `mode`, and `planes`.
 
 `noise=c0s=12:c0f=u:c3s=42:c3f=u` adds static uniform noise to selected YUVA444P planes, including alpha. Strengths range from 0 to 100; zero leaves a plane unchanged. Use `alls`/`allf` to set all planes, or the long names `c0_strength`/`c0_flags` through `c3_strength`/`c3_flags`. Noise stays fixed across frames with `u`; use `u+t` for fresh uniform noise on every frame, independently per plane. As in FFmpeg 7.0.2, `all_seed` controls the seed; component seeds are accepted but replaced by the default seed.

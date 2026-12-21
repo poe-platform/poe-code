@@ -24,7 +24,7 @@ function document(rotation?: string, scale = 1, extra = "") {
 }
 
 for (const mode of ["sync", "async", "retained", "soffice", "libreoffice"] as const) {
-  it(`preserves clockwise picture rotation, center, media and size controls (${mode})`, async () => {
+  it(`preserves clockwise picture rotation, inline bounds, media and size controls (${mode})`, async () => {
     let control: readonly number[] | undefined;
     for (const [rotation, scale, degrees] of [[undefined, 1, 0], ["0", 1, 0], ["21600000", 1, 0], [undefined, 0.5, 0], ["5400000", 1, 90], ["5400000", 0.5, 90], ["-5400000", 1, -90], ["2700000", 1, 45], ["10800000", 1, 180], [" +&#53;400000 ", 1, 90]] as const) {
       // Both renderers cover every transform; wrappers retain the baseline and scaled rotation.
@@ -51,10 +51,14 @@ for (const mode of ["sync", "async", "retained", "soffice", "libreoffice"] as co
         if (!control) control = matrix;
         const [a, b, c, d, e, f] = control as readonly [number, number, number, number, number, number];
         const cos = Math.cos(degrees * Math.PI / 180), sin = Math.sin(degrees * Math.PI / 180);
-        // Retained Writer anchors image-only lines at the line-box top.
-        assert.deepEqual(control, [144, 0, 0, 72, 54, mode === "sync" ? 630.35 : 640.65]);
-        const bottom = f + d * (1 - scale), cx = e + (a + c) * scale / 2, cy = bottom + (b + d) * scale / 2;
-        const expected = [scale * (cos * a + sin * b), scale * (-sin * a + cos * b), scale * (cos * c + sin * d), scale * (-sin * c + cos * d), cx + cos * (e - cx) + sin * (bottom - cy), cy - sin * (e - cx) + cos * (bottom - cy)];
+        // Writer anchors transformed image-only lines at the line-box top.
+        assert.deepEqual(control, [144, 0, 0, 72, 72, 634.55]);
+        const angle = ((degrees % 180) + 180) % 180;
+        const left = e + (angle >= 45 && angle < 135 ? (d - a) * scale / 2 : 0);
+        const occupiedHeight = Math.round((Math.abs(a * sin) + Math.abs(d * cos)) * scale * 20) / 20;
+        const bottom = f + d * (1 - scale) - (occupiedHeight - d * scale) / 2;
+        const cx = left + (a + c) * scale / 2, cy = bottom + (b + d) * scale / 2;
+        const expected = [scale * (cos * a + sin * b), scale * (-sin * a + cos * b), scale * (cos * c + sin * d), scale * (-sin * c + cos * d), cx + cos * (left - cx) + sin * (bottom - cy), cy - sin * (left - cx) + cos * (bottom - cy)];
         for (let i = 0; i < 6; i++) assert.ok(Math.abs(matrix[i]! - expected[i]!) < 0.001, `${rotation}, scale ${scale}: matrix ${matrix}, expected ${expected}`);
         assert.deepEqual(mode === "sync" || mode === "async" ? files.get("/input.docx") : await readFuseFile(fs, "/input.docx"), original);
       } finally { await fs.destroy(); }

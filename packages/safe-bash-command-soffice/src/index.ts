@@ -80,7 +80,7 @@ import { docxImageCropEdges, docxImagePdfCrop } from "./docx-image-crop.js";
 import { docxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
 import { docxDefaultInlineDistance, docxImageDimension } from "./docx-image-size.js";
-import { docxImageRotation, docxImageRotationMatrix } from "./docx-image-rotation.js";
+import { docxImageRotation, docxImageRotationMatrix, docxInlineImageMargins } from "./docx-image-rotation.js";
 import { docxNoteSymbol, type DocxNoteLabel, formatNoteCounter, docxNoteSeparator, docxFootnoteParagraph, footnoteHeight, footnoteBaselines, validateNoteComplexProperty, validateNoteSetting, validateNoteElement } from "./docx-footnotes.js";
 import { DocxStoryContent, parseDocxStories, docxStoryTarget, docxStoryLayout, type DocxStories } from "./docx-stories.js";
 import { docxPageBackground } from "./docx-page-background.js";
@@ -1260,7 +1260,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           if (pagePosition?.behindText) throw new Error("Unsupported DOCX floating picture: behind-text PDF export");
           const inline = pdf && !pagePosition ? [...pptxElements(run, "inline")][0] : undefined;
           // Inline distance values are ignored by Writer; presence clears the default.
-          const imageMargins = inline ? {
+          let imageMargins: DocBlock["imageMargins"] = inline ? {
             left: attribute(inline, "distL") === undefined ? docxDefaultInlineDistance : 0,
             right: attribute(inline, "distR") === undefined ? docxDefaultInlineDistance : 0
           } : undefined;
@@ -1271,6 +1271,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           const transforms = [...pptxElements(run, "xfrm")];
           if (pdf && transforms.length > 1) throw new Error("Unsupported DOCX image rotation: multiple transforms");
           const rotation = pdf ? docxImageRotation(transforms[0] && attribute(transforms[0], "rot")) : 0;
+          imageMargins = docxInlineImageMargins(width, height, rotation, imageMargins);
           const flipHorizontal = pdf && docxImageFlip(transforms[0] && attribute(transforms[0], "flipH"));
           const flipVertical = pdf && docxImageFlip(transforms[0] && attribute(transforms[0], "flipV"));
           let crop: DocBlock["crop"];
@@ -1288,9 +1289,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           }
           const properties = [...pptxElements(run, "docPr")][0];
           const alt = properties ? [attribute(properties, "title"), attribute(properties, "descr")].filter(Boolean).join(" - ") : "";
-          if (outputFormat === "doc" || inline && mixedPictures && !rotation && !flipHorizontal && !flipVertical) {
+          if (outputFormat === "doc" || inline && mixedPictures && !flipHorizontal && !flipVertical) {
             styles.push({start: text.length, end: text.length + 1, bold, italic, size, fontFamily, characterSpacing,
-              image: {bytes: imageBytes, width, height, margins: imageMargins, crop}});
+              image: {bytes: imageBytes, width, height, margins: imageMargins, crop, rotation}});
             text += "\ufffc";
             continue;
           }
@@ -3494,6 +3495,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   const nodes = page.getContentAst(), image = nodes.pop()!;
                   nodes.push({kind: "graphics-group", ops: [
                     {kind: "path-op", segments: [{kind: "rect", x: imageLeft, y: imageBottom, width, height}], paint: "n", clip: "W"}, image
+                  ]});
+                  page.setContentAst(nodes);
+                }
+                if (active.image.rotation) {
+                  const nodes = page.getContentAst(), drawing = nodes.pop()!;
+                  nodes.push({kind: "graphics-group", ops: [
+                    {kind: "state-op", operator: "cm", operands: docxImageRotationMatrix(active.image.rotation, imageLeft, imageBottom, width, height).map(value => cosNumber(value))}, drawing
                   ]});
                   page.setContentAst(nodes);
                 }

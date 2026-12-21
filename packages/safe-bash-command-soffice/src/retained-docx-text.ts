@@ -49,7 +49,7 @@ import { docxImageFlip } from "./docx-image-flip.js";
 import {docxImageEffects} from "./docx-image-effects.js";
 import { docxImageCrop } from "./docx-image-crop.js";
 import { docxDefaultInlineDistance, docxImageDimension } from "./docx-image-size.js";
-import { docxImageRotation } from "./docx-image-rotation.js";
+import { docxImageRotation, docxInlineImageMargins } from "./docx-image-rotation.js";
 import { docxPageBackground } from "./docx-page-background.js";
 import { docxLineNumbering, docxMarginNames, type DocxPageSize, docxPageDimension, docxPageNumberStart } from "./docx-page-size.js";
 import { DocxNumbering, formatCounter } from "./retained-docx-numbering.js";
@@ -2704,7 +2704,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (inCell && pagePosition?.verticalRelativeFrom === "paragraph") throw new Error("Unsupported DOCX floating picture: paragraph-relative table image");
             if (inCell && pagePosition?.horizontalRelativeFrom === "margin") throw new Error("Unsupported DOCX floating picture: margin-relative table image");
             if (inCell && pagePosition?.behindText) throw new Error("Unsupported DOCX floating picture: behind-text table image");
-            let margins: {left: number; right: number} | undefined, continues = false;
+            let margins: RetainedImage["margins"], continues = false;
             if (!pagePosition && !inCell) {
               for await (const inline of xml.elements(drawing.open + 1, drawing.end, ["inline"], true, true)) {
                 // Inline distance values are ignored by Writer; presence clears the default.
@@ -2759,6 +2759,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (transforms > 1) throw new Error("Unsupported DOCX image rotation: multiple transforms");
             const contentWidth = docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, documentBlocks.stories, 1, 1, 1, documentBlocks.pageSize.margins, 1, "decimal", signal, pdf ? undefined : retainedStoryWidth).contentWidth;
             if (!pagePosition && width > contentWidth) { height *= contentWidth / width; width = contentWidth; }
+            if (pdf) margins = docxInlineImageMargins(width, height, rotation, margins);
             const alternative = new RetainedSpans(storage, signal);
             let name: SofficeSnapshot | undefined, title: SofficeSnapshot | undefined, description: SofficeSnapshot | undefined;
             for await (const properties of xml.elements(drawing.open + 1, drawing.end, ["docPr"], true, true)) {

@@ -94,6 +94,6 @@ for (const mode of modes) if (mode === "sync" || mode === "command") it(`combine
   const baseline = PdfDocument.load(control.output).getPage(0).evaluateDisplayList().images[0]!.matrix;
   const matrix = PdfDocument.load(result.output).getPage(0).evaluateDisplayList().images[0]!.matrix;
   for (const [index, expected] of [0, 144, 72, 0].entries()) assert.ok(Math.abs(matrix[index]! - expected) < 0.00001);
-  assert.ok(Math.abs(matrix[4] + (matrix[0] + matrix[2]) / 2 - (baseline[4] + baseline[0] / 2)) < 0.00001);
-  assert.ok(Math.abs(matrix[5] + (matrix[1] + matrix[3]) / 2 - (baseline[5] + baseline[3] / 2)) < 0.00001);
+  assert.ok(Math.abs(matrix[4] - baseline[4]) < 0.00001, "rotated bounds start at the inline slot");
+  assert.ok(Math.abs(matrix[5] + 144 - (baseline[5] + 72)) < 0.00001, "rotated bounds keep the line top");
 });

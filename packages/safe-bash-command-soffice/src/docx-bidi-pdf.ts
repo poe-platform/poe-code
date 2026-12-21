@@ -1,3 +1,4 @@
+import {docxImageRotationMatrix} from "./docx-image-rotation.js";
 import {docxFitWidth, docxTypographicSpaces} from "./docx-pdf-font.js";
 import {docxNumberingTabUnderlineWidth} from "./docx-tab-stops.js";
 import {docxHighlightBounds} from "./docx-highlight.js";
@@ -390,6 +391,13 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
       const nodes = page.getContentAst(), image = nodes.pop()!;
       nodes.push({kind: "graphics-group", ops: [
         {kind: "path-op", segments: [{kind: "rect", x: left, y: bottom, width, height}], paint: "n", clip: "W"}, image
+      ]});
+      page.setContentAst(nodes);
+    }
+    if (image.rotation) {
+      const nodes = page.getContentAst(), drawing = nodes.pop()!;
+      nodes.push({kind: "graphics-group", ops: [
+        {kind: "state-op", operator: "cm", operands: docxImageRotationMatrix(image.rotation, left, bottom, width, height).map(value => cosNumber(value))}, drawing
       ]});
       page.setContentAst(nodes);
     }

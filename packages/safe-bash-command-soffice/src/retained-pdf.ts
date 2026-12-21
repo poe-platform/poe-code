@@ -3679,7 +3679,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const tracking = Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize));
             const patternLeft = left + ((typeof active.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) ? tracking : 0);
             const underlineLeft = left + (paintedStyle === active && (active.underline === 1 || active.underline === 2) ? tracking : 0);
-            await decorate(active.strikeWords ? {...active, strike: false} : active, patternLeft, left + width, rise, color, true, underlineLeft);
+            const continuousStrike = joinedStrike?.physical && active.strike === true
+              && sameDocxRunProperties(joinedStrike.active, active) && joinedStrike.rise === rise && joinedStrike.paint === color ? joinedStrike : undefined;
+            // The blank is adjacent in text even when the preceding portion's
+            // logical fit-font endpoint differs from its physical paint endpoint.
+            if (continuousStrike) continuousStrike.right = patternLeft;
+            // Writer keeps fitting blanks in the text portion; AdjustCutPos
+            // moves an overflowing gap into an undecorated hole instead.
+            const strikeWidth = continuousStrike ? emitSpaces
+              ? docxFitWidth(" ", paintSize, active.bold ?? heading, !!active.italic, paintFamily) * (active.horizontalScale ?? 100) / 100 * (next - offset) : 0 : undefined;
+            await decorate(active.strikeWords ? {...active, strike: false} : active, patternLeft, left + width, rise, color, true, underlineLeft, false, width, strikeWidth);
           }
           if (runBox && sameRunBorder(runBox.border, active?.border) && physicalWidth > 0) {
             const spaceWidth = physicalWidth / (next - offset);

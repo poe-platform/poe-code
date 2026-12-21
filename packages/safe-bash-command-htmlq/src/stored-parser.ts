@@ -158,10 +158,12 @@ async function buildStoredTree(tree: DocumentStore, strings: TextStore, storage:
         await clearFormatting();
     } };
     const setAttributes = async (node: number, attributes: number): Promise<void> => {
+        if (!attributes) return;
         const source = await tree.read(attributes);
         await tree.patch(node, { firstAttribute: source.firstAttribute, lastAttribute: source.lastAttribute, attributeCount: source.attributeCount });
     };
     const mergeAttributes = async (node: number, attributes: number): Promise<void> => {
+        if (!attributes) return;
         const names = new StoredNames(storage, strings, queries);
         for await (const old of tree.attributes(node)) await names.add(old.name);
         for await (const a of tree.attributes(attributes)) {

@@ -108,3 +108,24 @@ test("stored token recovery matches the oracle across generated malformed frames
     }
   } finally { await storage.close(); }
 });
+
+test("attribute-free tags keep the absent sentinel without allocating DOM records", async t => {
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+  const storage = new PagedStorage({ fs, cwd: "/", env: {}, signal }, 2);
+  const text = new TextStore(storage), tree = new DocumentStore(storage);
+  const create = t.mock.method(tree, "create");
+  const budget = new HtmlBudget({ signal, limits: { attributes: 0 } });
+  const tokenizer = new StoredHtmlTokenizer((async function* () {
+    yield '<p><br /><svg></svg></p ignored="&amp;">';
+  })(), budget, tree, text, storage);
+  try {
+    for (let i = 0; i < 5; i++) {
+      const token = await tokenizer.next();
+      assert.ok(token && "attributes" in token);
+      assert.equal(token.attributes, 0);
+    }
+    assert.equal(await tokenizer.next(), undefined);
+    assert.equal(create.mock.callCount(), 0);
+    assert.equal(budget.snapshot().attributes, 0);
+  } finally { await tokenizer.close(); await storage.close(); }
+});

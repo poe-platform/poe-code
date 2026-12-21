@@ -119,3 +119,16 @@ test("stored sequences support parser stack and adoption-agency edits across gro
     assert.ok(f.cache.residentBytes <= 32768);
   } finally { await f.storage.close(); }
 });
+
+test("absent attribute fragments iterate empty while absent node reads still fail", async () => {
+  const { tree, storage } = await fixture();
+  try {
+    const attributes = [];
+    for await (const attribute of tree.attributes(0)) attributes.push(attribute);
+    assert.deepEqual(attributes, []);
+    await assert.rejects(tree.read(0), { code: "E_OWNERSHIP" });
+    const clone = await tree.clone(await tree.create("element"));
+    assert.equal((await tree.read(clone)).attributeCount, 0);
+    assert.equal((await tree.attributes(clone).next()).done, true);
+  } finally { await storage.close(); }
+});

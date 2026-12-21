@@ -21,6 +21,7 @@ function plain(node: HtmlNode): unknown {
 }
 
 for (const [name, input] of [...independentFixtures.map(([name, input]) => [name, input] as const),
+  ["empty-attribute-merges", '<html id="root"><html><head></head><body class="body"><body><p>alice</p><p title="&amp;">bob</p><html lang="en"><body id="main">'],
   ["adoption", "<b><i>one</b>two</i><b><p>three</b>four"],
   ["foster", "<table><b>before<tr><td>A<i>B</table>after"],
   ["scope", "<p>A<button><div>B</div></p>C</button><li>D<li>E"],

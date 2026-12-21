@@ -115,6 +115,7 @@ export class DocumentStore {
   }
 
   async *attributes(node: number): AsyncGenerator<StoredHtmlAttribute> {
+    if (!node) return;
     let id = (await this.read(node)).firstAttribute;
     while (id) {
       const bytes = await this.storage.read(id, 32), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);

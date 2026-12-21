@@ -197,7 +197,7 @@ async function decode(root: number, raw: string | undefined, foreign: boolean, b
   const start = cursor.position;
   await cursor.skip(c => !htmlSpace(c) && c !== "/" && c !== ">");
   const name = await transformed(start, cursor.position, "\ufffd", true);
-  const attributes = await tree.create("fragment"), names = new StoredNames(storage, text, queries);
+  let attributes = 0, names: StoredNames | undefined;
   let selfClosing = false, terminated = false;
   while (await cursor.peek()) {
     await cursor.skip(htmlSpace);
@@ -209,7 +209,7 @@ async function decode(root: number, raw: string | undefined, foreign: boolean, b
     if (look.startsWith("=")) cursor.advance(1);
     await cursor.skip(c => !htmlSpace(c) && c !== "=" && c !== ">" && c !== "/");
     const attr = await transformed(start, cursor.position, "\ufffd", true);
-    const admitted = attr && !closing && await names.add(attr);
+    const admitted = attr && !closing && await (names ??= new StoredNames(storage, text, queries)).add(attr);
     if (admitted) budget.charge("attributes", 1);
     await cursor.skip(htmlSpace);
     let value = 0;
@@ -226,7 +226,10 @@ async function decode(root: number, raw: string | undefined, foreign: boolean, b
         if (admitted) value = await transformed(start, cursor.position, "\ufffd", false, true, true);
       }
     }
-    if (admitted) await tree.attribute(attributes, attr, value, "none");
+    if (admitted) {
+      attributes ||= await tree.create("fragment");
+      await tree.attribute(attributes, attr, value, "none");
+    }
     if (cursor.position === start && await cursor.peek()) cursor.advance(1);
   }
   if (!terminated) return undefined;

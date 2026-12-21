@@ -1,3 +1,4 @@
+import { firSourceSteps } from "./afirsrc.js";
 import { expressionSourceSteps } from "./aevalsrc.js";
 import { noiseSourceSteps } from "./anoisesrc.js";
 import { renderDrawgraph } from "./drawgraph.js";
@@ -762,6 +763,7 @@ function* lavfiSteps(
   const eqIdx = spec.indexOf("=");
   const filterName = (eqIdx >= 0 ? spec.slice(0, eqIdx) : spec).trim().toLowerCase();
   const argsPart = eqIdx >= 0 ? spec.slice(eqIdx + 1) : "";
+  if (filterName === "afirsrc") return yield* firSourceSteps(argsPart, budget, durationOverride);
   if (filterName === "aevalsrc") return yield* expressionSourceSteps(argsPart, budget, durationOverride);
   if (filterName === "anoisesrc") return yield* noiseSourceSteps(argsPart, budget, durationOverride);
   const kv: Record<string, string> = {};

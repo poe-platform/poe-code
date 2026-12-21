@@ -4,7 +4,7 @@ import {it} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, createStoredZipArchive, runSofficeFileCli} from "./index.js";
+import {createSofficeCommand, createStoredZipArchive, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import {RetainedPdf} from "./retained-pdf-storage.js";
 import recorded from "./fixtures/docx-isolated-kerned-underline/wasm.json" with {type: "json"};
 
@@ -37,6 +37,17 @@ async function convert(sample: typeof recorded[number], route = "command") {
   const args = ["--convert-to", "pdf", "/input.docx"];
   let stderr = "";
   try {
+    if (route === "sync") {
+      const files = new Map([["/input.docx", input]]);
+      const result = runSofficeCliSync(args, files);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.deepEqual(files.get("/input.docx"), original);
+      assert.deepEqual([...files.keys()].sort(), ["/input.docx", "/input.pdf"]);
+      const pdf = PdfDocument.load(files.get("/input.pdf")!);
+      assert.equal(pdf.pageCount, 1);
+      assert.deepEqual([pdf.getPage(0).width, pdf.getPage(0).height], [288, 792]);
+      return pdf.getPage(0).evaluateDisplayList();
+    }
     await writeFuseFile(fs, "/input.docx", input);
     const read = fs.read.bind(fs), write = fs.write!.bind(fs);
     fs.read = async (...args) => {assert.ok(args[3] <= 16384, "bounded reads"); return read(...args);};
@@ -60,13 +71,13 @@ async function convert(sample: typeof recorded[number], route = "command") {
 // Keep each renderer's exact pre-change glyph records, including paint boundaries.
 // Color-split common selections remain on their existing path; their recorded
 // WASM geometry documents the separate mismatch without broadening admission.
-for (const sample of recorded) it(`retains isolated single underline ${sample.id}`, async () => {
-  const page = await convert(sample);
-  assert.equal(createHash("sha256").update(JSON.stringify(page.glyphs)).digest("hex"), sample.glyphSha256, "every glyph record unchanged");
+for (const route of ["command", "sync"]) for (const sample of recorded) it(`retains isolated single underline ${sample.id} (${route})`, async () => {
+  const page = await convert(sample, route);
+  assert.equal(createHash("sha256").update(JSON.stringify(page.glyphs)).digest("hex"), route === "sync" ? sample.syncGlyphSha256 : sample.glyphSha256, "every glyph record unchanged");
   const paths = page.paths.map(({segments, strokeColor, strokeWidth, strokeMatrix}) => ({segments, strokeColor, strokeWidth, strokeMatrix}));
   // Normalize only arithmetic noise, using the existing recorded-geometry precision.
   const geometry = (value: unknown) => JSON.parse(JSON.stringify(value, (_key, item: unknown) => typeof item === "number" ? Math.round(item * 1e9) / 1e9 : item));
-  assert.deepEqual(geometry(paths), geometry(sample.preservedPaths ?? sample.paths));
+  assert.deepEqual(geometry(paths), geometry(route === "sync" ? sample.syncPreservedPaths ?? sample.paths : sample.preservedPaths ?? sample.paths));
 });
 
 it("shares isolated kerned single geometry through the file API", async () => {

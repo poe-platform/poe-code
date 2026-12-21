@@ -42,6 +42,9 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
   let background: {left: number; right: number; rect: {kind: "rect"; x: number; y: number; width: number; height: number}} | undefined;
   let strikeEnd = -1, strikeLeft = 0, strikeWidth = 0;
   let patternEnd = -1, patternLeft = 0, patternWidth = 0;
+  const isolatedSingles = latinBody && !!textOriginOffset && !deviceUnderline && !line.images.length && !line.tabs?.length
+    && glyphs.every(glyph => !glyph.style?.border && glyph.style?.escapementSize === undefined);
+  let singleEnd = -1, singleLeft = 0, singleWidth = 0, isolatedSingle = false;
   for (const [index, glyph] of glyphs.entries()) {
     if (glyph.cluster && glyph.cluster !== glyphs[index - 1]?.cluster) content.push({
       kind: "state-op", operator: "BDC", operands: [cosName("Span"), cosDict({ActualText: cosString(glyph.cluster.text)})]
@@ -156,6 +159,27 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
     // Appended wrapping separators retain glyph placement but lie beyond the line width.
     const strikeStyle = glyph.x < line.width && !(style?.strikeWords && !glyph.unicode.trim()) ? style?.strike : false;
     if (style && (style.underline || strikeStyle)) {
+      if (isolatedSingles && index > singleEnd) {
+        // Complete the decoration's draw position in twips, leaving glyph paint untouched.
+        singleEnd = index; singleLeft = Math.round((left + paintOffset + glyphOffset) * 20) / 20; singleWidth = glyph.advance;
+        isolatedSingle = style.underline === 1 && !!style.autoKerning && style.underlineOffset === undefined
+          && !style.characterSpacing && !style.spaceExpansion && !style.verticalAlign && !style.baselineRise
+          && !style.position && !style.math && !style.pageField && !style.smallCaps && !style.emphasis
+          && !style.outline && !style.shadow && !style.emboss && !style.imprint && scale === 1
+          && !glyph.rotation && !glyph.skew;
+        // Qualify the complete selection, including equivalent XML runs. A color
+        // or font boundary keeps the existing common-underline paint path.
+        while (style.underline === 1 && singleEnd + 1 < glyphs.length) {
+          const previous = glyphs[singleEnd]!, next = glyphs[singleEnd + 1]!;
+          if (next.style?.underline !== 1 || next.index !== previous.index + previous.unicode.length) break;
+          isolatedSingle &&= sameDocxRunProperties(style, next.style) && next.font === glyph.font && next.size === glyph.size
+            && next.y === glyph.y && next.baselineRise === glyph.baselineRise && !next.rotation && !next.skew
+            && Math.abs(next.x - previous.x - previous.advance) < 0.001;
+          // Shaping already assigns the outgoing pair to the preceding glyph;
+          // the incoming pair positions this selection without adding its width.
+          singleWidth += next.advance; singleEnd++;
+        }
+      }
       const deviceStrike = strikeStyle && style.autoKerning && !!textOriginOffset
         && !style.characterSpacing && !glyph.rotation && !style.verticalAlign && !style.smallCaps && !style.emphasis;
       if (deviceStrike && index > strikeEnd) {
@@ -226,17 +250,17 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
           docxPatternUnderline(style.underline, left, left + glyph.advance, bottom, glyph.size, false, false, style.fontFamily, glyph.font), {r: paint[0]!, g: paint[1]!, b: paint[2]!});
       }
       for (const offset of [...(doubleUnderline ? doubleUnderline.offsets : style.underline && style.underline < 4 && !(style.underline === 3 && !glyph.unicode.trim()) ? [underline ? -underline.offset : (style.underlineOffset ?? -0.1) * glyph.size] : []), ...(doubleStrike?.offsets ?? (strikeStyle ? [glyph.size * 0.3] : []))]) {
-        if (offset < 0 && deviceUnderline || offset > 0 && deviceStrike && index < strikeEnd) continue;
+        if (offset < 0 && (deviceUnderline || isolatedSingle && index < singleEnd) || offset > 0 && deviceStrike && index < strikeEnd) continue;
         const paint = offset < 0 && style.underlineColor ? [0, 2, 4].map(i => parseInt(style.underlineColor!.slice(i, i + 2), 16) / 255) : rgb;
         const thickness = offset < 0 && underline ? underline.width : offset < 0 && doubleUnderline ? doubleUnderline.width : offset > 0 && strike ? Math.round(strike.width * 20) / 20 : offset > 0 && doubleStrike ? doubleStrike.width : glyph.size * 0.05;
         const lineY = bottom + (offset > 0 && strike ? Math.round(strike.offset * 20) / 20 : offset);
-        const local = offset > 0 && deviceStrike;
+        const local = offset > 0 && deviceStrike || offset < 0 && isolatedSingle;
         content.push({kind: "graphics-group", ops: [
-          ...(local ? [{kind: "state-op" as const, operator: "cm", operands: [1, 0, 0, 1, strikeLeft, bottom].map(value => cosNumber(value))}] : []),
+          ...(local ? [{kind: "state-op" as const, operator: "cm", operands: [1, 0, 0, 1, offset < 0 ? singleLeft : strikeLeft, bottom].map(value => cosNumber(value))}] : []),
           {kind: "state-op", operator: "RG", operands: paint.map(value => cosNumber(value))},
           {kind: "state-op", operator: "w", operands: [cosNumber(thickness)]},
           {kind: "path-op", segments: [{kind: "move", x: local ? 0 : left, y: local ? lineY - bottom : lineY},
-            {kind: "line", x: local ? Math.trunc(strikeWidth * 10 + 1e-9) / 10 : left + glyph.advance, y: local ? lineY - bottom : lineY}], paint: "S"}
+            {kind: "line", x: local ? offset < 0 ? Math.trunc(Math.round(singleWidth * 120) / 12) / 10 : Math.trunc(strikeWidth * 10 + 1e-9) / 10 : left + glyph.advance, y: local ? lineY - bottom : lineY}], paint: "S"}
         ]});
       }
     }

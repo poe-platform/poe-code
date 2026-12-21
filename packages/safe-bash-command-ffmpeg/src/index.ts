@@ -23,6 +23,7 @@ import { parseImageSize } from "./image-size.js";
 import { hqdn3d } from "./hqdn3d.js";
 import { kirsch } from "./kirsch.js";
 import { cas } from "./cas.js";
+import { vignette } from "./vignette.js";
 import { unsharp } from "./unsharp.js";
 import { bilateral } from "./bilateral.js";
 import { gblur } from "./gblur.js";
@@ -3313,6 +3314,8 @@ async function applyVideoFilterChain(
       current = await hsvhold(current, argStr, budget, signal);
     } else if (name === "inflate") {
       current = await inflate(current, argStr, pixelFormat, budget, signal);
+    } else if (name === "vignette") {
+      current = await vignette(current, argStr, pixelFormat, budget, diagnostics.sar, timescale, signal);
     } else if (name === "cas") {
       current = await cas(current, argStr, pixelFormat, budget, signal);
     } else if (name === "kirsch") {

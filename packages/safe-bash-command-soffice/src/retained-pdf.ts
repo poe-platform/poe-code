@@ -49,7 +49,7 @@ import type { RetainedSofficeContext } from "./retained-input.js";
  * output objects live in caller storage, including arbitrarily long words. */
 export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlocks, snapshot: RetainedTextSnapshot,
   title: string | { position: number; size: number } | undefined, context: RetainedSofficeContext, filterOptions?: string, storyPageCount = 1, fieldValues?: IntegerTable, footnotePass = 0): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
-  const { signal } = context, wordBorders = new IntegerTable(storage), paintAdjustments = new IntegerTable(storage), words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context, useTaggedPdf(filterOptions));
+  const { signal } = context, wordBorders = new IntegerTable(storage), paintAdjustments = new IntegerTable(storage), words = new IntegerTable(storage), tabMetrics = new IntegerTable(storage), pdf = new RetainedPdf(storage, context, useTaggedPdf(filterOptions));
   const blankMappings = new Map<string, string>();
   const retainGaps = !(text instanceof RetainedPlainText);
   const paragraphSpacing = async (block: number) => {
@@ -1716,6 +1716,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               await finishWord();
             }
             await finishTab(); tab = count;
+            // Keep the authored font band apart from the tab's following-field
+            // widths and resolved advance, which reuse the word metric slots.
+            if (!frame) {
+              const above = docxParagraphAscent(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, metricFont, addExternalLeading);
+              for (const [field, value] of [above + ascentOffset, Math.round(runHeight * 20) / 20 - above, runHeight].entries())
+                await tabMetrics.set(BigInt(count * 3 + field), BigInt(Math.round(value * 1_000_000)));
+            }
             for (const [field, value] of [position, 1, 0, size * 1000, size * 250, 0, position, 1].entries())
               await words.set(BigInt(count * 9 + field), BigInt(value));
             count++; gapUnits = 0; gapPaintAdjustment = 0; whitespace = false; position += bytes; gapPosition = position; continue;
@@ -1947,6 +1954,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           units = (await tabPosition(end, lineIndent(firstLine) + units / unitScale) - lineIndent(firstLine)) * unitScale;
           // Tabs reuse the natural-height slot for their measured line-relative position.
           await words.set(BigInt(end * 9 + 8), BigInt(Math.round(units)));
+          // Writer excludes ordinary tabs from the paragraph's first visual
+          // line height, but includes their own font on continuation lines.
+          if (!frame && !firstLine) {
+            ascent = Math.max(ascent, Number(await tabMetrics.get(BigInt(end * 3))) / 1_000_000);
+            descent = Math.max(descent, Number(await tabMetrics.get(BigInt(end * 3 + 1))) / 1_000_000);
+            natural = Math.max(natural, Number(await tabMetrics.get(BigInt(end * 3 + 2))) / 1_000_000);
+          }
           end++; continue;
         }
         let next = Number(await words.get(BigInt(end * 9 + 2)));

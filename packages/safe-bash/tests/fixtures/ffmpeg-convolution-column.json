@@ -1,0 +1,26 @@
+{
+  "input": "eNozqz3CHTTzgXretr8u3ZckE5a/MxsVGRUZMSIAvrCLEQ==",
+  "args": [
+    "-v",
+    "error",
+    "-f",
+    "rawvideo",
+    "-pixel_format",
+    "yuva444p",
+    "-video_size",
+    "8x8",
+    "-framerate",
+    "4",
+    "-i",
+    "/in",
+    "-vf",
+    "convolution=0m=1 2 1:0rdiv=0.25:0bias=3:0mode=column:1m=1 2 1:1rdiv=0.25:1bias=4:1mode=column:2m=1 2 1:2rdiv=0.25:2bias=5:2mode=column:3m=1 2 1:3rdiv=0.25:3bias=6:3mode=column",
+    "-pix_fmt",
+    "yuva444p",
+    "-bitexact",
+    "-f",
+    "rawvideo",
+    "/out"
+  ],
+  "expected": "eNqVzzlPwmAAxvEP5LGjDBqHFgaPAWTgGGg7KJjYY0AdWrr3GDwGW0xEB9uSeCwtHQQGkB11F3A3uvs+fIAm7/bknzzDL+dMl8RQZY7DV8Y4L1YfHhvqcDt3fXuQXMINxpgUq57L+9KaNjJPtNFO3mkfilGPNS9KnPeUXBZzWpPmK3K3mbE++hnrssz7z6fNt919964mdZMLuZT54He9o6T1sV24Ge8VWvd1OR5k7auKELyc6cmFzPmREm/BbkwcjsaOAvtPSh3CnndnyzR2FNijTdaEvSUEMo0dBXZM2L9XlZjGjgJ71v6swO6JKZXGjgI7mV+wS5HG0thRYH8vcT7sBGLR2FEWc1aXYdcJhMaOArvQ+Uv/A5XPmOc="
+}

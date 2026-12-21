@@ -3549,7 +3549,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   return;
                 }
                 feffUnderline = false;
-                const boundary = bodyPaint && value.includes("\u00a0") ? "\u00a0"
+                const boundary = (bodyPaint || endnoteLayout && !active?.underline) && value.includes("\u00a0") ? "\u00a0"
                   : discretionaryHyphens && value.includes("\u2011") ? "\u2011" : undefined;
                 if (boundary && value !== boundary) {
                   const parts = value.split(boundary);

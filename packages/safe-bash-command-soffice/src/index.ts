@@ -3338,7 +3338,6 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             offset = text.indexOf(word, offset);
             const limit = offset + word.length;
             let invisibleControl = bodyPaint || endnotePaint ? Math.min(...[text.indexOf("\u200b", offset), text.indexOf("\u2060", offset), text.indexOf("\ufeff", offset), ...(bodyPaint ? [text.indexOf("\u00ad", offset)] : [])].filter(position => position >= 0), limit) : limit;
-            let hardPortionAt = bodyPaint ? Math.min(...[text.indexOf("\u00a0", offset), text.indexOf("\u2011", offset)].filter(position => position >= 0), limit) : limit;
             let decorationEnd = offset, decorationLeft = x, decorationWordLeft = x, decorationWidth = 0, decorationStrikeWidth = 0;
             let reliefStart = 0, reliefStyle: (typeof styles)[number] | undefined;
             while (offset < limit) {
@@ -3410,7 +3409,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 paintStyleIndex = styleIndex;
                 if (!sameProperties) { portionLeft = x; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; }
               }
-              const hardBlankPortion = bodyPaint && text[offset] === "\u00a0";
+              const hardBlankPortions = bodyPaint || endnoteLayout && !active?.underline;
+              const hardPortionAt = hardBlankPortions ? Math.min(...[text.indexOf("\u00a0", offset), bodyPaint ? text.indexOf("\u2011", offset) : limit].filter(position => position >= 0), limit) : limit;
+              const hardBlankPortion = hardBlankPortions && text[offset] === "\u00a0";
               const hardPortion = hardBlankPortion || bodyPaint && text[offset] === "\u2011";
               if (hardPortion) {
                 if (hardBlankPortion && hardBlankUnderline) finishJoinedUnderline();
@@ -3708,7 +3709,6 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               }
               if (hardPortion) {
                 if (hardBlankPortion && hardBlankUnderline) finishJoinedUnderline();
-                hardPortionAt = Math.min(...[text.indexOf("\u00a0", end), text.indexOf("\u2011", end)].filter(position => position >= 0), limit);
                 x = portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20;
                 portionLeft = x; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; layoutLoss = 0; trackedGlyphs = undefined;
                 previousStyle = undefined;

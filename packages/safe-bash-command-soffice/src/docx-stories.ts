@@ -739,20 +739,25 @@ export class DocxStoryLines<Image = never> {
     if (!this.fontMetrics && this.usedHeight + height > this.height) throw new Error("DOCX header/footer does not fit on the page");
     this.flushText();
     this.runs = this.runs.filter(run => !("text" in run) || run.text !== "\u200b" && run.text !== "\u2060" && run.text !== "\ufeff");
-    if (this.twipAlignment) this.runs = this.runs.flatMap(run => {
-      if (!("text" in run) || !run.text.includes("\u2011")) return [run];
-      // Split only after wrapping: a hard hyphen is its own Writer portion,
-      // but never a line-break opportunity. The normal twip pass below then
-      // advances the prefix, painted hyphen and suffix independently.
-      let x = run.x;
-      const {breakSpace, ...style} = run;
-      const portions = run.text.split("\u2011").flatMap((text, index) => index ? ["-", text] : [text]).filter(Boolean);
-      return portions.map((text, index) => {
-        const portion = {...style, text, x, ...(index === portions.length - 1 && breakSpace !== undefined ? {breakSpace} : {})};
-        x += this.measureText(text, run);
-        return portion;
+    for (const boundary of ["\u2011", "\u00a0"]) {
+      if (boundary === "\u2011" ? !this.twipAlignment : !this.roundFootnotePortions) continue;
+      this.runs = this.runs.flatMap(run => {
+        if (!("text" in run) || !run.text.includes(boundary)) return [run];
+        if (boundary === "\u00a0" && (run.underline || run.characterSpacing || run.autoKerning || run.layoutSize
+          || run.escapementSize || run.rotation || (run.horizontalScale ?? 100) !== 100)) return [run];
+        // Split after wrapping: hard blanks/hyphens have independent Writer
+        // widths but no line-break opportunity. The twip pass below completes
+        // each logical portion; equivalent XML runs have already coalesced.
+        let x = run.x;
+        const {breakSpace, ...style} = run;
+        const portions = run.text.split(boundary).flatMap((text, index) => index ? [boundary === "\u2011" ? "-" : boundary, text] : [text]).filter(Boolean);
+        return portions.map((text, index) => {
+          const portion = {...style, text, x, ...(index === portions.length - 1 && breakSpace !== undefined ? {breakSpace} : {})};
+          x += this.measureText(text, run);
+          return portion;
+        });
       });
-    });
+    }
     if (justify && this.alignment === "both" && !this.hasTab) {
       // Boundary blanks do not belong to the stretched line, including blanks
       // left in an earlier run when the next styled word is moved to a new line.

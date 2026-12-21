@@ -97,6 +97,7 @@ import { cutSubAudio } from "./audio-asubcut.js";
 import { boostSubAudio } from "./audio-asubboost.js";
 import { parsePassOptions, passAudio } from "./audio-pass.js";
 import { cutUltrasonicAudio } from "./audio-asupercut.js";
+import { superstopAudio } from "./audio-asuperstop.js";
 import { superpassAudio } from "./audio-asuperpass.js";
 import { exciteAudio } from "./audio-aexciter.js";
 import { psychoacousticClip } from "./audio-apsyclip.js";
@@ -17736,6 +17737,12 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         }
                         filteredSampleFormat = filtered.sampleFormat;
                         panSampleFormat = filteredSampleFormat;
+                      } else if (filterName === "asuperstop") {
+                        const format = filteredSampleFormat === "dbl" || filteredSampleFormat === "dblp" ? "dblp" : "fltp";
+                        if (!autoConversionFilters && filteredSampleFormat !== format) throw new Error(audioConversionDisabled);
+                        stretched = await convertAudioSampleFormat(stretched, filteredSampleFormat, format, budget, context.signal);
+                        stretched = await superstopAudio(stretched, origRate, trimmed, format, budget, context.signal);
+                        filteredSampleFormat = panSampleFormat = format;
                       } else if (filterName === "asuperpass") {
                         const format = filteredSampleFormat === "dbl" || filteredSampleFormat === "dblp" ? "dblp" : "fltp";
                         if (!autoConversionFilters && filteredSampleFormat !== format) throw new Error(audioConversionDisabled);

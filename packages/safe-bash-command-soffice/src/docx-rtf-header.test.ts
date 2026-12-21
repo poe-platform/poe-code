@@ -27,7 +27,8 @@ it("retains the default header as an editable story with its font, size and page
   const header = rtf.slice(start, end);
   assert.ok(header.includes("HEADER marker"));
   assert.ok(!header.includes("BODY marker"));
-  assert.ok(header.includes("\\f1\\fs24 "), header);
+  const properties = header.slice(0, header.indexOf(" HEADER marker")).split("\\");
+  for (const property of ["f1", "fs24"]) assert.ok(properties.includes(property), header);
   assert.ok(rtf.includes("{\\f1\\fnil Arial;}"));
   assert.ok(rtf.includes("\\headery720"));
   let body = "";

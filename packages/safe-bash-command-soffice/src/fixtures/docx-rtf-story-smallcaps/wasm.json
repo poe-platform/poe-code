@@ -1,0 +1,282 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, gitHead b72a3d584bc28c5111afafcf25def7a24fb5fcb0, LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "source": "LibreOffice/core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1 sw/source/filter/ww8/rtfattributeoutput.cxx CharCaseMap: SmallCaps emits SCAPS; reset emits SCAPS0 and CAPS0. Independently grouped runs use plain to reset.",
+  "cases": [
+    {
+      "name": "body-inherited-reset",
+      "region": "body",
+      "sha256": "d36095f9b0d1fda5e903725b8b713fda6e18b786bf0b0eb77ab7ce94849d770a",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\scaps\\scaps0\\caps0\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "referencePixels": {
+        "144": [
+          "8f3cf32ab38a07a0d5ce5ba8171de661"
+        ],
+        "288": [
+          "a733d6aa6d9661f0c9b5927f260811b6"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "8f3cf32ab38a07a0d5ce5ba8171de661"
+        ],
+        "288": [
+          "a733d6aa6d9661f0c9b5927f260811b6"
+        ]
+      },
+      "previousSha256": "264c94bba80bc5587a8db69ae15d7478485bd2b05c3781b52d37c91784383da8"
+    },
+    {
+      "name": "body-inherited",
+      "region": "body",
+      "sha256": "0bed3bdd7168b461127a4545cd094bf6beaf70aec90f857974cbe455781601c5",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\scaps\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "referencePixels": {
+        "144": [
+          "09bc7a5d863182d0e18bd0847bd9b5f7"
+        ],
+        "288": [
+          "0f7d0de0488c3e7b85da6e6b4019374b"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "09bc7a5d863182d0e18bd0847bd9b5f7"
+        ],
+        "288": [
+          "0f7d0de0488c3e7b85da6e6b4019374b"
+        ]
+      },
+      "previousSha256": "3be6ce57c28af2db1c4d9e196107734d190fb4e34b497b2e587607c6457f2d3d"
+    },
+    {
+      "name": "body-off",
+      "region": "body",
+      "sha256": "5a5c07bd9af724a5c17f2f698757abc46b2201ee5a45b1bd7ecf6c051bd689e5",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\scaps0\\caps0\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "referencePixels": {
+        "144": [
+          "8f3cf32ab38a07a0d5ce5ba8171de661"
+        ],
+        "288": [
+          "a733d6aa6d9661f0c9b5927f260811b6"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "8f3cf32ab38a07a0d5ce5ba8171de661"
+        ],
+        "288": [
+          "a733d6aa6d9661f0c9b5927f260811b6"
+        ]
+      },
+      "previousSha256": "264c94bba80bc5587a8db69ae15d7478485bd2b05c3781b52d37c91784383da8"
+    },
+    {
+      "name": "body-on",
+      "region": "body",
+      "sha256": "a4c5abd130f7592c052d9730c22db6591464b6b24a095f12fb1bd3f81a8e0e39",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\scaps\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "referencePixels": {
+        "144": [
+          "09bc7a5d863182d0e18bd0847bd9b5f7"
+        ],
+        "288": [
+          "0f7d0de0488c3e7b85da6e6b4019374b"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "09bc7a5d863182d0e18bd0847bd9b5f7"
+        ],
+        "288": [
+          "0f7d0de0488c3e7b85da6e6b4019374b"
+        ]
+      },
+      "previousSha256": "3be6ce57c28af2db1c4d9e196107734d190fb4e34b497b2e587607c6457f2d3d"
+    },
+    {
+      "name": "footer-inherited-reset",
+      "region": "footer",
+      "sha256": "c25475b0fb35ac7a9cfde064febb136c7c91ce4554a3b76f7693a907fb7cf0ee",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\scaps\\scaps0\\caps0\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "referencePixels": {
+        "144": [
+          "2ef0b24e3483505ea622ce7c0294312d"
+        ],
+        "288": [
+          "5b03a7476c19d13290d039f001f3d0f2"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "2ef0b24e3483505ea622ce7c0294312d"
+        ],
+        "288": [
+          "5b03a7476c19d13290d039f001f3d0f2"
+        ]
+      },
+      "previousSha256": "812d1ee9cc8166898b6d89b12e949d6562883795d5b79163914fc53f8e337b3b"
+    },
+    {
+      "name": "footer-inherited",
+      "region": "footer",
+      "sha256": "642883f60a435e20743d1c5edce36fa6fa7b91649905f9fd3eb81ec2f46c7fa1",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\scaps\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "referencePixels": {
+        "144": [
+          "ac9ae4e9e5582f889332be749c304ee3"
+        ],
+        "288": [
+          "685feec71d9653ca3d7ae911dd022d7c"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "ac9ae4e9e5582f889332be749c304ee3"
+        ],
+        "288": [
+          "685feec71d9653ca3d7ae911dd022d7c"
+        ]
+      },
+      "previousSha256": "812d1ee9cc8166898b6d89b12e949d6562883795d5b79163914fc53f8e337b3b"
+    },
+    {
+      "name": "footer-off",
+      "region": "footer",
+      "sha256": "a94d9343b17af92878bff92a577a9cdf970a9464b609c625b40e0f1e38ae8cf7",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\scaps0\\caps0\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "referencePixels": {
+        "144": [
+          "2ef0b24e3483505ea622ce7c0294312d"
+        ],
+        "288": [
+          "5b03a7476c19d13290d039f001f3d0f2"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "2ef0b24e3483505ea622ce7c0294312d"
+        ],
+        "288": [
+          "5b03a7476c19d13290d039f001f3d0f2"
+        ]
+      },
+      "previousSha256": "812d1ee9cc8166898b6d89b12e949d6562883795d5b79163914fc53f8e337b3b"
+    },
+    {
+      "name": "footer-on",
+      "region": "footer",
+      "sha256": "0426cc6eda5f4fbbe20c99799eaf996b2010f43560ba93da7d25f965d1a9750b",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\scaps\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "referencePixels": {
+        "144": [
+          "ac9ae4e9e5582f889332be749c304ee3"
+        ],
+        "288": [
+          "685feec71d9653ca3d7ae911dd022d7c"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "ac9ae4e9e5582f889332be749c304ee3"
+        ],
+        "288": [
+          "685feec71d9653ca3d7ae911dd022d7c"
+        ]
+      },
+      "previousSha256": "812d1ee9cc8166898b6d89b12e949d6562883795d5b79163914fc53f8e337b3b"
+    },
+    {
+      "name": "header-inherited-reset",
+      "region": "header",
+      "sha256": "402aae5b6051312460c73cdad8ba620718814a29955da521f1a44617fb68b110",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\scaps\\scaps0\\caps0\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "referencePixels": {
+        "144": [
+          "ff93d5955600af26bcdaf091373bde15"
+        ],
+        "288": [
+          "a14a0278d1b09e1bf7733ecff05c39a9"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "ff93d5955600af26bcdaf091373bde15"
+        ],
+        "288": [
+          "a14a0278d1b09e1bf7733ecff05c39a9"
+        ]
+      },
+      "previousSha256": "f576c802f9da7e035d4b2881a20b78dd41c7074b9a2ac6b8d7d5aa5b636e196d"
+    },
+    {
+      "name": "header-inherited",
+      "region": "header",
+      "sha256": "217c0b8d72ba993fc2312e96a1025f1f74a07dab10d482e0913d0603b2476be4",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\scaps\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "referencePixels": {
+        "144": [
+          "ce6cc8819207a3b7318a13fb66532b48"
+        ],
+        "288": [
+          "8c421dc60ecd4cd2fd42bac3e4009fae"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "ce6cc8819207a3b7318a13fb66532b48"
+        ],
+        "288": [
+          "8c421dc60ecd4cd2fd42bac3e4009fae"
+        ]
+      },
+      "previousSha256": "f576c802f9da7e035d4b2881a20b78dd41c7074b9a2ac6b8d7d5aa5b636e196d"
+    },
+    {
+      "name": "header-off",
+      "region": "header",
+      "sha256": "50ede85f118aed70475c63825da2439245eaddb0d37def43c05f270818f7c47e",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\scaps0\\caps0\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "referencePixels": {
+        "144": [
+          "ff93d5955600af26bcdaf091373bde15"
+        ],
+        "288": [
+          "a14a0278d1b09e1bf7733ecff05c39a9"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "ff93d5955600af26bcdaf091373bde15"
+        ],
+        "288": [
+          "a14a0278d1b09e1bf7733ecff05c39a9"
+        ]
+      },
+      "previousSha256": "f576c802f9da7e035d4b2881a20b78dd41c7074b9a2ac6b8d7d5aa5b636e196d"
+    },
+    {
+      "name": "header-on",
+      "region": "header",
+      "sha256": "f99cbf4872bbeab335ce1f613ed20558b021c7e6d36afc3be8c39a6f464fd6f7",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\scaps\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "referencePixels": {
+        "144": [
+          "ce6cc8819207a3b7318a13fb66532b48"
+        ],
+        "288": [
+          "8c421dc60ecd4cd2fd42bac3e4009fae"
+        ]
+      },
+      "directPixels": {
+        "144": [
+          "ce6cc8819207a3b7318a13fb66532b48"
+        ],
+        "288": [
+          "8c421dc60ecd4cd2fd42bac3e4009fae"
+        ]
+      },
+      "previousSha256": "f576c802f9da7e035d4b2881a20b78dd41c7074b9a2ac6b8d7d5aa5b636e196d"
+    }
+  ]
+}

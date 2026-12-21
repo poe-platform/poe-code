@@ -30,7 +30,8 @@ it("retains the default footer as an editable story with its font, size and page
   // Y741.40, rather than Y753.45 when the footer loses its paragraph properties.
   assert.ok(footer.includes("\\sa200\\sl276\\slmult1"), footer);
   assert.ok(!footer.includes("BODY marker"));
-  assert.ok(footer.includes("\\f1\\fs24 "), footer);
+  const properties = footer.slice(0, footer.indexOf(" FOOTER marker")).split("\\");
+  for (const property of ["f1", "fs24"]) assert.ok(properties.includes(property), footer);
   assert.ok(rtf.includes("{\\f1\\fnil Arial;}"));
   assert.ok(rtf.includes("\\footery720"));
   let body = "";

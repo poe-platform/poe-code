@@ -2977,7 +2977,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 // GetTextSize completes the physical font's advance array in twips;
                 // SwLinePortion::Move advances by that width, not PDF /Widths.
                 // Courier comments keep their independent annotation cursor.
-                const physicalLoss = odtPhysicalBoundary ? odtFontLoss : courierComment ? commentLayoutLoss - commentPortionStart : 0;
+                // Admitted color/face portions use the same accumulated physical
+                // advances, including spaces, before completing their twip width.
+                const physicalLoss = odtPhysicalBoundary || odtBodyPaint && (paintedStyle.color !== active?.color
+                  || !!paintedStyle.bold !== !!active?.bold || !!paintedStyle.italic !== !!active?.italic)
+                  ? odtFontLoss : courierComment ? commentLayoutLoss - commentPortionStart : 0;
                 // GetTextSize uses KernArray's default one subunit per twip.
                 const rounding = Math.round((width + physicalLoss) * 20 + 1e-9) / 20 - width;
                 layoutLoss += rounding;

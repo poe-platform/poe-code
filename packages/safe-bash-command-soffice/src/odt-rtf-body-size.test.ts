@@ -90,9 +90,11 @@ function authored(defaultSize?: number) {
     "content.xml": encode(`<office:document-content><office:automatic-styles><style:style style:name="Child" style:family="paragraph" style:parent-style-name="Base"/><style:style style:name="Direct" style:family="paragraph" style:parent-style-name="Child"><style:text-properties fo:font-size="17.5pt"/></style:style><style:style style:name="Small" style:family="text"><style:text-properties fo:font-size="8pt"/></style:style><style:style style:name="Big" style:family="text"><style:text-properties fo:font-size="36pt"/></style:style></office:automatic-styles><office:body><office:text>${["", ' text:style-name="Child"', ' text:style-name="Direct"'].map(style => `<text:p${style}>${text}</text:p><text:p${style}/><text:p${style}></text:p>`).join("")}<text:p>Reset</text:p></office:text></office:body></office:document-content>`)
   });
 }
-for (const defaultSize of [undefined, 12, 18]) it(`resolves default, inherited and direct paragraph sizes (${defaultSize ?? "absent"})`, async () => {
+// The recorded direct/reset cases in odt-rtf-paragraph-family.test.ts establish
+// the named/default mark origin; visible span and break overrides remain below.
+for (const defaultSize of [undefined, 12, 18]) it(`keeps default/named paragraph sizes with automatic run overrides (${defaultSize ?? "absent"})`, async () => {
   const actual = await paragraphs(await convert(authored(defaultSize), "file"));
-  assert.deepEqual(actual.map(p => p.size), [defaultSize ?? 12, 24, 17.5].flatMap(size => [size, size, size]).concat(defaultSize ?? 12));
+  assert.deepEqual(actual.map(p => p.size), [defaultSize ?? 12, 24, 24].flatMap(size => [size, size, size]).concat(defaultSize ?? 12));
   assert.deepEqual(actual.map(p => p.runs), [0, 1, 2].flatMap(() => [[["X", 8], ["\n", 36]], [], []]).concat([Array.from("Reset", text => [text, defaultSize ?? 12])]));
 });
 for (const failure of ["output", "cancel"] as const) it(`keeps paragraph-size source and output atomic on ${failure}`, async () => {

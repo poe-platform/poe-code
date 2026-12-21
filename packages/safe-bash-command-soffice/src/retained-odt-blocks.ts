@@ -1351,7 +1351,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           lineSpacing?.rule === "auto" && lineSpacing.line < 120 ? {...lineSpacing, line: 120} : lineSpacing);
         // Editable RTF also needs the inherited font for empty paragraph marks.
         if (lineSpacing?.rule === "leading" || blocks.authoredOdtTabStops) {
-          const resolved = await font(element, "paragraph");
+          const resolved = await font(element, "paragraph", undefined, index, blocks.authoredOdtTabStops);
           // Keep the resolved bold bit for leading; the spare bit owns the RTF mark.
           const bits = BigInt(Math.round((resolved.size ?? bodyFontSize) * 2)) << 5n | (resolved.bold ? 2n : 0n) | (resolved.italic ? 4n : 0n) | (blocks.authoredOdtTabStops && resolved.rtfBold ? 8n : 0n);
           await blocks.setParagraphFont(firstParagraph, lastParagraph + 1, bits, resolved.face ?? {position: 0, size: 0});

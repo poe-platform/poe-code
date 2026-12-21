@@ -232,7 +232,7 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       }
     }
   }
-  return async (element: OfficeElement, family: "paragraph" | "text", inherited?: {turkishCase?: boolean | undefined; textTransform?: OdtTextTransform | undefined; smallCaps?: boolean | undefined; horizontalScale?: number | undefined; autoKerning?: boolean | undefined; characterSpacing?: number | undefined; relief?: OdtFontRelief | undefined; shadow?: boolean | undefined; outline?: boolean | undefined; hidden?: boolean | undefined; textPosition?: OdtTextPosition | undefined; size: number | undefined; bold: boolean | undefined; italic: boolean | undefined; strikeWords?: boolean | undefined; underlineWords?: boolean | undefined; overlineWords?: boolean | undefined; combine?: boolean | undefined; rotation?: boolean | 270 | undefined; emphasis?: number | undefined; overline?: boolean | "wave" | "double-wave" | "dotted" | "dash" | "long-dash" | "dot-dash" | "dot-dot-dash" | "bold" | "double" | undefined; underline?: boolean | number | undefined; strike?: boolean | "double" | "bold" | "/" | "X" | undefined; face?: SofficeSnapshot | undefined}, source = content) => {
+  return async (element: OfficeElement, family: "paragraph" | "text", inherited?: {turkishCase?: boolean | undefined; textTransform?: OdtTextTransform | undefined; smallCaps?: boolean | undefined; horizontalScale?: number | undefined; autoKerning?: boolean | undefined; characterSpacing?: number | undefined; relief?: OdtFontRelief | undefined; shadow?: boolean | undefined; outline?: boolean | undefined; hidden?: boolean | undefined; textPosition?: OdtTextPosition | undefined; size: number | undefined; bold: boolean | undefined; italic: boolean | undefined; strikeWords?: boolean | undefined; underlineWords?: boolean | undefined; overlineWords?: boolean | undefined; combine?: boolean | undefined; rotation?: boolean | 270 | undefined; emphasis?: number | undefined; overline?: boolean | "wave" | "double-wave" | "dotted" | "dash" | "long-dash" | "dot-dash" | "dot-dot-dash" | "bold" | "double" | undefined; underline?: boolean | number | undefined; strike?: boolean | "double" | "bold" | "/" | "X" | undefined; face?: SofficeSnapshot | undefined}, source = content, paragraphMark = false) => {
     let turkishCase: boolean | undefined, textTransform: OdtTextTransform | undefined, smallCaps: boolean | undefined, horizontalScale: number | undefined, autoKerning: boolean | undefined, characterSpacing: number | undefined, relief: OdtFontRelief | undefined, shadow: boolean | undefined, outline: boolean | undefined, hidden: boolean | undefined, textPosition: OdtTextPosition | undefined, size: number | undefined, bold: boolean | undefined, italic: boolean | undefined, strikeWords: boolean | undefined, underlineWords: boolean | undefined, overlineWords: boolean | undefined, combine: boolean | undefined, rotation: boolean | 270 | undefined, emphasis: number | undefined, overline: boolean | "wave" | "double-wave" | "dotted" | "dash" | "long-dash" | "dot-dash" | "dot-dot-dash" | "bold" | "double" | undefined, underline: boolean | number | undefined, strike: boolean | "double" | "bold" | "/" | "X" | undefined, face: SofficeSnapshot | undefined;
     let sizeScale = 1, sizeDelta = 0, hasStyle = false, namedStyle = 0;
     let rtfBold: boolean | undefined;
@@ -251,6 +251,12 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
         const resolved = await font(owner, style);
         // RTF marks inherit named/default paragraph styles, not automatic run overrides.
         if (family === "paragraph" && rtfBold === undefined && await namedStyles.get(BigInt(record.position)) === 1n) rtfBold = resolved.bold;
+        // RTF mark family/size keep named/default origins; automatic overrides
+        // still format visible runs through the ordinary resolution path.
+        if (paragraphMark && await namedStyles.get(BigInt(record.position)) !== 1n) {
+          delete resolved.face;
+          delete resolved.size;
+        }
         if (size === undefined) {
           if (resolved.size !== undefined) size = resolved.size * sizeScale + sizeDelta;
           else if (family === "paragraph" && (resolved.sizeDelta !== undefined || resolved.sizePercent !== undefined) && await namedStyles.get(BigInt(record.position)) === 1n) {

@@ -63,6 +63,17 @@ for (const breakSize of [8, 36]) it(`preserves recorded ${family} 12pt paragraph
   assert.ok(body.filter(run => run.text !== "\n").every(run => run.size === 12));
 });
 
+// Recorded Matbee 2.7.2 / LibreOffice WASM 24.8.8 RTF output, including
+// direct/reset automatic styles. Marks were also checked against its RTF-to-DOCX
+// rereads. Automatic styles affect visible runs; marks keep named/default origins.
+// Compare trailing cases to the exported RTF, whose layout normalizes the ODT.
+const origins: {name: string; runs: ReturnType<typeof runs>}[] = JSON.parse(
+  await readFile(new URL("./fixtures/odt-rtf-paragraph-origin/recorded.json", import.meta.url), "utf8"));
+for (const sample of origins) it(`preserves recorded paragraph font origins: ${sample.name}`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-rtf-paragraph-origin/${sample.name}.odt`, import.meta.url)));
+  assert.deepEqual(runs(await convert(input)), sample.runs);
+});
+
 for (const defaults of [undefined, "Arial", "Courier New"]) it(`keeps paragraph families independent of spans, breaks and adjacent paragraphs (default=${defaults ?? "absent"})`, async () => {
   const input = createStoredZipArchive({
     "styles.xml": encode(`<office:document-styles><office:styles>
@@ -88,7 +99,7 @@ for (const defaults of [undefined, "Arial", "Courier New"]) it(`keeps paragraph 
   });
   const output = await convert(input, "file"), actual = runs(output);
   assert.deepEqual(actual.filter(run => run.paragraphEnd).map(run => run.family),
-    ["Courier", "Courier", "Courier", "Arial", "Times New Roman", "Courier", defaults === "Courier New" ? "Courier" : defaults ?? "Times New Roman"]);
+    ["Courier", "Courier", "Courier", "Courier", "Courier", "Courier", defaults === "Courier New" ? "Courier" : defaults ?? "Times New Roman"]);
   assert.deepEqual(actual.filter(run => !run.paragraphEnd), [
     {text: "A", family: "Times New Roman", size: 12, paragraphEnd: false},
     {text: "B", family: "Courier", size: 12, paragraphEnd: false},

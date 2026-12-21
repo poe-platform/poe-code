@@ -947,6 +947,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 : family === "Times-Roman" && previousStyle?.sourceFontFamily?.toLowerCase() === "times new roman" ? "Times New Roman" : family;
               integerPaintWidths = family === "Arial" || family === "Times New Roman";
             }
+            // Writer keeps exact layout height but emits the integer device height.
+            // Reuse the body glyph adjustment path without changing cell line fitting.
+            const deviceSize = text.roundBodyFontHeight && !direction && !position && !rise && !smallCaps
+              && escapementSize === undefined && !characterSpacing && horizontalScale === 100
+              && !previousStyle?.autoKerning && !previousStyle?.rotation
+              ? Math.round(size * 10) / 10 : undefined;
+            const fractionalHeight = deviceSize !== undefined && deviceSize !== size;
+            integerPaintWidths ||= fractionalHeight;
             const scale = horizontalScale / 100, originalSize = size;
             const hardBlankPortions = integerPaintWidths && (characterSpacing <= 0 || !underline)
               && !border && !position && !smallCaps && !escapementSize && horizontalScale === 100
@@ -988,11 +996,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               // Reuse Writer's device advances without moving the layout cursor.
               // Cache this bounded chunk's origins once for both relief and ink.
               let paintOrigins: number[] | undefined;
-              if (integerPaintWidths && (characterSpacing || autoKerning)) {
+              if (integerPaintWidths && (characterSpacing || autoKerning || fractionalHeight)) {
                 if (!trackedGlyphs || trackedSize !== size) {
                   trackedGlyphs = hardBlankPortions && underline && characterSpacing < 0
                     ? docxHardBlankGlyphs(size, bold, italic, family, characterSpacing, blankMappings)
-                    : docxTrackedGlyphs(size, bold, italic, family, characterSpacing, undefined, blankMappings);
+                    : docxTrackedGlyphs(size, bold, italic, family, characterSpacing, undefined, blankMappings,
+                      fractionalHeight ? transform[4]! + textOriginOffset + runX : undefined, deviceSize);
                   trackedSize = size; trackedX = runX;
                 }
                 let previous = previousCharacter, priorSpacing = previousSpacing;
@@ -1012,7 +1021,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   await pdf.append(`[${formatPdfNumber((runX - paintStartX) / size / scale * 1000)}] TJ\n`);
                   runX = paintStartX;
                 }
-                if (characterSpacing || emphasis || autoKerning) {
+                if (characterSpacing || emphasis || autoKerning || fractionalHeight) {
                   let index = 0;
                   for (const character of chunk) {
                     const tracking = docxPortionTracking(previousCharacter, character, spacing);
@@ -1038,7 +1047,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                         await pdf.append(`ET\nq\n${matrix} cm\n${textPaint} rg\n${path}f*\nQ\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
                       }
                     }
-                    runX += await pdf.text(character, bold, size, italic, family, 0, undefined, integerPaintWidths) * scale;
+                    runX += await pdf.text(character, bold, size, italic, family, 0, undefined, integerPaintWidths, deviceSize) * scale;
                     if (tracking > 0) {
                       await pdf.append(`[${formatPdfNumber(-tracking / size / scale * 1000)}] TJ\n`);
                       runX += tracking;
@@ -1046,7 +1055,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     previousSpacing = characterSpacing;
                     previousCharacter = character;
                   }
-                } else { runX += await pdf.text(chunk, bold, size, italic, family, 0, undefined, integerPaintWidths) * scale; previousSpacing = 0; previousCharacter = chunk.at(-1)!; }
+                } else { runX += await pdf.text(chunk, bold, size, italic, family, 0, undefined, integerPaintWidths, deviceSize) * scale; previousSpacing = 0; previousCharacter = chunk.at(-1)!; }
               };
               if (shadow || emboss || imprint) {
                 const ordinaryShadow = shadow && !emboss && !imprint;

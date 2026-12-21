@@ -39,9 +39,10 @@ it("encodes WavPack in Matroska matching the recorded lossless PCM round trip", 
   const { fs } = await run(["-f", "matroska", "/out.mkv"]);
   const output = await readFuseFile(fs, "/out.mkv");
   assert.ok(Buffer.from(output).includes(Buffer.from("A_WAVPACK4")));
-  // FFmpeg n9.0.2-39-g7adfbe40dc decoded these bytes to the exact stereo input.
+  // FFmpeg 8.0.1 WASM decoded these bytes, including the explicit default-track flag,
+  // to the exact stereo input.
   assert.equal(createHash("sha256").update(output).digest("hex"),
-    "130fdb9b7d8c56de360a76a36e64a11e4583e8d7cfac8c93bc20daf7796b0d78");
+    "da0a0c6e55a2b1d2660a2d683d8dc3d084de75655ac7a728a24495ad465231c7");
   let syncOutput: Uint8Array | undefined;
   assert.equal(evalSyncFfmpeg([...inputArgs, "-f", "matroska", "/out.mkv"], undefined,
     path => path === "/in.raw" ? input : undefined,

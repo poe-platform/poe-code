@@ -1913,8 +1913,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       }
                       const add = (text: string) => name === "t" ? content.add(text, painted) : content.instruction(text);
                       const span = name === "t" ? await runText(story, element) : await retainXmlText(storage, story.xml.read(element.body), signal, false);
-                      // This span is document text, so a leading FEFF is not a BOM.
-                      const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+                      const decoder = new TextDecoder();
                       for await (const bytes of read(span)) add(decoder.decode(bytes, {stream: true}));
                       add(decoder.decode());
                     }
@@ -2497,7 +2496,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               if (footnoteHeight(segmentNotes) > documentBlocks.pageSize.height) throw new Error("DOCX footnotes do not fit on page");
             };
             const add = async (start: number, size: number, fontFamily?: DocxFontFamily, fontSize = 0, underline = 0, bold = false, italic = false, color?: string, strike: boolean | "double" = false, highlight?: string, baselineRise = 0, escapementSize?: number, position?: number, characterSpacing = 0, horizontalScale?: number, outline = false, emphasis = 0, shadow = false, emboss = false, imprint = false, smallCaps = false, border?: import("./docx-run-border.js").DocxRunBorder, turkishCase = false, complex?: Pick<DocxStoryStyle, "ruby" | "combineBrackets" | "sizeCs" | "fontFamilyCs" | "boldCs" | "italicCs">, autoKerning = false, underlineColor?: string, rotation = false, combine = false) => {
-              const decoder = new TextDecoder("utf-8", {ignoreBOM: true}), style = {...complex, combine, rotation, underlineColor, autoKerning, smallCaps, turkishCase, border, imprint, emboss, shadow, emphasis, outline, horizontalScale, characterSpacing, position, escapementSize, ...(escapementSize === undefined ? {} : {layoutSize: docxScript(escapementSize, "superscript", bold, italic, fontFamily).layoutSize}), baselineRise: position === undefined ? baselineRise : docxPosition(position, fontSize || 11, bold, italic, fontFamily).baselineRise, bold, italic, strike, fontFamily, underline, underlineTab: underline === 1 || underline === 2, color, highlight, ...(fontSize ? {size: fontSize} : {})};
+              const decoder = new TextDecoder(), style = {...complex, combine, rotation, underlineColor, autoKerning, smallCaps, turkishCase, border, imprint, emboss, shadow, emphasis, outline, horizontalScale, characterSpacing, position, escapementSize, ...(escapementSize === undefined ? {} : {layoutSize: docxScript(escapementSize, "superscript", bold, italic, fontFamily).layoutSize}), baselineRise: position === undefined ? baselineRise : docxPosition(position, fontSize || 11, bold, italic, fontFamily).baselineRise, bold, italic, strike, fontFamily, underline, underlineTab: underline === 1 || underline === 2, color, highlight, ...(fontSize ? {size: fontSize} : {})};
               for (let offset = start; offset < start + size;) {
                 while (!bookmark.done && bookmark.value.offset <= offset) {
                   lines.endParagraphPortion();

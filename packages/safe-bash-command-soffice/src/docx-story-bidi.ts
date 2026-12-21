@@ -14,7 +14,7 @@ export function shapeDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], wi
   const paragraph = parts[0];
   if (!paragraph || !("alignment" in paragraph) || parts.slice(1).some(part => !("text" in part) || part.text.includes("\t"))) return;
   // Keep ordinary Western stories on their existing font and decoration path.
-  if (paragraph.direction !== "rtl" && parts.slice(1).every(part => "text" in part && !part.combine && [...part.text].every(char => char.codePointAt(0)! < 0x300 || char === "\u200b" || char === "\u2060" || char === "\ufeff"))) return;
+  if (paragraph.direction !== "rtl" && parts.slice(1).every(part => "text" in part && !part.combine && [...part.text].every(char => char.codePointAt(0)! < 0x300 || char === "\u200b" || char === "\u2060"))) return;
   if (parts.length > 65537) throw new RangeError("Word PDF bidi style working limit exceeded");
   let text = "", offset = 0;
   const styles: Style[] = [];

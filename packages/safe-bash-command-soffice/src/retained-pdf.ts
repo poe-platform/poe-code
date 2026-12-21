@@ -1715,7 +1715,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           : docxFontHeight(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, metricFont, addExternalLeading);
         const softHyphen = discretionaryHyphens && character === "\u00ad";
         const zeroWidthBreak = (discretionaryHyphens || endnotePaint) && character === "\u200b";
-        const invisible = softHyphen || zeroWidthBreak || (discretionaryHyphens || endnotePaint) && (character === "\u2060" || character === "\ufeff");
+        const invisible = softHyphen || zeroWidthBreak || (discretionaryHyphens || endnotePaint) && character === "\u2060" || discretionaryHyphens && character === "\ufeff";
         let display = invisible ? "" : active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(character, active.turkishCase) : character;
         const script = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
         const paintSize = script.size * (!active?.pageField && active?.smallCaps && display !== character ? 0.8 : 1);
@@ -3499,10 +3499,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               let firstCharacter = true, drawnOffset = offset, drawEnd = offset;
               const draw = async (value: string) => {
                 if (!value) return;
-                if (discretionaryHyphens && (value.includes("\u00ad") || value.includes("\u2060") || value.includes("\ufeff") || value.includes("\u200b")) || endnotePaint && (value.includes("\u200b") || value.includes("\u2060") || value.includes("\ufeff"))) {
+                if (discretionaryHyphens && (value.includes("\u00ad") || value.includes("\u2060") || value.includes("\ufeff") || value.includes("\u200b")) || endnotePaint && (value.includes("\u200b") || value.includes("\u2060"))) {
                   const parts = value.split(/([\u00ad\u2060\ufeff\u200b])/u);
                   for (const [index, part] of parts.entries()) {
-                    if (part === "\u200b" || (discretionaryHyphens || endnotePaint) && (part === "\u2060" || part === "\ufeff") || discretionaryHyphens && part === "\u00ad") {
+                    if (part === "\u200b" || (discretionaryHyphens || endnotePaint) && part === "\u2060" || discretionaryHyphens && (part === "\u00ad" || part === "\ufeff")) {
                       // The common font survives a control, but each text portion paints separately.
                       if (controlPortion) await finishJoinedUnderline();
                       // An invisible control ends a Writer layout portion.

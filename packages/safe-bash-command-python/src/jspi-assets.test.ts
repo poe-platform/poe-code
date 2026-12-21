@@ -6,6 +6,43 @@ import { createPythonJspiAssets } from "./jspi-assets.js";
 const engine = (globalThis as any).WebAssembly;
 const empty = new Uint8Array([0,97,115,109,1,0,0,0]);
 
+test('hash-only native modules compile on first use and reject unapproved bytes and modules', async () => {
+  const main = new engine.Module(empty);
+  const entry = {sha256:createHash('sha256').update(empty).digest('hex')};
+  const assets = createPythonJspiAssets({main,stdlib:new Uint8Array(),modules:[entry]});
+  entry.sha256 = '0'.repeat(64);
+  const changed = empty.slice(); changed[7] = 1;
+  assert.throws(() => new assets.WebAssembly.Module(changed), /Unapproved/);
+  const module = new assets.WebAssembly.Module(empty);
+  assert.notEqual(module, main);
+  assert.equal(await assets.WebAssembly.compile(empty.slice()), module);
+  assert.equal((await assets.WebAssembly.instantiate(empty, {})).module, module);
+  assert.ok(await assets.WebAssembly.instantiate(module, {}) instanceof engine.Instance);
+  await assert.rejects(assets.WebAssembly.instantiate(new engine.Module(empty), {}), /Unapproved/);
+});
+
+test('deferred compilation uses the authenticated snapshot of shared guest memory', t => {
+  const NativeModule = engine.Module;
+  const main = new NativeModule(empty);
+  const shared = new Uint8Array(new SharedArrayBuffer(empty.length));
+  shared.set(empty);
+  function compile(bytes: Uint8Array) {
+    assert.notEqual(bytes.buffer, shared.buffer);
+    shared[7] = 1;
+    return new NativeModule(bytes);
+  }
+  compile.prototype = NativeModule.prototype;
+  const compiler = t.mock.method(engine, 'Module', compile);
+  const assets = createPythonJspiAssets({main,stdlib:new Uint8Array(),modules:[{sha256:createHash('sha256').update(empty).digest('hex')}]});
+  assert.equal(compiler.mock.callCount(), 0);
+  const module = new assets.WebAssembly.Module(shared);
+  assert.ok(module instanceof NativeModule);
+  assert.equal(compiler.mock.callCount(), 1);
+  assert.equal(new assets.WebAssembly.Module(empty), module);
+  assert.equal(compiler.mock.callCount(), 1);
+  assert.throws(() => new assets.WebAssembly.Module(shared), /Unapproved/);
+});
+
 test('a bundled module can be identified by its build-time SHA-256 without duplicate byte assets', async () => {
   const module = new engine.Module(empty);
   const entry = {module,sha256:createHash('sha256').update(empty).digest('hex')};

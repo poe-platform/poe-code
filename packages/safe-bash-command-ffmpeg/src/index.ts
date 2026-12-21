@@ -138,6 +138,7 @@ import { blendFrames, blendSample } from "./blend.js";
 import { parsePairedVideoGraph } from "./paired-video-graph.js";
 import { ssim360 } from "./ssim360.js";
 import { psnr } from "./psnr.js";
+import { ssim } from "./ssim.js";
 import { varblur } from "./varblur.js";
 import { midequalizer } from "./midequalizer.js";
 import { cutSubAudio } from "./audio-asubcut.js";
@@ -15068,7 +15069,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const main = await ensureDecodedFrames(top.track, top.doc.timescale, budget, context.signal);
                 const reference = await ensureDecodedFrames(bottom.track, bottom.doc.timescale, budget, context.signal);
                 const argument = separator < 0 ? "" : spec.slice(separator + 1);
-                const frames = name === "psnr" ? await psnr(main, reference, argument, budget, async (file, text) => {
+                const frames = name === "psnr" || name === "ssim" ? await (name === "ssim" ? ssim : psnr)(main, reference, argument, budget, async (file, text) => {
                   if (file === "-") await writeBytes(context.stdout, encodeUtf8(text), context.signal);
                   else await writeFileOutput(context, encodeUtf8(text), data =>
                     writeFuseFile(context.fs, resolvePath(context.cwd, file), data, { signal: context.signal }));

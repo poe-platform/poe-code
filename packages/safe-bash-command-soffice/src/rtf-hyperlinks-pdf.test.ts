@@ -46,19 +46,17 @@ for (const route of ["sync", "async", "file", "command"] as const) it(`preserves
   assert.deepEqual(plain.annotations, []);
   assert.deepEqual(display.paths, plain.paths);
   assert.deepEqual(display.images, plain.images);
-  // Native Writer also moves text at hyperlink boundaries. Arial hmtx sums
-  // for "Before " and "link" are 6603/2048 and 3073/2048 em; their integer
-  // PDF advances are 3221/1000 and 1500/1000 em. The byte renderer snaps
-  // layout portions to twips; the retained renderer keeps full font precision.
-  const layoutAdvances = route === "sync" || route === "async" ? [38.7, 18] : [6603 / 2048 * 12, 3073 / 2048 * 12];
+  // Recorded LibreOffice WASM 24.8.8: the plain PDF paints one portion at
+  // 72.1pt; the linked PDF paints portions at 72.1, 110.8 and 128.8pt.
+  // Arial 12 PDF advances are 38.652pt for "Before " and 18pt for "link".
+  // Both writers must complete the layout portion, including its twip rounding.
   const metrics = (glyphs: typeof display.glyphs) => glyphs.map(g => [g.unicode, g.fontName, g.fontSize, g.color,
     g.matrix.slice(0, 4), g.baselineY, Number(g.advanceWidth.toFixed(6)),
     Number((g.bbox[2] - g.bbox[0]).toFixed(6)), Number((g.bbox[3] - g.bbox[1]).toFixed(6))]);
   assert.deepEqual(metrics(display.glyphs), metrics(plain.glyphs));
   for (const [index, glyph] of display.glyphs.entries()) {
-    const boundaryAdvance = (index >= 7 ? layoutAdvances[0]! - 3221 / 1000 * 12 : 0)
-      + (index >= 11 ? layoutAdvances[1]! - 1500 / 1000 * 12 : 0);
-    assert.ok(Math.abs(glyph.matrix[4] - plain.glyphs[index]!.matrix[4] - boundaryAdvance) < 0.000001);
+    const boundaryAdvance = index >= 7 ? 0.048 : 0;
+    assert.ok(Math.abs(glyph.matrix[4] - plain.glyphs[index]!.matrix[4] - boundaryAdvance) < 0.000001, `glyph ${index}: expected linked-minus-plain X ${boundaryAdvance}`);
     if (!glyph.unicode.trim()) continue;
     const [x1, y1, x2, y2] = glyph.bbox;
     const hits = display.annotations.filter(a => (x1 + x2) / 2 > a.rect[0] && (x1 + x2) / 2 < a.rect[2] && (y1 + y2) / 2 > a.rect[1] && (y1 + y2) / 2 < a.rect[3]);

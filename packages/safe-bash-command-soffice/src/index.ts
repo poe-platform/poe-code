@@ -5040,6 +5040,9 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false): {block
       blocks.push({kind: "image", pageSize, imageBytes: image.bytes, width: image.width, height: image.height, crop: image.crop,
         imageMargins: {left: 0, right: 0, top: -11, bottom: 11}, spaceAfter: 0});
     } else if (value) blocks.push({kind: "paragraph", text: value, pageSize, lineSpacing, keepLines, keepNext, widowControl, indent: pdf || html ? {left: leftIndent / 20, firstLine: firstLineIndent / 20, right: rightIndent / 20} : undefined, alignment, spaceBefore, spaceAfter,
+      // RTF hyperlink ownership ends a Writer layout portion even when its
+      // font properties are unchanged. Reuse the PDF painter's portion cursor.
+      ...(pdf ? {portionBoundaries: styles.filter((style, index) => index > 0 && styles[index - 1]!.uri !== style.uri).map(style => style.start)} : {}),
       styles: styles.filter(style => style.start < value.length).map(style => ({...style, end: Math.min(style.end, value.length)}))});
     text = ""; styles = [];
   };

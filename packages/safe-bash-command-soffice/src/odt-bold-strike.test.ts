@@ -107,6 +107,17 @@ it(`restores bold strikethrough across nested spans, spaces, tabs, wrapping and 
   }
 });
 
+it("preserves exact underline endpoints at named strike portions beside a tab", async () => {
+  const defaults = `<style:default-style style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="18pt" ${decoration("auto")} style:text-underline-style="solid" style:text-underline-color="#D02030"/></style:default-style>`;
+  const body = '<text:p>A<text:span text:style-name="Mark">BC</text:span>D<text:tab/>E</text:p>';
+  const actual = await convert(document(body, defaults + style("Mark", "text", decoration("bold"))));
+  const control = await convert(document(body, defaults + style("Mark", "text", decoration("auto"))));
+  assert.deepEqual(actual.glyphs, control.glyphs);
+  const underlines = (page: typeof actual) => page.paths.filter(path => path.strokeColor?.r === 208 / 255);
+  assert.ok(underlines(actual).length > 0);
+  assert.deepEqual(underlines(actual), underlines(control), "physical portion origins preserve every underline endpoint");
+});
+
 it("retains bold strikethrough and UTF-8 offsets across bounded storage chunks", async () => {
   const { PagedStorage } = await import("@poe-code/safe-fs/storage");
   const { openRetainedXml } = await import("@poe-code/office-xml");

@@ -2776,8 +2776,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 && (paintedStyle.underline === 1 && !active?.underline || !paintedStyle.underline && active?.underline === 1);
               const odtStrikeBoundary = odtBodyPaint && paintedStyle && active
                 && paintedStyle.strike !== active.strike
-                && [false, true, "double"].includes(paintedStyle.strike ?? false)
-                && [false, true, "double"].includes(active.strike ?? false);
+                && [false, true, "double", "bold"].includes(paintedStyle.strike ?? false)
+                && [false, true, "double", "bold"].includes(active.strike ?? false);
               // SwAttrIter::GetNextAttr and SwTextFormatter::NewTextPortion keep
               // character-style hints even when the effective strike is unchanged.
               const odtPhysicalBoundary = odtBodyPaint && (odtStrikeBoundary || odtHintBoundary)
@@ -2813,8 +2813,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 if (odtUnderlineBoundary && paintFamily !== active?.fontFamily) odtDecorationLoss -= rounding;
               }
               const adjustment = (sameProperties || continuousOdtPaint ? 0 : layoutLoss) + (endnoteSeparator !== undefined || roundBodySpaces ? spacingLoss : 0);
-              // Restore glyph metrics at a baseline reset, but join the unchanged underline.
-              if (!sameProperties && paintedStyle && active && (active.underline === 1 || active.underline === 2)
+              // Bridge baseline resets, but keep Writer physical portions on their own origins.
+              if (!sameProperties && !odtPhysicalBoundary && paintedStyle && active && (active.underline === 1 || active.underline === 2)
                 && (paintedStyle.baselineRise ?? 0) === (active.baselineRise ?? 0)
                 && sameDocxRunProperties({...paintedStyle, baselineRise: active.baselineRise, baselineReset: active.baselineReset}, active)) underlineGap = layoutLoss;
               if (!sameProperties && !continuousOdtPaint) layoutLoss = 0;

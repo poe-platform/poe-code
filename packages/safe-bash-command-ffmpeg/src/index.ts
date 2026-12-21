@@ -22,6 +22,7 @@ import { sobel } from "./sobel.js";
 import { parseImageSize } from "./image-size.js";
 import { hqdn3d } from "./hqdn3d.js";
 import { owdenoise } from "./owdenoise.js";
+import { bm3d } from "./bm3d.js";
 import { vaguedenoiser } from "./vaguedenoiser.js";
 import { fftdnoiz } from "./fftdnoiz.js";
 import { kirsch } from "./kirsch.js";
@@ -7671,6 +7672,8 @@ async function applyVideoFilterChain(
       current = await fftdnoiz(current, argStr, budget, signal);
     } else if (name === "vaguedenoiser") {
       current = await vaguedenoiser(current, argStr, budget, signal);
+    } else if (name === "bm3d") {
+      current = await bm3d(current, argStr, budget, signal);
     } else if (name === "owdenoise") {
       current = await owdenoise(current, argStr, budget, signal);
     } else if (name === "hqdn3d") {

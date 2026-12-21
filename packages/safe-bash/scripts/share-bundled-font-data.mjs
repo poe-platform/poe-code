@@ -19,7 +19,7 @@ export function shareBundledPrintFontData(packageDir) {
         for (const face of family.initializer.properties) {
           if (!ts.isPropertyAssignment(face) || !ts.isObjectLiteralExpression(face.initializer)) continue;
           for (const field of face.initializer.properties) {
-            if (!ts.isPropertyAssignment(field) || field.name.getText(source) !== "zip" || !ts.isStringLiteral(field.initializer)) continue;
+            if (!ts.isPropertyAssignment(field) || field.name.text !== "zip" || !ts.isStringLiteral(field.initializer)) continue;
             strings.set(field.initializer.text, `[${JSON.stringify(family.name.text)}][${JSON.stringify(face.name.text)}].zip`);
           }
         }

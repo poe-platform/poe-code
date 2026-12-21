@@ -32,7 +32,7 @@ afterEach(() => mock.restoreAll());
 
 test("shares identical spreadsheet print font payloads without replacing other values", () => {
   const directory = root + "/dist/node_modules/safe-bash-command-ssconvert/dist";
-  const original = `export const defaultFontData = { Family: { Regular: {size: 42, zip: ${JSON.stringify(encoded)}}}};`;
+  const original = `export const defaultFontData = { Family: { Regular: {"size": 42, "zip": ${JSON.stringify(encoded)}}}};`;
   const chunk = `import './helpers.js'; const f = { Family: { Regular: {size: 42, zip: ${JSON.stringify(encoded)}}, Other: {size: 10, zip: 'different'}}}; export { f as defaultFontData };`;
   const filename = directory + "/chunks/default-font-data-ABC.js";
   const memory = createFsFromVolume(Volume.fromJSON({

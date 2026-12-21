@@ -18,7 +18,7 @@ function inspect(bytes: Uint8Array, part = "document") {
     const properties = run.children.find(node => node.localName === "rPr")?.children ?? [];
     const property = (name: string) => properties.find(node => node.localName === name);
     const text = [...elements(run)].filter(node => node.localName === "t").map(node => node.text).join("");
-    assert.equal(property("caps"), undefined, "small caps must not enable full-size capitals");
+    assert.ok(!property("caps") || ["0", "false", "off"].includes(attribute(property("caps"), "val") ?? ""), "small caps must not enable full-size capitals");
     return [...text].map(text => ({text, smallCaps: !!property("smallCaps") && !["0", "false", "off"].includes(attribute(property("smallCaps"), "val") ?? ""),
       family: attribute(property("rFonts"), "ascii"), size: attribute(property("sz"), "val"), color: attribute(property("color"), "val")}));
   });

@@ -1,0 +1,194 @@
+[
+  {
+    "file": "odt-docx-case-arial-uppercase-span.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "Abc ",
+        "caps": false
+      },
+      {
+        "text": "dEf",
+        "caps": true
+      },
+      {
+        "text": " GhI",
+        "caps": false
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-case-arial-uppercase-paragraph.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "Abc dEf GhI",
+        "caps": true
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-case-arial-uppercase-inherited.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "Abc ",
+        "caps": false
+      },
+      {
+        "text": "dEf",
+        "caps": true
+      },
+      {
+        "text": " GhI",
+        "caps": false
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-case-arial-uppercase-nested.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "Abc ",
+        "caps": true
+      },
+      {
+        "text": "dEf",
+        "caps": false
+      },
+      {
+        "text": " GhI",
+        "caps": true
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-case-times-uppercase-span.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "Abc ",
+        "caps": false
+      },
+      {
+        "text": "dEf",
+        "caps": true
+      },
+      {
+        "text": " GhI",
+        "caps": false
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-case-times-uppercase-paragraph.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "Abc dEf GhI",
+        "caps": true
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-case-times-uppercase-inherited.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "Abc ",
+        "caps": false
+      },
+      {
+        "text": "dEf",
+        "caps": true
+      },
+      {
+        "text": " GhI",
+        "caps": false
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-case-times-uppercase-nested.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "Abc ",
+        "caps": true
+      },
+      {
+        "text": "dEf",
+        "caps": false
+      },
+      {
+        "text": " GhI",
+        "caps": true
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-case-courier-uppercase-span.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "Abc ",
+        "caps": false
+      },
+      {
+        "text": "dEf",
+        "caps": true
+      },
+      {
+        "text": " GhI",
+        "caps": false
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-case-courier-uppercase-paragraph.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "Abc dEf GhI",
+        "caps": true
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-case-courier-uppercase-inherited.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "Abc ",
+        "caps": false
+      },
+      {
+        "text": "dEf",
+        "caps": true
+      },
+      {
+        "text": " GhI",
+        "caps": false
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-case-courier-uppercase-nested.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "Abc ",
+        "caps": true
+      },
+      {
+        "text": "dEf",
+        "caps": false
+      },
+      {
+        "text": " GhI",
+        "caps": true
+      }
+    ]
+  }
+]

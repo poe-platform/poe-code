@@ -49,12 +49,12 @@ import { runConvertCliSync, runMogrifyCliSync } from "./index.js";
         expect(peaks).toEqual(blank ? [] : [[90, 16]]);
     });
 
-// Native ImageMagick 7.1.2: binary vertical and diagonal lines, 5x5+16.
+// Native ImageMagick 7.1.2: 8-bit binary vertical and diagonal lines, 5x5+16.
 
     it.each(fixtures)(`matches native angled lines and every vote via sync: $name`, async fixture => {
         const input = Buffer.from(fixture.input, "base64"), files = new Map<string, Uint8Array>([["input.png", input]]);
 
-        const args = ["input.png", "-background", "black", "-stroke", "white", "-define", "hough-lines:accumulator=true", "-hough-lines", "5x5+16", "out.png"];
+        const args = ["input.png", "-background", "black", "-stroke", "white", "-define", "hough-lines:accumulator=true", "-hough-lines", "5x5+16", "-depth", "8", "out.png"];
         const result = runConvertCliSync(args, files);
         expect(result).toMatchObject({ exitCode: 0 });
         const read = async (name: string) => decodeImage(files.get(name)!);
@@ -84,6 +84,6 @@ it.each(["bad", "5x5+NaN", "-1x5+16", "5x5+16+2"])("rejects invalid Hough geomet
 it("supports Hough lines through mogrify option parsing", () => {
     const fixture = fixtures[0]!;
     const files = new Map<string, Uint8Array>([["input.png", Buffer.from(fixture.input, "base64")]]);
-    expect(runMogrifyCliSync(["-background", "black", "-stroke", "white", "-hough-lines", "5x5+16", "input.png"], files)).toMatchObject({ exitCode: 0 });
+    expect(runMogrifyCliSync(["-background", "black", "-stroke", "white", "-hough-lines", "5x5+16", "-depth", "8", "input.png"], files)).toMatchObject({ exitCode: 0 });
     expect([...decodeImage(files.get("input.png")!).data]).toEqual([...Buffer.from(fixture.gray, "base64")].flatMap(gray => [gray, gray, gray, 255]));
 });

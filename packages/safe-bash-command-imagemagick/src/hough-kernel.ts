@@ -59,6 +59,7 @@ export function createHoughTransform(image: { width: number; height: number }, s
         for (let start = 0; start < image.width * image.height; start += 1024) {
             yield;
             const count = Math.min(1024, image.width * image.height - start), data = new Uint8Array(count * 4);
+            const samples = new Float64Array(count * 4);
             for (let i = 0; i < count; i++) {
                 let r = background.r, g = background.g, b = background.b, a = background.a / 255;
                 const x = (start + i) % image.width, y = Math.floor((start + i) / image.width);
@@ -82,8 +83,11 @@ export function createHoughTransform(image: { width: number; height: number }, s
                     }
                 }
                 data.set([Math.round(r), Math.round(g), Math.round(b), Math.round(a * 255)], i * 4);
+                // Keep native float32 quantum samples until the requested output depth is encoded.
+                samples.set([r, g, b, a * 255].map(value => Math.fround(value * 257) / 257), i * 4);
             }
             yield { kind: "write", position: start * 4, data };
+            yield { kind: "write", evaluate: true, position: start * 4, data: new Uint8Array(samples.buffer) };
         }
     }
     function* accumulator(): PixelSteps {

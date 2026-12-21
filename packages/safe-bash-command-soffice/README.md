@@ -125,7 +125,7 @@ Numeric zero percentages, including `0.0%` and `00%`, keep ordinary single spaci
 `AddExternalLeading=false` removes the selected font's external leading from body
 baselines and line heights; true and absent settings keep the normal font metrics.
 Asynchronous ODT PDF export honors explicit `IgnoreTabsAndBlanksForLineCalculation=true`
-for ordinary body text: large spaces, en spaces and em spaces keep their text and
+for ordinary body text: large spaces, en spaces, em spaces and quarter-em spaces keep their text and
 width while leaving the first visual line’s height unchanged. Hard-break and
 wrapped continuation lines keep their metrics; false and absent settings,
 nonbreaking spaces and visible text retain their existing heights.

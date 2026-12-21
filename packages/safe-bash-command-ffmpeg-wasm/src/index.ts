@@ -21,7 +21,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
     async execute(context) {
       context.signal.throwIfAborted();
       const [runtime] = await preloadFfmpegWasm();
-      return runMediaWasm({ ...context, env: { ...context.env, FONTCONFIG_FILE: '/.media-runtime/fonts.conf' } }, runtime, limits);
+      const result = await runMediaWasm({ ...context, env: { ...context.env, FONTCONFIG_FILE: '/.media-runtime/fonts.conf' } }, runtime, limits);
+      // FFmpeg returns -EINVAL: Emscripten uses 28, native Linux uses 22.
+      return { ...result, exitCode: result.exitCode === 228 ? 234 : result.exitCode };
     } };
 }
 

@@ -18632,7 +18632,13 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                           audioTimestamps, audioStartSample, metadata ? audioMetadata : undefined, meterVideo?.render)) {
                           await writeBytes(context.stderr, encodeUtf8(report), context.signal);
                         }
-                      } else if (trimmed === "replaygain" || trimmed === "replaygain=") {
+                      } else if (filterName === "replaygain") {
+                        const argument = trimmed.slice("replaygain=".length);
+                        if (argument) {
+                          const option = argument.split(":", 1)[0]!.split("=", 1)[0]!.trim();
+                          const reason = option === "track_gain" || option === "track_peak" ? "Invalid argument" : "Option not found";
+                          throw new Error(`Error applying option '${option}' to filter 'replaygain': ${reason}`);
+                        }
                         const report = await measureReplayGain(stretched, origRate, budget, context.signal);
                         if (logLevel >= 32) await writeBytes(context.stderr, encodeUtf8(report), context.signal);
                       } else if (filterName === "drmeter") {
@@ -24189,6 +24195,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             if (msg === "anull: no option name") return { exitCode: 234 };
             if (msg.startsWith("asidedata: unsupported option ")) return { exitCode: 8 };
             if (msg.startsWith("asidedata:") || msg.startsWith("asidedata enable:")) return { exitCode: err instanceof RangeError ? 222 : 234 };
+            if (msg.endsWith("' to filter 'replaygain': Invalid argument")) return { exitCode: 234 };
+            if (msg.endsWith("' to filter 'replaygain': Option not found")) return { exitCode: 8 };
             if (msg.startsWith("Unsupported audio filter:")) return { exitCode: 8 };
             if (msg.startsWith("showwavespic: unsupported option ")) return { exitCode: 8 };
             if (msg === "showwavespic: invalid split_channels" || msg === "showwavespic: invalid scale") return { exitCode: 234 };

@@ -61,9 +61,9 @@ it("respects the log level", async () => {
   assert.equal(error, "");
 });
 
-it("rejects unsupported options without replacing output", async () => {
+it("rejects read-only measurements without replacing output", async () => {
   const { result, fs } = await run("mix", "replaygain=track_gain=3");
-  assert.equal(result.exitCode, 8);
+  assert.equal(result.exitCode, 234);
   assert.equal(fs.readFileSync("/out.wav", "utf8"), "keep");
 });
 

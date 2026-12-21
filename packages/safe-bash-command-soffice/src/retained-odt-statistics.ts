@@ -10,8 +10,8 @@ const properties = new Map([
   ["paragraph-count", "Paragraphs"]
 ]);
 
-/** Export authored counts only; body fields and recalculated statistics are separate. */
-export async function odtDocumentStatistics(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext): Promise<string> {
+/** Read authored counts only; recalculated statistics belong to the reader. */
+export async function odtDocumentStatistics(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext): Promise<Map<string, number>> {
   const {signal} = context;
   const xml = await openRetainedXmlDocument((async function* () {
     for (let at = 0; at < source.size; at += 16384) {
@@ -44,8 +44,8 @@ export async function odtDocumentStatistics(storage: PagedStorage, source: Soffi
         // Extended-property counts are nonnegative signed 32-bit integers.
         if (Number.isInteger(count) && count <= 2147483647) counts.set(name, count);
       }
-      return [...counts].map(([name, count]) => `<${name}>${count}</${name}>`).join("");
+      return counts;
     }
-    return "";
+    return new Map();
   } finally {await xml.close();}
 }

@@ -120,6 +120,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       failed = false;
       return {position: storage.allocate(0), size: 0};
     }
+    let wordCount = 0;
     let section = "", documentPrefix = docxDocumentPrefix;
     let paragraphs: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>> | undefined;
     let lists: IntegerTable | undefined;
@@ -138,8 +139,9 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       editingDuration = Number.isSafeInteger(seconds) ? seconds : 0;
       // Extended properties store whole editing minutes, including zero when absent.
       const minutes = time ? Math.floor(Number(time[1] ?? 0) * 1440 + Number(time[2] ?? 0) * 60 + Number(time[3] ?? 0) + Number(time[4] ?? 0) / 60) : 0;
-      const statistics = metadata ? await odtDocumentStatistics(storage, metadata, context) : "";
-      options.docx.metadata["docProps/app.xml"] = `<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><TotalTime>${Number.isSafeInteger(minutes) ? minutes : 0}</TotalTime>${statistics}</Properties>`;
+      const statistics = metadata ? await odtDocumentStatistics(storage, metadata, context) : new Map<string, number>();
+      wordCount = statistics.get("Words") ?? 0;
+      options.docx.metadata["docProps/app.xml"] = `<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><TotalTime>${Number.isSafeInteger(minutes) ? minutes : 0}</TotalTime>${[...statistics].map(([name, count]) => `<${name}>${count}</${name}>`).join("")}</Properties>`;
       options.docx.metadata["_rels/.rels"] = options.docx.metadata["_rels/.rels"]!.replace("</Relationships>", '<Relationship Id="app" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>');
       options.docx.metadata["[Content_Types].xml"] = options.docx.metadata["[Content_Types].xml"]!.replace("</Types>", '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>');
       if (metadata) {
@@ -281,13 +283,13 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       } finally { await styleXml?.close(); }
     }
     const tableNames = await retainOdtTableNames(xml, storage, context);
-    const result = await extract(xml, storage, signal, tableNames, options, resources, section, documentPrefix, runs, paragraphs, lists, prefixes, fieldValues, tables, creationDates, modificationDates, printDates, customFields?.values, customDates, durationFields, editingDuration);
+    const result = await extract(xml, storage, signal, tableNames, options, resources, section, documentPrefix, wordCount, runs, paragraphs, lists, prefixes, fieldValues, tables, creationDates, modificationDates, printDates, customFields?.values, customDates, durationFields, editingDuration);
     failed = false;
     return result;
   } finally { await xml.close().catch(error => { if (!failed) throw error; }); }
 }
 
-async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, tableNames: IntegerTable | undefined, options: OdtOutput, resources: SpanMap, section: string, documentPrefix: string, runs?: OdtDocxRuns, paragraphs?: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>>, lists?: IntegerTable, prefixes?: IntegerTable, fieldValues?: IntegerTable, tables?: Awaited<ReturnType<typeof retainOdtDocxTableWidths>>, creationDates?: IntegerTable, modificationDates?: IntegerTable, printDates?: IntegerTable, customFields?: SpanMap, customDates?: IntegerTable, durationFields?: IntegerTable, editingDuration = 0): Promise<SofficeSnapshot> {
+async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, tableNames: IntegerTable | undefined, options: OdtOutput, resources: SpanMap, section: string, documentPrefix: string, wordCount: number, runs?: OdtDocxRuns, paragraphs?: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>>, lists?: IntegerTable, prefixes?: IntegerTable, fieldValues?: IntegerTable, tables?: Awaited<ReturnType<typeof retainOdtDocxTableWidths>>, creationDates?: IntegerTable, modificationDates?: IntegerTable, printDates?: IntegerTable, customFields?: SpanMap, customDates?: IntegerTable, durationFields?: IntegerTable, editingDuration = 0): Promise<SofficeSnapshot> {
   const spans = new IntegerTable(storage), decoder = new TextDecoder();
   let tokens = xml.tokens();
   const html = options.htmlTitle !== undefined, docx = options.docx !== undefined, structured = html || docx, encoder = new TextEncoder();
@@ -410,7 +412,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const insertions = docx ? await retainOdtDocxInsertions(xml, storage, signal) : undefined;
   let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
-    if (token.kind === "start-name" && ["text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:page-number", "text:page-count", "text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator", "text:user-defined", "text:editing-cycles", "text:editing-duration", "text:creation-date", "text:modification-date", "text:print-date", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
+    if (token.kind === "start-name" && ["text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:word-count", "text:page-number", "text:page-count", "text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator", "text:user-defined", "text:editing-cycles", "text:editing-duration", "text:creation-date", "text:modification-date", "text:print-date", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
   }
   const bookmarkEnds = new SpanMap(storage, signal);
   const commentEnds = new SpanMap(storage, signal);
@@ -767,6 +769,27 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       } else if (token.kind === "end-name" && ["text:initial-creator", "text:creator", "text:user-defined"].includes(await name(token)) && cachedPropertyField) {
         await markup('<w:r><w:fldChar w:fldCharType="end"/></w:r>');
         cachedPropertyField = false;
+      } else if (token.kind === "start-name" && await name(token) === "text:word-count") {
+        // Ignore the stale presentation. Keep NUMWORDS live so the reader can
+        // recalculate after layout, while matching Writer's pre-layout cache.
+        let empty = false;
+        for (;;) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done) return;
+          if (next.value.kind === "start-end") { empty = Boolean(next.value.empty); break; }
+        }
+        if (!empty) for (;;) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done || next.value.kind === "end-name" && await name(next.value) === "text:word-count") break;
+        }
+        for (const part of ['<w:fldChar w:fldCharType="begin"/>', '<w:instrText xml:space="preserve"> NUMWORDS </w:instrText>', '<w:fldChar w:fldCharType="separate"/>', `<w:${deleted ? "delText" : "t"}>${wordCount}</w:${deleted ? "delText" : "t"}>`, '<w:fldChar w:fldCharType="end"/>']) {
+          await markup("<w:r>");
+          await runProperties(token.range.start);
+          await markup(part + "</w:r>");
+        }
+        collapseSpace = false;
       } else if (token.kind === "start-name" && ["text:page-number", "text:page-count"].includes(await name(token))) {
         const total = await name(token) === "text:page-count";
         let attribute = "", selection = "current", adjustment = "0", format = "1", empty = false;

@@ -1,6 +1,6 @@
 import { createDeviceFuseFileSystem, createProjectedFuseFileSystem, FsError } from "@poe-code/safe-fs/runtime-core";
 import type { FuseDescriptorSource, FuseFileSystem, FuseStat } from "@poe-code/safe-fs/runtime-core";
-import type { CommandRegistry } from "../contracts/index.js";
+import { CommandRegistry } from "../contracts/index.js";
 
 export function createExecutableFileSystem(backing: FuseFileSystem, commands: CommandRegistry, providedDevices: boolean): FuseFileSystem {
   const interpreters = new Map(["bash", "sh", "zsh"].map(name => [name, {}]));
@@ -26,7 +26,17 @@ export function createExecutableFileSystem(backing: FuseFileSystem, commands: Co
     };
   };
   const names = () => [...commands.list().map(command => command.name), ...interpreters.keys()].filter(name => name !== "." && name !== "..");
-  const projected = createProjectedFuseFileSystem(backing, ["/bin", "/usr/bin"].map(path => ({ path, get, names })));
+  let definitions: ReturnType<CommandRegistry["list"]> = [], revision = {};
+  const metadataRevision = () => {
+    if (commands.get !== CommandRegistry.prototype.get || commands.has !== CommandRegistry.prototype.has || commands.list !== CommandRegistry.prototype.list) return undefined;
+    const current = commands.list();
+    if (current.length !== definitions.length || current.some((command, index) => command !== definitions[index])) {
+      definitions = current;
+      revision = {};
+    }
+    return revision;
+  };
+  const projected = createProjectedFuseFileSystem(backing, ["/bin", "/usr/bin"].map(path => ({ path, get, names })), metadataRevision);
   if (providedDevices) return projected;
   const view = createDeviceFuseFileSystem(projected);
   const destroy = view.destroy.bind(view);

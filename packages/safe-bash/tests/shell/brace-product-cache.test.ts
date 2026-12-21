@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { registerYieldCheckpoint } from "../../src/contracts/yield.js";
 import { expandBraces } from "../../src/shell/brace-expansion.js";
 import type { Word } from "../../src/shell/parser.js";
@@ -92,14 +92,15 @@ test("repeated literal products respect braceexpand changes and positional order
 test("repeated braces evaluate variables, substitutions and globs afresh", async context => {
   const { shell, fs, commands } = setup();
   context.after(() => shell.dispose());
+  await mkdirFusePath(fs, "/work");
   commands.register({ name: "add", async execute({ args }) {
-    await writeFuseFile(fs, `/${args[0]}`, new Uint8Array());
+    await writeFuseFile(fs, `/work/${args[0]}`, new Uint8Array());
     return { exitCode: 0 };
   } });
-  const result = await shell.exec('for value in a b; do add "$value"; args {$value,$(say "$value")}; args /{a,b}*; done');
+  const result = await shell.exec('for value in a b; do add "$value"; args {$value,$(say "$value")}; args /work/{a,b}*; done');
   assert.equal(result.exitCode, 0, result.stderr);
   assert.equal(result.stderr, "");
-  assert.equal(result.stdout, '["a","a"]["/a","/b*"]["b","b"]["/a","/b"]');
+  assert.equal(result.stdout, '["a","a"]["/work/a","/work/b*"]["b","b"]["/work/a","/work/b"]');
 });
 
 test("reuse preserves the cold expansion's exact memory reservations", async context => {

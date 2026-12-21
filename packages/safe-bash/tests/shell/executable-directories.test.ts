@@ -4,10 +4,54 @@ import { createReadOnlyFuseFileSystem } from "@poe-code/safe-fs/core";
 import { mkdirFusePath, readFuseDirectory, readFuseFile, removeFusePath, statFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { standardCommands } from "../../src/commands/index.js";
 import { metadataCommands } from "../../src/commands/metadata/index.js";
+import { CommandRegistry } from "../../src/contracts/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
+import { createExecutableFileSystem } from "../../src/shell/executable-filesystem.js";
 import { Shell } from "../../src/shell/index.js";
 
 const bytes = (value: string) => new TextEncoder().encode(value);
+
+test("executable metadata revisions follow registration, replacement and removal", async t => {
+  const backing = createMemoryFuseFileSystem(), commands = new CommandRegistry();
+  const fs = createExecutableFileSystem(backing, commands, true);
+  t.after(async () => { await fs.destroy(); await backing.destroy(); });
+  let revision = fs.metadataRevision;
+  assert.notEqual(revision, undefined);
+  assert.equal(fs.metadataRevision, revision);
+  for (const change of [
+    () => commands.register({ name: "tool", execute: () => ({ exitCode: 0 }) }),
+    () => commands.register({ name: "tool", execute: () => ({ exitCode: 1 }) }, { replace: true }),
+    () => commands.unregister("tool"),
+  ]) {
+    change();
+    assert.notEqual(fs.metadataRevision, revision);
+    revision = fs.metadataRevision;
+    assert.equal(fs.metadataRevision, revision);
+  }
+});
+
+test("custom registry lookup behavior does not certify stable metadata", async t => {
+  const backing = createMemoryFuseFileSystem();
+  const commands = new class extends CommandRegistry {
+    visible = true;
+    override get(name: string) { return this.visible ? super.get(name) : undefined; }
+  }([{ name: "tool", execute: () => ({ exitCode: 0 }) }]);
+  const fs = createExecutableFileSystem(backing, commands, true);
+  t.after(async () => { await fs.destroy(); await backing.destroy(); });
+  assert.equal(fs.metadataRevision, undefined);
+  assert.equal((await statFusePath(fs, "/bin/tool")).mode, 0o100555);
+  commands.visible = false;
+  await assert.rejects(statFusePath(fs, "/bin/tool"), { code: "ENOENT" });
+});
+
+test("custom registry enumeration is only queried when files are listed", async t => {
+  const commands = new class extends CommandRegistry {
+    override list(): never { throw new Error("enumeration unavailable"); }
+  }();
+  const shell = new Shell({ fs: createMemoryFuseFileSystem(), commands });
+  t.after(() => shell.dispose());
+  assert.equal((await shell.exec("true")).exitCode, 0);
+});
 
 for (const provided of [false, true]) test(`registered executables are ordinary read-only files, provided devices=${provided}`, async t => {
   const backing = createMemoryFuseFileSystem();
@@ -39,6 +83,15 @@ test("executable directories follow registry changes during and between executio
   assert.equal((await shell.exec("remove-tool; test ! -e /bin/live-tool && test ! -e /usr/bin/live-tool")).exitCode, 0);
   assert.equal((await shell.exec("ls /bin")).stdout.includes("live-tool"), false);
   assert.equal((await shell.exec("/usr/bin/live-tool")).exitCode, 127);
+  const glob = "printf '%s\\n' /bin/live-* /usr/bin/live-*";
+  assert.equal((await shell.exec(`${glob}; add-tool; ${glob}; remove-tool; ${glob}`)).stdout,
+    "/bin/live-*\n/usr/bin/live-*\n/bin/live-tool\n/usr/bin/live-tool\n/bin/live-*\n/usr/bin/live-*\n");
+  shell.commands.register(tool);
+  assert.equal((await shell.exec(glob)).stdout, "/bin/live-tool\n/usr/bin/live-tool\n");
+  shell.commands.register({ ...tool, execute: () => ({ exitCode: 29 }) }, { replace: true });
+  assert.equal((await shell.exec("/usr/bin/live-tool")).exitCode, 29);
+  shell.commands.unregister(tool.name);
+  assert.equal((await shell.exec(glob)).stdout, "/bin/live-*\n/usr/bin/live-*\n");
 });
 
 test("per-execution filesystems receive the executable view and retain supplied writable entries", async t => {

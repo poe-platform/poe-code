@@ -84,8 +84,9 @@ for (const locale of ["C", "C.UTF-8"]) {
 
 for (const finish of ["success", "prepare-cancel", "filter-cancel", "limit"] as const) {
   test(`extension index releases its accounted storage on ${finish}`, async context => {
-    const { fs, shell } = setup({ env: { LC_ALL: "C" } });
-    await writeFuseFile(fs, "/row.csv", new Uint8Array());
+    const { fs, shell } = setup({ cwd: "/work", env: { LC_ALL: "C" } });
+    await mkdirFusePath(fs, "/work");
+    await writeFuseFile(fs, "/work/row.csv", new Uint8Array());
     const pattern = "*.extension";
     const scopes = new Map<ValueScope, boolean>();
     const reserve = ValueScope.prototype.reserve;

@@ -132,9 +132,10 @@ for (const cwd of ["/", "/work"]) test(`native provider order is retained until 
   const { shell } = await fixture({ fs: native, cwd });
   try {
     const result = await shell.exec("argv .*; argv .?; argv *; shopt -s dotglob; argv .*; argv *; argv */*; argv . ..");
+    const executables = [...new Set([...shell.commands.list().map(command => command.name), "bash", "sh", "zsh"])].map(name => `bin/${name}`);
     assert.equal(result.stdout, encode(
-      [".a", ".z"], [".a", ".z"], cwd === "/" ? ["a", "dev", "z"] : ["a", "z"], [".a", ".z"],
-      cwd === "/" ? [".a", ".z", "a", "dev", "z"] : [".a", ".z", "a", "z"], cwd === "/" ? ["dev/null", "dev/random", "dev/urandom", "dev/zero"] : ["*/*"], [".", ".."],
+      [".a", ".z"], [".a", ".z"], cwd === "/" ? ["a", "bin", "dev", "usr", "z"] : ["a", "z"], [".a", ".z"],
+      cwd === "/" ? [".a", ".z", "a", "bin", "dev", "usr", "z"] : [".a", ".z", "a", "z"], cwd === "/" ? [...executables, "dev/null", "dev/random", "dev/urandom", "dev/zero", "usr/bin"].sort() : ["*/*"], [".", ".."],
     ));
     assert.equal(result.stderr, "");
     assert.equal(result.exitCode, 0);

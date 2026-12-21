@@ -34,7 +34,7 @@ test("glob results preserve sorted arguments with token storage admitted", async
     const result = await shell.exec("args *");
     assert.equal(result.exitCode, 0);
     assert.equal(result.stderr, "");
-    assert.equal(result.stdout, '["aaaaaa","bbbbbb","dev"]');
+    assert.equal(result.stdout, '["aaaaaa","bbbbbb","bin","dev","usr"]');
   } finally { await shell.dispose(); }
 });
 
@@ -54,9 +54,9 @@ for (const extra of [false, true]) {
   test(`glob enumeration ${extra ? "refuses one byte beyond" : "fills exactly"} the admitted byte budget`, async context => {
     const { shell, fs } = setup({ limits: { maxExpansionBytes: 4096 } });
     const names: string[] = [];
-    for (let index = 0; index < 64; index++) names.push(String(index).padStart(index === 0 ? 64 - Buffer.byteLength("dev") : 64, "x"));
+    for (let index = 0; index < 64; index++) names.push(String(index).padStart(index === 0 ? 64 - Buffer.byteLength("bindevusr") : 64, "x"));
     if (extra) names.push("z");
-    assert.equal(names.reduce((bytes, name) => bytes + Buffer.byteLength(name), Buffer.byteLength("dev")), extra ? 4097 : 4096);
+    assert.equal(names.reduce((bytes, name) => bytes + Buffer.byteLength(name), Buffer.byteLength("bindevusr")), extra ? 4097 : 4096);
     for (const name of names) await writeFuseFile(fs, `/${name}`, new Uint8Array());
     const enumeration = context.mock.method(fs, "opendir");
     const entries = context.mock.method(fs, "lookup");
@@ -77,7 +77,7 @@ for (const extra of [false, true]) {
         assert.equal(result.exitCode, 0);
         assert.equal(result.stdout, "");
         assert.equal(result.stderr, "");
-        assert.deepEqual(argumentsSeen, ["dev", ...names].toSorted());
+        assert.deepEqual(argumentsSeen, ["bin", "dev", "usr", ...names].toSorted());
         // Terminal wildcard entries need no lookup; redirect acquisition validates its parent.
         assert.deepEqual(entries.mock.calls.map(call => new TextDecoder().decode(call.arguments[1])).filter(name => names.includes(name)), []);
         assert.equal(creation.mock.callCount(), 1);

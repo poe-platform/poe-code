@@ -318,14 +318,14 @@ test("guarded completion: executable VFS delegates retain literal argv and norma
 
 test("guarded completion: slash targets never normalize basenames or bypass VFS checks", async () => {
   const { shell, fs } = setup();
-  await mkdirFusePath(fs, "/bin");
+  await mkdirFusePath(fs, "/custom");
   await mkdirFusePath(fs, "/directory");
-  await writeFuseFile(fs, "/bin/bash", encode("say actual-vfs"), { mode: 0o755 });
+  await writeFuseFile(fs, "/custom/bash", encode("say actual-vfs"), { mode: 0o755 });
   await writeFuseFile(fs, "/denied", encode("say BAD"), { mode: 0o644 });
   await writeFuseFile(fs, "/binary", Uint8Array.of(255), { mode: 0o755 });
   await writeFuseFile(fs, "/unknown", encode("#!/unknown\nsay BAD"), { mode: 0o755 });
   try {
-    for (const [target, status, output] of [["/bin/bash", 0, "actual-vfs\n"], ["/missing", 127, ""], ["/directory", 126, ""], ["/denied", 126, ""], ["/binary", 126, ""], ["/unknown", 126, ""]] as const) {
+    for (const [target, status, output] of [["/custom/bash", 0, "actual-vfs\n"], ["/missing", 127, ""], ["/directory", 126, ""], ["/denied", 126, ""], ["/binary", 126, ""], ["/unknown", 126, ""]] as const) {
       await writeFuseFile(fs, "/program", encode(`#!/usr/bin/env -S ${target}\nsay BAD`), { mode: 0o755 });
       const result = await shell.exec("/program");
       assert.equal(result.exitCode, status, `${target}: ${result.stderr}`);

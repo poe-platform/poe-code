@@ -18,7 +18,7 @@ test("literal wildcard arguments share a bounded directory listing", async conte
   assert.equal(result.stderr, "");
   assert.equal(result.stdout, "0\n");
   assert.equal(opens.mock.callCount(), 1);
-  assert.equal(reads.mock.callCount(), 4);
+  assert.equal(reads.mock.callCount(), 5);
   assert.equal(closes.mock.callCount(), 1);
 });
 

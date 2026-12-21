@@ -74,7 +74,26 @@ async function convert(input: Uint8Array, route: "command" | "file") {
 it("preserves long Unicode family names and decodes XML entities exactly once", async () => {
   const family = "Face" + "字".repeat(5500) + "&quot;";
   const input = document('<text:p text:style-name="Long">A</text:p>', style("Long", "paragraph", `fo:font-family="${family.replaceAll("&", "&amp;")}"`));
-  inspect(await convert(input, "command"), [["A", family]]);
+  const output = await convert(input, "command");
+  inspect(output, [["A", family]]);
+  const xml = parseXml(new TextDecoder().decode(readZipArchiveEntries(output).get("word/document.xml")));
+  const properties = [...elements(xml)].find(node => node.localName === "pPr");
+  const mark = properties?.children.find(node => node.localName === "rPr")?.children.find(node => node.localName === "rFonts");
+  assert.equal(mark?.attributes.find(attr => attr.localName === "ascii")?.value, family);
+  assert.equal(mark?.attributes.find(attr => attr.localName === "hAnsi")?.value, family);
+});
+it("keeps ordinary paragraph families independent of final spans, styled breaks and adjacent paragraphs", async () => {
+  const input = document('<text:p text:style-name="Body">A<text:span text:style-name="Visible">Z</text:span><text:span text:style-name="Break"><text:line-break/></text:span></text:p><text:p>Reset</text:p><text:p text:style-name="Body">Again</text:p>',
+    style("Body", "paragraph", 'fo:font-family="Courier New" fo:font-size="24pt"') +
+    style("Visible", "text", 'fo:font-family="Times New Roman" fo:font-size="12pt"') +
+    style("Break", "text", 'fo:font-family="Arial" fo:font-size="36pt"'));
+  const output = await convert(input, "file");
+  inspect(output, [["A", "Courier New"], ["Z", "Times New Roman"], ["Reset", undefined], ["Again", "Courier New"]]);
+  const xml = parseXml(new TextDecoder().decode(readZipArchiveEntries(output).get("word/document.xml")));
+  const paragraphs = [...elements(xml)].filter(node => node.localName === "p");
+  assert.deepEqual(paragraphs.map(p => p.children.find(node => node.localName === "pPr")?.children
+    .find(node => node.localName === "rPr")?.children.find(node => node.localName === "rFonts")?.attributes
+    .find(attr => attr.localName === "ascii")?.value), ["Courier New", undefined, "Courier New"]);
 });
 for (const failure of ["output limit", "cancellation"] as const) it(`preserves font-family source and existing DOCX on ${failure}`, async () => {
   const input = document('<text:p text:style-name="Mono">Marker</text:p>', style("Mono", "paragraph", 'fo:font-family="Courier New"'));

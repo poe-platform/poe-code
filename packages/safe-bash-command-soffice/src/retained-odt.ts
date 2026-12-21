@@ -514,9 +514,19 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     await markup(`<w:p><w:pPr>${keepNext ? "<w:keepNext/>" : ""}${breakBefore ? "<w:pageBreakBefore/>" : ""}${list ? `<w:numPr><w:ilvl w:val="${list % 9n}"/><w:numId w:val="${list / 9n}"/></w:numPr>` : ""}${tabs}${before !== undefined || after !== undefined || line !== undefined ? `<w:spacing${before !== undefined ? ` w:before="${before}"` : ""}${after !== undefined ? ` w:after="${after}"` : ""}${line !== undefined ? ` w:line="${line / 4n}" w:lineRule="${line % 4n === 2n ? "atLeast" : line % 4n === 1n ? "exact" : "auto"}"` : ""}/>` : ""}${!list && left !== undefined ? `<w:ind w:left="${left}" w:right="${right ?? 0n}" w:${firstLine < 0n ? "hanging" : "firstLine"}="${firstLine < 0n ? -firstLine : firstLine}"/>` : ""}<w:jc w:val="${value === 1n ? "center" : value === 2n ? "right" : value === 3n ? "both" : value === 4n ? "distribute" : "left"}"/>${tag === "text:h" ? `<w:outlineLvl w:val="${outlineLevel}"/>` : ""}`);
     if (list) await runProperties(token.range.start);
     else if (tag === "text:p") {
-      // DOCX marks use resolved paragraph sizes, including automatic overrides.
+      // DOCX marks use resolved paragraph fonts, including automatic overrides.
       const size = (await runs?.fonts.get(BigInt(token.range.start)) ?? 0n) >> 23n;
-      if (size) await markup(`<w:rPr><w:sz w:val="${size}"/></w:rPr>`);
+      const familySize = Number(await runs?.families.get(BigInt(token.range.start * 2 + 1)) ?? 0n);
+      if (size || familySize) {
+        await markup("<w:rPr>");
+        if (familySize) {
+          const family = await escaped({position: Number(await runs!.families.get(BigInt(token.range.start * 2))), size: familySize}, true);
+          await markup('<w:rFonts w:ascii="'); await add(family);
+          await markup('" w:hAnsi="'); await add(family); await markup('"/>');
+        }
+        if (size) await markup(`<w:sz w:val="${size}"/>`);
+        await markup("</w:rPr>");
+      }
     }
     await markup("</w:pPr>");
   };

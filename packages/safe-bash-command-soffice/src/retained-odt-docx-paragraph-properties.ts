@@ -16,6 +16,7 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
   const spacing = await retainOdtSpacing(content, definitions, storage, signal);
   const fonts = await retainOdtFonts(content, definitions, storage, signal);
   const tabs = await retainOdtTabs(content, definitions, storage, signal);
+  const borderPositions = new IntegerTable(storage), borderSizes = new IntegerTable(storage);
   const tabPositions = new IntegerTable(storage), tabSizes = new IntegerTable(storage);
   const alignment = new IntegerTable(storage), breaks = new IntegerTable(storage), backgrounds = new IntegerTable(storage);
   const ordinary = new IntegerTable(storage);
@@ -25,7 +26,18 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
   const keepNext = new IntegerTable(storage), keepLines = new IntegerTable(storage), widowControl = new IntegerTable(storage), left = new IntegerTable(storage), right = new IntegerTable(storage);
   const before = new IntegerTable(storage), after = new IntegerTable(storage), firstLine = new IntegerTable(storage), line = new IntegerTable(storage);
   for await (const paragraph of content.elements(0, content.count, ["p", "h"], true)) {
-    const {alignment: value, background, breakBefore, breakAfter, indent, keepNext: keep, keepLines: together, widowControl: widow} = await properties(paragraph);
+    const {alignment: value, box, background, breakBefore, breakAfter, indent, keepNext: keep, keepLines: together, widowControl: widow} = await properties(paragraph);
+    let borders = "";
+    for (const edge of ["top", "left", "bottom", "right"] as const) {
+      const border = box.borders[edge];
+      if (border === undefined) continue;
+      borders += border ? `<w:${edge} w:val="${border.style ?? "single"}" w:sz="${Math.round(border.width * 8)}" w:space="0" w:color="${border.color.toUpperCase()}"/>` : `<w:${edge} w:val="nil"/>`;
+    }
+    if (borders) {
+      const bytes = new TextEncoder().encode(`<w:pBdr>${borders}</w:pBdr>`);
+      await borderPositions.set(BigInt(paragraph.name.start), BigInt(await storage.append(bytes)));
+      await borderSizes.set(BigInt(paragraph.name.start), BigInt(bytes.length));
+    }
     if (background !== undefined) await backgrounds.set(BigInt(paragraph.name.start), BigInt(`0x${background}`) + 1n);
     // IntegerTable is unsigned; retain the sign in the low bit.
     for (const [table, value] of [[left, indent.left], [right, indent.right], [firstLine, indent.firstLine]] as const) {
@@ -57,5 +69,5 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
     if (margins.before !== undefined) await before.set(BigInt(paragraph.name.start), BigInt(Math.round(margins.before * 20)));
     if (margins.after !== undefined) await after.set(BigInt(paragraph.name.start), BigInt(Math.round(margins.after * 20)));
   }
-  return {ordinary, alignment, breaks, backgrounds, before, after, line, left, right, firstLine, keepNext, keepLines, widowControl, tabPositions, tabSizes, defaultTabDistance: tabs.defaultDistance};
+  return {ordinary, alignment, breaks, backgrounds, before, after, line, left, right, firstLine, keepNext, keepLines, widowControl, tabPositions, tabSizes, borderPositions, borderSizes, defaultTabDistance: tabs.defaultDistance};
 }

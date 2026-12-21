@@ -277,7 +277,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     }
   }
   async setParagraphBox(index: number, box: RetainedParagraphBox | undefined): Promise<void> {
-    if (!box) return;
+    if (!box || !Object.values(box.borders).some(Boolean) && !Object.values(box.padding).some(Boolean)) return;
     this.signal.throwIfAborted();
     const bytes = new TextEncoder().encode(JSON.stringify(box));
     await this.paragraphBoxes.set(BigInt(index * 2), BigInt(await this.storage.append(bytes)));

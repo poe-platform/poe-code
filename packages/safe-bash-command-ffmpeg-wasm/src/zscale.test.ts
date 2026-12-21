@@ -7,7 +7,8 @@ import fixtures from "./fixtures/zscale.json" with { type: "json" };
 
 before(() => preloadFfmpegWasm(new URL("../dist/runtime/", import.meta.url)));
 
-// Recorded FFmpeg 7.0.2 output for moving rectangles and textured gray frames.
+// Recorded FFmpeg 7.0.2 output for gray frames and YUV444P doubling.
+// YUV point cases use textured planes; bicubic cases check constant preservation.
 for (const fixture of fixtures) {
   test(`zscale matches every native byte through EOF: ${fixture.name}`, async t => {
     const fs = createMemoryFuseFileSystem();

@@ -22,7 +22,8 @@ function convert(input: Uint8Array) {
 }
 
 // Actual Matbee 2.7.2 / LibreOffice WASM 24.8.8.0.0 geometry; glyph and
-// kerning-off command hashes protect the pre-change source, including distinct glyph gaps.
+// kerning-off command hashes protect distinct glyph gaps. Glyph records include
+// the completed 14pt-to-10pt Body origin; preceding glyphs and strokes are unchanged.
 for (const sample of recorded) it(`completes synchronous isolated double ${sample.id}`, async () => {
   const input = gunzipSync(readFileSync(new URL(`./fixtures/docx-sync-kerned-double/${sample.id}.docx.gz`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), sample.inputSha256);

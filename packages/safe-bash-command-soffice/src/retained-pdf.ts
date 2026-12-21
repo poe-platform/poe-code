@@ -2865,10 +2865,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (odtHintBoundary) await finishStrike();
             if (paintedStyle !== active || bookmarkBoundary || emptyFieldBoundary || odtHintBoundary || commentBoundary) {
               const sameProperties = !bookmarkBoundary && !emptyFieldBoundary && !odtHintBoundary && !commentBoundary && sameDocxRunProperties(paintedStyle, active);
-              // Text and underline color changes end Writer portions; decoration selections do
-              // not. Keep the existing script, bidi, tracking and font guards.
-              const kernedColorBoundary = !odtBodyPaint && simpleUnderlineText && quantizedKerning && paintedStyle?.autoKerning
-                && ((paintedStyle.color ?? "000000") !== (active?.color ?? "000000")
+              // Size, text color and underline color changes end Writer portions;
+              // decoration selections do not. Keep script, bidi and tracking guards.
+              const kernedPortionBoundary = !odtBodyPaint && simpleUnderlineText && quantizedKerning && paintedStyle?.autoKerning
+                && (paintedSize !== (active?.size ?? size)
+                  || (paintedStyle.color ?? "000000") !== (active?.color ?? "000000")
                   || paintedStyle.underline && active?.underline
                   && (paintedStyle.underlineColor ?? paintedStyle.color ?? "000000") !== (active?.underlineColor ?? active?.color ?? "000000"))
                 && !paintedStyle.verticalAlign && !paintedStyle.spaceExpansion
@@ -2906,10 +2907,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (!sameProperties && (bodyPaint || endnotePaint && !paintedStyle?.verticalAlign) && (!wordSpacing || endnoteLayout) && paintedStyle
                 && (courierComment || odtPhysicalBoundary || paintedStyle.verticalAlign || odtBodyPaint && paintedStyle.fontFamily === "Helvetica" && paintedStyle.sourceFontFamily?.toLowerCase() === "arial" && odtPortionBoundary
                   || paintedStyle.fontFamily === "Arial" || paintedStyle.fontFamily === "Times New Roman" || bodyPaint && paintedStyle.fontFamily === "Carlito" && !paintedStyle.pageField)
-                && !paintedStyle.characterSpacing && (!paintedStyle.autoKerning || kernedColorBoundary) && !paintedStyle.smallCaps
+                && !paintedStyle.characterSpacing && (!paintedStyle.autoKerning || kernedPortionBoundary) && !paintedStyle.smallCaps
                 && !paintedStyle.rotation && !paintedStyle.image && !paintedStyle.math && (!paintedStyle.pageField || bodyPaint)
                 && (paintedStyle.horizontalScale ?? 100) === 100) {
-                if (kernedColorBoundary && continuesRunKerning(paintedStyle, active)) {
+                if (kernedPortionBoundary && continuesRunKerning(paintedStyle, active)) {
                   // The preceding portion owns this pair, including space-to-text.
                   // Read one UTF-8 character without consuming either style cursor.
                   const decoder = new TextDecoder();

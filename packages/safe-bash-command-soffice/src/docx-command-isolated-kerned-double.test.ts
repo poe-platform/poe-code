@@ -61,9 +61,9 @@ async function convert(input: Uint8Array) {
 // Strokes are recorded from actual LibreOfficeDev 24.8.8.0.0 WASM / Matbee 2.7.2,
 // wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Input/reference hashes identify
 // the original documents; the builder keeps their relevant document properties.
-// Glyph hashes come from the archived command PDFs before the paint correction.
-// Two expanded Arial pages have existing glyph differences from WASM; these
-// assertions deliberately preserve those glyphs and test decoration separately.
+// Glyph hashes retain the archived command records with the following 10pt
+// Body origin completed at the size boundary. Preceding glyphs and decoration
+// are unchanged; these assertions protect both independently.
 for (const sample of recorded) it(`paints recorded isolated double underline ${sample.id}`, async () => {
   const page = await convert(document(sample.family, sample.kerning, sample.layout === "end" ? "ending" : sample.layout));
   assert.equal(createHash("sha256").update(JSON.stringify(page.glyphs)).digest("hex"), sample.glyphSha256, "every archived glyph record retained");

@@ -64,11 +64,12 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
     const paintOffset = glyph.rotation ? 0 : textOriginOffset + (glyph.notePaintOffset ?? (bodyBidiOrigin
       ? (glyph.bidiOriginOffset ?? 0) + (quantizedKerning ? 0 : glyph.bodyPaintOffset ?? 0) : 0));
     const previous = glyphs[index - 1];
-    const colorBoundary = quantizedKerning && trackedGlyphs
-      && ((previous?.style?.color ?? "000000") !== (style?.color ?? "000000")
+    const portionBoundary = quantizedKerning && trackedGlyphs
+      && (((previous?.style?.color ?? "000000") !== (style?.color ?? "000000")
         || previous?.style?.underline && style?.underline
         && (previous?.style?.underlineColor ?? previous?.style?.color ?? "000000") !== (style?.underlineColor ?? style?.color ?? "000000"))
-      && previous?.font === glyph.font && previous.size === glyph.size
+        && previous?.font === glyph.font && previous.size === glyph.size
+        || previous && previous.size !== glyph.size)
       && Math.abs(previous.x + previous.advance - glyph.x) <= 0.000001;
     if (!quantizedKerning || !sameDocxRunProperties(previous?.style, style) || previous?.font !== glyph.font
       || previous.size !== glyph.size || Math.abs(previous.x + previous.advance - glyph.x) > 0.000001) trackedGlyphs = undefined;
@@ -83,10 +84,10 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
       const hardBlank = trackedGlyphs && (glyph.unicode === "\u00a0" || previous?.unicode === "\u00a0");
       const kern = trackedGlyphs && !hardBlank ? runKerning(previous!.unicode, glyph.unicode, !!style.bold, !!style.italic, style.fontFamily) * glyph.size : 0;
       if (!trackedGlyphs || hardBlank) {
-        // Hard blanks and real color portions complete independently in twips.
+        // Hard blanks, size and real color portions complete independently in twips.
         // Accumulate each completed width; rounding raw glyph.x loses prior
         // portions. Decoration-only selections keep their existing pair origin.
-        origin = hardBlank || colorBoundary ? origin + Math.round((glyph.x - portionStart) * 20) / 20 : glyph.x;
+        origin = hardBlank || portionBoundary ? origin + Math.round((glyph.x - portionStart) * 20) / 20 : glyph.x;
         portionStart = glyph.x;
         trackedGlyphs = docxTrackedGlyphs(glyph.size, !!style.bold, !!style.italic, style.fontFamily, 0);
         painted = beforeSpace;

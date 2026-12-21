@@ -68,7 +68,7 @@ async function convert(sample: typeof recorded[number], route = "command") {
 }
 
 // Recorded actual LibreOffice WASM 24.8.8.0.0 / Matbee 2.7.2 geometry.
-// Keep each renderer's exact glyph records, including completed color portions.
+// Keep each renderer's exact glyph records, including completed color and size portions.
 // Color-split common selections remain on their existing path; their recorded
 // WASM geometry documents the separate mismatch without broadening admission.
 for (const route of ["command", "sync"]) for (const sample of recorded) it(`retains isolated single underline ${sample.id} (${route})`, async () => {

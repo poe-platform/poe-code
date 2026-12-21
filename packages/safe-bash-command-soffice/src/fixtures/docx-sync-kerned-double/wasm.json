@@ -68,7 +68,7 @@
     "id": "list-Courier-New-on-double",
     "inputSha256": "e0cdb92dbe83776f2421e4d694185899f3a3052b152cfd2f64343fef511540ab",
     "wasmSha256": "ce5642971c9e4b890cb4d5a27207e2c7c2e387a10cd8bd586fbd16ef22173dd8",
-    "syncGlyphSha256": "5428d71e372a9aab4d5fdefbd8bfd95aae31554b2f564c0ba6236dc2ccc5ef3e",
+    "syncGlyphSha256": "52101d8532719066dfbbc00c5153dea6679fdfe95843750b97cf6edc3f66c2e4",
     "commandSha256": "c746f11c0adfc025232fb42579a0e3eb61dfbecded918241b44e12aaa347b4ac",
     "paths": [
       {
@@ -133,7 +133,7 @@
     "id": "list-Courier-New-default-double",
     "inputSha256": "92cdd144ecad617519390268571149f0ccf37e5946908b920f6557a52f24d284",
     "wasmSha256": "8a2a04a0071f306f4e5a44dbfbca16b26248e02491b9c8061a7eee40516f3bfb",
-    "syncGlyphSha256": "785e5fc32628a8071ce68ffc42ba2b65f2767f262b81f765e374d41721ecc6c8",
+    "syncGlyphSha256": "71e3b108764cc392407144cd1784b3f175fdeb3b2a1c5b224ce782d8f2217dc4",
     "commandSha256": "92fa2e9a670ea8195d28e17c767f78d06a895f2c3578113e494b9f4a1b37fd90",
     "paths": [
       {
@@ -263,7 +263,7 @@
     "id": "list-Arial-on-double",
     "inputSha256": "9561d95f043b91548a23e5592f53d043d2c86c03b801004990de211d3b525b5f",
     "wasmSha256": "975dd5219b7df970d0d34dacd7e9ccd49d9b49be191c68a6a30301d524287e02",
-    "syncGlyphSha256": "d09fecc25431e0c0697265c8ee0085296e19046c330e1af06bbbc922fa91ecff",
+    "syncGlyphSha256": "2456d73c6fc3acecb17cfb9894c0877714f1df6d41472e657271008ba6bbc5a8",
     "commandSha256": "dec9956a5d6196f8db44f9c5f62d294fc527972effba1a971782dce730d15276",
     "paths": [
       {
@@ -328,7 +328,7 @@
     "id": "list-Arial-default-double",
     "inputSha256": "750a700158970c0ffd2746bd1bdd67ab00593fbba40e536776fe1920b295b40c",
     "wasmSha256": "892e4436946b35dd88b92b6fe5aa45597799de5361f7cecb1b06a434949e164e",
-    "syncGlyphSha256": "e3a08e8621f5a614ec2d4ebcdea9fe2d61be56e4e45dbf6587fb1f456b5a9131",
+    "syncGlyphSha256": "a9ad242e7723e99888e6970aa0dfef8bb8bb62eb0ed4a92042ee05cf9e853188",
     "commandSha256": "4ad5af7a84472e38a1d3c7e754df062454f679f72577902d488600af134248dd",
     "paths": [
       {
@@ -458,7 +458,7 @@
     "id": "literal-Courier-New-on-double",
     "inputSha256": "6a307106a494ddc651a85d95454042de20b29f84dd3b9d93bf4312ffeed5c118",
     "wasmSha256": "dafc417d7a2a379689a9db54298d84f66b584304e84cbd3601fc728ca2b076a7",
-    "syncGlyphSha256": "5428d71e372a9aab4d5fdefbd8bfd95aae31554b2f564c0ba6236dc2ccc5ef3e",
+    "syncGlyphSha256": "52101d8532719066dfbbc00c5153dea6679fdfe95843750b97cf6edc3f66c2e4",
     "commandSha256": "c746f11c0adfc025232fb42579a0e3eb61dfbecded918241b44e12aaa347b4ac",
     "paths": [
       {
@@ -523,7 +523,7 @@
     "id": "literal-Courier-New-default-double",
     "inputSha256": "041022c3a361911a924d6022c3725b966cd273fe7d6e9721bde73237f8a03c9c",
     "wasmSha256": "962b037324cbdcc0400744f21cbff1abc5fdc7b8a6099ace96b7bfd8c7b184b5",
-    "syncGlyphSha256": "785e5fc32628a8071ce68ffc42ba2b65f2767f262b81f765e374d41721ecc6c8",
+    "syncGlyphSha256": "71e3b108764cc392407144cd1784b3f175fdeb3b2a1c5b224ce782d8f2217dc4",
     "commandSha256": "92fa2e9a670ea8195d28e17c767f78d06a895f2c3578113e494b9f4a1b37fd90",
     "paths": [
       {
@@ -653,7 +653,7 @@
     "id": "literal-Arial-on-double",
     "inputSha256": "8ef21edca2e8ee7b3de61cf4967431c0b196ba9b45dd4cdb16dc143fef011992",
     "wasmSha256": "524e80eb1e726c04fc850062927899b37b3ecd40629d6b6a3bd4feba0a4e020c",
-    "syncGlyphSha256": "d09fecc25431e0c0697265c8ee0085296e19046c330e1af06bbbc922fa91ecff",
+    "syncGlyphSha256": "2456d73c6fc3acecb17cfb9894c0877714f1df6d41472e657271008ba6bbc5a8",
     "commandSha256": "dec9956a5d6196f8db44f9c5f62d294fc527972effba1a971782dce730d15276",
     "paths": [
       {
@@ -718,7 +718,7 @@
     "id": "literal-Arial-default-double",
     "inputSha256": "2a318a1d5c02f8639b5af164e1193f7803757330fbd88c95d11402985f7d3440",
     "wasmSha256": "80b38008d18bb8a84c65fab51a4057baccda208e332fd19ac480dbe4b85ae178",
-    "syncGlyphSha256": "e3a08e8621f5a614ec2d4ebcdea9fe2d61be56e4e45dbf6587fb1f456b5a9131",
+    "syncGlyphSha256": "a9ad242e7723e99888e6970aa0dfef8bb8bb62eb0ed4a92042ee05cf9e853188",
     "commandSha256": "4ad5af7a84472e38a1d3c7e754df062454f679f72577902d488600af134248dd",
     "paths": [
       {
@@ -783,7 +783,7 @@
     "id": "Arial-on-pair-double",
     "inputSha256": "81d7232bd996f8b3c6368fb3d8bcc4cb58b91459b1e7f9a43697365967d32e57",
     "wasmSha256": "a80a35fdec47a06fe8a83ca366adb0abcc3742c2cd89f7f71df459277b406c25",
-    "syncGlyphSha256": "54a7e81dcf000053c12b242bd444e037c922c6d879515f55d266e60b9206beac",
+    "syncGlyphSha256": "8a601df208ecba3939fbd64414f08154e2261602343b984d53d45930c8905848",
     "commandSha256": "0747f6a7d742a1993b26ef6d8cfd2991bb4a1b41629deb3e852fd9308650829f",
     "paths": [
       {
@@ -848,7 +848,7 @@
     "id": "Arial-on-words-double",
     "inputSha256": "3e6d6a8aac540750aa9a183ca0c076136eea03b1be4c51f590b9ed12174d6308",
     "wasmSha256": "8ec20f0e05771a23354a2471d898fdf0aa5550a58186a20f513476a1ceb79899",
-    "syncGlyphSha256": "4a5077aba107b4a27ce9c2f1ab89f5cf23ff84107af09d895993f267a78c51bb",
+    "syncGlyphSha256": "ecae9b187e540974c577c6aa8770c0051c3c9ac6c5b640377bba098e6400c150",
     "commandSha256": "c82fdd4a47e94175bb381320887de5ec2f4d90a66679ffa5c872e3b3f5930ac6",
     "paths": [
       {
@@ -913,7 +913,7 @@
     "id": "Arial-on-leading-double",
     "inputSha256": "9496a22e2d8da7bf70e3f775fca469f06f55bf0420bd2a723d47cd391b05d56f",
     "wasmSha256": "680f5347ccf4d2cf9548a0767bc4fa48950b4303bd82c8c42c5f1e96e6866cdb",
-    "syncGlyphSha256": "932f2039faf61a3e2316c805d649f0d349afb8cb7570d842ddce106036ff610e",
+    "syncGlyphSha256": "5025b9008e45750aa2f5c625ec2926ab114e0b3b81d63dce18a8bdf39cab1081",
     "commandSha256": "8e7d69b7127f99b3720889e04c7a207062a16a24f025099480c2318787df0cc1",
     "paths": [
       {
@@ -978,7 +978,7 @@
     "id": "Arial-on-repeated-double",
     "inputSha256": "99076cfb3089051165da5b7c8b6a32e70e96d06c1ffd47755ae10413a9dc07d4",
     "wasmSha256": "7345f2e8b483041d92e12c067583b0686377b431c60c7a6c18cc1f601b1c5b8a",
-    "syncGlyphSha256": "4dee971e07281d72e543a6fbdb3ca069c348a3bdfe2ed4e5d9693c574870f40f",
+    "syncGlyphSha256": "1a2b6192d8ed03aa206f6ff7059272e75b8bc8a2817df2528bb93104a7e6a166",
     "commandSha256": "10873ec5457aaff7a01767f4a934f2f31c552a1584312f080621f36d78ae4f50",
     "paths": [
       {
@@ -1043,7 +1043,7 @@
     "id": "Arial-on-end-double",
     "inputSha256": "4abd555a0206af3394fc4197c57e7d49e948e7c06f6fb625128f484e5b342336",
     "wasmSha256": "0e84cffdf9c4d680d40448740d1a46e149c9beff24af296443785ea96d933b7b",
-    "syncGlyphSha256": "c286c7dfd0460c79502b7afc3b466ab2ba11c35d08b4f7ca8c2e9d267de5dfe0",
+    "syncGlyphSha256": "c0ad419d5e583b6ef65e31cf6c1a4da0f3c8624c7bc32770bd73ba314d934874",
     "commandSha256": "92dbea791468cbcd8d6a9351da9d13bfeea4bde2693daab35fd9e213e02358eb",
     "paths": [
       {
@@ -1433,7 +1433,7 @@
     "id": "Courier-New-on-pair-double",
     "inputSha256": "302df20eef3423c26e0a24646cd19c45ac3fc7b7f694b806d7150aa8e2c3a365",
     "wasmSha256": "30d7dfe1989c8ae81c70f5dbf25288eb938ab58df3f8d1fce4cf37bb38c41025",
-    "syncGlyphSha256": "c0f0b96eea7e8f8422940e006c0ff101ea843322df786487ceba7706adc5b442",
+    "syncGlyphSha256": "f064b9dc387392bbd9c6333057454eb98cede1155bd23ecb6bceda75f305745a",
     "commandSha256": "cc5d24144498a2a9262a7ddaa475448e341172a1e92e8a6b1dcea99b7d2692ec",
     "paths": [
       {
@@ -1498,7 +1498,7 @@
     "id": "Courier-New-on-words-double",
     "inputSha256": "f08d0f5f121eb83c3a870f7cbe5944d796c90633d6c411a1bfd8e2ba8848994e",
     "wasmSha256": "7049a9d1e2aa12b6311095e519e90ea73d028ad015a751525c63c5b4db7451db",
-    "syncGlyphSha256": "ecf6028da0990c2d1e56e6aacf21548d795212bbaf24fee76c65819838dc595f",
+    "syncGlyphSha256": "d9e16256cc73f4569aeb39e4521a85a0d8b280b5f6506ec80deaa893141796bd",
     "commandSha256": "9eb1b0a47646cc33d24433bd9cc5e518acaa8cd77574c0e62ff97dafe5741a7d",
     "paths": [
       {
@@ -1563,7 +1563,7 @@
     "id": "Courier-New-on-leading-double",
     "inputSha256": "3194d17e7678c787b9ce5a03f2d6822fc40c659a2349f0796c7c080ecbec673c",
     "wasmSha256": "b1ae9858553d0fa4276fb7532f2fab896cd1375c40bbfc75f0176a80f83c15c6",
-    "syncGlyphSha256": "9a44612c99d9037fd5e063713a63d72b61b9f104477c84d890bd46a5ef114f5c",
+    "syncGlyphSha256": "4437fda3e9c81087a9049513d6630aa46fa2bd3bf8cf2e3a30ebe4132d96f281",
     "commandSha256": "451a81e46584d95ecffeab88fa20c3a3dad6476d29012503bd1acd550b1c56fc",
     "paths": [
       {
@@ -1628,7 +1628,7 @@
     "id": "Courier-New-on-repeated-double",
     "inputSha256": "e465a32dbc8880796324a1be086042e348ea215d2caf68e4de0ee5838be01791",
     "wasmSha256": "99fb226273f52642f28074cb49aa2f1143e2c4fd51b03dbafec845ccf7db9316",
-    "syncGlyphSha256": "2b6dc797766ba19f42a24e8973d9f86d4b4d88f312196950186f4a1f733f677a",
+    "syncGlyphSha256": "ae3a48385d44a1073ffc192c4ca1f18a7ba138c7725c0fd9386f1e10bc7c4eb6",
     "commandSha256": "fedc4767b9e04d604b66e4a359b87ae5835bada52f7c09fdb57cacb42517d467",
     "paths": [
       {
@@ -1693,7 +1693,7 @@
     "id": "Courier-New-on-end-double",
     "inputSha256": "be5228595ff7a6fad57e14650a2ae8d34fe03ac284e21666c41e42995a9c4ffa",
     "wasmSha256": "9edc5a04fadc1c068fd43302a5a81b4f0ef3b5f731d78d4230be6409f19b6219",
-    "syncGlyphSha256": "978f1341728f9d5bb1257413c2ba88a8cd5850ac16a27be1329b5e0438bb0bd9",
+    "syncGlyphSha256": "63acc04e8ed90af1e8043d8469eb4c1320919ed9173e1cd896185dad8e9a3ecf",
     "commandSha256": "fb1d49e9e7f0eb0c19976fb8aee9962b83559777470fc4c9903a03b163c5b2f6",
     "paths": [
       {

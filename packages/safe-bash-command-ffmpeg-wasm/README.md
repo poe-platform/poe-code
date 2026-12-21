@@ -32,6 +32,9 @@ to blend matching video streams. Weights repeat their final value for omitted
 inputs; nonzero `scale` overrides normalization and `planes` selects planes to mix.
 Gray8, Gray16 and 10-bit YUV retain native sample precision and nearest-even rounding.
 
+Use `fspp=quality=4:qp=3` to reduce block artifacts in 8-bit grayscale video
+while preserving frame count and timing.
+
 The `hue` filter processes 10-bit and 16-bit planar YUV at native depth.
 Use `hue=s=0` to neutralize chroma while preserving every luma bit.
 

@@ -1,0 +1,257 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "cases": [
+    {
+      "id": "arial-short-min12",
+      "sha256": "fe00fd83e75e587b94d1880d643db3a26b08fb81398db5933e96bdca4e1e9851",
+      "heights": [
+        {
+          "val": "240",
+          "hRule": "atLeast"
+        },
+        {
+          "val": "240",
+          "hRule": "atLeast"
+        }
+      ]
+    },
+    {
+      "id": "arial-short-min36",
+      "sha256": "36837733702bac589dab37c6edd347ce67152b55e8eed098fe6637d5d0abdae4",
+      "heights": [
+        {
+          "val": "720",
+          "hRule": "atLeast"
+        },
+        {
+          "val": "720",
+          "hRule": "atLeast"
+        }
+      ]
+    },
+    {
+      "id": "arial-short-min72",
+      "sha256": "88216cc208640fafdf47ac5b013467d59d973ee404e1cacfdb67919a27e15cd2",
+      "heights": [
+        {
+          "val": "1440",
+          "hRule": "atLeast"
+        },
+        {
+          "val": "1440",
+          "hRule": "atLeast"
+        }
+      ]
+    },
+    {
+      "id": "arial-multiline-min12",
+      "sha256": "175bf8d9c4e4a5d357c9531007244b6c2889bdb89ae88065056dc770a1e29cff",
+      "heights": [
+        {
+          "val": "240",
+          "hRule": "atLeast"
+        },
+        {
+          "val": "240",
+          "hRule": "atLeast"
+        }
+      ]
+    },
+    {
+      "id": "arial-multiline-min36",
+      "sha256": "1c5ffe39598f3a47aa3efe940059e6d061fab157a655db313f255125ed9bcd38",
+      "heights": [
+        {
+          "val": "720",
+          "hRule": "atLeast"
+        },
+        {
+          "val": "720",
+          "hRule": "atLeast"
+        }
+      ]
+    },
+    {
+      "id": "arial-multiline-min72",
+      "sha256": "615e6525fec920bdadbde884bb80665f6e31e62237053ebeffa4af42b8ef0ddf",
+      "heights": [
+        {
+          "val": "1440",
+          "hRule": "atLeast"
+        },
+        {
+          "val": "1440",
+          "hRule": "atLeast"
+        }
+      ]
+    },
+    {
+      "id": "times-short-min12",
+      "sha256": "34f23b7e4272fb0097c2c96c105d0a3db53f1d985d140080c13d8cf16f7c3521",
+      "heights": [
+        {
+          "val": "240",
+          "hRule": "atLeast"
+        },
+        {
+          "val": "240",
+          "hRule": "atLeast"
+        }
+      ]
+    },
+    {
+      "id": "times-short-min36",
+      "sha256": "7bf090519524c2fa55d534835c5d38e0ea3641daf58dc7977edb732beb9be4d5",
+      "heights": [
+        {
+          "val": "720",
+          "hRule": "atLeast"
+        },
+        {
+          "val": "720",
+          "hRule": "atLeast"
+        }
+      ]
+    },
+    {
+      "id": "times-short-min72",
+      "sha256": "e193ee27537efd71267fbff890d23891cc90dfe3ee67c67d2a192e6261937aa9",
+      "heights": [
+        {
+          "val": "1440",
+          "hRule": "atLeast"
+        },
+        {
+          "val": "1440",
+          "hRule": "atLeast"
+        }
+      ]
+    },
+    {
+      "id": "times-multiline-min12",
+      "sha256": "757cba330af06a301de33b3f1edad476a8e9c4fe1ae5fa40d9e7a58e5f553eab",
+      "heights": [
+        {
+          "val": "240",
+          "hRule": "atLeast"
+        },
+        {
+          "val": "240",
+          "hRule": "atLeast"
+        }
+      ]
+    },
+    {
+      "id": "times-multiline-min36",
+      "sha256": "50f641d4de59f076f3e3fe2ced3938234d53c2a31b599fa498917395931f92c4",
+      "heights": [
+        {
+          "val": "720",
+          "hRule": "atLeast"
+        },
+        {
+          "val": "720",
+          "hRule": "atLeast"
+        }
+      ]
+    },
+    {
+      "id": "times-multiline-min72",
+      "sha256": "365d5a0189e4f728dff1771c0fc5e120aed63104a24cd2944134805bc4f7c32c",
+      "heights": [
+        {
+          "val": "1440",
+          "hRule": "atLeast"
+        },
+        {
+          "val": "1440",
+          "hRule": "atLeast"
+        }
+      ]
+    },
+    {
+      "id": "courier-short-min12",
+      "sha256": "94fcaae9b0726d34adeadd32c381a54ffe904f9de8a217604dab3f5e24ab37b7",
+      "heights": [
+        {
+          "val": "240",
+          "hRule": "atLeast"
+        },
+        {
+          "val": "240",
+          "hRule": "atLeast"
+        }
+      ]
+    },
+    {
+      "id": "courier-short-min36",
+      "sha256": "c272f6e01b705e252c65b3638b82f35f25dc70641fb69152fb9799da55cdbc20",
+      "heights": [
+        {
+          "val": "720",
+          "hRule": "atLeast"
+        },
+        {
+          "val": "720",
+          "hRule": "atLeast"
+        }
+      ]
+    },
+    {
+      "id": "courier-short-min72",
+      "sha256": "3d3ee9a159cb4f88cd582f9be9dcc10c9e8672d29e9f6a070c17e2b393e64965",
+      "heights": [
+        {
+          "val": "1440",
+          "hRule": "atLeast"
+        },
+        {
+          "val": "1440",
+          "hRule": "atLeast"
+        }
+      ]
+    },
+    {
+      "id": "courier-multiline-min12",
+      "sha256": "443c9f2d8dfd188d1e6ac36b70c4f6162a37ea4dba6605a4b661dabc1b6efbe2",
+      "heights": [
+        {
+          "val": "240",
+          "hRule": "atLeast"
+        },
+        {
+          "val": "240",
+          "hRule": "atLeast"
+        }
+      ]
+    },
+    {
+      "id": "courier-multiline-min36",
+      "sha256": "4003f14ff45fc11b799abcbbef70297dcaadf7d8a287221fe282227352ccdc82",
+      "heights": [
+        {
+          "val": "720",
+          "hRule": "atLeast"
+        },
+        {
+          "val": "720",
+          "hRule": "atLeast"
+        }
+      ]
+    },
+    {
+      "id": "courier-multiline-min72",
+      "sha256": "8f9e9485edb3446ceb0066fb5ca844fd09d48e5e70e61606d6b7c9130e25e080",
+      "heights": [
+        {
+          "val": "1440",
+          "hRule": "atLeast"
+        },
+        {
+          "val": "1440",
+          "hRule": "atLeast"
+        }
+      ]
+    }
+  ]
+}

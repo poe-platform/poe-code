@@ -1,0 +1,53 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2; LibreOfficeDev 24.8.8.0.0 Emscripten; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "id": "vml-page",
+      "input": "page.docx",
+      "sourceSha256": "0699ccfc512b6d7ec30fa678b5ca1a78542af9385a741602487ad343247fb180",
+      "pdfSha256": "6034902a09dfcd3b00b89ae82817d864cbbf9a5eda0aabae1e86f6234f9a1de7",
+      "paragraphs": [
+        "BEFORE  AFTER",
+        "BODY SECOND",
+        "BOX FIRST",
+        "BOX SECOND"
+      ],
+      "boxFont": {
+        "name": "LiberationSans",
+        "size": 12
+      }
+    },
+    {
+      "id": "vml-paragraph",
+      "input": "page.docx",
+      "sourceSha256": "0699ccfc512b6d7ec30fa678b5ca1a78542af9385a741602487ad343247fb180",
+      "pdfSha256": "01603813bd7b20bf45c63d63bd3296d0586e6c83915872414ce43f7973117abd",
+      "paragraphs": [
+        "BEFORE  AFTER",
+        "BODY SECOND",
+        "BOX FIRST",
+        "BOX SECOND"
+      ],
+      "boxFont": {
+        "name": "LiberationSans",
+        "size": 12
+      }
+    },
+    {
+      "id": "vml-as-char",
+      "input": "inline.docx",
+      "sourceSha256": "861477565b3184eee422b1d7578970c3e74577b54eb317ced91c8ad77947bbaa",
+      "pdfSha256": "6a1d402e2f2f0fd989e14ad7d83f1b90bb93847aed5c81b31711c9fd45b795b8",
+      "paragraphs": [
+        "BEFORE  AFTER",
+        "BODY SECOND",
+        "BOX FIRST",
+        "BOX SECOND"
+      ],
+      "boxFont": {
+        "name": "LiberationSans",
+        "size": 12
+      }
+    }
+  ]
+}

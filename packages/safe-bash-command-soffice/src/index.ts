@@ -858,6 +858,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
       if (pdf && list?.marker && list.suffix === "\t" && !tabStops.length) tabStops.push({position: 36, alignment: "left"});
       const keepNext = pdf && element.children.find(child => child.localName === "pPr")?.children.find(child => child.localName === "keepNext");
       const firstBlock = blocks.length;
+      const textBoxes: XmlElement[] = [];
       const labelCase = pdf && list ? styleFonts(element, list.definition) : undefined;
       const marker = outputFormat === "doc" ? undefined : list?.marker && labelCase?.caps ? docxDisplayUppercase(list.marker, labelCase.turkishCase) : list?.marker;
       let text = marker ? marker + (pdf ? list!.suffix : " ") : ""; pendingFootnotes = [];
@@ -1262,7 +1263,17 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
               [...pptxElements(run, "tile")].length)
               throw new Error("DOC export does not support transformed pictures");
           }
-          if (!id) continue;
+          if (!id) {
+            if (pdf && run.localName === "pict") for (const shape of run.children)
+              for (const box of shape.children) if (box.localName === "textbox" && box.namespace === "urn:schemas-microsoft-com:vml")
+                for (const content of box.children) if (content.localName === "txbxContent" && content.namespace === run.namespace) {
+                  // Parse the original nested paragraphs with their own pPr/rPr,
+                  // rather than treating a text-only VML shape as a missing image.
+                  textBoxes.push(content);
+                  if (pageSize) for (const paragraph of pptxElements(content, "p", "tbl")) pageSizes.set(paragraph, pageSize);
+                }
+            continue;
+          }
           const path = relTargets.get(id), imageBytes = path ? entries.get(path) : undefined;
           if (!imageBytes) throw new Error("Missing referenced DOCX image");
           const pagePosition = pdf ? docxImageAnchor([...pptxElements(run, "anchor")]) : undefined;
@@ -1330,6 +1341,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
         if (spaceAfter !== undefined) lastParagraphBlock.spaceAfter = spaceAfter;
         if (bottomBorder) lastParagraphBlock.bottomBorder = bottomBorder;
       }
+      pending.push(...textBoxes.reverse());
     } else pending.push(...[...element.children].reverse());
     if (pageSize) for (let index = first; index < blocks.length; index++) blocks[index]!.pageSize = pageSize;
     if (pageSize && blocks.length > first) {

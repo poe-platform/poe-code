@@ -2732,8 +2732,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             && !underlineStyle?.characterSpacing && !underlineStyle?.autoKerning
             && (!underlineStyle?.verticalAlign || underlineStyle.underline === 3) && !underlineStyle?.smallCaps && !underlineStyle?.emphasis && !wordSpacing;
           // SwBlankPortion owns its decoration separately from adjacent text.
-          // These ordinary layouts use logical portion origins, with physical
-          // font spans converted by PDFWriter only after each portion completes.
+          // These ordinary layouts use logical portion origins and a common
+          // underline font, with completed twip spans converted by PDFWriter.
           const hardBlankUnderline = deviceUnderline && !odtFonts && hasHardBlank
             && (underlineStyle?.underline === 1 || underlineStyle?.underline === 2)
             && !underlineStyle.position
@@ -2758,7 +2758,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             // shrink their common font span below one blank.
             // Round the cumulative layout on the 8640dpi grid before truncating
             // to 720dpi. Isolated scripts use their unrounded layout-size span.
-            const span = style.noteLabel || local && !localUnderline && style.verticalAlign ? Math.trunc(width * 10 + 1e-9) / 10 : common ? Math.trunc(Math.max(Math.round(width * 20) / 2, commonUnderlines.get(style) ? docxFitWidth(" ", size, style.bold, !!style.italic, style.fontFamily) * 10 : 0)) / 10
+            const span = style.noteLabel || local && !localUnderline && style.verticalAlign ? Math.trunc(width * 10 + 1e-9) / 10 : common || hardBlankUnderline ? Math.trunc(Math.max(Math.round(width * 20) / 2, commonUnderlines.get(style) ? docxFitWidth(" ", size, style.bold, !!style.italic, style.fontFamily) * 10 : 0)) / 10
               : local && (deviceUnderline || !localUnderline && !style.verticalAlign) ? Math.trunc(Math.round(width * 120) / 12) / 10 : options.x2 - left;
             const double = style.underline === 2 ? docxDoubleUnderline(size, style.bold, !!style.italic, style.fontFamily) : undefined;
             for (const shift of double ? [0, double.offsets[1]! - double.offsets[0]!] : [0]) {

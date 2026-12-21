@@ -2417,7 +2417,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         && !underlineStyle?.characterSpacing && (!underlineStyle?.autoKerning || underlineStyle.underline === 1 || underlineStyle.underline === 5)
         && (!underlineStyle?.verticalAlign || underlineStyle.underline === 3) && !underlineStyle?.smallCaps && !underlineStyle?.emphasis && !wordSpacing;
       // SwBlankPortion paints independently. Retain that ownership for ordinary
-      // uniform DOCX text; actual common formatting selections stay joined.
+      // uniform DOCX text while using the common font's rounded twip widths.
+      // Actual common formatting selections stay joined.
       const hardBlankUnderline = deviceUnderline && !odtBodyPaint && hasHardBlank
         && (underlineStyle?.underline === 1 || underlineStyle?.underline === 2)
         && !underlineStyle.autoKerning && !underlineStyle.position && !underlineStyle.revision
@@ -2450,7 +2451,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           // shrink their common font span below one blank.
           // Round the cumulative layout on the 8640dpi grid before truncating
           // to 720dpi. Isolated scripts use their unrounded layout-size span.
-          const span = active.noteLabel || local && !localUnderline && active.verticalAlign ? Math.trunc(width * 10 + 1e-9) / 10 : common ? Math.trunc(Math.max(Math.round(width * 20) / 2, commonFontSize ? docxFitWidth(" ", size, active.bold ?? heading, !!active.italic, active.fontFamily) * 10 : 0)) / 10
+          const span = active.noteLabel || local && !localUnderline && active.verticalAlign ? Math.trunc(width * 10 + 1e-9) / 10 : common || hardBlankUnderline ? Math.trunc(Math.max(Math.round(width * 20) / 2, commonFontSize ? docxFitWidth(" ", size, active.bold ?? heading, !!active.italic, active.fontFamily) * 10 : 0)) / 10
             : local && (deviceUnderline || !localUnderline && !active.verticalAlign) ? Math.trunc(Math.round(width * 120) / 12) / 10 : right - left;
           const double = active.underline === 2 ? docxDoubleUnderline(size, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
           for (const lineOffset of double?.offsets ?? [offset])

@@ -6,10 +6,11 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, runSofficeCliSync} from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
-function document(family: string, underline: string, text = "HH\u00a0HH", color = "000000") {
+function document(family: string, underline: string, text: string | {text: string; underline: string}[] = "HH\u00a0HH", color = "000000") {
+  const runs = (typeof text === "string" ? [{text, underline}] : text).map(run => `<w:r><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}" w:eastAsia="${family}" w:cs="${family}"/><w:spacing w:val="0"/><w:sz w:val="24"/><w:color w:val="${color}"/><w:u w:val="${run.underline}"/></w:rPr><w:t xml:space="preserve">${run.text}</w:t></w:r>`).join("");
   return createStoredZipArchive({
     "word/styles.xml": encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="200" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:sz w:val="24"/><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr></w:style></w:styles>'),
-    "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:jc w:val="left"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}" w:eastAsia="${family}" w:cs="${family}"/><w:spacing w:val="0"/><w:sz w:val="24"/><w:color w:val="${color}"/><w:u w:val="${underline}"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r></w:p><w:p><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr><w:t>Second body paragraph.</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1800" w:bottom="1440" w:left="1800" w:header="720" w:footer="720"/></w:sectPr></w:body></w:document>`)
+    "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:jc w:val="left"/></w:pPr>${runs}</w:p><w:p><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr><w:t>Second body paragraph.</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1800" w:bottom="1440" w:left="1800" w:header="720" w:footer="720"/></w:sectPr></w:body></w:document>`)
   });
 }
 
@@ -121,4 +122,36 @@ it(`keeps colored text portions continuous over ordinary spaces beside NBSP (${r
   assert.equal(spans[0]![0], 90);
   assert.equal(spans[2]![0], 128);
   assert.equal(spans[4]![0], 131.35);
+});
+
+// Recorded WASM controls where completed twip widths differ from physical spans.
+// An underlined hardblank selects the common font; an underline-off hardblank
+// leaves isolated words. Ordinary spaces retain one physical text portion.
+const roundingReferences = [
+  {family: "Arial", word: "mm", spans: [[90, 110], [110, 113.3], [113.35, 133.35]], isolated: [[90.1, 110], [113.45, 133.35]], ordinary: [[90.1, 133.4]], glyphs: [90.1, 100.096, 110.1, 113.45, 123.446]},
+  {family: "Arial", word: "nnnn", spans: [[90, 116.7], [116.7, 120], [120.05, 146.75]], isolated: [[90.1, 116.7], [120.15, 146.75]], ordinary: [[90.1, 146.8]], glyphs: [90.1, 96.772, 103.444, 110.116, 116.8, 120.15, 126.822, 133.494, 140.166]},
+  {family: "Times New Roman", word: "WWW", spans: [[90, 124], [124, 127], [127, 161]], isolated: [[90.1, 124], [127.1, 161]], ordinary: [[90.1, 161]], glyphs: [90.1, 101.416, 112.732, 124.1, 127.1, 138.416, 149.732]}
+];
+for (const route of ["command", "sync"] as const) for (const reference of roundingReferences)
+for (const kind of ["single", "double"] as const) for (const layout of ["uniform", "equivalent", "plain blank", "ordinary"] as const)
+it(`preserves recorded ${reference.family} ${reference.word} ${layout} ${kind} widths (${route})`, async () => {
+  const metrics = references.find(value => value.family === reference.family)!;
+  const text = reference.word + (layout === "ordinary" ? " " : "\u00a0") + reference.word;
+  const plain = await convert(document(reference.family, "none", text), route);
+  const page = await convert(document(reference.family, kind, layout === "uniform" || layout === "ordinary" ? text : [
+    {text: reference.word, underline: kind}, {text: "\u00a0", underline: layout === "plain blank" ? "none" : kind}, {text: reference.word, underline: kind}
+  ]), route);
+  assert.deepEqual(glyphs(page), glyphs(plain), "decoration preserves every glyph, font, size, color, position and baseline");
+  if (layout !== "ordinary") assert.deepEqual(page.glyphs.slice(0, text.length).map(g => round(g.matrix[4])), reference.glyphs);
+  assert.ok(page.glyphs.slice(0, text.length).every(g => g.fontName.endsWith(metrics.font) && g.fontSize === 12 && round(g.baselineY) === metrics.baseline));
+  const spans = layout === "plain blank" ? reference.isolated : layout === "ordinary" ? reference.ordinary : reference.spans;
+  assert.deepEqual(page.paths.map(path => {
+    const [start, end] = path.segments;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    assert.equal(start.y, end.y);
+    assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
+    assert.equal(path.strokeWidth, metrics.widths[kind === "single" ? 0 : 1]);
+    assert.deepEqual(path.strokeMatrix?.map(round), [1, 0, 0, 1, round(start.x), metrics.baseline]);
+    return [round(start.x), round(end.x), round(metrics.baseline - start.y)];
+  }), spans.flatMap(([left, right]) => metrics[kind].map(offset => [left, right, offset])));
 });

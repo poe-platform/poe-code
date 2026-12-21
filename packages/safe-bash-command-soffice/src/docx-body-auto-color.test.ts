@@ -63,7 +63,7 @@ for (const route of ["sync", "file", "async", "command"] as const) {
 
   if (route === "sync" || route === "file") it(`uses shading beneath highlights and inherited automatic colors (${route})`, async () => {
     for (const color of ["auto", "000000", "00FF00"]) {
-      const styles = `<w:style w:type="character" w:styleId="Shade"><w:rPr><w:shd w:val="clear" w:fill="000000"/><w:color w:val="${color}"/></w:rPr></w:style>`;
+      const styles = `<w:style w:type="character" w:styleId="Shade"><w:name w:val="Shade"/><w:rPr><w:shd w:val="clear" w:fill="000000"/><w:color w:val="${color}"/></w:rPr></w:style>`;
       const display = await convert(document("plain", "omitted", '<w:rStyle w:val="Shade"/><w:highlight w:val="yellow"/>', styles));
       const expected = rgb(color === "auto" ? "FFFFFF" : color);
       for (const glyph of display.glyphs) assert.deepEqual([glyph.color.r, glyph.color.g, glyph.color.b].map(channel => Math.round(channel * 255)), expected);

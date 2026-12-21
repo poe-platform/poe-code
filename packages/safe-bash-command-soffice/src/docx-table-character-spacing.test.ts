@@ -82,7 +82,7 @@ function table(spacing: string, split = false, inherited = false, width = 6000) 
   const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
   return createStoredZipArchive({
     "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${w}"><w:body><w:tbl><w:tblGrid><w:gridCol w:w="${width}"/></w:tblGrid><w:tr><w:tc><w:p>${content}</w:p></w:tc></w:tr></w:tbl><w:p>${run("Next")}</w:p></w:body></w:document>`),
-    "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${w}"><w:style w:type="character" w:styleId="Parent"><w:rPr><w:spacing w:val="${spacing}"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Parent"/></w:style></w:styles>`)
+    "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${w}"><w:style w:type="character" w:styleId="Parent"><w:name w:val="Parent"/><w:rPr><w:spacing w:val="${spacing}"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Parent"/></w:style></w:styles>`)
   });
 }
 

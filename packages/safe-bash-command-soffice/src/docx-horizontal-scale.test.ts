@@ -79,8 +79,8 @@ it(`resolves ${source} scaling with adjacent unscaled runs (${route})`, async ()
     "word/styles.xml": `<w:styles xmlns:w="${namespace}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/>${source === "defaults" ? '<w:w w:val="150"/>' : ""}</w:rPr></w:rPrDefault></w:docDefaults>
       <w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:w w:val="150"/></w:rPr></w:style>
       <w:style w:type="paragraph" w:styleId="Paragraph">${source === "paragraph" ? '<w:basedOn w:val="Base"/>' : ""}</w:style>
-      <w:style w:type="character" w:styleId="Expanded"><w:rPr><w:w w:val="150"/></w:rPr></w:style>
-      <w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Expanded"/></w:style></w:styles>`
+      <w:style w:type="character" w:styleId="Expanded"><w:name w:val="Expanded"/><w:rPr><w:w w:val="150"/></w:rPr></w:style>
+      <w:style w:type="character" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Expanded"/></w:style></w:styles>`
   }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
   const glyphs = await convert(input, route);
   assert.equal(glyphs.map(g => g.unicode).join(""), "HHHH");

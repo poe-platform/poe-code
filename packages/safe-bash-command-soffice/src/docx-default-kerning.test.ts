@@ -83,7 +83,7 @@ for (const route of ["command", "sync"] as const) {
   it(`preserves kerning inheritance and direct resets with default ${defaults} (${route})`, async t => {
     const definitions = (defaults === undefined ? "" : `<w:docDefaults><w:rPrDefault><w:rPr>${kern(defaults)}</w:rPr></w:rPrDefault></w:docDefaults>`)
       + '<w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:kern w:val="0"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>'
-      + '<w:style w:type="character" w:styleId="On"><w:rPr><w:kern w:val="32"/></w:rPr></w:style><w:style w:type="character" w:styleId="Inherited"><w:basedOn w:val="On"/></w:style>';
+      + '<w:style w:type="character" w:styleId="On"><w:name w:val="On"/><w:rPr><w:kern w:val="32"/></w:rPr></w:style><w:style w:type="character" w:styleId="Inherited"><w:name w:val="Inherited"/><w:basedOn w:val="On"/></w:style>';
     const selector = '<w:pStyle w:val="Child"/>', character = '<w:rStyle w:val="Inherited"/>';
     const body = paragraph(run()) + paragraph(run(), selector) + paragraph(run(character), selector)
       + paragraph(run(character + kern(0)), selector) + paragraph(run(kern(32)), selector) + paragraph(run());

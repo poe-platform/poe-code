@@ -92,7 +92,7 @@ function styled(context: "body" | "footnote" | "endnote", outlined: boolean, und
     <w:r><w:t>plain</w:t></w:r></w:p>`).join("");
   const parts: Record<string, string> = {
     "word/document.xml": `<w:document xmlns:w="${w}"><w:body>${context === "body" ? paragraphs : `<w:p><w:r><w:t>Body</w:t><w:${context}Reference w:id="1"/></w:r></w:p>`}<w:sectPr><w:pgSz w:w="6000" w:h="15840"/><w:pgMar w:left="1440" w:right="1440" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`,
-    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="character" w:styleId="Base"><w:rPr><w:color w:val="006699"/>${outlined ? "<w:outline/>" : ""}</w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`
+    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="character" w:styleId="Base"><w:name w:val="Base"/><w:rPr><w:color w:val="006699"/>${outlined ? "<w:outline/>" : ""}</w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/></w:style></w:styles>`
   };
   if (context !== "body") {
     parts["word/_rels/document.xml.rels"] = `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${context}s" Target="${context}s.xml"/></Relationships>`;

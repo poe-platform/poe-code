@@ -74,7 +74,7 @@ function styled(direction: boolean, inherited: "character" | "paragraph" | "defa
   const script = '<w:vertAlign w:val="superscript"/>';
   const parts = {
     "word/document.xml": `<w:document xmlns:w="${w}"><w:body><w:p><w:pPr>${direction ? "<w:bidi/>" : ""}${inherited === "paragraph" ? '<w:pStyle w:val="RaisedChild"/>' : ""}</w:pPr>${run("A", reset)}${run("B")}${run("C", '<w:b/><w:color w:val="FF0000"/><w:u w:val="single"/>')}${run("D", reset)}${run("E")}</w:p></w:body></w:document>`,
-    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr>${properties}${inherited === "default" ? script : ""}</w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="${inherited === "paragraph" ? "paragraph" : "character"}" w:styleId="Raised"><w:rPr>${script}</w:rPr></w:style><w:style w:type="${inherited === "paragraph" ? "paragraph" : "character"}" w:styleId="RaisedChild"><w:basedOn w:val="Raised"/></w:style></w:styles>`
+    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr>${properties}${inherited === "default" ? script : ""}</w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="${inherited === "paragraph" ? "paragraph" : "character"}" w:styleId="Raised"><w:name w:val="Raised"/><w:rPr>${script}</w:rPr></w:style><w:style w:type="${inherited === "paragraph" ? "paragraph" : "character"}" w:styleId="RaisedChild"><w:name w:val="RaisedChild"/><w:basedOn w:val="Raised"/></w:style></w:styles>`
   };
   return createStoredZipArchive(Object.fromEntries(Object.entries(parts).map(([path, xml]) => [path, new TextEncoder().encode(xml)])));
 }

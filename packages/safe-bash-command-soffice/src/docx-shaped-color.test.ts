@@ -23,7 +23,7 @@ const colors = [
 ] as const;
 function document(text: string, rtl = false) {
   return createStoredZipArchive({
-    "word/styles.xml": encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="character" w:styleId="Blue"><w:rPr><w:color w:val="0000FF"/></w:rPr></w:style><w:style w:type="character" w:styleId="Derived"><w:basedOn w:val="Blue"/></w:style></w:styles>'),
+    "word/styles.xml": encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="character" w:styleId="Blue"><w:name w:val="Blue"/><w:rPr><w:color w:val="0000FF"/></w:rPr></w:style><w:style w:type="character" w:styleId="Derived"><w:name w:val="Derived"/><w:basedOn w:val="Blue"/></w:style></w:styles>'),
     "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${colors.map(([, properties]) =>
       `<w:p><w:pPr><w:bidi w:val="${rtl ? 1 : 0}"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="DejaVu Sans"/><w:sz w:val="24"/><w:em w:val="dot"/>${properties}</w:rPr><w:t>${text}</w:t></w:r></w:p>`).join("")}</w:body></w:document>`)
   });

@@ -97,7 +97,7 @@ function missingKindFixture(bare: boolean, font: string) {
     })).join("");
   return createStoredZipArchive({
     "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${namespace}"><w:body>${paragraphs}</w:body></w:document>`),
-    "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${namespace}"><w:docDefaults><w:rPrDefault><w:rPr><w:u w:val="double"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Plain"><w:rPr><w:u w:val="none"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Default"/><w:style w:type="paragraph" w:styleId="Double"><w:basedOn w:val="Plain"/><w:rPr><w:u w:val="double"/></w:rPr></w:style><w:style w:type="character" w:styleId="DoubleChar"><w:rPr><w:u w:val="double"/></w:rPr></w:style></w:styles>`)
+    "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${namespace}"><w:docDefaults><w:rPrDefault><w:rPr><w:u w:val="double"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Plain"><w:rPr><w:u w:val="none"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Default"/><w:style w:type="paragraph" w:styleId="Double"><w:basedOn w:val="Plain"/><w:rPr><w:u w:val="double"/></w:rPr></w:style><w:style w:type="character" w:styleId="DoubleChar"><w:name w:val="DoubleChar"/><w:rPr><w:u w:val="double"/></w:rPr></w:style></w:styles>`)
   });
 }
 for (const route of ["command", "sync", "async", "file"] as const) it(`preserves missing underline kind and explicit overrides (${route})`, async () => {
@@ -120,7 +120,7 @@ for (const route of ["command", "sync"] as const) it(`inherits through bare styl
     "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${namespace}"><w:body>${["plain", "paragraph", "character"].map(context => `<w:p><w:pPr>${context === "paragraph" ? '<w:pStyle w:val="Child"/>' : ""}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial"/>${context === "character" ? '<w:rStyle w:val="ChildChar"/>' : ""}${bare ? '<w:u w:color="0000FF"/>' : context === "plain" ? "" : '<w:u w:val="double" w:color="0000FF"/>'}</w:rPr><w:t>HH HH</w:t></w:r></w:p>`).join("")}</w:body></w:document>`),
     "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${namespace}"><w:docDefaults><w:rPrDefault><w:rPr>${bare ? '<w:u/>' : ""}</w:rPr></w:rPrDefault></w:docDefaults>${["paragraph", "character"].map(type => {
       const suffix = type === "character" ? "Char" : "";
-      return `<w:style w:type="${type}" w:styleId="Base${suffix}"><w:rPr><w:u w:val="double"/></w:rPr></w:style><w:style w:type="${type}" w:styleId="Child${suffix}"><w:basedOn w:val="Base${suffix}"/><w:rPr>${bare ? '<w:u/>' : ""}</w:rPr></w:style>`;
+      return `<w:style w:type="${type}" w:styleId="Base${suffix}"><w:name w:val="Base${suffix}"/><w:rPr><w:u w:val="double"/></w:rPr></w:style><w:style w:type="${type}" w:styleId="Child${suffix}"><w:name w:val="Child${suffix}"/><w:basedOn w:val="Base${suffix}"/><w:rPr>${bare ? '<w:u/>' : ""}</w:rPr></w:style>`;
     }).join("")}</w:styles>`)
   });
   const actual = await convert(input(true), route), control = await convert(input(false), route);

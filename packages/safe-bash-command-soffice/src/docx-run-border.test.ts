@@ -89,7 +89,7 @@ const run = (text: string, properties = "") => `<w:r><w:rPr><w:rFonts w:ascii="A
 for (const route of ["command", "sync"] as const) {
   for (const source of ["defaults", "paragraph", "character"] as const) it(`inherits ${source} borders and resets them (${route})`, async () => {
     const styles = source === "defaults" ? `<w:docDefaults><w:rPrDefault><w:rPr>${blue}</w:rPr></w:rPrDefault></w:docDefaults>`
-      : `<w:style w:type="${source}" w:styleId="Base"><w:rPr>${blue}</w:rPr></w:style><w:style w:type="${source}" w:styleId="Body"><w:basedOn w:val="Base"/></w:style>`;
+      : `<w:style w:type="${source}" w:styleId="Base"><w:name w:val="Base"/><w:rPr>${blue}</w:rPr></w:style><w:style w:type="${source}" w:styleId="Body"><w:name w:val="Body"/><w:basedOn w:val="Base"/></w:style>`;
     const style = source === "character" ? '<w:rStyle w:val="Body"/>' : "";
     const pdf = await convert(document(run("A", style) + run("B", style + '<w:bdr w:val="none"/>') + run("C", style + '<w:bdr w:val="nil"/>'), styles), route);
     const display = pdf.getPage(0).evaluateDisplayList();

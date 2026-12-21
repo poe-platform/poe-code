@@ -87,8 +87,8 @@ for (const route of ["command", "sync"] as const) {
       [{}, 40], [{defaults: spacing(0)}, 0], [{derived: `<w:rPr>${spacing(-20)}</w:rPr>`}, -20],
       [{run: spacing(0)}, 0], [{run: spacing(-20)}, -20],
       [{paragraph: '<w:pStyle w:val="P"/>', definitions: `<w:style w:type="paragraph" w:styleId="P"><w:rPr>${spacing(0)}</w:rPr></w:style>`}, 0],
-      [{run: '<w:rStyle w:val="C"/>', definitions: `<w:style w:type="character" w:styleId="C"><w:rPr>${spacing(0)}</w:rPr></w:style>`}, 0],
-      [{paragraph: '<w:pStyle w:val="P"/>', run: '<w:rStyle w:val="C"/>', definitions: `<w:style w:type="paragraph" w:styleId="P"><w:rPr>${spacing(0)}</w:rPr></w:style><w:style w:type="character" w:styleId="C"><w:rPr>${spacing(-20)}</w:rPr></w:style>`}, -20]
+      [{run: '<w:rStyle w:val="C"/>', definitions: `<w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr>${spacing(0)}</w:rPr></w:style>`}, 0],
+      [{paragraph: '<w:pStyle w:val="P"/>', run: '<w:rStyle w:val="C"/>', definitions: `<w:style w:type="paragraph" w:styleId="P"><w:rPr>${spacing(0)}</w:rPr></w:style><w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr>${spacing(-20)}</w:rPr></w:style>`}, -20]
     ] as const) {
       const actual = await convert(authored({...options, text}), route);
       let expected = controls.get(value);

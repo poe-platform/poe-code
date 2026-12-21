@@ -89,8 +89,8 @@ for (const route of ["command", "sync"] as const) {
       [{}, 70], [{defaults: scale(100)}, 100], [{derived: `<w:rPr>${scale(150)}</w:rPr>`}, 150],
       [{derived: `<w:rPr>${scale(0)}</w:rPr>`}, 100], [{run: scale(0)}, 100], [{run: scale(100)}, 100], [{run: scale(150)}, 150],
       [{paragraph: '<w:pStyle w:val="P"/>', definitions: `<w:style w:type="paragraph" w:styleId="P"><w:rPr>${scale(100)}</w:rPr></w:style>`}, 100],
-      [{run: '<w:rStyle w:val="C"/>', definitions: `<w:style w:type="character" w:styleId="C"><w:rPr>${scale(100)}</w:rPr></w:style>`}, 100],
-      [{paragraph: '<w:pStyle w:val="P"/>', run: '<w:rStyle w:val="C"/>', definitions: `<w:style w:type="paragraph" w:styleId="P"><w:rPr>${scale(100)}</w:rPr></w:style><w:style w:type="character" w:styleId="C"><w:rPr>${scale(150)}</w:rPr></w:style>`}, 150]
+      [{run: '<w:rStyle w:val="C"/>', definitions: `<w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr>${scale(100)}</w:rPr></w:style>`}, 100],
+      [{paragraph: '<w:pStyle w:val="P"/>', run: '<w:rStyle w:val="C"/>', definitions: `<w:style w:type="paragraph" w:styleId="P"><w:rPr>${scale(100)}</w:rPr></w:style><w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr>${scale(150)}</w:rPr></w:style>`}, 150]
     ] as const) {
       const text = 'Mix Ab12 wraps across several lines';
       const actual = await convert(authored({...options, text}), route);

@@ -73,7 +73,7 @@ for (const route of ["command", "sync"] as const) {
     }
   });
   it(`preserves style/run precedence and line metrics with implicit size (${route})`, async () => {
-    const styles = defaults() + normal() + '<w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:sz w:val="28"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Derived"><w:basedOn w:val="Base"/></w:style><w:style w:type="character" w:styleId="Large"><w:rPr><w:sz w:val="36"/></w:rPr></w:style>';
+    const styles = defaults() + normal() + '<w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:sz w:val="28"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Derived"><w:basedOn w:val="Base"/></w:style><w:style w:type="character" w:styleId="Large"><w:name w:val="Large"/><w:rPr><w:sz w:val="36"/></w:rPr></w:style>';
     const body = paragraph(run("A")) + paragraph(run("B") + run("C", '<w:rStyle w:val="Large"/>') + run("D", '<w:rStyle w:val="Large"/>' + size(12)), '<w:pStyle w:val="Derived"/>') + paragraph(run("E"));
     const actual = (await convert(source(styles, body), route)).getPage(0).evaluateDisplayList().glyphs;
     const explicit = (await convert(source(styles.replace(defaults(), defaults(size(10))), body), route)).getPage(0).evaluateDisplayList().glyphs;

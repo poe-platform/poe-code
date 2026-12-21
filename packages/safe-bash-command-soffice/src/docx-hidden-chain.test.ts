@@ -9,7 +9,7 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSoffice
 
 const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const hidden = (value: number | null) => value === null ? "" : `<w:vanish w:val="${value}"/>`;
-const style = (kind: string, id: string, base: string, value: number | null) => `<w:style w:type="${kind}" w:styleId="${id}">${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${hidden(value)}</w:rPr></w:style>`;
+const style = (kind: string, id: string, base: string, value: number | null) => `<w:style w:type="${kind}" w:styleId="${id}"><w:name w:val="${id}"/>${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${hidden(value)}</w:rPr></w:style>`;
 // Recorded LibreOffice WASM 2.7.2 controls: nearest authored hidden in each style chain,
 // with a separate toggle between paragraph and character layers.
 const cases: {name: string; styles: string; paragraph: string; character: string; direct: number | null; expected: number; defaults?: number; marker?: number | null}[] = [];
@@ -77,11 +77,12 @@ for (const marker of [null, 0, 1]) cases.push({
   paragraph: "Paragraph", character: "Leaf", direct: null, expected: 0
 });
 // Suppress the independent hidden-paragraph dotted default to isolate visibility.
+// Direct-property controls keep the same named-style boundaries and override only hidden.
 function fixture(test: typeof cases[number], control = false) {
   const encode = (text: string) => new TextEncoder().encode(text);
   return createStoredZipArchive({
-    "word/document.xml": encode(`<w:document xmlns:w="${namespace}"><w:body><w:p><w:pPr>${!control && test.paragraph ? `<w:pStyle w:val="${test.paragraph}"/>` : ""}<w:rPr>${hidden(test.marker === undefined ? 0 : test.marker)}</w:rPr></w:pPr><w:r><w:rPr><w:u w:val="none"/><w:vanish w:val="0"/></w:rPr><w:t>Before</w:t></w:r><w:r><w:rPr><w:u w:val="none"/>${!control && test.character ? `<w:rStyle w:val="${test.character}"/>` : ""}${hidden(control ? test.expected : test.direct)}</w:rPr><w:t>Mix Ab12</w:t></w:r><w:r><w:rPr><w:u w:val="none"/><w:vanish w:val="0"/></w:rPr><w:t>After</w:t></w:r></w:p></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles xmlns:w="${namespace}">${test.defaults === undefined ? "" : `<w:docDefaults><w:rPrDefault><w:rPr>${hidden(test.defaults)}</w:rPr></w:rPrDefault></w:docDefaults>`}${control ? "" : test.styles}</w:styles>`)
+    "word/document.xml": encode(`<w:document xmlns:w="${namespace}"><w:body><w:p><w:pPr>${test.paragraph ? `<w:pStyle w:val="${test.paragraph}"/>` : ""}<w:rPr>${hidden(test.marker === undefined ? 0 : test.marker)}</w:rPr></w:pPr><w:r><w:rPr><w:u w:val="none"/><w:vanish w:val="0"/></w:rPr><w:t>Before</w:t></w:r><w:r><w:rPr><w:u w:val="none"/>${test.character ? `<w:rStyle w:val="${test.character}"/>` : ""}${hidden(control ? test.expected : test.direct)}</w:rPr><w:t>Mix Ab12</w:t></w:r><w:r><w:rPr><w:u w:val="none"/><w:vanish w:val="0"/></w:rPr><w:t>After</w:t></w:r></w:p></w:body></w:document>`),
+    "word/styles.xml": encode(`<w:styles xmlns:w="${namespace}">${test.defaults === undefined ? "" : `<w:docDefaults><w:rPrDefault><w:rPr>${hidden(test.defaults)}</w:rPr></w:rPrDefault></w:docDefaults>`}${test.styles}</w:styles>`)
   });
 }
 async function convert(input: Uint8Array, route: "command" | "sync" | "file" | "async") {

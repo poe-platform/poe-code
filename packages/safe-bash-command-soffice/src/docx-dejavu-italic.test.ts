@@ -75,7 +75,7 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) test(`DejaVu inherited
   const ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main", encode = new TextEncoder();
   for (const bold of [false, true]) for (const reset of [false, true]) {
     const input = createStoredZipArchive({
-      "word/styles.xml": encode.encode(`<w:styles xmlns:w="${ns}"><w:style w:type="character" w:styleId="Base"><w:rPr><w:rFonts w:ascii="DejaVu Sans" w:hAnsi="DejaVu Sans"/><w:i/>${bold ? "<w:b/>" : ""}</w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`),
+      "word/styles.xml": encode.encode(`<w:styles xmlns:w="${ns}"><w:style w:type="character" w:styleId="Base"><w:name w:val="Base"/><w:rPr><w:rFonts w:ascii="DejaVu Sans" w:hAnsi="DejaVu Sans"/><w:i/>${bold ? "<w:b/>" : ""}</w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/></w:style></w:styles>`),
       "word/document.xml": encode.encode(`<w:document xmlns:w="${ns}"><w:body><w:p><w:r><w:rPr><w:rStyle w:val="Child"/><w:sz w:val="24"/>${reset ? '<w:i w:val="false"/>' : ""}</w:rPr><w:t>HH ii MW 123</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1800" w:bottom="1440" w:left="1800"/></w:sectPr></w:body></w:document>`)
     });
     const original = input.slice(), files = new Map([["/input.docx", input]]), result = await convert(args, files);

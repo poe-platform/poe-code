@@ -93,7 +93,7 @@ it(`preserves table emphasis inheritance and stronger resets (${route})`, async 
       derived: mode === 'derived enable' ? '<w:rPr><w:em w:val="dot"/></w:rPr>' : mode === 'derived reset' ? '<w:rPr><w:em w:val="none"/></w:rPr>' : '',
       paragraph: ['paragraph reset', 'direct enable'].includes(mode) ? '<w:pStyle w:val="P"/>' : '',
       run: mode === 'character reset' ? '<w:rStyle w:val="C"/>' : mode === 'direct reset' ? '<w:em w:val="none"/>' : mode === 'direct enable' ? '<w:rStyle w:val="C"/><w:em w:val="dot"/>' : '',
-      definitions: '<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:em w:val="none"/></w:rPr></w:style><w:style w:type="character" w:styleId="C"><w:rPr><w:em w:val="none"/></w:rPr></w:style>'
+      definitions: '<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:em w:val="none"/></w:rPr></w:style><w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr><w:em w:val="none"/></w:rPr></w:style>'
     }), route);
     check(pdf, enabled ? [0,1,2,3,4,5,6,7] : [], true);
   }

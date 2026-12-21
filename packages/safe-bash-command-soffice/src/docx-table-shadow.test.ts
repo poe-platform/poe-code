@@ -87,7 +87,7 @@ it(`preserves table shadow geometry with tracking ${spacing}, scaling, position 
       <w:r><w:rPr><w:rStyle w:val="Shadow"/><w:shadow w:val="false"/></w:rPr><w:t>Reset</w:t></w:r>
       <w:r><w:t>After</w:t></w:r></w:p><w:p><w:r><w:t>Next paragraph</w:t></w:r></w:p></w:tc></w:tr>
       <w:tr><w:tc><w:p><w:r><w:t>Next row</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:t>Body</w:t></w:r></w:p></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles xmlns:w="${namespace}"><w:style w:type="character" w:styleId="Shadow"><w:rPr>
+    "word/styles.xml": encode(`<w:styles xmlns:w="${namespace}"><w:style w:type="character" w:styleId="Shadow"><w:name w:val="Shadow"/><w:rPr>
       <w:rFonts w:ascii="Arial"/><w:sz w:val="48"/><w:color w:val="CC0000"/><w:w w:val="150"/><w:spacing w:val="${spacing}"/>${shadow ? "<w:shadow/>" : ""}
       </w:rPr></w:style></w:styles>`),
     "word/_rels/document.xml.rels": encode('<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/></Relationships>'),

@@ -55,7 +55,7 @@ function note(kind: "footnote" | "endnote", properties: string, hidden = false) 
     "word/document.xml": `<w:document xmlns:w="${w}"><w:body><w:p><w:r><w:t>Body</w:t><w:${kind}Reference w:id="1"/></w:r></w:p></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`,
     [`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="${w}"><w:${kind} w:id="1"><w:p><w:r><w:${kind}Ref/><w:t>Before</w:t></w:r><w:r><w:rPr><w:rStyle w:val="Derived"/>${properties}</w:rPr><w:t>Abc xyz</w:t></w:r><w:r><w:t>After</w:t></w:r></w:p></w:${kind}></w:${kind}s>`,
-    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:style w:type="character" w:styleId="Base"><w:rPr><w:b/>${hidden ? "<w:vanish/>" : ""}</w:rPr></w:style><w:style w:type="character" w:styleId="Derived"><w:basedOn w:val="Base"/></w:style></w:styles>`
+    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:style w:type="character" w:styleId="Base"><w:name w:val="Base"/><w:rPr><w:b/>${hidden ? "<w:vanish/>" : ""}</w:rPr></w:style><w:style w:type="character" w:styleId="Derived"><w:name w:val="Derived"/><w:basedOn w:val="Base"/></w:style></w:styles>`
   }).map(([name, xml]) => [name, encode(xml)])));
 }
 for (const kind of ["footnote", "endnote"] as const)

@@ -73,7 +73,7 @@ it(`preserves selected-face strikes, wrapping, position and adjacent runs (${fam
       <w:r><w:rPr><w:rStyle w:val="Strike"/><w:dstrike w:val="false"/></w:rPr><w:t>Reset</w:t></w:r>
       <w:r><w:t>After</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
       <w:p><w:r><w:t>Body</w:t><w:footnoteReference w:id="1"/></w:r></w:p></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles xmlns:w="${namespace}"><w:style w:type="character" w:styleId="Strike"><w:rPr>
+    "word/styles.xml": encode(`<w:styles xmlns:w="${namespace}"><w:style w:type="character" w:styleId="Strike"><w:name w:val="Strike"/><w:rPr>
       <w:rFonts w:ascii="${family}"/><w:sz w:val="48"/>${family === "Cambria" ? "<w:b/>" : ""}<w:color w:val="FF0000"/><w:w w:val="150"/>
       ${strike ? "<w:dstrike/>" : ""}</w:rPr></w:style></w:styles>`),
     "word/_rels/document.xml.rels": encode('<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/></Relationships>'),

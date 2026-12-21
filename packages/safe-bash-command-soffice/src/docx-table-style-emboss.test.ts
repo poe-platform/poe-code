@@ -101,9 +101,9 @@ for (const route of ["command", "sync"] as const) {
     ["direct reset", {run: '<w:emboss w:val="0"/>'}, []],
     ["direct enable above default", {defaults: '<w:emboss w:val="0"/>', run: '<w:emboss/>'}, [0,1,2,3,4,5,6,7]],
     ["paragraph reset", {paragraph: '<w:pStyle w:val="P"/>', definitions: '<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:emboss w:val="false"/></w:rPr></w:style>'}, []],
-    ["character reset", {run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:rPr><w:emboss w:val="off"/></w:rPr></w:style>'}, []],
+    ["character reset", {run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr><w:emboss w:val="off"/></w:rPr></w:style>'}, []],
     ["paragraph enable", {paragraph: '<w:pStyle w:val="P"/>', definitions: '<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:emboss/></w:rPr></w:style>'}, [0,1,2,3,4,5,6,7]],
-    ["character enable", {run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:rPr><w:emboss/></w:rPr></w:style>'}, [0,1,2,3,4,5,6,7]],
+    ["character enable", {run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr><w:emboss/></w:rPr></w:style>'}, [0,1,2,3,4,5,6,7]],
     ["interior headers", {base: conditional('1'), header: true, look: 'w:firstRow="0"'}, [2,3,4,5]],
     ["overlapping regions", {base: '<w:rPr><w:emboss/></w:rPr>' + conditional('0', 'firstCol') + conditional('1', 'nwCell'), look: 'w:val="06a0"', otherTable: true}, [0,1,3,5,7]]
   ] as const) it(`resolves emboss ${label} (${route})`, async () => {

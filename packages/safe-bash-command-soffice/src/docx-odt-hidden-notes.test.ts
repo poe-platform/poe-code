@@ -41,7 +41,7 @@ function document(kind: "footnote" | "endnote", mode: string): Uint8Array {
     "word/document.xml": encode(`<w:document ${ns}><w:body><w:p>${run("Body")}<w:r><w:${kind}Reference w:id="1"/></w:r>${run("Control")}<w:r><w:${kind}Reference w:id="2"/></w:r></w:p></w:body></w:document>`),
     "word/styles.xml": encode(`<w:styles ${ns}>${["paragraph", "character"].map(type => {
       const name = type === "paragraph" ? "Paragraph" : "Character";
-      return `<w:style w:type="${type}" w:styleId="${name}Base"><w:rPr><w:vanish w:val="1"/></w:rPr></w:style><w:style w:type="${type}" w:styleId="${name}Child"><w:basedOn w:val="${name}Base"/></w:style>`;
+      return `<w:style w:type="${type}" w:styleId="${name}Base"><w:name w:val="${name}Base"/><w:rPr><w:vanish w:val="1"/></w:rPr></w:style><w:style w:type="${type}" w:styleId="${name}Child"><w:name w:val="${name}Child"/><w:basedOn w:val="${name}Base"/></w:style>`;
     }).join("")}</w:styles>`),
     "word/_rels/document.xml.rels": encode(`<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`),
     [`word/${kind}s.xml`]: encode(`<w:${kind}s ${ns}><w:${kind} w:id="1">${content}</w:${kind}><w:${kind} w:id="2"><w:p>${run("Second note unchanged")}</w:p></w:${kind}></w:${kind}s>`)

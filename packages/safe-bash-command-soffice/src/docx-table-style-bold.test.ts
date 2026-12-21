@@ -85,7 +85,7 @@ for (const route of ['command', 'sync'] as const) {
     ['derived before default', {defaults: regularDefault, derived: '<w:rPr><w:b/></w:rPr>'}, [true,true,true]],
     ['direct before default', {defaults: regularDefault, run: '<w:b/>'}, [true,true,true]],
     ['paragraph before default', {defaults: regularDefault, paragraph: '<w:pStyle w:val="P"/>', definitions: '<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:b/></w:rPr></w:style>'}, [true,true,true]],
-    ['character before default', {defaults: regularDefault, run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:rPr><w:b/></w:rPr></w:style>'}, [true,true,true]],
+    ['character before default', {defaults: regularDefault, run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr><w:b/></w:rPr></w:style>'}, [true,true,true]],
     ['base first row', {base: conditional('1')}, [true,false,false]],
     ['explicit selection', {base: conditional('1'), look: 'w:val="0600" w:firstRow="true"'}, [true,false,false]],
     ['explicit disabled', {base: conditional('1'), look: 'w:val="0620" w:firstRow="off"'}, [false,false,false]],
@@ -95,8 +95,8 @@ for (const route of ['command', 'sync'] as const) {
     ['direct enable', {base: '', run: '<w:b/>'}, [true,true,true]],
     ['paragraph reset', {paragraph: '<w:pStyle w:val="P"/>', definitions: '<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:b w:val="0"/></w:rPr></w:style>'}, [false,false,false]],
     ['paragraph bold', {paragraph: '<w:pStyle w:val="P"/>', definitions: '<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:b/></w:rPr></w:style>'}, [true,true,true]],
-    ['character reset', {run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:rPr><w:b w:val="0"/></w:rPr></w:style>'}, [false,false,false]],
-    ['character bold', {run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:rPr><w:b/></w:rPr></w:style>'}, [true,true,true]],
+    ['character reset', {run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr><w:b w:val="0"/></w:rPr></w:style>'}, [false,false,false]],
+    ['character bold', {run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr><w:b/></w:rPr></w:style>'}, [true,true,true]],
     ['interior header selection', {base: conditional('1'), header: true, look: 'w:firstRow="0"'}, [false,true,false]],
     ['wrapped text', {text: 'Long words wrap over several lines'}, [true,true,true]]
   ] as const) it(`resolves ${label} without leaking table bold (${route})`, async () => {
@@ -134,7 +134,7 @@ for (const [label, options, selected] of [
   ["vertical before horizontal band", {base: regionBold("band1Vert") + regionBold("band1Horz", "0"), look: 'w:val="0000"'}, [0,2,4]],
   ["regional direct reset", {base: regionBold("lastCol"), look: 'w:val="0700"', run: '<w:b w:val="0"/>'}, []],
   ["regional paragraph reset", {base: regionBold("lastCol"), look: 'w:val="0700"', paragraph: '<w:pStyle w:val="P"/>', definitions: '<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:b w:val="0"/></w:rPr></w:style>'}, []],
-  ["regional character reset", {base: regionBold("lastCol"), look: 'w:val="0700"', run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:rPr><w:b w:val="0"/></w:rPr></w:style>'}, []],
+  ["regional character reset", {base: regionBold("lastCol"), look: 'w:val="0700"', run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr><w:b w:val="0"/></w:rPr></w:style>'}, []],
   ["regional wrapping", {base: regionBold("lastCol"), look: 'w:val="0700"', text: 'Long words wrap over several lines'}, [1,3,5]]
 ] as const)
 it(`resolves ${label} per cell (${route})`, async () => {

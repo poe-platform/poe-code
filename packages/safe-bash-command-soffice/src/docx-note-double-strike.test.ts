@@ -139,7 +139,7 @@ for (const route of ["command", "sync"] as const)
 for (const kind of ["footnote", "endnote"] as const)
 for (const size of [12, 24])
 it(`${kind} double strike retains inheritance, resets and neighbors at ${size}pt (${route})`, async () => {
-  const style = (id: string, properties: string, base = "", type = "character") => `<w:style w:type="${type}" w:styleId="${id}">${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${properties}</w:rPr></w:style>`;
+  const style = (id: string, properties: string, base = "", type = "character") => `<w:style w:type="${type}" w:styleId="${id}"><w:name w:val="${id}"/>${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${properties}</w:rPr></w:style>`;
   const control = (await convert(note(kind, "", "", "", "Arial", size), route)).getPage(0).evaluateDisplayList();
   for (const [properties, definitions, paragraph, target, surrounding] of [
     ["", "", "", 0, 0],

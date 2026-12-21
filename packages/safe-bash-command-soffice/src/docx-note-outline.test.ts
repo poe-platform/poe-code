@@ -77,7 +77,7 @@ function note(kind: "footnote" | "endnote", outline: boolean, properties = "") {
     "word/document.xml": `<w:document xmlns:w="${w}"><w:body><w:p><w:r><w:t>Body</w:t><w:${kind}Reference w:id="1"/></w:r></w:p><w:p><w:r><w:t>Following</w:t></w:r></w:p></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`,
     [`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="${w}"><w:${kind} w:id="1"><w:p><w:r><w:${kind}Ref/></w:r>${run("AA")}${run("HH", outline ? '<w:outline/>' + (properties ? '<w:color w:val="CC0000"/>' : '') : '')}${run("ZZ")}${run("HH", outline ? '<w:rStyle w:val="Outline"/>' + (properties ? '<w:color w:val="CC0000"/>' : '') : '')}${run("ZZ", '<w:rStyle w:val="Outline"/><w:outline w:val="off"/>')}</w:p><w:p>${run("Next")}</w:p></w:${kind}></w:${kind}s>`,
-    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="48"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="character" w:styleId="Outline"><w:rPr><w:outline/></w:rPr></w:style></w:styles>`
+    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="48"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="character" w:styleId="Outline"><w:name w:val="Outline"/><w:rPr><w:outline/></w:rPr></w:style></w:styles>`
   }).map(([name, xml]) => [name, encode(xml)])));
 }
 for (const route of ["command", "sync"] as const) for (const kind of ["footnote", "endnote"] as const)

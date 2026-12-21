@@ -122,7 +122,7 @@ for (const context of ["table", "header", "footer", "footnote", "endnote"] as co
       const body = context === "table" ? `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="8640"/></w:tblGrid><w:tr><w:tc>${paragraph}</w:tc></w:tr></w:tbl>`
         : `<w:p>${run("Body")}${note ? `<w:r><w:${context}Reference w:id="1"/></w:r>` : ""}</w:p>`;
       const parts: Record<string, Uint8Array> = {
-        "word/styles.xml": encode(`<w:styles xmlns:w="${namespace}"><w:style w:type="character" w:styleId="OutsideBorder"><w:rPr>${border(style)}</w:rPr></w:style></w:styles>`)
+        "word/styles.xml": encode(`<w:styles xmlns:w="${namespace}"><w:style w:type="character" w:styleId="OutsideBorder"><w:name w:val="OutsideBorder"/><w:rPr>${border(style)}</w:rPr></w:style></w:styles>`)
       };
       if (note || story) {
         const part = story ? `${context}.xml` : `${context}s.xml`;

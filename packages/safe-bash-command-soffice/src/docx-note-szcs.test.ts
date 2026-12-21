@@ -69,7 +69,7 @@ for (const route of ["command", "sync"] as const) for (const kind of ["footnote"
 for (const source of ["defaults", "paragraph", "character", "reset"] as const)
 it(`keeps inherited ${source} complex size dormant in Latin ${kind} (${route})`, async () => {
   const styles = (property: string) => source === "defaults" ? `<w:docDefaults><w:rPrDefault><w:rPr>${property}</w:rPr></w:rPrDefault></w:docDefaults>`
-    : `<w:style w:type="${source === "paragraph" ? "paragraph" : "character"}" w:styleId="Base"><w:rPr>${property}</w:rPr></w:style><w:style w:type="${source === "paragraph" ? "paragraph" : "character"}" w:styleId="Note"><w:basedOn w:val="Base"/></w:style>`;
+    : `<w:style w:type="${source === "paragraph" ? "paragraph" : "character"}" w:styleId="Base"><w:name w:val="Base"/><w:rPr>${property}</w:rPr></w:style><w:style w:type="${source === "paragraph" ? "paragraph" : "character"}" w:styleId="Note"><w:name w:val="Note"/><w:basedOn w:val="Base"/></w:style>`;
   const properties = source === "character" || source === "reset" ? '<w:rStyle w:val="Note"/>' : "";
   const control = await convert(note(kind, properties, styles("")), route);
   assert.deepEqual(await convert(note(kind, properties + (source === "reset" ? '<w:szCs w:val="24"/>' : ""), styles('<w:szCs w:val="48"/>')), route), control);

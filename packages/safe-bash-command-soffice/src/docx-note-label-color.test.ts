@@ -8,7 +8,7 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCliSync } from 
 const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const red = '<w:color w:val="FF0000"/>';
 const black = '<w:color w:val="000000"/>';
-const style = (id: string, properties: string, base = "", type = "paragraph") => `<w:style w:type="${type}" w:styleId="${id}">${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${properties}</w:rPr></w:style>`;
+const style = (id: string, properties: string, base = "", type = "paragraph") => `<w:style w:type="${type}" w:styleId="${id}"><w:name w:val="${id}"/>${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${properties}</w:rPr></w:style>`;
 function fixture(kind: "footnote" | "endnote", definitions = "", paragraph = "", body = "", label = "") {
   return createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document xmlns:w="${namespace}"><w:body><w:p><w:r><w:t>Body</w:t></w:r><w:r><w:${kind}Reference w:id="1"/></w:r></w:p></w:body></w:document>`,

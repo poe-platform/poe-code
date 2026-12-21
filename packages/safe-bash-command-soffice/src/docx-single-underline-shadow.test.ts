@@ -159,7 +159,7 @@ it(`inherits and resets underline shadows across fonts, colors and wraps in ${co
     }).join("");
     const parts: Record<string, string> = {
       "word/document.xml": `<w:document xmlns:w="${w}"><w:body>${context === "body" ? paragraphs : `<w:p><w:r><w:t>Body</w:t><w:${context}Reference w:id="1"/></w:r></w:p>`}<w:sectPr><w:pgSz w:w="6000" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`,
-      "word/styles.xml": `<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr/></w:rPrDefault></w:docDefaults><w:style w:type="character" w:styleId="Base"><w:rPr><w:shadow w:val="${enabled ? 1 : 0}"/><w:u w:val="single" w:color="CC3300"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`
+      "word/styles.xml": `<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr/></w:rPrDefault></w:docDefaults><w:style w:type="character" w:styleId="Base"><w:name w:val="Base"/><w:rPr><w:shadow w:val="${enabled ? 1 : 0}"/><w:u w:val="single" w:color="CC3300"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/></w:style></w:styles>`
     };
     if (context !== "body") {
       parts[`word/${context}s.xml`] = `<w:${context}s xmlns:w="${w}"><w:${context} w:id="1">${paragraphs}</w:${context}></w:${context}s>`;

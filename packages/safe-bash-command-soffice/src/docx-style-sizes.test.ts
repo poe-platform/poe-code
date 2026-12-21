@@ -9,7 +9,7 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSoffice
 const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const run = (text: string, properties = "") => `<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:kern w:val="0"/>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const style = (id: string, size?: number, base = "", type = "paragraph", fallback = false) =>
-  `<w:style w:type="${type}" w:styleId="${id}"${fallback ? ' w:default="1"' : ""}>${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${size === undefined ? "" : `<w:sz w:val="${size * 2}"/>`}</w:rPr></w:style>`;
+  `<w:style w:type="${type}" w:styleId="${id}"${fallback ? ' w:default="1"' : ""}><w:name w:val="${id}"/>${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${size === undefined ? "" : `<w:sz w:val="${size * 2}"/>`}</w:rPr></w:style>`;
 const document = (body: string, styles: string, width = 12240) => createStoredZipArchive({
   "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${namespace}"><w:body>${body}<w:sectPr><w:pgSz w:w="${width}"/><w:pgMar w:top="1080" w:bottom="1080" w:left="1080" w:right="1080"/></w:sectPr></w:body></w:document>`),
   "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${namespace}">${styles}</w:styles>`)

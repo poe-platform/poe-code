@@ -92,8 +92,17 @@ export async function* docxVisibleTokens(xml: RetainedXml, tokens: AsyncIterable
       for await (const style of styleDocument.children(styleDocument.root)) {
         if (style.kind !== "element" || !await wordName(styleDocument, style, "style")) continue;
         const id = await attribute(styleDocument, style, "styleId");
-        if (id) await styleIndex.set(await retain(styleDocument.text(id)), {position: styleDocument.reference(style), size: 0});
         const type = await attribute(styleDocument, style, "type"), isDefault = await attribute(styleDocument, style, "default");
+        if (type && await shortText(styleDocument.text(type)) === "character") {
+          const name = await child(styleDocument, style, "name");
+          const value = name && await attribute(styleDocument, name, "val");
+          let nonempty = false;
+          if (value) for await (const bytes of styleDocument.text(value)) {
+            if (bytes.length) { nonempty = true; break; }
+          }
+          if (!nonempty) continue;
+        }
+        if (id) await styleIndex.set(await retain(styleDocument.text(id)), {position: styleDocument.reference(style), size: 0});
         if (type && isDefault && await shortText(styleDocument.text(type)) === "paragraph" && ["1", "true", "on"].includes(await shortText(styleDocument.text(isDefault)))) defaultParagraph = style;
         if (type && isDefault && await shortText(styleDocument.text(type)) === "table" && ["1", "true", "on"].includes(await shortText(styleDocument.text(isDefault)))) defaultTable = style;
       }

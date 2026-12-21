@@ -86,7 +86,7 @@ it(`preserves neighboring emphasis resets and foreground color (${kind}, ${route
     "word/document.xml": `<w:document xmlns:w="${w}"><w:body><w:p><w:r><w:t>Body</w:t><w:${kind}Reference w:id="1"/></w:r></w:p></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`,
     [`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="${w}"><w:${kind} w:id="1"><w:p><w:r><w:${kind}Ref/></w:r>${run("HH HH", '<w:em w:val="circle"/><w:color w:val="CC0000"/><w:outline/>')}${run("Reset", '<w:em w:val="none"/>')}${run("HH", '<w:rStyle w:val="Emphasis"/><w:color w:val="0000FF"/>')}${run("Reset", '<w:rStyle w:val="Emphasis"/><w:em w:val="none"/>')}</w:p></w:${kind}></w:${kind}s>`,
-    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:style w:type="character" w:styleId="Emphasis"><w:rPr><w:em w:val="underDot"/></w:rPr></w:style></w:styles>`
+    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:style w:type="character" w:styleId="Emphasis"><w:name w:val="Emphasis"/><w:rPr><w:em w:val="underDot"/></w:rPr></w:style></w:styles>`
   }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
   const {glyphs, paths} = await convert(input, route);
   assert.equal(glyphs.filter(g => g.unicode === "H").length, 6);

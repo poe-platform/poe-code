@@ -52,7 +52,7 @@ function note(kind: "footnote" | "endnote", properties: string, inherited = "", 
     "word/document.xml": `<w:document xmlns:w="${w}"><w:body><w:p><w:r><w:t>Body</w:t><w:${kind}Reference w:id="1"/></w:r></w:p></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`,
     [`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="${w}"><w:${kind} w:id="1"><w:p><w:pPr>${scope === "paragraph" ? '<w:pStyle w:val="Derived"/>' : ""}</w:pPr><w:r><w:${kind}Ref/></w:r><w:r><w:rPr>${scope === "character" ? '<w:rStyle w:val="Derived"/>' : ""}${properties}</w:rPr><w:t>café Abc xyz</w:t></w:r></w:p></w:${kind}></w:${kind}s>`,
-    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:style w:type="${scope}" w:styleId="Base"><w:rPr><w:rFonts w:ascii="Courier New"/><w:b/><w:sz w:val="28"/>${inherited}</w:rPr></w:style><w:style w:type="${scope}" w:styleId="Derived"><w:basedOn w:val="Base"/></w:style></w:styles>`
+    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:style w:type="${scope}" w:styleId="Base"><w:name w:val="Base"/><w:rPr><w:rFonts w:ascii="Courier New"/><w:b/><w:sz w:val="28"/>${inherited}</w:rPr></w:style><w:style w:type="${scope}" w:styleId="Derived"><w:name w:val="Derived"/><w:basedOn w:val="Base"/></w:style></w:styles>`
   }).map(([name, xml]) => [name, encode(xml)])));
 }
 for (const kind of ["footnote", "endnote"] as const)

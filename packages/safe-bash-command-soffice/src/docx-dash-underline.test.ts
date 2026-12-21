@@ -268,7 +268,7 @@ for (const route of ["command", "sync"] as const) {
   it(`resolves ${inheritance} ${underline} inheritance in ${kind} (${route})`, async () => {
     const properties = `<w:u w:val="${underline}"/>`;
     const definitions = inheritance === "defaults" ? `<w:docDefaults><w:rPrDefault><w:rPr>${properties}</w:rPr></w:rPrDefault></w:docDefaults>`
-      : `<w:style w:type="${inheritance === "paragraph" ? "paragraph" : "character"}" w:styleId="Base"><w:rPr>${properties}</w:rPr></w:style><w:style w:type="${inheritance === "paragraph" ? "paragraph" : "character"}" w:styleId="Target"><w:basedOn w:val="Base"/></w:style>`;
+      : `<w:style w:type="${inheritance === "paragraph" ? "paragraph" : "character"}" w:styleId="Base"><w:name w:val="Base"/><w:rPr>${properties}</w:rPr></w:style><w:style w:type="${inheritance === "paragraph" ? "paragraph" : "character"}" w:styleId="Target"><w:name w:val="Target"/><w:basedOn w:val="Base"/></w:style>`;
     const paragraph = inheritance === "paragraph" ? '<w:pStyle w:val="Target"/>' : "";
     const selected = inheritance === "character" || inheritance === "reset" ? '<w:rStyle w:val="Target"/>' : "";
     const content = run("HH HH", font("Arial", 12) + selected + (inheritance === "reset" ? '<w:u w:val="none"/>' : "")) + run("plain", '<w:u w:val="none"/>');

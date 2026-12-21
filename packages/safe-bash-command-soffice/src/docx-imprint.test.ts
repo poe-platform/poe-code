@@ -98,8 +98,8 @@ it(`resolves engraved ${source} formatting without leaking to adjacent runs (${r
     "word/styles.xml": `<w:styles xmlns:w="${namespace}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/>${source === "defaults" ? '<w:imprint/>' : ""}</w:rPr></w:rPrDefault></w:docDefaults>
       <w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:imprint/></w:rPr></w:style>
       <w:style w:type="paragraph" w:styleId="Paragraph">${source === "paragraph" ? '<w:basedOn w:val="Base"/>' : ""}</w:style>
-      <w:style w:type="character" w:styleId="Engraved"><w:rPr><w:imprint/></w:rPr></w:style>
-      <w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Engraved"/>${source === "repeated" ? '<w:rPr><w:imprint/></w:rPr>' : ""}</w:style></w:styles>`
+      <w:style w:type="character" w:styleId="Engraved"><w:name w:val="Engraved"/><w:rPr><w:imprint/></w:rPr></w:style>
+      <w:style w:type="character" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Engraved"/>${source === "repeated" ? '<w:rPr><w:imprint/></w:rPr>' : ""}</w:style></w:styles>`
   }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
   const pdf = await convert(input, route, true), display = pdf.getPage(0).evaluateDisplayList();
   assert.equal(pdf.extractText().trim(), "HH");

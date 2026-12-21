@@ -68,8 +68,8 @@ for (const mode of modes) it(`inherits label fonts and resets level and paragrap
   const styles = `<w:docDefaults><w:rPrDefault><w:rPr>${face("Arial")}</w:rPr></w:rPrDefault></w:docDefaults>` +
     `<w:style w:type="paragraph" w:styleId="Base"><w:rPr>${face("Times New Roman")}</w:rPr></w:style>` +
     '<w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>' +
-    `<w:style w:type="character" w:styleId="Mono"><w:rPr>${face("Courier New")}</w:rPr></w:style>` +
-    '<w:style w:type="character" w:styleId="Label"><w:basedOn w:val="Mono"/></w:style>';
+    `<w:style w:type="character" w:styleId="Mono"><w:name w:val="Mono"/><w:rPr>${face("Courier New")}</w:rPr></w:style>` +
+    '<w:style w:type="character" w:styleId="Label"><w:name w:val="Label"/><w:basedOn w:val="Mono"/></w:style>';
   const styled = '<w:pStyle w:val="Child"/>';
   const input = document(paragraph("Default") + paragraph("Inherited", 1, styled) + paragraph("Direct", 1, `<w:rPr>${face("Courier New")}</w:rPr>`) +
     paragraph("Level", 2, styled) + paragraph("Reset", 1, styled) + paragraph("Default"), level(), styles,

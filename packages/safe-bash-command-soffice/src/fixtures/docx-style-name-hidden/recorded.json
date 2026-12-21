@@ -1,0 +1,82 @@
+[
+  {
+    "id": "implicit-absent",
+    "text": "BeforeMix Ab12After"
+  },
+  {
+    "id": "implicit-empty",
+    "text": "BeforeMix Ab12After"
+  },
+  {
+    "id": "implicit-both-named",
+    "text": "BeforeAfter"
+  },
+  {
+    "id": "implicit-parent-only",
+    "text": "BeforeMix Ab12After"
+  },
+  {
+    "id": "implicit-child-only",
+    "text": "BeforeAfter"
+  },
+  {
+    "id": "implicit-single-absent",
+    "text": "BeforeMix Ab12After"
+  },
+  {
+    "id": "implicit-single-named",
+    "text": "BeforeAfter"
+  },
+  {
+    "id": "implicit-named-visible",
+    "text": "BeforeMix Ab12After"
+  },
+  {
+    "id": "Arial12-absent",
+    "text": "BeforeMix Ab12After"
+  },
+  {
+    "id": "Arial12-empty",
+    "text": "BeforeMix Ab12After"
+  },
+  {
+    "id": "Arial12-both-named",
+    "text": "BeforeAfter"
+  },
+  {
+    "id": "Arial12-parent-only",
+    "text": "BeforeMix Ab12After"
+  },
+  {
+    "id": "Arial12-child-only",
+    "text": "BeforeAfter"
+  },
+  {
+    "id": "Arial12-single-absent",
+    "text": "BeforeMix Ab12After"
+  },
+  {
+    "id": "Arial12-single-named",
+    "text": "BeforeAfter"
+  },
+  {
+    "id": "Arial12-named-visible",
+    "text": "BeforeMix Ab12After"
+  },
+  {
+    "id": "original-character-chain-0",
+    "text": "Before Mix Ab12 After"
+  },
+  {
+    "id": "original-character-chain-2",
+    "text": "Before Mix Ab12 After"
+  },
+  {
+    "id": "original-character-chain-5",
+    "text": "Before  After"
+  },
+  {
+    "id": "original-character-chain-7",
+    "text": "Before  After"
+  }
+]

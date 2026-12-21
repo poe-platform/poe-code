@@ -109,8 +109,8 @@ it(`resolves ${source} shadow and keeps wrapped ordinary runs (${route})`, async
     "word/styles.xml": `<w:styles xmlns:w="${namespace}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/>${source === "defaults" ? '<w:shadow/>' : ""}</w:rPr></w:rPrDefault></w:docDefaults>
       <w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:shadow/></w:rPr></w:style>
       <w:style w:type="paragraph" w:styleId="Paragraph">${source === "paragraph" ? '<w:basedOn w:val="Base"/>' : ""}</w:style>
-      <w:style w:type="character" w:styleId="Shadow"><w:rPr><w:shadow/></w:rPr></w:style>
-      <w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Shadow"/>${source === "child" ? '<w:rPr><w:shadow/></w:rPr>' : ""}</w:style></w:styles>`
+      <w:style w:type="character" w:styleId="Shadow"><w:name w:val="Shadow"/><w:rPr><w:shadow/></w:rPr></w:style>
+      <w:style w:type="character" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Shadow"/>${source === "child" ? '<w:rPr><w:shadow/></w:rPr>' : ""}</w:style></w:styles>`
   }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
   const page = (await convert(input, route)).getPage(0), display = page.evaluateDisplayList();
   const glyphs = display.glyphs.filter(g => g.actualText !== ""), shadows = display.glyphs.filter(g => g.actualText === "" && g.unicode.trim());

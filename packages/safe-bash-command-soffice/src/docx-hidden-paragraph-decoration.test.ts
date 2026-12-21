@@ -10,7 +10,7 @@ function fixture(font: string, hidden: number | undefined, underline?: string, c
   const encode = (text: string) => new TextEncoder().encode(text);
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document xmlns:w="${namespace}"><w:body><w:p><w:pPr><w:pStyle w:val="P"/><w:rPr><w:vanish w:val="0"/></w:rPr></w:pPr><w:r><w:rPr>${character ? '<w:rStyle w:val="C"/>' : ""}<w:vanish w:val="0"/>${underline ? `<w:u w:val="${underline}"/>` : ""}</w:rPr><w:t>Visible text</w:t></w:r></w:p></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles xmlns:w="${namespace}">${defaults === undefined ? "" : `<w:docDefaults><w:rPrDefault><w:rPr><w:vanish w:val="${defaults}"/></w:rPr></w:rPrDefault></w:docDefaults>`}<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/><w:sz w:val="24"/>${hidden === undefined ? "" : `<w:vanish w:val="${hidden}"/>`}</w:rPr></w:style><w:style w:type="character" w:styleId="C"><w:rPr><w:vanish/></w:rPr></w:style></w:styles>`)
+    "word/styles.xml": encode(`<w:styles xmlns:w="${namespace}">${defaults === undefined ? "" : `<w:docDefaults><w:rPrDefault><w:rPr><w:vanish w:val="${defaults}"/></w:rPr></w:rPrDefault></w:docDefaults>`}<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/><w:sz w:val="24"/>${hidden === undefined ? "" : `<w:vanish w:val="${hidden}"/>`}</w:rPr></w:style><w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr><w:vanish/></w:rPr></w:style></w:styles>`)
   });
 }
 async function convert(input: Uint8Array, route: "command" | "sync" | "file" | "async") {

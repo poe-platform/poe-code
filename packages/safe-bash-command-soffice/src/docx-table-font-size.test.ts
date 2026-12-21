@@ -64,7 +64,7 @@ for (const route of ["command", "sync"]) {
     if (properties) assert.ok(Math.abs(x - (frame.x + frame.width - 5.4 + 0.1)) < 0.002, `right alignment uses authored sizes: ${x}`);
   });
   it(`resolves document, paragraph and character size inheritance (${route})`, async () => {
-    const styles = '<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="28"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:sz w:val="40"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style><w:style w:type="character" w:styleId="Char"><w:rPr><w:sz w:val="48"/></w:rPr></w:style>';
+    const styles = '<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="28"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:sz w:val="40"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style><w:style w:type="character" w:styleId="Char"><w:name w:val="Char"/><w:rPr><w:sz w:val="48"/></w:rPr></w:style>';
     const {display} = await convert(fixture(paragraph(run("D")) + paragraph(run("P") + run("C", undefined, '<w:rStyle w:val="Char"/>') + run("S", 8), '<w:pStyle w:val="Child"/>'), styles), route);
     assert.deepEqual(display.glyphs.slice(0, 4).map(g => [g.unicode, g.fontSize]), [["D", 14], ["P", 20], ["C", 24], ["S", 8]]);
     assert.ok(display.glyphs[0]!.bbox[1] > display.glyphs[1]!.bbox[3], "paragraphs do not overlap");

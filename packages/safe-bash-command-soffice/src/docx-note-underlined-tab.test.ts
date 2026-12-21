@@ -21,7 +21,7 @@ function fixture(kind: "footnote" | "endnote", underline: string, tabs = 1, isol
     "word/document.xml": `<w:document xmlns:w="${namespace}"><w:body><w:p><w:r><w:t>Body</w:t><w:${kind}Reference w:id="1"/></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="styles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`,
     [`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="${namespace}"><w:${kind} w:id="1"><w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="2520"/><w:tab w:val="left" w:pos="5040"/></w:tabs></w:pPr><w:r><w:${kind}Ref/></w:r><w:r><w:t>Before</w:t></w:r><w:r><w:rPr>${font}<w:color w:val="0000FF"/>${isolated ? "" : underline}</w:rPr><w:t>MARKER</w:t>${tab}<w:t>AFTER</w:t></w:r><w:r><w:t>End</w:t></w:r></w:p></w:${kind}></w:${kind}s>`,
-    "word/styles.xml": `<w:styles xmlns:w="${namespace}"><w:style w:type="character" w:styleId="Underlined"><w:rPr><w:u w:val="single"/></w:rPr></w:style></w:styles>`
+    "word/styles.xml": `<w:styles xmlns:w="${namespace}"><w:style w:type="character" w:styleId="Underlined"><w:name w:val="Underlined"/><w:rPr><w:u w:val="single"/></w:rPr></w:style></w:styles>`
   }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
 }
 

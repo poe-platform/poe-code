@@ -76,8 +76,8 @@ for (const mode of ["command", "async", "sync"] as const) {
       '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:rPr><w:sz w:val="36"/><w:color w:val="FF0000"/></w:rPr></w:style>' +
       '<w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Normal"/><w:rPr><w:sz w:val="20"/></w:rPr></w:style>' +
       '<w:style w:type="paragraph" w:styleId="Plain"/>' +
-      '<w:style w:type="character" w:styleId="Blue"><w:rPr><w:color w:val="0000FF"/></w:rPr></w:style>' +
-      '<w:style w:type="character" w:styleId="Derived"><w:basedOn w:val="Blue"/></w:style>';
+      '<w:style w:type="character" w:styleId="Blue"><w:name w:val="Blue"/><w:rPr><w:color w:val="0000FF"/></w:rPr></w:style>' +
+      '<w:style w:type="character" w:styleId="Derived"><w:name w:val="Derived"/><w:basedOn w:val="Blue"/></w:style>';
     const result = await convert(document(`<w:p>${run("Red Words", '<w:u w:val="single"/><w:strike/>')}</w:p>` +
       `<w:p><w:pPr><w:pStyle w:val="Child"/></w:pPr>${run("Inherited")}${run("Black", '<w:color w:val="000000"/>')}${run("Auto", '<w:color w:val="auto"/>')}${run("Blue", '<w:rStyle w:val="Derived"/>')}${run("After")}</w:p>` +
       `<w:p><w:pPr><w:pStyle w:val="Plain"/></w:pPr>${run("Defaults")}</w:p>`, styles));

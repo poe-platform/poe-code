@@ -93,8 +93,8 @@ function document(body: string, definition: string, styles = "", override = "", 
 for (const mode of ["sync", "command"] as const) it(`inherits symbol marker fonts and sizes with level overrides (${mode})`, async () => {
   const styles = `<w:style w:type="paragraph" w:styleId="Base"><w:rPr>${face("Wingdings")}<w:sz w:val="32"/></w:rPr></w:style>` +
     '<w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>' +
-    `<w:style w:type="character" w:styleId="SymbolBase"><w:rPr>${face("Symbol")}</w:rPr></w:style>` +
-    '<w:style w:type="character" w:styleId="SymbolChild"><w:basedOn w:val="SymbolBase"/></w:style>';
+    `<w:style w:type="character" w:styleId="SymbolBase"><w:name w:val="SymbolBase"/><w:rPr>${face("Symbol")}</w:rPr></w:style>` +
+    '<w:style w:type="character" w:styleId="SymbolChild"><w:name w:val="SymbolChild"/><w:basedOn w:val="SymbolBase"/></w:style>';
   const styled = '<w:pStyle w:val="Child"/>';
   const input = document(paragraph("Inherited", styled) + paragraph("Direct", `<w:rPr>${face("Wingdings")}<w:sz w:val="40"/></w:rPr>`) +
     paragraph("Override", styled, 2) + paragraph("Reset", styled), level("\uf0e8"), styles,

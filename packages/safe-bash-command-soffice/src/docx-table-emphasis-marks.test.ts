@@ -104,7 +104,7 @@ it(`preserves colored inherited marks, reset runs and following rows (${kind}, $
       <w:tr><w:tc><w:p><w:r><w:t>Next row</w:t></w:r></w:p></w:tc></w:tr></w:tbl>
       <w:p><w:r><w:t>Body</w:t></w:r></w:p></w:body></w:document>`),
     "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
-      <w:style w:type="character" w:styleId="Marked"><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/>
+      <w:style w:type="character" w:styleId="Marked"><w:name w:val="Marked"/><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/>
       <w:color w:val="CC0000"/><w:em w:val="${marked ? kind : "none"}"/></w:rPr></w:style></w:styles>`)
   });
   const actual = (await convert(input(true), route)).evaluateDisplayList(), plain = (await convert(input(false), route)).evaluateDisplayList();

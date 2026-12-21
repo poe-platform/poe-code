@@ -57,8 +57,8 @@ for (const direction of ["ltr", "rtl"]) for (const [name, defaults, styles, para
   ["document default", "<w:iCs/>", "", "", "", "italic"],
   ["inherited bold italic", "<w:bCs/><w:iCs/>", "", "", "", "bolditalic"],
   ["paragraph style", "", '<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:iCs/></w:rPr></w:style>', '<w:pStyle w:val="P"/>', "", "italic"],
-  ["character style", "", '<w:style w:type="character" w:styleId="C"><w:rPr><w:bCs/><w:iCs/></w:rPr></w:style>', "", '<w:rStyle w:val="C"/>', "bolditalic"],
-  ["character toggle", "<w:iCs/>", '<w:style w:type="character" w:styleId="C"><w:rPr><w:iCs/></w:rPr></w:style>', "", '<w:rStyle w:val="C"/>', "plain"],
+  ["character style", "", '<w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr><w:bCs/><w:iCs/></w:rPr></w:style>', "", '<w:rStyle w:val="C"/>', "bolditalic"],
+  ["character toggle", "<w:iCs/>", '<w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr><w:iCs/></w:rPr></w:style>', "", '<w:rStyle w:val="C"/>', "plain"],
   ["direct reset", "<w:iCs/>", "", "", '<w:iCs w:val="false"/>', "plain"]
 ] as const) test(`Hebrew ${direction} resolves ${name} to the WASM outlines`, async () => {
   const encode = (value: string) => new TextEncoder().encode(value);

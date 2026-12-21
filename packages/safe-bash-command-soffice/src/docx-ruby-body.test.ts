@@ -53,7 +53,7 @@ function document(content: string, width = 432) {
   const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document xmlns:w="${namespace}"><w:body><w:p>${content}</w:p><w:sectPr><w:pgSz w:w="${(width + 180) * 20}" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles xmlns:w="${namespace}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="character" w:styleId="Annotation"><w:rPr><w:rFonts w:ascii="Courier New"/><w:sz w:val="16"/><w:b/><w:color w:val="123456"/></w:rPr></w:style></w:styles>`)
+    "word/styles.xml": encode(`<w:styles xmlns:w="${namespace}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="character" w:styleId="Annotation"><w:name w:val="Annotation"/><w:rPr><w:rFonts w:ascii="Courier New"/><w:sz w:val="16"/><w:b/><w:color w:val="123456"/></w:rPr></w:style></w:styles>`)
   });
 }
 for (const route of ["command", "sync"] as const)

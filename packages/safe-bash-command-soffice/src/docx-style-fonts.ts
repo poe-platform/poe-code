@@ -34,6 +34,8 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
   let footnoteStyle: XmlElement | undefined, endnoteStyle: XmlElement | undefined;
   for (const style of styles?.children ?? []) {
     if (!word(style, "style")) continue;
+    // PDF character styles must be registered by a nonempty OOXML name.
+    if (pdf && attribute(style, "type") === "character" && !attribute(child(style, "name"), "val")) continue;
     const id = attribute(style, "styleId");
     if (id) definitions.set(id, style);
     if (pdf && attribute(style, "type") === "character") {

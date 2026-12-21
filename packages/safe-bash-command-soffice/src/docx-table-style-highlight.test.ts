@@ -88,9 +88,9 @@ for (const route of ["command", "sync"] as const) {
     ["direct reset", {run: '<w:highlight w:val="none"/>'}, []],
     ["direct enable above default", {defaults: '<w:highlight w:val="none"/>', run: '<w:highlight w:val="yellow"/>'}, [0,1,2,3,4,5,6,7]],
     ["paragraph reset", {paragraph: '<w:pStyle w:val="P"/>', definitions: '<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:highlight w:val="none"/></w:rPr></w:style>'}, []],
-    ["character style does not reset highlight", {run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:rPr><w:highlight w:val="none"/></w:rPr></w:style>'}, [0,1,2,3,4,5,6,7]],
+    ["character style does not reset highlight", {run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr><w:highlight w:val="none"/></w:rPr></w:style>'}, [0,1,2,3,4,5,6,7]],
     ["paragraph enable", {paragraph: '<w:pStyle w:val="P"/>', definitions: '<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:highlight w:val="yellow"/></w:rPr></w:style>'}, [0,1,2,3,4,5,6,7]],
-    ["character highlight remains ignored", {base: "", run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:rPr><w:highlight w:val="yellow"/></w:rPr></w:style>'}, []],
+    ["character highlight remains ignored", {base: "", run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr><w:highlight w:val="yellow"/></w:rPr></w:style>'}, []],
     ["interior headers", {base: conditional('yellow'), header: true, look: 'w:firstRow="0"'}, [2,3,4,5]],
     ["overlapping regions", {base: '<w:rPr><w:highlight w:val="yellow"/></w:rPr>' + conditional('none', 'firstCol') + conditional('yellow', 'nwCell'), look: 'w:val="06a0"', otherTable: true}, [0,1,3,5,7]]
   ] as const) it(`resolves highlight ${label} (${route})`, async () => {

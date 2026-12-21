@@ -73,7 +73,7 @@ for (const route of ['command', 'sync'] as const) {
     ['default keeps conditional inheritance', {defaults: '<w:outline w:val="0"/>', base: conditional('1')}, [true,false,false]],
     ['direct overrides default', {defaults: '<w:outline w:val="0"/>', run: '<w:outline/>'}, [true,true,true]],
     ['paragraph overrides default', {defaults: '<w:outline w:val="0"/>', paragraph: '<w:pStyle w:val="P"/>', definitions: '<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:outline/></w:rPr></w:style>'}, [true,true,true]],
-    ['character overrides default', {defaults: '<w:outline w:val="0"/>', run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:rPr><w:outline/></w:rPr></w:style>'}, [true,true,true]],
+    ['character overrides default', {defaults: '<w:outline w:val="0"/>', run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr><w:outline/></w:rPr></w:style>'}, [true,true,true]],
     ['base first row', {base: conditional('1')}, [true,false,false]],
     ['explicit selection', {base: conditional('1'), look: 'w:val="0600" w:firstRow="true"'}, [true,false,false]],
     ['explicit disabled', {base: conditional('1'), look: 'w:val="0620" w:firstRow="off"'}, [false,false,false]],
@@ -83,8 +83,8 @@ for (const route of ['command', 'sync'] as const) {
     ['direct enable', {base: '', run: '<w:outline/>'}, [true,true,true]],
     ['paragraph reset', {paragraph: '<w:pStyle w:val="P"/>', definitions: '<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:outline w:val="0"/></w:rPr></w:style>'}, [false,false,false]],
     ['paragraph outline', {paragraph: '<w:pStyle w:val="P"/>', definitions: '<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:outline/></w:rPr></w:style>'}, [true,true,true]],
-    ['character reset', {run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:rPr><w:outline w:val="0"/></w:rPr></w:style>'}, [false,false,false]],
-    ['character outline', {run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:rPr><w:outline/></w:rPr></w:style>'}, [true,true,true]],
+    ['character reset', {run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr><w:outline w:val="0"/></w:rPr></w:style>'}, [false,false,false]],
+    ['character outline', {run: '<w:rStyle w:val="C"/>', definitions: '<w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr><w:outline/></w:rPr></w:style>'}, [true,true,true]],
     ['interior header selection', {base: conditional('1'), header: true, look: 'w:firstRow="0"'}, [false,true,false]],
     ['wrapped text', {text: 'Long words wrap over several lines'}, [true,true,true]]
   ] as const) it(`resolves ${label} without leaking table outline (${route})`, async () => {
@@ -141,7 +141,7 @@ it(`resolves outline regions with ${mode} (${route})`, async () => {
       look: `w:val="${mode === "disabled" ? "0600" : mask}"`,
       paragraph: mode === "paragraph reset" ? '<w:pStyle w:val="P"/>' : "",
       run: mode === "direct reset" ? '<w:outline w:val="0"/>' : mode === "character reset" ? '<w:rStyle w:val="C"/>' : "",
-      definitions: '<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:outline w:val="0"/></w:rPr></w:style><w:style w:type="character" w:styleId="C"><w:rPr><w:outline w:val="0"/></w:rPr></w:style>'
+      definitions: '<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:outline w:val="0"/></w:rPr></w:style><w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr><w:outline w:val="0"/></w:rPr></w:style>'
     });
     const pdf = await convert(input, route);
     const display = Array.from({length: pdf.pageCount}, (_, i) => pdf.getPage(i).evaluateDisplayList());

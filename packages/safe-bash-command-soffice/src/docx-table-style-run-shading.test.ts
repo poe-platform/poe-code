@@ -132,9 +132,9 @@ for (const route of ['command', 'sync'] as const) {
     ['explicit derived overrides default', {defaults: reset, derived: `<w:rPr>${shade}</w:rPr>`}, [0,1,2]],
     ['direct reset', {run: reset}, []],
     ['paragraph reset', {paragraph: '<w:pStyle w:val="P"/>', definitions: `<w:style w:type="paragraph" w:styleId="P"><w:rPr>${reset}</w:rPr></w:style>`}, []],
-    ['character reset', {run: '<w:rStyle w:val="C"/>', definitions: `<w:style w:type="character" w:styleId="C"><w:rPr>${reset}</w:rPr></w:style>`}, []],
-    ['direct wins over character', {run: `<w:rStyle w:val="C"/>${shade}`, definitions: `<w:style w:type="character" w:styleId="C"><w:rPr>${reset}</w:rPr></w:style>`}, [0,1,2]],
-    ['character wins over paragraph', {paragraph: '<w:pStyle w:val="P"/>', run: '<w:rStyle w:val="C"/>', definitions: `<w:style w:type="paragraph" w:styleId="P"><w:rPr>${reset}</w:rPr></w:style><w:style w:type="character" w:styleId="C"><w:rPr>${shade}</w:rPr></w:style>`}, [0,1,2]]
+    ['character reset', {run: '<w:rStyle w:val="C"/>', definitions: `<w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr>${reset}</w:rPr></w:style>`}, []],
+    ['direct wins over character', {run: `<w:rStyle w:val="C"/>${shade}`, definitions: `<w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr>${reset}</w:rPr></w:style>`}, [0,1,2]],
+    ['character wins over paragraph', {paragraph: '<w:pStyle w:val="P"/>', run: '<w:rStyle w:val="C"/>', definitions: `<w:style w:type="paragraph" w:styleId="P"><w:rPr>${reset}</w:rPr></w:style><w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr>${shade}</w:rPr></w:style>`}, [0,1,2]]
   ] as const) it(`resolves ${label} for table run shading (${route})`, async () => {
     const pdf = await convert(authored(options), route);
     assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs.map(g => g.unicode).join(''), 'BeforeTargetTargetTargetAfter');

@@ -80,7 +80,7 @@ const run = (text: string, properties = "") => `<w:r><w:rPr><w:rFonts w:ascii="A
 for (const route of ["command", "file", "async", "sync"] as const) {
   for (const source of ["defaults", "paragraph", "character"] as const) it(`inherits ${source} borders and resets them (${route})`, async () => {
     const styles = source === "defaults" ? `<w:docDefaults><w:rPrDefault><w:rPr>${blue}</w:rPr></w:rPrDefault></w:docDefaults>`
-      : `<w:style w:type="${source}" w:styleId="Base"><w:rPr>${blue}</w:rPr></w:style><w:style w:type="${source}" w:styleId="Body"><w:basedOn w:val="Base"/></w:style>`;
+      : `<w:style w:type="${source}" w:styleId="Base"><w:name w:val="Base"/><w:rPr>${blue}</w:rPr></w:style><w:style w:type="${source}" w:styleId="Body"><w:name w:val="Body"/><w:basedOn w:val="Base"/></w:style>`;
     const style = source === "character" ? '<w:rStyle w:val="Body"/>' : "";
     const pdf = await convert(document(run("A", style) + run("B", style + '<w:bdr w:val="none"/>') + run("C", style + '<w:bdr w:val="nil"/>'), styles), route);
     const display = pdf.getPage(0).evaluateDisplayList();
@@ -129,7 +129,7 @@ for (const context of ["header", "footer", "footnote", "endnote"] as const) {
         "word/document.xml": encode(`<w:document xmlns:w="${namespace}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${body}<w:sectPr>${story ? `<w:${context}Reference w:type="default" r:id="story"/>` : ""}<w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440" w:header="720" w:footer="720"/></w:sectPr></w:body></w:document>`)
       };
       // Exercise inherited note borders alongside direct story borders.
-      if (note) parts["word/styles.xml"] = encodeXml(`<w:style w:type="character" w:styleId="OutsideBorder"><w:rPr>${border}</w:rPr></w:style>`);
+      if (note) parts["word/styles.xml"] = encodeXml(`<w:style w:type="character" w:styleId="OutsideBorder"><w:name w:val="OutsideBorder"/><w:rPr>${border}</w:rPr></w:style>`);
       if (story || note) {
         const part = story ? `${context}.xml` : `${context}s.xml`;
         parts["word/_rels/document.xml.rels"] = encode(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="story" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${story ? context : `${context}s`}" Target="${part}"/></Relationships>`);

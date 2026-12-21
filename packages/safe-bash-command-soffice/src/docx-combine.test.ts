@@ -62,7 +62,7 @@ function document(kind: "body" | "footnote" | "endnote", text: string, propertie
 for (const kind of ["body", "footnote", "endnote"] as const)
 for (const [size, family] of [[9, "Arial"], [18, "Times New Roman"], [24, "Courier New"]] as const)
 it(`combined ${kind} inherits character styles and resets at ${size}pt ${family}`, async () => {
-  const styles = '<w:style w:type="character" w:styleId="Base"><w:rPr><w:eastAsianLayout w:combine="1"/><w:b/><w:color w:val="123456"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>';
+  const styles = '<w:style w:type="character" w:styleId="Base"><w:name w:val="Base"/><w:rPr><w:eastAsianLayout w:combine="1"/><w:b/><w:color w:val="123456"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/></w:style>';
   const properties = '<w:rStyle w:val="Child"/>';
   const glyphs = await convert(document(kind, "Ab CD", properties, styles, size, family), "sync");
   const combined = glyphs.filter(g => "ACD".includes(g.unicode));

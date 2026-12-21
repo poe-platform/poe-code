@@ -73,7 +73,7 @@ function document(body: string, paragraph = "", styles?: string) {
 // d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1 DomainMapper_Impl.cxx,
 // PopFieldContext: inherit character properties from the last (empty) run.
 // This source explains the rule; it is not an attestation of the WASM build.
-const styles = '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="32"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:sz w:val="36"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Derived"><w:basedOn w:val="Base"/></w:style><w:style w:type="character" w:styleId="Closing"><w:rPr><w:sz w:val="44"/></w:rPr></w:style></w:styles>';
+const styles = '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="32"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:sz w:val="36"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Derived"><w:basedOn w:val="Base"/></w:style><w:style w:type="character" w:styleId="Closing"><w:name w:val="Closing"/><w:rPr><w:sz w:val="44"/></w:rPr></w:style></w:styles>';
 for (const [label, paragraph, closing, size] of [
   ["document defaults", "", "", 16],
   ["paragraph style chain", '<w:pPr><w:pStyle w:val="Derived"/></w:pPr>', "", 18],

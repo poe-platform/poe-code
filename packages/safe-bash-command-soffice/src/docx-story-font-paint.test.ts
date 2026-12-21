@@ -72,7 +72,7 @@ function styledStory(kind: string) {
     "word/document.xml": `<w:document xmlns:w="${w}" xmlns:r="${r}"><w:body><w:p>${run("Body")}</w:p><w:sectPr><w:${kind}Reference w:type="default" r:id="story"/><w:pgSz w:w="12240" w:h="15840"/></w:sectPr></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="story" Type="${r}/${kind}" Target="story.xml"/></Relationships>`,
     "word/story.xml": `<w:${kind === "header" ? "hdr" : "ftr"} xmlns:w="${w}">${story}</w:${kind === "header" ? "hdr" : "ftr"}>`,
-    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:style w:type="paragraph" w:styleId="Parent"><w:rPr>${face("Times New Roman")}<w:sz w:val="24"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Parent"/></w:style><w:style w:type="character" w:styleId="Mono"><w:rPr>${face("Courier New")}</w:rPr></w:style></w:styles>`
+    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:style w:type="paragraph" w:styleId="Parent"><w:rPr>${face("Times New Roman")}<w:sz w:val="24"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Parent"/></w:style><w:style w:type="character" w:styleId="Mono"><w:name w:val="Mono"/><w:rPr>${face("Courier New")}</w:rPr></w:style></w:styles>`
   }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
 }
 for (const route of ["command", "sync"] as const) for (const kind of ["header", "footer"])

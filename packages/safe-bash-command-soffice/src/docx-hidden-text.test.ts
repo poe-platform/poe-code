@@ -70,9 +70,9 @@ for (const alias of ["soffice", "libreoffice"] as const) {
   if (alias === "soffice") it(`resolves defaults, paragraph/character basedOn styles, toggles and direct false (${alias})`, async () => {
     const styles = '<w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:vanish/></w:rPr></w:style>'
       + '<w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>'
-      + '<w:style w:type="character" w:styleId="Hidden"><w:rPr><w:vanish/></w:rPr></w:style>'
-      + '<w:style w:type="character" w:styleId="Derived"><w:basedOn w:val="Hidden"/><w:rPr><w:vanish w:val="false"/></w:rPr></w:style>'
-      + '<w:style w:type="character" w:styleId="Toggle"><w:basedOn w:val="Hidden"/><w:rPr><w:vanish/></w:rPr></w:style>';
+      + '<w:style w:type="character" w:styleId="Hidden"><w:name w:val="Hidden"/><w:rPr><w:vanish/></w:rPr></w:style>'
+      + '<w:style w:type="character" w:styleId="Derived"><w:name w:val="Derived"/><w:basedOn w:val="Hidden"/><w:rPr><w:vanish w:val="false"/></w:rPr></w:style>'
+      + '<w:style w:type="character" w:styleId="Toggle"><w:name w:val="Toggle"/><w:basedOn w:val="Hidden"/><w:rPr><w:vanish/></w:rPr></w:style>';
     const body = paragraph(run("Hidden paragraph"), '<w:pStyle w:val="Child"/>')
       + paragraph(run("Visible override", '<w:vanish w:val="false"/><w:u w:val="none"/>'), '<w:pStyle w:val="Child"/>')
       + paragraph(run("Visible character reset", '<w:rStyle w:val="Derived"/>'))

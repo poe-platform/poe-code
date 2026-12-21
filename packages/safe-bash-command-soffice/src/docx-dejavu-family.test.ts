@@ -86,7 +86,7 @@ for (const failure of ["output limit", "cancel publication"] as const) test(`Dej
 for (const convert of [runSofficeCliSync, runSofficeCli]) test(`inherited DejaVu sizes control line height through ${convert.name}`, async () => {
   const ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main", encode = new TextEncoder();
   const input = createStoredZipArchive({
-    "word/styles.xml": encode.encode(`<w:styles xmlns:w="${ns}"><w:style w:type="character" w:styleId="Base"><w:rPr><w:rFonts w:ascii="DejaVu Sans" w:hAnsi="DejaVu Sans"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`),
+    "word/styles.xml": encode.encode(`<w:styles xmlns:w="${ns}"><w:style w:type="character" w:styleId="Base"><w:name w:val="Base"/><w:rPr><w:rFonts w:ascii="DejaVu Sans" w:hAnsi="DejaVu Sans"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/></w:style></w:styles>`),
     "word/document.xml": encode.encode(`<w:document xmlns:w="${ns}"><w:body>${[8, 12, 24].map(size => `<w:p><w:r><w:rPr><w:rStyle w:val="Child"/><w:sz w:val="${size * 2}"/></w:rPr><w:t>HH ii MW 123</w:t><w:br/><w:t>HH ii MW 123</w:t></w:r></w:p>`).join("")}</w:body></w:document>`)
   });
   const original = input.slice(), files = new Map([["/input.docx", input]]), result = await convert(args, files);

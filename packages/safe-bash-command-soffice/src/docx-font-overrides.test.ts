@@ -10,7 +10,7 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCliSync, runSof
 const namespace = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
 const face = (name: string) => `<w:rFonts w:ascii="${name}" w:hAnsi="${name}"/>`;
 const defaults = (font: string) => `<w:docDefaults><w:rPrDefault><w:rPr>${face(font)}</w:rPr></w:rPrDefault></w:docDefaults>`;
-const style = (id: string, font: string, type = "character", parent = "") => `<w:style w:styleId="${id}" w:type="${type}" w:default="${id === "Normal" || id === "Character" ? 1 : 0}">${parent ? `<w:basedOn w:val="${parent}"/>` : ""}<w:rPr>${face(font)}</w:rPr></w:style>`;
+const style = (id: string, font: string, type = "character", parent = "") => `<w:style w:styleId="${id}" w:type="${type}" w:default="${id === "Normal" || id === "Character" ? 1 : 0}"><w:name w:val="${id}"/>${parent ? `<w:basedOn w:val="${parent}"/>` : ""}<w:rPr>${face(font)}</w:rPr></w:style>`;
 const paragraph = (properties = "") => `<w:p ${namespace}><w:r><w:rPr>${properties}</w:rPr><w:t>Arial override</w:t></w:r></w:p>`;
 
 for (const [name, definitions, direct] of [

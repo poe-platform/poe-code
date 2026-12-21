@@ -308,17 +308,26 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       for await (const style of definitions.children(definitions.root)) {
         if (style.kind !== "element" || !await word(definitions, style, "style")) continue;
         const id = await attribute(definitions, style, "styleId");
-        if (id) { await names.set(await retain(definitions.text(id)), {position: definitions.reference(style), size: 0}); styleCount++; }
         const type = await attribute(definitions, style, "type"), fallback = await attribute(definitions, style, "default");
         if (pdf && type && await small(definitions.text(type)) === "character") {
           const name = await child(definitions, style, "name");
           const value = name && await attribute(definitions, name, "val");
+          // The pdf flag also enables editable properties; gate only actual PDF imports.
+          if (implicitPdfDefaults) {
+            // Long names are valid even when the bounded label helper cannot read them.
+            let nonempty = false;
+            if (value) for await (const bytes of definitions.text(value)) {
+              if (bytes.length) { nonempty = true; break; }
+            }
+            if (!nonempty) continue;
+          }
           const label = value && await small(definitions.text(value));
           const anchorKind = docxNoteAnchorKind(label);
           if (anchorKind) anchorStyles[anchorKind] = style;
           if (label === "footnote reference" || label === "Footnote Reference") footnoteStyle = style;
           if (label === "endnote reference" || label === "Endnote Reference") endnoteStyle = style;
         }
+        if (id) { await names.set(await retain(definitions.text(id)), {position: definitions.reference(style), size: 0}); styleCount++; }
         if (type && fallback && await small(definitions.text(type)) === "paragraph" && ["true", "1", "on"].includes(await small(definitions.text(fallback)))) defaultStyle = style;
       }
     }

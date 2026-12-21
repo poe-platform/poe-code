@@ -38,7 +38,7 @@ function document(context: "header" | "footer" | "cell", mode: string): Uint8Arr
     "word/document.xml": encode(`<w:document ${ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${cell ? `<w:tbl><w:tblPr><w:tblW w:w="6000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="6000"/></w:tblGrid><w:tr><w:tc>${content}</w:tc></w:tr></w:tbl>` : `<w:p>${run("Body")}</w:p>`}<w:sectPr>${cell ? "" : `<w:${context}Reference w:type="default" r:id="story"/>`}</w:sectPr></w:body></w:document>`),
     "word/styles.xml": encode(`<w:styles ${ns}>${["paragraph", "character"].map(kind => {
       const name = kind === "paragraph" ? "Paragraph" : "Character";
-      return `<w:style w:type="${kind}" w:styleId="${name}Base"><w:rPr><w:vanish w:val="1"/></w:rPr></w:style><w:style w:type="${kind}" w:styleId="${name}Child"><w:basedOn w:val="${name}Base"/></w:style>`;
+      return `<w:style w:type="${kind}" w:styleId="${name}Base"><w:name w:val="${name}Base"/><w:rPr><w:vanish w:val="1"/></w:rPr></w:style><w:style w:type="${kind}" w:styleId="${name}Child"><w:name w:val="${name}Child"/><w:basedOn w:val="${name}Base"/></w:style>`;
     }).join("")}</w:styles>`),
     ...cell ? {} : {
       "word/_rels/document.xml.rels": encode(`<Relationships><Relationship Id="story" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${context}" Target="${context}.xml"/></Relationships>`),

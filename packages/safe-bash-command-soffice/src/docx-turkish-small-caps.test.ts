@@ -30,7 +30,7 @@ function document(literal: boolean, defaultTurkish = false) {
   const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
   return createStoredZipArchive({
     "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${namespace}"><w:body>${paragraphs}<w:sectPr><w:pgSz w:w="6000"/></w:sectPr></w:body></w:document>`),
-    "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${namespace}"><w:docDefaults><w:rPrDefault><w:rPr><w:lang w:val="${defaultTurkish ? "tr-TR" : "en-US"}"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="character" w:styleId="Base"><w:rPr><w:lang w:val="tr-TR"/><w:smallCaps/></w:rPr></w:style><w:style w:type="character" w:styleId="Derived"><w:basedOn w:val="Base"/></w:style><w:style w:type="paragraph" w:styleId="Turkish"><w:rPr><w:lang w:val="tr-TR"/></w:rPr></w:style></w:styles>`)
+    "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${namespace}"><w:docDefaults><w:rPrDefault><w:rPr><w:lang w:val="${defaultTurkish ? "tr-TR" : "en-US"}"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="character" w:styleId="Base"><w:name w:val="Base"/><w:rPr><w:lang w:val="tr-TR"/><w:smallCaps/></w:rPr></w:style><w:style w:type="character" w:styleId="Derived"><w:name w:val="Derived"/><w:basedOn w:val="Base"/></w:style><w:style w:type="paragraph" w:styleId="Turkish"><w:rPr><w:lang w:val="tr-TR"/></w:rPr></w:style></w:styles>`)
   });
 }
 async function convert(input: Uint8Array, route: string) {

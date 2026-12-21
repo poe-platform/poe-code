@@ -7,7 +7,7 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSoffice
 
 const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const run = (text: string, properties = "") => `<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>${properties}</w:rPr><w:t>${text}</w:t></w:r>`;
-const style = (id: string, properties: string, base = "", type = "character") => `<w:style w:type="${type}" w:styleId="${id}">${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${properties}</w:rPr></w:style>`;
+const style = (id: string, properties: string, base = "", type = "character") => `<w:style w:type="${type}" w:styleId="${id}"><w:name w:val="${id}"/>${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${properties}</w:rPr></w:style>`;
 const cases = [
   ["character bold", style("Target", "<w:b/>"), "", '<w:rStyle w:val="Target"/>', "LiberationSans", "LiberationSans-Bold"],
   ["character italic", style("Target", "<w:i/>"), "", '<w:rStyle w:val="Target"/>', "LiberationSans", "LiberationSans-Italic"],

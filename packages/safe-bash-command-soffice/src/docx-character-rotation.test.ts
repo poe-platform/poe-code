@@ -67,8 +67,8 @@ for (const route of ["command", "sync"] as const)
 for (const story of ["body", "footnote", "endnote"] as const)
 it(`inherits omitted rotation and preserves explicit resets and source order (${story}, ${route})`, async () => {
   const definitions = `<w:docDefaults><w:rPrDefault><w:rPr>${font(12)}</w:rPr></w:rPrDefault></w:docDefaults>`
-    + `<w:style w:type="character" w:styleId="Base"><w:rPr>${vertical}</w:rPr></w:style>`
-    + '<w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Base"/><w:rPr><w:eastAsianLayout w:id="1"/></w:rPr></w:style>';
+    + `<w:style w:type="character" w:styleId="Base"><w:name w:val="Base"/><w:rPr>${vertical}</w:rPr></w:style>`
+    + '<w:style w:type="character" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/><w:rPr><w:eastAsianLayout w:id="1"/></w:rPr></w:style>';
   const styled = '<w:rStyle w:val="Child"/>';
   const content = (inherited: boolean) => run("Before ") + run("Ab12", inherited ? styled : vertical)
     + run(" after") + run(" Reset", inherited ? styled + flat : flat)

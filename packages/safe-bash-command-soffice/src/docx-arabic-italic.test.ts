@@ -83,8 +83,8 @@ for (const [name, defaults, styles, paragraph, run, italic] of [
   ["sole property", "", "", "", "<w:iCs/>", true],
   ["document default", "<w:iCs/>", "", "", "", true],
   ["paragraph style", "", '<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:iCs/></w:rPr></w:style>', '<w:pStyle w:val="P"/>', "", true],
-  ["character toggles default", "<w:iCs/>", '<w:style w:type="character" w:styleId="C"><w:rPr><w:iCs/></w:rPr></w:style>', "", '<w:rStyle w:val="C"/>', false],
-  ["false style preserves default", "<w:iCs/>", '<w:style w:type="character" w:styleId="C"><w:rPr><w:iCs w:val="off"/></w:rPr></w:style>', "", '<w:rStyle w:val="C"/>', true],
+  ["character toggles default", "<w:iCs/>", '<w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr><w:iCs/></w:rPr></w:style>', "", '<w:rStyle w:val="C"/>', false],
+  ["false style preserves default", "<w:iCs/>", '<w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr><w:iCs w:val="off"/></w:rPr></w:style>', "", '<w:rStyle w:val="C"/>', true],
   ["direct reset", "<w:iCs/>", "", "", '<w:iCs w:val="false"/>', false]
 ] as const) test(`Arabic iCs resolves ${name} without affecting Latin`, async () => {
   const encode = (value: string) => new TextEncoder().encode(value);

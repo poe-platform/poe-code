@@ -94,7 +94,7 @@ for (const [name, paragraph, character, direct, text, family, failure] of [
 ] as const) it(`merges run font slots before validating ${name} (${route})`, async () => {
   const input = createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${ns}><w:body><w:p><w:pPr><w:pStyle w:val="P"/></w:pPr><w:r><w:rPr><w:rStyle w:val="C"/><w:rFonts ${direct}/></w:rPr><w:t>${text}</w:t></w:r></w:p></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="paragraph" w:styleId="P"><w:rPr><w:rFonts ${paragraph}/></w:rPr></w:style><w:style w:type="character" w:styleId="C"><w:rPr><w:rFonts ${character}/></w:rPr></w:style></w:styles>`)
+    "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="paragraph" w:styleId="P"><w:rPr><w:rFonts ${paragraph}/></w:rPr></w:style><w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr><w:rFonts ${character}/></w:rPr></w:style></w:styles>`)
   });
   const output = await convert(input, route, failure);
   if (failure) return;

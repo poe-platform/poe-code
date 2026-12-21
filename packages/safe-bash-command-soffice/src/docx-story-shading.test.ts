@@ -34,7 +34,7 @@ for (const route of ["command", "file", "async", "sync"] as const) {
     const input = createStoredZipArchive(Object.fromEntries(Object.entries({
       "word/document.xml": `<w:document xmlns:w="${namespace}" xmlns:r="${relationships}"><w:body><w:p><w:r><w:t>Body</w:t></w:r></w:p><w:sectPr><w:headerReference w:type="default" r:id="h"/></w:sectPr></w:body></w:document>`,
       "word/_rels/document.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="h" Type="${relationships}/header" Target="header.xml"/></Relationships>`,
-      "word/styles.xml": `<w:styles xmlns:w="${namespace}"><w:style w:type="character" w:styleId="Base"><w:rPr><w:shd w:val="clear" w:fill="A0B0C0"/></w:rPr></w:style><w:style w:type="character" w:styleId="Shade"><w:basedOn w:val="Base"/></w:style></w:styles>`,
+      "word/styles.xml": `<w:styles xmlns:w="${namespace}"><w:style w:type="character" w:styleId="Base"><w:name w:val="Base"/><w:rPr><w:shd w:val="clear" w:fill="A0B0C0"/></w:rPr></w:style><w:style w:type="character" w:styleId="Shade"><w:name w:val="Shade"/><w:basedOn w:val="Base"/></w:style></w:styles>`,
       "word/header.xml": `<w:hdr xmlns:w="${namespace}"><w:p>${run("Before")}${run("RGB", '<w:rStyle w:val="Shade"/>')}${run("Reset", '<w:rStyle w:val="Shade"/><w:shd w:val="nil"/>')}${run("Black", '<w:shd w:val="solid" w:color="000000" w:fill="FFFFFF"/>')}${run("Plain")}${run("Yellow", '<w:shd w:val="solid" w:color="0000FF"/><w:highlight w:val="yellow"/>')}${run("Blue", '<w:shd w:val="solid" w:color="0000FF"/><w:highlight w:val="none"/>')}</w:p></w:hdr>`
     }).map(([path, xml]) => [path, new TextEncoder().encode(xml)])));
     const display = await convert(input);

@@ -91,7 +91,7 @@ it(`${kind} language preserves input and previous output on ${failure}`, async (
 for (const kind of ["footnote", "endnote"] as const)
 for (const scope of ["character", "paragraph"] as const)
 it(`${kind} preserves ordinary ${scope} style inheritance with language metadata`, async () => {
-  const styles = `<w:style w:type="${scope}" w:styleId="Base"><w:rPr><w:lang w:val="fr-FR" w:eastAsia="ja-JP" w:bidi="ar-SA"/><w:b/><w:rFonts w:ascii="Courier New"/></w:rPr></w:style><w:style w:type="${scope}" w:styleId="Derived"><w:basedOn w:val="Base"/></w:style>`;
+  const styles = `<w:style w:type="${scope}" w:styleId="Base"><w:name w:val="Base"/><w:rPr><w:lang w:val="fr-FR" w:eastAsia="ja-JP" w:bidi="ar-SA"/><w:b/><w:rFonts w:ascii="Courier New"/></w:rPr></w:style><w:style w:type="${scope}" w:styleId="Derived"><w:name w:val="Derived"/><w:basedOn w:val="Base"/></w:style>`;
   const actual = await convert(note(kind, run("café", 12, scope === "character" ? '<w:rStyle w:val="Derived"/>' : ""), 12, 12240, styles, scope === "paragraph" ? '<w:pStyle w:val="Derived"/>' : ""), "command");
   const glyphs = actual.getPage(0).evaluateDisplayList().glyphs;
   const text = glyphs.map(g => g.unicode).join("");

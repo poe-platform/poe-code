@@ -152,8 +152,8 @@ for (const mode of ["command", "async", "sync"] as const) {
       `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:rPr>${face("Courier New")}</w:rPr></w:style>` +
       `<w:style w:type="paragraph" w:styleId="Base"><w:rPr>${face("Times New Roman")}</w:rPr></w:style>` +
       '<w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>' +
-      `<w:style w:type="character" w:styleId="Mono"><w:rPr>${face("Courier New")}</w:rPr></w:style>` +
-      '<w:style w:type="character" w:styleId="Inherited"><w:basedOn w:val="Mono"/></w:style>';
+      `<w:style w:type="character" w:styleId="Mono"><w:name w:val="Mono"/><w:rPr>${face("Courier New")}</w:rPr></w:style>` +
+      '<w:style w:type="character" w:styleId="Inherited"><w:name w:val="Inherited"/><w:basedOn w:val="Mono"/></w:style>';
     const result = await convert(document(`<w:p>${run("Default")}</w:p><w:p><w:pPr><w:pStyle w:val="Child"/></w:pPr>` +
       run("Before") + run("Target", '<w:rStyle w:val="Inherited"/>') + run("Reset", '<w:rStyle w:val="Inherited"/>' + face("Arial")) + run("After") + '</w:p>', styles));
     assert.equal(result.exitCode, 0, result.stderr);

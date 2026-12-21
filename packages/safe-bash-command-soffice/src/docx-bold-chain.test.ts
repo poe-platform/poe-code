@@ -9,7 +9,7 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSoffice
 
 const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const bold = (value: number | null) => value === null ? "" : `<w:b w:val="${value}"/>`;
-const style = (kind: string, id: string, base: string, value: number | null) => `<w:style w:type="${kind}" w:styleId="${id}">${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${bold(value)}</w:rPr></w:style>`;
+const style = (kind: string, id: string, base: string, value: number | null) => `<w:style w:type="${kind}" w:styleId="${id}"><w:name w:val="${id}"/>${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${bold(value)}</w:rPr></w:style>`;
 // Recorded LibreOffice WASM 2.7.2 controls: nearest authored bold in each chain,
 // with a separate toggle between paragraph and character layers and an explicit normal reset.
 const cases: {name: string; styles: string; paragraph: string; character: string; direct: number | null; expected: number}[] = [];

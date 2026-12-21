@@ -64,7 +64,7 @@ for (const mode of ["command", "file", "async", "sync"] as const) {
         const shading = `<w:shd w:val="${kind}" w:fill="FFFF00" w:color="0000FF"/>`;
         const properties = variant === "inherited" || variant === "reset"
           ? '<w:rStyle w:val="Shade"/>' + (variant === "reset" ? '<w:shd w:val="nil"/>' : "") : shading;
-        const styles = `<w:style w:type="character" w:styleId="Base"><w:rPr>${shading}</w:rPr></w:style><w:style w:type="character" w:styleId="Shade"><w:basedOn w:val="Base"/></w:style>`;
+        const styles = `<w:style w:type="character" w:styleId="Base"><w:name w:val="Base"/><w:rPr>${shading}</w:rPr></w:style><w:style w:type="character" w:styleId="Shade"><w:name w:val="Shade"/><w:basedOn w:val="Base"/></w:style>`;
         const result = await convert(document(body(properties), styles));
         assert.equal(result.exitCode, 0, result.stderr);
         const page = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();

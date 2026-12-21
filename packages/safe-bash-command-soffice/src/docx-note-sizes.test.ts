@@ -8,7 +8,7 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCliSync } from 
 
 const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
-const style = (id: string, size?: number, base = "", type = "paragraph") => `<w:style w:type="${type}" w:styleId="${id}"${id === "Normal" ? ' w:default="1"' : ""}>${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${size === undefined ? "" : `<w:sz w:val="${size * 2}"/>`}</w:rPr></w:style>`;
+const style = (id: string, size?: number, base = "", type = "paragraph") => `<w:style w:type="${type}" w:styleId="${id}"${id === "Normal" ? ' w:default="1"' : ""}><w:name w:val="${id}"/>${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${size === undefined ? "" : `<w:sz w:val="${size * 2}"/>`}</w:rPr></w:style>`;
 function fixture(kind: "footnote" | "endnote", body: string, styles = style("Normal", 12), paragraph = "", width = 12240, filler = 0) {
   return createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document xmlns:w="${w}"><w:body>${`<w:p>${run("Filler")}</w:p>`.repeat(filler)}<w:p>${run("Body")}<w:r><w:${kind}Reference w:id="1"/></w:r></w:p><w:sectPr><w:pgSz w:w="${width}" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`,
@@ -195,7 +195,7 @@ it(`${kind} preserves RGB runs, inherited color and black resets without moving 
     ["Inherited", '<w:rStyle w:val="Red"/>', [255, 0, 0]],
     ["Reset", "", [0, 0, 0]]
   ] as const;
-  const definitions = style("Normal", 12) + '<w:style w:type="character" w:styleId="Red"><w:rPr><w:color w:val="FF0000"/></w:rPr></w:style>';
+  const definitions = style("Normal", 12) + '<w:style w:type="character" w:styleId="Red"><w:name w:val="Red"/><w:rPr><w:color w:val="FF0000"/></w:rPr></w:style>';
   const pdf = await convert(fixture(kind, runs.map(([text, properties]) => run(text, properties)).join(""), definitions), mode);
   const plain = await convert(fixture(kind, runs.map(([text]) => run(text)).join("")), mode);
   assert.equal(pdf.pageCount, plain.pageCount);

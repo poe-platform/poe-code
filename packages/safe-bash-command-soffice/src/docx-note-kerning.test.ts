@@ -59,7 +59,7 @@ function note(kind: "footnote" | "endnote", body: string, styles = "", width = 1
 }
 for (const route of ["command", "sync"] as const) for (const kind of ["footnote", "endnote"] as const)
 it(`${kind} inherits kerning, honors zero reset and measures wrapping (${route})`, async () => {
-  const style = '<w:style w:type="character" w:styleId="Base"><w:rPr><w:kern w:val="96"/></w:rPr></w:style><w:style w:type="character" w:styleId="Kern"><w:basedOn w:val="Base"/></w:style>';
+  const style = '<w:style w:type="character" w:styleId="Base"><w:name w:val="Base"/><w:rPr><w:kern w:val="96"/></w:rPr></w:style><w:style w:type="character" w:styleId="Kern"><w:name w:val="Kern"/><w:basedOn w:val="Base"/></w:style>';
   const layouts = [];
   for (const property of ['<w:rStyle w:val="Kern"/>', '<w:rStyle w:val="Kern"/><w:kern w:val="0"/>', '<w:kern w:val="1"/>']) {
     const pdf = await convert(note(kind, '<w:r><w:br/></w:r>' + run("AVATAR To WA After", property), style, 5140), route);

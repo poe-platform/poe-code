@@ -90,7 +90,7 @@ it(`selects table script regions with ${mode} (${route}, ${script})`, async () =
       look: `w:val="${mode === "disabled" ? "0600" : mask}"`,
       paragraph: mode === "paragraph reset" ? '<w:pStyle w:val="P"/>' : "",
       run: mode === "direct reset" ? '<w:vertAlign w:val="baseline"/>' : mode === "character reset" ? '<w:rStyle w:val="C"/>' : "",
-      definitions: '<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:vertAlign w:val="baseline"/></w:rPr></w:style><w:style w:type="character" w:styleId="C"><w:rPr><w:vertAlign w:val="baseline"/></w:rPr></w:style>'
+      definitions: '<w:style w:type="paragraph" w:styleId="P"><w:rPr><w:vertAlign w:val="baseline"/></w:rPr></w:style><w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr><w:vertAlign w:val="baseline"/></w:rPr></w:style>'
     }), route);
     const expected = reset ? [0,1,2,3,4,5,6,7].filter(i => !(selected as readonly number[]).includes(i)) : mode === "inherit" || mode === "disabled" && region === "wholeTable" ? selected : [];
     check(pdf.getPage(0).evaluateDisplayList().glyphs, expected, true);
@@ -108,7 +108,7 @@ for (const script of ["superscript", "subscript"])
 it(`applies table script before wrapping and preserves stronger run formatting (${route}, ${script})`, async () => {
   for (const run of ["", '<w:vertAlign w:val="baseline"/>', '<w:rStyle w:val="C"/>']) {
     const options = {base: `<w:rPr><w:vertAlign w:val="${script}"/></w:rPr>`, text: "Mixed words wrap across several lines Ab12", defaults: '<w:sz w:val="24"/>', run,
-      definitions: '<w:style w:type="character" w:styleId="C"><w:rPr><w:vertAlign w:val="baseline"/></w:rPr></w:style>'};
+      definitions: '<w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr><w:vertAlign w:val="baseline"/></w:rPr></w:style>'};
     const styled = await convert(authored(options), route);
     const direct = await convert(authored({...options, base: "", run: run || `<w:vertAlign w:val="${script}"/>`}), route);
     const glyphs = (pdf: PdfDocument) => Array.from({length: pdf.pageCount}, (_, i) => pdf.getPage(i).evaluateDisplayList().glyphs);

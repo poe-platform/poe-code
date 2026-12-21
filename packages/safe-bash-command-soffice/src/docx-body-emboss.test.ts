@@ -80,8 +80,8 @@ it(`resolves emboss ${source} (${route})`, async () => {
   const styles = `<w:docDefaults><w:rPrDefault><w:rPr>${source === "defaults" ? "<w:emboss/>" : ""}</w:rPr></w:rPrDefault></w:docDefaults>
     <w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:emboss/></w:rPr></w:style>
     <w:style w:type="paragraph" w:styleId="Paragraph">${source === "paragraph" ? '<w:basedOn w:val="Base"/>' : ""}</w:style>
-    <w:style w:type="character" w:styleId="Raised"><w:rPr><w:emboss/></w:rPr></w:style>
-    <w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Raised"/>${source === "repeated" ? "<w:rPr><w:emboss/></w:rPr>" : ""}</w:style>`;
+    <w:style w:type="character" w:styleId="Raised"><w:name w:val="Raised"/><w:rPr><w:emboss/></w:rPr></w:style>
+    <w:style w:type="character" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Raised"/>${source === "repeated" ? "<w:rPr><w:emboss/></w:rPr>" : ""}</w:style>`;
   const body = `<w:p><w:pPr><w:pStyle w:val="Paragraph"/></w:pPr>${run("H", ["character", "reset", "repeated"].includes(source) ? '<w:rStyle w:val="Child"/>' + (source === "reset" ? '<w:emboss w:val="0"/>' : "") : "")}${run("H", '<w:emboss w:val="off"/>')}</w:p>`;
   const display = (await convert(document(body, styles), route)).getPage(0).evaluateDisplayList();
   assert.equal(display.glyphs.filter(g => g.actualText !== "").map(g => g.unicode).join(""), "HH");

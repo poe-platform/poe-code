@@ -96,7 +96,7 @@ function storyDocx(kind: "header" | "footer", paragraphs: string, styles = "") {
 
 for (const route of ["command", "sync"] as const) for (const kind of ["header", "footer"] as const) for (const size of [12, 24])
 it(`keeps caps, small caps, inheritance and resets separate in ${kind} at ${size}pt (${route})`, async () => {
-  const styles = '<w:style w:type="character" w:styleId="Caps"><w:rPr><w:caps/></w:rPr></w:style><w:style w:type="character" w:styleId="Small"><w:rPr><w:smallCaps/></w:rPr></w:style>';
+  const styles = '<w:style w:type="character" w:styleId="Caps"><w:name w:val="Caps"/><w:rPr><w:caps/></w:rPr></w:style><w:style w:type="character" w:styleId="Small"><w:name w:val="Small"/><w:rPr><w:smallCaps/></w:rPr></w:style>';
   const cases = [
     ["<w:caps/>", "AB C", [1, 1, 1, 1]],
     ['<w:rStyle w:val="Caps"/>', "AB C", [1, 1, 1, 1]],

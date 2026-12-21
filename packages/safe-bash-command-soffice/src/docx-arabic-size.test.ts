@@ -81,8 +81,8 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) test(`Arabic sizes res
       <w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="24"/><w:szCs w:val="16"/></w:rPr></w:rPrDefault></w:docDefaults>
       <w:style w:type="paragraph" w:styleId="ParagraphBase"><w:rPr><w:szCs w:val="48"/></w:rPr></w:style>
       <w:style w:type="paragraph" w:styleId="ParagraphChild"><w:basedOn w:val="ParagraphBase"/></w:style>
-      <w:style w:type="character" w:styleId="CharacterBase"><w:rPr><w:szCs w:val="24"/></w:rPr></w:style>
-      <w:style w:type="character" w:styleId="CharacterChild"><w:basedOn w:val="CharacterBase"/></w:style>
+      <w:style w:type="character" w:styleId="CharacterBase"><w:name w:val="CharacterBase"/><w:rPr><w:szCs w:val="24"/></w:rPr></w:style>
+      <w:style w:type="character" w:styleId="CharacterChild"><w:name w:val="CharacterChild"/><w:basedOn w:val="CharacterBase"/></w:style>
     </w:styles>`),
     "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${namespace}"><w:body>${paragraphs.map(([paragraph, run]) => `<w:p><w:pPr>${paragraph}</w:pPr><w:r><w:rPr>${run}</w:rPr><w:t>سلام ABC سلام</w:t></w:r></w:p>`).join("")}</w:body></w:document>`)
   });

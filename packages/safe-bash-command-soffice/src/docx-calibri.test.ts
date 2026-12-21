@@ -52,7 +52,7 @@ for (const mode of ["command", "sync"] as const) {
     const variants = [["", "Regular"], ["<w:b/>", "Bold"], ["<w:i/>", "Italic"], ["<w:b/><w:i/>", "BoldItalic"]];
     const input = createStoredZipArchive({
       "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:spacing w:line="240"/></w:pPr>${variants.map(([properties]) => `<w:r><w:rPr>${selection === "style" ? '<w:rStyle w:val="Font"/>' : font}<w:sz w:val="24"/>${properties}</w:rPr><w:t>Marker</w:t><w:br/></w:r>`).join("")}</w:p><w:sectPr><w:pgSz w:w="4840" w:h="4000"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>`),
-      "word/styles.xml": encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="character" w:styleId="Font"><w:rPr>${font}</w:rPr></w:style></w:styles>`),
+      "word/styles.xml": encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="character" w:styleId="Font"><w:name w:val="Font"/><w:rPr>${font}</w:rPr></w:style></w:styles>`),
       "word/_rels/document.xml.rels": encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="theme" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/></Relationships>'),
       "word/theme/theme1.xml": encode('<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:fontScheme><a:minorFont><a:latin typeface="Calibri"/></a:minorFont></a:fontScheme></a:themeElements></a:theme>')
     });

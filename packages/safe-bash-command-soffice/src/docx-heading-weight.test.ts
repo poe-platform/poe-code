@@ -13,7 +13,7 @@ function fixture(style: string, mode: typeof modes[number], font = true) {
   const direct = mode === "direct-on" ? "<w:b/>" : mode === "direct-off" || mode === "italic-off" ? '<w:b w:val="0"/>' : mode === "character-off" ? '<w:rStyle w:val="Regular"/>' : "";
   const paragraph = (id: string, text: string, properties: string) => `<w:p><w:pPr><w:pStyle w:val="${id}"/><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:rPr>${format}${properties}</w:rPr><w:t>${text}</w:t></w:r></w:p>`;
   return createStoredZipArchive({
-    "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${namespace}"><w:style w:type="paragraph" w:styleId="${style}"><w:pPr><w:outlineLvl w:val="${style === "Normal" ? 9 : style === "Heading2" ? 1 : 0}"/></w:pPr><w:rPr>${paragraphBold}</w:rPr></w:style><w:style w:type="character" w:styleId="Regular"><w:rPr><w:b w:val="0"/></w:rPr></w:style></w:styles>`),
+    "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${namespace}"><w:style w:type="paragraph" w:styleId="${style}"><w:pPr><w:outlineLvl w:val="${style === "Normal" ? 9 : style === "Heading2" ? 1 : 0}"/></w:pPr><w:rPr>${paragraphBold}</w:rPr></w:style><w:style w:type="character" w:styleId="Regular"><w:name w:val="Regular"/><w:rPr><w:b w:val="0"/></w:rPr></w:style></w:styles>`),
     "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${namespace}"><w:body>${paragraph("Normal", "First", '<w:b w:val="0"/>')}${paragraph(style, "Target", direct + (mode === "italic-off" ? "<w:i/>" : ""))}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>`)
   });
 }

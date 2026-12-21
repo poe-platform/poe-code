@@ -46,7 +46,7 @@ function styledFixture(inherited: boolean, bidi: boolean) {
     + run("D", (inherited ? sub : "") + '<w:vertAlign w:val="baseline"/>') + run("E");
   return createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document xmlns:w="${w}"><w:body><w:p><w:pPr>${bidi ? '<w:bidi/>' : ''}</w:pPr>${body}</w:p><w:p>${run("Following")}</w:p></w:body></w:document>`,
-    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/></w:rPr></w:style><w:style w:type="character" w:styleId="Base"><w:rPr><w:vertAlign w:val="subscript"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`
+    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/></w:rPr></w:style><w:style w:type="character" w:styleId="Base"><w:name w:val="Base"/><w:rPr><w:vertAlign w:val="subscript"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/></w:style></w:styles>`
   }).map(([name, value]) => [name, new TextEncoder().encode(value)])));
 }
 for (const mode of ["command", "sync"] as const) for (const bidi of [false, true])

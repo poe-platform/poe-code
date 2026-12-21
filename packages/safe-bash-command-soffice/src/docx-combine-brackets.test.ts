@@ -78,7 +78,7 @@ function document(kind: "body" | "footnote" | "endnote", text: string, propertie
 
 for (const [kind, size, family] of [["body", 9, "Arial"], ["footnote", 18, "Times New Roman"], ["endnote", 24, "Courier New"]] as const)
 it(`combined ${kind} bracket inheritance, override and reset at ${size}pt ${family}`, async () => {
-  const styles = '<w:style w:type="character" w:styleId="Base"><w:rPr><w:eastAsianLayout w:combine="1" w:combineBrackets="round"/><w:b/><w:color w:val="123456"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>';
+  const styles = '<w:style w:type="character" w:styleId="Base"><w:name w:val="Base"/><w:rPr><w:eastAsianLayout w:combine="1" w:combineBrackets="round"/><w:b/><w:color w:val="123456"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/></w:style>';
   for (const route of ["command", "sync"] as const) for (const [direct, pair] of [["", "()"], ['<w:eastAsianLayout w:combine="1" w:combineBrackets="square"/>', "[]"], ['<w:eastAsianLayout w:combine="1" w:combineBrackets="none"/>', ""], ['<w:eastAsianLayout w:combine="0" w:combineBrackets="curly"/>', ""]] as const) {
     const glyphs = await convert(document(kind, "Ab CD", `<w:rStyle w:val="Child"/>${direct}`, styles, size, family), route);
     const brackets = glyphs.filter(g => "()[]<>{}".includes(g.unicode));

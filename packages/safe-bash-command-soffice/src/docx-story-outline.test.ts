@@ -87,7 +87,7 @@ function document(story: string, styles = "", note = "", kind = "footnote") {
 }
 for (const route of ["command", "sync"] as const) {
   it(`keeps adjacent outline-only changes, inherited settings and off values distinct (${route})`, async () => {
-    const styles = '<w:style w:type="character" w:styleId="Base"><w:rPr><w:outline/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Base"/><w:rPr><w:outline/></w:rPr></w:style>';
+    const styles = '<w:style w:type="character" w:styleId="Base"><w:name w:val="Base"/><w:rPr><w:outline/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/><w:rPr><w:outline/></w:rPr></w:style>';
     const source = document(`<w:p>${run("H")}${run("H", '<w:outline/>')}${run("H")}${run("H", '<w:rStyle w:val="Base"/>')}${run("H", '<w:rStyle w:val="Child"/>')}${["0", "false", "off"].map(value => run("H", `<w:rStyle w:val="Base"/><w:outline w:val="${value}"/>`)).join("")}</w:p>`, styles);
     const glyphs = (await convert(source, route)).getPage(0).evaluateDisplayList().glyphs;
     for (const story of [glyphs.filter(g => g.baselineY > 730), glyphs.filter(g => g.baselineY < 70)]) {

@@ -105,7 +105,7 @@ it(`preserves wrapped ${story} word underlines, spaces and resets at tracking ${
     + run("HH  HH HH  HH HH  HH HH  HH", properties + `<w:u w:val="${underline}" w:color="0000FF"/>`)
     + run("reset", font("Arial", 12) + '<w:rStyle w:val="Underlined"/><w:u w:val="none"/>')
     + run(" after", font("Arial", 12));
-  const definitions = '<w:style w:type="character" w:styleId="Underlined"><w:rPr><w:u w:val="words"/></w:rPr></w:style>';
+  const definitions = '<w:style w:type="character" w:styleId="Underlined"><w:name w:val="Underlined"/><w:rPr><w:u w:val="words"/></w:rPr></w:style>';
   const actual = await convert(fixture(story, content("words"), definitions, "", 5400), route);
   const plain = await convert(fixture(story, content("none"), definitions, "", 5400), route);
   assert.deepEqual(layout(actual), layout(plain));
@@ -275,7 +275,7 @@ it(`paints table double underline with ${family} ${size}pt faces and wrapping ($
       + run("HH HH HH HH HH HH HH HH", font(family, size) + face + `<w:u w:val="${underline}" w:color="12ABCD"/>`)
       + run("reset", font(family, size) + '<w:rStyle w:val="Underlined"/><w:u w:val="none"/>')
       + run(" after", font(family, size));
-    const definitions = '<w:style w:type="character" w:styleId="Underlined"><w:rPr><w:u w:val="double"/></w:rPr></w:style>';
+    const definitions = '<w:style w:type="character" w:styleId="Underlined"><w:name w:val="Underlined"/><w:rPr><w:u w:val="double"/></w:rPr></w:style>';
     const actual = await convert(fixture("table", content("double"), definitions, "", 5400), route);
     const plain = await convert(fixture("table", content("none"), definitions, "", 5400), route);
     assert.deepEqual(layout(actual), layout(plain));
@@ -466,7 +466,7 @@ it(`preserves ${family} ${size}pt layout, spaces and resets in ${story} (${route
     + run(regional ? "HH HH HH HH HH HH HH HH" : "HH\u00a0HH HH HH HH HH HH HH", properties + `<w:u w:val="${underline}" w:color="12ABCD"/>`)
     + run("reset", font(family, size) + '<w:rStyle w:val="Underlined"/><w:u w:val="none"/>')
     + run(" after", font(family, size));
-  const definitions = '<w:style w:type="character" w:styleId="Underlined"><w:rPr><w:u w:val="double"/></w:rPr></w:style>';
+  const definitions = '<w:style w:type="character" w:styleId="Underlined"><w:name w:val="Underlined"/><w:rPr><w:u w:val="double"/></w:rPr></w:style>';
   const plain = await convert(fixture(story, content("none"), definitions, "", 5400), route);
   for (const style of story === "table" ? ["single", "double", "words"] : ["single", "double"]) {
     const actual = await convert(fixture(story, content(style), definitions, "", 5400), route);

@@ -7,7 +7,7 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCliSync } from 
 
 const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
-const style = (id: string, properties: string, base = "", type = "character") => `<w:style w:type="${type}" w:styleId="${id}">${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${properties}</w:rPr></w:style>`;
+const style = (id: string, properties: string, base = "", type = "character") => `<w:style w:type="${type}" w:styleId="${id}"><w:name w:val="${id}"/>${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${properties}</w:rPr></w:style>`;
 function fixture(kind: "footnote" | "endnote", properties: string, definitions = "", paragraph = "", text = "MARKER", width = 12240) {
   const font = '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/>';
   definitions = definitions.includes("<w:docDefaults>") ? definitions.replace("<w:rPr>", `<w:rPr>${font}`)

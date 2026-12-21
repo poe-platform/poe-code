@@ -70,8 +70,8 @@ for (const route of ["command", "sync"] as const) {
   for (const source of ["defaults", "paragraph", "character", "toggle", "reset"] as const) it(`resolves outline ${source} and direct resets (${route})`, async () => {
     const styles = `<w:docDefaults><w:rPrDefault><w:rPr>${source === "defaults" ? '<w:outline/>' : ""}</w:rPr></w:rPrDefault></w:docDefaults>
       <w:style w:type="paragraph" w:styleId="Paragraph"><w:rPr>${source === "paragraph" ? '<w:outline/>' : ""}</w:rPr></w:style>
-      <w:style w:type="character" w:styleId="Base"><w:rPr><w:outline/></w:rPr></w:style>
-      <w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Base"/><w:rPr>${source === "toggle" ? '<w:outline/>' : ""}</w:rPr></w:style>`;
+      <w:style w:type="character" w:styleId="Base"><w:name w:val="Base"/><w:rPr><w:outline/></w:rPr></w:style>
+      <w:style w:type="character" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="Base"/><w:rPr>${source === "toggle" ? '<w:outline/>' : ""}</w:rPr></w:style>`;
     const pdf = await convert(document(`<w:p><w:pPr><w:pStyle w:val="Paragraph"/></w:pPr>${run("X", ["character", "toggle", "reset"].includes(source) ? '<w:rStyle w:val="Child"/>' + (source === "reset" ? '<w:outline w:val="0"/>' : "") : "")}${["0", "false", "off"].map(value => run("Z", `<w:outline w:val="${value}"/>`)).join("")}</w:p>`, styles), route);
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), "XZZZ");

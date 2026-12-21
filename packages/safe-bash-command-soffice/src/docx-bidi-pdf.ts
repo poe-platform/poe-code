@@ -19,8 +19,9 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
   const glyphs = bodyBidiOrigin || line.glyphs.some(glyph => glyph.notePaintOffset !== undefined) ? [...line.glyphs].sort((a, b) => (a.paintIndex ?? a.index) - (b.paintIndex ?? b.index)) : line.glyphs;
   // This renderer also receives ordinary LTR body text solely for kerning.
   // Qualify the whole line so bidi, marks and fallback fonts retain their path.
-  const latinBody = bodyBidiOrigin && glyphs.every(glyph => glyph.unicode.length === 1
-    && glyph.unicode >= " " && glyph.unicode <= "~" && !glyph.bidiOriginOffset && !glyph.cluster);
+  const latinGlyphs = bodyBidiOrigin && glyphs.every(glyph => glyph.unicode.length === 1
+    && (glyph.unicode >= " " && glyph.unicode <= "~" || glyph.unicode === "\u00a0") && !glyph.bidiOriginOffset && !glyph.cluster);
+  const latinBody = latinGlyphs && glyphs.every(glyph => glyph.unicode !== "\u00a0");
   const first = glyphs[0], underlineStyle = first?.style;
   // Uniform kerning-enabled Latin body underlines share one layout-device span.
   // Sum shaped advances, including real pair adjustments, without changing glyph paint.
@@ -33,7 +34,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
       && glyph.size === first.size && glyph.y === first.y && glyph.baselineRise === first.baselineRise && !glyph.rotation
       && (!index || glyph.index === glyphs[index - 1]!.index + glyphs[index - 1]!.unicode.length
         && Math.abs(glyph.x - glyphs[index - 1]!.x - glyphs[index - 1]!.advance) < 0.001));
-  let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined, painted = 0, origin = 0, afterSpace = 0;
+  let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined, painted = 0, origin = 0, portionStart = 0, afterSpace = 0;
   let background: {left: number; right: number; rect: {kind: "rect"; x: number; y: number; width: number; height: number}} | undefined;
   let strikeEnd = -1, strikeLeft = 0, strikeWidth = 0;
   let patternEnd = -1, patternLeft = 0, patternWidth = 0;
@@ -48,7 +49,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
     const style = glyph.style, color = style?.color, scale = (style?.horizontalScale ?? 100) / 100;
     const rise = glyph.baselineRise ?? style?.baselineRise ?? docxScript(style?.size ?? size, style?.verticalAlign, style?.bold, style?.italic, style?.fontFamily, style?.emphasis).baselineRise;
     const left = x + glyph.x, bottom = y + glyph.y + rise;
-    const quantizedKerning = latinBody && style?.autoKerning && !style.characterSpacing && !style.spaceExpansion && !style.verticalAlign
+    const quantizedKerning = latinGlyphs && style?.autoKerning && !style.characterSpacing && !style.spaceExpansion && !style.verticalAlign
       && !style.smallCaps && !glyph.rotation && !glyph.skew && scale === 1 && !glyph.y
       && (style.fontFamily === "Arial" || style.fontFamily === "Times New Roman" || style.fontFamily === "Courier" || style.fontFamily === "Carlito");
     const paintOffset = glyph.rotation ? 0 : textOriginOffset + (glyph.notePaintOffset ?? (bodyBidiOrigin
@@ -64,10 +65,15 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
     afterSpace = (glyph.spaceExpansion ?? 0) - beforeSpace;
     let glyphOffset = beforeSpace;
     if (quantizedKerning) {
-      const kern = trackedGlyphs ? runKerning(previous!.unicode, glyph.unicode, !!style.bold, !!style.italic, style.fontFamily) * glyph.size : 0;
-      if (!trackedGlyphs) {
+      const hardBlank = trackedGlyphs && (glyph.unicode === "\u00a0" || previous?.unicode === "\u00a0");
+      const kern = trackedGlyphs && !hardBlank ? runKerning(previous!.unicode, glyph.unicode, !!style.bold, !!style.italic, style.fontFamily) * glyph.size : 0;
+      if (!trackedGlyphs || hardBlank) {
+        // SwBlankPortion and adjacent text complete independently in twips.
+        // Advance only the paint origin; shaping and line fitting keep their widths.
+        origin = hardBlank ? origin + Math.round((glyph.x - portionStart) * 20) / 20 : glyph.x;
+        portionStart = glyph.x;
         trackedGlyphs = docxTrackedGlyphs(glyph.size, !!style.bold, !!style.italic, style.fontFamily, 0);
-        origin = glyph.x; painted = beforeSpace;
+        painted = beforeSpace;
       } else {
         painted += docxRunWidth(previous!.unicode, glyph.size, !!style.bold, !!style.italic, style.fontFamily, false, 0, true) + kern + expansion;
       }

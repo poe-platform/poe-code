@@ -10,6 +10,7 @@ export async function retainOdtDocxTableWidths(xml: RetainedXml, stylesXml: Reta
   if (definitions) await definitions.retain();
   const tableStyles = new SpanMap(storage, signal), columnStyles = new SpanMap(storage, signal), rowStyles = new SpanMap(storage, signal);
   const positions = new IntegerTable(storage), sizes = new IntegerTable(storage), cells = new IntegerTable(storage), rows = new IntegerTable(storage), minimumRows = new IntegerTable(storage);
+  const spans = new IntegerTable(storage);
   let styleCount = 0;
   const attribute = async (source: OfficeXml, element: OfficeElement, name: string, maximum = 64) => {
     const range = await source.attribute(element, name);
@@ -79,6 +80,11 @@ export async function retainOdtDocxTableWidths(xml: RetainedXml, stylesXml: Reta
     if (height !== undefined) await rows.set(BigInt(row.name.start), BigInt(height));
     if (minimumHeight !== undefined) await minimumRows.set(BigInt(row.name.start), BigInt(minimumHeight));
   }
+  for await (const cell of content.elements(0, content.count, ["table-cell"], true)) {
+    const span = Number(await attribute(content, cell, "number-columns-spanned") ?? 1);
+    if (!Number.isSafeInteger(span) || span < 1 || span > 63) throw new Error("Unsupported ODT cell span: expected 1 to 63 columns");
+    if (span > 1) await spans.set(BigInt(cell.name.start), BigInt(span));
+  }
   for await (const table of content.elements(0, content.count, ["table"])) {
     const total = (await resolve(table, tableStyles)).width;
     // Keep implicit tables on the existing automatic layout path.
@@ -92,9 +98,10 @@ export async function retainOdtDocxTableWidths(xml: RetainedXml, stylesXml: Reta
       for (let repeat = 0; repeat < repeats; repeat++) grid.push(style);
     }
     if (!grid.length) for await (const row of content.elements(table.open + 1, table.end, ["table-row"])) {
-      for await (const ignoredCell of content.elements(row.open + 1, row.end, ["table-cell"], true)) {
-        if (grid.length === 63) throw new Error("Unsupported ODT table grid: expected at most 63 columns");
-        grid.push({});
+      for await (const cell of content.elements(row.open + 1, row.end, ["table-cell"], true)) {
+        const span = Number(await spans.get(BigInt(cell.name.start)) ?? 1n);
+        if (grid.length + span > 63) throw new Error("Unsupported ODT table grid: expected at most 63 columns");
+        for (let covered = 0; covered < span; covered++) grid.push({});
       }
       break;
     }
@@ -120,11 +127,13 @@ export async function retainOdtDocxTableWidths(xml: RetainedXml, stylesXml: Reta
     for await (const row of content.elements(table.open + 1, table.end, ["table-row"])) {
       let column = 0;
       for await (const cell of content.elements(row.open + 1, row.end, ["table-cell"], true)) {
-        const width = widths[column++];
-        if (width === undefined) throw new Error("Unsupported ODT table grid");
+        const span = Number(await spans.get(BigInt(cell.name.start)) ?? 1n);
+        if (column + span > widths.length) throw new Error("Unsupported ODT table grid");
+        const width = widths.slice(column, column + span).reduce((sum, width) => sum + width, 0);
+        column += span;
         await cells.set(BigInt(cell.name.start), BigInt(width));
       }
     }
   }
-  return {positions, sizes, cells, rows, minimumRows};
+  return {positions, sizes, cells, spans, rows, minimumRows};
 }

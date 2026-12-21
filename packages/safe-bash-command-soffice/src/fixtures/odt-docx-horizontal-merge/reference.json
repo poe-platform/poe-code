@@ -1,0 +1,701 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "cases": [
+    {
+      "id": "odt-docx-cell-merge-arial-plain",
+      "sha256": "b151a81aab74de71c7c7b4294ad3513e35fd5021adcc4c39ce34bb0c0c82bc6a",
+      "font": "Arial",
+      "grid": [
+        3360,
+        3360,
+        3360
+      ],
+      "rows": [
+        [
+          {
+            "text": "A1 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B1 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "C1 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ],
+        [
+          {
+            "text": "A2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "C2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ],
+        [
+          {
+            "text": "A3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "C3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ]
+      ]
+    },
+    {
+      "id": "odt-docx-cell-merge-arial-h-left2",
+      "sha256": "6d63ef045d4fb4d3c502d05ecc25462c8ba09d01f090b1005c0956262d33e563",
+      "font": "Arial",
+      "grid": [
+        3360,
+        3360,
+        3360
+      ],
+      "rows": [
+        [
+          {
+            "text": "A1 alpha beta.",
+            "span": 2,
+            "width": 6720
+          },
+          {
+            "text": "C1 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ],
+        [
+          {
+            "text": "A2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "C2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ],
+        [
+          {
+            "text": "A3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "C3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ]
+      ]
+    },
+    {
+      "id": "odt-docx-cell-merge-arial-h-right2",
+      "sha256": "620578f665566e7a1b741b4a4cd727e4d29cd55ce5cc3dad5507bdc7677442a0",
+      "font": "Arial",
+      "grid": [
+        3360,
+        3360,
+        3360
+      ],
+      "rows": [
+        [
+          {
+            "text": "A1 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B1 alpha beta.",
+            "span": 2,
+            "width": 6720
+          }
+        ],
+        [
+          {
+            "text": "A2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "C2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ],
+        [
+          {
+            "text": "A3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "C3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ]
+      ]
+    },
+    {
+      "id": "odt-docx-cell-merge-arial-h-all3",
+      "sha256": "2b33b0acacb641c5c7caa18206d1ad5941ea98515bd51f2479dd95e5f533fb4c",
+      "font": "Arial",
+      "grid": [
+        3360,
+        3360,
+        3360
+      ],
+      "rows": [
+        [
+          {
+            "text": "A1 alpha beta.",
+            "span": 3,
+            "width": 10080
+          }
+        ],
+        [
+          {
+            "text": "A2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "C2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ],
+        [
+          {
+            "text": "A3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "C3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ]
+      ]
+    },
+    {
+      "id": "odt-docx-cell-merge-times-plain",
+      "sha256": "1815d251bfe0212a931868ba822cdbc36b9e32789d68c107cbda79fa979b632f",
+      "font": "Times New Roman",
+      "grid": [
+        3360,
+        3360,
+        3360
+      ],
+      "rows": [
+        [
+          {
+            "text": "A1 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B1 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "C1 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ],
+        [
+          {
+            "text": "A2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "C2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ],
+        [
+          {
+            "text": "A3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "C3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ]
+      ]
+    },
+    {
+      "id": "odt-docx-cell-merge-times-h-left2",
+      "sha256": "8c0a1846503700c5ae7b9ca0a0369d2fb6a1d6fc081f9bd5de077a70c1c72e15",
+      "font": "Times New Roman",
+      "grid": [
+        3360,
+        3360,
+        3360
+      ],
+      "rows": [
+        [
+          {
+            "text": "A1 alpha beta.",
+            "span": 2,
+            "width": 6720
+          },
+          {
+            "text": "C1 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ],
+        [
+          {
+            "text": "A2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "C2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ],
+        [
+          {
+            "text": "A3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "C3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ]
+      ]
+    },
+    {
+      "id": "odt-docx-cell-merge-times-h-right2",
+      "sha256": "8163f6b294ec76d44c189f8f789316772a4116ca9a0efd85c0185da1b31fee5a",
+      "font": "Times New Roman",
+      "grid": [
+        3360,
+        3360,
+        3360
+      ],
+      "rows": [
+        [
+          {
+            "text": "A1 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B1 alpha beta.",
+            "span": 2,
+            "width": 6720
+          }
+        ],
+        [
+          {
+            "text": "A2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "C2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ],
+        [
+          {
+            "text": "A3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "C3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ]
+      ]
+    },
+    {
+      "id": "odt-docx-cell-merge-times-h-all3",
+      "sha256": "9f75789c9fec76004e663a487b6bd2f0e7c0e32b8d8e6bd75e9f4ad8177aa1b8",
+      "font": "Times New Roman",
+      "grid": [
+        3360,
+        3360,
+        3360
+      ],
+      "rows": [
+        [
+          {
+            "text": "A1 alpha beta.",
+            "span": 3,
+            "width": 10080
+          }
+        ],
+        [
+          {
+            "text": "A2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "C2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ],
+        [
+          {
+            "text": "A3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "C3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ]
+      ]
+    },
+    {
+      "id": "odt-docx-cell-merge-courier-plain",
+      "sha256": "371b6175c61de4bae4f899046d020196e365c42a29929b0cb458dd5c3400a034",
+      "font": "Courier New",
+      "grid": [
+        3360,
+        3360,
+        3360
+      ],
+      "rows": [
+        [
+          {
+            "text": "A1 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B1 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "C1 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ],
+        [
+          {
+            "text": "A2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "C2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ],
+        [
+          {
+            "text": "A3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "C3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ]
+      ]
+    },
+    {
+      "id": "odt-docx-cell-merge-courier-h-left2",
+      "sha256": "d1623d7ab210027dee272e87028aa12bd7e48bd8f9f7c5a782be47e07934e102",
+      "font": "Courier New",
+      "grid": [
+        3360,
+        3360,
+        3360
+      ],
+      "rows": [
+        [
+          {
+            "text": "A1 alpha beta.",
+            "span": 2,
+            "width": 6720
+          },
+          {
+            "text": "C1 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ],
+        [
+          {
+            "text": "A2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "C2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ],
+        [
+          {
+            "text": "A3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "C3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ]
+      ]
+    },
+    {
+      "id": "odt-docx-cell-merge-courier-h-right2",
+      "sha256": "4f3c711259dd3429011e011c839a038f4dca593406f4f58e6a0bbf7868af7132",
+      "font": "Courier New",
+      "grid": [
+        3360,
+        3360,
+        3360
+      ],
+      "rows": [
+        [
+          {
+            "text": "A1 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B1 alpha beta.",
+            "span": 2,
+            "width": 6720
+          }
+        ],
+        [
+          {
+            "text": "A2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "C2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ],
+        [
+          {
+            "text": "A3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "C3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ]
+      ]
+    },
+    {
+      "id": "odt-docx-cell-merge-courier-h-all3",
+      "sha256": "d447a5b0d594d05730f1363871a797ac914079e9b0b44d731b835a339701a223",
+      "font": "Courier New",
+      "grid": [
+        3360,
+        3360,
+        3360
+      ],
+      "rows": [
+        [
+          {
+            "text": "A1 alpha beta.",
+            "span": 3,
+            "width": 10080
+          }
+        ],
+        [
+          {
+            "text": "A2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "C2 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ],
+        [
+          {
+            "text": "A3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "B3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          },
+          {
+            "text": "C3 alpha beta.",
+            "span": 1,
+            "width": 3360
+          }
+        ]
+      ]
+    }
+  ]
+}

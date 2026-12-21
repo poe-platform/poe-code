@@ -609,6 +609,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         if (docx) {
           const width = await tables?.cells.get(BigInt(token.range.start));
           await markup(`<w:tc><w:tcPr>${width === undefined ? "" : `<w:tcW w:w="${width}" w:type="dxa"/>`}`);
+          const span = await tables?.spans.get(BigInt(token.range.start));
+          if (span !== undefined) await markup(`<w:gridSpan w:val="${span}"/>`);
           const borderSize = Number(await cellProperties?.borderSizes.get(BigInt(token.range.start)) ?? 0n);
           if (borderSize) await add({position: Number(await cellProperties!.borderPositions.get(BigInt(token.range.start))), size: borderSize});
           await markup(shading);

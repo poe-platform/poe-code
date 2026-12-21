@@ -879,7 +879,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               factor = alignment.value.factor;
               alignment = await alignments!.next();
             }
-            return factor ? (cellWidth - (vertical?.left ?? 6) - (vertical?.right ?? 6) - Number(await cellLines!.widths.get(BigInt(line))) / 1_000_000) * factor : 0;
+            if (!factor) return 0;
+            const available = cellWidth - (vertical?.left ?? 6) - (vertical?.right ?? 6);
+            const measured = Number(await cellLines!.widths.get(BigInt(line))) / 1_000_000;
+            // ODT Writer aligns the measured width inside an inclusive twip interval.
+            return text.bodyGlyphOriginOffset !== undefined
+              ? Math.floor((Math.round(available * 20) + 1 - Math.round(measured * 20)) * factor) / 20
+              : (available - measured) * factor;
           };
           let integerPaintWidths = !!text.bodyTextOriginOffset;
           let runX = await lineOffset(), runY = 0, textPaint = "0 0 0", previousSpacing = 0;

@@ -91,8 +91,9 @@ it("applies the glyph offset in table-only documents without moving padded align
     close(fill.x, 54 + index % 3 * 144);
     close(fill.width, 144);
     const glyph = page.glyphs[index * 2]!;
-    // Border + padding stay on the layout origin; only glyph paint adds 0.1pt.
-    close(glyph.matrix[4] - fill.x, 11.1 + index % 3 * (144 - 22 - 14.4) / 2);
+    // Border + padding stay on the layout origin; right alignment includes
+    // the endpoint twip, and glyph paint adds its separate 0.1pt origin.
+    close(glyph.matrix[4] - fill.x, [11.1, 64.9, 118.75][index % 3]!);
     close(page.glyphs[index * 2 + 1]!.matrix[4] - glyph.matrix[4], 7.2);
   }
   for (const [paragraphMode, pageMode] of [["rl-tb", ""], ["tb-rl", ""], ["", "rl-tb"], ["", "tb-rl"]]) {
@@ -104,7 +105,8 @@ it("applies the glyph offset in table-only documents without moving padded align
       assert.equal(glyph.fontSize, control.fontSize);
       assert.equal(glyph.baselineY, control.baselineY);
       assert.deepEqual(glyph.matrix.slice(0, 4), control.matrix.slice(0, 4));
-      close(glyph.matrix[4] - control.matrix[4], 0.1);
+      // Unsupported writing modes keep both their old alignment and origin.
+      close(glyph.matrix[4] - control.matrix[4], index % 6 >= 4 ? 0.15 : 0.1);
     }
   }
 });
@@ -112,7 +114,7 @@ it("applies the glyph offset in table-only documents without moving padded align
 for (const failure of ["input", "output", "cancel"] as const)
 it(`preserves table source, previous output and cleanup on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = new Uint8Array(readFileSync(new URL("./fixtures/odt-table-origin/Arial-regular-table.odt", import.meta.url)));
+  const input = tableOnly();
   const previous = encode("previous PDF"), reason = new Error("cancel table export");
   try {
     await writeFuseFile(fs, "/input.odt", input); await writeFuseFile(fs, "/input.pdf", previous);

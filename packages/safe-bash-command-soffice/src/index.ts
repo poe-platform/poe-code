@@ -3622,7 +3622,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           // Soft-wrap spaces retain their decoration without participating in
           // line measurement and justification.
           if (!lastLine && !manualBreaks.has(lineIndex) && !forcedLineEnds.has(lineIndex) && lineWidths[lineIndex]! <= lineWidth(lineIndex === 0)) {
-            let gapWidth = 0, gapStyleIndex = styleIndex;
+            let gapWidth = 0, strikeGapWidth = 0, gapStyleIndex = styleIndex;
             for (let position = offset; text[position] === " "; position++) {
               while (styles[gapStyleIndex] && styles[gapStyleIndex]!.end <= position) gapStyleIndex++;
               const active = styles[gapStyleIndex] && styles[gapStyleIndex]!.start <= position ? styles[gapStyleIndex] : undefined;
@@ -3631,6 +3631,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 ? docxFitWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
                 : docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint);
               gapWidth += Math.max(0, width * (active?.horizontalScale ?? 100) / 100 + Math.min(0, docxCharacterSpacing(active?.characterSpacing, paintSize)));
+              strikeGapWidth += Math.max(0, docxCursorWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
+                * (active?.horizontalScale ?? 100) / 100 + Math.min(0, docxCharacterSpacing(active?.characterSpacing, paintSize)));
             }
             const emitSpaces = !alignment && bodyPaint
               && x + layoutLoss + gapWidth <= left() + lineIndent(lineIndex === 0) + lineWidth(lineIndex === 0);
@@ -3661,9 +3663,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   ]});
                   page.setContentAst(content);
                 }
-                // Only fitting blanks contribute to the physical strike portion;
-                // the existing fit decision leaves overflowing gaps in their hole.
-                if (odtFonts && active?.strike === true && !active.strikeWords && !active.characterSpacing
+                // Writer fits the complete gap with physical advances before PDF
+                // rounding. Emitted Courier blanks can still overflow that edge.
+                if (lineWidths[lineIndex]! + strikeGapWidth <= lineWidth(lineIndex === 0)
+                  && odtFonts && active?.strike === true && !active.strikeWords && !active.characterSpacing
                   && !active.autoKerning && !active.rotation && !active.verticalAlign && !active.smallCaps && !active.emphasis && !wordSpacing) {
                   drawStrike(active, x, x + width, width, paintSize, rise, spaceColor,
                     docxFitWidth(" ", paintSize, active.bold ?? heading, !!active.italic, paintFamily) * (active.horizontalScale ?? 100) / 100);

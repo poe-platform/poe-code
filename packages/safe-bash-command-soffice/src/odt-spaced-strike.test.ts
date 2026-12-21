@@ -15,6 +15,9 @@ const reference = ["reference.json", "wrapped-reference.json"].flatMap(name => J
   glyphs: [string, [number, number], string, number][];
   strokes: [number, number, number, number, number][];
 }[];
+// Fresh recorded WASM strokes at the 90pt text edge. Glyphs retain the
+// preexisting source painter output, including its extra invisible Courier blank.
+const overflowReference = JSON.parse(readFileSync(new URL("./fixtures/odt-spaced-strike/overflow-reference.json", import.meta.url), "utf8")) as typeof reference;
 const encode = (value: string) => new TextEncoder().encode(value);
 const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
 const strike = 'style:text-line-through-style="solid"';
@@ -61,7 +64,7 @@ async function convert(route: "command" | "sync", ...args: Parameters<typeof doc
 }
 
 for (const route of ["command", "sync"] as const) describe(`spaced single strike (${route})`, () => {
-for (const sample of reference) it(`matches recorded spaced-strike controls: ${sample.family} ${sample.size} ${sample.mode ?? sample.text} strike=${sample.enabled}`, async () => {
+for (const sample of route === "sync" ? [...reference, ...overflowReference] : reference) it(`matches recorded spaced-strike controls: ${sample.family} ${sample.size} ${sample.mode ?? sample.text} strike=${sample.enabled}`, async () => {
   const display = await convert(route, sample.text, sample.enabled ? strike : "", "", sample.family, sample.size, sample.pageWidth, sample.automaticStyles);
   assert.equal(display.glyphs.length, sample.glyphs.length);
   for (const [index, glyph] of display.glyphs.entries()) {
@@ -166,6 +169,24 @@ it(`fits whole trailing blanks at the text edge (${pageWidth}pt page)`, async ()
     assert.ok(start?.kind === "move" && end?.kind === "line");
     assert.ok(Math.abs(end.x - start.x - [firstWidth, secondWidth, 30][index]!) < 0.00005, `line ${index}: ${end.x - start.x}`);
   }
+});
+
+// Liberation Mono's recorded hmtx is 1229/2048 em; Courier PDF ink is
+// 600/1000 em. Keep the same words on both sides of the physical blank edge.
+if (route === "sync") for (const size of [12, 12.5, 13]) for (const blanks of [1, 2, 3]) for (const edge of [-0.05, 0, 0.05])
+it(`fits physical Courier blanks at ${size}pt, gap=${blanks}, edge=${edge}`, async () => {
+  const textWidth = (11 + blanks) * size * 0.6 + edge;
+  const pageWidth = 108 + textWidth;
+  const body = `Test Middle<text:s text:c="${blanks}"/>End Again More Words`;
+  const marked = await convert(route, body, strike, "", "Courier New", size, pageWidth);
+  const plain = await convert(route, body, "", "", "Courier New", size, pageWidth);
+  assert.deepEqual(marked.glyphs, plain.glyphs);
+  const [start, end] = marked.paths[0]!.segments;
+  assert.ok(start?.kind === "move" && end?.kind === "line");
+  const fits = (11 + blanks) * size * 1229 / 2048 <= textWidth;
+  const physicalPortion = (fits ? 11 + blanks : 11) * size * 0.6;
+  const expected = Math.trunc(Math.round(physicalPortion * 120) / 12) / 10;
+  assert.ok(Math.abs(end.x - start.x - expected) < 0.00005, `width ${end.x - start.x}, expected ${expected}`);
 });
 
 for (const family of ["Arial", "Times New Roman", "Courier New"])

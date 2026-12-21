@@ -144,6 +144,8 @@ The portable implementation supports defined container, codec, stream-copy, imag
 
 `[0:v][1:v]blend=all_mode=difference[out]` blends separate video inputs; select the result with `-map "[out]"`. Matching `gray`, `gray16le`, and `yuv420p10le` inputs retain their native sample precision. Supported modes are `normal`, `difference`, and floor-rounded `average`, set with `all_mode` or `c0_mode`–`c3_mode`; opacity accepts 0 or 1. Normal opacity 1 selects the first input and 0 selects the second. Inputs must have matching dimensions, frame counts, timestamps, and frame durations.
 
+`[0:v][1:v]midequalizer[out]` brings the first grayscale video halfway toward the second video’s cumulative histogram. Use `-map "[out]"` to select the result. Both inputs must be 8-bit `gray` with matching dimensions, frame counts, timestamps, and frame durations; output retains the first input’s timing.
+
 Video-only `concat=n=...:v=1:a=0` follows labeled inputs in pad order, including repeated split branches. Filters before concat apply to their branch; filters after concat apply to the joined frames.
 
 `framepack=format=frameseq` alternates left and right input frames at twice the input frame rate, preserving each view's dimensions and native samples. `sbs` and `tab` pack the views side by side or vertically, preserving matching native YUV samples without an RGB roundtrip.

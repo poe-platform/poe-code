@@ -6,41 +6,6 @@ export function blendSample(first: number, second: number, mode: number, maximum
     mode === 1 ? Math.min(maximum, first + second) : mode === 3 ? Math.floor((first + second) / 2) : Math.abs(first - second);
 }
 
-export function parseBlendGraph(graph: string, maps: string[]) {
-  let expression = graph.trim();
-  const labels: string[] = [];
-  while (expression.startsWith("[")) {
-    const end = expression.indexOf("]");
-    if (end < 0) return undefined;
-    labels.push(expression.slice(1, end));
-    expression = expression.slice(end + 1).trim();
-  }
-  const name = expression.split("=", 1)[0]!.split("[", 1)[0]!.split(",", 1)[0]!.split("@", 1)[0]!.trim();
-  if (name !== "blend") return undefined;
-  if (expression.endsWith("]")) {
-    const start = expression.lastIndexOf("[");
-    const output = expression.slice(start);
-    if (start < 0 || output === "[]" || maps.length !== 1 || maps[0] !== output) {
-      throw new Error("blend: output label must be mapped exactly once");
-    }
-    expression = expression.slice(0, start).trim();
-  } else if (maps.length) throw new Error("blend: unsupported output map");
-  if (!labels.length) labels.push("0:v", "1:v");
-  if (labels.length !== 2) throw new Error("blend: expected two video inputs");
-  const inputs = labels.map(label => {
-    const [input, selector, ordinal = "0", ...extra] = label.split(":");
-    if (selector !== "v" || extra.length || ![input, ordinal].every(value =>
-      value && [...value].every(char => char >= "0" && char <= "9") && Number.isSafeInteger(Number(value)))) {
-      throw new Error(`blend: invalid video input label ${label}`);
-    }
-    return { input: Number(input), ordinal: Number(ordinal) };
-  });
-  if (expression.includes(";") || expression.includes("[") || expression.includes("]")) {
-    throw new Error("blend: unsupported filter graph");
-  }
-  return { inputs, expression };
-}
-
 export async function blendFrames(
   top: MediaVideoFrame[], bottom: MediaVideoFrame[], argument: string, budget: MediaBudgetTracker, signal?: AbortSignal
 ): Promise<MediaVideoFrame[]> {

@@ -102,7 +102,9 @@ import { minterpolate } from "./minterpolate.js";
 import { meanFrameDifference } from "./select.js";
 import { sceneChangeDifference } from "./scdet.js";
 import { parseDecimateGraph } from "./decimate-graph.js";
-import { blendFrames, blendSample, parseBlendGraph } from "./blend.js";
+import { blendFrames, blendSample } from "./blend.js";
+import { parsePairedVideoGraph } from "./paired-video-graph.js";
+import { midequalizer } from "./midequalizer.js";
 import { cutSubAudio } from "./audio-asubcut.js";
 import { boostSubAudio } from "./audio-asubboost.js";
 import { parsePassOptions, passAudio } from "./audio-pass.js";
@@ -14782,7 +14784,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             let decimateSource: { doc: MediaDocument; track: MediaTrack } | undefined;
             const alphaInputs = filterComplex ? parseAlphamergeGraph(filterComplex, maps) : undefined;
             const decimateGraph = filterComplex ? parseDecimateGraph(filterComplex, maps) : undefined;
-            const blendGraph = filterComplex ? parseBlendGraph(filterComplex, maps) : undefined;
+            const pairedVideoGraph = filterComplex ? parsePairedVideoGraph(filterComplex, maps) : undefined;
             const feedback = filterComplex ? parseFeedbackGraph(filterComplex, maps) : undefined;
             if (filterComplex) {
               if (features.filterGraph === false) {
@@ -14973,20 +14975,22 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 graphDoc = { ...main.doc, tracks: [{ ...main.track, samples: [],
                   codecDescriptions: main.track.codecDescriptions.map(description => ({ ...description, pixFmt: "rgba" })),
                   decodedVideoFrames: frames }] };
-              } else if (blendGraph) {
+              } else if (pairedVideoGraph) {
+                const { name } = pairedVideoGraph;
                 if (features.videoTranscode === false) throw new Error("Video transcoding is disabled by consumer feature configuration");
-                if (vfFilters.length) throw new Error("blend: cannot combine simple and complex video filters");
-                const selected = blendGraph.inputs.map(({ input, ordinal }) => {
+                if (vfFilters.length) throw new Error(`${name}: cannot combine simple and complex video filters`);
+                const selected = pairedVideoGraph.inputs.map(({ input, ordinal }) => {
                   const doc = loadedDocs[input];
                   const track = doc?.tracks.filter(track => track.type === "video")[ordinal];
-                  if (!doc || !track) throw new Error(`blend: video input ${input}:v:${ordinal} is unavailable`);
+                  if (!doc || !track) throw new Error(`${name}: video input ${input}:v:${ordinal} is unavailable`);
                   return { doc, track };
                 });
                 const [top, bottom] = [selected[0]!, selected[1]!];
-                const filters = parseFilterChain(blendGraph.expression);
+                const filters = parseFilterChain(pairedVideoGraph.expression);
                 const spec = filters.shift()!;
                 const separator = spec.indexOf("=");
-                const frames = await blendFrames(
+                const render = name === "blend" ? blendFrames : midequalizer;
+                const frames = await render(
                   await ensureDecodedFrames(top.track, top.doc.timescale, budget, context.signal),
                   await ensureDecodedFrames(bottom.track, bottom.doc.timescale, budget, context.signal),
                   separator < 0 ? "" : spec.slice(separator + 1), budget, context.signal);

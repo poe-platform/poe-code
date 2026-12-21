@@ -32,6 +32,7 @@ flowchart LR
 | Exclude pixel formats while retaining grayscale precision | `ffmpeg -i /input.pgm -vf noformat=pix_fmts=rgb24 /output.pgm` (`gray` and `gray16le` pass through unchanged; excluded input formats convert to an allowed format) |
 | Measure grayscale entropy | `ffmpeg -f rawvideo -pixel_format gray -video_size 32x32 -i /input.raw -vf entropy,metadata=mode=print -pix_fmt gray -f rawvideo /output.raw` (normal Y entropy and normalized entropy per frame; pixels unchanged) |
 | Measure spatial detail and motion | `ffmpeg -f rawvideo -pixel_format gray -video_size 32x32 -i /input.raw -vf siti=print_summary=1 -pix_fmt gray -f rawvideo /output.raw` (8-bit grayscale, at least 3×3; per-frame `lavfi.siti.si` / `lavfi.siti.ti` metadata and an optional summary; pixels and timestamps unchanged) |
+| Detect variable frame timing | `ffmpeg -v info -f rawvideo -pixel_format gray -video_size 32x32 -framerate 4 -i /input.raw -vf vfrdet -fps_mode passthrough -pix_fmt gray -f rawvideo /output.raw` (reports timestamp interval changes; pixels and timestamps pass through unchanged) |
 
 ## Use it in Safe Bash
 

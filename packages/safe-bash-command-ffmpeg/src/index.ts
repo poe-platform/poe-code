@@ -183,6 +183,7 @@ import { hqxFrame } from "./hqx.js";
 import { signalstats } from "./signalstats.js";
 import { entropy } from "./entropy.js";
 import { freezedetect } from "./freezedetect.js";
+import { vfrdet } from "./vfrdet.js";
 import { siti } from "./siti.js";
 import { blackdetect } from "./blackdetect.js";
 import { fixedSin, rotateYuvFrame } from "./rotate.js";
@@ -3132,7 +3133,7 @@ async function applyVideoFilterChain(
     // A final pixel conversion preserves frame counts and timestamps, so output limits can stop replay first.
     if (pending && (name === "format" || name === "noformat") && filterIndex === filters.length - 1) {
       await materializePending(output);
-    } else if (pending && !["select", "framestep", "trim", "null", "noformat", "metadata", "entropy", "freezedetect", "siti"].includes(name)) {
+    } else if (pending && !["select", "framestep", "trim", "null", "noformat", "metadata", "entropy", "freezedetect", "vfrdet", "siti"].includes(name)) {
       // Keep replay lazy through filters that can discard frames or stop the source.
       if (!pendingBounded) throw new Error("loop: infinite replay requires a downstream trim before buffered filters");
       await materializePending();
@@ -3320,6 +3321,10 @@ async function applyVideoFilterChain(
     } else if (name === "siti") {
       pendingBounded = pending ? pendingBounded : true;
       pending = siti(pending ?? current, argStr, pixelFormat, budget, diagnostics, signal);
+    } else if (name === "vfrdet") {
+      if (argStr) throw new Error("vfrdet: this filter takes no options");
+      pendingBounded = pending ? pendingBounded : true;
+      pending = vfrdet(pending ?? current, timescale, budget, diagnostics, signal);
     } else if (name === "freezedetect") {
       // Detection must follow downstream demand, including trim's first excluded frame.
       if (lastInputFrame) endTimeSeconds ??= lastInputFrame.ptsSeconds + lastInputFrame.durationSeconds;

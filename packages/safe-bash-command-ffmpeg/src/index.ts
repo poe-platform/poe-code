@@ -5583,9 +5583,9 @@ async function applyVideoFilterChain(
           }
         }
         // The all-color mask selects only the negotiated format's components.
-        // RGBA alpha is selected by components; grayscale alpha also honors negate_alpha.
+        // Packed RGBA alpha is selected by components; GBRAP's default mask honors negate_alpha.
         const selected = (mask === 0x77 ? available & 0x77 : mask) |
-          (pixelFormat === "ya8" && negateAlpha ? 0x08 : 0);
+          ((pixelFormat === "ya8" || pixelFormat === "gbrap" && mask === 0x77) && negateAlpha ? 0x08 : 0);
         if (selected & ~available) throw new Error("negate: Requested components not available");
         if (named.enable !== undefined) {
           const variables = { n, t: f.ptsSeconds, w: f.width, h: f.height, pos: f.offset ?? NaN, NAN: NaN, INF: Infinity };
@@ -5638,6 +5638,7 @@ async function applyVideoFilterChain(
           const data = scaleVideoPicture({ ...f, native }, f.width, f.height)!;
           return { ...f, data, native: { ...native, rgba: data } };
         }
+        budget.allocateMemory(f.data.byteLength);
         const data = f.data.slice();
         for (let i = 0; i < data.length; i++) {
           if (i % 65536 === 0) {

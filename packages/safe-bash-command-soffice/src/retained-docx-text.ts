@@ -990,7 +990,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const sizeCs = (!reference || name === "footnoteReference") && !math && !image && !pageField ? Number(await runProperties?.sizesCs.get(BigInt(run.name.start)) ?? 0n) / 2 : 0;
         const languagePosition = documentBlocks?.preserveTextCase && (fieldEnd || name === "t" || name === "softHyphen") ? Number(await runProperties?.languages.get(BigInt(run.name.start)) ?? 0n) : 0;
         const language = languagePosition ? new TextDecoder().decode(await storage.read(languagePosition, (await storage.read(languagePosition - 1, 1))[0]!)) : undefined;
-        const characterStyle = documentBlocks?.preserveTextCase && !reference && !math && !image
+        const characterStyle = !reference && !math && !image
           ? Number(await runProperties?.characterStyles.get(BigInt(run.name.start)) ?? 0n) || undefined : undefined;
         // A direct reset separates PDF paint even when its resolved rise is zero.
         // Inherited baseline styles remain equivalent to the default baseline.
@@ -1856,6 +1856,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     if (name === "t" || name === "noBreakHyphen" || name === "softHyphen" || name === "instrText" || name === "fldChar") {
                       let painted = style;
                       if (name !== "instrText") {
+                        style.characterStyle = Number(await storyRuns?.characterStyles.get(BigInt(element.name.start)) ?? 0n) || undefined;
                         const inherited = await storyRuns?.runs.get(BigInt(element.name.start));
                         if (inherited !== undefined) {
                           style.hidden = documentBlocks.preserveHiddenText ? inherited & (1n << 50n) ? true : style.hidden : undefined;

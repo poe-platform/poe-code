@@ -88,6 +88,9 @@ await mkdir(join(assets, 'fonts'), { recursive: true });
 await writeFile(join(assets, 'fonts/fallback.otf'), defaultCaptionFont);
 await writeFile(join(assets, 'fonts.conf'), '<fontconfig><dir>/.media-runtime/fonts</dir><cachedir>/.media-runtime/cache</cachedir></fontconfig>\n');
 const directory = join(root, 'ffmpeg-8.0.1');
+// Audio frame color fields are not valid properties of the generated graph video.
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
+  fileURLToPath(new URL('./adrawgraph-color.patch', import.meta.url))]);
 // FFmpeg 8 removed pp; retain the upstream 7.0.2 postprocessor.
 await cp(join(root, 'ffmpeg-7.0.2/libpostproc'), join(directory, 'libavfilter/libpostproc'), { recursive: true });
 await copyFile(join(root, 'ffmpeg-7.0.2/libavfilter/vf_pp.c'), join(directory, 'libavfilter/vf_pp.c'));

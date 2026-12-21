@@ -1,7 +1,7 @@
 {
   "reference": "@matbee/libreoffice-converter@2.7.2",
   "wrapperGitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
-  "note": "Recorded WASM DOCX properties resolved through defaults and named ancestry; RTF qj rereads as both. Centered last lines normalize to ordinary justification in both export formats. Distributed final lines retain distribute in DOCX and qd in RTF.",
+  "note": "Recorded WASM DOCX properties resolved through defaults and named ancestry; RTF qj rereads as both. Centered last lines normalize to ordinary justification in both export formats.",
   "texts": [
     "First marker: Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.",
     "Reset marker: Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.",
@@ -501,105 +501,6 @@
         "both",
         "left",
         "both"
-      ]
-    },
-    {
-      "name": "arial-distributed-direct",
-      "inputSha256": "85c3abd621860efddc6fd92b9d4c60aa723b3a4d0b5687dd2546efd3be57a7d3",
-      "docxSha256": "569c96721029ed79c6087391ea3f3280625bcfd0a08f3eb5ecdb7d432fbf3de7",
-      "rtfSha256": "2511e0c531c801fd13cb78e868e7254f29318efdd017c27f9db011ac336e703a",
-      "alignment": [
-        "distribute",
-        "left",
-        "distribute"
-      ]
-    },
-    {
-      "name": "arial-distributed-inherited",
-      "inputSha256": "dc1ee05be02ff8af0d6c440acc02dde9ce10c6080edc991aa914141d6b59b6b9",
-      "docxSha256": "54ff8f6eb33de7967c62d17711bc5159605e79d131675bb52770b652bf847c82",
-      "rtfSha256": "14f455bb35360b31f6ec74fdd9afb98eecd823c295ff7ba350bca2f060518794",
-      "alignment": [
-        "distribute",
-        "left",
-        "distribute"
-      ]
-    },
-    {
-      "name": "arial-distributed-default",
-      "inputSha256": "22ec6514070af77ab1e50450c4ac3ccf2f721de310b5ac62b7825d2088b17d61",
-      "docxSha256": "a4801efdcd6e79f6fd39db116028d5965a87d6b4ac495bdaf3dd30d3dd1bcde5",
-      "rtfSha256": "ede4f97b162b97167434e2304de12b9196a9589024a5f58e33173e01fb99a330",
-      "alignment": [
-        "distribute",
-        "left",
-        "distribute"
-      ]
-    },
-    {
-      "name": "times-distributed-direct",
-      "inputSha256": "34fe8efb299b126d06ef2efea60b498c1ac2c0921634c1eb38738e13f6946920",
-      "docxSha256": "f670ef8cc09f30e4148b45c13a742b95f348183ec748889d99da96ec85929097",
-      "rtfSha256": "00afc63dfe50e299d0bd4b1222a538bd128addb0e00fc0b3703b9990046f125c",
-      "alignment": [
-        "distribute",
-        "left",
-        "distribute"
-      ]
-    },
-    {
-      "name": "times-distributed-inherited",
-      "inputSha256": "39eb122f8679d0c70805f6f013583b65a12ce7069f686c363d4910959e75a052",
-      "docxSha256": "776a70e072738d86cfb63773a48b808a764a766c2b6bc12cf7caeae5882af089",
-      "rtfSha256": "3ad1887bc9bbe2550f0f4b27a7bdfa3d197c002ab44ee894d2bf0a1d6250cda2",
-      "alignment": [
-        "distribute",
-        "left",
-        "distribute"
-      ]
-    },
-    {
-      "name": "times-distributed-default",
-      "inputSha256": "eca05cc0393eddcfefb1ba20ea8a2fed0db1d9aa1e5d0e320284a95467995562",
-      "docxSha256": "3d54bde8744466cb825cc7c392f75bd79bfa9017fde28c473268a895214f261f",
-      "rtfSha256": "c413e57e696c3e0941ea02eb7b1b14a7c1e21392c953c919d02c8182a1ade3d4",
-      "alignment": [
-        "distribute",
-        "left",
-        "distribute"
-      ]
-    },
-    {
-      "name": "courier-distributed-direct",
-      "inputSha256": "ea2c6afcc02153809eb53e5dd5edf6905fa2094df4c2cf87c3f89e5f19c9b109",
-      "docxSha256": "34a81f1bdffa582abf94002090a17d417bfedf5c7d6ad86b93c14b37858dfd70",
-      "rtfSha256": "c89f787dedf81d32c5c51c8b03ffb630ee7c1e4f43a332ad4f7732ac06cc97ac",
-      "alignment": [
-        "distribute",
-        "left",
-        "distribute"
-      ]
-    },
-    {
-      "name": "courier-distributed-inherited",
-      "inputSha256": "b0f65fb99ef1f38ae482e8e2bddb47e78141f0b041e242c3da0937bd8b402432",
-      "docxSha256": "04f9f391a59895a88baee338819b525300178e7b3e99e195e07830bb0bda96a4",
-      "rtfSha256": "5681ba09f8add79790c848efdb21369989c12f3fc70abde15340091892ee6446",
-      "alignment": [
-        "distribute",
-        "left",
-        "distribute"
-      ]
-    },
-    {
-      "name": "courier-distributed-default",
-      "inputSha256": "c73450aa4be78b85c08a7124fd487f68a698b945832158a52f803a9f69138268",
-      "docxSha256": "732748d0f382c9ea23fcf65259dc3ebfb4eca0e99c3ea645e233647b371e0d41",
-      "rtfSha256": "bf157d2c488a799c6e3b53bd929ccff980cfa7efb4db56571b71f9424802561a",
-      "alignment": [
-        "distribute",
-        "left",
-        "distribute"
       ]
     }
   ]

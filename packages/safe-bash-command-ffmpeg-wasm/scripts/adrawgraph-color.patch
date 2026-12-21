@@ -1,0 +1,11 @@
+--- a/libavfilter/f_drawgraph.c
++++ b/libavfilter/f_drawgraph.c
+@@ -211,2 +211,8 @@
+         av_frame_copy_props(out, in);
++        if (inlink->type == AVMEDIA_TYPE_AUDIO) {
++            out->colorspace = outlink->colorspace;
++            out->color_range = outlink->color_range;
++            out->color_primaries = AVCOL_PRI_UNSPECIFIED;
++            out->color_trc = AVCOL_TRC_UNSPECIFIED;
++        }
+     }

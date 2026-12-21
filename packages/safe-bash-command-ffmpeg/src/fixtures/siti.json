@@ -1,0 +1,23 @@
+[
+  {
+    "width": 32,
+    "height": 32,
+    "frames": 4,
+    "sha256": "defa071691c7ae97f9fbd8def166ae16443a5c7480fe67dd8bb10b800153140a",
+    "summary": "SITI Summary:\nTotal frames: 4\n\nSpatial Information:\nAverage: 319.074768\nMax: 323.026428\nMin: 315.061340\n\nTemporal Information:\nAverage: 22.693262\nMax: 30.257683\nMin: 0.000000\n"
+  },
+  {
+    "width": 64,
+    "height": 48,
+    "frames": 4,
+    "sha256": "d3efecbbcfa74e52908fca04b745bc8a57566fe1d4e11fe03f02e9ece33bb729",
+    "summary": "SITI Summary:\nTotal frames: 4\n\nSpatial Information:\nAverage: 269.202576\nMax: 271.042358\nMin: 267.352478\n\nTemporal Information:\nAverage: 17.004530\nMax: 22.672707\nMin: 0.000000\n"
+  },
+  {
+    "width": 64,
+    "height": 48,
+    "frames": 8,
+    "sha256": "9ac14020b386ad8b8b1adda24e47f7c7982f314c56d34e9001d1b491c5a63370",
+    "summary": "SITI Summary:\nTotal frames: 8\n\nSpatial Information:\nAverage: 266.700592\nMax: 271.042358\nMin: 262.284698\n\nTemporal Information:\nAverage: 19.838619\nMax: 22.672707\nMin: 0.000000\n"
+  }
+]

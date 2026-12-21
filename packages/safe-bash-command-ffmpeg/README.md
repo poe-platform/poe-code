@@ -31,6 +31,7 @@ flowchart LR
 | Read or export full-range planar video | `ffmpeg -i /input.jpg -pix_fmt yuvj444p -f rawvideo /output.raw` (Y, U, V planes; read with `-f rawvideo -pixel_format yuvj444p -video_size WIDTHxHEIGHT`; use `yuv444p` for limited range) |
 | Exclude pixel formats while retaining grayscale precision | `ffmpeg -i /input.pgm -vf noformat=pix_fmts=rgb24 /output.pgm` (`gray` and `gray16le` pass through unchanged; excluded input formats convert to an allowed format) |
 | Measure grayscale entropy | `ffmpeg -f rawvideo -pixel_format gray -video_size 32x32 -i /input.raw -vf entropy,metadata=mode=print -pix_fmt gray -f rawvideo /output.raw` (normal Y entropy and normalized entropy per frame; pixels unchanged) |
+| Measure spatial detail and motion | `ffmpeg -f rawvideo -pixel_format gray -video_size 32x32 -i /input.raw -vf siti=print_summary=1 -pix_fmt gray -f rawvideo /output.raw` (8-bit grayscale, at least 3×3; per-frame `lavfi.siti.si` / `lavfi.siti.ti` metadata and an optional summary; pixels and timestamps unchanged) |
 
 ## Use it in Safe Bash
 

@@ -2929,8 +2929,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const courierComment = commentBoundary && paintedStyle?.fontFamily === "Courier";
               // Complete the painted portion when the effective single underline
               // turns on or off. Equivalent imported declarations stay continuous.
-              const odtUnderlineBoundary = odtBodyPaint && paintedStyle?.fontFamily === "Helvetica"
+              const odtUnderlineBoundary = odtBodyPaint && (paintedStyle?.fontFamily === "Helvetica"
                 && ["arial", "helvetica", "liberation sans"].includes(paintedStyle.sourceFontFamily?.toLowerCase() ?? "") && paintFamily === "Arial"
+                || paintedStyle?.fontFamily === "Times-Roman" && paintedStyle.sourceFontFamily?.toLowerCase() === "times new roman" && paintFamily === "Times New Roman")
                 && !wordSpacing && !paintedStyle.characterSpacing && !paintedStyle.autoKerning && !paintedStyle.smallCaps
                 && !paintedStyle.verticalAlign && !paintedStyle.rotation && !paintedStyle.image && !paintedStyle.math
                 && !paintedStyle.revision && !active?.revision
@@ -2942,7 +2943,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 && [false, true, "double", "bold"].includes(active.strike ?? false);
               // SwAttrIter::GetNextAttr and SwTextFormatter::NewTextPortion keep
               // character-style hints even when the effective strike is unchanged.
-              const odtPhysicalBoundary = odtBodyPaint && (odtStrikeBoundary || odtHintBoundary)
+              // Times single-underline boundaries complete the selected physical
+              // font width too; keep the established Sans completion unchanged.
+              const odtPhysicalBoundary = odtBodyPaint && (odtStrikeBoundary || odtHintBoundary || odtUnderlineBoundary && paintedStyle?.fontFamily === "Times-Roman")
                 && paintFamily !== active?.fontFamily;
               // Effective weight or posture changes complete a layout portion;
               // equivalent declarations keep the current portion's glyph advances.

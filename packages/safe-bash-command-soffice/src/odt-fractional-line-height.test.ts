@@ -15,12 +15,22 @@ assert.ok(content.includes('fo:line-height="50%"'));
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0. The full-settings inputs match
 // this existing fixture apart from line-height; first-line shrinking is false.
 // Zero spellings 0%, 0.0%, and 00% match 100% pixels at 144/288/576 DPI.
+// Positive sub-one values round before zero-to-normal or the positive 50% floor:
+// 0.01/0.4/0.49% match 0/100%, and 0.5/0.51/0.99% match 1/50% at all three DPIs.
 // Origins are points from page top. No reference converter runs in tests.
 for (const route of ["command", "sync"] as const)
 for (const [percent, baselines] of [
   ["0", [70.9, 91.6, 112.3]],
   ["0.0", [70.9, 91.6, 112.3]],
   ["00", [70.9, 91.6, 112.3]],
+  ["0.01", [70.9, 91.6, 112.3]],
+  ["0.4", [70.9, 91.6, 112.3]],
+  ["0.49", [70.9, 91.6, 112.3]],
+  ["0.5", [70.9, 81.25, 91.6]],
+  ["0.51", [70.9, 81.25, 91.6]],
+  ["0.99", [70.9, 81.25, 91.6]],
+  ["1", [70.9, 81.25, 91.6]],
+  ["50", [70.9, 81.25, 91.6]],
   ["50.49", [70.9, 81.25, 91.6]],
   ["50.5", [70.9, 81.5, 92.1]],
   ["50.51", [70.9, 81.5, 92.1]],

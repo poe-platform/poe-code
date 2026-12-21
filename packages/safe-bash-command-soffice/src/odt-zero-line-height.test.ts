@@ -86,7 +86,7 @@ it(`imports decimal zero spellings as normal ODT spacing (${route})`, async () =
 });
 
 for (const route of ["command", "sync"] as const)
-for (const height of ["0pt", "0in", "+0%", "-100%", "-18pt", "0.4%", "0.5%", "0.99%", "%", " %", ".%", "0..0%", "0x0%", "0e0%", "1e-400%", "NaN%", "Infinity%", "1000000000%"])
+for (const height of ["0pt", "0in", "+0%", "-100%", "-18pt", "-0.01%", "-0.5%", "+0.4%", "1e-1%", "%", " %", ".%", "0..0%", "0x0%", "0e0%", "1e-400%", "NaN%", "Infinity%", "1000000000%"])
 it(`preserves ODT line-height validation for ${height} (${route})`, async () => {
   const input = createStoredZipArchive({"content.xml": encode(`<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"><office:automatic-styles><style:style style:name="P" style:family="paragraph"><style:paragraph-properties fo:line-height="${height}"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="P">A</text:p></office:text></office:body></office:document-content>`)});
   await convert(input, route, "Invalid ODT line height");

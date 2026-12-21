@@ -588,6 +588,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       if (token.kind !== "start-name" || tag !== "table:table-row" || !await opening()) continue;
       const height = await tables?.rows.get(BigInt(token.range.start));
       const minimumHeight = await tables?.minimumRows.get(BigInt(token.range.start));
+      const keepTogether = await tables?.keptRows.get(BigInt(token.range.start));
       let cells = 0;
       for (;;) {
         const next = await tokens.next();
@@ -614,9 +615,9 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
             terminalTable = true;
           } else if (!structured) await add(newline);
           if (structured) await markup(html ? "  <tr>" : "<w:tr>");
-          if (docx && (header || height !== undefined || minimumHeight !== undefined)) {
+          if (docx && (header || height !== undefined || minimumHeight !== undefined || keepTogether)) {
             const rowHeight = height !== undefined || minimumHeight !== undefined ? `<w:trHeight w:val="${height ?? minimumHeight}" w:hRule="${height !== undefined ? "exact" : "atLeast"}"/>` : "";
-            await markup(`<w:trPr>${rowHeight}${header ? "<w:tblHeader/>" : ""}</w:trPr>`);
+            await markup(`<w:trPr>${keepTogether ? '<w:cantSplit w:val="true"/>' : ""}${rowHeight}${header ? "<w:tblHeader/>" : ""}</w:trPr>`);
           }
           rows++;
         } else if (!structured) await add(tab);

@@ -10,6 +10,7 @@ export async function retainOdtDocxTableWidths(xml: RetainedXml, stylesXml: Reta
   if (definitions) await definitions.retain();
   const tableStyles = new SpanMap(storage, signal), columnStyles = new SpanMap(storage, signal), rowStyles = new SpanMap(storage, signal);
   const positions = new IntegerTable(storage), sizes = new IntegerTable(storage), cells = new IntegerTable(storage), rows = new IntegerTable(storage), minimumRows = new IntegerTable(storage);
+  const keptRows = new IntegerTable(storage);
   const spans = new IntegerTable(storage), merges = new IntegerTable(storage), repeats = new IntegerTable(storage);
   let styleCount = 0;
   const attribute = async (source: OfficeXml, element: OfficeElement, name: string, maximum = 64) => {
@@ -25,7 +26,7 @@ export async function retainOdtDocxTableWidths(xml: RetainedXml, stylesXml: Reta
     const bytes = new TextEncoder().encode(value);
     return {position: await storage.append(bytes), size: bytes.length};
   };
-  type Style = {width?: number; relative?: number; height?: number; minimumHeight?: number; parent?: string};
+  type Style = {width?: number; relative?: number; height?: number; minimumHeight?: number; keepTogether?: string; parent?: string};
   for (const source of [definitions, content]) if (source) {
     for await (const style of source.elements(0, source.count, ["style"], true)) {
       const family = await attribute(source, style, "family");
@@ -47,6 +48,8 @@ export async function retainOdtDocxTableWidths(xml: RetainedXml, stylesXml: Reta
           properties.minimumHeight = Math.round(points * 20);
           if (!Number.isSafeInteger(properties.minimumHeight) || points < 0) throw new Error("Invalid ODT minimum row height");
         }
+        const keepTogether = await attribute(source, property, "keep-together");
+        if (family === "table-row" && keepTogether !== undefined) properties.keepTogether = keepTogether;
         const relative = await attribute(source, property, "rel-column-width");
         if (relative?.endsWith("*")) properties.relative = Number(relative.slice(0, -1));
       }
@@ -70,13 +73,15 @@ export async function retainOdtDocxTableWidths(xml: RetainedXml, stylesXml: Reta
       if (style.width !== undefined) result.width ??= style.width;
       if (style.height !== undefined) result.height ??= style.height;
       if (style.minimumHeight !== undefined) result.minimumHeight ??= style.minimumHeight;
+      if (style.keepTogether !== undefined) result.keepTogether ??= style.keepTogether;
       if (style.relative !== undefined) result.relative ??= style.relative;
       name = style.parent;
     }
     return result;
   };
   for await (const row of content.elements(0, content.count, ["table-row"], true)) {
-    const {height, minimumHeight} = await resolve(row, rowStyles);
+    const {height, minimumHeight, keepTogether} = await resolve(row, rowStyles);
+    if (keepTogether === "always") await keptRows.set(BigInt(row.name.start), 1n);
     if (height !== undefined) await rows.set(BigInt(row.name.start), BigInt(height));
     if (minimumHeight !== undefined) await minimumRows.set(BigInt(row.name.start), BigInt(minimumHeight));
   }
@@ -184,5 +189,5 @@ export async function retainOdtDocxTableWidths(xml: RetainedXml, stylesXml: Reta
       }
     }
   }
-  return {positions, sizes, cells, spans, merges, repeats, rows, minimumRows};
+  return {positions, sizes, cells, spans, merges, repeats, rows, minimumRows, keptRows};
 }

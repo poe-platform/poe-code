@@ -1,0 +1,86 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "cases": [
+    {
+      "id": "odt-docx-row-keep-arial-absent",
+      "sha256": "f30929519a6f3b300a846cfa91e860136616e597fbffa6428b16cf5dff2aac4d",
+      "font": "Arial",
+      "cantSplit": [
+        null,
+        null
+      ]
+    },
+    {
+      "id": "odt-docx-row-keep-arial-auto",
+      "sha256": "b78ebeeb0bc3952767cc0c061f862c19a880c86e5c60948ba6952a5547bfa82e",
+      "font": "Arial",
+      "cantSplit": [
+        null,
+        null
+      ]
+    },
+    {
+      "id": "odt-docx-row-keep-arial-always",
+      "sha256": "be73c1679001c2b8497df95613d7a549759019a012358836a74522b9f75062a8",
+      "font": "Arial",
+      "cantSplit": [
+        "true",
+        null
+      ]
+    },
+    {
+      "id": "odt-docx-row-keep-times-absent",
+      "sha256": "8c67ef6b9676cee9a363411b7a55a611522106b89ec01c23e25057937077c145",
+      "font": "Times New Roman",
+      "cantSplit": [
+        null,
+        null
+      ]
+    },
+    {
+      "id": "odt-docx-row-keep-times-auto",
+      "sha256": "afd18acd940cde32b737d4a0c0a33bdea4d01f03e67a1c266e17b45b22b8a3e9",
+      "font": "Times New Roman",
+      "cantSplit": [
+        null,
+        null
+      ]
+    },
+    {
+      "id": "odt-docx-row-keep-times-always",
+      "sha256": "b899eee754622676774332884330ef43f399261e20d5fdfa656d0cb283cb5417",
+      "font": "Times New Roman",
+      "cantSplit": [
+        "true",
+        null
+      ]
+    },
+    {
+      "id": "odt-docx-row-keep-courier-absent",
+      "sha256": "3ad0a3e29695cf47f25ce6b963b642f04b6dbea9b94492c74317fa7c7f8a3925",
+      "font": "Courier New",
+      "cantSplit": [
+        null,
+        null
+      ]
+    },
+    {
+      "id": "odt-docx-row-keep-courier-auto",
+      "sha256": "031f0818135deb4214437e4ed4c3cbcbb634b62c9dd2f43ffc129e74e222628f",
+      "font": "Courier New",
+      "cantSplit": [
+        null,
+        null
+      ]
+    },
+    {
+      "id": "odt-docx-row-keep-courier-always",
+      "sha256": "2c112299ba3be61e42d702fdcfa0da15a908dfe318987d0495880a9b3f70a9f7",
+      "font": "Courier New",
+      "cantSplit": [
+        "true",
+        null
+      ]
+    }
+  ]
+}

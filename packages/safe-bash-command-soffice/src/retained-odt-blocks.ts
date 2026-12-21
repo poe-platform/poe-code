@@ -386,6 +386,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     let automaticFamily = false, paintedFamily: SofficeSnapshot | undefined;
     let sizeHint = false, paintedSizeHint: number | undefined;
     let underlineHint = false, paintedUnderlineHint: boolean | number | undefined;
+    let strikeHint = false, paintedStrikeHint: typeof strike;
     let uri: SofficeSnapshot | undefined;
     let emptyParagraph: {start: number; size: number | undefined; bold: boolean | undefined; italic: boolean | undefined; family: bigint} | undefined;
     const retainEmptyParagraph = async () => {
@@ -624,7 +625,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             view.setFloat64(33, textPosition?.offset ?? NaN); view.setFloat64(41, textPosition?.scale ?? 100);
             bytes[32] = (strike === undefined ? 3 : strike === "double" ? 2 : Number(!!strike)) | (hidden ? 4 : 0) | (outline ? 8 : 0) | (shadow ? 16 : 0) | (relief === "embossed" ? 32 : relief === "engraved" ? 64 : relief === "none" ? 128 : 0);
             view.setFloat64(50, characterSpacing ?? NaN);
-            view.setUint16(58, horizontalScale ?? 0);
+            // Scale is at most 32767; its spare high bit retains strike presence.
+            view.setUint16(58, (horizontalScale ?? 0) | (strikeHint ? 32768 : 0));
             bytes[60] = (underlineWords === undefined ? 128 : underlineWords ? 64 : 0) | (strike === "bold" ? 32 : 0) | (smallCaps === undefined ? 2 : Number(smallCaps)) | ((textTransform === "none" ? 1 : textTransform === "uppercase" ? 2 : textTransform === "lowercase" ? 3 : textTransform === "capitalize" ? 4 : 0) << 2);
             bytes[61] = (strike === "X" ? 128 : strike === "/" ? 64 : 0) | (strikeWords === undefined ? 2 : Number(strikeWords)) | (autoKerning === undefined ? 8 : autoKerning ? 4 : 0) | (overline === "bold" ? 48 : overline === undefined ? 32 : overline ? 16 : 0);
             bytes[62] = (overlineWords === undefined ? 128 : overlineWords ? 64 : 0) | (turkishCase === undefined ? 32 : turkishCase ? 16 : 0) | (rotation === undefined ? 2 : rotation === 270 ? 3 : Number(rotation)) | (combine === undefined ? 8 : combine ? 4 : 0);
@@ -640,6 +642,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             // the existing paged stack without copying a hint set per run.
             sizeHint ||= hintStart >= 0 && !resolved.namedStyle && resolved.hasFontSize;
             underlineHint ||= hintStart >= 0 && !resolved.namedStyle && resolved.hasUnderline;
+            strikeHint ||= hintStart >= 0 && !resolved.namedStyle && resolved.hasStrike;
             ({face, size, bold, italic, strikeWords, underlineWords, overlineWords, combine, rotation, emphasis, overline, underline, strike, textPosition, hidden, outline, shadow, relief, autoKerning, characterSpacing, horizontalScale, smallCaps, textTransform, turkishCase} = resolved);
           }
           at = span.open; break;
@@ -664,7 +667,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         underlineWords = bytes[60]! & 128 ? undefined : !!(bytes[60]! & 64);
         smallCaps = (bytes[60]! & 3) === 2 ? undefined : !!(bytes[60]! & 1);
         textTransform = ([undefined, "none", "uppercase", "lowercase", "capitalize"] as const)[(bytes[60]! >> 2) & 7];
-        horizontalScale = view.getUint16(58) || undefined;
+        horizontalScale = (view.getUint16(58) & 32767) || undefined;
+        strikeHint = !!(view.getUint16(58) & 32768);
         characterSpacing = Number.isNaN(view.getFloat64(50)) ? undefined : view.getFloat64(50);
         textPosition = Number.isNaN(view.getFloat64(33)) ? undefined : {offset: view.getFloat64(33), scale: view.getFloat64(41)};
         sizeHint = view.getFloat64(8) < 0;
@@ -810,6 +814,11 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           const currentUnderlineHint = underlineHint ? underline : undefined;
           if (length && currentUnderlineHint !== paintedUnderlineHint) portionStart = length;
           paintedUnderlineHint = currentUnderlineHint;
+          // Strike declarations have their own provenance, including explicit none.
+          // Equivalent adjacent/nested automatic declarations still coalesce.
+          const currentStrikeHint = strikeHint ? strike : undefined;
+          if (length && currentStrikeHint !== paintedStrikeHint) portionStart = length;
+          paintedStrikeHint = currentStrikeHint;
           // Writer joins equal adjacent hint sets, but keeps a nested copy of
           // the same named style. Compare identity and count, not effective paint.
           // The existing paged span stack owns both chains; no name cache or

@@ -154,7 +154,11 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     for (let count = 0; style; count++) {
       if (count >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
       const property = child(child(style, "rPr"), "sz");
-      if (property && size === undefined) size = docxRunSize(attribute(property, "val") ?? "");
+      if (property && size === undefined) {
+        const value = docxRunSize(attribute(property, "val") ?? "");
+        // Keep validation, but unnamed default paragraph styles supply no PDF size.
+        if (!pdf || style !== defaultStyle || attribute(child(style, "name"), "val")) size = value;
+      }
       style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
     }
     return size;

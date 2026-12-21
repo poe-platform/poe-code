@@ -331,6 +331,16 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (type && fallback && await small(definitions.text(type)) === "paragraph" && ["true", "1", "on"].includes(await small(definitions.text(fallback)))) defaultStyle = style;
       }
     }
+    let unnamedDefaultStyle: number | undefined;
+    if (implicitPdfDefaults && definitions && defaultStyle) {
+      const name = await child(definitions, defaultStyle, "name");
+      const value = name && await attribute(definitions, name, "val");
+      let nonempty = false;
+      if (value) for await (const bytes of definitions.text(value)) {
+        if (bytes.length) { nonempty = true; break; }
+      }
+      if (!nonempty) unnamedDefaultStyle = definitions.reference(defaultStyle);
+    }
     const lookup = async (owner: RetainedXmlDocument, selector: RetainedXmlNode | undefined) => {
       const id = selector && await attribute(owner, selector, "val");
       const entry = id && await names.get(await retain(owner.text(id)));
@@ -449,7 +459,11 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         inheritedScale ??= await horizontalScale(definitions, properties);
         inheritedSpacing ??= await tracking(definitions, properties);
         inheritedAlignment ??= await verticalAlign(definitions, properties);
-        inheritedSize ??= await size(definitions, properties);
+        if (inheritedSize === undefined) {
+          const value = await size(definitions, properties);
+          // Retain validation and other properties of the unnamed default style.
+          if (definitions.reference(style) !== unnamedDefaultStyle) inheritedSize = value;
+        }
         const parentUnderline = await underline(definitions, properties);
         if (parentUnderline !== undefined) inheritedUnderline = inheritRetainedDocxUnderline(inheritedUnderline, paragraph || inheritedUnderline === undefined ? parentUnderline : parentUnderline & ~((1n << 25n) - 1n | (1n << 30n)));
         inheritedKerning ??= await kerning(definitions, properties);

@@ -1,0 +1,211 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "wrapperCommit": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "rereadCharacterCount": "27",
+  "cases": [
+    {
+      "id": "odt-docx-statistic-character-arial-absent",
+      "sha256": "d6bec57250a3c37b560c408dec84f856d0395bd9b4d2c8166f6ab3cde1b5a8c0",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "id": "odt-docx-statistic-character-arial-metadata-only",
+      "sha256": "8cdbfc80c3af640f04251605d82eb7edd34e01c555034ab4a32c36c761a60788",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "id": "odt-docx-statistic-character-arial-linked",
+      "sha256": "fc3785a846c3e07c3694ed2166b0f789c708e1b7909e2b0fce91b9ada9d5d652",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Value: 0 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " NUMCHARS ",
+          "result": "0",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-statistic-character-arial-linked-metadata",
+      "sha256": "ad9de2479009de84039ba49cee7c4712372bc5095ddc9aa1923096148efa3a3c",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Value: 999 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " NUMCHARS ",
+          "result": "999",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-statistic-character-times-absent",
+      "sha256": "73a37dca01fbc82c5a0a04fe81554e77a4d78610dae82252a4ced894a4fec101",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "id": "odt-docx-statistic-character-times-metadata-only",
+      "sha256": "4033c78fff69e5a488a0be3e948d90d87842dc7d81d0b60a99041163ab71ba9f",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "id": "odt-docx-statistic-character-times-linked",
+      "sha256": "bfb3bc025bedd1372f223b4899a17681b2088c37e7554b8f32fcaaa646c47802",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Value: 0 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " NUMCHARS ",
+          "result": "0",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-statistic-character-times-linked-metadata",
+      "sha256": "1f7c73922339c5a84c6d16ac891657691530f33758dde8cf56903952e4ef060e",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Value: 999 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " NUMCHARS ",
+          "result": "999",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-statistic-character-courier-absent",
+      "sha256": "95b06bbe8dd92682257e323fd3a85b6e1311b0814391321242a57b4b0df641e0",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "id": "odt-docx-statistic-character-courier-metadata-only",
+      "sha256": "6659e3d83b9ca3808c78d86ebda64fc9f5f17153ca8abaea11c70382198e3ee7",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "id": "odt-docx-statistic-character-courier-linked",
+      "sha256": "8101fdcf71cb2ac146fa1a25ba749db5143f0fa132e510e03f3d2fe312db2b4b",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Value: 0 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " NUMCHARS ",
+          "result": "0",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-statistic-character-courier-linked-metadata",
+      "sha256": "d393cec67c1ed0be7ee3ebd901275ecf12cdc4cbd20b196ac1c30cd4bb342197",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Value: 999 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " NUMCHARS ",
+          "result": "999",
+          "separated": true
+        }
+      ]
+    }
+  ]
+}

@@ -402,8 +402,13 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const runProperties = async (offset: number) => {
     const format = await runs?.fonts.get(BigInt(offset)) ?? 0n;
     const color = await runs?.colors.get(BigInt(offset));
+    const numeric = await runs?.positions.get(BigInt(offset)) ?? 0n;
+    const displacement = Number(numeric & 255n) - 101;
+    const size = Number(format >> 9n) || (numeric ? 24 : 0);
+    const halfPoints = numeric ? Math.max(1, Math.round(size * Number(numeric >> 8n) / 100)) : size;
     const properties = (format & 1n ? "<w:b/>" : "") + (format & 2n ? "<w:i/>" : format & 4n ? '<w:i w:val="0"/>' : "") +
-      (format >> 9n ? `<w:sz w:val="${format >> 9n}"/>` : "") +
+      (halfPoints ? `<w:sz w:val="${halfPoints}"/>` : "") +
+      (numeric ? `<w:position w:val="${Math.sign(displacement) * Math.round(size * Math.abs(displacement) / 100)}"/>` : "") +
       (format & 128n ? '<w:strike/>' : format & 256n ? '<w:strike w:val="0"/><w:dstrike w:val="0"/>' : "") +
       (format & 32n ? '<w:u w:val="single"/>' : format & 64n ? '<w:u w:val="none"/>' : "") +
       ((format & 24n) === 24n ? '<w:vertAlign w:val="subscript"/>' : format & 8n ? '<w:vertAlign w:val="superscript"/>' : format & 16n ? '<w:vertAlign w:val="baseline"/>' : "") + (color ? `<w:color w:val="${(color - 1n).toString(16).padStart(6, "0").toUpperCase()}"/>` : "");

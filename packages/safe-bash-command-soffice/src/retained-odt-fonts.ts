@@ -10,7 +10,7 @@ export type OdtTextTransform = "none" | "uppercase" | "lowercase" | "capitalize"
 type OdtFontRelief = "none" | "embossed" | "engraved";
 
 // ODF automatic positions use Writer's reserved +/-101 values.
-interface OdtTextPosition {offset: number; scale: number}
+interface OdtTextPosition {offset: number; scale: number; namedStyle?: boolean}
 
 /** Style names and inheritance records remain in caller-owned paged storage. */
 export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal) {
@@ -256,7 +256,7 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
           }
           if (!Number.isFinite(sizeDelta) || !Number.isFinite(size ?? sizeScale) || (size ?? sizeScale) <= 0) throw new Error("Invalid ODT font size");
         }
-        turkishCase ??= resolved.turkishCase; textTransform ??= resolved.textTransform; smallCaps ??= resolved.smallCaps; horizontalScale ??= resolved.horizontalScale; autoKerning ??= resolved.autoKerning; characterSpacing ??= resolved.characterSpacing; relief ??= resolved.relief; shadow ??= resolved.shadow; outline ??= resolved.outline; hidden ??= resolved.hidden; textPosition ??= resolved.textPosition; bold ??= resolved.bold; italic ??= resolved.italic; face ??= resolved.face; strikeWords ??= resolved.strikeWords; underlineWords ??= resolved.underlineWords; overlineWords ??= resolved.overlineWords; combine ??= resolved.combine; rotation ??= resolved.rotation; emphasis ??= resolved.emphasis; overline ??= resolved.overline; underline ??= resolved.underline; strike ??= resolved.strike;
+        turkishCase ??= resolved.turkishCase; textTransform ??= resolved.textTransform; smallCaps ??= resolved.smallCaps; horizontalScale ??= resolved.horizontalScale; autoKerning ??= resolved.autoKerning; characterSpacing ??= resolved.characterSpacing; relief ??= resolved.relief; shadow ??= resolved.shadow; outline ??= resolved.outline; hidden ??= resolved.hidden; textPosition ??= resolved.textPosition && {...resolved.textPosition, namedStyle: family === "text" && await namedStyles.get(BigInt(record.position)) === 1n}; bold ??= resolved.bold; italic ??= resolved.italic; face ??= resolved.face; strikeWords ??= resolved.strikeWords; underlineWords ??= resolved.underlineWords; overlineWords ??= resolved.overlineWords; combine ??= resolved.combine; rotation ??= resolved.rotation; emphasis ??= resolved.emphasis; overline ??= resolved.overline; underline ??= resolved.underline; strike ??= resolved.strike;
         if (turkishCase !== undefined && textTransform !== undefined && smallCaps !== undefined && horizontalScale !== undefined && autoKerning !== undefined && characterSpacing !== undefined && relief !== undefined && shadow !== undefined && outline !== undefined && hidden !== undefined && textPosition !== undefined && size !== undefined && bold !== undefined && italic !== undefined && face !== undefined && strikeWords !== undefined && underlineWords !== undefined && overlineWords !== undefined && combine !== undefined && rotation !== undefined && emphasis !== undefined && overline !== undefined && underline !== undefined && strike !== undefined) return {hasStyle, turkishCase, textTransform, smallCaps, horizontalScale, autoKerning, characterSpacing, relief, shadow, outline, hidden, textPosition, size, bold, italic, face, strikeWords, underlineWords, overlineWords, combine, rotation, emphasis, overline, underline, strike};
         name = await key(owner, style, "parent-style-name");
       }

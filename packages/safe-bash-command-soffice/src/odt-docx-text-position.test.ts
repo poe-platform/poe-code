@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { PdfDocument } from "@poe-code/pdf-ast";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
@@ -100,3 +101,67 @@ for (const effect of ["super", "sub"] as const) {
     } finally {await fs.destroy();}
   });
 }
+
+// Compact numeric run/style outcomes recorded from the same WASM exports above.
+// Paragraph exports sometimes fall back to 12pt; preserve our source context.
+const numericCases: {font: string; size: number; mode: string; value: string; referenceBaseSize: number; position: string | null; halfPoints: number | null; alignment: string; rise?: number}[] =
+  JSON.parse(await readFile(new URL("./fixtures/odt-docx-numeric-position.json", import.meta.url), "utf8"));
+for (const reference of numericCases) test(`ODT DOCX numeric ${reference.value}: ${reference.font} ${reference.size}pt ${reference.mode}`, async () => {
+  const {font, size, mode, value, alignment} = reference;
+  const glyphs = await convert(document(font, size, mode, value));
+  assert.equal(glyphs.map(g => g.text).join(""), "ABC");
+  const offset = Number(value.split("%")[0]);
+  for (const [index, glyph] of glyphs.entries()) {
+    const affected = mode === "paragraph" || (mode === "nested" ? index !== 1 : index === 1);
+    assert.equal(glyph.font, font);
+    assert.equal(glyph.alignment, affected ? alignment : "baseline");
+    assert.equal(glyph.position, affected && mode !== "inherited" ? String(Math.sign(offset) * Math.round(size * 2 * Math.abs(offset) / 100)) : undefined);
+    assert.equal(glyph.size, affected && mode !== "inherited" ? Math.round(size * 2 * 0.7) / 2 : size);
+    if (affected && reference.referenceBaseSize === size && mode !== "inherited") {
+      assert.equal(glyph.position, reference.position);
+      assert.equal(glyph.size * 2, reference.halfPoints);
+    }
+  }
+});
+for (const offset of [10, -10, 50, -50]) test(`ODT DOCX ${offset}% uses the unscaled inherited font size and symmetric rounding`, async () => {
+  const glyphs = await convert(document("Arial", 12.5, "span", `${offset}% 70%`, '<text:span text:style-name="Script">A<text:span text:style-name="Strong">B<text:s text:c="2"/><text:span text:style-name="Normal">C<text:span>D</text:span></text:span>E</text:span>F</text:span>G'));
+  assert.equal(glyphs.map(g => g.text).join(""), "AB  CDEFG");
+  for (const [index, glyph] of glyphs.entries()) {
+    const affected = ![4, 5, 8].includes(index);
+    assert.equal(glyph.position, affected ? String(Math.sign(offset) * Math.round(25 * Math.abs(offset) / 100)) : undefined);
+    assert.equal(glyph.size, affected ? 9 : 12.5);
+    assert.equal(glyph.font, "Arial");
+  }
+  assert.ok(glyphs.slice(1, 7).every(g => g.bold && g.italic && g.color === "123456"));
+});
+for (const route of ["map", "file"] as const) test(`ODT DOCX numeric positioning through ${route} API`, async () => {
+  const glyphs = await convert(document("Arial", 24, "nested", "-25% 70%"), route);
+  assert.deepEqual(glyphs.map(g => [g.text, g.position, g.size]), [["A", "-12", 17], ["B", undefined, 24], ["C", "-12", 17]]);
+});
+
+for (const route of ["retained", "sync"] as const) for (const reference of numericCases.filter(c => c.mode === "span"))
+test(`ODT DOCX numeric ${reference.value} renders in ${route}: ${reference.font} ${reference.size}pt`, async () => {
+  const files = new Map([["/input.odt", document(reference.font, reference.size, "span", reference.value)]]);
+  assert.equal((await runSofficeCli(["--convert-to", "docx", "/input.odt"], files)).exitCode, 0);
+  const args = ["--convert-to", "pdf", "/input.docx"];
+  assert.equal((route === "sync" ? runSofficeCliSync(args, files) : await runSofficeCli(args, files)).exitCode, 0);
+  const glyphs = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs;
+  assert.equal(glyphs.map(g => g.unicode).join(""), "ABC");
+  assert.equal(glyphs[1]!.fontSize, reference.halfPoints! / 2);
+  assert.ok(Math.abs(glyphs[1]!.baselineY - glyphs[0]!.baselineY - reference.rise!) < 0.01);
+  assert.equal(glyphs[0]!.baselineY, glyphs[2]!.baselineY);
+});
+for (const failure of ["output limit", "cancellation"] as const) test(`ODT DOCX numeric positioning preserves atomic output on ${failure}`, async () => {
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController();
+  try {
+    const input = document("Arial", 24, "nested", "-25% 70%"), previous = encode("previous DOCX"), reason = new Error("cancel numeric DOCX");
+    await writeFuseFile(fs, "/input.odt", input); await writeFuseFile(fs, "/input.docx", previous);
+    const command = createSofficeCommand({limits: failure === "output limit" ? {maxOutputBytes: 1} : {}});
+    await assert.rejects(async () => command.execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(["--convert-to", "docx", "/input.odt"]), signal: controller.signal, stdin: toByteSource(""),
+      stdout: {async write() {if (failure === "cancellation") controller.abort(reason);}}, stderr: {async write() {}}}),
+    error => failure === "cancellation" ? error === reason : error instanceof Error && error.message.toLowerCase().includes("limit"));
+    assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), previous);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.odt"]);
+  } finally {await fs.destroy();}
+});

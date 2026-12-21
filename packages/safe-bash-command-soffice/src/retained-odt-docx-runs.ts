@@ -6,7 +6,7 @@ import { OfficeXml } from "./retained-office-xml.js";
 import { retainOdtColors } from "./retained-odt-colors.js";
 import { retainOdtFonts } from "./retained-odt-fonts.js";
 
-export interface OdtDocxRuns { readonly fonts: IntegerTable; readonly colors: IntegerTable; readonly families: IntegerTable }
+export interface OdtDocxRuns { readonly positions: IntegerTable; readonly fonts: IntegerTable; readonly colors: IntegerTable; readonly families: IntegerTable }
 
 /** Resolve run properties once; scope stacks and text offsets stay in caller storage. */
 export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal): Promise<OdtDocxRuns | undefined> {
@@ -15,10 +15,11 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
   if (definitions) await definitions.retain();
   const font = await retainOdtFonts(content, definitions, storage, signal);
   const paint = await retainOdtColors(content, definitions, storage, signal);
-  const colors = new IntegerTable(storage), families = new IntegerTable(storage);
+  const positions = new IntegerTable(storage), colors = new IntegerTable(storage), families = new IntegerTable(storage);
   let face: SofficeSnapshot | undefined, headingFace: SofficeSnapshot | undefined;
   const formats = new IntegerTable(storage), scopes = new IntegerTable(storage);
-  let format = 0n, depth = 0, hasRuns = false;
+  // Numeric records: low byte is offset + 101; next byte is proportional size.
+  let numeric = 0n, format = 0n, depth = 0, hasRuns = false;
   // Low bits: bold, italic, explicit upright; alignment: 8 super, 16 baseline, 24 sub.
   // Underline: 32 single, 64 explicit none; strike: 128 single, 256 explicit none.
   // Remaining bits: size in DOCX half-points.
@@ -33,6 +34,7 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
       }
       const color = await paint.get(BigInt(at));
       if (color) { await colors.set(BigInt(token.range.start), color); hasRuns = true; }
+      if (numeric) { await positions.set(BigInt(token.range.start), numeric); hasRuns = true; }
       if (format) { await formats.set(BigInt(token.range.start), format); hasRuns = true; }
     }
     if (token.kind === "start-name") {
@@ -41,11 +43,12 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
       if (at === content.count) break;
       const empty = (await content.token(at)).empty;
       if (!empty) {
-        await scopes.set(BigInt(depth * 3), format);
-        await scopes.set(BigInt(depth * 3 + 1), BigInt(face?.position ?? 0));
-        await scopes.set(BigInt(depth++ * 3 + 2), BigInt(face?.size ?? 0));
+        await scopes.set(BigInt(depth * 4), format);
+        await scopes.set(BigInt(depth * 4 + 1), BigInt(face?.position ?? 0));
+        await scopes.set(BigInt(depth * 4 + 2), BigInt(face?.size ?? 0));
+        await scopes.set(BigInt(depth++ * 4 + 3), numeric);
       }
-      const previousFormat = format, previousFace = face;
+      const previousFormat = format, previousFace = face, previousNumeric = numeric;
       if (name === "p" || name === "h" || name === "span" || name === "a") {
         const element = {name: token.range, first, open: at, end: at, body: {start: 0, length: 0}};
         const heading = name === "h" ? await odtDocxHeading(content, element) : undefined;
@@ -53,8 +56,15 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
           const bytes = new TextEncoder().encode("Liberation Sans");
           headingFace = {position: await storage.append(bytes), size: bytes.length};
         }
-        const resolved = await font(element, (name === "span" || name === "a") ? "text" : "paragraph", (name === "span" || name === "a") ? {face, strike: format & 128n ? true : format & 256n ? false : undefined, underline: name === "a" ? true : format & 32n ? true : format & 64n ? false : undefined, bold: Boolean(format & 1n), size: format >> 9n ? Number(format >> 9n) / 2 : undefined, textPosition: (format & 24n) === 24n ? {offset: -101, scale: 58} : format & 8n ? {offset: 101, scale: 58} : format & 16n ? {offset: 0, scale: 100} : undefined, italic: format & 2n ? true : format & 4n ? false : undefined} : heading ? {...heading, face: headingFace} : undefined);
+        const resolved = await font(element, (name === "span" || name === "a") ? "text" : "paragraph", (name === "span" || name === "a") ? {face, strike: format & 128n ? true : format & 256n ? false : undefined, underline: name === "a" ? true : format & 32n ? true : format & 64n ? false : undefined, bold: Boolean(format & 1n), size: format >> 9n ? Number(format >> 9n) / 2 : undefined, textPosition: numeric ? {offset: Number(numeric & 255n) - 101, scale: Number(numeric >> 8n)} : (format & 24n) === 24n ? {offset: -101, scale: 58} : format & 8n ? {offset: 101, scale: 58} : format & 16n ? {offset: 0, scale: 100} : undefined, italic: format & 2n ? true : format & 4n ? false : undefined} : heading ? {...heading, face: headingFace} : undefined);
         face = resolved.face;
+        // Writer simplifies named character-style escapement to automatic super/sub.
+        if (resolved.textPosition?.namedStyle && resolved.textPosition.offset) {
+          resolved.textPosition = {offset: Math.sign(resolved.textPosition.offset) * 101, scale: 58};
+        }
+        const position = resolved.textPosition;
+        // Keep the original size in the scope; apply numeric scaling only on output.
+        numeric = position?.offset && Math.abs(position.offset) <= 100 ? BigInt(position.offset + 101) | (BigInt(position.scale) << 8n) : 0n;
         const size = resolved.size === undefined ? 0n : BigInt(Math.max(1, Math.round(resolved.size * 2)));
         format = (size << 9n) | (resolved.strike === true ? 128n : resolved.strike === false ? 256n : 0n) | (resolved.underline === true || resolved.underline === 1 ? 32n : resolved.underline === false ? 64n : 0n) | (resolved.bold ? 1n : 0n) | (resolved.italic === undefined ? 0n : resolved.italic ? 2n : 4n) |
           (resolved.textPosition?.offset === -101 && resolved.textPosition.scale === 58 ? 24n : resolved.textPosition?.offset === 101 && resolved.textPosition.scale === 58 ? 8n : resolved.textPosition?.offset === 0 ? 16n : 0n);
@@ -64,15 +74,17 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
             await families.set(BigInt(token.range.start * 2 + 1), BigInt(face.size));
             hasRuns = true;
           }
+          if (numeric) { await positions.set(BigInt(token.range.start), numeric); hasRuns = true; }
           if (format) { await formats.set(BigInt(token.range.start), format); hasRuns = true; }
         }
       }
-      if (empty) { format = previousFormat; face = previousFace; }
+      if (empty) { format = previousFormat; face = previousFace; numeric = previousNumeric; }
     } else if (token.kind === "end-name" && depth) {
-      format = await scopes.get(BigInt(--depth * 3)) ?? 0n;
-      const size = Number(await scopes.get(BigInt(depth * 3 + 2)) ?? 0n);
-      face = size ? {position: Number(await scopes.get(BigInt(depth * 3 + 1))), size} : undefined;
+      format = await scopes.get(BigInt(--depth * 4)) ?? 0n;
+      numeric = await scopes.get(BigInt(depth * 4 + 3)) ?? 0n;
+      const size = Number(await scopes.get(BigInt(depth * 4 + 2)) ?? 0n);
+      face = size ? {position: Number(await scopes.get(BigInt(depth * 4 + 1))), size} : undefined;
     }
   }
-  return hasRuns ? {fonts: formats, colors, families} : undefined;
+  return hasRuns ? {positions, fonts: formats, colors, families} : undefined;
 }

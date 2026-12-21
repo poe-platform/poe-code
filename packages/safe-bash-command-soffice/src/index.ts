@@ -1299,7 +1299,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           }
           flush();
           if (imageMargins && previousImage?.imageMargins) previousImage.imageContinues = true;
-          blocks.push({kind: "image", imageBytes, width, height, rotation, flipHorizontal, flipVertical, crop, pagePosition, imageMargins, alt, alignment: inline ? alignment : undefined});
+          blocks.push({kind: "image", imageBytes, width, height, rotation, flipHorizontal, flipVertical, crop, pagePosition, imageMargins, alt, alignment: inline ? alignment : undefined, ...(inline ? {paragraphFont, lineSpacing} : {})});
         } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(child => ({run: child, word97Insertion, word97Field, characterStyle, hidden, documentField, owner: run.localName === "r" ? run : current.owner, ruby, combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, sourceFontFamily, strike, underline, underlineColor, color, highlight, baselineRise, baselineReset, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri})));
       }
       flush();
@@ -1660,7 +1660,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   let currentSize: DocxPageSize = blocks[0]?.pageSize ?? {width, height};
   ({width, height} = currentSize);
   let layout = docxStoryLayout(width, height, stories, 1, storyPageCount, 1 + pageNumberOffset, currentSize.margins, 1, pageNumberFormat);
-  let imageAdvance = 0, imageLineHeight = 0, imageLineOffset = 0;
+  let imageAdvance = 0, imageLineHeight = 0, imageLineAscent = 0, imageLineOffset = 0;
   const storyImages = new Map<Uint8Array, ReturnType<typeof doc.embedPng>>();
   let columnTop = layout.top, columnBottom = layout.top, lineNumber = currentSize.lineNumbering?.start ?? 0;
   const addPage = () => {
@@ -4445,11 +4445,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const boxWidth = w + (margins?.left ?? 0) + (margins?.right ?? 0);
       const boxHeight = h + (margins?.top ?? 0) + (margins?.bottom ?? 0);
       if (!block.pagePosition) {
+        const font = block.paragraphFont;
+        const fontHeight = font && block.lineSpacing?.rule !== "exact"
+          ? docxLineAdvance(docxFontHeight(font.size ?? 11, font.bold, font.italic, font.fontFamily), block.lineSpacing) : 0;
         if (imageAdvance && imageAdvance + boxWidth > contentWidth()) {
           y -= imageLineHeight; imageAdvance = 0; imageLineHeight = 0;
         }
         const previousPage = page;
-        ensureSpace(boxHeight + 12);
+        ensureSpace(Math.max(boxHeight, fontHeight) + 12);
         if (page !== previousPage) { imageAdvance = 0; imageLineHeight = 0; }
         if (!imageAdvance) {
           imageLineHeight = boxHeight;
@@ -4465,13 +4468,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             continues = candidate.imageContinues;
           }
           imageLineOffset = block.alignment === "center" || block.alignment === "right" ? (contentWidth() - lineWidth) / (block.alignment === "center" ? 2 : 1) : 0;
+          imageLineAscent = imageLineHeight;
+          // The font floor affects line advance, not the shared picture ascent.
+          imageLineHeight = Math.max(imageLineHeight, fontHeight);
         }
       }
       // Word's cursor is a text baseline. Recover the line top, then place
       // each picture above the shared ascent measured from all fitting pictures.
       // This is the same line frame used by retained Writer and FlyCnt::SetBase.
       const imageLeft = block.pagePosition?.x ?? left() + imageLineOffset + imageAdvance + (margins?.left ?? 0), imageTop = block.pagePosition ? height - block.pagePosition.y
-        : y + (writerPageGeometry ? layout.baselineInset + boxHeight - imageLineHeight : 0) - (margins?.top ?? 0);
+        : y + (writerPageGeometry ? layout.baselineInset + boxHeight - imageLineAscent : 0) - (margins?.top ?? 0);
       const contentStart = page.getContentAst().length;
       let imageX = imageLeft + (block.flipHorizontal ? w : 0), imageY = block.flipVertical ? imageTop : imageTop - h;
       let imageWidth = block.flipHorizontal ? -w : w, imageHeight = block.flipVertical ? -h : h;

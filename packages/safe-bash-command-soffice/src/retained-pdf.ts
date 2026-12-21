@@ -569,12 +569,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // Writer adds proportional leading from the paragraph font's text height,
       // even when an inline picture supplies the entire line ascent.
       const lineSpacing = !image.pagePosition ? await text.lineSpacing?.(snapshot, block) : undefined;
-      let leading = 0;
-      if (lineSpacing?.rule === "auto") {
-        const font = await text.paragraphFont?.(snapshot, block);
-        const natural = docxFontHeight(font?.size ?? 11, font?.bold, font?.italic, docxRunFont(font?.sourceFontFamily));
-        leading = docxLineAdvance(natural, lineSpacing) - Math.round(natural * 20) / 20;
-      }
+      const font = !image.pagePosition ? await text.paragraphFont?.(snapshot, block) : undefined;
+      const fontHeight = docxFontHeight(font?.size ?? 11, font?.bold, font?.italic, docxRunFont(font?.sourceFontFamily));
+      const leading = lineSpacing?.rule === "auto" ? docxLineAdvance(fontHeight, lineSpacing) - fontHeight : 0;
       const naturalHeight = image.height + (margins?.top ?? 0) + (margins?.bottom ?? 0);
       const fixedHeight = lineSpacing?.rule === "exact" ? lineSpacing.line / 20 : undefined;
       if (!image.pagePosition) {
@@ -601,6 +598,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           // Fixed lines use Writer's 80% ascent in integral twips. Minimum
           // spacing expands the shared ascent; proportional leading stays below it.
           imageLineAscent = fixedHeight === undefined ? imageLineHeight - leading : Math.floor(lineSpacing!.line * 4 / 5) / 20;
+          // Empty text still contributes its effective font height to the line
+          // advance, without raising the already positioned picture baseline.
+          if (fixedHeight === undefined) imageLineHeight = Math.max(imageLineHeight, docxLineAdvance(fontHeight, lineSpacing));
           if (y - (imageLineHeight + 12) < bodyBottom()) {
             await finishPage();
             imageParagraphTop = y + (layout.baselineInset || docxParagraphAscent(11));

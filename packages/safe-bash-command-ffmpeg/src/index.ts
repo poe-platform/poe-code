@@ -73,6 +73,7 @@ import { declickAudio, parseDeclick } from "./audio-adeclick.js";
 import { deflicker } from "./deflicker.js";
 import { tmix } from "./tmix.js";
 import { bwdif } from "./bwdif.js";
+import { estdif } from "./estdif.js";
 import { tmedian } from "./tmedian.js";
 import { fadeVideo } from "./video-fade.js";
 import { tmidequalizer } from "./tmidequalizer.js";
@@ -7653,6 +7654,9 @@ async function applyVideoFilterChain(
       current = await fadeVideo(current, argStr, pixelFormat, timescale, budget, signal);
     } else if (name === "tmedian") {
       current = await tmedian(current, argStr, pixelFormat, budget, signal);
+    } else if (name === "estdif") {
+      current = await estdif(current, argStr, pixelFormat, budget, signal);
+      timescale *= 2;
     } else if (name === "bwdif") {
       current = await bwdif(current, argStr, pixelFormat, budget, signal);
       timescale *= 2;

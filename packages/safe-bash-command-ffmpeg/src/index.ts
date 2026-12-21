@@ -114,6 +114,7 @@ import { noiseUniform } from "./noise-uniform.js";
 import { amplify } from "./amplify.js";
 import { prewitt } from "./prewitt.js";
 import { avgblur } from "./avgblur.js";
+import { guided } from "./guided.js";
 import { convolution } from "./convolution.js";
 import { doubleweave } from "./doubleweave.js";
 import { fieldmatch } from "./fieldmatch.js";
@@ -5456,6 +5457,8 @@ async function applyVideoFilterChain(
       current = await prewitt(current, argStr, pixelFormat, budget, signal);
     } else if (name === "convolution") {
       current = await convolution(current, argStr, budget, signal);
+    } else if (name === "guided") {
+      current = await guided(current, undefined, argStr, budget, signal);
     } else if (name === "avgblur") {
       current = await avgblur(current, argStr, pixelFormat, budget, signal);
     } else if (name === "sobel") {
@@ -15053,7 +15056,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const filters = parseFilterChain(pairedVideoGraph.expression);
                 const spec = filters.shift()!;
                 const separator = spec.indexOf("=");
-                const render = name === "ssim360" ? ssim360 : name === "varblur" ? varblur : name === "blend" ? blendFrames : midequalizer;
+                const render = name === "ssim360" ? ssim360 : name === "varblur" ? varblur : name === "blend" ? blendFrames : name === "guided" ? guided : midequalizer;
                 const frames = await render(
                   await ensureDecodedFrames(top.track, top.doc.timescale, budget, context.signal),
                   await ensureDecodedFrames(bottom.track, bottom.doc.timescale, budget, context.signal),

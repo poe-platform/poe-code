@@ -1,0 +1,139 @@
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {readFileSync} from "node:fs";
+import {it} from "node:test";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
+import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
+import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
+import {createCommandArguments, toByteSource} from "safe-bash-contracts";
+import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli} from "./index.js";
+
+const encode = (text: string) => new TextEncoder().encode(text);
+const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
+const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.localName === name)?.value;
+function* elements(root: XmlElement): Generator<XmlElement> {yield root; for (const child of root.children) yield* elements(child);}
+function text(node: XmlElement): string {
+  if (node.localName === "line-break") return "\n";
+  if (node.localName === "tab") return "\t";
+  if (node.localName === "s") return " ".repeat(Number(attr(node, "c") ?? 1));
+  return node.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" ? part.text : "").join("");
+}
+const recorded = JSON.parse(readFileSync(new URL("./fixtures/docx-odt-story-character-spacing/wasm.json", import.meta.url), "utf8")) as {
+  text: string; font: string; size: string; color: string;
+  cases: {name: string; sha256: string; story: string; spacing: string}[];
+};
+function inspect(output: Uint8Array, kind: string) {
+  const parts = readZipArchiveEntries(output);
+  const nodes = ["styles.xml", "content.xml"].flatMap(name => [...elements(parseXml(decode(parts.get(name)), {retainContent: true}))]);
+  const styles = nodes.filter(node => node.localName === "style");
+  const story = nodes.find(node => node.localName === kind)!;
+  assert.ok(story, kind);
+  return [...elements(story)].filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(span => {
+    const style = styles.find(node => attr(node, "name") === attr(span, "style-name"))!;
+    const properties = style.children.find(node => node.localName === "text-properties")!;
+    return {text: text(span), spacing: attr(properties, "letter-spacing") ?? "normal", kerning: attr(properties, "letter-kerning") ?? "false", font: attr(properties, "font-family"), size: attr(properties, "font-size"), color: attr(properties, "color")};
+  });
+}
+
+// Actual Matbee 2.7.2 WASM ODT exports record -0.0138in / 0.028in / normal.
+// Keep the authored -1pt / 2pt exactly. All nine reference ODT rereads matched
+// direct DOCX PDF pages at 144/288 DPI; the four signed story exports lost spacing.
+// LibreOffice xmloff/source/text/txtprmap.cxx maps CharKerning to fo:letter-spacing.
+for (const row of recorded.cases) it(`retains recorded ODT story spacing: ${row.name}`, async () => {
+  const source = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-story-character-spacing/${row.name}.docx`, import.meta.url)));
+  const saved = source.slice(), files = new Map([["/source.docx", source]]);
+  assert.equal(createHash("sha256").update(source).digest("hex"), row.sha256);
+  const result = await runSofficeCli(["--headless", "--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(source, saved);
+  assert.deepEqual(inspect(files.get("/source.odt")!, row.story), [{text: recorded.text, spacing: row.spacing, kerning: "false", font: recorded.font, size: recorded.size, color: recorded.color}]);
+  if (row.story !== "body") assert.equal(inspect(files.get("/source.odt")!, "body").map(run => run.text).join(""), "Body");
+});
+
+function mixedInput() {
+  const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const words = (value: string, properties = "") => `<w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="36"/><w:color w:val="3466A3"/>${properties}</w:rPr><w:t xml:space="preserve">${value}</w:t></w:r>`;
+  const story = `<w:p><w:pPr><w:pStyle w:val="Expanded"/></w:pPr>${words("Inherited")}${words(" equivalent", '<w:rStyle w:val="Child"/>')}${words(" direct", '<w:spacing w:val="40"/>')}${words("Negative", '<w:rStyle w:val="Child"/><w:spacing w:val="-20"/>')}${words("Reset", '<w:rStyle w:val="Child"/><w:spacing w:val="0"/>')}${words(" inherited zero", '<w:rStyle w:val="Zero"/>')}${words("Fraction", '<w:spacing w:val="1"/>')}${words("Kerned", '<w:kern w:val="1"/>')}${words(" unkerned", '<w:kern w:val="0"/>')}</w:p><w:p>${words("Negative inherited", '<w:rStyle w:val="NegativeChild"/>')}${words(" reset", '<w:rStyle w:val="NegativeChild"/><w:spacing w:val="0"/>')}${words("Omitted")}${words(" zero", '<w:spacing w:val="0"/>')}</w:p><w:p>${words("Before", '<w:spacing w:val="40"/>')}<w:bookmarkStart w:id="0" w:name="Target"/><w:hyperlink r:id="link">${words("Target", '<w:spacing w:val="40"/>')}</w:hyperlink><w:bookmarkEnd w:id="0"/>${words("After", '<w:spacing w:val="40"/>')}</w:p>`;
+  return createStoredZipArchive({
+    "word/document.xml": encode(`<w:document ${ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p>${words("Body")}</w:p><w:sectPr><w:headerReference w:type="default" r:id="header"/><w:footerReference w:type="default" r:id="footer"/></w:sectPr></w:body></w:document>`),
+    "word/styles.xml": encode(`<w:styles ${ns}><w:docDefaults><w:rPrDefault/></w:docDefaults><w:style w:type="paragraph" w:styleId="Expanded"><w:rPr><w:spacing w:val="40"/></w:rPr></w:style><w:style w:type="character" w:styleId="Parent"><w:rPr><w:spacing w:val="40"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Parent"/></w:style><w:style w:type="character" w:styleId="Negative"><w:rPr><w:spacing w:val="-20"/></w:rPr></w:style><w:style w:type="character" w:styleId="NegativeChild"><w:basedOn w:val="Negative"/></w:style><w:style w:type="character" w:styleId="Zero"><w:basedOn w:val="Parent"/><w:rPr><w:spacing w:val="0"/></w:rPr></w:style></w:styles>`),
+    "word/_rels/document.xml.rels": encode(`<Relationships>${["header", "footer"].map(kind => `<Relationship Id="${kind}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}" Target="${kind}.xml"/>`).join("")}</Relationships>`),
+    "word/_rels/header.xml.rels": encode('<Relationships><Relationship Id="link" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.test/target" TargetMode="External"/></Relationships>'),
+    "word/_rels/footer.xml.rels": encode('<Relationships><Relationship Id="link" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.test/target" TargetMode="External"/></Relationships>'),
+    "word/header.xml": encode(`<w:hdr ${ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${story}</w:hdr>`),
+    "word/footer.xml": encode(`<w:ftr ${ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${story}</w:ftr>`)
+  });
+}
+
+it("preserves signed story transitions, inherited values, resets and equivalent runs", async () => {
+  const source = mixedInput(), files = new Map([["/source.docx", source]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  for (const kind of ["header", "footer"]) {
+    const runs = inspect(files.get("/source.odt")!, kind);
+    assert.deepEqual(runs.map(({text, spacing, kerning}) => ({text, spacing, kerning})), [
+      {text: "Inherited equivalent direct", spacing: "2pt", kerning: "false"},
+      {text: "Negative", spacing: "-1pt", kerning: "false"},
+      {text: "Reset inherited zero", spacing: "normal", kerning: "false"},
+      {text: "Fraction", spacing: "0.05pt", kerning: "false"},
+      {text: "Kerned", spacing: "2pt", kerning: "true"},
+      {text: " unkerned", spacing: "2pt", kerning: "false"},
+      {text: "Negative inherited", spacing: "-1pt", kerning: "false"},
+      {text: " resetOmitted zero", spacing: "normal", kerning: "false"},
+      ...["Before", "Target", "After"].map(text => ({text, spacing: "2pt", kerning: "false"}))
+    ]);
+    for (const run of runs) {assert.equal(run.font, "Arial"); assert.equal(run.size, "18pt"); assert.equal(run.color, "#3466a3");}
+    const nodes = [...elements(parseXml(decode(readZipArchiveEntries(files.get("/source.odt")!).get("styles.xml")), {retainContent: true}))];
+    const paragraph = nodes.find(node => node.localName === kind)!.children.filter(node => node.localName === "p").at(-1)!;
+    assert.deepEqual(paragraph.children.map(node => node.localName), ["span", "bookmark-start", "a", "bookmark-end", "span"]);
+    assert.equal(attr(paragraph.children[1]!, "name"), "Target");
+    assert.equal(attr(paragraph.children[2]!, "href"), "https://example.test/target");
+    assert.equal(text(paragraph.children[2]!), "Target");
+    assert.equal(attr(paragraph.children[3]!, "name"), "Target");
+  }
+});
+
+for (const mode of ["file", "command", "storage", "cancel storage", "cancel publication", "output limit"] as const)
+it(`keeps story spacing bounded and atomic (${mode})`, async t => {
+  const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
+  const source = mixedInput(), original = source.slice(), saved = encode("previous ODT"), scratch = new Set<unknown>();
+  let reached = false, diagnostic = "";
+  const write = PagedStorage.prototype.write;
+  t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
+    assert.ok(bytes.length <= 16384);
+    await this.prepare();
+    if (decode(bytes).includes('style:letter-kerning="false" fo:letter-spacing="-1pt"')) {
+      reached = true;
+      if (mode === "storage") throw failure;
+      if (mode === "cancel storage") controller.abort(failure);
+    }
+    return write.call(this, position, bytes);
+  });
+  const fs = {...backing,
+    async createAnonymous(...args: Parameters<NonNullable<typeof backing.createAnonymous>>) {const entry = await backing.createAnonymous!(...args); scratch.add(entry.fh); return entry;},
+    async release(...args: Parameters<typeof backing.release>) {scratch.delete(args[1]); return backing.release(...args);},
+    async read(...args: Parameters<typeof backing.read>) {assert.ok(args[3] <= 16384); return backing.read(...args);},
+    async write(...args: Parameters<NonNullable<typeof backing.write>>) {assert.ok(args[3].length <= 16384); return backing.write!(...args);},
+    async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {if (mode === "cancel publication") controller.abort(failure); return backing.publish!(...args);}
+  };
+  try {
+    await writeFuseFile(backing, "/source.docx", source); await writeFuseFile(backing, "/source.odt", saved);
+    const args = ["--headless", "--convert-to", "odt:writer8", "/source.docx"];
+    const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {diagnostic += decode(bytes);}}};
+    const pending = mode === "command" ? createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: controller.signal, stdin: toByteSource(""), ...io}) : runSofficeFileCli(args, {filesystem: fs, signal: controller.signal, limits: mode === "output limit" ? {maxOutputBytes: 100} : {}, ...io});
+    if (mode === "file" || mode === "command") {
+      assert.equal((await pending).exitCode, 0, diagnostic);
+      const output = await readFuseFile(backing, "/source.odt");
+      for (const kind of ["header", "footer"]) assert.equal(inspect(output, kind).find(run => run.text === "Negative")?.spacing, "-1pt");
+    } else {
+      if (mode === "storage") {assert.equal((await pending).exitCode, 1); assert.ok(diagnostic.includes("conversion failed: storage"), diagnostic);}
+      else await assert.rejects(async () => await pending, error => mode === "output limit" ? error instanceof RangeError : error === failure);
+      assert.deepEqual(await readFuseFile(backing, "/source.odt"), saved);
+    }
+    assert.ok(reached);
+    assert.equal(scratch.size, 0);
+    assert.deepEqual(source, original);
+    assert.deepEqual(await readFuseFile(backing, "/source.docx"), original);
+    assert.deepEqual((await readFuseDirectory(backing, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
+  } finally {await backing.destroy();}
+});

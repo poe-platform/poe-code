@@ -1,0 +1,78 @@
+{
+  "reference": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA==",
+    "embeddedRtfGenerator": "LibreOfficeDev/24.8.8.0.0$Emscripten_x86 LibreOffice_project/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1"
+  },
+  "text": "ABCDEF",
+  "font": "Arial",
+  "size": "18pt",
+  "color": "#3466a3",
+  "cases": [
+    {
+      "name": "body-spacing-20",
+      "sha256": "097451d13ff9fa5f7162f693cabf531526bfd6cdf6dd779739be7a4c3ac7df9d",
+      "story": "body",
+      "spacing": "-1pt",
+      "referenceSpacing": "-0.0138in"
+    },
+    {
+      "name": "body-spacing0",
+      "sha256": "962a3567a8d2c22a81009a0f40b03a4846677a9d3496a83c04df66ff534a4fa2",
+      "story": "body",
+      "spacing": "normal",
+      "referenceSpacing": "normal"
+    },
+    {
+      "name": "body-spacing40",
+      "sha256": "5f53182e5bf9899bcb3bf3cee2965961a54fb052c079376a597e9062d42cd935",
+      "story": "body",
+      "spacing": "2pt",
+      "referenceSpacing": "0.028in"
+    },
+    {
+      "name": "footer-spacing-20",
+      "sha256": "3f044e0062aa7a496dae75e0a34795f9bd9dcade3824295bf2c08129b1c5c2a5",
+      "story": "footer",
+      "spacing": "-1pt",
+      "referenceSpacing": "-0.0138in"
+    },
+    {
+      "name": "footer-spacing0",
+      "sha256": "0a6856e4bf4ef0df6bb0871411075c325be25d71f00d39234b991b9e65bf2bd7",
+      "story": "footer",
+      "spacing": "normal",
+      "referenceSpacing": "normal"
+    },
+    {
+      "name": "footer-spacing40",
+      "sha256": "9e3406181a6d1cef90b8e8694b6241eb931d272a68f4fc41501c3d24763e45d1",
+      "story": "footer",
+      "spacing": "2pt",
+      "referenceSpacing": "0.028in"
+    },
+    {
+      "name": "header-spacing-20",
+      "sha256": "5c1fff405c01151b72ae9db04609f5ce5e597b26ce9766d1f236536dd5f3ec7f",
+      "story": "header",
+      "spacing": "-1pt",
+      "referenceSpacing": "-0.0138in"
+    },
+    {
+      "name": "header-spacing0",
+      "sha256": "c68c5db18547bfcaa5be33a1968c1ad23ced1779a9ce6d19bd66de616ad28e47",
+      "story": "header",
+      "spacing": "normal",
+      "referenceSpacing": "normal"
+    },
+    {
+      "name": "header-spacing40",
+      "sha256": "a7f5d856c81199dee97e8b79e700f840bb0807092ba7f34d6d180174ea997345",
+      "story": "header",
+      "spacing": "2pt",
+      "referenceSpacing": "0.028in"
+    }
+  ]
+}

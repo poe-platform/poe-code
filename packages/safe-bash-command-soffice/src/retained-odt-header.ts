@@ -1,3 +1,4 @@
+import { retainOdtSpacing } from "./retained-odt-spacing.js";
 import { odfBorders } from "./odp-cell-borders.js";
 import { retainOdtParagraphProperties } from "./retained-odt-paragraph-properties.js";
 import { retainOdfPageLayouts } from "./retained-odf-page-layout.js";
@@ -170,6 +171,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
   const families = await retainOdtFamilies(styles, undefined, storage, signal);
   const colors = await retainOdtColors(styles, undefined, storage, signal);
   const paragraphProperties = await retainOdtParagraphProperties(content, styles, storage, signal);
+  const spacing = await retainOdtSpacing(content, styles, storage, signal);
   const font = await retainOdtFonts(content, styles, storage, signal);
   for await (const element of styles.elements(master.open + 1, master.end, ["header", "footer"], true)) {
     const kind = await styles.name(element.name) === "header" ? "header" : "footer";
@@ -182,7 +184,8 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
     const story = new DocxStoryContent<SofficeSnapshot>(blocks.pageSize.width - margins.left - margins.right, blocks.pageSize.height);
     for await (const paragraph of styles.elements(element.open + 1, element.end, ["p", "h"], true)) {
       const {alignment, indent} = await paragraphProperties(paragraph, styles);
-      story.parts.push({alignment: alignment === "center" || alignment === "right" ? alignment : "left", leftIndent: indent.left, rightIndent: indent.right, firstLineIndent: indent.firstLine});
+      const {lineSpacing} = await spacing(paragraph, styles);
+      story.parts.push({...(lineSpacing?.rule === "auto" ? {lineSpacing} : {}), alignment: alignment === "center" || alignment === "right" ? alignment : "left", leftIndent: indent.left, rightIndent: indent.right, firstLineIndent: indent.firstLine});
       const resolved = await font(paragraph, "paragraph", undefined, styles);
       let smallCaps = Boolean(resolved.smallCaps), hidden = Boolean(resolved.hidden), size = resolved.size ?? 12, bold = Boolean(resolved.bold), italic = Boolean(resolved.italic), underline = resolved.underline ?? false, strike: boolean | "double" = resolved.strike === "double" ? "double" : Boolean(resolved.strike);
       let scope = -1;

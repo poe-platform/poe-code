@@ -874,6 +874,10 @@ export class DocxStoryLines<Image = never> {
         else if (this.lineSpacing?.rule === "atLeast") ascent += height - natural;
       }
       if (this.usedHeight + height > this.height) throw new Error("DOCX header/footer does not fit on the page");
+    } else if (this.lineSpacing?.rule === "auto") {
+      // ODT stories retain their existing ascent and scale only the line pitch.
+      height = docxLineAdvance(height, this.lineSpacing);
+      if (this.usedHeight + height > this.height) throw new Error("DOCX header/footer does not fit on the page");
     }
     if ((this.twipAlignment && !this.hasTab || this.roundFootnotePortions) && !(justify && this.alignment === "both") && this.runs.every(run => "text" in run)) {
       // Writer advances whole formatting portions on its twip device. Keep

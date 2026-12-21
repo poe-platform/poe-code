@@ -4,7 +4,7 @@ import type { RetainedXml } from "@poe-code/office-xml";
 import { retainOdtTabs } from "./retained-odt-tabs.js";
 import { OfficeXml } from "./retained-office-xml.js";
 import { retainOdtParagraphProperties } from "./retained-odt-paragraph-properties.js";
-import { retainOdtSpacing } from "./retained-odt-spacing.js";
+import { retainOdtSpacing, odtExportProportionalSpacing } from "./retained-odt-spacing.js";
 
 /** Keep resolved paragraph properties indexed by token offset in caller storage. */
 export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal) {
@@ -17,7 +17,7 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
   const tabPositions = new IntegerTable(storage), tabSizes = new IntegerTable(storage);
   const alignment = new IntegerTable(storage), breaks = new IntegerTable(storage);
   const keepNext = new IntegerTable(storage), left = new IntegerTable(storage), right = new IntegerTable(storage);
-  const before = new IntegerTable(storage), after = new IntegerTable(storage), firstLine = new IntegerTable(storage);
+  const before = new IntegerTable(storage), after = new IntegerTable(storage), firstLine = new IntegerTable(storage), line = new IntegerTable(storage);
   for await (const paragraph of content.elements(0, content.count, ["p", "h"], true)) {
     const {alignment: value, breakBefore, indent} = await properties(paragraph);
     // IntegerTable is unsigned; retain the sign in the low bit.
@@ -35,9 +35,11 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
     }
     const heading = await odtDocxHeading(content, paragraph);
     if (heading) await keepNext.set(BigInt(paragraph.name.start), 1n);
-    const margins = heading ?? await spacing(paragraph);
+    const resolvedSpacing = await spacing(paragraph);
+    const margins = heading ?? resolvedSpacing;
+    if (resolvedSpacing.lineSpacing?.rule === "auto") await line.set(BigInt(paragraph.name.start), BigInt(odtExportProportionalSpacing(resolvedSpacing.lineSpacing.line)));
     if (margins.before !== undefined) await before.set(BigInt(paragraph.name.start), BigInt(Math.round(margins.before * 20)));
     if (margins.after !== undefined) await after.set(BigInt(paragraph.name.start), BigInt(Math.round(margins.after * 20)));
   }
-  return {alignment, breaks, before, after, left, right, firstLine, keepNext, tabPositions, tabSizes, defaultTabDistance: tabs.defaultDistance};
+  return {alignment, breaks, before, after, line, left, right, firstLine, keepNext, tabPositions, tabSizes, defaultTabDistance: tabs.defaultDistance};
 }

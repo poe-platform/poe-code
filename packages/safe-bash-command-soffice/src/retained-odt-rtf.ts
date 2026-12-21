@@ -1,3 +1,4 @@
+import { odtExportProportionalSpacing } from "./retained-odt-spacing.js";
 import { decodeJpegToStorage } from "@poe-code/image-ast";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -244,6 +245,8 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       if ("field" in part && part.field === "NUMPAGES") await append("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 1}}");
       if ("field" in part && part.field === "PAGE") await append("{\\field{\\*\\fldinst PAGE}{\\fldrslt 1}}");
       if ("alignment" in part) {
+        await append("\\pard");
+        if (part.lineSpacing?.rule === "auto") await append(`\\sl${odtExportProportionalSpacing(part.lineSpacing.line)}\\slmult1`);
         await append(`\\li${Math.round((part.leftIndent ?? 0) * 20)}\\ri${Math.round((part.rightIndent ?? 0) * 20)}\\fi${Math.round((part.firstLineIndent ?? 0) * 20)}`);
         await append(`\\${part.alignment === "center" ? "qc" : part.alignment === "right" ? "qr" : "ql"} `);
         continue;
@@ -304,6 +307,8 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     if (pageBreak) { await append("\\page\n"); continue; }
     const alignment = await document.alignment(snapshot, block);
     await append(`{\\pard\\plain\\f1\\fs24\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : "ql"} `);
+    const spacing = await document.lineSpacing(snapshot, block);
+    if (spacing?.rule === "auto") await append(`\\sl${odtExportProportionalSpacing(spacing.line)}\\slmult1 `);
     const list = await document.odtList(snapshot, block);
     if (list?.bullet || list?.numbering) {
       const key = list.bullet ? BigInt(list.bullet.style * 65 + list.bullet.level) * 2n : BigInt(list.numbering!.id) * 2n + 1n;

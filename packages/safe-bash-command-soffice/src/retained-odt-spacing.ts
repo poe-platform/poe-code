@@ -66,8 +66,8 @@ export async function retainOdtSpacing(content: OfficeXml, styles: OfficeXml | u
       }
     }
   }
-  return async (paragraph: OfficeElement) => {
-    let name = await key(content, paragraph, "style-name"), first: number | undefined;
+  return async (paragraph: OfficeElement, owner = content) => {
+    let name = await key(owner, paragraph, "style-name"), first: number | undefined;
     const value: OdtSpacing = {};
     for (let visited = 0; name; visited++) {
       signal.throwIfAborted();
@@ -110,4 +110,9 @@ export async function retainOdtSpacing(content: OfficeXml, styles: OfficeXml | u
     }
     return result;
   };
+}
+
+/** Word exporters truncate the ODT integer percent in 240ths; PDF retains it. */
+export function odtExportProportionalSpacing(line: number): number {
+  return Math.floor(Math.trunc(line * 100 / 240) * 240 / 100);
 }

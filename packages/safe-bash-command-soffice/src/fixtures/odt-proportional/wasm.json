@@ -1,0 +1,198 @@
+[
+  {
+    "name": "body-arial-18-auto101-direct",
+    "kind": "body",
+    "line": 242,
+    "baselines": [
+      70.9,
+      91.8,
+      112.7,
+      133.4,
+      154.1,
+      175.0
+    ],
+    "size": 18
+  },
+  {
+    "name": "body-arial-18-auto101-inherited",
+    "kind": "body",
+    "line": 242,
+    "baselines": [
+      70.9,
+      91.8,
+      112.7,
+      133.4,
+      154.1,
+      175.0
+    ],
+    "size": 18
+  },
+  {
+    "name": "body-arial-18-auto150-default",
+    "kind": "body",
+    "line": 360,
+    "baselines": [
+      70.9,
+      101.95,
+      133.0,
+      153.7,
+      174.4,
+      205.45
+    ],
+    "size": 18
+  },
+  {
+    "name": "body-arial-18-auto200-direct",
+    "kind": "body",
+    "line": 480,
+    "baselines": [
+      70.9,
+      112.3,
+      153.7,
+      174.4,
+      195.1,
+      236.5
+    ],
+    "size": 18
+  },
+  {
+    "name": "body-arial-18-normal-direct",
+    "kind": "body",
+    "line": 240,
+    "baselines": [
+      70.9,
+      91.6,
+      112.3,
+      133.0,
+      153.7,
+      174.4
+    ],
+    "size": 18
+  },
+  {
+    "name": "body-arial-36-auto150-inherited",
+    "kind": "body",
+    "line": 360,
+    "baselines": [
+      87.8,
+      149.9,
+      212.0,
+      253.4,
+      294.8,
+      356.9
+    ],
+    "size": 36
+  },
+  {
+    "name": "body-courier-18-auto200-inherited",
+    "kind": "body",
+    "line": 480,
+    "baselines": [
+      69.0,
+      109.8,
+      150.6,
+      171.0,
+      191.4,
+      232.2
+    ],
+    "size": 18
+  },
+  {
+    "name": "body-courier-36-auto101-default",
+    "kind": "body",
+    "line": 242,
+    "baselines": [
+      83.95,
+      125.15,
+      166.35,
+      207.15,
+      247.95,
+      289.15
+    ],
+    "size": 36
+  },
+  {
+    "name": "body-times-18-auto200-default",
+    "kind": "body",
+    "line": 480,
+    "baselines": [
+      70.8,
+      112.2,
+      153.6,
+      174.3,
+      195.0,
+      236.4
+    ],
+    "size": 18
+  },
+  {
+    "name": "body-times-36-auto150-direct",
+    "kind": "body",
+    "line": 360,
+    "baselines": [
+      87.65,
+      149.75,
+      211.85,
+      253.25,
+      294.65,
+      356.75
+    ],
+    "size": 36
+  },
+  {
+    "name": "story-arial-plain",
+    "kind": "story",
+    "line": 240,
+    "pitch": 12.65,
+    "size": 11
+  },
+  {
+    "name": "story-arial-normal",
+    "kind": "story",
+    "line": 240,
+    "pitch": 12.65,
+    "size": 11
+  },
+  {
+    "name": "story-arial-proportional-101",
+    "kind": "story",
+    "line": 242,
+    "pitch": 12.75,
+    "size": 11
+  },
+  {
+    "name": "story-arial-proportional-150",
+    "kind": "story",
+    "line": 360,
+    "pitch": 18.95,
+    "size": 11
+  },
+  {
+    "name": "story-arial-proportional-200",
+    "kind": "story",
+    "line": 480,
+    "pitch": 25.3,
+    "size": 11
+  },
+  {
+    "name": "story-arial-proportional-inherited",
+    "kind": "story",
+    "line": 360,
+    "pitch": 18.95,
+    "size": 11
+  },
+  {
+    "name": "story-arial-proportional-reset",
+    "kind": "story",
+    "line": 240,
+    "pitch": 12.65,
+    "size": 11
+  },
+  {
+    "name": "story-courier-plain",
+    "kind": "story",
+    "line": 240,
+    "pitch": 12.45,
+    "size": 11
+  }
+]

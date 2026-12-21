@@ -26,6 +26,7 @@ import { scharr } from "./scharr.js";
 import { sobel } from "./sobel.js";
 import { parseImageSize } from "./image-size.js";
 import { hqdn3d } from "./hqdn3d.js";
+import { dctdnoiz } from "./dctdnoiz.js";
 import { fftfilt } from "./fftfilt.js";
 import { owdenoise } from "./owdenoise.js";
 import { bm3d } from "./bm3d.js";
@@ -7695,6 +7696,8 @@ async function applyVideoFilterChain(
     } else if (name === "fftfilt") {
       current = await fftfilt(current, argStr, pixelFormat, budget, signal);
       if (pixelFormat === "gbrp") pixelFormat = diagnostics.pixelFormat = "yuv444p";
+    } else if (name === "dctdnoiz") {
+      current = await dctdnoiz(current, argStr, budget, signal);
     } else if (name === "fftdnoiz") {
       current = await fftdnoiz(current, argStr, budget, signal);
     } else if (name === "vaguedenoiser") {

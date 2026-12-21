@@ -553,3 +553,7 @@ necessary.  Here is a sample; alter the names:
   Ty Coon, President of Vice
 
 That's all there is to it!
+
+DCT denoising transforms in src/dctdnoiz-transform.ts are adapted from
+FFmpeg 7.0.2 libavfilter/vf_dctdnoiz.c, copyright (c) 2013-2014 Clément Bœsch,
+under LGPL-2.1-or-later (license text above).

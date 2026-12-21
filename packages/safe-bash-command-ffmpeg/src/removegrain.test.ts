@@ -59,7 +59,7 @@ for (const [width, height, frames, bytes, mode, hash] of references) {
     if (bytes === 1) {
       for (let n = 0; n < frames; n++) for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
         if (x !== 0 && y !== 0 && x !== width - 1 && y !== height - 1) continue;
-        const index = n * width * height + y * width + x;
+        const index: number = n * width * height + y * width + x;
         assert.equal(result.output[index], result.input[index]);
       }
     }

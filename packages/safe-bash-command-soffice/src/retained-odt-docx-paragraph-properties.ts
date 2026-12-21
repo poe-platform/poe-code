@@ -18,6 +18,10 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
   const tabs = await retainOdtTabs(content, definitions, storage, signal);
   const tabPositions = new IntegerTable(storage), tabSizes = new IntegerTable(storage);
   const alignment = new IntegerTable(storage), breaks = new IntegerTable(storage);
+  const ordinary = new IntegerTable(storage);
+  for await (const paragraph of content.elements(0, content.count, ["p", "h", "table", "list"], true)) {
+    if (await content.name(paragraph.name) === "p") await ordinary.set(BigInt(paragraph.name.start), 1n);
+  }
   const keepNext = new IntegerTable(storage), left = new IntegerTable(storage), right = new IntegerTable(storage);
   const before = new IntegerTable(storage), after = new IntegerTable(storage), firstLine = new IntegerTable(storage), line = new IntegerTable(storage);
   for await (const paragraph of content.elements(0, content.count, ["p", "h"], true)) {
@@ -50,5 +54,5 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
     if (margins.before !== undefined) await before.set(BigInt(paragraph.name.start), BigInt(Math.round(margins.before * 20)));
     if (margins.after !== undefined) await after.set(BigInt(paragraph.name.start), BigInt(Math.round(margins.after * 20)));
   }
-  return {alignment, breaks, before, after, line, left, right, firstLine, keepNext, tabPositions, tabSizes, defaultTabDistance: tabs.defaultDistance};
+  return {ordinary, alignment, breaks, before, after, line, left, right, firstLine, keepNext, tabPositions, tabSizes, defaultTabDistance: tabs.defaultDistance};
 }

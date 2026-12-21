@@ -98,5 +98,5 @@ it("restores engraved and embossed directions independently through nested spans
   assert.equal(runs.map(run => run.text).join(""), "ABCDE FGH");
   assert.deepEqual(runs.map(run => run.relief), [true, false, true, false, false, true, true, undefined, undefined]);
   assert.deepEqual(inspect(output).map(run => run.relief), [false, true, false, true, false, false, false, undefined, undefined]);
-  assert.deepEqual(runs.map(run => run.size), ["36", "24", "36", "24", "36", "36", "36", undefined, undefined]);
+  assert.deepEqual(runs.map(run => run.size), ["36", "24", "36", "24", "36", "36", "36", "24", "24"]);
 });

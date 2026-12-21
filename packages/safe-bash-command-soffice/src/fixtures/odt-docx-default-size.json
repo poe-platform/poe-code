@@ -1,0 +1,317 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "cases": [
+    {
+      "name": "size12",
+      "inputSha256": "ee5d821fec789117ba3662d891cf234cbbea347cbc1f53d52505591644cdaa15",
+      "paragraphs": [
+        {
+          "text": "First",
+          "size": 12.0
+        },
+        {
+          "text": "Last",
+          "size": 12.0
+        }
+      ],
+      "glyphSizes": [
+        12.0
+      ]
+    },
+    {
+      "name": "size24",
+      "inputSha256": "7e40bb76c610ab4e94e598fbcfd2174b718d01b6b3af7ec00f90e195f8a81485",
+      "paragraphs": [
+        {
+          "text": "First",
+          "size": 24.0
+        },
+        {
+          "text": "Last",
+          "size": 24.0
+        }
+      ],
+      "glyphSizes": [
+        24.0
+      ]
+    },
+    {
+      "name": "familyTimes",
+      "inputSha256": "6fc1d305d70e16ff2720d8f32ee2194ec813a2acf1b3ec4b893d3b65d1a710c6",
+      "paragraphs": [
+        {
+          "text": "First",
+          "size": 12.0
+        },
+        {
+          "text": "Last",
+          "size": 12.0
+        }
+      ],
+      "glyphSizes": [
+        12.0
+      ]
+    },
+    {
+      "name": "familyArial",
+      "inputSha256": "159ed7ffbc53290271126c242411fc9ab2e452b8fd241a3d78b8f3d73e0b24e6",
+      "paragraphs": [
+        {
+          "text": "First",
+          "size": 12.0
+        },
+        {
+          "text": "Last",
+          "size": 12.0
+        }
+      ],
+      "glyphSizes": [
+        12.0
+      ]
+    },
+    {
+      "name": "bothArial24",
+      "inputSha256": "784ade1b857e228eead43faf99f68bdc74158ec27848a21b9ce0f39e00a20df5",
+      "paragraphs": [
+        {
+          "text": "First",
+          "size": 24.0
+        },
+        {
+          "text": "Last",
+          "size": 24.0
+        }
+      ],
+      "glyphSizes": [
+        24.0
+      ]
+    },
+    {
+      "name": "bothCourier12",
+      "inputSha256": "e27887e9614755ac9c9f6b893e4d7c47f0347c3d55adf9e62f18062d90d142a7",
+      "paragraphs": [
+        {
+          "text": "First",
+          "size": 12.0
+        },
+        {
+          "text": "Last",
+          "size": 12.0
+        }
+      ],
+      "glyphSizes": [
+        12.0
+      ]
+    },
+    {
+      "name": "leading-selfclosing",
+      "inputSha256": "140ab9beb665bfbb80d7acc732aded37358274caf442edc665efce663eb57194",
+      "paragraphs": [
+        {
+          "text": "",
+          "size": 12.0
+        },
+        {
+          "text": "First",
+          "size": 12.0
+        },
+        {
+          "text": "Last",
+          "size": 12.0
+        }
+      ],
+      "glyphSizes": [
+        12.0
+      ]
+    },
+    {
+      "name": "leading-explicit",
+      "inputSha256": "2054ea38af6f27043871364e3f9241ad5e5ec8d6a4021851a0cc8ea9c2e55c93",
+      "paragraphs": [
+        {
+          "text": "",
+          "size": 12.0
+        },
+        {
+          "text": "First",
+          "size": 12.0
+        },
+        {
+          "text": "Last",
+          "size": 12.0
+        }
+      ],
+      "glyphSizes": [
+        12.0
+      ]
+    },
+    {
+      "name": "middle-selfclosing",
+      "inputSha256": "027a055c22eb84230b2dda0b3a25cce4b457d2c2f4d13355fdd9aca455bc4c71",
+      "paragraphs": [
+        {
+          "text": "First",
+          "size": 12.0
+        },
+        {
+          "text": "",
+          "size": 12.0
+        },
+        {
+          "text": "Last",
+          "size": 12.0
+        }
+      ],
+      "glyphSizes": [
+        12.0
+      ]
+    },
+    {
+      "name": "middle-explicit",
+      "inputSha256": "467aa85cfd8ac3cad9a55cb62756f6f6ced66f99aca48fe9bc68f5efb6c8a656",
+      "paragraphs": [
+        {
+          "text": "First",
+          "size": 12.0
+        },
+        {
+          "text": "",
+          "size": 12.0
+        },
+        {
+          "text": "Last",
+          "size": 12.0
+        }
+      ],
+      "glyphSizes": [
+        12.0
+      ]
+    },
+    {
+      "name": "trailing-selfclosing",
+      "inputSha256": "c6fdc7e0d636e357830f9908f05f03942a46fc404596935fec468b8a60d6da30",
+      "paragraphs": [
+        {
+          "text": "First",
+          "size": 12.0
+        },
+        {
+          "text": "Last",
+          "size": 12.0
+        },
+        {
+          "text": "",
+          "size": 12.0
+        }
+      ],
+      "glyphSizes": [
+        12.0
+      ]
+    },
+    {
+      "name": "trailing-explicit",
+      "inputSha256": "5838c1a07582d9ff3b067b826e0e14cf2c8021679925ac42e177d03b5d53de93",
+      "paragraphs": [
+        {
+          "text": "First",
+          "size": 12.0
+        },
+        {
+          "text": "Last",
+          "size": 12.0
+        },
+        {
+          "text": "",
+          "size": 12.0
+        }
+      ],
+      "glyphSizes": [
+        12.0
+      ]
+    },
+    {
+      "name": "double-selfclosing",
+      "inputSha256": "1fbfa29b82c9c1d0df0bab776449f7cd13dbf48497da344a0e28944a8b95e643",
+      "paragraphs": [
+        {
+          "text": "First",
+          "size": 12.0
+        },
+        {
+          "text": "",
+          "size": 12.0
+        },
+        {
+          "text": "",
+          "size": 12.0
+        },
+        {
+          "text": "Last",
+          "size": 12.0
+        }
+      ],
+      "glyphSizes": [
+        12.0
+      ]
+    },
+    {
+      "name": "double-explicit",
+      "inputSha256": "9212351257ab04d7d8a42502a3930645c9c71865d412a328f62a4be8d4841f37",
+      "paragraphs": [
+        {
+          "text": "First",
+          "size": 12.0
+        },
+        {
+          "text": "",
+          "size": 12.0
+        },
+        {
+          "text": "",
+          "size": 12.0
+        },
+        {
+          "text": "Last",
+          "size": 12.0
+        }
+      ],
+      "glyphSizes": [
+        12.0
+      ]
+    },
+    {
+      "name": "none-selfclosing",
+      "inputSha256": "2bc9d098a1a287a895bc263c2fa168cfa44c7ebc3f60d4ef7199393d1b766727",
+      "paragraphs": [
+        {
+          "text": "First",
+          "size": 12.0
+        },
+        {
+          "text": "Last",
+          "size": 12.0
+        }
+      ],
+      "glyphSizes": [
+        12.0
+      ]
+    },
+    {
+      "name": "none-explicit",
+      "inputSha256": "2bc9d098a1a287a895bc263c2fa168cfa44c7ebc3f60d4ef7199393d1b766727",
+      "paragraphs": [
+        {
+          "text": "First",
+          "size": 12.0
+        },
+        {
+          "text": "Last",
+          "size": 12.0
+        }
+      ],
+      "glyphSizes": [
+        12.0
+      ]
+    }
+  ]
+}

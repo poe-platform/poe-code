@@ -317,6 +317,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       if (token.kind === "text") yield* xml.read(token.range);
     }
   }
+  let ordinaryParagraph = false;
   let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
     if (token.kind === "start-name" && ["draw:frame", "text:a", "text:conditional-text", "text:page-number", "text:page-count", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
@@ -466,7 +467,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     const scale = await runs?.scales.get(BigInt(offset));
     const spacing = await runs?.spacing.get(BigInt(offset));
     const displacement = Number(numeric & 255n) - 101;
-    const size = Number(format >> 23n) || (numeric ? 24 : 0);
+    // Writer defaults ordinary Western text to 12pt, independently of family.
+    const size = Number(format >> 23n) || (numeric || ordinaryParagraph ? 24 : 0);
     const halfPoints = numeric ? Math.max(1, Math.round(size * Number(numeric >> 8n) / 100)) : size;
     const properties = (format & 1n ? "<w:b/>" : "") + (format & 2n ? "<w:i/>" : format & 4n ? '<w:i w:val="0"/>' : "") +
       ((format & 49152n) === 16384n ? "<w:caps/>" : format & 32768n ? '<w:caps w:val="0"/>' : "") +
@@ -496,6 +498,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     }
   };
   const paragraphStart = async (tag: string, token: XmlLexicalToken) => {
+    ordinaryParagraph = Boolean(await paragraphs?.ordinary.get(BigInt(token.range.start)));
     const value = await paragraphs?.alignment.get(BigInt(token.range.start));
     const keepNext = await paragraphs?.keepNext.get(BigInt(token.range.start));
     const breakBefore = await paragraphs?.breaks.get(BigInt(token.range.start));
@@ -515,7 +518,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     if (list) await runProperties(token.range.start);
     else if (tag === "text:p") {
       // DOCX marks use resolved paragraph fonts, including automatic overrides.
-      const size = (await runs?.fonts.get(BigInt(token.range.start)) ?? 0n) >> 23n;
+      const size = (await runs?.fonts.get(BigInt(token.range.start)) ?? 0n) >> 23n || (ordinaryParagraph ? 24n : 0n);
       const familySize = Number(await runs?.families.get(BigInt(token.range.start * 2 + 1)) ?? 0n);
       if (size || familySize) {
         await markup("<w:rPr>");
@@ -531,6 +534,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     await markup("</w:pPr>");
   };
   const table = async () => {
+    ordinaryParagraph = false;
     let rows = 0;
     for (;;) {
       const next = await tokens.next();
@@ -594,7 +598,9 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           const element = tag === "text:h" ? "h1" : "p";
           await markup(`<${element}>`); await add(await escaped(block)); await markup(`</${element}>\n`);
         } else if (docx) {
-          await paragraphStart(tag, next.value); await markup("<w:r><w:t>");
+          await paragraphStart(tag, next.value); await markup("<w:r>");
+          if (ordinaryParagraph) await runProperties(next.value.range.start);
+          await markup("<w:t>");
           await add(await escaped(block)); await markup("</w:t></w:r></w:p>");
         } else {
           if (blocks) await add(separator);

@@ -55,7 +55,7 @@ async function convert(input: Uint8Array, route: "command" | "file") {
   it(`preserves mixed 11/24pt spans, nested inheritance and ordinary controls (command)`, async () => {
     const input = document('<text:p text:style-name="Large">A<text:span>B</text:span><text:span text:style-name="Normal">é&amp;<text:span>C</text:span><text:span text:style-name="Large">D</text:span>E</text:span>F</text:p><text:p>G</text:p>',
       style("Large", "paragraph", 'fo:font-size="24pt"') + style("Normal", "text", 'fo:font-size="11pt"') + style("Large", "text", 'fo:font-size="24pt"'));
-    inspect(await convert(input, "command"), "ABé&CDEFG", [24, 24, 11, 11, 11, 24, 11, 24, undefined]);
+    inspect(await convert(input, "command"), "ABé&CDEFG", [24, 24, 11, 11, 11, 24, 11, 24, 12]);
   });
   it(`resolves named parents and defaults without leaking between paragraphs and cells (command)`, async () => {
     const input = document('<table:table><table:table-row><table:table-cell><text:p text:style-name="Child">A<text:span text:style-name="SpanChild">B</text:span>C</text:p><text:p>D</text:p></table:table-cell><table:table-cell><text:p>E</text:p></table:table-cell></table:table-row></table:table><text:p>F</text:p>',

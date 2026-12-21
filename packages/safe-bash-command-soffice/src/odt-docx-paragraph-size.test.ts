@@ -89,10 +89,10 @@ it("keeps ordinary mark sizes separate from visible spans and independently styl
   assert.deepEqual(breaks[1], breaks[0]);
   assert.deepEqual(breaks[2], breaks[0]);
 });
-it("does not invent a mark size from an inline run when the paragraph has none", async () => {
+it("uses the default mark size independently of an authored inline size", async () => {
   const input = createStoredZipArchive({"content.xml": encode('<office:document-content><office:automatic-styles><style:style style:name="Big" style:family="text"><style:text-properties fo:font-size="36pt"/></style:style></office:automatic-styles><office:body><office:text><text:p><text:span text:style-name="Big">X</text:span><text:line-break/></text:p></office:text></office:body></office:document-content>')});
   const [paragraph] = await convert(input);
-  assert.equal(size(child(child(paragraph, "pPr"), "rPr")), undefined);
+  assert.equal(size(child(child(paragraph, "pPr"), "rPr")), 12);
   assert.equal(size(child(child(paragraph, "r"), "rPr")), 36);
 });
 for (const failure of ["output", "cancel"] as const) it(`keeps paragraph-size source and output atomic on ${failure}`, async () => {

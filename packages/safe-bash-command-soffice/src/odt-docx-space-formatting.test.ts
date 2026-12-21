@@ -56,7 +56,7 @@ const document = (body: string) => createStoredZipArchive({"content.xml": new Te
     const nodes = await convert(document('<text:p text:style-name="Body"><text:s/>A<text:span text:style-name="Nested"><text:s text:c="2"/><text:span><text:s/></text:span>B<text:s></text:s></text:span><text:s text:c="3"/>C<text:tab/><text:line-break/><text:s/></text:p><text:p><text:s/>D</text:p><text:p text:style-name="Body"><text:s text:c="2"/></text:p>'), "command");
     const outer = {family: "Arial", size: "48", color: "A01020", bold: true, italic: true};
     const nested = {family: "Times New Roman", size: "24", color: "000000", bold: false, italic: false};
-    const plain = {family: undefined, size: undefined, color: undefined, bold: false, italic: false};
+    const plain = {family: undefined, size: "24", color: undefined, bold: false, italic: false};
     const actual = nodes.filter(node => node.localName === "r").flatMap(run => run.children.filter(node => node.localName === "t").flatMap(node => Array.from(node.text, character => [character, formatting(run)])));
     const expected = [[" A", outer], ["   B ", nested], ["   C ", outer], [" D", plain], ["  ", outer]] as const;
     assert.deepEqual(actual, expected.flatMap(([text, format]) => Array.from(text, character => [character, format])));

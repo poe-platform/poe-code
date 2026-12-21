@@ -1,3 +1,29 @@
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
+import { readFuseFileStream } from "@poe-platform/safe-fs/runtime-core";
+
+export async function* readJsonLines(
+  fs: FuseFileSystem,
+  filePath: string
+): AsyncGenerator<unknown> {
+  const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+  const pending: string[] = [];
+  for await (const bytes of readFuseFileStream(fs, filePath)) {
+    const chunk = decoder.decode(bytes, { stream: true });
+    const end = chunk.lastIndexOf("\n");
+    if (end === -1) {
+      pending.push(chunk);
+      continue;
+    }
+    pending.push(chunk.slice(0, end));
+    const complete = pending.join("");
+    pending.length = 0;
+    yield* parseJsonLines(complete);
+    pending.push(chunk.slice(end + 1));
+  }
+  pending.push(decoder.decode());
+  yield* parseJsonLines(pending.join(""));
+}
+
 export function* parseJsonLines(content: string): Generator<unknown> {
   let start = 0;
   while (start < content.length) {

@@ -1,9 +1,9 @@
-import { readFuseDirectory, statFusePath, readFuseFile } from "@poe-platform/safe-fs/runtime-core";
+import { readFuseDirectory, statFusePath } from "@poe-platform/safe-fs/runtime-core";
 import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import path from "node:path";
 import { mapConcurrent } from "../index-store/concurrency.js";
 import { readHead } from "../index-store/head.js";
-import { asRecord, newestDate, parseDate, parseJsonLines } from "../line-json.js";
+import { asRecord, newestDate, parseDate, parseJsonLines, readJsonLines } from "../line-json.js";
 import type {
   NormalizedTrace,
   NormalizedTraceTurn,
@@ -261,7 +261,7 @@ function turnsFromMessage(
   return turns;
 }
 
-function readTraceContents(filePath: string, contents: string): NormalizedTrace {
+async function readTrace(filePath: string, fs: FuseFileSystem): Promise<NormalizedTrace> {
   let id = fileId(filePath);
   let cwd: string | undefined;
   let model: string | undefined;
@@ -272,7 +272,7 @@ function readTraceContents(filePath: string, contents: string): NormalizedTrace 
   const turns: NormalizedTraceTurn[] = [];
   const toolCalls = new Map<string, string>();
 
-  for (const value of parseJsonLines(contents)) {
+  for await (const value of readJsonLines(fs, filePath)) {
     const record = asRecord(value);
     if (!record) {
       continue;
@@ -420,11 +420,6 @@ export const piTraceReader: TraceReader = {
     if (!reference.path) {
       throw new Error(`Pi trace ${reference.id} has no path.`);
     }
-    return readTraceContents(
-      reference.path,
-      await readFuseFile(options.fs, reference.path).then((bytes) =>
-        new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
-      )
-    );
+    return readTrace(reference.path, options.fs);
   }
 };

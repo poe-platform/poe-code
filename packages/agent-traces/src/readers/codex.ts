@@ -1,7 +1,6 @@
-import { readFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import path from "node:path";
-import { asRecord, newestDate, parseDate, parseJsonLines } from "../line-json.js";
+import { asRecord, newestDate, parseDate, readJsonLines } from "../line-json.js";
 import type {
   NormalizedTrace,
   NormalizedTraceTurn,
@@ -388,17 +387,13 @@ function turnFromRolloutRecord(
 }
 
 async function readRollout(filePath: string, fs: FuseFileSystem): Promise<RolloutReadResult> {
-  const content = await readFuseFile(fs, filePath).then((bytes) =>
-    new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
-  );
-  const records = parseJsonLines(content);
   const turns: NormalizedTraceTurn[] = [];
   let tokenCountPayload: { usage: TraceUsage; contextWindow?: number } | undefined;
   const state: CodexRolloutState = {
     toolNamesByCallId: new Map()
   };
 
-  for (const value of records) {
+  for await (const value of readJsonLines(fs, filePath)) {
     const record = asRecord(value);
     if (!record) continue;
     const payload = asRecord(record.payload);

@@ -3,7 +3,7 @@ import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import path from "node:path";
 import { mapConcurrent } from "../index-store/concurrency.js";
 import { readHead } from "../index-store/head.js";
-import { asRecord, newestDate, parseDate, parseJsonLines } from "../line-json.js";
+import { asRecord, newestDate, parseDate, readJsonLines } from "../line-json.js";
 import type {
   NormalizedTrace,
   NormalizedTraceTurn,
@@ -570,11 +570,6 @@ async function childReferencesFromSubagents(
 }
 
 async function readTrace(filePath: string, fs: FuseFileSystem): Promise<NormalizedTrace> {
-  const records = parseJsonLines(
-    await readFuseFile(fs, filePath).then((bytes) =>
-      new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
-    )
-  );
   const turns: NormalizedTraceTurn[] = [];
   let cwd: string | undefined;
   let createdAt: Date | undefined;
@@ -587,7 +582,7 @@ async function readTrace(filePath: string, fs: FuseFileSystem): Promise<Normaliz
     spawnToolUseIds: []
   };
 
-  for (const value of records) {
+  for await (const value of readJsonLines(fs, filePath)) {
     const record = asRecord(value);
     if (!record) continue;
     if (typeof record.cwd === "string" && cwd === undefined) {

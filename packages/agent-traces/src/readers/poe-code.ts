@@ -1,9 +1,9 @@
-import { readFuseDirectory, statFusePath, readFuseFile } from "@poe-platform/safe-fs/runtime-core";
+import { readFuseDirectory, statFusePath } from "@poe-platform/safe-fs/runtime-core";
 import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import path from "node:path";
 import { mapConcurrent } from "../index-store/concurrency.js";
 import { readHead } from "../index-store/head.js";
-import { asRecord, newestDate, parseDate, parseJsonLines } from "../line-json.js";
+import { asRecord, newestDate, parseDate, parseJsonLines, readJsonLines } from "../line-json.js";
 import type {
   NormalizedTrace,
   NormalizedTraceTurn,
@@ -324,14 +324,11 @@ export const poeCodeTraceReader: TraceReader = {
     }
 
     const fileName = parseLogFileName(reference.path);
-    const content = await readFuseFile(options.fs, reference.path).then((bytes) =>
-      new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes)
-    );
     const turns: NormalizedTraceTurn[] = [];
     let lastUsage: TraceUsage | undefined;
     let spawnResultUsage: TraceUsage | undefined;
 
-    for (const value of parseJsonLines(content)) {
+    for await (const value of readJsonLines(options.fs, reference.path)) {
       const record = asRecord(value);
       if (!record) {
         continue;

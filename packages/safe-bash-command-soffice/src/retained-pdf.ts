@@ -2751,7 +2751,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (!(quantizedTracking || quantizedKerning) || !sameDocxRunProperties(paintedStyle, active)) trackedGlyphs = undefined;
             // SpaceDistribution adjusts the cumulative glyph array inside each portion;
             // endnotes use the same grid as body text, with their own fit budget.
-            const gridSpaces = wordSpacing > 0 && (endnoteLayout || (bodyFit || endnotePaint) && active?.fontFamily === "Courier" || roundBodySpaces && odtBodyPaint && alignment === "both" && currentLine.end < count && (paintFamily === "Arial" || paintFamily === "Times New Roman")) && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
+            const gridSpaces = wordSpacing > 0 && (endnoteLayout || (bodyFit || endnotePaint) && active?.fontFamily === "Courier" || roundBodySpaces && (odtBodyPaint ? alignment === "both" && currentLine.end < count : text.writerPageGeometry && bodyPaint) && (paintFamily === "Arial" || paintFamily === "Times New Roman")) && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
               && !active?.verticalAlign && !active?.rotation && !active?.image && !active?.math && !active?.pageField
               && (active?.horizontalScale ?? 100) === 100;
             if (!gridSpaces || !sameDocxRunProperties(paintedStyle, active)) justifiedSpaces = undefined;

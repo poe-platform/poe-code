@@ -3019,7 +3019,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (!quantizedTracking || !sameDocxRunProperties(previousStyle, active)) trackedGlyphs = undefined;
               // SpaceDistribution adjusts the cumulative glyph array inside each portion;
               // endnotes use the same grid as body text, with their own fit budget.
-              const gridSpaces = wordSpacing > 0 && (endnoteLayout || (bodyFit || endnotePaint) && active?.fontFamily === "Courier" || bodyFit && odtFonts && bodyPaint && alignment === "both" && !lastLine && (paintFamily === "Arial" || paintFamily === "Times New Roman")) && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
+              const gridSpaces = wordSpacing > 0 && (endnoteLayout || (bodyFit || endnotePaint) && active?.fontFamily === "Courier" || bodyFit && bodyPaint && (odtFonts ? alignment === "both" && !lastLine : writerPageGeometry) && (paintFamily === "Arial" || paintFamily === "Times New Roman")) && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
                 && !active?.verticalAlign && !active?.rotation && !active?.image && !active?.math && !active?.pageField
                 && (active?.horizontalScale ?? 100) === 100;
               if (!gridSpaces || !sameDocxRunProperties(previousStyle, active)) justifiedSpaces = undefined;
@@ -3203,7 +3203,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (!quantizedTracking || !sameDocxRunProperties(previousStyle, active)) trackedGlyphs = undefined;
               // SpaceDistribution adjusts the cumulative glyph array inside each portion;
               // endnotes use the same grid as body text, with their own fit budget.
-              const gridSpaces = wordSpacing > 0 && (endnoteLayout || (bodyFit || endnotePaint) && active?.fontFamily === "Courier" || bodyFit && odtFonts && bodyPaint && alignment === "both" && !lastLine && (paintFamily === "Arial" || paintFamily === "Times New Roman")) && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
+              const gridSpaces = wordSpacing > 0 && (endnoteLayout || (bodyFit || endnotePaint) && active?.fontFamily === "Courier" || bodyFit && bodyPaint && (odtFonts ? alignment === "both" && !lastLine : writerPageGeometry) && (paintFamily === "Arial" || paintFamily === "Times New Roman")) && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
                 && !active?.verticalAlign && !active?.rotation && !active?.image && !active?.math && !active?.pageField
                 && (active?.horizontalScale ?? 100) === 100;
               if (!gridSpaces || !sameDocxRunProperties(previousStyle, active)) justifiedSpaces = undefined;

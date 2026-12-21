@@ -61,10 +61,7 @@ for (const mode of ["command", "sync"] as const) {
         const [text, x, top, font, size] = expected.glyphs[index]!;
         assert.deepEqual([glyph.unicode, glyph.fontName, glyph.fontSize], [text, font, size]);
         assert.ok(Math.abs(792 - glyph.baselineY - Number(top)) < 0.001, `glyph ${index} baseline`);
-        // The first gap isolates the budget. Later glyphs have a separate
-        // proportional painting residual, shared by all four widths.
-        if (index <= 4 || index >= glyphs.length - 4)
-          assert.ok(Math.abs(glyph.matrix[4] - Number(x)) < 0.001, `${name} glyph ${index} X`);
+        assert.ok(Math.abs(glyph.matrix[4] - Number(x)) < 0.001, `${name} glyph ${index} X`);
         const change = glyph.matrix[4] - control[index]!.matrix[4];
         const expectedChange = Number(x) - Number(reference[controlName].glyphs[index]![1]);
         assert.ok(Math.abs(change - expectedChange) < 0.001, `${name} glyph ${index} budget change`);

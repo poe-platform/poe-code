@@ -29,6 +29,7 @@ flowchart LR
 | Choose overwrite behavior | `ffmpeg -y -i /input.wav /output.wav`                   |
 | Tune H.264 video | `ffmpeg -i /input.mp4 -c:v libx264 -preset fast -tune film -crf 23 -level:v 3.0 -pix_fmt yuv444p /output.mp4` |
 | Read or export full-range planar video | `ffmpeg -i /input.jpg -pix_fmt yuvj444p -f rawvideo /output.raw` (Y, U, V planes; read with `-f rawvideo -pixel_format yuvj444p -video_size WIDTHxHEIGHT`; use `yuv444p` for limited range) |
+| Amplify grayscale motion | `ffmpeg -f rawvideo -pixel_format gray -video_size 32x32 -i /input.raw -vf amplify=radius=1:factor=2:threshold=255 -fps_mode passthrough -pix_fmt gray -f rawvideo /output.raw` (8-bit grayscale; emits after the temporal window fills, with no EOF padding) |
 | Set grayscale range metadata | `ffmpeg -v info -f rawvideo -pixel_format gray -video_size 32x32 -i /input.raw -vf setrange=limited,showinfo -pix_fmt gray -f rawvideo /output.raw` (`limited`/`tv`, `full`/`pc`, `unknown`, or `auto`; samples and timestamps stay unchanged) |
 | Exclude pixel formats while retaining grayscale precision | `ffmpeg -i /input.pgm -vf noformat=pix_fmts=rgb24 /output.pgm` (`gray` and `gray16le` pass through unchanged; excluded input formats convert to an allowed format) |
 | Measure grayscale blur | `ffmpeg -f rawvideo -pixel_format gray -video_size 32x32 -i /input.raw -vf blurdetect,metadata=mode=print -pix_fmt gray -f rawvideo /output.raw` (default thresholds and search radius; per-frame `lavfi.blur` metadata and final blur mean; pixels and timestamps unchanged) |

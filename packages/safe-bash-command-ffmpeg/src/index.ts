@@ -82,6 +82,7 @@ import { fadeVideo } from "./video-fade.js";
 import { tmidequalizer } from "./tmidequalizer.js";
 import { lagfun } from "./lagfun.js";
 import { atadenoise } from "./atadenoise.js";
+import { amplify } from "./amplify.js";
 import { prewitt } from "./prewitt.js";
 import { avgblur } from "./avgblur.js";
 import { doubleweave } from "./doubleweave.js";
@@ -7655,6 +7656,8 @@ async function applyVideoFilterChain(
       videoCommands = videoCommands.filter(command => command.target !== name && command.target !== instance);
       commands.sort((a, b) => a.time - b.time);
       current = await lagfun(current, argStr, pixelFormat, budget, signal, commands);
+    } else if (name === "amplify") {
+      current = await amplify(current, argStr, pixelFormat, budget, signal);
     } else if (name === "atadenoise") {
       current = await atadenoise(current, argStr, pixelFormat, budget, signal);
     } else if (name === "deflicker") {

@@ -5549,6 +5549,9 @@ async function applyVideoFilterChain(
         } while (position < flags.length);
       };
       for (const flags of components) setComponents(flags);
+      // Default negate negotiates packed ARGB for YA8. Frames already store RGBA;
+      // selecting that format preserves alpha and enables swscale rounding on output.
+      if (pixelFormat === "ya8" && mask === 0x77) pixelFormat = diagnostics.pixelFormat = "rgba";
       const instance = (eqIdx >= 0 ? filterSpec.slice(0, eqIdx) : filterSpec).trim();
       const commands = videoCommands.filter(command => command.target === name || command.target === instance);
       // Native sendcmd delivers a command to the first matching instance.

@@ -371,7 +371,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const insertions = docx ? await retainOdtDocxInsertions(xml, storage, signal) : undefined;
   let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
-    if (token.kind === "start-name" && ["text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:page-number", "text:page-count", "text:title", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
+    if (token.kind === "start-name" && ["text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:page-number", "text:page-count", "text:title", "text:subject", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
   }
   const bookmarkEnds = new SpanMap(storage, signal);
   const commentEnds = new SpanMap(storage, signal);
@@ -622,7 +622,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       } else if (token.kind === "end-name" && await name(token) === "text:conditional-text") {
         if (conditionalField) await markup('<w:r><w:fldChar w:fldCharType="end"/></w:r>');
         conditionalField = false;
-      } else if (token.kind === "start-name" && await name(token) === "text:title") {
+      } else if (token.kind === "start-name" && ["text:title", "text:subject"].includes(await name(token))) {
+        const tag = await name(token);
         let attribute = "", fixed = false, empty = false;
         for (;;) {
           signal.throwIfAborted();
@@ -643,13 +644,13 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         if (!empty) for (;;) {
           signal.throwIfAborted();
           const next = await tokens.next();
-          if (next.done || next.value.kind === "end-name" && await name(next.value) === "text:title") break;
+          if (next.done || next.value.kind === "end-name" && await name(next.value) === tag) break;
         }
-        await markup('<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TITLE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r>');
+        await markup(`<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ${tag === "text:title" ? "TITLE" : "SUBJECT"} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r>`);
         await runProperties(token.range.start);
         await markup(`<w:${deleted ? "delText" : "t"} xml:space="preserve">`);
-        const title = options.docx!.documentTitle;
-        if (title) await add(await escaped(title, false, ((await runs?.fonts.get(BigInt(token.range.start)) ?? 0n) & 49152n) === 49152n));
+        const value = tag === "text:title" ? options.docx!.documentTitle : options.docx!.documentSubject;
+        if (value) await add(await escaped(value, false, ((await runs?.fonts.get(BigInt(token.range.start)) ?? 0n) & 49152n) === 49152n));
         await markup(`</w:${deleted ? "delText" : "t"}></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`);
         collapseSpace = false;
       } else if (token.kind === "start-name" && ["text:page-number", "text:page-count"].includes(await name(token))) {

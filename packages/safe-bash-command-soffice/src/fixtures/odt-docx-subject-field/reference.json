@@ -1,0 +1,199 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "wrapperGitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "archiveSHA256": "04c15ef1e9811d97231ee0c2a17713902a9258af6a07db05e855ad959b78db29",
+  "cases": [
+    {
+      "id": "odt-docx-docinfo-subject-arial-absent",
+      "kind": "absent",
+      "font": "Arial",
+      "inputSHA256": "d5b80f1548b46ea45c76c907651e9a2ba486af70d18482f933c8f17d178730b1",
+      "outputSHA256": "f05a95e134f6741e9a09d7cb1542972d975346cde24cda37be6cf5cfe091d551",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "id": "odt-docx-docinfo-subject-arial-metadata-only",
+      "kind": "metadata-only",
+      "font": "Arial",
+      "inputSHA256": "67a14d44500760ef00811795a0e56089c5d9d4ed541812ea4b8a6737534f7f42",
+      "outputSHA256": "3115a0c7f1dd11344d2bdeae17c2b2f0d3e1330aa76990b6ad39097402f64e45",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "id": "odt-docx-docinfo-subject-arial-linked",
+      "kind": "linked",
+      "font": "Arial",
+      "inputSHA256": "cf3a9b3d69f5f329762930fe74ca1f354405c66fafb7f3d7e4365b35fe1a6a54",
+      "outputSHA256": "6526a9a2d72b0ab6ae864937d4a7634a1ca9bd4199eda03f4060a2cbceeea149",
+      "paragraphs": [
+        "DocStart",
+        "Value: Planning Notes end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " SUBJECT ",
+          "result": "Planning Notes",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-subject-arial-fixed",
+      "kind": "fixed",
+      "font": "Arial",
+      "inputSHA256": "58d3aada578035898e6a57105d53b13c91e6508ca4db42d113880ad6c5d8be04",
+      "outputSHA256": "d30cc30db71c12248739ed6b6079ee0afc5a2b09885765b003e3faecfa476409",
+      "paragraphs": [
+        "DocStart",
+        "Value: Old subject end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "id": "odt-docx-docinfo-subject-times-absent",
+      "kind": "absent",
+      "font": "Times New Roman",
+      "inputSHA256": "88eec4512658d17b5af3aaec556fcf81b42b1de1820157b8594eec46706a38ad",
+      "outputSHA256": "4f0d8750436f0d2dfd80f13e7b45f2ad0d1c81815251a7b2011cb6892c629f11",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "id": "odt-docx-docinfo-subject-times-metadata-only",
+      "kind": "metadata-only",
+      "font": "Times New Roman",
+      "inputSHA256": "c67d42143d4027d374fddef6781da59e29bf42a0529b7d5e0cd024e8e37e12ac",
+      "outputSHA256": "34cb0c9da36c74b27408cdf03445804659ffae3bc8f145dc09a869f078a1d348",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "id": "odt-docx-docinfo-subject-times-linked",
+      "kind": "linked",
+      "font": "Times New Roman",
+      "inputSHA256": "628e6248ed997caedfa33e24ec98602c676bde78c8a82551a4b9d600a2a6df07",
+      "outputSHA256": "90e8839250c5bcfc45645e7c299ac40d5eebae6b38ab4b21f48f6fa9b6ab6275",
+      "paragraphs": [
+        "DocStart",
+        "Value: Planning Notes end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " SUBJECT ",
+          "result": "Planning Notes",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-subject-times-fixed",
+      "kind": "fixed",
+      "font": "Times New Roman",
+      "inputSHA256": "526f986fe1353df4350df93bb29cf4b805bf564a7e24a36f8c7f835939f9e7b9",
+      "outputSHA256": "f624f6253836451a7e6ebaf9780596675361360f9a763ee8e8577bb051025aab",
+      "paragraphs": [
+        "DocStart",
+        "Value: Old subject end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "id": "odt-docx-docinfo-subject-courier-absent",
+      "kind": "absent",
+      "font": "Courier New",
+      "inputSHA256": "53a22d825b0d8438729fe1ad4963a5a361beff049af6c97420a23744fe84ff25",
+      "outputSHA256": "c89b3f2e820df204a5e4343ea5923b2ad8c8cdc125db4379f932e34f5ac77ea8",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "id": "odt-docx-docinfo-subject-courier-metadata-only",
+      "kind": "metadata-only",
+      "font": "Courier New",
+      "inputSHA256": "e835931054fb539dd029ae95c54a5ac88470e5589529266509fdac83f9161277",
+      "outputSHA256": "b26952a167f273a4c456f670e18437aed72cbc09988ed91090e750ef72643060",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "id": "odt-docx-docinfo-subject-courier-linked",
+      "kind": "linked",
+      "font": "Courier New",
+      "inputSHA256": "0157b6c5becd723c02829caf9e19d110900104b93a9153967d1543046c650a8e",
+      "outputSHA256": "8de981d3d54b7894e809f31b517187d187a4d4700d319232ac81f7c75c969e4c",
+      "paragraphs": [
+        "DocStart",
+        "Value: Planning Notes end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " SUBJECT ",
+          "result": "Planning Notes",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-docinfo-subject-courier-fixed",
+      "kind": "fixed",
+      "font": "Courier New",
+      "inputSHA256": "b418db6f0e2fbde2122a8edf5a119aadfe5f1b8ed7c9536be50d902ac781aa7d",
+      "outputSHA256": "531f3100f5b094fd609109723c16fbd8643f54610d88a46941966c99fe2f7f30",
+      "paragraphs": [
+        "DocStart",
+        "Value: Old subject end.",
+        "DocEnd"
+      ],
+      "fields": []
+    }
+  ]
+}

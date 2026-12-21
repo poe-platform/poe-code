@@ -2883,7 +2883,7 @@ export function buildProbeResultFromDoc(
             ...(track.type === "video" && desc?.colorTransfer ? { color_transfer: desc.colorTransfer } : {}),
             // VP8's three-byte frame tag stores I/P in bit zero (RFC 6386, section 9.1).
             pict_type: track.type === "video" && desc?.codecName === "vp8" && frame.data.length >= 3
-              ? (frame.data[0]! & 1 ? "P" : "I") : undefined,
+              ? (frame.data[0]! & 1 ? "P" : "I") : desc?.codecName === "apng" ? "I" : undefined,
             ...(track.type === "video" && desc?.codecName === "vp9" ? vp9PictureInfo(frame.data) : {}),
             sample_fmt: sampleFormat,
             nb_samples: track.type === "audio"

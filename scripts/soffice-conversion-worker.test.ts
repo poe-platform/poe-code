@@ -166,8 +166,11 @@ it.for(["copy", "rtf-sdk", "rtf-command", "cancel", "docx-sdk", "docx-command", 
   if (csvInput) mode = "xlsx-" + mode.slice(textKind.length + 1);
   // Keep layout fixtures small: a single enormous table row cannot fit on a
   // PDF page. Padding still forces archived/RTF input through remote storage.
-  const payload = "a".repeat(mode === "copy" ? inputBytes : mode.includes("pdf") ? 32 : 32768);
-  const source = mode === "copy" ? payload : mode.includes("plain") ? payload + "\n" : "{\\rtf1 {\\*\\comment " + "a".repeat(inputBytes) + "}" + payload + "\\par }";
+  // The command delegates to the SDK. Exercise its argument/output wiring with
+  // small inputs; SDK and cancellation cases retain the full spill checks.
+  const paddingBytes = mode.endsWith("command") ? 0 : inputBytes;
+  const payload = "a".repeat(mode === "copy" ? inputBytes : mode.endsWith("command") || mode.includes("pdf") ? 32 : 32768);
+  const source = mode === "copy" ? payload : mode.includes("plain") ? payload + "\n" : "{\\rtf1 {\\*\\comment " + "a".repeat(paddingBytes) + "}" + payload + "\\par }";
   const withImage = docxRich && mode.includes("pdf"), pixels = withImage ? new Uint8Array(257 * 1025 * 4) : undefined;
   if (pixels) { let seed = 17; for (let index = 0; index < pixels.length; index++) { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; pixels[index] = seed & 255; } }
   const media = pixels ? encodePng({width: 257, height: 1025, data: pixels.slice()}) : undefined;
@@ -197,7 +200,7 @@ it.for(["copy", "rtf-sdk", "rtf-command", "cancel", "docx-sdk", "docx-command", 
       "xl/sharedStrings.xml": encoder.encode('<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>' + payload + '</t></si></sst>')
     };
   }
-  if (parts) parts["padding.bin"] = new Uint8Array(inputBytes);
+  if (parts) parts["padding.bin"] = new Uint8Array(paddingBytes);
   const input = parts ? createStoredZipArchive(parts) : encoder.encode(csvInput ? textKind === "md" ? "|" + payload + "|\n|-|\n" : '"' + payload + '"\r\n' : source);
   const bucket = await runtime.getR2Bucket("PAGES");
   expect((await bucket.list({ limit: 1 })).objects).toEqual([]);

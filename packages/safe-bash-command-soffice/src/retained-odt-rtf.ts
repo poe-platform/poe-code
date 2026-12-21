@@ -322,7 +322,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     const alignment = await document.alignment(snapshot, block);
     const list = await document.odtList(snapshot, block);
     const font = list?.bullet || list?.numbering ? undefined : await document.paragraphFont(snapshot, block);
-    await append(`{\\pard\\plain\\f${Math.max(0, bodyFonts.findIndex(entry => entry.family === odtFontFamily(font?.sourceFontFamily ?? "Times New Roman")))}\\fs24\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : alignment === "both" ? "qj" : alignment === "distribute" ? "qd" : "ql"} `);
+    await append(`{\\pard\\plain\\f${Math.max(0, bodyFonts.findIndex(entry => entry.family === odtFontFamily(font?.sourceFontFamily ?? "Times New Roman")))}\\fs${Math.round((font?.size ?? 12) * 2)}\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : alignment === "both" ? "qj" : alignment === "distribute" ? "qd" : "ql"} `);
     const line = await document.lineSpacing(snapshot, block);
     const spacing = odtExportLineSpacing(line, line?.rule === "leading" ? await document.paragraphFont(snapshot, block) : undefined);
     if (spacing && spacing.rule !== "auto") await append(`\\sl${spacing.rule === "exact" ? -spacing.line : spacing.line}\\slmult0 `);

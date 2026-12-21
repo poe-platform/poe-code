@@ -1,0 +1,557 @@
+[
+  {
+    "file": "odt-docx-default-tab-arial-default-none-grid36-before-styled.odt",
+    "sha256": "3252f577d23eabdc446f270145d493791c8893086a399db81ba9cc2f9d55274f",
+    "distance": "720",
+    "stops": [],
+    "pdf": {
+      "font": "LiberationSans",
+      "anchors": [
+        [
+          90.0999984741211
+        ],
+        [
+          126.0999984741211,
+          162.10000610351562
+        ],
+        [
+          126.0999984741211
+        ]
+      ]
+    }
+  },
+  {
+    "file": "odt-docx-default-tab-arial-default-none-grid36-after-styled.odt",
+    "sha256": "5b802bb68a6349f9941fbfd78ab426f5c1bf0300aeea88759c3eadeb8bddd7d1",
+    "distance": "720",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-arial-default-empty-grid36-before-styled.odt",
+    "sha256": "8d514e591678e9d35df471fb04828cb675fd09e0e9f2dd2f6a2d84054815cd5f",
+    "distance": "720",
+    "stops": [],
+    "pdf": {
+      "font": "LiberationSans",
+      "anchors": [
+        [
+          90.0999984741211
+        ],
+        [
+          126.0999984741211,
+          162.10000610351562
+        ],
+        [
+          126.0999984741211
+        ]
+      ]
+    }
+  },
+  {
+    "file": "odt-docx-default-tab-arial-default-empty-grid36-after-styled.odt",
+    "sha256": "f7c268f7c0ed04287c07ddb259f9b2e180c289eb9c8665f05246a83171afa16f",
+    "distance": "720",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-arial-default-one-grid36-before-styled.odt",
+    "sha256": "0ca57178df9475517401f6aaffcec4cff5fae037ed96aee31da5050e3fefc075",
+    "distance": "720",
+    "stops": [],
+    "pdf": {
+      "font": "LiberationSans",
+      "anchors": [
+        [
+          90.0999984741211
+        ],
+        [
+          126.0999984741211,
+          162.10000610351562
+        ],
+        [
+          126.0999984741211
+        ]
+      ]
+    }
+  },
+  {
+    "file": "odt-docx-default-tab-arial-default-one-grid36-after-styled.odt",
+    "sha256": "5572a4d7503653a4f85dcaf5bb612b67699848fab08b30b5998e41c71e3bac54",
+    "distance": "720",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-arial-default-multiple-grid36-before-styled.odt",
+    "sha256": "46a60f520d669ab665c791d54a62343fea0ed99f48286217f1f94c3b6c8a299f",
+    "distance": "720",
+    "stops": [],
+    "pdf": {
+      "font": "LiberationSans",
+      "anchors": [
+        [
+          90.0999984741211
+        ],
+        [
+          126.0999984741211,
+          162.10000610351562
+        ],
+        [
+          126.0999984741211
+        ]
+      ]
+    }
+  },
+  {
+    "file": "odt-docx-default-tab-arial-default-multiple-grid36-after-styled.odt",
+    "sha256": "54cfe9165a95a2c8d617bd0ce2e086a1bfaef46678e8ad5dd6a75d9f3c9ef060",
+    "distance": "720",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-arial-named-one-grid36-before-styled.odt",
+    "sha256": "404103de4175f2c95735c44850662a48e368f82d770811614aeda0af1419417c",
+    "distance": "720",
+    "stops": [
+      {
+        "val": "right",
+        "pos": "4800",
+        "leader": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-default-tab-arial-named-multiple-grid36-before-styled.odt",
+    "sha256": "a323ced14b954b623d0b98a248a574fa8ccb1587d14fb8ddf455d8ab281994d4",
+    "distance": "720",
+    "stops": [
+      {
+        "val": "left",
+        "pos": "2400",
+        "leader": "none"
+      },
+      {
+        "val": "right",
+        "pos": "4800",
+        "leader": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-default-tab-arial-default-none-grid72-before-styled.odt",
+    "sha256": "cedcc773b3245b50807675ce457268b2726071a79e52355b2b0949d1882cacdf",
+    "distance": "1440",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-arial-default-none-gridauto-before-styled.odt",
+    "sha256": "8e4fa02f7e29c83f613adaadf6593aa38974506377bec5dc0354d73438ae4942",
+    "distance": "1134",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-arial-default-one-grid72-before-styled.odt",
+    "sha256": "71471c7c17c284904c5bd7d58f3f5f95828c786ec9410a509af70a04fe986dce",
+    "distance": "1440",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-arial-default-one-gridauto-before-styled.odt",
+    "sha256": "a371e1ec3d27026ee68234f50f8f12afc713eb5a7b3cb5f9a8905feec3e98efa",
+    "distance": "1134",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-arial-default-multiple-grid72-before-styled.odt",
+    "sha256": "fdfffd8590f7da4e514ca48bf03846654f7dd727a7b264d6131c906391dddfcf",
+    "distance": "1440",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-arial-default-multiple-gridauto-before-styled.odt",
+    "sha256": "752771af31631d3145b47dc23fc5357c490a587134dc2d3f973b0bf88cfa5fc6",
+    "distance": "1134",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-arial-default-none-grid36-before-unstyled.odt",
+    "sha256": "15763ee32d5a64a13c02fcfcb884e0aaf6b34a834f3b9290819ab99765502d71",
+    "distance": "720",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-arial-default-none-grid36-after-unstyled.odt",
+    "sha256": "8f7617237ca3df3a8ecba91058c42906684a4d2ac27808323d901af8b6fd1ede",
+    "distance": "720",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-arial-default-one-grid36-before-unstyled.odt",
+    "sha256": "4caaf48027e10508473ed661a6526bd70535efe2d1911ecf7e1991d3944d1760",
+    "distance": "720",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-arial-default-one-grid36-after-unstyled.odt",
+    "sha256": "f6d5f974046f512144156d4370f0ee3c9eb61091af76a18602ddd43557b3c013",
+    "distance": "720",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-arial-default-multiple-grid36-before-unstyled.odt",
+    "sha256": "93935beb62365ab9ed62382f05c3983b3bf9748be876286b2526af5a787ccf63",
+    "distance": "720",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-arial-default-multiple-grid36-after-unstyled.odt",
+    "sha256": "e6e6d1004af2b559a3a78a3b8912f2c286077552c86c105ce253d65ddfc2dc2e",
+    "distance": "720",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-times-default-none-grid36-before-styled.odt",
+    "sha256": "802a6d3bfab4fe1abc782afdc4e394068fc16b1988d20da6e895868a24d05d58",
+    "distance": "720",
+    "stops": [],
+    "pdf": {
+      "font": "LiberationSerif",
+      "anchors": [
+        [
+          90.0999984741211
+        ],
+        [
+          126.0999984741211,
+          162.10000610351562
+        ],
+        [
+          126.0999984741211
+        ]
+      ]
+    }
+  },
+  {
+    "file": "odt-docx-default-tab-times-default-none-grid36-after-styled.odt",
+    "sha256": "57c19640c361bac5e377cea708fad7d8fdac9769cbf667a8af945b4a29081491",
+    "distance": "720",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-times-default-empty-grid36-before-styled.odt",
+    "sha256": "64a01141f68d8efa738adc1f51b3c03ceecf247a7158247f74d42b4de218e678",
+    "distance": "720",
+    "stops": [],
+    "pdf": {
+      "font": "LiberationSerif",
+      "anchors": [
+        [
+          90.0999984741211
+        ],
+        [
+          126.0999984741211,
+          162.10000610351562
+        ],
+        [
+          126.0999984741211
+        ]
+      ]
+    }
+  },
+  {
+    "file": "odt-docx-default-tab-times-default-empty-grid36-after-styled.odt",
+    "sha256": "6081289314c4949fd39ac7f9c24786392291e0ffb98216ffb7d2650e712a5df0",
+    "distance": "720",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-times-default-one-grid36-before-styled.odt",
+    "sha256": "18b033821ed758f8621aca7cd588fc37de897a57818413ccc2be98a8a073d2cd",
+    "distance": "720",
+    "stops": [],
+    "pdf": {
+      "font": "LiberationSerif",
+      "anchors": [
+        [
+          90.0999984741211
+        ],
+        [
+          126.0999984741211,
+          162.10000610351562
+        ],
+        [
+          126.0999984741211
+        ]
+      ]
+    }
+  },
+  {
+    "file": "odt-docx-default-tab-times-default-one-grid36-after-styled.odt",
+    "sha256": "14a3602ff33782e9d611fc40f71a5b7884c521f5773e73b0d9be2e8e3ca4db83",
+    "distance": "720",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-times-default-multiple-grid36-before-styled.odt",
+    "sha256": "051eb4e5d93f16e60135cc450dea5f8f842a93e4dcffd88433f92299fcc059ff",
+    "distance": "720",
+    "stops": [],
+    "pdf": {
+      "font": "LiberationSerif",
+      "anchors": [
+        [
+          90.0999984741211
+        ],
+        [
+          126.0999984741211,
+          162.10000610351562
+        ],
+        [
+          126.0999984741211
+        ]
+      ]
+    }
+  },
+  {
+    "file": "odt-docx-default-tab-times-default-multiple-grid36-after-styled.odt",
+    "sha256": "5c06b217e20f60995472611320b7457a9ba887c7a19526e73eda3142abd670af",
+    "distance": "720",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-times-named-one-grid36-before-styled.odt",
+    "sha256": "e9d011d242c551287b606159cdaa9d31084a35d819538d41bd6ff313603c8f07",
+    "distance": "720",
+    "stops": [
+      {
+        "val": "right",
+        "pos": "4800",
+        "leader": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-default-tab-times-named-multiple-grid36-before-styled.odt",
+    "sha256": "d58a2bdf800d01a7aa24300665eb9f7e9493b00536ec664be540c17ca9689592",
+    "distance": "720",
+    "stops": [
+      {
+        "val": "left",
+        "pos": "2400",
+        "leader": "none"
+      },
+      {
+        "val": "right",
+        "pos": "4800",
+        "leader": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-default-tab-times-default-none-grid72-before-styled.odt",
+    "sha256": "b640545ec97832b9e97d750a7c995d02b6159663083db3531ba16686bb682087",
+    "distance": "1440",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-times-default-none-gridauto-before-styled.odt",
+    "sha256": "9bf43bf78e947497a57831e91930618cb7634d44677d712dfac52cd809bd854d",
+    "distance": "1134",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-times-default-one-grid72-before-styled.odt",
+    "sha256": "083575f8fea07f357933ad5bddc88a45bef2d4adbc0391c8cd88077a79db3257",
+    "distance": "1440",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-times-default-one-gridauto-before-styled.odt",
+    "sha256": "dce77768d04c53560b6d50864868cc594f74a014d3d49061731940914eb49fd3",
+    "distance": "1134",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-times-default-multiple-grid72-before-styled.odt",
+    "sha256": "c375b012c4d0d989e4917486c16f390d6d578ffb15c1c7a73dff82388060157b",
+    "distance": "1440",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-times-default-multiple-gridauto-before-styled.odt",
+    "sha256": "2914a8de77d1625fbaa1b8b5c38c76737046aa849e11e11298c95b7c99c927cf",
+    "distance": "1134",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-courier-default-none-grid36-before-styled.odt",
+    "sha256": "cd9bbb066ef1c9d3cc7f9da7e7db0c38ee2c71eaf7d2b8efd5a641118b47cc5c",
+    "distance": "720",
+    "stops": [],
+    "pdf": {
+      "font": "LiberationMono",
+      "anchors": [
+        [
+          126.0999984741211
+        ],
+        [
+          126.0999984741211,
+          198.10000610351562
+        ],
+        [
+          126.0999984741211
+        ]
+      ]
+    }
+  },
+  {
+    "file": "odt-docx-default-tab-courier-default-none-grid36-after-styled.odt",
+    "sha256": "7cd459143a1032d779e14ce7cc256396f848976f795a73c646ef0d44e6032359",
+    "distance": "720",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-courier-default-empty-grid36-before-styled.odt",
+    "sha256": "695ff4d16435a74b6b1a183688c4b461b0a9d772da92d7e37fbafce064da46c0",
+    "distance": "720",
+    "stops": [],
+    "pdf": {
+      "font": "LiberationMono",
+      "anchors": [
+        [
+          126.0999984741211
+        ],
+        [
+          126.0999984741211,
+          198.10000610351562
+        ],
+        [
+          126.0999984741211
+        ]
+      ]
+    }
+  },
+  {
+    "file": "odt-docx-default-tab-courier-default-empty-grid36-after-styled.odt",
+    "sha256": "66076b0703881e26364bb202109b42adaf82e94adcb830354075a47119c037f3",
+    "distance": "720",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-courier-default-one-grid36-before-styled.odt",
+    "sha256": "324b91cb0c6541a5f552bf0911119741257203e891084caae338653a946673f9",
+    "distance": "720",
+    "stops": [],
+    "pdf": {
+      "font": "LiberationMono",
+      "anchors": [
+        [
+          126.0999984741211
+        ],
+        [
+          126.0999984741211,
+          198.10000610351562
+        ],
+        [
+          126.0999984741211
+        ]
+      ]
+    }
+  },
+  {
+    "file": "odt-docx-default-tab-courier-default-one-grid36-after-styled.odt",
+    "sha256": "c32c989d8eded02d8267157d2bb63d9a0388d8fc152eaa350b92d35f858010e8",
+    "distance": "720",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-courier-default-multiple-grid36-before-styled.odt",
+    "sha256": "0446ca3cdc97ffc39fad8089a8cd984744e6bb1849145fca6a06e8c3c62bdddb",
+    "distance": "720",
+    "stops": [],
+    "pdf": {
+      "font": "LiberationMono",
+      "anchors": [
+        [
+          126.0999984741211
+        ],
+        [
+          126.0999984741211,
+          198.10000610351562
+        ],
+        [
+          126.0999984741211
+        ]
+      ]
+    }
+  },
+  {
+    "file": "odt-docx-default-tab-courier-default-multiple-grid36-after-styled.odt",
+    "sha256": "015b4cb5425212ae808023834f3670b107c264b4f1fd7d3702f2c2caa6d5f61a",
+    "distance": "720",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-courier-named-one-grid36-before-styled.odt",
+    "sha256": "de6c5850da6ec3a0b6c4e63fad9435cc2a09dbaddfc4614317787ae9fe181296",
+    "distance": "720",
+    "stops": [
+      {
+        "val": "right",
+        "pos": "4800",
+        "leader": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-default-tab-courier-named-multiple-grid36-before-styled.odt",
+    "sha256": "a5d04e7d2b1568a1902ec91a6be1222815dd4dc8897ea9b552a277cb78eafeb6",
+    "distance": "720",
+    "stops": [
+      {
+        "val": "left",
+        "pos": "2400",
+        "leader": "none"
+      },
+      {
+        "val": "right",
+        "pos": "4800",
+        "leader": "none"
+      }
+    ]
+  },
+  {
+    "file": "odt-docx-default-tab-courier-default-none-grid72-before-styled.odt",
+    "sha256": "db1213d4e994c26e697059c198a42287f3d78e963795788d24bc3665155ff1d1",
+    "distance": "1440",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-courier-default-none-gridauto-before-styled.odt",
+    "sha256": "163af95de293e991c094a667e0f921654ba44d4c6a13ab54ec533b7cf01741b6",
+    "distance": "1134",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-courier-default-one-grid72-before-styled.odt",
+    "sha256": "192927c603ce6c0b5f09210e6576ddd702c3246c7fc76614200122bda6212120",
+    "distance": "1440",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-courier-default-one-gridauto-before-styled.odt",
+    "sha256": "d625ac5a2b0e36045524195be447741cc0fa887485b2742d2be32871957a15c4",
+    "distance": "1134",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-courier-default-multiple-grid72-before-styled.odt",
+    "sha256": "61d8bef9bb5c73f7289c1dc26ff4e3ae5b5959c10ca93c79638439c58aa1d1f4",
+    "distance": "1440",
+    "stops": []
+  },
+  {
+    "file": "odt-docx-default-tab-courier-default-multiple-gridauto-before-styled.odt",
+    "sha256": "59301e509c16f95ca5a00f0acf340580bcbba457cdf348078372ec180b8dd3a1",
+    "distance": "1134",
+    "stops": []
+  }
+]

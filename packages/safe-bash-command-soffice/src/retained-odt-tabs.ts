@@ -7,7 +7,8 @@ import type { DocxTabStop } from "./docx-tab-stops.js";
 /** Keep named styles in caller storage; materialize only a bounded paragraph's stops. */
 export async function retainOdtTabs(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal) {
   const named = new SpanMap(storage, signal), offset = styles?.count ?? 0;
-  let count = 0, defaults: {distance?: number; stops?: DocxTabStop[]} = {};
+  let count = 0;
+  const defaults: {distance?: number; stops?: DocxTabStop[]} = {};
   const key = async (owner: OfficeXml, element: OfficeElement, name: string) => {
     const range = await owner.attribute(element, name);
     return range ? retainXmlText(storage, owner.xml.read(range), signal, false) : undefined;
@@ -50,7 +51,12 @@ export async function retainOdtTabs(content: OfficeXml, styles: OfficeXml | unde
   for (const owner of [styles, content]) if (owner) {
     for await (const style of owner.elements(0, owner.count, ["style", "default-style"], true)) {
       if (await small(owner, style, "family") !== "paragraph") continue;
-      if (await owner.name(style.name) === "default-style") { defaults = {...defaults, ...await properties(owner, style)}; continue; }
+      if (await owner.name(style.name) === "default-style") {
+        // Writer accepts the default interval, but not custom default-style stops.
+        const {distance} = await properties(owner, style);
+        if (distance !== undefined) defaults.distance = distance;
+        continue;
+      }
       const name = await key(owner, style, "name");
       if (name) { await named.set(name, {position: style.first + (owner === content ? offset : 0), size: style.end + 1 - style.first}); count++; }
     }

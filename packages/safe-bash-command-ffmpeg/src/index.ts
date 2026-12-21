@@ -29,6 +29,7 @@ import { unsharp } from "./unsharp.js";
 import { bilateral } from "./bilateral.js";
 import { gblur } from "./gblur.js";
 import { smartblur } from "./smartblur.js";
+import { sab } from "./sab.js";
 import { roberts } from "./roberts.js";
 import { median } from "./median.js";
 import { removegrain } from "./removegrain.js";
@@ -3981,6 +3982,8 @@ async function applyVideoFilterChain(
         const { native: ignoredNative, ...frame } = f;
         return { ...frame, width, height, data };
       }, signal);
+    } else if (name === "sab") {
+      current = await sab(current, argStr, pixelFormat, budget, signal);
     } else if (name === "smartblur") {
       current = await smartblur(current, argStr, pixelFormat, budget, signal);
     } else if (name === "boxblur") {

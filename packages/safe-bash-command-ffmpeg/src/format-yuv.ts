@@ -30,6 +30,33 @@ export async function formatYuv(
   const pixels = new Uint8Array((lumaSize * (alpha ? 2 : 1) + chromaSize * 2) * (tenBit || sixteenBit ? 2 : 1));
   const view10 = tenBit ? new DataView(pixels.buffer) : undefined;
   const source = frame.native;
+  if (alpha && source?.format === 177 && source.rgba === data &&
+      source.width === width && source.height === height) {
+    const input = new DataView(source.pixels.buffer, source.pixels.byteOffset, source.pixels.byteLength);
+    const sample = (offset: number): number => {
+      const value = Math.max(0, Math.min(65535, Math.fround(input.getFloat32(offset * 4, true) * 65535)));
+      return value % 1 === 0.5 ? 2 * Math.round(value / 2) : Math.round(value);
+    };
+    for (let y = 0; y < height; y++) {
+      await yieldTurn(signal);
+      signal?.throwIfAborted();
+      for (let x = 0; x < width; x++) {
+        const index = y * width + x;
+        const g = sample(index), b = sample(lumaSize + index), r = sample(lumaSize * 2 + index);
+        // Float RGB is rounded to 16 bits, then filtered at 15-bit precision.
+        const luma = Math.floor((8414 * r + 16519 * g + 3208 * b) / 32768 + 4096.5);
+        const u = Math.floor((-4865 * r - 9528 * g + 14392 * b) / 32768 + 32768.5);
+        const v = Math.floor((14392 * r - 12061 * g - 2332 * b) / 32768 + 32768.5);
+        pixels[index] = Math.min(255, ((luma >> 1) + 64) >> 7);
+        pixels[lumaSize + index] = Math.min(255, ((u >> 1) + 64) >> 7);
+        pixels[lumaSize * 2 + index] = Math.min(255, ((v >> 1) + 64) >> 7);
+        pixels[lumaSize * 3 + index] = Math.min(255, ((sample(lumaSize * 3 + index) >> 1) + 64) >> 7);
+      }
+    }
+    const native = { ...source, pixels, format: nativeFormat, fullRange: 0 };
+    const rgba = scaleVideoPicture({ ...frame, native }, width, height)!;
+    return { ...frame, data: rgba, native: { ...native, rgba } };
+  }
   if (sixteenBit) {
     const packed = source && [34, 35].includes(source.format) && source.rgba === data &&
       source.width === width && source.height === height ? source : undefined;

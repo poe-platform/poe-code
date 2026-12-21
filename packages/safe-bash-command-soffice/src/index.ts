@@ -4152,7 +4152,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 && !active.smallCaps && !active.emphasis && !active.rotation && !active.outline && !active.shadow && !active.emboss && !active.imprint
                 && !active.border && !active.image && !active.math && !active.pageField && active.escapementSize === undefined
                 && active.underlineOffset === undefined && scale === 1;
-              // Kerning only excludes the isolated device-width calculation.
+              // Unkerned selections use cumulative physical widths; keep shaped advances otherwise.
               const local = ordinaryUnderline && !active.autoKerning
                 && (preceding && !preceding.underline && preceding.end === active.start || following && !following.underline && active.end === following.start)
                 && !(preceding?.underline === active.underline && preceding.end === active.start)
@@ -4172,7 +4172,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 else {
                   const paint = active.underlineColor ?? active.color ?? "000000";
                   // Each word ends with its own negative kern, without shifting the next word.
-                  page.drawLine({x1: local || uniform ? 0 : underlineLeft + left!, x2: local ? Math.trunc(Math.round(docxFitWidth(value, size, !!active.bold, !!active.italic, active.fontFamily) * 120) / 12) / 10 : (uniform ? 0 : underlineLeft) + right! + (active.underline === 3 ? Math.min(0, spacing) : 0), y1: underlineY, y2: underlineY,
+                  page.drawLine({x1: local || uniform ? 0 : underlineLeft + left!, x2: local || uniform && !active.autoKerning ? Math.trunc(Math.round(docxFitWidth(value, size, !!active.bold, !!active.italic, active.fontFamily) * 120) / 12) / 10 : (uniform ? 0 : underlineLeft) + right! + (active.underline === 3 ? Math.min(0, spacing) : 0), y1: underlineY, y2: underlineY,
                     stroke: rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255), strokeWidth: metrics.width});
                   if (local || uniform) {
                     const content = page.getContentAst(), drawing = content.pop()!;

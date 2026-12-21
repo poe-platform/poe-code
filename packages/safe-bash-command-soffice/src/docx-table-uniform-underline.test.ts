@@ -7,6 +7,7 @@ import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCliSync} from "./index.js";
 import {RetainedOfficeBlocks} from "./retained-office-blocks.js";
+import widths from "./fixtures/docx-table-underline-width.json" with {type: "json"};
 import reference from "./fixtures/docx-table-uniform-underline.json" with {type: "json"};
 
 const source = await readFile(new URL("./fixtures/docx-nbsp-tracking/table.docx", import.meta.url));
@@ -44,9 +45,9 @@ async function convert(family: string, kind: string, route: "command" | "sync", 
 // wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Recorded PDF glyphs,
 // strokes and pixels, including six plain controls across both public APIs.
 for (const route of ["command", "sync"] as const)
-for (const record of reference.records)
-it(`matches uniform table ${record.family} ${record.kind} underline origin (${route})`, async () => {
-  const page = await convert(record.family, record.kind, route);
+for (const record of [...reference.records.map(record => ({...record, text: "xxxx"})), ...widths])
+it(`matches uniform table ${record.family} ${record.kind} underline ${record.text} (${route})`, async () => {
+  const page = await convert(record.family, record.kind, route, record.text);
   assert.equal(page.width, 612); assert.equal(page.height, 792);
   const {glyphs, paths} = page.evaluateDisplayList();
   assert.deepEqual(glyphs.map(g => [g.unicode, +g.matrix[4].toFixed(3), +g.baselineY.toFixed(3), g.fontName.split("+").at(-1), g.fontSize]), record.glyphs);
@@ -92,11 +93,11 @@ it(`keeps uniform table ${family} underline origins with ${kerning} kerning (${r
   }
 });
 
-// These controls record existing spans, including the separate ordinary-space
-// width defect. They are intentionally not claims of reference width parity.
+// NBSP controls retain their existing logical origins and separate portion widths.
+// Ordinary-space spans use the recorded physical device widths.
 const controls = [
-  {family: "Arial", glyphs: [90.1, 98.764, 107.45, 110.8, 119.464], spans: [[90, 107.328], [107.35, 110.686], [110.7, 128.028]], width: 37.992},
-  {family: "Times New Roman", glyphs: [90.1, 98.764, 107.45, 110.45, 119.114], spans: [[90, 107.328], [107.35, 110.35], [110.35, 127.678]], width: 37.656},
+  {family: "Arial", glyphs: [90.1, 98.764, 107.45, 110.8, 119.464], spans: [[90, 107.328], [107.35, 110.686], [110.7, 128.028]], width: 38},
+  {family: "Times New Roman", glyphs: [90.1, 98.764, 107.45, 110.45, 119.114], spans: [[90, 107.328], [107.35, 110.35], [110.35, 127.678]], width: 37.6},
   {family: "Courier New", glyphs: [90.1, 97.3, 104.5, 111.7, 118.9], spans: [[90, 104.4], [104.4, 111.6], [111.6, 126]], width: 36}
 ];
 for (const route of ["command", "sync"] as const)
@@ -123,8 +124,9 @@ it(`preserves ${control.family} ${kind} table NBSP origins and ordinary-space wi
 
 for (const kind of ["single", "double"])
 for (const kerning of ["absent", "on"] as const)
-it(`keeps table ${kind} NBSP origins across one-byte storage chunks (${kerning})`, async t => {
-  const whole = await convert("Arial", kind, "command", "HH\u00a0HH", kerning);
+for (const text of ["HH\u00a0HH", "mm mm"])
+it(`keeps table ${kind} ${text} spans across one-byte storage chunks (${kerning})`, async t => {
+  const whole = await convert("Arial", kind, "command", text, kerning);
   const table = RetainedOfficeBlocks.prototype.table;
   let chunks = 0;
   t.mock.method(RetainedOfficeBlocks.prototype, "table", async function(this: RetainedOfficeBlocks, ...args: Parameters<typeof table>) {
@@ -137,11 +139,15 @@ it(`keeps table ${kind} NBSP origins across one-byte storage chunks (${kerning})
       })()};
     }};
   });
-  const split = await convert("Arial", kind, "command", "HH\u00a0HH", kerning);
-  assert.ok(chunks >= 6);
+  const split = await convert("Arial", kind, "command", text, kerning);
+  assert.equal(chunks, new TextEncoder().encode(text).length);
   const {glyphs, paths} = split.evaluateDisplayList();
   const positions = (page: typeof whole) => page.evaluateDisplayList().glyphs.map(g => [g.unicode, +g.matrix[4].toFixed(6), +g.baselineY.toFixed(6)]);
   assert.deepEqual(positions(split), positions(whole));
+  if (text === "mm mm") {
+    assert.deepEqual(paths, whole.evaluateDisplayList().paths);
+    return;
+  }
   const starts = paths.map(path => {
     const start = path.segments[0];
     assert.ok(start?.kind === "move");
@@ -163,4 +169,16 @@ it(`preserves kerned NBSP logical origins (${route})`, async () => {
     assert.ok(start?.kind === "move" && end?.kind === "line");
     return [start.x, end.x, start.y, path.strokeWidth!].map(value => +value.toFixed(3));
   }), [[90, 127.992, 707.85, 0.4], [90, 127.992, 706.55, 0.4]]);
+});
+
+for (const route of ["command", "sync"] as const)
+for (const kind of ["single", "double"])
+it(`keeps ordinary ${kind} widths with disabled kerning and missing defaults (${route})`, async () => {
+  for (const kerning of ["off", "no-docdefaults"] as const) {
+    // Removing docDefaults restores enabled kerning; explicit zero disables it.
+    const expected = (await convert("Arial", kind, route, "AV To", kerning === "off" ? "absent" : "on")).evaluateDisplayList();
+    const actual = (await convert("Arial", kind, route, "AV To", kerning)).evaluateDisplayList();
+    assert.deepEqual(actual.paths, expected.paths);
+    assert.deepEqual(actual.glyphs.slice(0, 5).map(g => [g.unicode, g.matrix, g.color]), expected.glyphs.slice(0, 5).map(g => [g.unicode, g.matrix, g.color]));
+  }
 });

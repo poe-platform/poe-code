@@ -68,10 +68,10 @@ it(`matches isolated ${record.family} ${host} ${record.kind} underline (${route}
 });
 
 for (const kind of ["single", "double"])
-for (const selection of ["isolated", "uniform"])
+for (const selection of ["isolated", "uniform", "uniform unkerned"])
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
 it(`keeps ${selection} table ${kind} output bounded and atomic on ${failure}`, async t => {
-  const bytes = input("Arial", "table", kind, false, selection === "uniform", selection === "uniform"), previous = new TextEncoder().encode("existing PDF");
+  const bytes = input("Arial", "table", kind, false, selection !== "isolated", selection === "uniform"), previous = new TextEncoder().encode("existing PDF");
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), scratch = new Set<unknown>();
   let painted = false, largestRead = 0, largestWrite = 0;
   const read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;

@@ -5,7 +5,7 @@ import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 import reference from "./fixtures/docx-table-style-underline/reference.json" with {type: "json"};
 import layerReference from "./fixtures/docx-underline-layer-color/reference.json" with {type: "json"};
 
@@ -66,10 +66,17 @@ it(`compares document-default underlines with shared table controls (${route})`,
   const geometry = (value: unknown) => JSON.parse(JSON.stringify(value, (key, item) => key === "textShow" ? undefined : typeof item === "number" ? Math.round((item + 1e-10) * 1e6) / 1e6 : item));
   const plain = await convert(await fixture("plain"), route);
   const whole = await convert(await fixture("whole"), route);
+  // Missing docDefaults enables kerning; compare like-for-like layout defaults.
+  const entries = readZipArchiveEntries(await fixture("whole"));
+  const styles = new TextDecoder().decode(entries.get("word/styles.xml"));
+  const start = styles.indexOf("<w:docDefaults>"), end = styles.indexOf("</w:docDefaults>") + "</w:docDefaults>".length;
+  assert.ok(start >= 0 && end > start);
+  entries.set("word/styles.xml", encode(styles.slice(0, start) + styles.slice(end)));
+  const noDefaults = await convert(createStoredZipArchive(Object.fromEntries(entries)), route);
   for (const kind of ["inherited", "explicit-derived", "no-default", "matching-default", "direct-reset", "no-docdefaults"] as const)
   await t.test(`seeds each table style with document-default underlines (${route}, ${kind})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-style-underline/table-default-more-next-u-${kind}.docx`, import.meta.url)));
-    const control = kind === "inherited" || kind === "direct-reset" ? plain : whole;
+    const control = kind === "inherited" || kind === "direct-reset" ? plain : kind === "no-docdefaults" ? noDefaults : whole;
     const pdf = await convert(input, route);
     assert.equal(pdf.pageCount, control.pageCount);
     const page = pdf.getPage(0).evaluateDisplayList(), expected = control.getPage(0).evaluateDisplayList();

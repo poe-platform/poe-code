@@ -912,13 +912,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             runBox = undefined;
           };
           let isolatedUnderline = false, uniformUnderline = false, hardUnderlinePortion = false;
-          let localUnderline: {x: number; y: number; width: number; size: number; bold: boolean; italic: boolean; family: DocxFontFamily | undefined; kind: number; paint: string; deviceSpan: boolean} | undefined;
+          let localUnderline: {x: number; y: number; width: number; size: number; bold: boolean; italic: boolean; family: DocxFontFamily | undefined; kind: number; paint: string; deviceSpan: boolean; physicalWidth: number | undefined} | undefined;
           const finishLocalUnderline = async () => {
             if (!localUnderline) return;
-            const {x, y, width, size, bold, italic, family, kind, paint, deviceSpan} = localUnderline;
+            const {x, y, width, size, bold, italic, family, kind, paint, deviceSpan, physicalWidth} = localUnderline;
             const single = kind === 1 ? docxSingleUnderline(size, bold, italic, family) : undefined;
             const metrics = single ? {width: single.width, offsets: [-single.offset]} : docxDoubleUnderline(size, bold, italic, family);
-            const span = deviceSpan ? Math.trunc(Math.round(width * 120) / 12) / 10 : width;
+            // Keep the painted extent until the selection is known to contain no hard blanks.
+            const deviceWidth = deviceSpan ? width : !hardUnderlinePortion ? physicalWidth : undefined;
+            const span = deviceWidth !== undefined ? Math.trunc(Math.round(deviceWidth * 120) / 12) / 10 : width;
             const logical = !deviceSpan && hardUnderlinePortion;
             // Use one text-local transform, including the table translation.
             // Nested absolute coordinates lose precision at high resolution.
@@ -1069,9 +1071,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (outlined && !emboss && !imprint) await pdf.append(`0 Tr\n${textPaint} rg\n`);
               if (emboss || imprint) await pdf.append(`${textPaint} rg\n`);
               if (isolatedUnderline || uniformUnderline) {
-                localUnderline ??= {x: isolatedUnderline ? paintStartX : startX + leadingTracking, y: runY, width: 0, size, bold, italic, family, kind: underline, deviceSpan: isolatedUnderline,
+                localUnderline ??= {x: isolatedUnderline ? paintStartX : startX + leadingTracking, y: runY, width: 0, size, bold, italic, family, kind: underline, deviceSpan: isolatedUnderline, physicalWidth: uniformUnderline && !autoKerning ? 0 : undefined,
                   paint: underlineColor ? [0, 2, 4].map(i => parseInt(underlineColor.slice(i, i + 2), 16) / 255).join(" ") : textPaint};
                 localUnderline.width += isolatedUnderline ? docxFitWidth(chunk, size, bold, italic, family) : runX - startX - leadingTracking;
+                if (localUnderline.physicalWidth !== undefined) localUnderline.physicalWidth += docxFitWidth(chunk, size, bold, italic, family);
               } else if (underline === 1 || underline === 2 || underline === 3) {
                 const underlineLeft = startX + leadingTracking;
                 // Hard-blank portions retain their existing full decoration extent.
@@ -1243,8 +1246,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 && !active.smallCaps && !active.emphasis && !active.rotation && !active.outline && !active.shadow && !active.emboss && !active.imprint
                 && !active.border && !active.image && !active.math && !active.pageField && active.escapementSize === undefined
                 && (active.horizontalScale ?? 100) === 100;
-              // Only unkerned isolated selections use device spans. A uniform
-              // selection keeps its width and uses the text origin with or without kerning.
+              // Physical device spans require unkerned text. Uniform selections
+              // retain the text origin even when their width uses shaped advances.
               isolatedUnderline = ordinaryUnderline && !!active && !active.autoKerning
                 && !!(precedingStyle && !precedingStyle.underline && precedingStyle.start + precedingStyle.length === active.start
                   || following && !following.underline && active.start + active.length === following.start)

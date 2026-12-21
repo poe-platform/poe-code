@@ -16,13 +16,15 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
   const tabs = await retainOdtTabs(content, definitions, storage, signal);
   const tabPositions = new IntegerTable(storage), tabSizes = new IntegerTable(storage);
   const alignment = new IntegerTable(storage), breaks = new IntegerTable(storage);
-  const keepNext = new IntegerTable(storage), left = new IntegerTable(storage);
+  const keepNext = new IntegerTable(storage), left = new IntegerTable(storage), right = new IntegerTable(storage);
   const before = new IntegerTable(storage), after = new IntegerTable(storage);
   for await (const paragraph of content.elements(0, content.count, ["p", "h"], true)) {
     const {alignment: value, breakBefore, indent} = await properties(paragraph);
     // IntegerTable is unsigned; retain the sign in the low bit.
-    const twips = BigInt(Math.round(indent.left * 20));
-    await left.set(BigInt(paragraph.name.start), twips < 0n ? -twips * 2n - 1n : twips * 2n);
+    for (const [table, value] of [[left, indent.left], [right, indent.right]] as const) {
+      const twips = BigInt(Math.round(value * 20));
+      await table.set(BigInt(paragraph.name.start), twips < 0n ? -twips * 2n - 1n : twips * 2n);
+    }
     await alignment.set(BigInt(paragraph.name.start), value === "center" ? 1n : value === "right" ? 2n : 0n);
     await breaks.set(BigInt(paragraph.name.start), breakBefore ? 1n : 0n);
     const stops = await tabs.stops(paragraph);
@@ -37,5 +39,5 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
     if (margins.before !== undefined) await before.set(BigInt(paragraph.name.start), BigInt(Math.round(margins.before * 20)));
     if (margins.after !== undefined) await after.set(BigInt(paragraph.name.start), BigInt(Math.round(margins.after * 20)));
   }
-  return {alignment, breaks, before, after, left, keepNext, tabPositions, tabSizes, defaultTabDistance: tabs.defaultDistance};
+  return {alignment, breaks, before, after, left, right, keepNext, tabPositions, tabSizes, defaultTabDistance: tabs.defaultDistance};
 }

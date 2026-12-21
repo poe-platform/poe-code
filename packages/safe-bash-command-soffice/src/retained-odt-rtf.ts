@@ -244,7 +244,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       if ("field" in part && part.field === "NUMPAGES") await append("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 1}}");
       if ("field" in part && part.field === "PAGE") await append("{\\field{\\*\\fldinst PAGE}{\\fldrslt 1}}");
       if ("alignment" in part) {
-        await append(`\\li${Math.round((part.leftIndent ?? 0) * 20)}`);
+        await append(`\\li${Math.round((part.leftIndent ?? 0) * 20)}\\ri${Math.round((part.rightIndent ?? 0) * 20)}`);
         await append(`\\${part.alignment === "center" ? "qc" : part.alignment === "right" ? "qr" : "ql"} `);
         continue;
       }
@@ -322,7 +322,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     }
     if (!list?.bullet && !list?.numbering) {
       const indent = await document.indent(snapshot, block);
-      if (indent) await append(`\\li${Math.round(indent.left * 20)} `);
+      if (indent) await append(`\\li${Math.round(indent.left * 20)}\\ri${Math.round((indent.right ?? 0) * 20)} `);
     }
     await styledText(document.streamBlock(snapshot, block), document.styles(snapshot, block), list?.bullet || list?.numbering ? encoder.encode(list.label).length : 0);
     await append("\\par}\n");

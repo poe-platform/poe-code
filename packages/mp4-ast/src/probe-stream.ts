@@ -229,7 +229,7 @@ export function buildProbeStream<T extends string | MediaProbeText>(track: Probe
     time_base: containerFormat === "ico" ? "1/90000" : aviTiming ? `${aviTiming.scale / aviClockDivisor}/${aviTiming.rate / aviClockDivisor}` : `1/${track.timescale}`,
     start_pts: unknownStart ? undefined : aviTiming ? Math.round(stats.firstPts * aviTiming.rate / (track.timescale * aviTiming.scale)) : stats.firstPts,
     start_time: unknownStart ? undefined : ((stats.firstPts) / Math.max(1, track.timescale)).toFixed(6),
-    duration_ts: matroska || containerFormat === "ico" || containerFormat === "webvtt" || containerFormat === "wav" && track.duration === 0 ? undefined : aviTiming?.length ?? track.duration,
+    duration_ts: matroska || containerFormat === "apng" || containerFormat === "ico" || containerFormat === "webvtt" || containerFormat === "wav" && track.duration === 0 ? undefined : aviTiming?.length ?? track.duration,
     duration: matroska || containerFormat === "ico" || containerFormat === "webvtt" || containerFormat === "wav" && track.duration === 0 ? undefined : durationSec.toFixed(6),
     bit_rate: containerFormat === "ico" || containerFormat === "webvtt" ? undefined : bitRate,
     nb_frames: adts || matroska || containerFormat === "apng" || containerFormat === "ico" || containerFormat === "au" || containerFormat === "wav" || containerFormat === "webvtt" || track.declaredSampleCount === 0

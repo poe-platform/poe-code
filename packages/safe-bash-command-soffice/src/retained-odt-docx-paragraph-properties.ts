@@ -31,7 +31,7 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
     for (const edge of ["top", "left", "bottom", "right"] as const) {
       const border = box.borders[edge];
       if (border === undefined) continue;
-      borders += border ? `<w:${edge} w:val="${border.style ?? "single"}" w:sz="${Math.round(border.width * 8)}" w:space="0" w:color="${border.color.toUpperCase()}"/>` : `<w:${edge} w:val="nil"/>`;
+      borders += border ? `<w:${edge} w:val="${border.style ?? "single"}" w:sz="${Math.round(border.width * 8)}" w:space="${Math.round(box.padding[edge] ?? 0)}" w:color="${border.color.toUpperCase()}"/>` : `<w:${edge} w:val="nil"/>`;
     }
     if (borders) {
       const bytes = new TextEncoder().encode(`<w:pBdr>${borders}</w:pBdr>`);

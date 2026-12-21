@@ -32,10 +32,10 @@ const borders = (paragraph: XmlElement) => Object.fromEntries((property(paragrap
   .filter(edge => !["nil", "none"].includes(attribute(edge, "val") ?? ""))
   .map(edge => [edge.localName, Object.fromEntries(edge.attributes.map(a => [a.localName, a.value]))]));
 
-// Exact ODT inputs and effective saved-DOCX borders recorded with
+// Exact ODT inputs and effective saved-DOCX borders and padding recorded with
 // @matbee/libreoffice-converter 2.7.2 WASM. Paragraph-default fixtures explicitly
 // disable page borders so these are paragraph-only comparisons.
-for (const sample of recorded) it(`preserves solid paragraph borders (${sample.file})`, async () => {
+for (const sample of recorded) it(`preserves paragraph borders and padding (${sample.file})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-docx-paragraph-borders/${sample.file}`, import.meta.url)));
   const paragraphs = await convert(input);
   assert.deepEqual(paragraphs.map(borders), [sample.borders, {}, sample.borders]);
@@ -77,4 +77,12 @@ for (const failure of ["input", "output", "cancel"] as const) it(`keeps source a
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), previous);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.odt"]);
   } finally {await fs.destroy();}
+});
+
+it("preserves inherited padding, per-edge zero resets and restoration through the file API", async () => {
+  const input = createStoredZipArchive({"content.xml": new TextEncoder().encode('<office:document-content><office:automatic-styles><style:style style:name="Border" style:family="paragraph"><style:paragraph-properties fo:border="1.5pt solid #D22B2B" fo:padding="6pt"/></style:style><style:style style:name="Partial" style:family="paragraph" style:parent-style-name="Border"><style:paragraph-properties fo:padding-top="0pt" fo:padding-right="4pt"/></style:style><style:style style:name="Zero" style:family="paragraph" style:parent-style-name="Partial"><style:paragraph-properties fo:padding="0pt"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="Border">First</text:p><text:p text:style-name="Partial">Partial</text:p><text:p text:style-name="Zero">Zero</text:p><text:p text:style-name="Partial">Partial again</text:p><text:p text:style-name="Border">Resume</text:p></office:text></office:body></office:document-content>')});
+  const paragraphs = await convert(input, "file");
+  assert.deepEqual(paragraphs.map(p => ["top", "right", "bottom", "left"].map(edge => borders(p)[edge]!.space)), [
+    ["6", "6", "6", "6"], ["0", "4", "6", "6"], ["0", "0", "0", "0"], ["0", "4", "6", "6"], ["6", "6", "6", "6"]
+  ]);
 });

@@ -75,7 +75,7 @@ async function convert(input: Uint8Array, route: "command" | "file") {
       assert.ok(rect.y > marked.glyphs.at(-1)!.baselineY, "After stays unfilled");
     }
   });
-  it(`inherits paragraph shading and resets it without moving text (command)`, async () => {
+  it(`inherits paragraph shading through legacy transparency without moving text (command)`, async () => {
     const body = '<text:p text:style-name="Child">Alpha<text:line-break/>Beta</text:p><text:p text:style-name="Off">Clear</text:p><text:p>After</text:p>';
     const styles = (paint: string) => style("Parent", "paragraph", paint) + style("Child", "paragraph", "", "Parent") + style("Off", "paragraph", 'fo:background-color="transparent"', "Parent");
     const marked = await convert(document(body, styles('fo:background-color="#123456"')), "command");
@@ -86,7 +86,7 @@ async function convert(input: Uint8Array, route: "command" | "file") {
     for (const path of marked.paths) assert.deepEqual(path.fillColor, {r: 18 / 255, g: 52 / 255, b: 86 / 255});
     for (const glyph of marked.glyphs) {
       const covered = marked.paths.some(p => p.segments.some(s => s.kind === "rect" && s.y < glyph.baselineY && s.y + s.height > glyph.baselineY));
-      assert.equal(covered, glyph.baselineY >= marked.glyphs[5]!.baselineY);
+      assert.equal(covered, glyph.baselineY > marked.glyphs.at(-1)!.baselineY);
     }
   });
 }
@@ -116,5 +116,5 @@ it("uses default paragraph shading across wrapped lines with separate character 
   assert.ok(black.length > 2);
   assert.deepEqual(red, plain.paths);
   const clear = marked.glyphs.at(-1)!;
-  assert.ok(black.every(p => p.segments.every(s => s.kind !== "rect" || s.y > clear.baselineY)));
+  assert.ok(black.some(p => p.segments.some(s => s.kind === "rect" && s.y < clear.baselineY && s.y + s.height > clear.baselineY)));
 });

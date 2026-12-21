@@ -44,8 +44,8 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
         }
       }
       const color = await small(owner, properties, "background-color");
-      if (color === "transparent") background = 0n;
-      else if (color?.length === 7 && color[0] === "#" && Array.from(color.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char))) background = BigInt(parseInt(color.slice(1), 16) + 1);
+      // Legacy transparent paragraph backgrounds inherit the parent/default fill.
+      if (color?.length === 7 && color[0] === "#" && Array.from(color.slice(1)).every(char => "0123456789abcdefABCDEF".includes(char))) background = BigInt(parseInt(color.slice(1), 16) + 1);
       const value = await small(owner, properties, "text-align");
       if (value !== undefined) alignment = value === "center" ? 1n : value === "right" || value === "end" ? 2n : value === "justify" ? 3n : 0n;
       const last = await small(owner, properties, "text-align-last");

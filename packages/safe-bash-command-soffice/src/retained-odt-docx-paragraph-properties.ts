@@ -17,7 +17,7 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
   const fonts = await retainOdtFonts(content, definitions, storage, signal);
   const tabs = await retainOdtTabs(content, definitions, storage, signal);
   const tabPositions = new IntegerTable(storage), tabSizes = new IntegerTable(storage);
-  const alignment = new IntegerTable(storage), breaks = new IntegerTable(storage);
+  const alignment = new IntegerTable(storage), breaks = new IntegerTable(storage), backgrounds = new IntegerTable(storage);
   const ordinary = new IntegerTable(storage);
   for await (const paragraph of content.elements(0, content.count, ["p", "h", "table", "list"], true)) {
     if (await content.name(paragraph.name) === "p") await ordinary.set(BigInt(paragraph.name.start), 1n);
@@ -25,7 +25,8 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
   const keepNext = new IntegerTable(storage), keepLines = new IntegerTable(storage), widowControl = new IntegerTable(storage), left = new IntegerTable(storage), right = new IntegerTable(storage);
   const before = new IntegerTable(storage), after = new IntegerTable(storage), firstLine = new IntegerTable(storage), line = new IntegerTable(storage);
   for await (const paragraph of content.elements(0, content.count, ["p", "h"], true)) {
-    const {alignment: value, breakBefore, breakAfter, indent, keepNext: keep, keepLines: together, widowControl: widow} = await properties(paragraph);
+    const {alignment: value, background, breakBefore, breakAfter, indent, keepNext: keep, keepLines: together, widowControl: widow} = await properties(paragraph);
+    if (background !== undefined) await backgrounds.set(BigInt(paragraph.name.start), BigInt(`0x${background}`) + 1n);
     // IntegerTable is unsigned; retain the sign in the low bit.
     for (const [table, value] of [[left, indent.left], [right, indent.right], [firstLine, indent.firstLine]] as const) {
       const twips = BigInt(Math.round(value * 20));
@@ -56,5 +57,5 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
     if (margins.before !== undefined) await before.set(BigInt(paragraph.name.start), BigInt(Math.round(margins.before * 20)));
     if (margins.after !== undefined) await after.set(BigInt(paragraph.name.start), BigInt(Math.round(margins.after * 20)));
   }
-  return {ordinary, alignment, breaks, before, after, line, left, right, firstLine, keepNext, keepLines, widowControl, tabPositions, tabSizes, defaultTabDistance: tabs.defaultDistance};
+  return {ordinary, alignment, breaks, backgrounds, before, after, line, left, right, firstLine, keepNext, keepLines, widowControl, tabPositions, tabSizes, defaultTabDistance: tabs.defaultDistance};
 }

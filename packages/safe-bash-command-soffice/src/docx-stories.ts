@@ -751,9 +751,10 @@ export class DocxStoryLines<Image = never> {
         return width + Math.round(layout * 20) / 20 - measured;
       }, this.width);
       // Subtract in whole twips: 8.4pt / 14 gaps must not floor to 11 twips.
-      const spacingTwips = gaps ? Math.max(0, this.roundFootnotePortions
+      const glueTwips = Math.max(0, this.roundFootnotePortions
         ? Math.round((this.maximum - this.right) * 20) + 1 - Math.round(width * 20)
-        : Math.round((this.maximum - this.right - width) * 20)) / gaps : 0;
+        : Math.round((this.maximum - this.right - width) * 20));
+      const spacingTwips = gaps ? glueTwips / gaps : 0;
       const spacing = spacingTwips / 20;
       if (spacing) {
         let offset = 0;
@@ -781,10 +782,13 @@ export class DocxStoryLines<Image = never> {
                 x += leading + docxRunWidth(" ", size, !!run.bold, !!run.italic, run.fontFamily, false, 0, true) + trailing;
               }
             }
-            // A real style boundary starts at the rounded layout end, without
-            // carrying the preceding portion's PDF rounding loss into it.
+            // Writer's CalcNewBlock keeps hundredths of a twip (spacing
+            // precision 100). CalcSpacing multiplies by the portion's spaces
+            // before truncating; Move adds that expansion to its rounded width.
+            // Keep cumulative glyph painting and its PDF rounding independent.
+            const spaceAdd = Math.trunc(glueTwips * 100 / gaps);
             offset += Math.round(docxFitWidth(run.text, size, !!run.bold, !!run.italic, run.fontFamily) * 20) / 20
-              - this.measureText(run.text, run) + (words.length - 1) * twips / 20;
+              - this.measureText(run.text, run) + Math.trunc((words.length - 1) * spaceAdd / 100) / 20;
             return parts;
           }
           let x = run.x, loss = 0;

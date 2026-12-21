@@ -4,16 +4,17 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 export async function varblur(
   main: MediaVideoFrame[], radiusMap: MediaVideoFrame[], argument: string, budget: MediaBudgetTracker, signal?: AbortSignal
 ): Promise<MediaVideoFrame[]> {
-  const options = { min_r: 0, max_r: 8, planes: 15, eof_action: 0, shortest: 0, repeatlast: 1 };
+  const options = { min_r: 0, max_r: 8, planes: 15, eof_action: 0, shortest: 0, repeatlast: 1, ts_sync_mode: 0 };
   const parts = argument ? argument.split(":") : [];
   if (parts.at(-1) === "") parts.pop();
   for (const [index, part] of parts.entries()) {
     const separator = part.indexOf("=");
-    const key = separator < 0 ? ["min_r", "max_r", "planes", "eof_action", "shortest", "repeatlast"][index] : part.slice(0, separator).trim();
+    const key = separator < 0 ? ["min_r", "max_r", "planes", "eof_action", "shortest", "repeatlast", "ts_sync_mode"][index] : part.slice(0, separator).trim();
     const text = (separator < 0 ? part : part.slice(separator + 1)).trim();
-    if (key !== "min_r" && key !== "max_r" && key !== "planes" && key !== "eof_action" && key !== "shortest" && key !== "repeatlast") throw new Error(`varblur: unsupported option ${key}`);
+    if (key !== "min_r" && key !== "max_r" && key !== "planes" && key !== "eof_action" && key !== "shortest" && key !== "repeatlast" && key !== "ts_sync_mode") throw new Error(`varblur: unsupported option ${key}`);
     const value = key === "eof_action" && text === "endall" ? 1 :
-      key === "eof_action" && text === "repeat" ? 0 : key === "eof_action" && text === "pass" ? 2 : Number(text);
+      key === "eof_action" && text === "repeat" ? 0 : key === "eof_action" && text === "pass" ? 2 :
+      key === "ts_sync_mode" && text === "default" ? 0 : key === "ts_sync_mode" && text === "nearest" ? 1 : Number(text);
     const min = key === "max_r" ? 1 : 0;
     const max = key === "min_r" ? 254 : key === "max_r" ? 255 : key === "planes" ? 15 : key === "eof_action" ? 2 : 1;
     if (!text || !Number.isInteger(value) || value < min || value > max) throw new Error(`varblur: invalid ${key}`);
@@ -26,19 +27,30 @@ export async function varblur(
   const output: MediaVideoFrame[] = [];
   const minRadius = 2 * options.min_r + 1;
   const scale = Math.fround(2 * (options.max_r - options.min_r) / 255);
-  const count = stop ? Math.min(main.length, radiusMap.length) : main.length;
-  for (let index = 0; index < count; index++) {
-    const frame = main[index]!;
+  const lastMapPts = radiusMap.at(-1)?.ptsSeconds ?? -Infinity;
+  let mapIndex = -1;
+  for (let index = 0; index < main.length || !stop && !pass && mapIndex + 1 < radiusMap.length; index++) {
+    const frame = main[index] ?? main.at(-1);
+    if (!frame) break;
+    // Main timestamps drive output until EOF, then remaining map timestamps
+    // drive repetitions of the final main picture.
+    const timing = main[index] ?? radiusMap[mapIndex + 1]!;
+    if (stop && timing.ptsSeconds > lastMapPts + 1e-9) break;
     await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
-    if (pass && index >= radiusMap.length) { output.push(frame); continue; }
-    const other = radiusMap[Math.min(index, radiusMap.length - 1)]!;
+    while (radiusMap[mapIndex + 1]) {
+      const next = radiusMap[mapIndex + 1]!, previous = radiusMap[mapIndex];
+      // At an exact midpoint, retain the earlier radius map.
+      if (next.ptsSeconds > timing.ptsSeconds + 1e-9 && !(options.ts_sync_mode && previous &&
+          next.ptsSeconds - timing.ptsSeconds < timing.ptsSeconds - previous.ptsSeconds - 1e-9)) break;
+      mapIndex++;
+      if (mapIndex % 4096 === 4095) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+    }
+    signal?.throwIfAborted();
+    if (pass && timing.ptsSeconds > lastMapPts + 1e-9) { output.push(frame); continue; }
+    if (mapIndex < 0) continue;
+    const other = radiusMap[mapIndex]!;
     const { width, height } = frame;
     if (width !== other.width || height !== other.height) throw new Error("varblur: inputs must have matching dimensions");
-    // After secondary EOF, reuse its pixels without changing the main timing.
-    if (index < radiusMap.length && Math.abs(frame.ptsSeconds - other.ptsSeconds) > 1e-9 ||
-        Math.abs(frame.durationSeconds - other.durationSeconds) > 1e-9) {
-      throw new Error("varblur: inputs must have matching timestamps and frame durations");
-    }
     const planes = frame.native?.format === 5 ? 3 : 1;
     if ([frame, other].some(input => !input.native || ![5, 8].includes(input.native.format) ||
         input.native.format !== frame.native?.format ||
@@ -46,7 +58,15 @@ export async function varblur(
         input.native.pixels.length !== width * height * planes)) {
       throw new Error("varblur: requires matching native 8-bit gray or YUV444P inputs");
     }
-    if (!(options.planes & ((1 << planes) - 1))) { output.push(frame); continue; }
+    if (!(options.planes & ((1 << planes) - 1))) {
+      if (index < main.length) output.push(frame);
+      else {
+        budget.recordFrame(width, height);
+        budget.allocateMemory(136);
+        output.push({ ...frame, ptsSeconds: timing.ptsSeconds });
+      }
+      continue;
+    }
     if (width < 2 || height < 2) throw new Error("varblur: requires dimensions of at least 2x2");
     const source = frame.native!;
     const radiusPixels = other.native!.pixels;
@@ -121,7 +141,7 @@ export async function varblur(
         }
       } finally { budget.releaseMemory(scratch); }
     }
-    output.push({ ...frame, data, native: { ...source, pixels, rgba: data } });
+    output.push({ ...frame, ptsSeconds: timing.ptsSeconds, data, native: { ...source, pixels, rgba: data } });
   }
   return output;
 }

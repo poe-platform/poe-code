@@ -10,9 +10,9 @@ function frame(width = 128, height = 128, format = 8) {
     native: { pixels, rgba: data, width, height, format, colorspace: 0, fullRange: 1 } };
 }
 
-it("rejects mismatched geometry, timing, and native pixel formats", async () => {
+it("rejects mismatched geometry and native pixel formats", async () => {
   const input = frame(4, 4);
-  for (const other of [frame(2, 8), frame(4, 4, 5), { ...input, ptsSeconds: 1.5 }, { ...input, durationSeconds: 0.5 },
+  for (const other of [frame(2, 8), frame(4, 4, 5),
     { ...input, native: { ...input.native, format: 30 } },
     { ...input, native: { ...input.native, rgba: new Uint8Array(64) } }]) {
     await assert.rejects(varblur([input], [other], "", new MediaBudgetTracker()), /varblur:/);

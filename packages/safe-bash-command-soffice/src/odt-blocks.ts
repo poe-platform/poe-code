@@ -51,12 +51,17 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       if (set.localName !== "config-item-set" || attribute(set, "name") !== "ooo:configuration-settings") continue;
       // An imported configuration uses the legacy false default for omission.
       propLineSpacingShrinksFirstLine = false;
+      // xmlimp.cxx enables this legacy override only when configuration exists.
+      let forceZeroExternalLeading = true;
       for (const item of set.children) {
         if (item.localName !== "config-item" || attribute(item, "type") !== "boolean") continue;
         const name = attribute(item, "name");
         if (name === "AddExternalLeading") addExternalLeading = item.text.trim() !== "false" && item.text.trim() !== "0";
+        else if (name === "UnxForceZeroExtLeading") forceZeroExternalLeading = item.text.trim() === "true" || item.text.trim() === "1";
         else if (name === "PropLineSpacingShrinksFirstLine") propLineSpacingShrinksFirstLine = item.text.trim() === "true" || item.text.trim() === "1";
       }
+      // Both settings select the same physical metric without external leading.
+      addExternalLeading &&= !forceZeroExternalLeading;
     }
   }
   const margins = (name: string | undefined): OdtImageMargins => {

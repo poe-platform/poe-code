@@ -74,14 +74,19 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
           for await (const set of configuration.elements(0, configuration.count, ["config-item-set"], true)) {
             if (await attribute(set, "name") !== "ooo:configuration-settings") continue;
             options.blocks.propLineSpacingShrinksFirstLine = false;
+            // xmlimp.cxx enables this legacy override only for imported settings.
+            let forceZeroExternalLeading = true;
             for await (const item of configuration.elements(set.open + 1, set.end, ["config-item"], true)) {
               const name = await attribute(item, "name");
-              if (name !== "PropLineSpacingShrinksFirstLine" && name !== "AddExternalLeading" || await attribute(item, "type") !== "boolean" || item.body.length > 64) continue;
+              if (name !== "PropLineSpacingShrinksFirstLine" && name !== "AddExternalLeading" && name !== "UnxForceZeroExtLeading" || await attribute(item, "type") !== "boolean" || item.body.length > 64) continue;
               let value = "";
               for await (const bytes of settingsXml.value(item.body, true)) value += new TextDecoder().decode(bytes);
               if (name === "AddExternalLeading") options.blocks.addExternalLeading = value.trim() !== "false" && value.trim() !== "0";
+              else if (name === "UnxForceZeroExtLeading") forceZeroExternalLeading = value.trim() === "true" || value.trim() === "1";
               else options.blocks.propLineSpacingShrinksFirstLine = value.trim() === "true" || value.trim() === "1";
             }
+            // Select the existing physical metric once, regardless of item order.
+            options.blocks.addExternalLeading = options.blocks.addExternalLeading !== false && !forceZeroExternalLeading;
           }
         } finally { await settingsXml.close(); }
       }

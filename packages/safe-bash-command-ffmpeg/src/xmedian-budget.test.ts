@@ -73,7 +73,7 @@ it("validates xmedian options and incompatible inputs", async () => {
     "percentile=-0.1", "percentile=1.1", "percentile=NaN", "percentile=", "unknown=1"]) {
     assert.throws(() => parseXmedianOptions(argument), /xmedian:/);
   }
-  assert.deepEqual(parseXmedianOptions("3:4:1"), { inputs: 3, planes: 4, percentile: 1 });
+  assert.deepEqual(parseXmedianOptions("3:4:1"), { inputs: 3, planes: 4, percentile: 1, eof_action: 0, shortest: 0 });
   for (const change of [
     (source: MediaVideoFrame[][]) => { source.pop(); },
     (source: MediaVideoFrame[][]) => { source[1]!.pop(); },
@@ -93,4 +93,58 @@ it("releases temporary reservations when the sorting buffer exceeds the memory l
   budget.allocateMemory(7);
   await assert.rejects(xmedian(inputs(1, 4), parseXmedianOptions("inputs=4"), budget), /maxMemoryBytes/);
   assert.equal(budget.getStats().currentMemoryBytes, 7);
+});
+
+it("stops at any shortest input without retaining or charging discarded frames", async () => {
+  for (const argument of ["shortest=1", "shortest=true", "eof_action=endall", "eof_action=1", "shortest=0:eof_action=endall"]) {
+    for (let shortest = 0; shortest < 3; shortest++) {
+      const source = inputs();
+      source[shortest]!.pop();
+      const retained = 16 * 16 * 7;
+      const limit = 2 * retained + 128 + 3;
+      const budget = new MediaBudgetTracker({ maxMemoryBytes: limit, maxFrames: 1 });
+      const output = await xmedian(source, parseXmedianOptions(argument), budget);
+      assert.equal(output.length, 1);
+      assert.equal(output[0]!.ptsSeconds, 0);
+      assert.equal(budget.getStats().currentMemoryBytes, retained);
+      assert.equal(budget.getStats().peakMemoryBytes, limit);
+      assert.equal(budget.getStats().decodedFrames, 1);
+      await assert.rejects(xmedian(source, parseXmedianOptions(argument),
+        new MediaBudgetTracker({ maxMemoryBytes: limit - 1 })), /maxMemoryBytes/);
+      source[shortest]!.pop();
+      assert.deepEqual(await xmedian(source, parseXmedianOptions(argument),
+        new MediaBudgetTracker({ maxMemoryBytes: 0, maxFrames: 0 })), []);
+    }
+  }
+});
+
+it("validates termination options and retains equal-length checks when termination is disabled", async () => {
+  for (const argument of ["shortest=garbage", "shortest=2", "eof_action=garbage", "eof_action=2"]) {
+    assert.throws(() => parseXmedianOptions(argument), /xmedian:/);
+  }
+  const source = inputs();
+  source[1]!.pop();
+  for (const argument of ["shortest=0", "shortest=false", "eof_action=repeat", "eof_action=0"]) {
+    await assert.rejects(xmedian(source, parseXmedianOptions(argument), new MediaBudgetTracker()), /matching frame counts/);
+  }
+});
+
+it("honors cancellation and frame and pixel budgets while stopping at EOF", async () => {
+  const source = inputs(64);
+  source[1]!.pop();
+  for (const argument of ["shortest=1", "eof_action=endall"]) {
+    const options = parseXmedianOptions(argument);
+    for (const limits of [{ maxFrames: 0 }, { maxPixelsPerFrame: 4095 }]) {
+      const budget = new MediaBudgetTracker(limits);
+      await assert.rejects(xmedian(source, options, budget), /maxFrames|maxPixelsPerFrame/);
+      assert.equal(budget.getStats().currentMemoryBytes, 0);
+    }
+    const controller = new AbortController();
+    const reason = new Error("cancel stopped median");
+    const budget = new MediaBudgetTracker();
+    let checks = 0;
+    budget.checkCpu = () => { if (++checks === 4) controller.abort(reason); };
+    await assert.rejects(xmedian(source, options, budget, controller.signal), error => error === reason);
+    assert.equal(budget.getStats().currentMemoryBytes, 0);
+  }
 });

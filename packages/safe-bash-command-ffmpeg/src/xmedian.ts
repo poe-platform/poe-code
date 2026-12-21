@@ -1,22 +1,27 @@
 import { scaleVideoPicture, type MediaBudgetTracker, type MediaVideoFrame } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
+import { parseFilterBoolean } from "./filter-boolean.js";
 import { parseFilterExpression } from "./filter-expression.js";
 
 export function parseXmedianOptions(argument: string) {
-  const defaults = { inputs: 3, planes: 15, percentile: 0.5 };
+  const defaults = { inputs: 3, planes: 15, percentile: 0.5, eof_action: 0, shortest: 0 };
   const values = { ...defaults };
   const parts = argument ? argument.split(":") : [];
   if (parts.at(-1) === "") parts.pop();
   for (const [index, part] of parts.entries()) {
     const equal = part.indexOf("=");
     const key = equal < 0 ? Object.keys(values)[index] : part.slice(0, equal).trim();
-    if (key !== "inputs" && key !== "planes" && key !== "percentile") throw new Error(`xmedian: unsupported option ${key}`);
+    if (key === "shortest") {
+      values.shortest = Number(parseFilterBoolean(part.slice(equal + 1).trim(), "xmedian: invalid shortest"));
+      continue;
+    }
+    if (key !== "inputs" && key !== "planes" && key !== "percentile" && key !== "eof_action") throw new Error(`xmedian: unsupported option ${key}`);
     const min = key === "inputs" ? 3 : 0;
     const max = key === "inputs" ? 255 : key === "planes" ? 15 : 1;
     const value = parseFilterExpression(equal < 0 ? part : part.slice(equal + 1), "xmedian", {
-      min, max, default: defaults[key]
+      min, max, default: defaults[key], ...(key === "eof_action" ? { repeat: 0, endall: 1 } : {})
     });
-    if (!Number.isFinite(value) || value < min || value > max) throw new RangeError(`xmedian: ${key} must be between ${min} and ${max}`);
+    if (!Number.isFinite(value) || value < min || value > max || key === "eof_action" && !Number.isInteger(value)) throw new RangeError(`xmedian: ${key} must be between ${min} and ${max}`);
     values[key] = key === "percentile" ? Math.fround(value)
       : value % 1 === 0.5 ? 2 * Math.round(value / 2) : Math.round(value);
   }
@@ -31,9 +36,11 @@ export async function xmedian(
   const count = options.inputs;
   if (inputs.length !== count) throw new Error(`xmedian: expected ${count} video inputs`);
   const main = inputs[0]!;
-  if (inputs.some(frames => frames.length !== main.length)) throw new Error("xmedian: inputs must have matching frame counts");
+  const stop = options.shortest || options.eof_action === 1;
+  const frameCount = stop ? Math.min(...inputs.map(frames => frames.length)) : main.length;
+  if (!stop && inputs.some(frames => frames.length !== main.length)) throw new Error("xmedian: inputs must have matching frame counts");
   const output: MediaVideoFrame[] = [];
-  if (!main.length) return output;
+  if (!frameCount) return output;
   const center = Math.floor(count / 2);
   const rank = Math.max(count % 2 ? 0 : 1, Math.min(count - 1, Math.trunc(Math.fround(2 * center * options.percentile))));
   const sampleWork = count * (1 + Math.ceil(Math.log2(count)));
@@ -42,7 +49,8 @@ export async function xmedian(
     budget.allocateMemory(count);
     const samples = new Uint8Array(count);
     let work = 0;
-    for (const [index, frame] of main.entries()) {
+    for (let index = 0; index < frameCount; index++) {
+      const frame = main[index]!;
       await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
       const { width, height } = frame;
       const area = width * height;

@@ -338,8 +338,9 @@ export function createCellValidator(limits: WorkbookLimits, onWork?: (amount: nu
           invalid("Valid UTF-8 must use an ordinary string value");
         if (value.kind === "number") optionalType(value.format, "string", "Invalid number value format");
       }
+      if (cell.richText === undefined) return;
       const boundaries = new Set<number>();
-      for (const run of cell.richText ?? []) {
+      for (const run of cell.richText) {
         checkRecord(run);
         checkRecord(run.attributes);
         if (
@@ -454,9 +455,9 @@ export function snapshotWorkbook(book: Workbook, limits: WorkbookLimits, onWork?
       !["visible", "hidden", "very-hidden"].includes(sheet.visibility)
     )
       invalid("Invalid sheet visibility");
-    const addresses = new Set<string>();
+    const addresses = new Set<number>();
     for (const cell of sheet.cells) validation.validate(cell, size, () => {
-      const key = `${cell.row}:${cell.column}`;
+      const key = cell.row * MAX_SHEET_SIZE.columns + cell.column;
       if (addresses.has(key)) invalid("Duplicate cell address");
       addresses.add(key);
     });

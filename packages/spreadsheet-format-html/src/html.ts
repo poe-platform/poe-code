@@ -5,7 +5,7 @@ import { formattingLocale } from "@poe-code/spreadsheet-engine/formatting/locale
 import type { FormatHost } from "@poe-code/spreadsheet-engine/formatting/number-format";
 import { Tokenizer } from "htmlparser2";
 import { SsconvertError, type CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
-import { DEFAULT_SHEET_SIZE, formatA1, parseA1, type Cell, type ImportedValue, type Range, type Workbook } from "@poe-code/spreadsheet-ast";
+import { DEFAULT_SHEET_SIZE, MAX_SHEET_SIZE, formatA1, parseA1, type Cell, type ImportedValue, type Range, type Workbook } from "@poe-code/spreadsheet-ast";
 import { inferText } from "@poe-code/spreadsheet-engine/workbook/updates/inference";
 import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
 import { htmlAutoClose, htmlElements, htmlEntities } from "./html-schema.js";
@@ -373,6 +373,12 @@ const richUnderlineClasses: Readonly<Record<string, string>> = {
   "single-line": "underline", "double-line": "doubleunderline", "error-line": "errorunderline"
 };
 
+function cellKey(row: number, column: number): number | string {
+  return Number.isInteger(row) && Number.isInteger(column) &&
+    row >= 0 && row < MAX_SHEET_SIZE.rows && column >= 0 && column < MAX_SHEET_SIZE.columns
+    ? row * MAX_SHEET_SIZE.columns + column : `${row}:${column}`;
+}
+
 /** Provider profiles select syntax; all five savers share this byte writer. */
 export function createHtmlWriter(profile: HtmlExportProfile): NonNullable<import("@poe-code/spreadsheet-engine/codecs/types").Codec["write"]> {
   return async (book, _options, context, selection) => {
@@ -401,7 +407,7 @@ export function createHtmlWriter(profile: HtmlExportProfile): NonNullable<import
       const objects = sheet.unsupportedRecords?.filter(r => r.kind === "Objects").flatMap(r => metadataNode(r.data, tick)?.children ?? []) ?? [];
       const view = sheet.view?.gnumeric;
       const displayFormulas = Boolean(view && typeof view === "object" && !Array.isArray(view) && Number((view as Readonly<Record<string, ImportedValue>>).DisplayFormulas ?? 0));
-      const cells = new Map<string, Cell>();
+      const cells = new Map<number | string, Cell>();
       let startRow = Infinity, startColumn = Infinity, endRow = 0, endColumn = 0;
       const extend = (range: Range) => {
         startRow = Math.min(startRow, range.startRow); startColumn = Math.min(startColumn, range.startColumn);
@@ -409,7 +415,7 @@ export function createHtmlWriter(profile: HtmlExportProfile): NonNullable<import
       };
       for (const cell of sheet.cells) {
         tick(); if (cells.size >= context.limits.cells) limit("cells");
-        cells.set(`${cell.row}:${cell.column}`, cell);
+        cells.set(cellKey(cell.row, cell.column), cell);
         const value = cell.cachedResult ?? cell.value;
         if (value.kind !== "blank" && !(value.kind === "string" && value.value === "")) {
           extend({ startRow: cell.row, endRow: cell.row, startColumn: cell.column, endColumn: cell.column });
@@ -442,7 +448,7 @@ export function createHtmlWriter(profile: HtmlExportProfile): NonNullable<import
           let merge: Range | undefined;
           for (const candidate of sheet.merges ?? []) { tick(); if (row >= candidate.startRow && row <= candidate.endRow && column >= candidate.startColumn && column <= candidate.endColumn) { merge = candidate; break; } }
           if (merge && (row !== merge.startRow || column !== merge.startColumn)) continue;
-          const cell = cells.get(`${row}:${column}`), style = styleAt(row, column, cell), a = style?.attributes ?? {};
+          const cell = cells.get(cellKey(row, column)), style = styleAt(row, column, cell), a = style?.attributes ?? {};
           const font = style?.children.find(n => n.name === "Font"), f = font?.attributes ?? {};
           let color = htmlRgb(a.Fore);
           const value = cell?.cachedResult ?? cell?.value;
@@ -470,7 +476,7 @@ export function createHtmlWriter(profile: HtmlExportProfile): NonNullable<import
               if (color !== "000000") put(` color:#${color};`);
               if (Number(a.Hidden ?? 0)) put(" visibility:hidden;");
             }
-            const endStyle = merge ? styleAt(merge.endRow, merge.endColumn, cells.get(`${merge.endRow}:${merge.endColumn}`)) : style;
+            const endStyle = merge ? styleAt(merge.endRow, merge.endColumn, cells.get(cellKey(merge.endRow, merge.endColumn))) : style;
             for (const edge of merge ? ["Top", "Left", "Bottom", "Right"] : ["Top", "Bottom", "Left", "Right"]) {
               const border = (merge && (edge === "Bottom" || edge === "Right") ? endStyle : style)?.children.find(n => n.name === "StyleBorder")?.children.find(n => n.name === edge);
               const line = htmlBorderStyles[Number(border?.attributes.Style ?? 0)];

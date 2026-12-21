@@ -1,0 +1,507 @@
+{
+  "reference": "@matbee/libreoffice-converter@2.7.2",
+  "wrapperGitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "note": "Recorded WASM DOCX properties resolved through defaults and named ancestry; RTF qj rereads as both. Centered last lines normalize to ordinary justification in both export formats.",
+  "texts": [
+    "First marker: Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.",
+    "Reset marker: Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma.",
+    "Resume marker: Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma."
+  ],
+  "cases": [
+    {
+      "name": "arial-normal-direct",
+      "inputSha256": "e205592ccd18831cc52291b09d03ff35e198658bd0b197b0ec00bf56bb27fe3c",
+      "docxSha256": "766c1801b56b4bc2f3714e2ab197d7da18276e2151cd60d82ee959fb31f1cde6",
+      "rtfSha256": "01436e92598e90e07bc3b219301ca16f03d2232681587c9764cadc7318f338e3",
+      "alignment": [
+        "left",
+        "left",
+        "left"
+      ]
+    },
+    {
+      "name": "arial-normal-inherited",
+      "inputSha256": "790dc886ff4bfd4dd12d34e518df8f31db6dce86ca66b309d662cbc6d4cbecc6",
+      "docxSha256": "40a2684150e427a2fa9e4c10b33e1eccb6e835ba7b6edbbd2da84a486dcac4ee",
+      "rtfSha256": "173d40c8b728ddd7a22b32315ffc88dc3167a48b2fdbb17c73e8e96c48a5c052",
+      "alignment": [
+        "left",
+        "left",
+        "left"
+      ]
+    },
+    {
+      "name": "arial-normal-default",
+      "inputSha256": "a2a19099d19c0f05149202b9c4a0dd984c644f20017fbbcd262059ac9013bfa6",
+      "docxSha256": "d43db3a4ff28ae43f8afbed496006e3b4a011e6df8c92413b6ad29fc4ee7033d",
+      "rtfSha256": "f96a375f18123c8b8ac50c5c2de24c3e59b4fe4b4074633e355edd1116a4e077",
+      "alignment": [
+        "left",
+        "left",
+        "left"
+      ]
+    },
+    {
+      "name": "arial-center-direct",
+      "inputSha256": "a50d9ac5d6456c62e1e1df432be77907660f581a64f882e9f1152642d815d592",
+      "docxSha256": "cdfcd585da7f5b92594850de883550cb9e1884bf71f7f523006097e6df2dc974",
+      "rtfSha256": "731eb8b87d2edc2bc2968dcd27edab158beeb871ae7650401edbdf6cb273de9a",
+      "alignment": [
+        "center",
+        "left",
+        "center"
+      ]
+    },
+    {
+      "name": "arial-center-inherited",
+      "inputSha256": "a74d09b6d25fa8dd909e71080cc174fb7d93ebba37974cef9e5b28cb94bcc0ee",
+      "docxSha256": "a59a7a8c0818f15fb6f6b565e875ea6652c2472a2af625738c4ec2ad897a89b3",
+      "rtfSha256": "93a3ff20b70967a96585e9e2f84aedc86b9b5901f9fe7c9323ab02cc09049b7a",
+      "alignment": [
+        "center",
+        "left",
+        "center"
+      ]
+    },
+    {
+      "name": "arial-center-default",
+      "inputSha256": "19b7af6a55acdb106fd51a6bb6e2dfdd5e27397376169ca74980dd4570b7f672",
+      "docxSha256": "34e870f42c77fae1a94e138a5230008f885046afb663179c858bf52ccf3e92e1",
+      "rtfSha256": "86d6c1d050fc1165afe487e3b9b4a473ff5559b02dd0522bd4d499fcf94ecf7f",
+      "alignment": [
+        "center",
+        "left",
+        "center"
+      ]
+    },
+    {
+      "name": "arial-right-direct",
+      "inputSha256": "f40f16f6c2157d91f2594dfd6d02ee2327870481e11cd5b75063ab702bb7564a",
+      "docxSha256": "ec4b5b9519e211162f8b761545745ae8535c490755bfe4a8f780dd1fb46a0cb2",
+      "rtfSha256": "2ce7366e2631f6ce008e5550221af6b2a226e57b30a6f14bb7583b38975a5eb8",
+      "alignment": [
+        "right",
+        "left",
+        "right"
+      ]
+    },
+    {
+      "name": "arial-right-inherited",
+      "inputSha256": "dc3bf1edb5bd64a3f5c6e18b8c0c189278b315e6562a19083df52e1b65d27cfe",
+      "docxSha256": "b7f2947a11580609823721877ef124002fcdd0cb50b6e5b89be18e43e923b8d0",
+      "rtfSha256": "9ae702538236a2ec31afaf9e3994c655f79ff7916db4ae26bfe6bf0ac9dbeb51",
+      "alignment": [
+        "right",
+        "left",
+        "right"
+      ]
+    },
+    {
+      "name": "arial-right-default",
+      "inputSha256": "226384cb74f6271b7a6524a6e3a1a7c4e40c0fb159cba125024a947248251d5b",
+      "docxSha256": "98b053b69efec2b69d3b2418eaf2614c226de09dfec67e64f01ab3dfad9c8a5b",
+      "rtfSha256": "99e019d9baeef4386200bba0070da5fecda66fa823d1ad1417006595475967f7",
+      "alignment": [
+        "right",
+        "left",
+        "right"
+      ]
+    },
+    {
+      "name": "arial-justify-direct",
+      "inputSha256": "edfc57ab61090b423a91f36e829fc6592c666c0ccf07c51d8337fcb9841ff70b",
+      "docxSha256": "cb1d6d1886498a07174558df0a8502a614c1dc32ea5680e0d4848d12546d0226",
+      "rtfSha256": "8846af1d4bed2162e7576d1e9fcc000da0258ad284c4a472b346119f3479fcd5",
+      "alignment": [
+        "both",
+        "left",
+        "both"
+      ]
+    },
+    {
+      "name": "arial-justify-inherited",
+      "inputSha256": "ad9f5277e0f5d5edea50ba3391714359671914b2060346566de50fe0adefd3f9",
+      "docxSha256": "8a97babac6b558f98bbe02758b817de9b19797eb5c0d88a9c115e1bce04886ba",
+      "rtfSha256": "2f825dd0b2d6b7918109647481ea0f0d6e507c439b1d1881468b4a29074e7c4d",
+      "alignment": [
+        "both",
+        "left",
+        "both"
+      ]
+    },
+    {
+      "name": "arial-justify-default",
+      "inputSha256": "730bc49a5e7be0606076f7241aebf5e19d0ad7c5a632ccf610c2dc80e20a0d2e",
+      "docxSha256": "955a19e0204d9b006a51731dc2e66c8b68bccdce0a9b24d701cc41a69d4e7c8b",
+      "rtfSha256": "0b5d2ec8d60049740588890969e11ab4a865afec8b6b3b189e8c765137bb0121",
+      "alignment": [
+        "both",
+        "left",
+        "both"
+      ]
+    },
+    {
+      "name": "arial-lastcenter-direct",
+      "inputSha256": "789d6794b898bb12c76b4946deef88379e40582c5aa6fa28f14bc676b7bfb852",
+      "docxSha256": "cb1d6d1886498a07174558df0a8502a614c1dc32ea5680e0d4848d12546d0226",
+      "rtfSha256": "8846af1d4bed2162e7576d1e9fcc000da0258ad284c4a472b346119f3479fcd5",
+      "alignment": [
+        "both",
+        "left",
+        "both"
+      ]
+    },
+    {
+      "name": "arial-lastcenter-inherited",
+      "inputSha256": "22c9ec951f9a6ae730ca3c3490998ad40a21642b0afb4782acb6b5e79f219e6d",
+      "docxSha256": "8a97babac6b558f98bbe02758b817de9b19797eb5c0d88a9c115e1bce04886ba",
+      "rtfSha256": "2f825dd0b2d6b7918109647481ea0f0d6e507c439b1d1881468b4a29074e7c4d",
+      "alignment": [
+        "both",
+        "left",
+        "both"
+      ]
+    },
+    {
+      "name": "arial-lastcenter-default",
+      "inputSha256": "0c24b36e5a03c4f80c38695c3dcd99fb7b809b39b5e2d48d3e0a435aeab93947",
+      "docxSha256": "955a19e0204d9b006a51731dc2e66c8b68bccdce0a9b24d701cc41a69d4e7c8b",
+      "rtfSha256": "0b5d2ec8d60049740588890969e11ab4a865afec8b6b3b189e8c765137bb0121",
+      "alignment": [
+        "both",
+        "left",
+        "both"
+      ]
+    },
+    {
+      "name": "times-normal-direct",
+      "inputSha256": "5bb4d6b0825d194d769dae57dbd320a39fb35b9874c601a036bf62c1b219025b",
+      "docxSha256": "bcf5430094c573ce4a2158b1dc595f58120fd06ca279490465a4d24f79fc31fe",
+      "rtfSha256": "b149b6fcd762582eef1ead19b42d3ec64380eea962f8aaaf074c68d8c78ffd8e",
+      "alignment": [
+        "left",
+        "left",
+        "left"
+      ]
+    },
+    {
+      "name": "times-normal-inherited",
+      "inputSha256": "9b9f53073900830f18071e7f6d6f4e2382d4e722a199ef4f0c9aa8a22966521a",
+      "docxSha256": "6316ecd9deda00fabf6e205975123b48cfa10047ada9d93b94a46e63876b6bd1",
+      "rtfSha256": "066c99079d931e07d92aa216dbd584255d44ee3dfd25e3a134557da281a81a03",
+      "alignment": [
+        "left",
+        "left",
+        "left"
+      ]
+    },
+    {
+      "name": "times-normal-default",
+      "inputSha256": "fba2147cf2327a28af7527a21143a050ef0bcb94e71a3896cfefe2ac5e289f11",
+      "docxSha256": "74a6e2b1ffb49b6429d015fb3adf1f1aa3629fce04b08352f616d3e3747845e5",
+      "rtfSha256": "b41287fd1cdf840b8d20ad3ecdd65ee136cc89a1329f45544603d1ada97ff1b9",
+      "alignment": [
+        "left",
+        "left",
+        "left"
+      ]
+    },
+    {
+      "name": "times-center-direct",
+      "inputSha256": "f54ba9c335d16caf0294fdcfe961d6c8f0ee14c8137bd3b5bf5d06d277960c49",
+      "docxSha256": "dbbfcb82a251461d877aa60ea15aae3c6b16957e0b08240576fc0969f5ca383d",
+      "rtfSha256": "06b373d0011b64e6d280f57abe8b9b6d1d09cdfda70f875b869856f814d85250",
+      "alignment": [
+        "center",
+        "left",
+        "center"
+      ]
+    },
+    {
+      "name": "times-center-inherited",
+      "inputSha256": "c89a0636f5b23938ba60e53e87f68b018c4eb1b73ac5a91425b5fe7257c7ec71",
+      "docxSha256": "d15eca6793700deb6546ce2180f571f25e86454ab805689a0144a98c32f9cb1d",
+      "rtfSha256": "16f1f587d15b7a154b2aa8c64179729b4e380a6375b51416685edb87fdb12660",
+      "alignment": [
+        "center",
+        "left",
+        "center"
+      ]
+    },
+    {
+      "name": "times-center-default",
+      "inputSha256": "0c0fd5213b1c0ebdd2f95282a1cf615cecaa1bfff778044364530608d878fd5f",
+      "docxSha256": "47287fba871e5e7d31d3e70ccacd1e41b92300a8ff8749f592c897b0e310d5bf",
+      "rtfSha256": "c59eca46ab228c6c6906e0965d36d97eb7cadd62f909ac4058c3a32bca569df8",
+      "alignment": [
+        "center",
+        "left",
+        "center"
+      ]
+    },
+    {
+      "name": "times-right-direct",
+      "inputSha256": "c1e85e7971ceebf3cc3cf579266e7e5e88600d5efe379f27f2299d16a0743c91",
+      "docxSha256": "8c8d8b59099af760182d4baa13c24bbd72d4b94384cd18cc195a2d65f81652c8",
+      "rtfSha256": "d39bb0712b880720fb749aba607006b0bc217d77eea5b07df498282618121032",
+      "alignment": [
+        "right",
+        "left",
+        "right"
+      ]
+    },
+    {
+      "name": "times-right-inherited",
+      "inputSha256": "d04716b2e3f1c2051206b33f35ba8349fcebf787950fc7ce6d395d18bf6b1793",
+      "docxSha256": "fd884d4fa4d1ecb6c328048a368910c05595232ce5345bfec7f7ab2c32efd77e",
+      "rtfSha256": "16cce1b04c9727449d875bd07569c70283dfb382197c61fcde6536db5aa64e37",
+      "alignment": [
+        "right",
+        "left",
+        "right"
+      ]
+    },
+    {
+      "name": "times-right-default",
+      "inputSha256": "dc425e08447228824d4b662607b4d2464b9bc7c43d29c99ed8bb22ef98b2989c",
+      "docxSha256": "bbff5744c9fa5ca6069a5f9b5e2fe793dc37f3ab764c806f38dadba3e4313aa0",
+      "rtfSha256": "5ee286ab32bb3fdb52463749a754cdbb124eae94374af9dbfaaca827ec98cd46",
+      "alignment": [
+        "right",
+        "left",
+        "right"
+      ]
+    },
+    {
+      "name": "times-justify-direct",
+      "inputSha256": "941e225f262613584b96a22b6b42503e214303f8aba9642bb6fac2dcfa178f23",
+      "docxSha256": "d172cb438c23085108d1c98cf8ddb6c8eb4eb15d82ff0b3b26e230cf90b0c1ac",
+      "rtfSha256": "1c5862c87fcb34e0fc27d8cf8e21b5e71941c2fa8b54ec793415325b74ab1c47",
+      "alignment": [
+        "both",
+        "left",
+        "both"
+      ]
+    },
+    {
+      "name": "times-justify-inherited",
+      "inputSha256": "fcff0f015226e707ad7d81156f542815b94e6de1f924ca6c8c30199fcc747d35",
+      "docxSha256": "d430f24128528044ff02ab5f4e86c9be566530d8d00d4377c95bace44967f903",
+      "rtfSha256": "9e88f2be639a5f1db34a0c30bce121e4737f1159a6abaa8832535465dd3330f4",
+      "alignment": [
+        "both",
+        "left",
+        "both"
+      ]
+    },
+    {
+      "name": "times-justify-default",
+      "inputSha256": "65728c4cc0c9b474e9ecf26b6c0d826cdf993a7d210b5746ab97129d50e290a7",
+      "docxSha256": "a0a8d8537e4c09041abc245c5b148dae99d0f7d5369714e4ae8c7594dbe98acb",
+      "rtfSha256": "02a4d1b545b36946013d7a5c4bfeabf6f016602e9fe33cb936b82c4268de071d",
+      "alignment": [
+        "both",
+        "left",
+        "both"
+      ]
+    },
+    {
+      "name": "times-lastcenter-direct",
+      "inputSha256": "ba800020591afd3cb3a5042bd4ba863477640bfe48704f3be48dbd8bb802ae6a",
+      "docxSha256": "d172cb438c23085108d1c98cf8ddb6c8eb4eb15d82ff0b3b26e230cf90b0c1ac",
+      "rtfSha256": "1c5862c87fcb34e0fc27d8cf8e21b5e71941c2fa8b54ec793415325b74ab1c47",
+      "alignment": [
+        "both",
+        "left",
+        "both"
+      ]
+    },
+    {
+      "name": "times-lastcenter-inherited",
+      "inputSha256": "7b6dba0ec3685f1a62161714710e49289c7925b7cc05fc4f1cd6038077b589aa",
+      "docxSha256": "d430f24128528044ff02ab5f4e86c9be566530d8d00d4377c95bace44967f903",
+      "rtfSha256": "9e88f2be639a5f1db34a0c30bce121e4737f1159a6abaa8832535465dd3330f4",
+      "alignment": [
+        "both",
+        "left",
+        "both"
+      ]
+    },
+    {
+      "name": "times-lastcenter-default",
+      "inputSha256": "db4c59c9231776c1b8914d42a6918396f94fd5fdf212249861e57e462398d175",
+      "docxSha256": "a0a8d8537e4c09041abc245c5b148dae99d0f7d5369714e4ae8c7594dbe98acb",
+      "rtfSha256": "02a4d1b545b36946013d7a5c4bfeabf6f016602e9fe33cb936b82c4268de071d",
+      "alignment": [
+        "both",
+        "left",
+        "both"
+      ]
+    },
+    {
+      "name": "courier-normal-direct",
+      "inputSha256": "959b6cdfd2dc969fa3354edf068afceacf4082536328d08aa198df50ab049d3b",
+      "docxSha256": "35a7a4fe60dd1e922da7a30e5d60406b4b0cd07d3e9c5e5abf9a1620efc71347",
+      "rtfSha256": "aa4195df8c2832cccd7aa502637e7843717289fd7f19cb09e76ac30388760d53",
+      "alignment": [
+        "left",
+        "left",
+        "left"
+      ]
+    },
+    {
+      "name": "courier-normal-inherited",
+      "inputSha256": "47e07bcd157446e1590e9b67d016616bc34ad83d9c7b791406dc11742e6a03a5",
+      "docxSha256": "0b522f6e8b2203f404aa07ed2e79f6d04f897a78a859c12f7105bc82d8bdcd89",
+      "rtfSha256": "b064bb0c174730fa209a551f3a85dc0dbeb42c561ddb176ec87324263217f810",
+      "alignment": [
+        "left",
+        "left",
+        "left"
+      ]
+    },
+    {
+      "name": "courier-normal-default",
+      "inputSha256": "51bb3c76392bcdcbc8659f67b9c070421519f5fe911d50bea55345019c9294a1",
+      "docxSha256": "c0443c8e871a68c8ca5ecbde44927746a6f3072334d4b194ac3e7f730d982f04",
+      "rtfSha256": "9e601de110e47237ab75dcacee35c50ce31c4861265422694134a915e70f2226",
+      "alignment": [
+        "left",
+        "left",
+        "left"
+      ]
+    },
+    {
+      "name": "courier-center-direct",
+      "inputSha256": "61bf6ea946883465980f4da947db0a67328bcb68416547b9ae29897f34760dba",
+      "docxSha256": "e0d1c71063395fc3a9414c3c739fe123335e39d2436d33b1334bc17276ec4d6f",
+      "rtfSha256": "1045bac63d7df25db0b591d9a83cd321a509b3ba9a7eafdc7dd0876fdbb0ffc8",
+      "alignment": [
+        "center",
+        "left",
+        "center"
+      ]
+    },
+    {
+      "name": "courier-center-inherited",
+      "inputSha256": "bebae58c91b9f2a63e951f4d91f394f27f91eef5df36207fcbdafb86e3533fd7",
+      "docxSha256": "0f098d6028b9dbfbbe0daced3228f9d89c3d2623c02cab3a718022dbf768cf3d",
+      "rtfSha256": "7b019b303c18881811adf8da7e950e3cee576e850438e0a58f7a5c257d64a65a",
+      "alignment": [
+        "center",
+        "left",
+        "center"
+      ]
+    },
+    {
+      "name": "courier-center-default",
+      "inputSha256": "f1f74db7856e833290cb194243c1e3419694753a4242fff7874240cb874c4409",
+      "docxSha256": "9362f26405312ba4447a592cba368608857c793cafc2841f5b7808574b94690d",
+      "rtfSha256": "9e4036492298513a2d5f6933ae456e25d1f972bfea651f9a80cc0671e69fba82",
+      "alignment": [
+        "center",
+        "left",
+        "center"
+      ]
+    },
+    {
+      "name": "courier-right-direct",
+      "inputSha256": "6d29ad9cbd6959c4867e3fc1c98ef27d81b61bab228a0ad2d855c30f8cf46be6",
+      "docxSha256": "528275f17e95c74979341fe8240cbc83ed6102d33db5081dc34115c84c755fa2",
+      "rtfSha256": "526a7836d0c289cf0cf383dd45e87dcff6e71ec636aa30afc9acfe12d823c972",
+      "alignment": [
+        "right",
+        "left",
+        "right"
+      ]
+    },
+    {
+      "name": "courier-right-inherited",
+      "inputSha256": "ea36d3e222833daab40332d71f116d2c00cbfc66329e179ecd6a06c406ff3b21",
+      "docxSha256": "bdfceeeedbb8f78a064aec6cee4d6e539cc6a02d0d91087a2c3b65b5389d357e",
+      "rtfSha256": "0802ae536465ef037ec12577c831d7424b5289ae2b5d7184280b7b2e02b2c4a6",
+      "alignment": [
+        "right",
+        "left",
+        "right"
+      ]
+    },
+    {
+      "name": "courier-right-default",
+      "inputSha256": "429b754348535b09be522bf3d534b08aff37e7c878050e3e7f8e316c77fc42b7",
+      "docxSha256": "5a459d2fdae9539000fbcb67a94874b46fab37c2721e1d820e64ae51c0a4bed5",
+      "rtfSha256": "61f39e9d3dfac0137da295b1e53e76c6380d40804d5f63a91316eae5f02c9216",
+      "alignment": [
+        "right",
+        "left",
+        "right"
+      ]
+    },
+    {
+      "name": "courier-justify-direct",
+      "inputSha256": "d1270f022173a52a9a0d5a58b3480c5c04b0e2ccf65504748afdc7de83d0e98a",
+      "docxSha256": "d0445e12365a20b5cdfd90034ad45f14e4a64747ca2e239d11ce0582ef9f9c21",
+      "rtfSha256": "5191119b5f54c31f49ab7f05968a56c3f1d6b2aba4d2768629ed45792b93b3fa",
+      "alignment": [
+        "both",
+        "left",
+        "both"
+      ]
+    },
+    {
+      "name": "courier-justify-inherited",
+      "inputSha256": "657aef80aff2ba661f8fec3835c08cf849890c5954004ec1852b1617086e9724",
+      "docxSha256": "369507933e8e44055b35bc112fd40b410a0a7c078c4945e874ca4580a0ddb72e",
+      "rtfSha256": "eb9d0c00c510c54de34a973d3017e4c4eabd364d46e1dee4c9b2c4074ac13111",
+      "alignment": [
+        "both",
+        "left",
+        "both"
+      ]
+    },
+    {
+      "name": "courier-justify-default",
+      "inputSha256": "295cd983e9c5da9d81764b2ec2ed1a8c0199621a2e569fbe78c88a3146f9d6db",
+      "docxSha256": "1234e66bf0ff4f52fcd050da943609d5ff90a0d2c5440e53621eb74057c5647b",
+      "rtfSha256": "200426d391f3642fdd742890d0ffb729c615ad484a5bcdbb62c202dfa638bd47",
+      "alignment": [
+        "both",
+        "left",
+        "both"
+      ]
+    },
+    {
+      "name": "courier-lastcenter-direct",
+      "inputSha256": "e698d18b8d9b684c9e430b64373f01216eafeb6f066c6e536dcfd1c3089cee06",
+      "docxSha256": "d0445e12365a20b5cdfd90034ad45f14e4a64747ca2e239d11ce0582ef9f9c21",
+      "rtfSha256": "5191119b5f54c31f49ab7f05968a56c3f1d6b2aba4d2768629ed45792b93b3fa",
+      "alignment": [
+        "both",
+        "left",
+        "both"
+      ]
+    },
+    {
+      "name": "courier-lastcenter-inherited",
+      "inputSha256": "9e8535d3fc66be0ccb28350a2fdd20652dca0c16c669c6039d24a50836c7682b",
+      "docxSha256": "369507933e8e44055b35bc112fd40b410a0a7c078c4945e874ca4580a0ddb72e",
+      "rtfSha256": "eb9d0c00c510c54de34a973d3017e4c4eabd364d46e1dee4c9b2c4074ac13111",
+      "alignment": [
+        "both",
+        "left",
+        "both"
+      ]
+    },
+    {
+      "name": "courier-lastcenter-default",
+      "inputSha256": "fc0073c572f9bd39826e4c68d3a16c1d4c69e60c2b999f597f3e81b27242f598",
+      "docxSha256": "1234e66bf0ff4f52fcd050da943609d5ff90a0d2c5440e53621eb74057c5647b",
+      "rtfSha256": "200426d391f3642fdd742890d0ffb729c615ad484a5bcdbb62c202dfa638bd47",
+      "alignment": [
+        "both",
+        "left",
+        "both"
+      ]
+    }
+  ]
+}

@@ -317,7 +317,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     const pageBreak = await document.pageBreak(snapshot, block);
     if (pageBreak) { await append("\\page\n"); continue; }
     const alignment = await document.alignment(snapshot, block);
-    await append(`{\\pard\\plain\\f1\\fs24\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : "ql"} `);
+    await append(`{\\pard\\plain\\f1\\fs24\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : alignment === "both" ? "qj" : "ql"} `);
     const line = await document.lineSpacing(snapshot, block);
     const spacing = odtExportLineSpacing(line, line?.rule === "leading" ? await document.paragraphFont(snapshot, block) : undefined);
     if (spacing && spacing.rule !== "auto") await append(`\\sl${spacing.rule === "exact" ? -spacing.line : spacing.line}\\slmult0 `);

@@ -27,7 +27,7 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
       const twips = BigInt(Math.round(value * 20));
       await table.set(BigInt(paragraph.name.start), twips < 0n ? -twips * 2n - 1n : twips * 2n);
     }
-    await alignment.set(BigInt(paragraph.name.start), value === "center" ? 1n : value === "right" ? 2n : 0n);
+    await alignment.set(BigInt(paragraph.name.start), value === "center" ? 1n : value === "right" ? 2n : value === "both" ? 3n : 0n);
     await breaks.set(BigInt(paragraph.name.start), breakBefore ? 1n : 0n);
     const stops = await tabs.stops(paragraph);
     if (stops.length) {

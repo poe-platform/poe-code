@@ -2077,7 +2077,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           first = end;
         }
       }
-      const measureFit = bodyFit ? docxFitWidth : docxRunWidth;
+      const measureFit = bodyFit ? docxCursorWidth : docxRunWidth;
       const measureSpacing = bodyFit ? docxFitSpacing : docxCharacterSpacing;
       const alignment = block.alignment, unitScale = bodyFit || alignment ? 1_000_000 : 1000;
       const tabStops = block.tabStops?.length || block.defaultTabStop !== undefined && text.includes("\t") ? block.tabStops ?? [] : undefined;
@@ -2151,7 +2151,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             word = word.slice(discretionary.length); wordUnits -= discretionary.units; wordPaintAdjustment -= discretionary.paintAdjustment;
           }
           discretionary = undefined;
-          if (line && units + gapUnits + wordUnits > lineMaximum(lineIndex === 0)) {
+          // A complete Courier font portion uses GetTextSize's integer twips;
+          // an internal word boundary still uses raw GetTextBreak advances.
+          const wholeCourierPortionFits = bodyFit && !bidi && units + gapUnits + wordUnits > lineMaximum(lineIndex === 0)
+            && Math.round((units + gapUnits + wordUnits) / unitScale * 20) <= Math.round(lineWidth(lineIndex === 0) * 20)
+            && styles.some(style => style.fontFamily === "Courier" && style.end === offset
+              && style.start <= offset - word.length - (line ? line.length + gap.length : 0));
+          if (line && units + gapUnits + wordUnits > lineMaximum(lineIndex === 0) && !wholeCourierPortionFits) {
             if (shrinkLine !== lineIndex) { shrinkAllowance = undefined; shrinkLine = lineIndex; }
             if (shrinkAllowance === undefined) {
               // Writer retries once, using the original line's ASCII spaces plus
@@ -2300,7 +2306,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (math && next > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
             const clearance = measuredBorder ? measuredBorder.width + measuredBorder.space : 0;
             const transition = sameRunBorder(wordBorder, measuredBorder) ? 0 : (wordBorder ? wordBorder.width + wordBorder.space : 0) + clearance;
-            if ((columns || sized) && word && wordUnits + next + (transition + clearance) * unitScale > lineMaximum(lineIndex === 0 && !line)) {
+            const wholeCourierPortion = bodyFit && !bidi && active?.fontFamily === "Courier"
+              && active.start <= offset - word.length && offset + char.length === active.end;
+            const wordFit = wordUnits + next + (transition + clearance) * unitScale;
+            if ((columns || sized) && word && (wholeCourierPortion ? Math.round(wordFit / unitScale * 20) / 20 * unitScale : wordFit) > lineMaximum(lineIndex === 0 && !line)) {
               yield* finishWord(); lineWidths[lineIndex++] = (units + paintAdjustment) / unitScale; yield line; line = ""; units = 0; paintAdjustment = 0;
             }
             if (!word) firstBorder = measuredBorder;

@@ -1355,7 +1355,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const endnotePaint = endnoteSeparator !== undefined && !bidi;
     const discretionaryHyphens = bodyPaint && !(text instanceof RetainedPlainText);
     const retainLeadingGap = bodyFit && retainGaps;
-    const measureFit = bodyFit ? docxFitWidth : docxRunWidth;
+    const measureFit = bodyFit ? docxCursorWidth : docxRunWidth;
     const measureSpacing = bodyFit ? docxFitSpacing : docxCharacterSpacing;
     const alignment = await text.alignment?.(snapshot, block), unitScale = bodyFit || alignment ? 1_000_000 : 1000;
     let shrinkLines = !!text.justifyLinesWithShrinking && bodyFit && (alignment === "both" || alignment === "distribute") && !bidi;
@@ -1723,7 +1723,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             terminalWord = {index: count, length: wordBytes, units: wordUnits + (wordBorder ? wordBorder.width + wordBorder.space : 0) * unitScale,
               adjustment: wordPaintAdjustment, kern: Math.round(terminalKern * 20) / 20};
           }
-          if ((columns || sized) && wordBytes && wordUnits + units + (transition + clearance) * unitScale > wordMaximum) {
+          // GetTextSize rounds a complete font portion to twips. GetTextBreak
+          // compares raw advances when cutting a longer word; do not round prefixes.
+          const wholeCourierPortion = bodyFit && !bidi && active?.fontFamily === "Courier"
+            && active.start <= start && position + bytes === active.start + active.length;
+          const wordFit = wordUnits + units + (transition + clearance) * unitScale;
+          if ((columns || sized) && wordBytes && (wholeCourierPortion ? Math.round(wordFit / unitScale * 20) / 20 * unitScale : wordFit) > wordMaximum) {
             await finishWord(); gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position;
             if (!afterSpace) units -= kernUnits;
           }
@@ -1922,7 +1927,22 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           next = Math.round(terminalWord.units);
           terminalLength = terminalWord.length;
         }
-        if (end > first && units + space + next > lineMaximum(firstLine)) {
+        let wholeCourierPortionFits = false;
+        if (bodyFit && !bidi && units + space + next > lineMaximum(firstLine)
+          && Math.round((units + space + next) / unitScale * 20) <= Math.round(lineWidth(firstLine) * 20)) {
+          const start = Number(await words.get(BigInt(first * 9)));
+          const last = Number(await words.get(BigInt(end * 9))) + Number(await words.get(BigInt(end * 9 + 1)));
+          // Only a complete selected portion takes the GetTextSize shortcut.
+          // A word boundary inside a longer portion keeps GetTextBreak precision.
+          for await (const portion of text.styles?.(snapshot, block) ?? []) {
+            signal.throwIfAborted();
+            if (portion.start > start) break;
+            if (portion.fontFamily === "Courier" && portion.start + portion.length === last) {
+              wholeCourierPortionFits = true; break;
+            }
+          }
+        }
+        if (end > first && units + space + next > lineMaximum(firstLine) && !wholeCourierPortionFits) {
           if (shrinkAllowance === undefined) {
             shrinkAllowance = 0;
             if (shrinkLines && space > 0) {

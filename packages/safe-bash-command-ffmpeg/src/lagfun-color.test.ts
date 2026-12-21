@@ -16,7 +16,10 @@ for (const [format, input, filter, expected] of [
   ["yuv420p", yuv, "lagfun=decay=0.5:planes=4", "c8b4a08cb4a00a141e2828500a141e282832"],
   ["rgb24", rgb, "lagfun=decay=0.5:planes=1", "c8b4a0c8b4a0c8b4a0c8b4a00a5a1e0a5a1e0a5a1e0a5a1e0a2d1e0a2d1e0a2d1e0a2d1e"],
   ["yuv420p", yuv, "lagfun=planes=0", yuv],
-  ["rgb24", rgb, "lagfun=planes=0", rgb]
+  ["rgb24", rgb, "lagfun=planes=0", rgb],
+  ...["gbrp", "yuv444p"].map(format => [format,
+    "c8".repeat(12) + "0a".repeat(24), "lagfun=decay=0.5",
+    "c8".repeat(12) + "64".repeat(12) + "32".repeat(12)] as const)
 ] as const) {
   it(`matches native ${format} ${filter}`, async () => {
     const source = Buffer.from(input, "hex");

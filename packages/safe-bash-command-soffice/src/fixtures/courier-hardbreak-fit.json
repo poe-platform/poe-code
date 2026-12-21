@@ -1,0 +1,20 @@
+[
+  {"size": 12,"width": 71.95,"hardBreak": false,"lines": [{"text": "Keep ","y": 64.0},{"text": "Alpha","y": 77.6},{"text": "Reset","y": 91.2},{"text": "Keep ","y": 104.8},{"text": "Alpha","y": 118.4}]},
+  {"size": 12,"width": 71.95,"hardBreak": true,"lines": [{"text": "Keep ","y": 64.0},{"text": "Alpha","y": 77.6},{"text": "Beta","y": 91.2},{"text": "Reset","y": 104.8},{"text": "Keep ","y": 118.4},{"text": "Alpha","y": 132.0},{"text": "Beta","y": 145.6}]},
+  {"size": 12,"width": 72,"hardBreak": false,"lines": [{"text": "Keep Alpha","y": 64.0},{"text": "Reset","y": 77.6},{"text": "Keep Alpha","y": 91.2}]},
+  {"size": 12,"width": 72,"hardBreak": true,"lines": [{"text": "Keep Alpha","y": 64.0},{"text": "Beta","y": 77.6},{"text": "Reset","y": 91.2},{"text": "Keep Alpha","y": 104.8},{"text": "Beta","y": 118.4}]},
+  {"size": 12,"width": 72.05,"hardBreak": false,"lines": [{"text": "Keep Alpha","y": 64.0},{"text": "Reset","y": 77.6},{"text": "Keep Alpha","y": 91.2}]},
+  {"size": 12,"width": 72.05,"hardBreak": true,"lines": [{"text": "Keep Alpha","y": 64.0},{"text": "Beta","y": 77.6},{"text": "Reset","y": 91.2},{"text": "Keep Alpha","y": 104.8},{"text": "Beta","y": 118.4}]},
+  {"size": 12.5,"width": 74.95,"hardBreak": false,"lines": [{"text": "Keep ","y": 64.4},{"text": "Alpha","y": 78.55},{"text": "Reset","y": 92.7},{"text": "Keep ","y": 106.85},{"text": "Alpha","y": 121.0}]},
+  {"size": 12.5,"width": 74.95,"hardBreak": true,"lines": [{"text": "Keep ","y": 64.4},{"text": "Alpha","y": 78.55},{"text": "Beta","y": 92.7},{"text": "Reset","y": 106.85},{"text": "Keep ","y": 121.0},{"text": "Alpha","y": 135.15},{"text": "Beta","y": 149.3}]},
+  {"size": 12.5,"width": 75.0,"hardBreak": false,"lines": [{"text": "Keep Alpha","y": 64.4},{"text": "Reset","y": 78.55},{"text": "Keep Alpha","y": 92.7}]},
+  {"size": 12.5,"width": 75.0,"hardBreak": true,"lines": [{"text": "Keep Alpha","y": 64.4},{"text": "Beta","y": 78.55},{"text": "Reset","y": 92.7},{"text": "Keep Alpha","y": 106.85},{"text": "Beta","y": 121.0}]},
+  {"size": 12.5,"width": 75.05,"hardBreak": false,"lines": [{"text": "Keep Alpha","y": 64.4},{"text": "Reset","y": 78.55},{"text": "Keep Alpha","y": 92.7}]},
+  {"size": 12.5,"width": 75.05,"hardBreak": true,"lines": [{"text": "Keep Alpha","y": 64.4},{"text": "Beta","y": 78.55},{"text": "Reset","y": 92.7},{"text": "Keep Alpha","y": 106.85},{"text": "Beta","y": 121.0}]},
+  {"size": 14,"width": 83.95,"hardBreak": false,"lines": [{"text": "Keep ","y": 65.65},{"text": "Alpha","y": 81.5},{"text": "Reset","y": 97.35},{"text": "Keep ","y": 113.2},{"text": "Alpha","y": 129.05}]},
+  {"size": 14,"width": 83.95,"hardBreak": true,"lines": [{"text": "Keep ","y": 65.65},{"text": "Alpha","y": 81.5},{"text": "Beta","y": 97.35},{"text": "Reset","y": 113.2},{"text": "Keep ","y": 129.05},{"text": "Alpha","y": 144.9},{"text": "Beta","y": 160.75}]},
+  {"size": 14,"width": 84,"hardBreak": false,"lines": [{"text": "Keep Alpha","y": 65.65},{"text": "Reset","y": 81.5},{"text": "Keep Alpha","y": 97.35}]},
+  {"size": 14,"width": 84,"hardBreak": true,"lines": [{"text": "Keep Alpha","y": 65.65},{"text": "Beta","y": 81.5},{"text": "Reset","y": 97.35},{"text": "Keep Alpha","y": 113.2},{"text": "Beta","y": 129.05}]},
+  {"size": 14,"width": 84.05,"hardBreak": false,"lines": [{"text": "Keep Alpha","y": 65.65},{"text": "Reset","y": 81.5},{"text": "Keep Alpha","y": 97.35}]},
+  {"size": 14,"width": 84.05,"hardBreak": true,"lines": [{"text": "Keep Alpha","y": 65.65},{"text": "Beta","y": 81.5},{"text": "Reset","y": 97.35},{"text": "Keep Alpha","y": 113.2},{"text": "Beta","y": 129.05}]}
+]

@@ -2098,7 +2098,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               wholeCourierPortionFits = true; break;
             }
           }
-          if (odtBodyPaint) wholeCourierPortionFits = selected?.fontFamily === "Courier" && portionEnd === last;
+          // A manual break completes the text portion even when its style continues.
+          // Require the forced-line marker immediately after the selected text.
+          if (odtBodyPaint) wholeCourierPortionFits = selected?.fontFamily === "Courier"
+            && (portionEnd === last || portionEnd > last && end + 1 < count
+              && await words.get(BigInt((end + 1) * 9 + 1)) === 0n
+              && await words.get(BigInt((end + 1) * 9)) === BigInt(last));
         }
         if (end > first && units + space + next > lineMaximum(firstLine) && !wholeCourierPortionFits) {
           if (shrinkAllowance === undefined) {

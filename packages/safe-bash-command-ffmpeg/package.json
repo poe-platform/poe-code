@@ -30,7 +30,7 @@
   "dependencies": {},
   "devDependencies": {
     "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.247",
-    "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.21",
+    "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.112",
     "@poe-code/audio-ast": "npm:@poe-platform/audio-ast@0.0.40",
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.59",
     "safe-bash-command-ffprobe": "npm:@poe-platform/safe-bash-command-ffprobe@0.0.202",

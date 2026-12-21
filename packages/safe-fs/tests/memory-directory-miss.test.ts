@@ -13,10 +13,11 @@ test("failed native writes do not keep a discarded tenant directory alive", () =
     import { resolveFuseIdentity } from "./packages/safe-fs/src/fs/fuse-identity.ts";
     import { mkdirFusePath } from "./packages/safe-fs/src/fs/fuse-path-mutations.ts";
     import { openFuseFile, writeFuseFile } from "./packages/safe-fs/src/fs/fuse-runtime.ts";
+    const checks = [];
     for (const destroy of [false, true]) for (const operation of ["open", "write", "publish"]) {
       for (const code of ["EACCES", "ENOSPC", "EFBIG"]) {
         if (operation === "open" && code === "EFBIG") continue;
-        const weak = await (async () => {
+        checks.push({ label: operation + "/" + code + "/destroy=" + destroy, weak: await (async () => {
           const fs = createMemoryFuseFileSystem(code === "ENOSPC" ? { maxMetadataUnits: 3 }
             : code === "EFBIG" ? { maxFileBytes: 0 } : {});
           await mkdirFusePath(fs, "/dir", { mode: code === "EACCES" ? 0o555 : 0o755 });
@@ -31,12 +32,13 @@ test("failed native writes do not keep a discarded tenant directory alive", () =
           await fs.forget(directory.ino, 1);
           if (destroy) await fs.destroy();
           return weak;
-        })();
-        await setImmediate();
-        globalThis.gc();
-        assert.equal(weak.deref(), undefined, operation + "/" + code + "/destroy=" + destroy);
+        })() });
       }
     }
+    // Let every async case settle before collecting its otherwise unreachable store.
+    await setImmediate();
+    globalThis.gc();
+    for (const { weak, label } of checks) assert.equal(weak.deref(), undefined, label);
   `], { cwd: process.cwd(), stdio: "pipe" });
 });
 

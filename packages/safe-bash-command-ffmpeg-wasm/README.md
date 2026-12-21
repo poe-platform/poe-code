@@ -28,6 +28,10 @@ Use `[0:a]adrawgraph=size=128x96:m1=lavfi.signalstats.YAVG[v]` with
 `-map '[v]' -pix_fmt rgb24` to render audio metadata as video. Missing metadata
 keys leave the graph background unchanged, including when draining at EOF.
 
+Use `[0:a]agraphmonitor=size=128x96[v]` with `-map '[v]' -pix_fmt rgb24`
+to monitor an audio filter graph as video. Muxed output sink labels retain their
+FFmpeg 7 names so recorded graph frames remain stable.
+
 Use `-af rubberband=tempo=1.5:pitch=2` to change tempo and pitch independently
 with Rubber Band 3.3. Tempo and pitch factors range from 0.01 to 100; the filter
 also supports upstream transient, detector, phase, window, smoothing, formant,

@@ -1,0 +1,30 @@
+--- a/fftools/ffmpeg_filter.c
++++ b/fftools/ffmpeg_filter.c
+@@ -1516,7 +1516,12 @@
+     int ret;
+     char name[255];
+
+-    snprintf(name, sizeof(name), "out_%s", ofilter->output_name);
++    // Keep muxed sink names stable for graphmonitor and agraphmonitor.
++    int file_index, stream_index;
++    if (sscanf(ofilter->output_name, "#%d:%d", &file_index, &stream_index) == 2)
++        snprintf(name, sizeof(name), "out_%d_%d", file_index, stream_index);
++    else
++        snprintf(name, sizeof(name), "out_%s", ofilter->output_name);
+     ret = avfilter_graph_create_filter(&ofilter->filter,
+                                        avfilter_get_by_name("buffersink"),
+                                        name, NULL, NULL, graph);
+@@ -1595,7 +1600,12 @@
+     char name[255];
+     int ret;
+
+-    snprintf(name, sizeof(name), "out_%s", ofilter->output_name);
++    // Keep muxed sink names stable for graphmonitor and agraphmonitor.
++    int file_index, stream_index;
++    if (sscanf(ofilter->output_name, "#%d:%d", &file_index, &stream_index) == 2)
++        snprintf(name, sizeof(name), "out_%d_%d", file_index, stream_index);
++    else
++        snprintf(name, sizeof(name), "out_%s", ofilter->output_name);
+     ret = avfilter_graph_create_filter(&ofilter->filter,
+                                        avfilter_get_by_name("abuffersink"),
+                                        name, NULL, NULL, graph);

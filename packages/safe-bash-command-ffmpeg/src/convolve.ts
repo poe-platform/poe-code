@@ -5,27 +5,31 @@ import { parseFilterExpression } from "./filter-expression.js";
 export async function convolve(
   inputs: MediaVideoFrame[][], argument: string, budget: MediaBudgetTracker, signal?: AbortSignal
 ): Promise<MediaVideoFrame[]> {
-  const options = { planes: 7, impulse: 1, noise: 1e-7 };
-  const keys = ["planes", "impulse", "noise"] as const;
+  const options = { planes: 7, impulse: 1, noise: 1e-7, shortest: 0, eof_action: 0 };
+  const keys = ["planes", "impulse", "noise", "eof_action", "shortest"] as const;
   let position = 0;
   for (const part of argument ? argument.split(":") : []) {
     const equal = part.indexOf("=");
     const key = equal < 0 ? keys[position++] : part.slice(0, equal).trim();
-    if (key !== "planes" && key !== "impulse" && key !== "noise") throw new Error(`convolve: unsupported option ${key}`);
+    if (key !== "planes" && key !== "impulse" && key !== "noise" && key !== "shortest" && key !== "eof_action") throw new Error(`convolve: unsupported option ${key}`);
     if (equal >= 0) position = keys.indexOf(key) + 1;
     const text = (equal < 0 ? part : part.slice(equal + 1)).trim();
-    const value = parseFilterExpression(text, "convolve", key === "impulse" ? { first: 0, all: 1 } : {});
+    const value = parseFilterExpression(text, "convolve", key === "impulse" ? { first: 0, all: 1 } :
+      key === "eof_action" ? { repeat: 0, endall: 1 } : {});
     if (!text || !Number.isFinite(value) || value < 0 || value > (key === "planes" ? 15 : 1) ||
         key !== "noise" && !Number.isInteger(value)) throw new Error(`convolve: invalid ${key}`);
     options[key] = value;
   }
   const [main, impulses] = inputs;
   if (inputs.length !== 2 || !main || !impulses?.length) throw new Error("convolve: requires two video inputs");
-  if (options.impulse && impulses.length !== main.length) throw new Error("convolve: inputs must have matching frame counts");
+  const stop = options.shortest || options.eof_action;
+  if (!stop && options.impulse && impulses.length !== main.length) throw new Error("convolve: inputs must have matching frame counts");
   let retained = 0;
   try {
     const output: MediaVideoFrame[] = [];
-    for (const [index, frame] of main.entries()) {
+    const count = stop ? Math.min(main.length, impulses.length) : main.length;
+    for (let index = 0; index < count; index++) {
+      const frame = main[index]!;
       await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
       const impulse = impulses[options.impulse ? index : 0]!;
       const { width, height } = frame, size = width * height;

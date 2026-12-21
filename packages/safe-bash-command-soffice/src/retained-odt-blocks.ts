@@ -940,7 +940,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         await formats.add({position: await storage.append(bytes), size: bytes.length});
         span.styles = await formats.finish();
       }
-      const stops = span.hasTabs ? await tabs.stops(element, textFrame?.width ?? blocks.pageSize.width) : [];
+      const stops = blocks.authoredOdtTabStops ? await tabs.stops(element, undefined, true)
+        : span.hasTabs ? await tabs.stops(element, textFrame?.width ?? blocks.pageSize.width) : [];
       for (const stop of list?.tabStops ?? []) {
         const existing = stops.findIndex(value => value.position === stop.position);
         if (existing >= 0) stops[existing] = stop;

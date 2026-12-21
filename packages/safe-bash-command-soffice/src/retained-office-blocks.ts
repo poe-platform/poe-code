@@ -115,6 +115,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   preserveHiddenText = false;
   retainTableNotes = false;
   hasUnsupportedOdtTable = false;
+  authoredOdtTabStops = false;
   hasComments = false;
   slidesAndNotes = false;
   pageBackground?: string | undefined;

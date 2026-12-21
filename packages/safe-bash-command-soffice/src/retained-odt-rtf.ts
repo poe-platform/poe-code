@@ -20,6 +20,7 @@ const bodyFonts: readonly {family: DocxFontFamily; name: string}[] = [
 /** Stream Writer paragraphs and run properties from the existing bounded ODT reader. */
 export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext): Promise<SofficeSnapshot> {
   const { signal } = context, document = new RetainedOfficeBlocks(storage, signal);
+  document.authoredOdtTabStops = true;
   await retainOdtText(storage, source, context, {blocks: document, bodyFontSize: 12});
   const output = new RetainedSpans(storage, signal), encoder = new TextEncoder(), snapshot = document.snapshot();
   const append = async (value: string) => {
@@ -330,6 +331,9 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       }
     }
     if (!list?.bullet && !list?.numbering) {
+      for (const stop of await document.tabStops(snapshot, block)) {
+        if (stop.alignment === "left") await append(`\\tx${Math.round(stop.position * 20)} `);
+      }
       const indent = await document.indent(snapshot, block);
       if (indent) await append(`\\li${Math.round(indent.left * 20)}\\ri${Math.round((indent.right ?? 0) * 20)}\\fi${Math.round(indent.firstLine * 20)} `);
     }

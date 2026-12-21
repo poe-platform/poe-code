@@ -68,6 +68,7 @@ import { deessAudio } from "./audio-deesser.js";
 import { declickAudio, parseDeclick } from "./audio-adeclick.js";
 import { deflicker } from "./deflicker.js";
 import { tmix } from "./tmix.js";
+import { tmedian } from "./tmedian.js";
 import { fadeVideo } from "./video-fade.js";
 import { tmidequalizer } from "./tmidequalizer.js";
 import { lagfun } from "./lagfun.js";
@@ -7528,6 +7529,8 @@ async function applyVideoFilterChain(
       current = await tmidequalizer(current, argStr, budget, signal);
     } else if (name === "fade") {
       current = await fadeVideo(current, argStr, pixelFormat, timescale, budget, signal);
+    } else if (name === "tmedian") {
+      current = await tmedian(current, argStr, pixelFormat, budget, signal);
     } else if (name === "tmix") {
       const instance = (eqIdx >= 0 ? filterSpec.slice(0, eqIdx) : filterSpec).trim();
       // Rejected runtime options leave the mix unchanged, without stopping rendering.

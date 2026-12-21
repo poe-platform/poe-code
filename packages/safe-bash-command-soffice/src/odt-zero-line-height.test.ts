@@ -4,7 +4,7 @@ import {it} from "node:test";
 import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, createStoredZipArchive, runSofficeCliSync} from "./index.js";
+import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCliSync} from "./index.js";
 
 const encode = (value: string) => new TextEncoder().encode(value);
 async function convert(input: Uint8Array, route: "command" | "sync", diagnostic = "") {
@@ -70,8 +70,23 @@ for (const [family, font, baselines, lines] of [
   assert.deepEqual(pages[0], pages[1]);
 });
 
+// XMLLineHeightHdl parses decimal percentages before Writer maps zero to normal.
+// Exercise other decimal spellings without changing the recorded fixture settings.
 for (const route of ["command", "sync"] as const)
-for (const height of ["0pt", "0in", "+0%", "-0%", "-100%", "-18pt", "0.5%", "%", "NaN%", "Infinity%", "1000000000%"])
+it(`imports decimal zero spellings as normal ODT spacing (${route})`, async () => {
+  const input = new Uint8Array(await readFile(new URL("./fixtures/odt-zero-line-height/Arial-0.odt", import.meta.url)));
+  const expected = (await convert(input, route))!.evaluateDisplayList();
+  const entries = readZipArchiveEntries(input), content = new TextDecoder().decode(entries.get("content.xml"));
+  assert.ok(content.includes('fo:line-height="0%"'));
+  for (const height of ["000.000%", ".0%", "0.%", "-0%", "-00.0%"]) {
+    entries.set("content.xml", encode(content.replace('fo:line-height="0%"', `fo:line-height="${height}"`)));
+    const actual = (await convert(createStoredZipArchive(Object.fromEntries(entries)), route))!;
+    assert.deepEqual(actual.evaluateDisplayList(), expected, height);
+  }
+});
+
+for (const route of ["command", "sync"] as const)
+for (const height of ["0pt", "0in", "+0%", "-100%", "-18pt", "0.4%", "0.5%", "0.99%", "%", " %", ".%", "0..0%", "0x0%", "0e0%", "1e-400%", "NaN%", "Infinity%", "1000000000%"])
 it(`preserves ODT line-height validation for ${height} (${route})`, async () => {
   const input = createStoredZipArchive({"content.xml": encode(`<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"><office:automatic-styles><style:style style:name="P" style:family="paragraph"><style:paragraph-properties fo:line-height="${height}"/></style:style></office:automatic-styles><office:body><office:text><text:p text:style-name="P">A</text:p></office:text></office:body></office:document-content>`)});
   await convert(input, route, "Invalid ODT line height");

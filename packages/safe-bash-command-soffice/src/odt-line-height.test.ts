@@ -82,7 +82,7 @@ it(`scales actual ${family} ${size}pt font metrics by ${height}`, async () => {
   assert.ok(Math.abs(glyphs[0]!.baselineY - glyphs[1]!.baselineY - expected) < 0.002);
 });
 
-for (const height of ["24pt", "200%", "0%", "50.5%"])
+for (const height of ["24pt", "200%", "0%", "0.0%", "00%", "50.5%"])
 for (const failure of ["output limit", "cancellation", "publication cancellation"] as const)
 it(`preserves source and existing output on ${failure} with ${height} line height`, async () => {
   const input = document("", style("P", `fo:line-height="${height}"`), paragraph("P"));

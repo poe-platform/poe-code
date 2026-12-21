@@ -14,9 +14,13 @@ assert.ok(content.includes('fo:line-height="50%"'));
 // Recorded actual LibreOfficeDev 24.8.8.0.0 WASM, converter 2.7.2, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0. The full-settings inputs match
 // this existing fixture apart from line-height; first-line shrinking is false.
+// Zero spellings 0%, 0.0%, and 00% match 100% pixels at 144/288/576 DPI.
 // Origins are points from page top. No reference converter runs in tests.
 for (const route of ["command", "sync"] as const)
 for (const [percent, baselines] of [
+  ["0", [70.9, 91.6, 112.3]],
+  ["0.0", [70.9, 91.6, 112.3]],
+  ["00", [70.9, 91.6, 112.3]],
   ["50.49", [70.9, 81.25, 91.6]],
   ["50.5", [70.9, 81.5, 92.1]],
   ["50.51", [70.9, 81.5, 92.1]],
@@ -27,7 +31,7 @@ for (const [percent, baselines] of [
   ["100.49", [70.9, 91.6, 112.3]],
   ["100.5", [70.9, 91.8, 112.7]],
   ["101", [70.9, 91.8, 112.7]]
-] as const) it(`matches recorded half-up ODT percentage import at ${percent}% (${route})`, async () => {
+] as const) it(`matches recorded ODT percentage import at ${percent}% (${route})`, async () => {
   const input = createStoredZipArchive({...Object.fromEntries(fixture),
     "content.xml": encode(content.replace('fo:line-height="50%"', `fo:line-height="${percent}%"`))});
   const original = input.slice(), previous = encode("previous PDF");

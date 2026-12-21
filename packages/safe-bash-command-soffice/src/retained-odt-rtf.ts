@@ -340,7 +340,8 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     }
     if (!list?.bullet && !list?.numbering) {
       for (const stop of await document.tabStops(snapshot, block)) {
-        if (stop.alignment === "left") await append(`\\tx${Math.round(stop.position * 20)} `);
+        if (stop.alignment === "left" || stop.alignment === "right")
+          await append(`${stop.alignment === "right" ? "\\tqr" : ""}\\tx${Math.round(stop.position * 20)} `);
       }
       const indent = await document.indent(snapshot, block);
       if (indent) await append(`\\li${Math.round(indent.left * 20)}\\ri${Math.round((indent.right ?? 0) * 20)}\\fi${Math.round(indent.firstLine * 20)} `);

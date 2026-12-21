@@ -99,7 +99,7 @@ const fixture = (stops: string, cycle = false) => createStoredZipArchive({
 });
 it("keeps inherited left stops through empty mixed lists without leaking to unstyled paragraphs through the file API", async () => {
   const output = await convert(fixture(stop(120) + stop(240, "right")), "file");
-  assert.deepEqual(await paragraphs(output), [[2400], [2400], [2400], []].map(stops => ({stops, tabs: 1})));
+  assert.deepEqual(await paragraphs(output), [[2400, 4800], [2400, 4800], [2400, 4800], []].map(stops => ({stops, tabs: 1})));
 });
 for (const failure of ["output", "cancel", "stops", "cycle"] as const) it(`keeps source and existing RTF atomic on ${failure}`, async () => {
   await convert(fixture(failure === "stops" ? Array.from({length: 65}, (_, i) => stop(i + 1)).join("") : stop(240), failure === "cycle"), "command", failure);

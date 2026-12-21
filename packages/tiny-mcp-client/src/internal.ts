@@ -558,6 +558,9 @@ export class McpClient {
   async callTool(params: CallToolParams, options: CallToolOptions = {}): Promise<CallToolResult> {
     options = { ...options };
     const messageLayer = this.getMessageLayerOrThrow();
+    if (messageLayer.requestMetadata === undefined &&
+        (params.requestState !== undefined || params.inputResponses !== undefined))
+      throw new Error("MCP continuation requires protocol version 2026-07-28");
     const serverCapabilities = this.getServerCapabilitiesOrThrow();
     if (serverCapabilities.tools === undefined) {
       throw new Error("Server does not support tools");
@@ -595,6 +598,7 @@ export class McpClient {
         messageLayer.sendNotification("notifications/cancelled", { requestId });
       };
       const requestPromise = messageLayer.sendRequest("tools/call", requestParams, {
+        deferInputRequests: options.deferInputRequests,
         signal: options.signal,
         onRequestId: (nextRequestId) => {
           requestId = nextRequestId;
@@ -935,9 +939,14 @@ export interface Tool extends Omit<CoreTool, "inputSchema" | "outputSchema"> {
 export interface CallToolParams {
   name: string;
   arguments?: Record<string, unknown>;
+  /** Opaque state from a previous modern input_required result. */
+  requestState?: unknown;
+  inputResponses?: Record<string, unknown>;
 }
 
 export interface CallToolOptions {
+  /** Throw McpInputRequiredError instead of running input callbacks. Modern MCP only. */
+  deferInputRequests?: boolean;
   signal?: AbortSignal;
   progressToken?: ProgressToken;
 }
@@ -3699,10 +3708,23 @@ interface ActiveIncomingRequest {
 }
 
 export interface JsonRpcRequestOptions {
+  deferInputRequests?: boolean;
   signal?: AbortSignal;
   timeoutMs?: number | null;
   onRequestId?: (requestId: RequestId) => void;
   onTimeout?: (requestId: RequestId) => void;
+}
+
+/** A validated modern result that can be stored and resumed in a new client. */
+export class McpInputRequiredError extends Error {
+  override readonly name = "McpInputRequiredError";
+  constructor(readonly result: {
+    resultType: "input_required";
+    requestState?: unknown;
+    inputRequests?: Record<string, { method: string; params?: unknown }>;
+  }) {
+    super("MCP requires external input");
+  }
 }
 
 export interface McpRequestContext {
@@ -3886,6 +3908,8 @@ export class JsonRpcMessageLayer {
         const inputs = Object.entries(result.inputRequests ?? {});
         if (inputs.length > 64)
           throw new McpError(ERROR_INVALID_REQUEST, "MCP input request limit exceeded");
+        if (options.deferInputRequests)
+          throw new McpInputRequiredError(structuredClone(result) as McpInputRequiredError["result"]);
         for (const [, input] of inputs) {
           if (!this.inputRequestHandlers.has((input as { method: string }).method)) {
             throw new McpError(-32021, "Unsupported MCP input request");

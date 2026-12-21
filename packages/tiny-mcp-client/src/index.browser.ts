@@ -1,4 +1,4 @@
-export { fetchMcpResponse, HttpTransport, HttpTransportError, McpClient, McpError, MCP_PROTOCOL_VERSIONS,
+export { fetchMcpResponse, HttpTransport, HttpTransportError, McpClient, McpError, McpInputRequiredError, MCP_PROTOCOL_VERSIONS,
   OAuthError, OAuthMetadataDiscovery, OAuthMetadataError, snapshotHttpTransportHeaders } from "./internal.js";
 export type * from "./public-types.js";
 

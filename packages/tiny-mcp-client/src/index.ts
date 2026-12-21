@@ -13,7 +13,7 @@ export {
   HttpTransportError,
   JsonRpcMessageLayer,
   McpClient,
-  McpError,
+  McpError, McpInputRequiredError,
   MCP_PROTOCOL_VERSIONS,
   OAuthError,
   OAuthMetadataDiscovery,

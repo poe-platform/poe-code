@@ -192,7 +192,9 @@ export async function* blurdetect(
         budget.checkOutputBytes(diagnosticBytes);
         await diagnostics.write(report);
       }
-      budget.allocateMemory(192 + Object.keys(frame.filterMetadata ?? {}).length * 16);
+      const metadataBytes = 192 + Object.keys(frame.filterMetadata ?? {}).length * 16;
+      try { budget.allocateMemory(metadataBytes); }
+      catch (error) { budget.releaseMemory(metadataBytes); throw error; }
       yield { ...frame, filterMetadata: { ...frame.filterMetadata, "lavfi.blur": Number.isNaN(blur) ? "-nan" : blur.toFixed(6) } };
     }
   } catch (error) {

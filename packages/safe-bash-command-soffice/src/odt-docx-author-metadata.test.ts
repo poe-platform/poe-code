@@ -17,7 +17,7 @@ const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`./fixture
 const reference = JSON.parse(readFileSync(new URL("./fixtures/odt-docx-author-metadata/reference.json", import.meta.url), "utf8")) as {
   cases: {id: string; sha256: string; kind: string; author: string | null; paragraphs: string[]}[];
 };
-function inspect(output: Uint8Array, expected: string | null, title?: string) {
+function inspect(output: Uint8Array, expected: string | null, title?: string, editor?: string) {
   const entries = readZipArchiveEntries(output);
   const relationships = parseXml(decode(entries.get("_rels/.rels")));
   const types = parseXml(decode(entries.get("[Content_Types].xml")));
@@ -34,7 +34,7 @@ function inspect(output: Uint8Array, expected: string | null, title?: string) {
     assert.equal(attr(properties, "xmlns:cp"), "http://schemas.openxmlformats.org/package/2006/metadata/core-properties");
     assert.equal(attr(properties, "xmlns:dc"), "http://purl.org/dc/elements/1.1/");
     assert.deepEqual(properties.children.map(node => [node.name, node.text]).sort(), [
-      ...(title ? [["dc:title", title]] : []), ...(expected === null ? [] : [["dc:creator", expected]])
+      ...(title ? [["dc:title", title]] : []), ...(editor ? [["cp:lastModifiedBy", editor]] : []), ...(expected === null ? [] : [["dc:creator", expected]])
     ].sort());
   } else {
     assert.equal(expected, null, "document author requires a core properties part");
@@ -97,7 +97,7 @@ it("keeps author separate from titles and does not confuse the last editor with 
   const entries = readZipArchiveEntries(fixture("odt-docx-authorship-author-arial-metadata-only"));
   for (const author of [null, "", "Review &amp; draft"]) {
     entries.set("meta.xml", encode(`<office:document-meta xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:wrong="urn:wrong"><office:meta><dc:title>Original title</dc:title><wrong:initial-creator>Ignore this</wrong:initial-creator><dc:creator>Last Editor</dc:creator>${author === null ? "" : `<alternate:initial-creator xmlns:alternate="urn:oasis:names:tc:opendocument:xmlns:meta:1.0">${author}</alternate:initial-creator>`}</office:meta></office:document-meta>`));
-    inspect(await convert(createStoredZipArchive(Object.fromEntries(entries))), author ? "Review & draft" : null, "Original title");
+    inspect(await convert(createStoredZipArchive(Object.fromEntries(entries))), author ? "Review & draft" : null, "Original title", "Last Editor");
   }
 });
 

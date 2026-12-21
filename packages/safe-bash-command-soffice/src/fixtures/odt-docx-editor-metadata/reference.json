@@ -1,0 +1,138 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "wrapperCommit": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "id": "odt-docx-authorship-editor-arial-absent",
+      "sha256": "8088bd9c7d3e9d17137db124f8aae4192f45d9f62626de9266ea5cf21da0d284",
+      "editor": null,
+      "kind": "absent",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-editor-arial-metadata-only",
+      "sha256": "04ccb135e60f516144a65d41b9730496dc4f2983fc30ebb961311d5bdc016556",
+      "editor": "Last Editor",
+      "kind": "metadata-only",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-editor-arial-linked",
+      "sha256": "d2f355aeb95b8a6b7a456940e869cf25130a73864418059ae4030928efc4d1a6",
+      "editor": "Last Editor",
+      "kind": "linked",
+      "paragraphs": [
+        "DocStart",
+        "Value: Last Editor end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-editor-arial-fixed",
+      "sha256": "09551acf40188e8891d52cd7524a86c8378f29a173dee308c816aa184d15a0a1",
+      "editor": "Last Editor",
+      "kind": "fixed",
+      "paragraphs": [
+        "DocStart",
+        "Value: Cached Editor end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-editor-times-absent",
+      "sha256": "92f6b9d2627e818bb448b00a33c6ad948ca9933a49234b908ed3c4aededa7670",
+      "editor": null,
+      "kind": "absent",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-editor-times-metadata-only",
+      "sha256": "218572727fd3178c4d084e6286f0c3f23036c7670ac0baa2864cd8dda603f3bd",
+      "editor": "Last Editor",
+      "kind": "metadata-only",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-editor-times-linked",
+      "sha256": "1a2d636143a78e87776eebb7c1a00fd0d75a74e8123f0853a2e184ebb0e65902",
+      "editor": "Last Editor",
+      "kind": "linked",
+      "paragraphs": [
+        "DocStart",
+        "Value: Last Editor end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-editor-times-fixed",
+      "sha256": "49cfcb92f763e3eefc435dfb2f716e948aa8be2fe9c0d1eca44d0472c0340667",
+      "editor": "Last Editor",
+      "kind": "fixed",
+      "paragraphs": [
+        "DocStart",
+        "Value: Cached Editor end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-editor-courier-absent",
+      "sha256": "7d842942f80133c5a512f7b5aa3a58ad276732f673bd4988aa0de58a621d2172",
+      "editor": null,
+      "kind": "absent",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-editor-courier-metadata-only",
+      "sha256": "8e009f568592cf32ab45ee5d4688346df1ff90ad6e2f0d576207b3fa0f7c1117",
+      "editor": "Last Editor",
+      "kind": "metadata-only",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-editor-courier-linked",
+      "sha256": "e5d64b5c7c662dc30db75deffbcb834bf1a020de345a8f8d65f70b4bcd48f494",
+      "editor": "Last Editor",
+      "kind": "linked",
+      "paragraphs": [
+        "DocStart",
+        "Value: Last Editor end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-authorship-editor-courier-fixed",
+      "sha256": "cd162cddbc13edd6a5f361accbc485540a92a672a8fa38e116c9180f2844767d",
+      "editor": "Last Editor",
+      "kind": "fixed",
+      "paragraphs": [
+        "DocStart",
+        "Value: Cached Editor end.",
+        "DocEnd"
+      ]
+    }
+  ]
+}

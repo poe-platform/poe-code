@@ -34,10 +34,19 @@ function inspect(output: Uint8Array) {
     const name = attr(node, "style-name");
     if (name) assert.ok([...content, ...styles].some(style => attr(style, "name") === name), name);
   }
+  const definitions = [...content, ...styles].filter(node => node.localName === "style");
   return content.filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(span => {
     const style = content.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
     const properties = style.children.find(node => node.localName === "text-properties")!;
-    return {text: text(span), scale: attr(properties, "text-scale"), properties};
+    let scale: string | undefined;
+    for (let owner: XmlElement | undefined = span; owner && scale === undefined; owner = content.find(node => node.children.includes(owner!))) {
+      for (let definition = definitions.find(node => attr(node, "name") === attr(owner!, "style-name")); definition && scale === undefined;
+        definition = definitions.find(node => attr(node, "name") === attr(definition!, "parent-style-name"))) {
+        const own = definition.children.find(node => node.localName === "text-properties");
+        scale = own && attr(own, "text-scale");
+      }
+    }
+    return {text: text(span), scale, properties};
   });
 }
 
@@ -97,6 +106,7 @@ it("keeps inherited scale, overrides and resets independent of spacing in stream
   assert.deepEqual(input, original);
   const runs = inspect(files.get("/source.odt")!);
   assert.deepEqual(runs.map(run => run.scale), cases.map(([, , scale]) => scale));
+  assert.equal(attr(runs[1]!.properties, "text-scale"), undefined, "the streamed inherited run keeps its named scale owner");
   assert.deepEqual(runs.map(run => attr(run.properties, "letter-spacing")), cases.map(([, , , spacing]) => spacing));
   assert.deepEqual(runs.map(run => run.text), cases.map(([text]) => text));
   for (const {properties} of runs) {

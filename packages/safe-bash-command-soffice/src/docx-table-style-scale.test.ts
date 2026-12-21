@@ -66,7 +66,8 @@ it(`renders supplied table-style horizontal scaling (${route})`, async () => {
 const scale = (value: number) => `<w:w w:val="${value}"/>`;
 const conditional = (region: string, value: number) => `<w:tblStylePr w:type="${region}"><w:rPr>${scale(value)}</w:rPr></w:tblStylePr>`;
 function authored({base = `<w:rPr>${scale(70)}</w:rPr>`, derived = '', defaults = '', look = '0600', run = '', paragraph = '', definitions = '', text = 'Mix Ab12', directCells = undefined as number[] | undefined} = {}) {
-  const p = (value: string, properties = '', runProperties = '') => `<w:p><w:pPr>${properties}</w:pPr><w:r><w:rPr><w:sz w:val="24"/>${runProperties}</w:rPr><w:t>${value}</w:t></w:r></w:p>`;
+  // Document run defaults also change font/kerning fallbacks; compare scale with those fixed.
+  const p = (value: string, properties = '', runProperties = '') => `<w:p><w:pPr>${properties}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:kern w:val="0"/><w:sz w:val="24"/>${runProperties}</w:rPr><w:t>${value}</w:t></w:r></w:p>`;
   return createStoredZipArchive({
     'word/document.xml': encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${p('Before')}<w:tbl><w:tblPr><w:tblStyle w:val="Derived"/><w:tblLook w:val="${look}"/></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/></w:tblGrid>${Array.from({length: 4}, (_, row) => `<w:tr>${Array.from({length: 2}, (_, col) => `<w:tc>${p(text, paragraph, run + (directCells ? scale(directCells[row * 2 + col]!) : ''))}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>${p('After')}</w:body></w:document>`),
     'word/styles.xml': encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${defaults ? `<w:docDefaults><w:rPrDefault><w:rPr>${defaults}</w:rPr></w:rPrDefault></w:docDefaults>` : ''}<w:style w:type="table" w:styleId="Base">${base}</w:style><w:style w:type="table" w:styleId="Derived"><w:basedOn w:val="Base"/>${derived}</w:style>${definitions}</w:styles>`)
@@ -137,7 +138,7 @@ it(`keeps table-style scaling bounded and atomic on ${failure} (${route})`, asyn
   t.mock.method(PagedStorage.prototype, "write", async function (this: PagedStorage, position: number, bytes: Uint8Array) {
     largestWrite = Math.max(largestWrite, bytes.length);
     written += bytes.length;
-    if (written > 2048) {
+    if (written > input.length + 2048) {
       await this.prepare();
       painted = true;
       if (failure === "cancellation") controller.abort();

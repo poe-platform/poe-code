@@ -1,0 +1,198 @@
+{
+  "converter": "@matbee/libreoffice-converter 2.7.2",
+  "edit": "Set only common Effect style:text-scale to 100%",
+  "cases": [
+    {
+      "name": "narrow-inherited",
+      "sha256": "18a34da5b167bb707ee7c94217bf7e8b898d7a26d60c6d865814c9af5eab71ec",
+      "commonScale": "70%",
+      "originalBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          204.58200073242188,
+          200.69802856445312
+        ]
+      },
+      "editedBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          242.08200073242188,
+          200.69802856445312
+        ]
+      },
+      "initialPixelsExact144And288Dpi": true
+    },
+    {
+      "name": "narrow-direct-same",
+      "sha256": "bc3bd0a063b2d1426fa5cf523bcee894b3cfa2ebaa5d1ea749c300b43d65032a",
+      "commonScale": "70%",
+      "originalBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          204.58200073242188,
+          200.69802856445312
+        ]
+      },
+      "editedBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          204.58200073242188,
+          200.69802856445312
+        ]
+      },
+      "initialPixelsExact144And288Dpi": true
+    },
+    {
+      "name": "narrow-direct-off",
+      "sha256": "81eb605ac0b78507f312786c21d179cf2f21a541635b3cd88af0a82c3e360e12",
+      "commonScale": "70%",
+      "originalBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          242.08200073242188,
+          200.69802856445312
+        ]
+      },
+      "editedBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          242.08200073242188,
+          200.69802856445312
+        ]
+      },
+      "initialPixelsExact144And288Dpi": true
+    },
+    {
+      "name": "narrow-child",
+      "sha256": "a3aa84da6b02850e02190ba0a93012ee50a64ceda5044d7392fe7fd89f82fa5d",
+      "commonScale": "70%",
+      "originalBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          204.58200073242188,
+          200.69802856445312
+        ]
+      },
+      "editedBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          242.08200073242188,
+          200.69802856445312
+        ]
+      },
+      "initialPixelsExact144And288Dpi": true
+    },
+    {
+      "name": "wide-inherited",
+      "sha256": "624274e0659a61c88e4f6fd7f6499fd1a1eef16fee569f72c6479202f21be61b",
+      "commonScale": "150%",
+      "originalBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          304.6319580078125,
+          200.69802856445312
+        ]
+      },
+      "editedBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          242.08200073242188,
+          200.69802856445312
+        ]
+      },
+      "initialPixelsExact144And288Dpi": true
+    },
+    {
+      "name": "wide-direct-same",
+      "sha256": "c8ae6371d046c2082241904189304329549949c1c0be4ef01b086aa22b279b90",
+      "commonScale": "150%",
+      "originalBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          304.6319580078125,
+          200.69802856445312
+        ]
+      },
+      "editedBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          304.6319580078125,
+          200.69802856445312
+        ]
+      },
+      "initialPixelsExact144And288Dpi": true
+    },
+    {
+      "name": "wide-direct-off",
+      "sha256": "c88c8d81b171d87b0feaf46c9b7809147abe486029b8d2ff5df6ea418319eabc",
+      "commonScale": "150%",
+      "originalBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          242.08200073242188,
+          200.69802856445312
+        ]
+      },
+      "editedBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          242.08200073242188,
+          200.69802856445312
+        ]
+      },
+      "initialPixelsExact144And288Dpi": true
+    },
+    {
+      "name": "wide-child",
+      "sha256": "6729b7db9c91d15fbc26b295b879a584e4bd22861803ce48d69fa3a0407ad4e7",
+      "commonScale": "150%",
+      "originalBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          304.6319580078125,
+          200.69802856445312
+        ]
+      },
+      "editedBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          242.08200073242188,
+          200.69802856445312
+        ]
+      },
+      "initialPixelsExact144And288Dpi": true
+    }
+  ]
+}

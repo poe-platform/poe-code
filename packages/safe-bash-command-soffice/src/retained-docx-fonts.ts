@@ -106,7 +106,15 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
       if (id) { await names.set(await key(id), {position: style.first, size: style.end + 1 - style.first}); count++; }
       if (pdf && await value(styles, style, "type") === "character") {
         for await (const name of styles.elements(style.open + 1, style.end, ["name"], true)) {
-          const label = await value(styles, name, "val");
+          const range = await styles.attribute(name, "val");
+          let label = "";
+          // UI names do not share the font-attribute limit. Retain only enough
+          // decoded bytes for a built-in label, including encoded spellings.
+          if (range) for await (const bytes of styles.xml.value(range, true)) {
+            context.signal.throwIfAborted();
+            if (label.length + bytes.length > "footnote reference".length) { label = ""; break; }
+            label += new TextDecoder().decode(bytes);
+          }
           const anchorKind = docxNoteAnchorKind(label);
           if (anchorKind) anchorStyles[anchorKind] = style;
           if (label === "footnote reference" || label === "Footnote Reference") noteStyles.footnote = style;

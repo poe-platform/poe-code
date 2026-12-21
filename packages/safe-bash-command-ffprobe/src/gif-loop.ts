@@ -66,19 +66,27 @@ export async function probeGifLoops(context: CommandContext, filename: string, b
   if (!width || !height) throw new Error("Invalid GIF dimensions");
   const firstBlock = 13 + (header[10]! & 128 ? 3 * (1 << ((header[10]! & 7) + 1)) : 0);
   const aspect = header[12]!;
-  let iterations = 1;
-  async function* scan() {
-    let at = firstBlock, position = 0, delay = 0;
+  let iterations = 1, frameCount = 0, duration = 0;
+  async function* scan(metadata = false) {
+    let at = firstBlock, position = 0, delay = 0, foundStart = false, foundEnd = false;
     while (at < size) {
       context.signal.throwIfAborted(); budget.checkCpu();
       const marker = (await source.read(at++, 1))[0];
       if (marker === 0x3b) break;
+      // Match the native parser: initial images coalesce until an extension.
+      if (foundEnd && (marker === 0x21 || marker === 0x2c && foundStart)) {
+        yield { position, size: at - 1 - position, delay: delay || 10 };
+        position = at - 1;
+        foundEnd = false;
+      }
       if (marker === 0x21) {
+        foundStart = true;
         const label = (await source.read(at++, 1))[0];
         if (label === 0xf9) {
           const control = await source.read(at, 6);
           if (control[0] !== 4 || control[5] !== 0) throw new Error("Invalid GIF graphic control extension");
           delay = control[2]! | control[3]! << 8;
+          if (metadata) duration += delay || 10;
         } else if (label === 0xff && (await source.read(at, 1))[0] === 11) {
           const app = await source.read(at + 1, 11);
           const name = new TextDecoder().decode(app);
@@ -98,16 +106,16 @@ export async function probeGifLoops(context: CommandContext, filename: string, b
         if (!length) break;
       }
       if (marker === 0x2c) {
-        const end = at < size && (await source.read(at, 1))[0] === 0x3b ? size : at;
-        yield { position, size: end - position, delay: delay || 10 };
-        position = at;
+        foundEnd = true;
+        if (metadata) frameCount++;
       }
     }
+    if (foundEnd) yield { position, size: size - position, delay: delay || 10 };
   }
-  let count = 0, duration = 0, interval = 0, previousDelay = 0;
-  for await (const packet of scan()) {
+  let count = 0, interval = 0, previousDelay = 0;
+  for await (const packet of scan(true)) {
     if (count++) interval = gcd(interval, previousDelay);
-    previousDelay = packet.delay; duration += packet.delay;
+    previousDelay = packet.delay;
     budget.checkSamples(count);
   }
   if (!count) throw new Error("GIF contains no frames");
@@ -140,23 +148,23 @@ export async function probeGifLoops(context: CommandContext, filename: string, b
         ...(aspect ? { sample_aspect_ratio: `${(aspect + 15) / gcd(aspect + 15, 64)}:${64 / gcd(aspect + 15, 64)}` } : {}) };
     }
   }
-  const mean = Math.floor(duration / count), averageDivisor = gcd(100, mean), nominalDivisor = gcd(100, interval || duration);
+  const mean = Math.floor(duration / frameCount), averageDivisor = gcd(100, mean), nominalDivisor = gcd(100, interval || previousDelay);
   return {
     packetSource: source,
     streams: { async *[Symbol.asyncIterator]() {
       if (reading && !counted) for await (const ignoredPacket of packets(true)) { /* Count without retaining records. */ }
       yield { index: 0, codec_name: "gif", codec_long_name: "GIF (Graphics Interchange Format)", codec_type: "video",
         codec_tag_string: "[0][0][0][0]", codec_tag: "0x0000", width, height, coded_width: width, coded_height: height,
-        has_b_frames: 0, pix_fmt: "bgra", level: -99, r_frame_rate: `${100 / nominalDivisor}/${(interval || duration) / nominalDivisor}`,
+        has_b_frames: 0, pix_fmt: "bgra", level: -99, r_frame_rate: `${100 / nominalDivisor}/${(interval || previousDelay) / nominalDivisor}`,
         avg_frame_rate: `${100 / averageDivisor}/${mean / averageDivisor}`, time_base: "1/100", start_pts: 0, start_time: "0.000000",
-        duration_ts: duration, duration: (duration / 100).toFixed(6), nb_frames: String(count),
+        duration_ts: duration, duration: (duration / 100).toFixed(6), nb_frames: String(frameCount),
         nb_read_packets: String(count * plays), nb_read_frames: String(count * plays), disposition: {},
         ...(aspect ? { sample_aspect_ratio: `${(aspect + 15) / gcd(aspect + 15, 64)}:${64 / gcd(aspect + 15, 64)}`,
           display_aspect_ratio: `${width * (aspect + 15) / gcd(width * (aspect + 15), height * 64)}:${height * 64 / gcd(width * (aspect + 15), height * 64)}` } : {}) };
     } },
     format: { filename, nb_streams: 1, nb_programs: 0, nb_stream_groups: 0, format_name: "gif",
       format_long_name: "CompuServe Graphics Interchange Format (GIF)", start_time: "0.000000", duration: (duration / 100).toFixed(6),
-      size: String(size), bit_rate: String(Math.floor(size * 800 / duration)), probe_score: 100 },
+      size: String(size), bit_rate: duration ? String(Math.floor(size * 800 / duration)) : undefined, probe_score: 100 },
     chapters: [], packets: records.showPackets ? packets(true) : undefined, frames: records.showFrames ? frames() : undefined
   };
 }

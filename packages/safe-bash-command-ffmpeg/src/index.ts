@@ -144,6 +144,7 @@ import { ssim } from "./ssim.js";
 import { varblur } from "./varblur.js";
 import { midequalizer } from "./midequalizer.js";
 import { paletteuse } from "./paletteuse.js";
+import { haldclut } from "./haldclut.js";
 import { morpho } from "./morpho.js";
 import { cutSubAudio } from "./audio-asubcut.js";
 import { boostSubAudio } from "./audio-asubboost.js";
@@ -15092,7 +15093,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const filters = parseFilterChain(pairedVideoGraph.expression);
                 const spec = filters.shift()!;
                 const separator = spec.indexOf("=");
-                const render = name === "ssim360" ? ssim360 : name === "varblur" ? varblur : name === "blend" ? blendFrames : name === "guided" ? guided : name === "morpho" ? morpho : name === "paletteuse" ? paletteuse : midequalizer;
+                const render = name === "ssim360" ? ssim360 : name === "varblur" ? varblur : name === "blend" ? blendFrames : name === "guided" ? guided : name === "morpho" ? morpho : name === "paletteuse" ? paletteuse : name === "haldclut" ? haldclut : midequalizer;
                 const main = await ensureDecodedFrames(top.track, top.doc.timescale, budget, context.signal);
                 const reference = await ensureDecodedFrames(bottom.track, bottom.doc.timescale, budget, context.signal);
                 const argument = separator < 0 ? "" : spec.slice(separator + 1);

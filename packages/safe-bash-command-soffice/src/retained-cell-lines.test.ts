@@ -63,7 +63,8 @@ it("keeps maximum ascent and descent from different Writer fonts when a larger w
 });
 
 // Writer guess.cxx reserves integer portion-height/12, not the maximum line
-// height. FormatEOL removes ordinary blank portions; they have no ink allowance.
+// height. Isolated blank portions have no ink allowance; fitting terminal
+// spaces still contribute their physical portion width to ODT alignment.
 for (const [name, text, width, runs, expected, starts] of [
   ["fractional terminal size", "AB", 100, [[0, 2, 12.5, true]], [16.15], []],
   ["smaller italic terminal run", "AB", 100, [[0, 1, 24, false], [1, 1, 12, true]], [22.7], []],
@@ -73,9 +74,9 @@ for (const [name, text, width, runs, expected, starts] of [
   ["character wrap", "ABCDE", 15, [[0, 5, 12, true]], [15.5, 15.5, 8.3], [2, 4]],
   ["explicit line break", "AB\nCD", 100, [[0, 3, 12, true], [3, 2, 12, false]], [15.5, 14.4], [3]],
   ["blank line reset", "AB\n\nC", 100, [[0, 5, 12, true]], [15.5, 0, 8.3], [3, 4]],
-  ["isolated italic blank", "AB ", 100, [[0, 2, 12, false], [2, 1, 24, true]], [14.4], []],
-  ["upright terminal blank", "AB ", 100, [[0, 2, 12, true], [2, 1, 24, false]], [14.4], []],
-  ["same-portion trailing blank", "AB ", 100, [[0, 3, 12, true]], [15.5], []],
+  ["isolated italic blank", "AB ", 100, [[0, 2, 12, false], [2, 1, 24, true]], [28.8], []],
+  ["upright terminal blank", "AB ", 100, [[0, 2, 12, true], [2, 1, 24, false]], [28.8], []],
+  ["same-portion trailing blank", "AB ", 100, [[0, 3, 12, true]], [22.7], []],
   ["nonbreaking blank remains text", "AB\u00a0", 100, [[0, 4, 12, true]], [22.7], []],
   ["ordinary blank only", " ", 100, [[0, 1, 12, true]], [0], []],
   ["ordinary blanks and tab only", " \t ", 100, [[0, 3, 12, true]], [0], []],
@@ -104,5 +105,42 @@ for (const [name, text, width, runs, expected, starts] of [
         assert.equal(await lines.starts.get(BigInt(index)), await original.starts.get(BigInt(index)));
       }
     }
+  } finally {await storage.close(); await fs.destroy();}
+});
+
+for (const [name, text, width, expected, starts] of [
+  ["fitting terminal blank", "AB ", 22.5, [22.5], []],
+  ["overflowing terminal blank", "AB ", 22.4, [15], []],
+  ["soft wrap before fitting final blank", "AB CD ", 23, [15, 22.5], [3]],
+  ["soft wrap before overflowing final blank", "AB CD ", 22, [15, 15], [3]],
+  ["hard break keeps preceding blank out of width", "AB \nCD ", 100, [15, 22.5], [4]],
+  ["terminal tab", "AB\t", 100, [15], []],
+  ["trimmed", "AB", 100, [15], []]
+] as const) it(`scopes ODT terminal blank width: ${name}`, async () => {
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal});
+  try {
+    for (const mode of ["odt", "writer", true, false] as const) {
+      const lines = await retainCellLines(storage, (async function* () { for (const character of text) yield new TextEncoder().encode(character); })(),
+        (async function* () { yield {start: 0, length: text.length, size: 12.5, fontFamily: "Courier" as const, bold: false, italic: false}; })(), width, signal, mode);
+      assert.equal(lines.count, starts.length);
+      for (let i = 0; i <= lines.count; i++) {
+        assert.equal(Number(await lines.widths.get(BigInt(i))) / 1_000_000, mode === "odt" ? expected[i] : 15);
+        if (i < lines.count) assert.equal(await lines.starts.get(BigInt(i)), BigInt(starts[i]!));
+      }
+    }
+  } finally {await storage.close(); await fs.destroy();}
+});
+
+it("restarts negative tracking when a word with a fitting terminal blank moves", async () => {
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal});
+  try {
+    const lines = await retainCellLines(storage, (async function* () {yield new TextEncoder().encode("AB CD ");})(),
+      (async function* () {yield {start: 0, length: 6, size: 12.5, fontFamily: "Courier" as const, bold: false, italic: false, characterSpacing: -20};})(), 30, signal, "odt");
+    assert.equal(lines.count, 1);
+    assert.equal(await lines.starts.get(0n), 3n);
+    assert.equal(Number(await lines.widths.get(0n)) / 1_000_000, 14);
+    assert.equal(Number(await lines.widths.get(1n)) / 1_000_000, 20.5);
   } finally {await storage.close(); await fs.destroy();}
 });

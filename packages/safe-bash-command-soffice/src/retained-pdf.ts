@@ -841,7 +841,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           for await (const paragraph of contents()) {
           if (exactHeight !== undefined && !direction && paragraph.minimumCellHeight !== undefined &&
             Math.round((height - (vertical?.top ?? 6) - (vertical?.bottom ?? 6)) * 20) <= Math.round(paragraph.minimumCellHeight * 20)) continue;
-          const cellLines = paragraph.top === undefined ? await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), Math.max(1, direction ? height - (vertical?.top ?? 6) - (vertical?.bottom ?? 6) : cellWidth - (vertical?.left ?? 6) - (vertical?.right ?? 6)), signal, direction ? "writer" : text.bodyGlyphOriginOffset !== undefined ? "odt" : table.cellLineMetrics ?? (table.cellBorderModel ? "writer" : !!frame)) : undefined;
+          const cellLines = paragraph.top === undefined ? await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), Math.max(1, direction ? height - (vertical?.top ?? 6) - (vertical?.bottom ?? 6) : cellWidth - (vertical?.left ?? 6) - (vertical?.right ?? 6)), signal, direction ? "writer" : text.bodyGlyphOriginOffset !== undefined ? "odt" : table.cellLineMetrics ?? (table.cellBorderModel ? "writer" : !!frame), table.alignments?.(row, cell)) : undefined;
           const offsetX = direction && vertical && cellLines ? docxCellVerticalOffset(vertical, cellWidth, cellLines.height, direction) + Number(await cellLines.baselines.get(0n)) / 1000 - 10 : 0;
           if (cellLines) textY -= Number(await cellLines.baselines.get(0n)) / 1000 - 10;
           if (pdf.tags && !paragraph.continuation) await pdf.append(pdf.tags.end());

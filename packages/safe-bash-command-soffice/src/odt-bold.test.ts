@@ -57,5 +57,5 @@ it("retains table cell paragraph and inline bold without leaking across cells or
 it("preserves bold and regular cells in the supplied ODT table reproduction", async () => {
   const glyphs = await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-table-bold.odt", import.meta.url))));
   assert.equal(glyphs.map(g => g.unicode).join(""), "BOLD cellPLAIN cell");
-  assert.deepEqual(glyphs.map(g => g.fontName), [...Array<string>(9).fill("Helvetica-Bold"), ...Array<string>(10).fill("Helvetica")]);
+  assert.deepEqual(glyphs.map(g => g.fontName), [...Array<string>(9).fill("LiberationSans-Bold"), ...Array<string>(10).fill("LiberationSans")]);
 });

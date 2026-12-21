@@ -379,6 +379,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     if (heading && await attribute(element, "style-name", 4096)) bold ??= false;
     if (presentation) size ??= 18;
     let stack = 0, length = 0, trim = -1, last = 0, hasTabs = false;
+    let cellParagraph = false;
     let wordStart: boolean = true, terminalSpace = false, rawSpace = false;
     let portionStart: number | undefined;
     let normalRun: {position: number; start: number; length: number} | undefined;
@@ -587,8 +588,12 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           if (presentation) size ??= 18;
           if (cell && !presentation) emptyParagraph = {start: length, size, bold, italic,
             family: await families.get(BigInt(paragraph.open)) ?? 0n};
+          cellParagraph = !(await index.token(paragraph.open)).empty;
           at = paragraph.open; break;
         }
+      } else if (token.kind === "end-name" && ["p", "h"].includes(await index.name(token.range))) {
+        // Cell indentation outside a paragraph is not an authored terminal space.
+        cellParagraph = false;
       } else if (token.kind === "start-name" && await index.name(token.range) === "a") {
         uri = undefined;
         for await (const link of index.elements(at, end, ["a"], true, true)) {
@@ -783,7 +788,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           wordStart = char === " " || char === "\t" || lineBreak;
           const point = char.codePointAt(0)!, bytes = point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
           if (counted || lineBreak || char.trim()) { if (trim < 0) trim = offset; last = offset + bytes; terminalSpace = false; }
-          else if (!presentation && !cell && !textFrame && char === " " && trim >= 0 && offset === last && !terminalSpace) {
+          else if (!presentation && (!cell || cellParagraph) && !textFrame && char === " " && trim >= 0 && offset === last && !terminalSpace) {
             last = offset + bytes; terminalSpace = true;
           }
           offset += bytes;

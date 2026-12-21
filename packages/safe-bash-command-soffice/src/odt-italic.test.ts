@@ -46,7 +46,8 @@ async function convert(input: Uint8Array, route: "command" | "file", previous?: 
     const {result, diagnostic, output} = await convert(input, "command");
     assert.equal(result.exitCode, 0, diagnostic);
     const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
-    const expected = [["Before", false, 11], ["é&", true, 18], ["N", false, 9], ["IJ", true, 9], ["R", false, 9], ["KL", true, 18], ["Reset", false, 14], ["After", false, 11]] as const;
+    // Writer already retains one normalized terminal body space.
+    const expected = [["Before", false, 11], ["é&", true, 18], ["N", false, 9], ["IJ", true, 9], ["R", false, 9], ["KL ", true, 18], ["Reset", false, 14], ["After", false, 11]] as const;
     assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName, g.fontSize]), expected.flatMap(([text, italic, size]) => Array.from(text).map(char => [char, italic ? "Helvetica-Oblique" : "Helvetica", size])));
     assert.ok(glyphs.slice(6, -5).every(g => g.color.r === 1 && g.color.g === 0 && g.color.b === 0));
   });

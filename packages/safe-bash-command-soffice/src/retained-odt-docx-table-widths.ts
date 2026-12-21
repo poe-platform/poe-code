@@ -10,7 +10,7 @@ export async function retainOdtDocxTableWidths(xml: RetainedXml, stylesXml: Reta
   if (definitions) await definitions.retain();
   const tableStyles = new SpanMap(storage, signal), columnStyles = new SpanMap(storage, signal), rowStyles = new SpanMap(storage, signal);
   const positions = new IntegerTable(storage), sizes = new IntegerTable(storage), cells = new IntegerTable(storage), rows = new IntegerTable(storage), minimumRows = new IntegerTable(storage);
-  const spans = new IntegerTable(storage), repeats = new IntegerTable(storage);
+  const spans = new IntegerTable(storage), merges = new IntegerTable(storage), repeats = new IntegerTable(storage);
   let styleCount = 0;
   const attribute = async (source: OfficeXml, element: OfficeElement, name: string, maximum = 64) => {
     const range = await source.attribute(element, name);
@@ -89,6 +89,47 @@ export async function retainOdtDocxTableWidths(xml: RetainedXml, stylesXml: Reta
     if (span > 1) await spans.set(BigInt(cell.name.start), BigInt(span));
   }
   for await (const table of content.elements(0, content.count, ["table"])) {
+    // As in the retained block reader, track one owner at each merged column.
+    // Only the first covered slot becomes a DOCX continuation cell.
+    const active: ({end: number; columns: number} | undefined)[] = [];
+    let rowNumber = 0;
+    for await (const row of content.elements(table.open + 1, table.end, ["table-row"])) {
+      rowNumber++;
+      let column = 0, covered = 0;
+      for await (const cell of content.elements(row.open + 1, row.end, ["table-cell", "covered-table-cell"], true)) {
+        const key = BigInt(cell.name.start);
+        if (await content.name(cell.name) === "covered-table-cell") {
+          if (covered) { covered--; continue; }
+          const owner = active[column];
+          if (!owner || owner.end < rowNumber) throw new Error("Invalid ODT covered cell");
+          await merges.set(key, 2n);
+          if (owner.columns > 1) await spans.set(key, BigInt(owner.columns));
+          covered = owner.columns - 1;
+          column += owner.columns;
+          continue;
+        }
+        if (covered) throw new Error("Unsupported ODT table grid: missing covered cell");
+        const span = Number(await spans.get(key) ?? 1n);
+        const repeat = Number(await repeats.get(key) ?? 1n);
+        if (column + span * repeat > 63) throw new Error("Unsupported ODT table grid");
+        for (let slot = column; slot < column + span * repeat; slot++) {
+          if ((active[slot]?.end ?? 0) >= rowNumber) throw new Error("Overlapping ODT cell merge");
+        }
+        const rowSpan = Number(await attribute(content, cell, "number-rows-spanned") ?? 1);
+        if (!Number.isSafeInteger(rowSpan) || rowSpan < 1 || !Number.isSafeInteger(rowNumber + rowSpan))
+          throw new Error("Invalid ODT row span");
+        if (rowSpan > 1) {
+          const owner = {end: rowNumber + rowSpan - 1, columns: span};
+          for (let slot = column; slot < column + span * repeat; slot++) active[slot] = owner;
+          await merges.set(key, 1n);
+        }
+        covered = (span - 1) * repeat;
+        column += span * repeat;
+      }
+      if (covered || active.some((owner, slot) => slot >= column && owner && owner.end >= rowNumber))
+        throw new Error("Unsupported ODT table grid: missing covered cell");
+    }
+    if (active.some(owner => owner && owner.end > rowNumber)) throw new Error("Invalid ODT row span");
     const total = (await resolve(table, tableStyles)).width;
     // Keep implicit tables on the existing automatic layout path.
     if (total === undefined) continue;
@@ -130,7 +171,8 @@ export async function retainOdtDocxTableWidths(xml: RetainedXml, stylesXml: Reta
     await sizes.set(BigInt(table.name.start), BigInt(properties.size));
     for await (const row of content.elements(table.open + 1, table.end, ["table-row"])) {
       let column = 0;
-      for await (const cell of content.elements(row.open + 1, row.end, ["table-cell"], true)) {
+      for await (const cell of content.elements(row.open + 1, row.end, ["table-cell", "covered-table-cell"], true)) {
+        if (await content.name(cell.name) === "covered-table-cell" && await merges.get(BigInt(cell.name.start)) !== 2n) continue;
         const span = Number(await spans.get(BigInt(cell.name.start)) ?? 1n);
         const repeat = Number(await repeats.get(BigInt(cell.name.start)) ?? 1n);
         if (column + span * repeat > widths.length) throw new Error("Unsupported ODT table grid");
@@ -142,5 +184,5 @@ export async function retainOdtDocxTableWidths(xml: RetainedXml, stylesXml: Reta
       }
     }
   }
-  return {positions, sizes, cells, spans, repeats, rows, minimumRows};
+  return {positions, sizes, cells, spans, merges, repeats, rows, minimumRows};
 }

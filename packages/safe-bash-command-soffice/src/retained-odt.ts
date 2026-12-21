@@ -590,12 +590,17 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         if (next.done) break;
         const token = next.value, tag = token.kind === "start-name" || token.kind === "end-name" ? await name(token) : "";
         if (token.kind === "end-name" && tag === "table:table-row") break;
-        if (token.kind !== "start-name" || tag !== "table:table-cell") continue;
+        if (token.kind !== "start-name" || tag !== "table:table-cell" && !(docx && tag === "table:covered-table-cell")) continue;
+        const merge = await tables?.merges.get(BigInt(token.range.start));
         const opened = await opening();
+        if (tag === "table:covered-table-cell") {
+          if (opened) for await (const ignoredBytes of textUntil(tag)) { /* Covered slots have no editable content. */ }
+          if (merge !== 2n) continue;
+        }
         if (!opened && !docx) continue;
         const repeat = Number(await tables?.repeats.get(BigInt(token.range.start)) ?? 1n);
         if (docx && cells + repeat > 63) throw new Error("Unsupported ODT table grid: expected at most 63 columns");
-        const cell = hasRuns || !opened ? undefined : await retainXmlText(storage, textUntil(tag), signal);
+        const cell = hasRuns || !opened || merge === 2n ? undefined : await retainXmlText(storage, textUntil(tag), signal);
         if (!cells) {
           if (!rows) {
             if (structured) await markup(html ? "<table>\n" : "<w:tbl>"); else if (blocks) await add(separator);
@@ -618,6 +623,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
             await markup(`<w:tc><w:tcPr>${width === undefined ? "" : `<w:tcW w:w="${width}" w:type="dxa"/>`}`);
             const span = await tables?.spans.get(BigInt(token.range.start));
             if (span !== undefined) await markup(`<w:gridSpan w:val="${span}"/>`);
+            if (merge !== undefined) await markup(`<w:vMerge w:val="${merge === 1n ? "restart" : "continue"}"/>`);
             const borderSize = Number(await cellProperties?.borderSizes.get(BigInt(token.range.start)) ?? 0n);
             if (borderSize) await add({position: Number(await cellProperties!.borderPositions.get(BigInt(token.range.start))), size: borderSize});
             await markup(shading);
@@ -631,7 +637,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
             await markup("</w:tcPr><w:p>");
             if (!occurrence) {
               bodyStart = count;
-              if (opened && hasRuns) await docxRuns(tag);
+              if (opened && merge !== 2n && hasRuns) await docxRuns(tag);
               else if (cell) { await markup("<w:r><w:t>"); await add(await escaped(cell)); await markup("</w:t></w:r>"); }
               bodyEnd = count;
             } else for (let index = bodyStart; index < bodyEnd; index++) {

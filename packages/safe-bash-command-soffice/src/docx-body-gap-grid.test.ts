@@ -6,7 +6,7 @@ import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createQuotaFuseFileSystem} from "@poe-code/safe-fs/fs/quota";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
-import {createSofficeCommand, runSofficeCliSync} from "./index.js";
+import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCliSync} from "./index.js";
 import reference from "./fixtures/docx-body-gap-grid/reference.json" with {type: "json"};
 
 async function convert(input: Uint8Array, mode: "command" | "sync", failure?: "output limit" | "cancellation" | "cancel publication") {
@@ -51,14 +51,27 @@ async function convert(input: Uint8Array, mode: "command" | "sync", failure?: "o
 
 // Recorded @matbee/libreoffice-converter 2.7.2, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0. No reference runtime in tests.
-// One-run Times witnesses and Arial/Courier controls. Equivalent-run splitting
-// has independent portion-boundary failures and is deliberately excluded.
+// Single and equivalent-split runs share the recorded layout portion positions.
 for (const mode of ["command", "sync"] as const)
 for (const [name, expected] of Object.entries(reference))
-it(`${mode} keeps body gap layout cumulative: ${name}`, async () => {
+for (const split of name.includes("-auto-") ? [false, true] : [false])
+it(`${mode} keeps body gap layout cumulative: ${name}${split ? " split every character" : ""}`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-body-gap-grid/${name}.docx`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), expected.inputSHA256);
-  const pdf = (await convert(input, mode))!;
+  // Split the first fixture run at every character, including both space edges
+  // and word interiors. All original properties and other package parts survive.
+  let source: Uint8Array = input;
+  if (split) {
+    const parts = readZipArchiveEntries(input);
+    const xml = new TextDecoder().decode(parts.get("word/document.xml"));
+    const runStart = xml.indexOf("<w:r>"), textStart = xml.indexOf(">", xml.indexOf("<w:t ", runStart)) + 1;
+    const textEnd = xml.indexOf("</w:t>", textStart), prefix = xml.slice(runStart, textStart);
+    assert.ok(runStart >= 0 && textStart > runStart && textEnd > textStart);
+    parts.set("word/document.xml", new TextEncoder().encode(xml.slice(0, textStart)
+      + [...xml.slice(textStart, textEnd)].join("</w:t></w:r>" + prefix) + xml.slice(textEnd)));
+    source = createStoredZipArchive(Object.fromEntries(parts));
+  }
+  const pdf = (await convert(source, mode))!;
   assert.equal(pdf.pageCount, 1);
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
   const baselines = [...new Set(glyphs.map(g => g.baselineY))];
@@ -84,6 +97,6 @@ it(`${mode} keeps body gap layout cumulative: ${name}`, async () => {
 
 for (const failure of ["output limit", "cancellation", "cancel publication"] as const)
 it(`keeps proportional body gap output atomic on ${failure}`, async () => {
-  const input = new Uint8Array(await readFile(new URL("./fixtures/docx-body-gap-grid/Times-New-Roman-varied-hard-both.docx", import.meta.url)));
+  const input = new Uint8Array(await readFile(new URL("./fixtures/docx-body-gap-grid/Times-New-Roman-varied-split-hard-both.docx", import.meta.url)));
   await convert(input, "command", failure);
 });

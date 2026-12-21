@@ -2378,7 +2378,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         // Layouts without page margins already anchor the default-font baseline.
         const ascentOffset = layout.baselineInset ? 0 : size - docxParagraphAscent(size, heading);
         let ascent = 0, descent = 0, natural = 0, blankHeight = 0, covered = start, hasImage = false;
-        let justificationWidth = lineWidths[lineIndex]!, alignmentWidth = lineWidths[lineIndex]!;
+        let justificationWidth = lineWidths[lineIndex]!, alignmentWidth = lineWidths[lineIndex]!, portionLayoutWidth = 0;
         for (let index = styleIndex; styles[index] && styles[index]!.start < end && !singleSpace; index++) {
           const style = styles[index]!;
           if (style.end <= start) continue;
@@ -2404,7 +2404,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const portion = text.slice(Math.max(start, style.start), Math.min(end, style.end));
             const width = docxRunWidth(portion, paintSize, style.bold, !!style.italic, style.fontFamily, false, 0, bodyPaint && shrinkLines);
             const layoutWidth = docxCursorWidth(portion, paintSize, style.bold, !!style.italic, style.fontFamily);
-            justificationWidth += Math.round(layoutWidth * 20) / 20 - width;
+            const previous = styles[index - 1];
+            if (!bodyPaint || odtFonts || !previous || previous.start === previous.end || previous.end !== style.start || !sameDocxRunProperties(previous, style)) portionLayoutWidth = 0;
+            justificationWidth += Math.round((portionLayoutWidth + layoutWidth) * 20) / 20 - Math.round(portionLayoutWidth * 20) / 20 - width;
+            portionLayoutWidth += layoutWidth;
           }
           covered = Math.max(covered, style.end);
           const rotation = rotations.get(style.start);
@@ -3070,7 +3073,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     && sameDocxRunProperties({...previous, baselineRise: active.baselineRise, baselineReset: active.baselineReset}, active)) underlineGap = layoutLoss;
                   x += layoutLoss; layoutLoss = 0;
                 }
-                x += spacingLoss; spacingLoss = 0; paintStyleIndex = styleIndex;
+                if (!bodyPaint || !sameProperties || !gridSpaces || odtFonts) { x += spacingLoss; spacingLoss = 0; }
+                paintStyleIndex = styleIndex;
                 if (!sameProperties) { portionLeft = x; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; }
               }
               const tracking = docxCharacterSpacing(active?.characterSpacing, spaceSize);
@@ -3081,8 +3085,17 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 ? odtFonts && (paintFamily === "Arial" || paintFamily === "Times New Roman") && alignment === "both"
                   ? Math.floor((Math.round(lineWidth(lineIndex === 0) * 20) + 1 - Math.round(lineWidths[lineIndex]! * 20)) / gaps)
                   : Math.floor(Math.round(spacingWidth * unitScale) / (unitScale / 20 * gaps)) : Math.floor(wordSpacing * 20) : 0;
-              const beforeTwips = roundBodySpaces && active?.underline === 3 ? 0 : !active || active.start < offset
-                ? !active || active.end > text.indexOf(word, offset) ? Math.floor(spacingTwips / 2) : spacingTwips : 0;
+              // SpaceDistribution uses the continuous formatting portion's edges.
+              // Looking across an identical XML seam does not merge the source runs.
+              const preceding = styles[styleIndex - 1], following = styles[styleIndex + 1];
+              const continuousBefore = bodyPaint && !odtFonts && !portionBoundary && !commentBoundary
+                && preceding && preceding.start < preceding.end && preceding.end === offset && sameDocxRunProperties(preceding, active);
+              const spaceEnd = text.indexOf(word, offset);
+              const continuousAfter = bodyPaint && !odtFonts && following && following.start < following.end && following.start === spaceEnd
+                && portionBoundaries[portionIndex] !== spaceEnd && comments[commentIndex]?.offset !== spaceEnd
+                && sameDocxRunProperties(active, following);
+              const beforeTwips = roundBodySpaces && active?.underline === 3 ? 0 : !active || active.start < offset || continuousBefore
+                ? !active || active.end > spaceEnd || continuousAfter ? Math.floor(spacingTwips / 2) : spacingTwips : 0;
               let beforeSpace = -Math.trunc(-beforeTwips / 20 / spaceSize * 1000 + 0.5) * spaceSize / 1000;
               const spaceRounding = roundBodySpaces ? (docxRunWidth(" ", spaceSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint)
                 - docxFitWidth(" ", spaceSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) / spaceSize * 1000 : 0;
@@ -3246,7 +3259,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     && sameDocxRunProperties({...previous, baselineRise: active.baselineRise, baselineReset: active.baselineReset}, active)) underlineGap = layoutLoss;
                   x += layoutLoss; layoutLoss = 0;
                 }
-                x += spacingLoss; spacingLoss = 0; paintStyleIndex = styleIndex;
+                if (!bodyPaint || !sameProperties || !gridSpaces || odtFonts) { x += spacingLoss; spacingLoss = 0; }
+                paintStyleIndex = styleIndex;
                 if (!sameProperties) { portionLeft = x; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; }
               }
               const hardBlankPortion = bodyPaint && text[offset] === "\u00a0";

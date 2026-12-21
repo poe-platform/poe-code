@@ -1882,7 +1882,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const styles = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
     let isolatedIndex = 0, isolatedStart = 0, isolatedEnd = 0;
     let commonIndex = 0, commonStart = 0, commonEnd = 0, commonFontSize = 0;
-    let style = await styles?.next();
+    let style = await styles?.next(), followingStyle = await styles?.next();
+    let precedingStyle: typeof paragraphStyle;
     const nextSize = measuring && block + 1 < snapshot.count ? await text.pageSizeAt?.(snapshot, block + 1) : undefined;
     const nextNeeded = measuring && (!nextSize || sameDocxPageSize(nextSize, currentSize)) ? Number(await keeps.get(BigInt(block + 1))) / 1_000_000 : 0;
     const measuredLines = !!text.pageSize || !!text.pageSizeAt || !!spacingRule || !!frame || columns;
@@ -2030,9 +2031,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           signal.throwIfAborted();
           for (const character of decoder.decode(bytes, {stream: true})) {
             while (portion && !portion.done && portion.value.start + portion.value.length <= offset) {
-              justificationWidth += Math.round(layoutWidth * 20) / 20 - portionWidth;
-              portionWidth = layoutWidth = 0;
+              const previous = portion.value;
               portion = await portions!.next();
+              if (!bodyPaint || odtBodyPaint || !previous.length || !portion || portion.done || portion.value.start !== previous.start + previous.length
+                || !sameDocxRunProperties(previous, portion.value)) {
+                justificationWidth += Math.round(layoutWidth * 20) / 20 - portionWidth;
+                portionWidth = layoutWidth = 0;
+              }
             }
             const active = portion && !portion.done && portion.value.start <= offset ? portion.value : undefined;
             const paintSize = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
@@ -2647,7 +2652,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await finishLink();
           const next = lineLeft + Number(await words.get(BigInt(word * 9 + 8))) / unitScale;
           const offset = Number(await words.get(BigInt(word * 9)));
-          while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
+          while (style && !style.done && style.value.start + style.value.length <= offset) {
+            precedingStyle = style.value; style = followingStyle; followingStyle = await styles!.next();
+          }
           const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
           const layoutTabs = bodyPaint && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
           // Tab portions use whole layout twips, not the preceding Tj endpoint.
@@ -2723,7 +2730,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             while (style && !style.done && style.value.start + style.value.length <= offset) {
               // Empty sequence and hidden assignment fields still separate text portions.
               if (style.value.start === offset && style.value.length === 0 && (style.value.documentField?.name === "sequence" || style.value.documentField?.name === "variable-set" || style.value.documentField?.name === "variable-input")) emptyFieldBoundary = true;
-              style = await styles!.next();
+              precedingStyle = style.value; style = followingStyle; followingStyle = await styles!.next();
             }
             const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
             // ODT keeps standard layout metrics and the authored face separately.
@@ -2816,13 +2823,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 // underlines resolve the completed portion origin when painted.
                 if (odtUnderlineBoundary && paintFamily !== active?.fontFamily) odtDecorationLoss -= rounding;
               }
-              const adjustment = (sameProperties || continuousOdtPaint ? 0 : layoutLoss) + (endnoteSeparator !== undefined || roundBodySpaces ? spacingLoss : 0);
+              // Equivalent DOCX runs also retain the portion's cumulative gap loss.
+              const finishSpacing = (!bodyPaint || !sameProperties || !gridSpaces || odtBodyPaint) && (endnoteSeparator !== undefined || roundBodySpaces);
+              const adjustment = (sameProperties || continuousOdtPaint ? 0 : layoutLoss) + (finishSpacing ? spacingLoss : 0);
               // Bridge baseline resets, but keep Writer physical portions on their own origins.
               if (!sameProperties && !odtPhysicalBoundary && paintedStyle && active && (active.underline === 1 || active.underline === 2)
                 && (paintedStyle.baselineRise ?? 0) === (active.baselineRise ?? 0)
                 && sameDocxRunProperties({...paintedStyle, baselineRise: active.baselineRise, baselineReset: active.baselineReset}, active)) underlineGap = layoutLoss;
               if (!sameProperties && !continuousOdtPaint) layoutLoss = 0;
-              if (endnoteSeparator !== undefined || roundBodySpaces) spacingLoss = 0;
+              if (finishSpacing) spacingLoss = 0;
               if (adjustment) {
                 x += adjustment;
                 await pdf.append(`${(active?.horizontalScale ?? 100) / 100} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
@@ -2949,8 +2958,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                           ? Math.floor((Math.round(lineWidth(firstLine) * 20) + 1 - Math.round(justificationWidth * 20)) / gaps)
                           : Math.floor(Math.round(spacingWidth * unitScale) / (unitScale / 20 * gaps))
                         : Math.floor(spacing * 20);
-                      const before = roundBodySpaces && active?.underline === 3 ? 0 : !active || active.start < spaceOffset
-                        ? !active || active.start + active.length > spaceOffset + length ? Math.floor(twips / 2) : twips : 0;
+                      // SpaceDistribution uses layout-portion edges, not equivalent
+                      // XML run seams. Keep the authored runs and real field/style edges.
+                      const following = followingStyle && !followingStyle.done ? followingStyle.value : undefined;
+                      const continuousBefore = bodyPaint && !odtBodyPaint && !bookmarkBoundary && !emptyFieldBoundary && !commentBoundary
+                        && precedingStyle && precedingStyle.length > 0 && precedingStyle.start + precedingStyle.length === spaceOffset
+                        && sameDocxRunProperties(precedingStyle, active);
+                      const continuousAfter = bodyPaint && !odtBodyPaint && following && following.length > 0 && following.start === spaceOffset + length
+                        && !(portion && !portion.done && portion.value.offset === following.start)
+                        && !(comment && !comment.done && comment.value.offset === following.start)
+                        && sameDocxRunProperties(active, following);
+                      const before = roundBodySpaces && active?.underline === 3 ? 0 : !active || active.start < spaceOffset || continuousBefore
+                        ? !active || active.start + active.length > spaceOffset + length || continuousAfter ? Math.floor(twips / 2) : twips : 0;
                       let beforeSpace = -Math.trunc(-before / 20 / paintSize * 1000 + 0.5) * paintSize / 1000;
                       // PDF adjustments include the native glyph width minus its
                       // unrounded layout advance, not just the added spacing.
@@ -3296,8 +3315,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (active?.emboss || active?.imprint || scriptShadow) {
                 // Only an equivalent adjacent run in this text portion can
                 // share the relief pass. Keep real formatting and word boundaries.
-                if ((active?.emboss || active?.imprint) && !rotation && end < limit && end === active.start + active.length)
-                  style = await styles!.next();
+                if ((active?.emboss || active?.imprint) && !rotation && end < limit && end === active.start + active.length) {
+                  precedingStyle = active; style = followingStyle; followingStyle = await styles!.next();
+                }
                 if (scriptShadow || rotation || end === limit || !style || style.done || style.value.start !== end || !sameDocxRunProperties(active, style.value))
                   await pdf.flushReliefText();
                 await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n${paint} rg\n`);
@@ -3347,7 +3367,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           && x + layoutLoss + gapWidth <= columnLeft() + lineIndent(firstLine) + lineWidth(firstLine);
         let left = x + (odtBodyPaint && paintedStyle?.fontFamily === "Helvetica" && paintedStyle.sourceFontFamily?.toLowerCase() === "arial" ? layoutLoss : 0), backgroundLeft = x + layoutLoss, spaceX = x;
         while (offset < limit) {
-          while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
+          while (style && !style.done && style.value.start + style.value.length <= offset) {
+            precedingStyle = style.value; style = followingStyle; followingStyle = await styles!.next();
+          }
           const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
           const paintFamily = odtBodyPaint && active?.fontFamily === "Helvetica" && active.sourceFontFamily?.toLowerCase() === "arial"
             ? "Arial" : odtBodyPaint && active?.fontFamily === "Times-Roman" && active.sourceFontFamily?.toLowerCase() === "times new roman"

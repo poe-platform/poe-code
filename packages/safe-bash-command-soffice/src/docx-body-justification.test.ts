@@ -128,6 +128,24 @@ for (const mode of ["sync", "command"] as const) {
   });
 }
 
+for (const mode of ["sync", "command"] as const)
+for (const boundary of ["leading", "trailing", "isolated"] as const)
+test(`DOCX equivalent ${boundary} space seams retain the complete portion (${mode})`, async () => {
+  const words = Array(12).fill("aa"), text = words.join(" ");
+  const pieces = boundary === "leading" ? words.map((word, index) => (index ? " " : "") + word)
+    : boundary === "trailing" ? words.map((word, index) => word + (index < words.length - 1 ? " " : ""))
+    : [...text];
+  const single = await convert(styledDocument([[text, ""]]), mode);
+  const split = await convert(styledDocument(pieces.map(piece => [piece, ""])), mode);
+  assert.equal(split.glyphs.length, single.glyphs.length);
+  for (const [index, glyph] of split.glyphs.entries()) {
+    const expected = single.glyphs[index]!;
+    assert.deepEqual([glyph.unicode, glyph.fontName, glyph.fontSize, glyph.color], [expected.unicode, expected.fontName, expected.fontSize, expected.color]);
+    for (const [coordinate, value] of [...glyph.matrix, ...glyph.bbox, glyph.advanceWidth].entries())
+      assert.ok(Math.abs(value - [...expected.matrix, ...expected.bbox, expected.advanceWidth][coordinate]!) < 0.001, `glyph ${index} coordinate ${coordinate}`);
+  }
+});
+
 for (const mode of ["file", "command"] as const) test(`DOCX body gap failure remains atomic (${mode})`, async () => {
   const input = styledDocument([[Array(12).fill("aa").join(" "), ""]]), saved = Uint8Array.of(1, 2, 3);
   const fs = createMemoryFuseFileSystem();

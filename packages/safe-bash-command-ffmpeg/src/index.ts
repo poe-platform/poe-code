@@ -99,6 +99,7 @@ import { fadeVideo } from "./video-fade.js";
 import { tmidequalizer } from "./tmidequalizer.js";
 import { lagfun } from "./lagfun.js";
 import { pixelize } from "./pixelize.js";
+import { chromanr } from "./chromanr.js";
 import { atadenoise } from "./atadenoise.js";
 import { noiseUniform } from "./noise-uniform.js";
 import { amplify } from "./amplify.js";
@@ -7690,6 +7691,8 @@ async function applyVideoFilterChain(
       current = await owdenoise(current, argStr, budget, signal);
     } else if (name === "hqdn3d") {
       current = await hqdn3d(current, argStr, pixelFormat, budget, signal);
+    } else if (name === "chromanr") {
+      current = await chromanr(current, argStr, budget, signal);
     } else if (name === "pixelize") {
       current = await pixelize(current, argStr, budget, signal);
     } else if (name === "lagfun") {

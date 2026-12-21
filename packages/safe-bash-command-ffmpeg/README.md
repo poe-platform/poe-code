@@ -78,6 +78,8 @@ console.log(result.exitCode, result.stdout);
 
 `floodfill=x=0:y=0:s0=-1:d0=110` replaces the connected grayscale region at the seed with 110, leaving disconnected pixels unchanged. It preserves 8-bit and 16-bit samples and frame timing; `s0=-1` picks the seed value separately for each frame.
 
+`pixelize=w=3:h=4:m=avg:p=2` pixelates only Cb in 8-bit YUV444P video; `p=5` selects Y and Cr. Modes `avg`, `min`, and `max` use each clipped edge block’s actual size, with averages truncated. Unselected planes and frame timing stay unchanged. The long option names are `width`, `height`, `mode`, and `planes`.
+
 `tmedian=radius=1` takes each pixel's median over complete three-frame windows of grayscale video. Radius `r` uses `2*r+1` frames and preserves 8-bit or 16-bit samples and the oldest frame's timestamp. Incomplete windows produce no output.
 
 `il=l=d` groups even rows before odd rows; `il=l=i` interleaves rows from the top and bottom halves. Both require even-height grayscale frames and preserve 8-bit or 16-bit samples and frame timing.

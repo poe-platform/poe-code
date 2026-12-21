@@ -85,6 +85,7 @@ import { tmedian } from "./tmedian.js";
 import { fadeVideo } from "./video-fade.js";
 import { tmidequalizer } from "./tmidequalizer.js";
 import { lagfun } from "./lagfun.js";
+import { pixelize } from "./pixelize.js";
 import { atadenoise } from "./atadenoise.js";
 import { amplify } from "./amplify.js";
 import { prewitt } from "./prewitt.js";
@@ -7712,6 +7713,8 @@ async function applyVideoFilterChain(
       if (pixelFormat === "rgba" || pixelFormat === "bgra") pixelFormat = diagnostics.pixelFormat = "gbrap";
     } else if (name === "hqdn3d") {
       current = await hqdn3d(current, argStr, pixelFormat, budget, signal);
+    } else if (name === "pixelize") {
+      current = await pixelize(current, argStr, budget, signal);
     } else if (name === "lagfun") {
       const instance = (eqIdx >= 0 ? filterSpec.slice(0, eqIdx) : filterSpec).trim();
       const commands = videoCommands.filter(command => command.target === name || command.target === instance);

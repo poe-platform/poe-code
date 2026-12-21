@@ -37,6 +37,7 @@ flowchart LR
 | Choose overwrite behavior | `ffmpeg -y -i /input.wav /output.wav`                   |
 | Tune H.264 video | `ffmpeg -i /input.mp4 -c:v libx264 -preset fast -tune film -crf 23 -level:v 3.0 -pix_fmt yuv444p /output.mp4` |
 | Read or export full-range planar video | `ffmpeg -i /input.jpg -pix_fmt yuvj444p -f rawvideo /output.raw` (Y, U, V planes; read with `-f rawvideo -pixel_format yuvj444p -video_size WIDTHxHEIGHT`; use `yuv444p` for limited range) |
+| Denoise video with FFT thresholds | `-vf "fftdnoiz=sigma=12:amount=1:block=16:overlap=0.5:method=wiener:planes=1:window=hann"` (8-bit gray, YUV420P or YUV444P; `wiener`/`hard`; `rect`, `hann`, `hamming`, `bnuttall`, `tukey` windows and numeric aliases; `prev=1`/`next=1` add temporal neighbors, repeating the nearest frame at endpoints; defaults to single-frame processing) |
 | Denoise grayscale luma | `-vf "owdenoise=depth=8:ls=5:cs=0"` (8-bit gray; `luma_strength` / `chroma_strength` aliases; chroma strength has no effect, native range conversion applies even at `ls=0`) |
 | Denoise luma and chroma independently | `-vf "owdenoise=depth=8:ls=5:cs=6"` (8-bit YUV444P; `luma_strength` / `chroma_strength` aliases; zero preserves that plane, frame timing preserved) |
 | Correct dark corners in grayscale video | `-vf "vignette=a=PI/5:x0=w/2:y0=h/2:mode=backward:eval=frame:dither=0:aspect=1/1"` (8-bit gray; forward or backward attenuation, per-frame angle/center expressions, optional dithering; frame timing preserved) |

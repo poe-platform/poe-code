@@ -8,6 +8,7 @@ import { createFfmpegCommand, preloadFfmpegWasm } from "./index.js";
 before(() => preloadFfmpegWasm(new URL("../dist/runtime/", import.meta.url)));
 
 // Recorded FFmpeg 7.0.2 output for stationary pairs separated by a moving frame.
+// Covers zero-initialized history, original-input history, and both temporal kernels.
 const fixture = JSON.parse(gunzipSync(readFileSync(new URL("./fixtures/kerndeint-order.json.gz", import.meta.url))).toString()) as {
   inputHex: string;
   cases: { operation: string; args: string[]; order: number; outputHex: string }[];
@@ -53,6 +54,10 @@ for (const { operation, args, order, outputHex } of fixture.cases) {
             const sourceY = y % 2 !== order ? y : y + 1 - 2 * order;
             assert.deepEqual(output.subarray(offset + y * size, offset + (y + 1) * size),
               input.subarray(offset + sourceY * size, offset + (sourceY + 1) * size));
+          } else if (n % 2 === 1) {
+            // Duplicate input frames bypass reconstruction, including in twoway mode.
+            assert.deepEqual(output.subarray(offset + y * size, offset + (y + 1) * size),
+              input.subarray(offset + y * size, offset + (y + 1) * size));
           }
         }
         offset += size * size;
@@ -60,6 +65,8 @@ for (const { operation, args, order, outputHex } of fixture.cases) {
     }
   });
 }
+
+const temporal = fixture.cases.find(({ operation }) => operation === "all-kernel")!;
 
 for (const stop of ["cancel", "budget"]) {
   test(`kerndeint stops active pixel work on ${stop} and releases memory`, async t => {
@@ -70,7 +77,7 @@ for (const stop of ["cancel", "budget"]) {
     const reason = new Error(`stop kerndeint: ${stop}`);
     let reserved = 0, writes = 0;
     await assert.rejects(Promise.resolve(createFfmpegCommand().execute({
-      command: "ffmpeg", args: ["-stream_loop", "-1", ...fixture.cases[1]!.args.slice(0, -1), "pipe:1"],
+      command: "ffmpeg", args: ["-stream_loop", "-1", ...temporal.args.slice(0, -1), "pipe:1"],
       fs, cwd: "/", env: {}, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
       stdin: (async function* () {})(),
       stdout: { async write(bytes) {
@@ -98,7 +105,7 @@ test("kerndeint rejects memory admission before allocating worker buffers", asyn
     construct(target, args) { allocations++; return Reflect.construct(target, args); }
   }));
   await assert.rejects(Promise.resolve(createFfmpegCommand().execute({
-    command: "ffmpeg", args: fixture.cases[1]!.args, fs, cwd: "/", env: {},
+    command: "ffmpeg", args: temporal.args, fs, cwd: "/", env: {},
     signal: AbortSignal.timeout(10000), stdin: (async function* () {})(),
     stdout: { async write() { assert.fail("output after memory rejection"); } },
     stderr: { async write() {} },

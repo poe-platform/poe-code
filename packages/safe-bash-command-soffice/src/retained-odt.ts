@@ -573,7 +573,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     if ((await paragraphs?.breaks.get(BigInt(token.range.start)) ?? 0n) & 2n) await markup('<w:r><w:br w:type="page"/></w:r>');
     await markup("</w:p>");
   };
-  const table = async (offset: number) => {
+  const table = async (offset: number): Promise<void> => {
     ordinaryParagraph = false;
     let rows = 0;
     for (;;) {
@@ -637,6 +637,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
             await markup("</w:tcPr>");
             if (!occurrence) {
               bodyStart = count;
+              let endsWithTable = false;
               if (opened && merge !== 2n) for (;;) {
                 signal.throwIfAborted();
                 const next = await tokens.next();
@@ -644,7 +645,15 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
                 const paragraph = next.value;
                 const paragraphTag = paragraph.kind === "start-name" || paragraph.kind === "end-name" ? await name(paragraph) : "";
                 if (paragraph.kind === "end-name" && paragraphTag === tag) break;
-                if (paragraph.kind !== "start-name" || paragraphTag !== "text:p" && paragraphTag !== "text:h") continue;
+                if (paragraph.kind !== "start-name") continue;
+                if (paragraphTag === "table:table") {
+                  const start = count;
+                  if (await opening()) await table(paragraph.range.start);
+                  if (count > start) endsWithTable = true;
+                  continue;
+                }
+                if (paragraphTag !== "text:p" && paragraphTag !== "text:h") continue;
+                endsWithTable = false;
                 const opened = await opening(paragraphTag === "text:h");
                 await paragraphStart(paragraphTag, paragraph);
                 if (opened) {
@@ -656,7 +665,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
                 }
                 await paragraphEnd(paragraph);
               }
-              if (count === bodyStart) await markup("<w:p/>");
+              // Word cells must end in a paragraph, including cells ending in a table.
+              if (count === bodyStart || endsWithTable) await markup("<w:p/>");
               bodyEnd = count;
             } else for (let index = bodyStart; index < bodyEnd; index++) {
               signal.throwIfAborted();

@@ -2347,10 +2347,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const wordFit = wordUnits + next + (transition + clearance) * unitScale;
             if ((columns || sized) && word && (wholeCourierPortion ? Math.round(wordFit / unitScale * 20) / 20 * unitScale : wordFit) > lineMaximum(lineIndex === 0 && !line)) {
               yield* finishWord();
-              // A forced cut retains the next character, including a joined blank,
-              // on the next line. Keep its source boundary separate from a wrap hole.
+              // Retain the source cut independently of the painted line. Writer's
+              // AdjustCutPos consumes a cut blank in a zero-width hole portion.
               forcedLineEnds.set(lineIndex, offset);
               lineWidths[lineIndex++] = (units + paintAdjustment) / unitScale; yield line; line = ""; units = 0; paintAdjustment = 0;
+              if (joinedSpace) {
+                space = 0; gap = ""; gapPaintAdjustment = 0; whitespace = true;
+                offset += char.length;
+                continue;
+              }
             }
             if (!word) firstBorder = measuredBorder;
             if (!sameRunBorder(wordBorder, measuredBorder)) wordUnits += ((wordBorder ? wordBorder.width + wordBorder.space : 0) + (measuredBorder ? measuredBorder.width + measuredBorder.space : 0)) * unitScale;

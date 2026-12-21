@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { PdfDocument } from "@poe-code/pdf-ast";
+import { PdfDocument, renderDisplayListToBitmap } from "@poe-code/pdf-ast";
 import { createStoredZipArchive, runSofficeCliSync } from "./index.js";
 import recorded from "./fixtures/odt-wj-source-offset/wasm.json" with {type: "json"};
 
@@ -19,13 +19,34 @@ function convert(input: Uint8Array) {
   return pdf.getPage(0).evaluateDisplayList();
 }
 
-for (const sample of recorded) it(`preserves synchronous source offsets and recorded lines: ${sample.file}`, async () => {
+for (const sample of recorded) it(`preserves synchronous source offsets, recorded positions and lines: ${sample.file}`, async () => {
   const input = await readFile(new URL(`./fixtures/odt-wj-source-offset/${sample.file}`, import.meta.url));
   assert.equal(createHash("sha256").update(input).digest("hex"), sample.sha256);
   const page = convert(input), lines = new Map<number, string>();
   for (const glyph of page.glyphs) lines.set(glyph.baselineY, (lines.get(glyph.baselineY) ?? "") + glyph.unicode);
-  assert.deepEqual([...lines.values()].map(line => line.trim()), sample.lines);
   assert.ok(page.glyphs.every(glyph => glyph.unicode !== "\u2060"));
+  const visible = page.glyphs.filter(glyph => glyph.unicode !== " ");
+  assert.equal(visible.length, sample.glyphs.length);
+  for (const [index, glyph] of visible.entries()) {
+    const [character, origin, font, size, color] = sample.glyphs[index]!;
+    assert.equal(glyph.unicode, character);
+    assert.equal(glyph.fontName.split("+").at(-1), font);
+    assert.equal(glyph.fontSize, size);
+    assert.deepEqual(Object.values(glyph.color).map(value => Math.round(value * 255)), color);
+    assert.ok(Math.abs(glyph.matrix[4] - (origin as number[])[0]!) < 0.0001, `glyph ${index} x: ${glyph.matrix[4]}, expected ${origin}`);
+    assert.ok(Math.abs(page.height - glyph.baselineY - (origin as number[])[1]!) < 0.0001, `glyph ${index} y`);
+  }
+  assert.deepEqual([...lines.values()].map(line => line.trimEnd()), sample.lines);
+});
+
+for (const sample of recorded.filter(sample => sample.ink)) it(`matches recorded visible ink after a joined blank: ${sample.file}`, async () => {
+  const input = await readFile(new URL(`./fixtures/odt-wj-source-offset/${sample.file}`, import.meta.url));
+  const bitmap = renderDisplayListToBitmap(convert(input), {scale: 2, cropRect: sample.ink!.window});
+  let left = bitmap.width, right = -1;
+  for (let y = 0; y < bitmap.height; y++) for (let x = 0; x < bitmap.width; x++) {
+    if (bitmap.data[(y * bitmap.width + x) * 4]! < 200) { left = Math.min(left, x); right = Math.max(right, x); }
+  }
+  assert.deepEqual([left, right], sample.ink!.columns);
 });
 
 const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
@@ -85,7 +106,7 @@ it("keeps synchronous source and previous output intact if serialization fails a
   assert.deepEqual([...files], [["/input.odt", original], ["/output/input.pdf", previous]]);
 });
 
-it("paints the retained leading blank once with its own source style", () => {
+it("consumes the wrapped joined blank without painting it or losing the following source style", () => {
   const page = convert(document('Keep Alpha\u2060<text:span text:style-name="Red"> </text:span><text:span text:style-name="Blue">Beta</text:span>', 32, "Arial"));
   const lines = new Map<number, (typeof page.glyphs)[number][]>();
   for (const glyph of page.glyphs) {
@@ -95,10 +116,9 @@ it("paints the retained leading blank once with its own source style", () => {
   const betaLines = [...lines.values()].filter(line => line.some(glyph => glyph.unicode === "B"));
   assert.equal(betaLines.length, 2);
   for (const line of betaLines) {
-    assert.equal(line.map(glyph => glyph.unicode).join(""), " Beta");
-    assert.deepEqual(line[0]!.color, {r: 0.8, g: 0, b: 0});
-    assert.ok(line.slice(1).every(glyph => glyph.color.b === 0.8 && glyph.color.r === 0));
-    assert.ok(line[1]!.matrix[4] > line[0]!.matrix[4]);
+    assert.equal(line.map(glyph => glyph.unicode).join(""), "Beta");
+    assert.ok(line.every(glyph => glyph.color.b === 0.8 && glyph.color.r === 0));
+    assert.ok(Math.abs(line[0]!.matrix[4] - 54.1) < 0.0001);
   }
-  assert.equal(page.glyphs.filter(glyph => glyph.unicode === " " && glyph.color.r === 0.8).length, 2);
+  assert.equal(page.glyphs.filter(glyph => glyph.unicode === " " && glyph.color.r === 0.8).length, 0);
 });

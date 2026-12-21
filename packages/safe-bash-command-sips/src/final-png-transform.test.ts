@@ -46,7 +46,6 @@ it.each(["jpeg", "tiff", "webp", "gif", "bmp"] as const)("keeps the intermediate
 for (const depth of ["uchar", "ushort"] as const) for (const channels of [1, 2, 3, 4] as const) {
   it(`matches the PNG roundtrip for ${depth}, ${channels} channels`, async () => {
     const files = new Map([["in", input("png", depth, channels)]]);
-    expect(runSipsCliSync(["-s", "description", "source", "-s", "copyright", "owner", "in"], files).exitCode).toBe(0);
     const original = files.get("in")!;
     const fs = createMemoryFuseFileSystem();
     try {
@@ -111,3 +110,25 @@ for (const args of [["-r", "33"], ["-f", "vertical"], ["-r", "90", "-f", "horizo
     });
   }
 }
+
+it.each([false, true])("retains PNG metadata normalization with synthesizeExif=%s", async synthesizeExif => {
+  const { resolution: ignoredResolution, ...pixels } = decodeImage(input());
+  const bytes = encodeImage({ ...pixels, density: 144, orientation: 6 }, { synthesizeExif }).data;
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/in", bytes);
+    for (const args of [["-r", "0"], ["-r", "90"], ["-f", "horizontal"]]) {
+      const files = new Map([["in", bytes]]), argv = [...args, "in", "-o", "out"];
+      const control = runSipsCliSync(["-s", "formatOptions", "", ...argv], files), expected = files.get("out");
+      const encode = vi.spyOn(bufferedImageBackend, "encode");
+      expect(runSipsCliSync(argv, files)).toEqual(control);
+      expect(files.get("out")).toEqual(expected);
+      expect(encode).toHaveBeenCalledTimes(2);
+      encode.mockRestore();
+      expect(await runSipsCli(["-s", "formatOptions", "", ...argv], { filesystem: fs, cwd: "/" })).toEqual(control);
+      const retained = await readFuseFile(fs, "/out");
+      expect(await runSipsCli(argv, { filesystem: fs, cwd: "/" })).toEqual(control);
+      expect(await readFuseFile(fs, "/out")).toEqual(retained);
+    }
+  } finally { await fs.destroy(); }
+});

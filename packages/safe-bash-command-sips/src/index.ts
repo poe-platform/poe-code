@@ -508,7 +508,9 @@ function* runSipsCliSteps<Bytes,Image>(argv: readonly string[], files: Map<strin
                 if (effectiveActions.length || targetFormat || formatOptionsStr || outFmt !== meta.format) {
                 let image = (yield* performImage(backend.decode(inBytes!)));
                 let resizeInput: Image | undefined;
+                // EXIF/orientation can normalize density on the intervening PNG decode.
                 const finalPngTransform = meta.format === "png" && outFmt === "png" && formatOptionsStr === undefined
+                    && meta.exif === undefined && meta.orientation === undefined
                     ? effectiveActions.at(-1) : undefined;
                 for (const act of effectiveActions) {
                     yield;

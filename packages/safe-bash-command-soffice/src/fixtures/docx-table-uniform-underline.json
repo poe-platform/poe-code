@@ -1,0 +1,68 @@
+{
+  "xml": "<?xml version=\"1.0\" encoding=\"utf-8\"?><w:document xmlns:ns1=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" ns1:Ignorable=\"w14 wp14\"><w:body><w:tbl><w:tblPr><w:tblW w:w=\"6000\" w:type=\"dxa\"/></w:tblPr><w:tblGrid><w:gridCol w:w=\"6000\"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w=\"6000\" w:type=\"dxa\"/></w:tcPr><w:p><w:pPr><w:jc w:val=\"left\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:eastAsia=\"Arial\" w:cs=\"Arial\"/><w:spacing w:val=\"0\"/><w:sz w:val=\"24\"/><w:u w:val=\"single\"/></w:rPr><w:t xml:space=\"preserve\">xxxx</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/><w:sz w:val=\"24\"/></w:rPr><w:t xml:space=\"preserve\">Second body paragraph.</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+  "records": [
+    {
+      "family": "Arial",
+      "kind": "none",
+      "glyphs": [["x",90.1,708.75,"LiberationSans",12],["x",96.1,708.75,"LiberationSans",12],["x",102.1,708.75,"LiberationSans",12],["x",108.1,708.75,"LiberationSans",12],["S",90.1,682.9,"LiberationSans",12],["e",98.092,682.9,"LiberationSans",12],["c",104.764,682.9,"LiberationSans",12],["o",110.764,682.9,"LiberationSans",12],["n",117.436,682.9,"LiberationSans",12],["d",124.108,682.9,"LiberationSans",12],[" ",130.78,682.9,"LiberationSans",12],["b",134.104,682.9,"LiberationSans",12],["o",140.776,682.9,"LiberationSans",12],["d",147.448,682.9,"LiberationSans",12],["y",154.12,682.9,"LiberationSans",12],[" ",160.12,682.9,"LiberationSans",12],["p",163.444,682.9,"LiberationSans",12],["a",170.116,682.9,"LiberationSans",12],["r",176.788,682.9,"LiberationSans",12],["a",180.784,682.9,"LiberationSans",12],["g",187.456,682.9,"LiberationSans",12],["r",194.128,682.9,"LiberationSans",12],["a",198.124,682.9,"LiberationSans",12],["p",204.796,682.9,"LiberationSans",12],["h",211.468,682.9,"LiberationSans",12],[".",218.14,682.9,"LiberationSans",12]],
+      "lines": [],
+      "pixels": ["e6416928ab0b8b58b3c9467170ff0f9ebac90d3243f744f734531b60487aadfa","5a5becd232d6811347719b21e9fffe2efb81d6920f2cb24a9a2f44b957fa2a55","2338706d254f70ef25c18f7a6575390b75f7d2e918d8cba91a4d9fbf5e9f1b61"]
+    },
+    {
+      "family": "Arial",
+      "kind": "single",
+      "glyphs": [["x",90.1,708.75,"LiberationSans",12],["x",96.1,708.75,"LiberationSans",12],["x",102.1,708.75,"LiberationSans",12],["x",108.1,708.75,"LiberationSans",12],["S",90.1,682.9,"LiberationSans",12],["e",98.092,682.9,"LiberationSans",12],["c",104.764,682.9,"LiberationSans",12],["o",110.764,682.9,"LiberationSans",12],["n",117.436,682.9,"LiberationSans",12],["d",124.108,682.9,"LiberationSans",12],[" ",130.78,682.9,"LiberationSans",12],["b",134.104,682.9,"LiberationSans",12],["o",140.776,682.9,"LiberationSans",12],["d",147.448,682.9,"LiberationSans",12],["y",154.12,682.9,"LiberationSans",12],[" ",160.12,682.9,"LiberationSans",12],["p",163.444,682.9,"LiberationSans",12],["a",170.116,682.9,"LiberationSans",12],["r",176.788,682.9,"LiberationSans",12],["a",180.784,682.9,"LiberationSans",12],["g",187.456,682.9,"LiberationSans",12],["r",194.128,682.9,"LiberationSans",12],["a",198.124,682.9,"LiberationSans",12],["p",204.796,682.9,"LiberationSans",12],["h",211.468,682.9,"LiberationSans",12],[".",218.14,682.9,"LiberationSans",12]],
+      "lines": [[90.1,114.1,707.45,0.6]],
+      "pixels": ["5dcdcadf82eb856d52cc6b004688b8b5507866277aeab2dfcb86fd3d03aa8d9c","0409e66ac5a68ddc5d017cfb68c4d4fe683391a4a0eca41a009f752ea881d047","1e5061f1ce090afe6e71dd55dfe4593065938578320e409741ab1a6e18e9ef10"]
+    },
+    {
+      "family": "Arial",
+      "kind": "double",
+      "glyphs": [["x",90.1,708.75,"LiberationSans",12],["x",96.1,708.75,"LiberationSans",12],["x",102.1,708.75,"LiberationSans",12],["x",108.1,708.75,"LiberationSans",12],["S",90.1,682.9,"LiberationSans",12],["e",98.092,682.9,"LiberationSans",12],["c",104.764,682.9,"LiberationSans",12],["o",110.764,682.9,"LiberationSans",12],["n",117.436,682.9,"LiberationSans",12],["d",124.108,682.9,"LiberationSans",12],[" ",130.78,682.9,"LiberationSans",12],["b",134.104,682.9,"LiberationSans",12],["o",140.776,682.9,"LiberationSans",12],["d",147.448,682.9,"LiberationSans",12],["y",154.12,682.9,"LiberationSans",12],[" ",160.12,682.9,"LiberationSans",12],["p",163.444,682.9,"LiberationSans",12],["a",170.116,682.9,"LiberationSans",12],["r",176.788,682.9,"LiberationSans",12],["a",180.784,682.9,"LiberationSans",12],["g",187.456,682.9,"LiberationSans",12],["r",194.128,682.9,"LiberationSans",12],["a",198.124,682.9,"LiberationSans",12],["p",204.796,682.9,"LiberationSans",12],["h",211.468,682.9,"LiberationSans",12],[".",218.14,682.9,"LiberationSans",12]],
+      "lines": [[90.1,114.1,707.85,0.4],[90.1,114.1,706.55,0.4]],
+      "pixels": ["6a34bd438895a727f4a6f27fc32d6814cf1e1505e49c84088ded5a0a80599c46","288b7c5fd6ba80c10850cc139e1d3b7bd275029b2c93be648a852352d3570752","22b7234137032812c5b1169a5d3effa51da4a909d119a3d7bc101b23b0296bfa"]
+    },
+    {
+      "family": "Times New Roman",
+      "kind": "none",
+      "glyphs": [["x",90.1,708.8,"LiberationSerif",12],["x",96.1,708.8,"LiberationSerif",12],["x",102.1,708.8,"LiberationSerif",12],["x",108.1,708.8,"LiberationSerif",12],["S",90.1,682.9,"LiberationSans",12],["e",98.092,682.9,"LiberationSans",12],["c",104.764,682.9,"LiberationSans",12],["o",110.764,682.9,"LiberationSans",12],["n",117.436,682.9,"LiberationSans",12],["d",124.108,682.9,"LiberationSans",12],[" ",130.78,682.9,"LiberationSans",12],["b",134.104,682.9,"LiberationSans",12],["o",140.776,682.9,"LiberationSans",12],["d",147.448,682.9,"LiberationSans",12],["y",154.12,682.9,"LiberationSans",12],[" ",160.12,682.9,"LiberationSans",12],["p",163.444,682.9,"LiberationSans",12],["a",170.116,682.9,"LiberationSans",12],["r",176.788,682.9,"LiberationSans",12],["a",180.784,682.9,"LiberationSans",12],["g",187.456,682.9,"LiberationSans",12],["r",194.128,682.9,"LiberationSans",12],["a",198.124,682.9,"LiberationSans",12],["p",204.796,682.9,"LiberationSans",12],["h",211.468,682.9,"LiberationSans",12],[".",218.14,682.9,"LiberationSans",12]],
+      "lines": [],
+      "pixels": ["bd6276716fe8bee1de719e11698e2607d1a087ab8ad761fe5d408c83698dea42","c64b3de8592d88db3e783e8d2accd712c1868e705d750be9fc0e981ba6391191","b0e2b8360a68a69a5cd1b7f62cf8f8268667fc7e5792248ea696c0e11f0081a1"]
+    },
+    {
+      "family": "Times New Roman",
+      "kind": "single",
+      "glyphs": [["x",90.1,708.8,"LiberationSerif",12],["x",96.1,708.8,"LiberationSerif",12],["x",102.1,708.8,"LiberationSerif",12],["x",108.1,708.8,"LiberationSerif",12],["S",90.1,682.9,"LiberationSans",12],["e",98.092,682.9,"LiberationSans",12],["c",104.764,682.9,"LiberationSans",12],["o",110.764,682.9,"LiberationSans",12],["n",117.436,682.9,"LiberationSans",12],["d",124.108,682.9,"LiberationSans",12],[" ",130.78,682.9,"LiberationSans",12],["b",134.104,682.9,"LiberationSans",12],["o",140.776,682.9,"LiberationSans",12],["d",147.448,682.9,"LiberationSans",12],["y",154.12,682.9,"LiberationSans",12],[" ",160.12,682.9,"LiberationSans",12],["p",163.444,682.9,"LiberationSans",12],["a",170.116,682.9,"LiberationSans",12],["r",176.788,682.9,"LiberationSans",12],["a",180.784,682.9,"LiberationSans",12],["g",187.456,682.9,"LiberationSans",12],["r",194.128,682.9,"LiberationSans",12],["a",198.124,682.9,"LiberationSans",12],["p",204.796,682.9,"LiberationSans",12],["h",211.468,682.9,"LiberationSans",12],[".",218.14,682.9,"LiberationSans",12]],
+      "lines": [[90.1,114.1,707.4,0.7]],
+      "pixels": ["909acd738e6a980cc389046d346349a9e1e708a3206754900915845dd09e4340","f31d9e4edcc6900d5961c91b34ea60195f73d60d56361251f0e10458fe13f762","77cb297b11765672c50dfc8c02e2d776f314d3e6195aa4acf109efaf94d486cf"]
+    },
+    {
+      "family": "Times New Roman",
+      "kind": "double",
+      "glyphs": [["x",90.1,708.8,"LiberationSerif",12],["x",96.1,708.8,"LiberationSerif",12],["x",102.1,708.8,"LiberationSerif",12],["x",108.1,708.8,"LiberationSerif",12],["S",90.1,682.9,"LiberationSans",12],["e",98.092,682.9,"LiberationSans",12],["c",104.764,682.9,"LiberationSans",12],["o",110.764,682.9,"LiberationSans",12],["n",117.436,682.9,"LiberationSans",12],["d",124.108,682.9,"LiberationSans",12],[" ",130.78,682.9,"LiberationSans",12],["b",134.104,682.9,"LiberationSans",12],["o",140.776,682.9,"LiberationSans",12],["d",147.448,682.9,"LiberationSans",12],["y",154.12,682.9,"LiberationSans",12],[" ",160.12,682.9,"LiberationSans",12],["p",163.444,682.9,"LiberationSans",12],["a",170.116,682.9,"LiberationSans",12],["r",176.788,682.9,"LiberationSans",12],["a",180.784,682.9,"LiberationSans",12],["g",187.456,682.9,"LiberationSans",12],["r",194.128,682.9,"LiberationSans",12],["a",198.124,682.9,"LiberationSans",12],["p",204.796,682.9,"LiberationSans",12],["h",211.468,682.9,"LiberationSans",12],[".",218.14,682.9,"LiberationSans",12]],
+      "lines": [[90.1,114.1,707.8,0.4],[90.1,114.1,706.5,0.4]],
+      "pixels": ["cf737ecda169a06242ea9f4e0a26874ef8f5291ad90be1626e398973cc111933","e6c635497c5723368bf7d4af9d175ed8bf19aaa96a4875efa4a56a56476fcc49","bf0f2b7eea1da089727bb39a8aa172698135fd78d094198242952bacab8aa576"]
+    },
+    {
+      "family": "Courier New",
+      "kind": "none",
+      "glyphs": [["x",90.1,710,"LiberationMono",12],["x",97.3,710,"LiberationMono",12],["x",104.5,710,"LiberationMono",12],["x",111.7,710,"LiberationMono",12],["S",90.1,683.1,"LiberationSans",12],["e",98.092,683.1,"LiberationSans",12],["c",104.764,683.1,"LiberationSans",12],["o",110.764,683.1,"LiberationSans",12],["n",117.436,683.1,"LiberationSans",12],["d",124.108,683.1,"LiberationSans",12],[" ",130.78,683.1,"LiberationSans",12],["b",134.104,683.1,"LiberationSans",12],["o",140.776,683.1,"LiberationSans",12],["d",147.448,683.1,"LiberationSans",12],["y",154.12,683.1,"LiberationSans",12],[" ",160.12,683.1,"LiberationSans",12],["p",163.444,683.1,"LiberationSans",12],["a",170.116,683.1,"LiberationSans",12],["r",176.788,683.1,"LiberationSans",12],["a",180.784,683.1,"LiberationSans",12],["g",187.456,683.1,"LiberationSans",12],["r",194.128,683.1,"LiberationSans",12],["a",198.124,683.1,"LiberationSans",12],["p",204.796,683.1,"LiberationSans",12],["h",211.468,683.1,"LiberationSans",12],[".",218.14,683.1,"LiberationSans",12]],
+      "lines": [],
+      "pixels": ["fa7b90f2fb4294d768d851ad4b8b0af7b2de24152f90505c0024ef565924fbc8","8963da2c170a942e0e789579accfa1441569a49064225f895ab854c48d09daad","bbf311caa18c30706c0c07729db3c28bb680f2f1a73e193320c125375b4dbe45"]
+    },
+    {
+      "family": "Courier New",
+      "kind": "single",
+      "glyphs": [["x",90.1,710,"LiberationMono",12],["x",97.3,710,"LiberationMono",12],["x",104.5,710,"LiberationMono",12],["x",111.7,710,"LiberationMono",12],["S",90.1,683.1,"LiberationSans",12],["e",98.092,683.1,"LiberationSans",12],["c",104.764,683.1,"LiberationSans",12],["o",110.764,683.1,"LiberationSans",12],["n",117.436,683.1,"LiberationSans",12],["d",124.108,683.1,"LiberationSans",12],[" ",130.78,683.1,"LiberationSans",12],["b",134.104,683.1,"LiberationSans",12],["o",140.776,683.1,"LiberationSans",12],["d",147.448,683.1,"LiberationSans",12],["y",154.12,683.1,"LiberationSans",12],[" ",160.12,683.1,"LiberationSans",12],["p",163.444,683.1,"LiberationSans",12],["a",170.116,683.1,"LiberationSans",12],["r",176.788,683.1,"LiberationSans",12],["a",180.784,683.1,"LiberationSans",12],["g",187.456,683.1,"LiberationSans",12],["r",194.128,683.1,"LiberationSans",12],["a",198.124,683.1,"LiberationSans",12],["p",204.796,683.1,"LiberationSans",12],["h",211.468,683.1,"LiberationSans",12],[".",218.14,683.1,"LiberationSans",12]],
+      "lines": [[90.1,118.9,708.1,0.8]],
+      "pixels": ["99130074926faf267662d45abf0f57f873422c472a200a0cb5f0fafdf7b6b311","bdffbfd2c7ce72cff4569241dd9a98bdef0c8a8c8f3b63bd09e6c784e6705099","3ee32ae27bdb9b74deb1ed95e41b33bd332e4ec4edfe7223ccebf07c73061ade"]
+    },
+    {
+      "family": "Courier New",
+      "kind": "double",
+      "glyphs": [["x",90.1,710,"LiberationMono",12],["x",97.3,710,"LiberationMono",12],["x",104.5,710,"LiberationMono",12],["x",111.7,710,"LiberationMono",12],["S",90.1,683.1,"LiberationSans",12],["e",98.092,683.1,"LiberationSans",12],["c",104.764,683.1,"LiberationSans",12],["o",110.764,683.1,"LiberationSans",12],["n",117.436,683.1,"LiberationSans",12],["d",124.108,683.1,"LiberationSans",12],[" ",130.78,683.1,"LiberationSans",12],["b",134.104,683.1,"LiberationSans",12],["o",140.776,683.1,"LiberationSans",12],["d",147.448,683.1,"LiberationSans",12],["y",154.12,683.1,"LiberationSans",12],[" ",160.12,683.1,"LiberationSans",12],["p",163.444,683.1,"LiberationSans",12],["a",170.116,683.1,"LiberationSans",12],["r",176.788,683.1,"LiberationSans",12],["a",180.784,683.1,"LiberationSans",12],["g",187.456,683.1,"LiberationSans",12],["r",194.128,683.1,"LiberationSans",12],["a",198.124,683.1,"LiberationSans",12],["p",204.796,683.1,"LiberationSans",12],["h",211.468,683.1,"LiberationSans",12],[".",218.14,683.1,"LiberationSans",12]],
+      "lines": [[90.1,118.9,708.6,0.5],[90.1,118.9,707.1,0.5]],
+      "pixels": ["ede06be9328e0b4bfd6e9b1b12a3c10ad78e9bba03b2ad1ba01a79d831ce1968","6efe122e2120f3ca958ede5accdf9724fc02305c3513f90d9b10a6f2048056c3","100f5741970c7c2b149bc7bebd28a6750d7786f92208bf4d4e56e5b7b4d13b49"]
+    }
+  ]
+}

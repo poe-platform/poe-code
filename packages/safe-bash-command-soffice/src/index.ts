@@ -4147,14 +4147,17 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               rect: [x, y - size * 0.25, x + advance, y + docxParagraphAscent(size, active.bold, active.italic, active.fontFamily)]});
             if (active?.underline === 1 || active?.underline === 2 || active?.underline === 3) {
               const preceding = styles[styleIndex - 1], following = styles[styleIndex + 1];
-              const local = !!textOriginOffset && paragraph.top !== undefined && active.underline !== 3
-                && (preceding && !preceding.underline && preceding.end === active.start || following && !following.underline && active.end === following.start)
-                && !(preceding?.underline === active.underline && preceding.end === active.start)
-                && !(following?.underline === active.underline && active.end === following.start)
+              const ordinaryUnderline = !!textOriginOffset && paragraph.top !== undefined && active.underline !== 3
                 && !active.characterSpacing && !active.autoKerning && !active.verticalAlign && !active.baselineRise && !active.position
                 && !active.smallCaps && !active.emphasis && !active.rotation && !active.outline && !active.shadow && !active.emboss && !active.imprint
                 && !active.border && !active.image && !active.math && !active.pageField && active.escapementSize === undefined
                 && active.underlineOffset === undefined && scale === 1;
+              const local = ordinaryUnderline
+                && (preceding && !preceding.underline && preceding.end === active.start || following && !following.underline && active.end === following.start)
+                && !(preceding?.underline === active.underline && preceding.end === active.start)
+                && !(following?.underline === active.underline && active.end === following.start);
+              const uniform = ordinaryUnderline && active.start === 0 && !preceding && !following
+                && !cellText.includes("\u00a0") && !cellText.includes("\u2011") && !cellText.includes("\t");
               const underlineLeft = x + leadingTracking;
               // Hard-blank portions retain their existing full decoration extent.
               const underlineRight = x + advance + (value.includes("\u00a0") ? 0 : Math.min(0, spacing));
@@ -4163,17 +4166,17 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 : {width: single?.width ?? size * 0.05, offsets: [single ? -single.offset : size * active.underlineOffset!]};
               const ranges = active.underline === 3 ? wordUnderlineRanges(value, text => docxRunWidth(text, size, !!active.bold, !!active.italic, active.fontFamily, autoKerning, 0, bodyPaint) * scale + docxTextTracking(text, spacing)) : [[0, underlineRight - underlineLeft]];
               for (const [left, right] of ranges) for (const offset of metrics.offsets) {
-                const underlineY = (local ? 0 : y) + offset;
+                const underlineY = (local || uniform ? 0 : y) + offset;
                 if (active.underline === 1 && (active.emboss || active.imprint)) page.setContentAst([...page.getContentAst(), docxReliefUnderline(underlineLeft, underlineRight, underlineY, metrics.width, active.color, active.underlineColor, active.imprint ? -0.3 : 0.3)]);
                 else {
                   const paint = active.underlineColor ?? active.color ?? "000000";
                   // Each word ends with its own negative kern, without shifting the next word.
-                  page.drawLine({x1: local ? 0 : underlineLeft + left!, x2: local ? Math.trunc(Math.round(docxFitWidth(value, size, !!active.bold, !!active.italic, active.fontFamily) * 120) / 12) / 10 : underlineLeft + right! + (active.underline === 3 ? Math.min(0, spacing) : 0), y1: underlineY, y2: underlineY,
+                  page.drawLine({x1: local || uniform ? 0 : underlineLeft + left!, x2: local ? Math.trunc(Math.round(docxFitWidth(value, size, !!active.bold, !!active.italic, active.fontFamily) * 120) / 12) / 10 : (uniform ? 0 : underlineLeft) + right! + (active.underline === 3 ? Math.min(0, spacing) : 0), y1: underlineY, y2: underlineY,
                     stroke: rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255), strokeWidth: metrics.width});
-                  if (local) {
+                  if (local || uniform) {
                     const content = page.getContentAst(), drawing = content.pop()!;
                     content.push({kind: "graphics-group", ops: [
-                      {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, paintStartX + textOriginOffset, y].map(value => cosNumber(value))}, drawing
+                      {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, (local ? paintStartX : underlineLeft) + textOriginOffset, y].map(value => cosNumber(value))}, drawing
                     ]});
                     page.setContentAst(content);
                   }

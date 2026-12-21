@@ -9,9 +9,9 @@ import {createSofficeCommand, createStoredZipArchive, runSofficeCliSync, runSoff
 import {RetainedOfficeBlocks} from "./retained-office-blocks.js";
 import records from "./fixtures/docx-table-isolated-underline.json" with {type: "json"};
 
-function input(family: string, host: string, kind: string, common = false) {
-  const runs = ["Before ", "HH HH", " After"]
-    .map((text, index) => `<w:r><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="24"/>${(index === 1 || common && index === 0) && kind !== "plain" ? `<w:u w:val="${kind}"/>` : ""}${common && index === 1 ? '<w:color w:val="CC0000"/>' : ""}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`).join("");
+function input(family: string, host: string, kind: string, common = false, uniform = false) {
+  const runs = (uniform ? ["xxxx"] : ["Before ", "HH HH", " After"])
+    .map((text, index) => `<w:r><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="24"/>${(uniform || index === 1 || common && index === 0) && kind !== "plain" ? `<w:u w:val="${kind}"/>` : ""}${common && index === 1 ? '<w:color w:val="CC0000"/>' : ""}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`).join("");
   const paragraph = `<w:p>${runs}</w:p>`;
   const body = host === "body" ? paragraph : `<w:tbl><w:tblPr><w:tblW w:w="6000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="6000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="6000" w:type="dxa"/></w:tcPr>${paragraph}</w:tc></w:tr></w:tbl>`;
   const encode = (text: string) => new TextEncoder().encode(text);
@@ -68,9 +68,10 @@ it(`matches isolated ${record.family} ${host} ${record.kind} underline (${route}
 });
 
 for (const kind of ["single", "double"])
+for (const selection of ["isolated", "uniform"])
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
-it(`keeps isolated table ${kind} output bounded and atomic on ${failure}`, async t => {
-  const bytes = input("Arial", "table", kind), previous = new TextEncoder().encode("existing PDF");
+it(`keeps ${selection} table ${kind} output bounded and atomic on ${failure}`, async t => {
+  const bytes = input("Arial", "table", kind, false, selection === "uniform"), previous = new TextEncoder().encode("existing PDF");
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), scratch = new Set<unknown>();
   let painted = false, largestRead = 0, largestWrite = 0;
   const read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;
@@ -112,8 +113,9 @@ it(`keeps isolated table ${kind} output bounded and atomic on ${failure}`, async
 });
 
 for (const kind of ["single", "double"])
-it(`keeps isolated table ${kind} geometry across one-byte storage chunks`, async t => {
-  const bytes = input("Arial", "table", kind), whole = await convert(bytes, "command");
+for (const selection of ["isolated", "uniform"])
+it(`keeps ${selection} table ${kind} geometry across one-byte storage chunks`, async t => {
+  const bytes = input("Arial", "table", kind, false, selection === "uniform"), whole = await convert(bytes, "command");
   const table = RetainedOfficeBlocks.prototype.table;
   let chunks = 0;
   t.mock.method(RetainedOfficeBlocks.prototype, "table", async function(this: RetainedOfficeBlocks, ...args: Parameters<typeof table>) {
@@ -127,7 +129,7 @@ it(`keeps isolated table ${kind} geometry across one-byte storage chunks`, async
     }};
   });
   const split = await convert(bytes, "command");
-  assert.ok(chunks >= 17);
+  assert.ok(chunks >= (selection === "uniform" ? 4 : 17));
   assert.deepEqual(split.evaluateDisplayList().paths, whole.evaluateDisplayList().paths);
   const glyphs = (page: typeof whole) => page.evaluateDisplayList().glyphs.map(g => [g.unicode, ...g.matrix.map(v => +v.toFixed(6)), g.fontName, g.fontSize]);
   assert.deepEqual(glyphs(split), glyphs(whole));

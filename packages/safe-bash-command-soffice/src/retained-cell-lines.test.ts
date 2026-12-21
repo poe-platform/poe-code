@@ -61,3 +61,48 @@ it("keeps maximum ascent and descent from different Writer fonts when a larger w
     assert.ok(Math.abs(lines.height - 71.15) < 0.002);
   } finally { await storage.close(); await fs.destroy(); }
 });
+
+// Writer guess.cxx reserves integer portion-height/12, not the maximum line
+// height. FormatEOL removes ordinary blank portions; they have no ink allowance.
+for (const [name, text, width, runs, expected, starts] of [
+  ["fractional terminal size", "AB", 100, [[0, 2, 12.5, true]], [16.15], []],
+  ["smaller italic terminal run", "AB", 100, [[0, 1, 24, false], [1, 1, 12, true]], [22.7], []],
+  ["upright terminal run", "AB", 100, [[0, 1, 24, true], [1, 1, 12, false]], [21.6], []],
+  ["word moved to next line", "A BCD", 40, [[0, 2, 24, true], [2, 3, 12.5, true]], [16.65, 23.65], [2]],
+  ["mixed wrapped terminal runs", "AB CD EF", 40, [[0, 3, 12, true], [3, 3, 12.5, false], [6, 2, 18, true]], [36.6, 23.3], [6]],
+  ["character wrap", "ABCDE", 15, [[0, 5, 12, true]], [15.5, 15.5, 8.3], [2, 4]],
+  ["explicit line break", "AB\nCD", 100, [[0, 3, 12, true], [3, 2, 12, false]], [15.5, 14.4], [3]],
+  ["blank line reset", "AB\n\nC", 100, [[0, 5, 12, true]], [15.5, 0, 8.3], [3, 4]],
+  ["isolated italic blank", "AB ", 100, [[0, 2, 12, false], [2, 1, 24, true]], [14.4], []],
+  ["upright terminal blank", "AB ", 100, [[0, 2, 12, true], [2, 1, 24, false]], [14.4], []],
+  ["same-portion trailing blank", "AB ", 100, [[0, 3, 12, true]], [15.5], []],
+  ["nonbreaking blank remains text", "AB\u00a0", 100, [[0, 4, 12, true]], [22.7], []],
+  ["ordinary blank only", " ", 100, [[0, 1, 12, true]], [0], []],
+  ["ordinary blanks and tab only", " \t ", 100, [[0, 3, 12, true]], [0], []],
+  ["terminal tab", "AB\t", 100, [[0, 3, 12, true]], [14.4], []]
+] as const) it(`retains ODT terminal italic allowance: ${name}`, async () => {
+  const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
+  const storage = new PagedStorage({fs, cwd: "/", env: {}, signal});
+  const bytes = new TextEncoder().encode(text);
+  async function* styles() {
+    for (const [start, length, size, italic] of runs) yield {start, length, size, italic, bold: false, fontFamily: "Courier" as const};
+  }
+  try {
+    // Byte-at-a-time input crosses every run and line boundary; only retained
+    // widths may differ from the preexisting Writer cell layout mode.
+    const input = async function* () { for (const byte of bytes) yield Uint8Array.of(byte); };
+    const original = await retainCellLines(storage, input(), styles(), width, signal, "writer");
+    const lines = await retainCellLines(storage, input(), styles(), width, signal, "odt");
+    assert.equal(lines.count, expected.length - 1);
+    assert.equal(lines.count, original.count);
+    assert.equal(lines.height, original.height);
+    for (let index = 0; index <= lines.count; index++) {
+      assert.ok(Math.abs(Number(await lines.widths.get(BigInt(index))) / 1_000_000 - expected[index]!) < 0.00001);
+      assert.equal(await lines.baselines.get(BigInt(index)), await original.baselines.get(BigInt(index)));
+      if (index < lines.count) {
+        assert.equal(await lines.starts.get(BigInt(index)), BigInt(starts[index]!));
+        assert.equal(await lines.starts.get(BigInt(index)), await original.starts.get(BigInt(index)));
+      }
+    }
+  } finally {await storage.close(); await fs.destroy();}
+});

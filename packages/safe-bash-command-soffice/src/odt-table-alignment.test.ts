@@ -6,7 +6,7 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive} from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
-function document(width: number, padding: number, size: number, bold: boolean, paragraphs: readonly (readonly [string, string])[], presentation = false) {
+function document(width: number, padding: number, size: number, bold: boolean, paragraphs: readonly (readonly [string, string])[], presentation = false, italic = false) {
   const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"';
   const table = `<table:table table:style-name="Table"><table:table-column table:style-name="Column"/><table:table-row table:style-name="Row"><table:table-cell table:style-name="Cell">${paragraphs.map(([alignment, text]) => `<text:p text:style-name="${alignment}">${text}</text:p>`).join("")}</table:table-cell></table:table-row></table:table>`;
   return createStoredZipArchive({
@@ -15,7 +15,7 @@ function document(width: number, padding: number, size: number, bold: boolean, p
       <style:style style:name="Column" style:family="table-column"><style:table-column-properties style:column-width="${width}pt"/></style:style>
       <style:style style:name="Row" style:family="table-row"><style:table-row-properties style:min-row-height="0.4in"/></style:style>
       <style:style style:name="Cell" style:family="table-cell"><style:table-cell-properties fo:padding="${padding}pt" fo:border="none"/></style:style>
-      ${["left", "center", "right"].map(alignment => `<style:style style:name="${alignment}" style:family="paragraph"><style:paragraph-properties fo:text-align="${alignment}"/><style:text-properties fo:font-family="Courier New" fo:font-size="${size}pt" fo:font-weight="${bold ? "bold" : "normal"}"/></style:style>`).join("")}
+      ${["left", "center", "right"].map(alignment => `<style:style style:name="${alignment}" style:family="paragraph"><style:paragraph-properties fo:text-align="${alignment}"/><style:text-properties fo:font-family="Courier New" fo:font-size="${size}pt" fo:font-weight="${bold ? "bold" : "normal"}" fo:font-style="${italic ? "italic" : "normal"}"/></style:style>`).join("")}
       </office:automatic-styles><office:body>${presentation ? `<office:presentation><draw:page><draw:frame svg:x="54pt" svg:y="54pt" svg:width="${width}pt" svg:height="100pt">${table}</draw:frame></draw:page></office:presentation>` : `<office:text>${table}</office:text>`}</office:body></office:document-content>`),
     "styles.xml": encode(`<office:document-styles ${namespaces}><office:automatic-styles><style:page-layout style:name="Page"><style:page-layout-properties fo:page-width="8.5in" fo:page-height="11in" fo:margin="0.75in"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="Page"/></office:master-styles></office:document-styles>`)
   });
@@ -87,6 +87,32 @@ it("recomputes wrapped and explicit line offsets and scopes subsequent paragraph
 it("keeps presentation table fallback alignment in points", async () => {
   for (const [alignment, offset] of [["left", 0], ["center", 25.775], ["right", 51.55]] as const) {
     const page = await convert(document(143.95, 3, 12, false, [[alignment, "AV jolt Test"]], true), "odp");
+    close(page.glyphs[0]!.matrix[4], 57 + offset);
+  }
+});
+
+// Same recorded WASM export as the upright controls above. The italic allowance
+// changes the line origin only; all twelve glyph advances and baselines match.
+for (const bold of [false, true]) for (const [size, y, origins] of [
+  [12, 64, [54.1, 82.35, 110.65]],
+  [12.5, 64.4, [54.1, 80.55, 107]]
+] as const) for (const [index, alignment] of ["left", "center", "right"].entries())
+it(`matches recorded italic table alignment: ${bold ? "bolditalic" : "italic"} ${alignment}, ${size}pt`, async () => {
+  const page = await convert(document(144, 0, size, bold, [[alignment, "AV jolt Test"]], false, true));
+  assert.equal(page.glyphs.map(g => g.unicode).join(""), "AV jolt Test");
+  assert.equal(page.paths.length, 0);
+  for (const [at, glyph] of page.glyphs.entries()) {
+    assert.equal(glyph.fontName, bold ? "LiberationMono-BoldItalic" : "LiberationMono-Italic");
+    assert.equal(glyph.fontSize, size);
+    assert.deepEqual(glyph.matrix.slice(0, 4), [1, 0, 0, 1]);
+    close(glyph.matrix[4], origins[index]! + at * size * 0.6);
+    close(glyph.baselineY, page.height - y);
+  }
+});
+
+it("keeps italic presentation table alignment in points without Writer allowance", async () => {
+  for (const [alignment, offset] of [["left", 0], ["center", 25.775], ["right", 51.55]] as const) {
+    const page = await convert(document(143.95, 3, 12, false, [[alignment, "AV jolt Test"]], true, true), "odp");
     close(page.glyphs[0]!.matrix[4], 57 + offset);
   }
 });

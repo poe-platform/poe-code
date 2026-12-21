@@ -7,19 +7,20 @@ import {docxFontAscent, docxFontDescent, docxFontHeight, docxParagraphAscent} fr
 import {docxRunWidth, docxCharacterSpacing} from "./docx-run-size.js";
 
 /** Byte positions of line starts, kept in caller storage even for large cells. */
-export async function retainCellLines(storage: PagedStorage, text: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>> | undefined, width: number, signal: AbortSignal, mode: boolean | "writer" = false) {
-  const impress = mode === true, writer = mode === "writer";
+export async function retainCellLines(storage: PagedStorage, text: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>> | undefined, width: number, signal: AbortSignal, mode: boolean | "writer" | "odt" = false) {
+  const impress = mode === true, writer = mode === "writer" || mode === "odt";
   const widths = new IntegerTable(storage);
   const starts = new IntegerTable(storage), baselines = new IntegerTable(storage), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
   const iterator = styles?.[Symbol.asyncIterator]();
   let style = await iterator?.next(), position = 0, count = 0, used = 0, wordStart = 0, wordWidth = 0, space = true;
+  let italicWidth = 0, beforeWordItalicWidth = 0, terminalRunStart = -1;
   let inkWidth = 0, beforeWordWidth = 0, previousSpacing = 0, wordTracking = 0;
   let size = 0, wordSize = 0, beforeWordSize = 0, baseline = 0, previousSize = 0;
   let descent = 0, wordDescent = 0, beforeWordDescent = 0, previousDescent = 0;
   // Impress measures on a 600dpi device, then retains hundredths of a millimetre.
   const deviceMetric = (points: number) => Math.round(Math.round(points * 600 / 72) * 2540 / 600) * 72 / 2540;
-  const finishLine = async (lineSize: number, lineDescent: number, lineWidth = inkWidth) => {
-    await widths.set(BigInt(count), BigInt(Math.round(lineWidth * 1_000_000)));
+  const finishLine = async (lineSize: number, lineDescent: number, lineWidth = inkWidth, terminalItalicWidth = italicWidth) => {
+    await widths.set(BigInt(count), BigInt(Math.round((lineWidth + terminalItalicWidth) * 1_000_000)));
     if (!lineSize) {
       const active = writer && style && !style.done && style.value.start <= position ? style.value : undefined;
       const size = active?.size ?? 10;
@@ -40,10 +41,10 @@ export async function retainCellLines(storage: PagedStorage, text: AsyncIterable
         await finishLine(size, descent);
         await starts.set(BigInt(count++), BigInt(position + bytes));
         size = wordSize = descent = wordDescent = 0;
-        used = inkWidth = 0; wordWidth = 0; space = true; previousSpacing = 0;
+        used = inkWidth = italicWidth = 0; wordWidth = 0; space = true; previousSpacing = 0;
       } else {
         const blank = character === " " || character === "\t", image = active?.image;
-        if (!blank && (space || image)) { wordStart = position; wordWidth = 0; beforeWordWidth = inkWidth; beforeWordSize = size; beforeWordDescent = descent; wordSize = wordDescent = 0; }
+        if (!blank && (space || image)) { wordStart = position; wordWidth = 0; beforeWordWidth = inkWidth; beforeWordItalicWidth = italicWidth; beforeWordSize = size; beforeWordDescent = descent; wordSize = wordDescent = 0; }
         const math = active?.math;
         const runSize = math ? Math.max(10, (math.ascent + math.descent) * docxMathSize) : active?.escapementSize ?? active?.size ?? 10;
         const fontAscent = writer ? docxParagraphAscent(runSize, !!active?.bold, !!active?.italic, active?.fontFamily) : impress ? deviceMetric(docxFontAscent(runSize, !!active?.bold, !!active?.italic, active?.fontFamily)) : runSize;
@@ -61,7 +62,7 @@ export async function retainCellLines(storage: PagedStorage, text: AsyncIterable
         if (math && advance > width) throw new Error("Unsupported DOCX equation: wider than the table cell");
         if (!blank && used && used + advance > width) {
           const moveWord = wordWidth > 0 && wordWidth + advance <= width && used > wordWidth;
-          await finishLine(moveWord ? beforeWordSize : size, moveWord ? beforeWordDescent : descent, moveWord ? beforeWordWidth : inkWidth);
+          await finishLine(moveWord ? beforeWordSize : size, moveWord ? beforeWordDescent : descent, moveWord ? beforeWordWidth : inkWidth, moveWord ? beforeWordItalicWidth : italicWidth);
           await starts.set(BigInt(count++), BigInt(moveWord ? wordStart : position));
           size = moveWord ? wordSize : 0;
           descent = moveWord ? wordDescent : 0;
@@ -75,7 +76,19 @@ export async function retainCellLines(storage: PagedStorage, text: AsyncIterable
         descent = Math.max(descent, below);
         if (!blank) { wordSize = Math.max(wordSize, ascent); wordDescent = Math.max(wordDescent, below); }
         used += advance;
-        if (!blank) {wordWidth += advance; inkWidth = used;}
+        if (!blank) {
+          wordWidth += advance; inkWidth = used;
+          terminalRunStart = active?.start ?? -1;
+          // Writer guess.cxx / portxt.cxx reserve Height()/12 integer twips
+          // for the terminal italic text portion. This is nonpainted alignment
+          // width, never a glyph advance or part of the wrapping budget.
+          italicWidth = mode === "odt" && active?.italic && !image && !math
+            ? Math.floor(Math.round((fontAscent + below) * 20) / 12) / 20 : 0;
+        } else if (character === "\t" || (active?.start ?? -1) !== terminalRunStart) {
+          // An isolated blank portion cannot inherit the preceding run's
+          // allowance; blanks within that same text portion retain it.
+          italicWidth = 0;
+        }
         space = blank || !!image;
       }
       position += bytes;

@@ -212,26 +212,27 @@ test("HTML diagnostics apply their existing cap to rendered bytes", async () => 
   }
 });
 
-test("jq queued errors account for escaped messages and source names", async () => {
+test("upstream jq preserves guest diagnostic bytes and enforces the output budget", async t => {
   const name = "/input-\u001b";
   const fs = createMemoryFuseFileSystem();
+  t.after(() => fs.destroy());
   await writeFuseFile(fs, name, Buffer.from(JSON.stringify("bad\u001b") + "\n"));
-  const complete = context({ fs: fs, args: ["tonumber", name], stdin: toByteSource("") });
-  await jqCommand().execute(complete.value);
-  const expected = Buffer.concat(complete.chunks).toString();
-  const prefix = "jq: error (at /input-\\033:1): ";
-  assert.equal(expected.startsWith(prefix), true, JSON.stringify(expected));
-  const message = expected.slice(prefix.length, -1);
-  assert.equal(message.includes("\\033"), true, JSON.stringify(message));
+  // Upstream jq writes the source name verbatim but JSON-quotes the value.
+  // Host-generated diagnostic escaping must not rewrite guest stderr.
+  const expected = 'jq: error (at /input-\u001b:1): string ("bad\\u001b") cannot be parsed as a number\n';
   const maximum = Buffer.byteLength(expected);
   for (const limit of [maximum, maximum - 1]) {
-    const probe = context({ fs: fs, args: ["tonumber", name], stdin: toByteSource("") });
+    const probe = context({ command: "jq", fs, args: ["tonumber", name], stdin: toByteSource("") });
     const result = await jqCommand({ limits: { maxOutputBytes: limit } }).execute(probe.value);
     assert.notEqual(result.exitCode, 0);
     const text = Buffer.concat(probe.chunks).toString();
-    assert.equal(text.includes("\u001b"), false);
-    if (limit === maximum) assert.equal(text, expected);
-    else assert.equal(text.includes("maxOutputBytes"), true, JSON.stringify(text));
+    if (limit === maximum) {
+      assert.equal(result.exitCode, 5);
+      assert.equal(text, expected);
+    } else {
+      assert.equal(result.exitCode, 1);
+      assert.equal(text, "jq: Media output limit exceeded\n");
+    }
   }
 });
 

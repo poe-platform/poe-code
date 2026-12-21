@@ -1,0 +1,202 @@
+[
+  {
+    "name": "plain",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}{\\f1\\fswiss Arial;}{\\f2\\froman Times New Roman;}{\\f3\\fmodern Courier New;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\cf0 BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs22\\cf0 SECOND.\\par}",
+    "inputSHA256": "3078e842212440c001c7a16e1bc7768442fb0ce541388655096f6d8c16783e7d",
+    "referenceSHA256": "60422232da2184f314f51813740e4fc0c97f80ed807c56632210f964d157b898",
+    "runs": [
+      {
+        "text": "BEFORE SAMPLE AFTER.",
+        "family": "Calibri"
+      },
+      {
+        "text": "SECOND.",
+        "family": "Calibri"
+      }
+    ]
+  },
+  {
+    "name": "family-arial",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}{\\f1\\fswiss Arial;}{\\f2\\froman Times New Roman;}{\\f3\\fmodern Courier New;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\cf0 \\f1 BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs22\\cf0 SECOND.\\par}",
+    "inputSHA256": "ca897f41db0532e993dbbe82a7ab7ac8138136b1bfa4e9b6ed0425bfa40e8883",
+    "referenceSHA256": "f159ef0c3c84ba90c32ca1cc0aa20f1f706a62f1f7b364f47ede5cf4c34fe4f8",
+    "runs": [
+      {
+        "text": "BEFORE SAMPLE AFTER.",
+        "family": "Arial"
+      },
+      {
+        "text": "SECOND.",
+        "family": "Calibri"
+      }
+    ]
+  },
+  {
+    "name": "family-times",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}{\\f1\\fswiss Arial;}{\\f2\\froman Times New Roman;}{\\f3\\fmodern Courier New;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\cf0 \\f2 BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs22\\cf0 SECOND.\\par}",
+    "inputSHA256": "e7acd82ee3cc3a192c0c4287973a9bc14f0e7f4d2ad2d319ddbd13f7e473d700",
+    "referenceSHA256": "9570902ab3a11feec825d5b23b99996cd56b2368efea425f320626c707f357be",
+    "runs": [
+      {
+        "text": "BEFORE SAMPLE AFTER.",
+        "family": "Times New Roman"
+      },
+      {
+        "text": "SECOND.",
+        "family": "Calibri"
+      }
+    ]
+  },
+  {
+    "name": "family-courier",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}{\\f1\\fswiss Arial;}{\\f2\\froman Times New Roman;}{\\f3\\fmodern Courier New;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\cf0 \\f3 BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs22\\cf0 SECOND.\\par}",
+    "inputSHA256": "4896602ab87531a19b06ebcfb7e5e3723d5e80d5d41750b3421cd14eba2d42c5",
+    "referenceSHA256": "7534bf74535ac5eaff743790eaa5e6b0f815698ac6d253f3683f8856e89d46df",
+    "runs": [
+      {
+        "text": "BEFORE SAMPLE AFTER.",
+        "family": "Courier New"
+      },
+      {
+        "text": "SECOND.",
+        "family": "Calibri"
+      }
+    ]
+  },
+  {
+    "name": "family-mixed",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}{\\f1\\fswiss Arial;}{\\f2\\froman Times New Roman;}{\\f3\\fmodern Courier New;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\cf0 BEFORE {\\f1 SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs22\\cf0 SECOND.\\par}",
+    "inputSHA256": "8eb28b6088d745b02b3b1c35d1eb1be6be30026032ef1cf7feb77521dc9917d0",
+    "referenceSHA256": "73cfeece42a4db59c3d28459f067eef32ed5586dca6edb23f3b0d8efaebc5635",
+    "runs": [
+      {
+        "text": "BEFORE ",
+        "family": "Calibri"
+      },
+      {
+        "text": "SAMPLE",
+        "family": "Arial"
+      },
+      {
+        "text": " AFTER.",
+        "family": "Calibri"
+      },
+      {
+        "text": "SECOND.",
+        "family": "Calibri"
+      }
+    ]
+  },
+  {
+    "name": "size-small",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}{\\f1\\fswiss Arial;}{\\f2\\froman Times New Roman;}{\\f3\\fmodern Courier New;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\cf0 \\fs18 BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs22\\cf0 SECOND.\\par}",
+    "inputSHA256": "4542685f30d7fa376440ab35f09b8617ddf5d277a9aab6e85ec77cfbbed42d4a",
+    "referenceSHA256": "7d9c0593a9fb1a83fcfbc300d2198b9e1a687b251858be33cc6f5c3b5cbfff23",
+    "runs": [
+      {
+        "text": "BEFORE SAMPLE AFTER.",
+        "family": "Calibri"
+      },
+      {
+        "text": "SECOND.",
+        "family": "Calibri"
+      }
+    ]
+  },
+  {
+    "name": "size-large",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}{\\f1\\fswiss Arial;}{\\f2\\froman Times New Roman;}{\\f3\\fmodern Courier New;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\cf0 \\fs36 BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs22\\cf0 SECOND.\\par}",
+    "inputSHA256": "46d49c48184f44b729fcde51150534de1388b2ff1760d97e8401b2aad27daad2",
+    "referenceSHA256": "3271c72b9f53c9f40038267f376a911e17bd1283fd5f75f0eebd5370d6c43ca6",
+    "runs": [
+      {
+        "text": "BEFORE SAMPLE AFTER.",
+        "family": "Calibri"
+      },
+      {
+        "text": "SECOND.",
+        "family": "Calibri"
+      }
+    ]
+  },
+  {
+    "name": "size-mixed",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}{\\f1\\fswiss Arial;}{\\f2\\froman Times New Roman;}{\\f3\\fmodern Courier New;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\cf0 BEFORE {\\fs36 SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs22\\cf0 SECOND.\\par}",
+    "inputSHA256": "4723cb4c7e241fdf13d30eb6b29675913bf15ed4a4feef78ba30bb43883474e0",
+    "referenceSHA256": "a5c39a479560bc2bc18de7af1415dfefb4fcaca1fe164747758a9dabf9d7fbdf",
+    "runs": [
+      {
+        "text": "BEFORE ",
+        "family": "Calibri"
+      },
+      {
+        "text": "SAMPLE",
+        "family": "Calibri"
+      },
+      {
+        "text": " AFTER.",
+        "family": "Calibri"
+      },
+      {
+        "text": "SECOND.",
+        "family": "Calibri"
+      }
+    ]
+  },
+  {
+    "name": "color-red",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}{\\f1\\fswiss Arial;}{\\f2\\froman Times New Roman;}{\\f3\\fmodern Courier New;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\cf0 \\cf1 BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs22\\cf0 SECOND.\\par}",
+    "inputSHA256": "702873e1c6cd82c1331351da54083cf32b6af0c9c90c4b08d1335eba66b33c37",
+    "referenceSHA256": "49fc34663a535266a85ce80c521c98c255b57add6e093bb560cb139d5ccf91da",
+    "runs": [
+      {
+        "text": "BEFORE SAMPLE AFTER.",
+        "family": "Calibri"
+      },
+      {
+        "text": "SECOND.",
+        "family": "Calibri"
+      }
+    ]
+  },
+  {
+    "name": "color-blue",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}{\\f1\\fswiss Arial;}{\\f2\\froman Times New Roman;}{\\f3\\fmodern Courier New;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\cf0 \\cf2 BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs22\\cf0 SECOND.\\par}",
+    "inputSHA256": "f7307298dc9c1841dcd066743ad87422e8ee463c680624b0e1f94f13a3b6f68a",
+    "referenceSHA256": "fa6de3ac0516964611ee8dc67c88599ccc0601128a220f497fb13b29dc1562c1",
+    "runs": [
+      {
+        "text": "BEFORE SAMPLE AFTER.",
+        "family": "Calibri"
+      },
+      {
+        "text": "SECOND.",
+        "family": "Calibri"
+      }
+    ]
+  },
+  {
+    "name": "color-mixed",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}{\\f1\\fswiss Arial;}{\\f2\\froman Times New Roman;}{\\f3\\fmodern Courier New;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\cf0 BEFORE {\\cf1 SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs22\\cf0 SECOND.\\par}",
+    "inputSHA256": "e8bd7c7f13b3282dbb64cfe29ab1a51f51799e046148006750880fc7451db832",
+    "referenceSHA256": "573405f6f92b80ec014f154fb70f94b32efb4cc1116a5701173690d863e2d5f3",
+    "runs": [
+      {
+        "text": "BEFORE ",
+        "family": "Calibri"
+      },
+      {
+        "text": "SAMPLE",
+        "family": "Calibri"
+      },
+      {
+        "text": " AFTER.",
+        "family": "Calibri"
+      },
+      {
+        "text": "SECOND.",
+        "family": "Calibri"
+      }
+    ]
+  }
+]

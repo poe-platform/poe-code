@@ -26,8 +26,8 @@ function inspect(output: Uint8Array, property: "bold" | "italic") {
   const paragraphs = nodes.filter(node => node.localName === "p");
   const characters = nodes.filter(node => node.localName === "r").flatMap(run => {
     const props = run.children.find(node => node.localName === "rPr");
-    // Only bold and italic run properties: keep current kerning, fonts, size and color.
-    assert.ok(props?.children.every(node => ["b", "i"].includes(node.localName)) ?? true);
+    // Only bold, italic and family run properties: keep current kerning, size and color.
+    assert.ok(props?.children.every(node => ["b", "i", "rFonts"].includes(node.localName)) ?? true);
     const enabled = props?.children.some(node => node.localName === (property === "bold" ? "b" : "i") && !node.attributes.some(a => a.localName === "val" && ["0", "false"].includes(a.value))) ?? false;
     return run.children.filter(node => node.localName === "t").flatMap(node => [...node.text].map(char => [char, enabled]));
   });
@@ -164,7 +164,7 @@ for (const route of ["file", "sync"] as const) it(`keeps escaped and paged bold 
   assert.deepEqual(actual.paragraphs, [prefix + "é<&😀XYPlainAfter", "SECOND."]);
   assert.equal(actual.characters.filter(([, enabled]) => enabled).map(([char]) => char).join(""), "é<&😀XY");
   const nodes = [...elements(parseXml(new TextDecoder().decode(readZipArchiveEntries(output).get("word/document.xml"))))];
-  assert.equal(nodes.filter(node => node.localName === "r").length, 5, "only bold and italic transitions split runs");
+  assert.equal(nodes.filter(node => node.localName === "r").length, 6, "bold, italic and font family transitions split runs");
   assert.equal(inspect(output, "italic").characters.filter(([, italic]) => italic).map(([char]) => char).join(""), "é<&😀X");
   assert.deepEqual(input, original);
 });

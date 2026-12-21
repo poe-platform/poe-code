@@ -5011,6 +5011,7 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false): DocBlock[] {
 }
 
 function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false): {blocks: DocBlock[]; stories: DocxStories[]} {
+  const fontNames = new Map<number, string>();
   const fonts = new Map<number, number>(), colors = new Map<number, number>();
   const uris = new Map<number, string>();
   let uriText = "";
@@ -5056,7 +5057,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false): {block
       else if (step.kind === "page-number-start") pageNumberStart = step.value;
       else if (step.kind === "margin") pageSize.margins[step.side] = step.value;
       else if (step.kind === "page-size") Object.assign(pageSize, step.value);
-      else if (step.kind === "font-write") fonts.set(step.index, step.value);
+      else if (step.kind === "font-write") { fonts.set(step.index, step.value); fontNames.set(step.index, step.name); }
       else if (step.kind === "color-write") colors.set(step.index, step.value);
       else if (step.kind === "header" || step.kind === "footer") {
         if (step.active) { story = new DocxStoryContent(612 - pageSize.margins.left - pageSize.margins.right, 792); storyKind = step.kind; storyAlignment = "left"; storyLineSpacing = undefined; storyFirstLine = true; footerLineDescent = 0;
@@ -5120,12 +5121,13 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false): {block
         if (!inRow) table = undefined;
         const start = text.length;
         text += step.value;
+        const sourceFontFamily = fontNames.get(step.font);
         const fontFamily = docxFontFamilies[fonts.get(step.font) ?? 0]!, color = step.color.toString(16).padStart(6, "0");
         const {size, baselineRise} = step.script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, fontFamily) : {size: step.size, baselineRise: step.baselineRise};
         const spaceExpansion = step.expandedSpace && fontFamily !== "Courier" ? size / 6 : 0;
         const previous = styles.at(-1), uri = uris.get(step.uri);
-        if (previous?.spaceExpansion === spaceExpansion && !previous?.image && previous?.uri === uri && !step.pageField && previous?.pageField === step.pageField && previous?.baselineRise === baselineRise && previous?.bold === step.bold && previous.italic === step.italic && previous.strike === step.strike && previous.underline === step.underline && previous.size === size && previous.fontFamily === fontFamily && previous.color === color) previous.end = text.length;
-        else styles.push({spaceExpansion, preserveSpace: true, start, end: text.length, pageField: step.pageField, bold: step.bold, italic: step.italic, strike: step.strike, underline: step.underline, size, baselineRise, fontFamily, color, ...(uri ? {uri} : {})});
+        if (previous?.spaceExpansion === spaceExpansion && !previous?.image && previous?.uri === uri && !step.pageField && previous?.pageField === step.pageField && previous?.baselineRise === baselineRise && previous?.bold === step.bold && previous.italic === step.italic && previous.strike === step.strike && previous.underline === step.underline && previous.size === size && previous.fontFamily === fontFamily && previous.sourceFontFamily === sourceFontFamily && previous.color === color) previous.end = text.length;
+        else styles.push({spaceExpansion, preserveSpace: true, start, end: text.length, pageField: step.pageField, bold: step.bold, italic: step.italic, strike: step.strike, underline: step.underline, size, baselineRise, fontFamily, sourceFontFamily, color, ...(uri ? {uri} : {})});
       }
       next = steps.next();
     }
@@ -5152,14 +5154,17 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false): Uint8Arr
     } else {
       const text = b.text ?? "";
       let runs = "";
-      if (rtf && b.styles?.some(style => style.bold || style.italic)) {
-        let bold: boolean | undefined, italic: boolean | undefined;
+      if (rtf && b.styles?.some(style => style.bold || style.italic || style.sourceFontFamily && style.sourceFontFamily !== "Calibri")) {
+        let bold: boolean | undefined, italic: boolean | undefined, family: string | undefined;
         for (const style of b.styles) {
-          if (bold !== style.bold || italic !== style.italic) {
+          const font = style.sourceFontFamily === "Calibri" ? undefined : style.sourceFontFamily;
+          if (bold !== style.bold || italic !== style.italic || family !== font) {
             if (bold !== undefined) runs += "</w:t></w:r>";
-            runs += `<w:r>${style.bold || style.italic ? `<w:rPr>${style.bold ? "<w:b/>" : ""}${style.italic ? "<w:i/>" : ""}</w:rPr>` : ""}<w:t xml:space="preserve">`;
+            const fonts = font ? `<w:rFonts w:ascii="${esc(font).replaceAll('"', "&quot;")}" w:hAnsi="${esc(font).replaceAll('"', "&quot;")}"/>` : "";
+            runs += `<w:r>${style.bold || style.italic || fonts ? `<w:rPr>${fonts}${style.bold ? "<w:b/>" : ""}${style.italic ? "<w:i/>" : ""}</w:rPr>` : ""}<w:t xml:space="preserve">`;
             bold = style.bold;
             italic = style.italic;
+            family = font;
           }
           runs += esc(text.slice(style.start, style.end));
         }

@@ -7,11 +7,13 @@
     "runs": [
       {
         "text": "BEFORE SAMPLE AFTER.",
-        "family": "Calibri"
+        "family": "Calibri",
+        "size": 11.0
       },
       {
         "text": "SECOND.",
-        "family": "Calibri"
+        "family": "Calibri",
+        "size": 11.0
       }
     ]
   },
@@ -23,11 +25,13 @@
     "runs": [
       {
         "text": "BEFORE SAMPLE AFTER.",
-        "family": "Arial"
+        "family": "Arial",
+        "size": 11.0
       },
       {
         "text": "SECOND.",
-        "family": "Calibri"
+        "family": "Calibri",
+        "size": 11.0
       }
     ]
   },
@@ -39,11 +43,13 @@
     "runs": [
       {
         "text": "BEFORE SAMPLE AFTER.",
-        "family": "Times New Roman"
+        "family": "Times New Roman",
+        "size": 11.0
       },
       {
         "text": "SECOND.",
-        "family": "Calibri"
+        "family": "Calibri",
+        "size": 11.0
       }
     ]
   },
@@ -55,11 +61,13 @@
     "runs": [
       {
         "text": "BEFORE SAMPLE AFTER.",
-        "family": "Courier New"
+        "family": "Courier New",
+        "size": 11.0
       },
       {
         "text": "SECOND.",
-        "family": "Calibri"
+        "family": "Calibri",
+        "size": 11.0
       }
     ]
   },
@@ -71,19 +79,23 @@
     "runs": [
       {
         "text": "BEFORE ",
-        "family": "Calibri"
+        "family": "Calibri",
+        "size": 11.0
       },
       {
         "text": "SAMPLE",
-        "family": "Arial"
+        "family": "Arial",
+        "size": 11.0
       },
       {
         "text": " AFTER.",
-        "family": "Calibri"
+        "family": "Calibri",
+        "size": 11.0
       },
       {
         "text": "SECOND.",
-        "family": "Calibri"
+        "family": "Calibri",
+        "size": 11.0
       }
     ]
   },
@@ -95,11 +107,13 @@
     "runs": [
       {
         "text": "BEFORE SAMPLE AFTER.",
-        "family": "Calibri"
+        "family": "Calibri",
+        "size": 9.0
       },
       {
         "text": "SECOND.",
-        "family": "Calibri"
+        "family": "Calibri",
+        "size": 11.0
       }
     ]
   },
@@ -111,11 +125,13 @@
     "runs": [
       {
         "text": "BEFORE SAMPLE AFTER.",
-        "family": "Calibri"
+        "family": "Calibri",
+        "size": 18.0
       },
       {
         "text": "SECOND.",
-        "family": "Calibri"
+        "family": "Calibri",
+        "size": 11.0
       }
     ]
   },
@@ -127,19 +143,23 @@
     "runs": [
       {
         "text": "BEFORE ",
-        "family": "Calibri"
+        "family": "Calibri",
+        "size": 11.0
       },
       {
         "text": "SAMPLE",
-        "family": "Calibri"
+        "family": "Calibri",
+        "size": 18.0
       },
       {
         "text": " AFTER.",
-        "family": "Calibri"
+        "family": "Calibri",
+        "size": 11.0
       },
       {
         "text": "SECOND.",
-        "family": "Calibri"
+        "family": "Calibri",
+        "size": 11.0
       }
     ]
   },
@@ -151,11 +171,13 @@
     "runs": [
       {
         "text": "BEFORE SAMPLE AFTER.",
-        "family": "Calibri"
+        "family": "Calibri",
+        "size": 11.0
       },
       {
         "text": "SECOND.",
-        "family": "Calibri"
+        "family": "Calibri",
+        "size": 11.0
       }
     ]
   },
@@ -167,11 +189,13 @@
     "runs": [
       {
         "text": "BEFORE SAMPLE AFTER.",
-        "family": "Calibri"
+        "family": "Calibri",
+        "size": 11.0
       },
       {
         "text": "SECOND.",
-        "family": "Calibri"
+        "family": "Calibri",
+        "size": 11.0
       }
     ]
   },
@@ -183,19 +207,23 @@
     "runs": [
       {
         "text": "BEFORE ",
-        "family": "Calibri"
+        "family": "Calibri",
+        "size": 11.0
       },
       {
         "text": "SAMPLE",
-        "family": "Calibri"
+        "family": "Calibri",
+        "size": 11.0
       },
       {
         "text": " AFTER.",
-        "family": "Calibri"
+        "family": "Calibri",
+        "size": 11.0
       },
       {
         "text": "SECOND.",
-        "family": "Calibri"
+        "family": "Calibri",
+        "size": 11.0
       }
     ]
   }

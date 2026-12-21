@@ -12,7 +12,7 @@ import cases from "./rtf-docx-family-cases.json" with {type: "json"};
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM exports, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0. No live reference tool is used.
 // LibreOffice d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1:
-// sw/source/writerfilter/rtftok/rtfdispatchvalue.cxx F; PLAIN and group restoration.
+// sw/source/writerfilter/rtftok/rtfdispatchvalue.cxx F/FS; PLAIN and group restoration.
 const encode = (text: string) => new TextEncoder().encode(text);
 const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};
 function* elements(node: XmlElement): Generator<XmlElement> {yield node; for (const child of node.children) yield* elements(child);}
@@ -22,20 +22,22 @@ function inspect(output: Uint8Array) {
   for (const [name, content] of Object.entries(docxMetadata)) assert.deepEqual(parts.get(name), encode(content));
   const xml = parts.get("word/document.xml")!;
   const nodes = [...elements(parseXml(new TextDecoder().decode(xml)))];
+  const sizes: (string | number)[][] = [];
   const characters = nodes.filter(node => node.localName === "r").flatMap(run => {
     const props = run.children.find(node => node.localName === "rPr");
-    assert.ok(props?.children.every(node => ["rFonts", "b", "i"].includes(node.localName)) ?? true, "size, color and other properties stay unchanged");
+    assert.ok(props?.children.every(node => ["rFonts", "b", "i", "sz"].includes(node.localName)) ?? true, "color and other properties stay unchanged");
     const fonts = props?.children.find(node => node.localName === "rFonts");
     const family = fonts?.attributes.find(a => a.localName === "ascii")?.value ?? "Calibri";
     assert.equal(fonts?.attributes.find(a => a.localName === "hAnsi")?.value ?? "Calibri", family);
-    return run.children.filter(node => node.localName === "t").flatMap(node => [...node.text].map(char => [char, family]));
+    const size = Number(props?.children.find(node => node.localName === "sz")?.attributes.find(a => a.localName === "val")?.value ?? 22) / 2;
+    return run.children.filter(node => node.localName === "t").flatMap(node => [...node.text].map(char => {sizes.push([char, size]); return [char, family];}));
   });
-  return {xml, characters, paragraphs: nodes.filter(node => node.localName === "p").map(p => [...elements(p)].filter(node => node.localName === "t").map(node => node.text).join(""))};
+  return {xml, characters, sizes, paragraphs: nodes.filter(node => node.localName === "p").map(p => [...elements(p)].filter(node => node.localName === "t").map(node => node.text).join(""))};
 }
 
-// One matrix per writer; size/color cases remain controls with unchanged serialization.
+// One matrix per writer; color cases remain controls with unchanged serialization.
 for (const route of ["file", "sync"] as const) for (const sample of cases)
-it(`retains recorded RTF DOCX family ${sample.name} (${route})`, async () => {
+it(`retains recorded RTF DOCX family and size ${sample.name} (${route})`, async () => {
   const input = encode(sample.rtf), original = input.slice();
   assert.equal(createHash("sha256").update(input).digest("hex"), sample.inputSHA256);
   const args = ["--headless", "--convert-to", "docx", "/input.rtf"];
@@ -46,14 +48,15 @@ it(`retains recorded RTF DOCX family ${sample.name} (${route})`, async () => {
   const actual = inspect(route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx"));
   assert.deepEqual(actual.paragraphs, ["BEFORE SAMPLE AFTER.", "SECOND."]);
   assert.deepEqual(actual.characters, sample.runs.flatMap(run => [...run.text].map(char => [char, run.family])));
-  if (!sample.name.startsWith("family-"))
+  assert.deepEqual(actual.sizes, sample.runs.flatMap(run => [...run.text].map(char => [char, run.size])));
+  if (sample.name === "plain" || sample.name.startsWith("color-"))
     assert.equal(createHash("sha256").update(actual.xml).digest("hex"), "956c260b8e8d5eaf583f8a172cc11f980fb7b62d65157845780c3f70ee6687a3");
   assert.deepEqual(input, original);
   assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), original);
 });
 
-for (const route of ["command", "async"] as const) it(`exposes scoped RTF DOCX family through ${route}`, async () => {
-  const sample = cases.find(sample => sample.name === "family-mixed")!, input = encode(sample.rtf), original = input.slice();
+for (const property of ["family", "size"] as const) for (const route of ["command", "async"] as const) it(`exposes scoped RTF DOCX ${property} through ${route}`, async () => {
+  const sample = cases.find(sample => sample.name === `${property}-mixed`)!, input = encode(sample.rtf), original = input.slice();
   const fs = createMemoryFuseFileSystem(), files = new Map([["/input.rtf", input]]);
   await writeFuseFile(fs, "/input.rtf", input);
   const args = ["--convert-to", "docx", "/input.rtf"];
@@ -63,6 +66,7 @@ for (const route of ["command", "async"] as const) it(`exposes scoped RTF DOCX f
   assert.equal(result.exitCode, 0);
   const actual = inspect(route === "async" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx"));
   assert.deepEqual(actual.characters, sample.runs.flatMap(run => [...run.text].map(char => [char, run.family])));
+  assert.deepEqual(actual.sizes, sample.runs.flatMap(run => [...run.text].map(char => [char, run.size])));
   assert.deepEqual(input, original);
   assert.deepEqual(route === "async" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), original);
 });
@@ -80,17 +84,17 @@ for (const route of ["file", "sync"] as const) it(`preserves authored names, ali
   assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), original);
 });
 
-for (const mode of ["success", "input limit", "output limit", "cancel serialization", "publish"] as const)
-it(`bounds family DOCX IO and preserves atomic output on ${mode}`, async t => {
+for (const property of ["family", "size"] as const) for (const mode of ["success", "input limit", "output limit", "cancel serialization", "publish"] as const)
+it(`bounds ${property} DOCX IO and preserves atomic output on ${mode}`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = encode(cases.find(sample => sample.name === "family-mixed")!.rtf), original = input.slice(), saved = encode("previous DOCX");
-  const scratch = new Set<unknown>(); let opened = 0, serializedFamily = false;
+  const input = encode(cases.find(sample => sample.name === `${property}-mixed`)!.rtf), original = input.slice(), saved = encode("previous DOCX");
+  const scratch = new Set<unknown>(); let opened = 0, serializedProperty = false;
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
     assert.ok(bytes.length <= 16384);
     await this.prepare();
-    if (new TextDecoder().decode(bytes).includes('<w:rFonts w:ascii="Arial"')) {
-      serializedFamily = true;
+    if (new TextDecoder().decode(bytes).includes(property === "family" ? '<w:rFonts w:ascii="Arial"' : '<w:sz w:val="36"')) {
+      serializedProperty = true;
       if (mode === "cancel serialization") controller.abort(failure);
     }
     return write.call(this, position, bytes);
@@ -109,20 +113,22 @@ it(`bounds family DOCX IO and preserves atomic output on ${mode}`, async t => {
   });
   if (mode === "success") {
     assert.equal((await execution).exitCode, 0);
-    assert.equal(inspect(await readFuseFile(backing, "/input.docx")).characters.filter(([, family]) => family === "Arial").map(([char]) => char).join(""), "SAMPLE");
+    const actual = inspect(await readFuseFile(backing, "/input.docx"));
+    const selected = property === "family" ? actual.characters.filter(([, family]) => family === "Arial") : actual.sizes.filter(([, size]) => size === 18);
+    assert.equal(selected.map(([char]) => char).join(""), "SAMPLE");
   } else {
     await assert.rejects(execution, error => mode.endsWith("limit") ? error instanceof RangeError : error === failure);
     assert.deepEqual(await readFuseFile(backing, "/input.docx"), saved);
   }
-  assert.equal(serializedFamily, mode !== "input limit");
+  assert.equal(serializedProperty, mode !== "input limit");
   if (mode !== "input limit") assert.ok(opened > 0);
   assert.equal(scratch.size, 0);
   assert.deepEqual(await readFuseFile(backing, "/input.rtf"), original);
   assert.deepEqual((await readFuseDirectory(backing, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.rtf"]);
 });
 
-// Existing ODT output is a control, including its separately owned family loss.
-for (const [name, digest] of [["plain", "4c5fbc61a118c0b6753c1726fea47ec6bcf7a62f91ff432770c443d9e2f0e71a"], ["family-mixed", "4c5fbc61a118c0b6753c1726fea47ec6bcf7a62f91ff432770c443d9e2f0e71a"]]) it(`leaves RTF ODT ${name} unchanged`, async () => {
+// Keep the existing ODT output unchanged.
+for (const [name, digest] of [["plain", "4c5fbc61a118c0b6753c1726fea47ec6bcf7a62f91ff432770c443d9e2f0e71a"], ["family-mixed", "4c5fbc61a118c0b6753c1726fea47ec6bcf7a62f91ff432770c443d9e2f0e71a"], ["size-mixed", "4c5fbc61a118c0b6753c1726fea47ec6bcf7a62f91ff432770c443d9e2f0e71a"]]) it(`leaves RTF ODT ${name} unchanged`, async () => {
   const input = encode(cases.find(sample => sample.name === name)!.rtf), fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/input.rtf", input);
   assert.equal((await runSofficeFileCli(["--convert-to", "odt", "/input.rtf"], {filesystem: fs, ...sinks})).exitCode, 0);
@@ -137,4 +143,22 @@ it("keeps retained font names isolated across inputs sharing font indexes", asyn
   assert.equal((await runSofficeFileCli(["--convert-to", "docx", "/one.rtf", "/two.rtf"], {filesystem: fs, ...sinks})).exitCode, 0);
   for (const [name, text, family] of [["one", "ONE", "Arial"], ["two", "TWO", "Courier New"]])
     assert.deepEqual(inspect(await readFuseFile(fs, `/${name}.docx`)).characters, [...text!].map(char => [char, family]));
+});
+
+for (const route of ["file", "sync"] as const) it(`preserves half-point sizes with nested family/emphasis and plain resets (${route})`, async () => {
+  const prefix = "x".repeat(4095);
+  const input = encode(String.raw`{\rtf1\ansi\deff0{\fonttbl{\f0 Calibri;}{\f1 Arial;}}\fs23 ${prefix}A{\f1\b\i\fs37 \u233?{\fs18 C}\fs22 D\plain E}F\par\plain\fs22 SECOND.\par}`);
+  const original = input.slice(), args = ["--convert-to", "docx", "/input.rtf"];
+  const files = new Map([["/input.rtf", input]]), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.rtf", input);
+  const result = route === "sync" ? runSofficeCliSync(args, files) : await runSofficeFileCli(args, {filesystem: fs, ...sinks});
+  assert.equal(result.exitCode, 0);
+  const actual = inspect(route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx"));
+  assert.deepEqual(actual.paragraphs, [prefix + "AéCDEF", "SECOND."]);
+  assert.deepEqual(actual.sizes, [...prefix + "A"].map(char => [char, 11.5]).concat([["é", 18.5], ["C", 9], ["D", 11], ["E", 12], ["F", 11.5]], [..."SECOND."].map(char => [char, 11])));
+  assert.equal(actual.characters.filter(([, family]) => family === "Arial").map(([char]) => char).join(""), "éCD");
+  const runs = [...elements(parseXml(new TextDecoder().decode(actual.xml)))].filter(node => node.localName === "r");
+  for (const property of ["b", "i"])
+    assert.equal(runs.filter(run => run.children.some(node => node.localName === "rPr" && node.children.some(p => p.localName === property))).flatMap(run => run.children.filter(node => node.localName === "t").map(node => node.text)).join(""), "éCD");
+  assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), original);
 });

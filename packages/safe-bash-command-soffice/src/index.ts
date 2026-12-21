@@ -5154,17 +5154,19 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false): Uint8Arr
     } else {
       const text = b.text ?? "";
       let runs = "";
-      if (rtf && b.styles?.some(style => style.bold || style.italic || style.sourceFontFamily && style.sourceFontFamily !== "Calibri")) {
-        let bold: boolean | undefined, italic: boolean | undefined, family: string | undefined;
+      if (rtf && b.styles?.some(style => style.bold || style.italic || style.sourceFontFamily && style.sourceFontFamily !== "Calibri" || style.size !== undefined && style.size !== 11)) {
+        let bold: boolean | undefined, italic: boolean | undefined, family: string | undefined, size: number | undefined;
         for (const style of b.styles) {
           const font = style.sourceFontFamily === "Calibri" ? undefined : style.sourceFontFamily;
-          if (bold !== style.bold || italic !== style.italic || family !== font) {
+          const fontSize = style.size === 11 ? undefined : style.size;
+          if (bold !== style.bold || italic !== style.italic || family !== font || size !== fontSize) {
             if (bold !== undefined) runs += "</w:t></w:r>";
             const fonts = font ? `<w:rFonts w:ascii="${esc(font).replaceAll('"', "&quot;")}" w:hAnsi="${esc(font).replaceAll('"', "&quot;")}"/>` : "";
-            runs += `<w:r>${style.bold || style.italic || fonts ? `<w:rPr>${fonts}${style.bold ? "<w:b/>" : ""}${style.italic ? "<w:i/>" : ""}</w:rPr>` : ""}<w:t xml:space="preserve">`;
+            runs += `<w:r>${style.bold || style.italic || fonts || fontSize !== undefined ? `<w:rPr>${fonts}${style.bold ? "<w:b/>" : ""}${style.italic ? "<w:i/>" : ""}${fontSize !== undefined ? `<w:sz w:val="${fontSize * 2}"/>` : ""}</w:rPr>` : ""}<w:t xml:space="preserve">`;
             bold = style.bold;
             italic = style.italic;
             family = font;
+            size = fontSize;
           }
           runs += esc(text.slice(style.start, style.end));
         }

@@ -16,19 +16,21 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       // Table blocks retain their existing flattened text route; their styles use cell offsets.
       let hasStyle = false;
       if (text.styles && !(await text.table?.(snapshot, block))) for await (const run of text.styles(snapshot, block)) {
-        if (run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri") { hasStyle = true; break; }
+        if (run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11) { hasStyle = true; break; }
       }
-      let bold: boolean | undefined, italic: boolean | undefined, family: string | undefined;
+      let bold: boolean | undefined, italic: boolean | undefined, family: string | undefined, size: number | undefined;
       if (hasStyle) for await (const run of text.styles!(snapshot, block)) {
         signal.throwIfAborted();
         const font = run.sourceFontFamily === "Calibri" ? undefined : run.sourceFontFamily;
-        if (bold !== run.bold || italic !== run.italic || family !== font) {
+        const fontSize = run.size === 11 ? undefined : run.size;
+        if (bold !== run.bold || italic !== run.italic || family !== font || size !== fontSize) {
           if (bold !== undefined) yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>");
           const fonts = font ? `<w:rFonts w:ascii="${escape(font).replaceAll('"', "&quot;")}" w:hAnsi="${escape(font).replaceAll('"', "&quot;")}"/>` : "";
-          yield encoder.encode(`<w:r>${run.bold || run.italic || fonts ? `<w:rPr>${fonts}${run.bold ? "<w:b/>" : ""}${run.italic ? "<w:i/>" : ""}</w:rPr>` : ""}<w:t xml:space="preserve">`);
+          yield encoder.encode(`<w:r>${run.bold || run.italic || fonts || fontSize !== undefined ? `<w:rPr>${fonts}${run.bold ? "<w:b/>" : ""}${run.italic ? "<w:i/>" : ""}${fontSize !== undefined ? `<w:sz w:val="${fontSize * 2}"/>` : ""}</w:rPr>` : ""}<w:t xml:space="preserve">`);
           bold = run.bold;
           italic = run.italic;
           family = font;
+          size = fontSize;
         }
         for await (const bytes of text.streamBlock(snapshot, block, run)) yield encoder.encode(escape(decoder.decode(bytes, { stream: true })));
       }

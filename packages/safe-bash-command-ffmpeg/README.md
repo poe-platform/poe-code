@@ -97,7 +97,7 @@ console.log(result.exitCode, result.stdout);
 
 `colorkey=color=black:similarity=0.5:blend=0` replaces alpha with hard RGB transparency on 8-bit `rgba` frames, preserving RGB values and frame timing. Named and positional color/similarity options are supported; soft blending is not supported.
 
-`floodfill=x=0:y=0:s0=-1:d0=110` replaces the connected grayscale region at the seed with 110, leaving disconnected pixels unchanged. It preserves 8-bit and 16-bit samples and frame timing; `s0=-1` picks the seed value separately for each frame.
+`floodfill=x=0:y=0:s0=-1:d0=110` replaces the connected grayscale region at the seed with 110, leaving disconnected pixels unchanged. It preserves 8-bit and 16-bit samples and frame timing; `s0=-1` picks the seed value separately for each frame. For `yuva444p` and `gbrap`, `s0`–`s3` must match all four planes, and `d0`–`d3` set the replacement values. Set individual source selectors to `-1` to pick those components from each frame’s seed; fixed selectors remain unchanged, and nonmatching frames pass through untouched.
 
 `convolution=0m=0 1 0 1 4 1 0 1 0:0rdiv=0.125:0bias=3:0mode=square` applies a 3×3 square kernel to Y in 8-bit YUVA444P video. Use prefixes `1`, `2`, and `3` for Cb, Cr, and alpha, each with its own matrix, reciprocal divisor, and bias. Unconfigured planes retain their exact bytes. A zero reciprocal divisor uses the reciprocal of the matrix sum (or 1 when the sum is zero); output is rounded and clipped to 0–255.
 

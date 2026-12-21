@@ -5,14 +5,14 @@ import { createFfprobeCommand } from "../src/commands/ffprobe/index.js";
 import fixtures from "../../mp4-ast/src/fixtures/apng-frame-count.json" with { type: "json" };
 
 for (const { frames, inputHex, stream } of fixtures) {
-  test(`bundled ffprobe omits APNG nb_frames while counting ${frames} packets`, async t => {
+  test(`bundled ffprobe omits inferred APNG frame count and duration ticks while counting ${frames} packets`, async t => {
     const fs = createMemoryFuseFileSystem();
     t.after(() => fs.destroy());
     await writeFuseFile(fs, "/clip.png", Buffer.from(inputHex, "hex"));
     let stdout = "", stderr = "";
     const result = await createFfprobeCommand().execute({
       command: "ffprobe", args: ["-v", "error", "-f", "apng", "-count_packets",
-        "-show_entries", "stream=nb_frames,nb_read_packets", "-of", "json", "/clip.png"],
+        "-show_entries", "stream=nb_frames,duration_ts,nb_read_packets", "-of", "json", "/clip.png"],
       fs, cwd: "/", env: {}, signal: new AbortController().signal,
       stdin: { async *[Symbol.asyncIterator]() {} },
       stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },

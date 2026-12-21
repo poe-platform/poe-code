@@ -2058,10 +2058,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         && styles.every((style, index) => (!index || style.start === styles[index - 1]!.end) && sameDocxRunProperties({...underlineStyle, color: style.color, underlineColor: style.underlineColor}, style))
         && !underlineStyle.image && !underlineStyle.escapementSize && !underlineStyle.border && !underlineStyle.rotation
         && !underlineStyle.outline && !underlineStyle.shadow && !underlineStyle.emboss && !underlineStyle.imprint;
-      const localUnderline = uniformUnderlineFont && styles.every(style => sameDocxRunProperties(underlineStyle, style));
+      const controlUnderline = !odtFonts && (text.includes("\u2060") || text.includes("\u200b"));
+      const uniformUnderline = uniformUnderlineFont && styles.every(style => sameDocxRunProperties(underlineStyle, style));
       const isolatedUnderlines = new Set<typeof styles[number]>();
       const commonUnderlines = new Map<typeof styles[number], number>();
-      if (!localUnderline && bodyPaint && textOriginOffset && (!hasTab || markerUnderline)
+      if ((!uniformUnderline || controlUnderline && underlineStyle?.underline === 1) && bodyPaint && textOriginOffset && (!hasTab || markerUnderline)
         && !styles.some(style => style.image || style.escapementSize !== undefined || style.border)) {
         for (let first = 0; first < styles.length;) {
           const selection = styles[first]!;
@@ -2080,6 +2081,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               // Eligible ordinary portions still share one full-size font.
               superscriptOnly &&= style.verticalAlign !== "subscript" && sameDocxRunProperties({...selection, verticalAlign: style.verticalAlign, size: selection.underline === 1 && style.verticalAlign === "superscript" ? style.size : selection.size}, style);
               end++;
+            }
+            // Zero-width controls remain Writer portions even with uniform formatting.
+            if (controlUnderline && selection.underline === 1) {
+              const value = text.slice(selection.start, styles[end - 1]!.end);
+              if (value.includes("\u2060") || value.includes("\u200b")) uniform = false;
             }
             // Direct baseline resets split paint portions, but both underline
             // strokes still use the complete portion's rounded layout span.
@@ -2781,6 +2787,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (link) page.addLinkAnnotation({uri: link.uri, rect: [link.left, y - descent, link.right, y + ascent]});
             link = undefined;
           };
+          // CheckSpecialUnderline clips its selection to the current line.
+          const localUnderline = uniformUnderline && !(controlUnderline && underlineStyle?.underline === 1
+            && (line.includes("\u2060") || line.includes("\u200b")));
           // Color changes keep the common font, but each NBSP owns its paint portion.
           const hardBlankUnderline = uniformUnderlineFont && !odtFonts && hasHardBlank
             && (underlineStyle?.underline === 1 || underlineStyle?.underline === 2)

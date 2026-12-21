@@ -1423,7 +1423,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const tabLayout = !!tabStops.length || text.defaultTabStop !== undefined;
     const rotations = new IntegerTable(storage);
     let hasInlineImages = false, hasEscapement = false, hasRunBorders = false, hasPreservedSpaces = false;
-    let underlineStyle: typeof paragraphStyle, uniformUnderline = true, uniformUnderlineFont = true, underlineEnd = 0;
+    let underlineStyle: typeof paragraphStyle, uniformUnderline = true, uniformUnderlineFont = true, hasControlUnderline = false, underlineEnd = 0;
     const isolatedUnderlines = new IntegerTable(storage);
     const commonUnderlines = new IntegerTable(storage);
     let isolatedCount = 0, commonCount = 0, selectionStyle: typeof paragraphStyle, selectionEnd = 0, selectionUniform = true, selectionRetainedPortions = false, selectionPaintOnly = true, selectionBaselineOnly = true, selectionSuperscriptOnly = true;
@@ -1455,8 +1455,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     if (text.styles) for await (const style of text.styles(snapshot, block)) {
       // GetNextAttrImpl visits authored starts/ends even when effective properties
       // match. CheckSpecialUnderline counts those portions in the selection.
-      const retainedUnderlinePortion = odtBodyPaint && style.underline === 1 && style.portionStart === style.start && style.start > 0;
-      if (retainedUnderlinePortion) uniformUnderline = false;
+      let retainedUnderlinePortion = odtBodyPaint && style.underline === 1 && style.portionStart === style.start && style.start > 0;
+      if (discretionaryHyphens && !odtBodyPaint && !bidi && style.underline === 1) {
+        // SwControlCharPortion has zero width, but CheckSpecialUnderline still
+        // counts it alongside the text portion when choosing a common underline.
+        const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+        for await (const bytes of text.streamBlock(snapshot, block, style)) {
+          await yieldTurn(signal);
+          const value = decoder.decode(bytes, {stream: true});
+          if (value.includes("\u2060") || value.includes("\u200b")) { retainedUnderlinePortion = hasControlUnderline = true; break; }
+        }
+      }
+      if (odtBodyPaint && retainedUnderlinePortion) uniformUnderline = false;
       if (style.start !== underlineEnd || underlineStyle && !sameDocxRunProperties(underlineStyle, style)) uniformUnderline = false;
       if (style.start !== underlineEnd || underlineStyle && !sameDocxRunProperties({...underlineStyle, color: style.color, underlineColor: style.underlineColor}, style)) uniformUnderlineFont = false;
       underlineEnd = style.start + style.length;
@@ -1467,7 +1477,6 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         || selectionStyle.underline === 1 && (style.verticalAlign === "subscript" || selectionStyle.verticalAlign === "subscript"))) await finishUnderlineSelection();
       if (bodyPaint && typeof style.underline === "number" && style.underline > 0) {
         if (selectionStyle) {
-          selectionRetainedPortions ||= retainedUnderlinePortion;
           selectionUniform &&= sameDocxRunProperties(selectionStyle, style);
           // Writer's IsUnderlineBreak does not break on weight or posture changes.
           // Keep the same layout size; only ordinary ODT single lines opt in.
@@ -1480,6 +1489,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           selectionSuperscriptOnly &&= !selectionStyle.verticalAlign && style.verticalAlign !== "subscript"
             && sameDocxRunProperties({...selectionStyle, verticalAlign: style.verticalAlign, size: selectionStyle.underline === 1 && style.verticalAlign === "superscript" ? style.size : selectionStyle.size}, style);
         }
+        selectionRetainedPortions ||= retainedUnderlinePortion && (!!selectionStyle || !odtBodyPaint);
         selectionStyle ??= style;
         selectionEnd = style.start + style.length;
       }
@@ -2595,7 +2605,20 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const uniformUnderlineLayout = bodyPaint && !!decorationOriginOffset && !hasTab && uniformUnderlineFont && underlineEnd === position
         && !hasInlineImages && !hasEscapement && !hasRunBorders && !underlineStyle?.rotation
         && !underlineStyle?.outline && !underlineStyle?.shadow && !underlineStyle?.emboss && !underlineStyle?.imprint;
-      const localUnderline = uniformUnderlineLayout && uniformUnderline;
+      let controlUnderline = false;
+      if (hasControlUnderline && uniformUnderlineLayout && uniformUnderline && end > first) {
+        // CheckSpecialUnderline clips the selection at GetEnd(): a control on
+        // the next line must not change this line's ordinary text underline.
+        const start = Number(await words.get(BigInt(first * 9)));
+        const last = Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1)));
+        const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+        for await (const bytes of text.streamBlock(snapshot, block, {start, length: last - start})) {
+          await yieldTurn(signal);
+          const value = decoder.decode(bytes, {stream: true});
+          if (value.includes("\u2060") || value.includes("\u200b")) { controlUnderline = true; break; }
+        }
+      }
+      const localUnderline = uniformUnderlineLayout && uniformUnderline && !controlUnderline;
       const commonUnderline = !localUnderline && bodyPaint && (!!decorationOriginOffset || odtBodyPaint) && !hasTab
         && !hasInlineImages && !hasEscapement && !hasRunBorders;
       // Color changes keep the common font, but each NBSP owns its paint portion.

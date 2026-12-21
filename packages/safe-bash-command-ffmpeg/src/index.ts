@@ -88,6 +88,7 @@ import { fieldmatch } from "./fieldmatch.js";
 import { padTinterlace } from "./tinterlace-pad.js";
 import { weave } from "./weave.js";
 import { interlace } from "./interlace.js";
+import { repeatfields } from "./repeatfields.js";
 import { validateWeaveGenericOption } from "./weave-generic-option.js";
 import { separateFields } from "./separatefields.js";
 import { decimate } from "./decimate.js";
@@ -7416,6 +7417,8 @@ async function applyVideoFilterChain(
       endTimeSeconds = current.at(-1)?.ptsSeconds;
       timescale *= 2;
       diagnostics.timescale = timescale;
+    } else if (name === "repeatfields") {
+      current = await repeatfields(current, argStr, pixelFormat, budget, signal);
     } else if (name === "interlace") {
       current = await interlace(current, argStr, pixelFormat, budget, signal);
       frameDuration *= 2;

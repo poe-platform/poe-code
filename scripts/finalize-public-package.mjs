@@ -9,6 +9,11 @@ export const sourceMapSuffixes = [".js.map", ".mjs.map", ".cjs.map", ".d.ts.map"
 // These specific development paths are unused by runtime and public exports.
 // Do not remove test-named directories generally: Ruby's lib/test is runtime.
 export const developmentArtifactPaths = [
+  // Not exported by SheetJS; its CommonJS, ESM and browser runtimes remain.
+  "node_modules/@e965/xlsx/dist/xlsx.extendscript.js",
+  "node_modules/@e965/xlsx/dist/xlsx.full.min.map",
+  "node_modules/@e965/xlsx/dist/xlsx.core.min.map",
+  "node_modules/@e965/xlsx/dist/xlsx.mini.min.map",
   // SafeJS ships all locales in its generated numberformat.js; these are build inputs.
   "node_modules/@formatjs/intl-numberformat/locale-data",
   "node_modules/@poe-code/safe-js/dist/node_modules/@formatjs/intl-numberformat/locale-data",

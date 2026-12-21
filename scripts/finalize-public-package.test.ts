@@ -177,6 +177,25 @@ describe("standalone public npm artifacts", () => {
     removeDevelopmentArtifacts(root);
     expect(vol.toJSON()).toEqual(retained);
   });
+  it("omits SheetJS development maps and unused ExtendScript while retaining public entries", () => {
+    const root = "/package", library = root + "/dist/node_modules/@e965/xlsx";
+    const retained = {
+      [root + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash" }),
+      [library + "/package.json"]: JSON.stringify({ name: "@e965/xlsx", version: "0.20.3", main: "xlsx.js", module: "xlsx.mjs", unpkg: "dist/xlsx.full.min.js" }),
+      [library + "/LICENSE"]: "SheetJS license",
+      [library + "/xlsx.js"]: "CommonJS runtime",
+      [library + "/xlsx.mjs"]: "ES module runtime",
+      [library + "/types/index.d.ts"]: "declarations",
+      ...Object.fromEntries(["full", "core", "mini"].map(kind => [library + "/dist/xlsx." + kind + ".min.js", kind + " browser runtime"])),
+      [root + "/dist/node_modules/other/dist/xlsx.extendscript.js"]: "unrelated runtime"
+    };
+    vol.reset(); vol.fromJSON(retained);
+    for (const filename of ["xlsx.full.min.map", "xlsx.core.min.map", "xlsx.mini.min.map", "xlsx.extendscript.js"]) {
+      vol.fromJSON({ [library + "/dist/" + filename]: "unused development payload" });
+    }
+    removeDevelopmentArtifacts(root);
+    expect(vol.toJSON()).toEqual(retained);
+  });
   it("omits PDF development lockfiles while preserving runtime and unrelated locks", () => {
     const root = "/package", modules = root + "/dist/node_modules";
     const retained = { [root + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash" }),

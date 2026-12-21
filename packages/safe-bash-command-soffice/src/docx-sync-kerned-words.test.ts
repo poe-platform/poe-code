@@ -47,7 +47,8 @@ for (const sample of recorded) it(`completes synchronous isolated word underline
     });
     assert.equal(result.exitCode, 0);
     fs.read = read; fs.write = write;
-    assert.equal(createHash("sha256").update(await readFuseFile(fs, "/input.pdf")).digest("hex"), sample.commandSha256, "command bytes unchanged");
+    // Enabled/default command word paint has its own recorded geometry regression.
+    if (sample.id.includes("-off-")) assert.equal(createHash("sha256").update(await readFuseFile(fs, "/input.pdf")).digest("hex"), sample.commandSha256, "off command bytes unchanged");
     assert.equal(Buffer.compare(await readFuseFile(fs, "/input.docx"), input), 0);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
   } finally {await fs.destroy();}

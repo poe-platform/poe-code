@@ -2527,7 +2527,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           && (!hasTab || active.underline <= 3 && active.start === 0 && active.length === markerUnderlineEnd)
           && !hasInlineImages && !hasEscapement && !hasRunBorders && !active.rotation
           && !active.outline && !active.shadow && !active.emboss && !active.imprint
-          && !active.characterSpacing && (!active.autoKerning || !odtBodyPaint && simpleUnderlineText && !hasHardBlank && (active.underline === 1 || active.underline === 2)
+          && !active.characterSpacing && (!active.autoKerning || !odtBodyPaint && simpleUnderlineText && !hasHardBlank && (active.underline === 1 || active.underline === 2 || active.underline === 3)
             && !active.verticalAlign && !active.baselineRise && (active.horizontalScale ?? 100) === 100)
           && (!active.verticalAlign || active.verticalAlign === "superscript" || active.underline === 1 || active.underline === 3) && !active.position
           && !active.smallCaps && !active.emphasis && !wordSpacing) {
@@ -2809,7 +2809,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               ? "Arial" : odtBodyPaint && active?.fontFamily === "Times-Roman" && active.sourceFontFamily?.toLowerCase() === "times new roman"
               ? "Times New Roman" : active?.fontFamily;
             if (joinedStrike && !sameDocxRunProperties(joinedStrike.active, active)) await finishStrike();
-            if (joinedUnderline && !sameDocxRunProperties(joinedUnderline.active, active)) {
+            if (joinedUnderline && (!sameDocxRunProperties(joinedUnderline.active, active) || joinedUnderline.active.underline === 3 && range.space)) {
               // The preceding selection owns the pair advance to the next glyph.
               // Peek one UTF-8 character with at most four bytes; keep both cursors.
               if (!localUnderline && !hardBlankUnderline && joinedUnderline.local && joinedUnderline.active.autoKerning
@@ -3275,6 +3275,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   const wordLeft = scriptWords ? portionLeft + Math.round(Math.round(scriptWordLayout * 120) / 6) / 20
                     : isolatedWords || deviceUnderline && active?.underline === 3 ? portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20 : x;
                   const underlineLeft = x + layoutLoss;
+                  let wordLeadingKern = 0;
                   let patternLeft = x + (paintFamily !== active?.fontFamily ? layoutLoss + odtDecorationLoss : 0), firstWaveCharacter = true;
                   const tracking = docxCharacterSpacing(active?.characterSpacing, part.size);
                   const layoutTracking = preciseTracking ? docxFitSpacing(active?.characterSpacing, part.size) : tracking;
@@ -3318,6 +3319,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       if (firstCharacter && isolatedKernedUnderline && !sameDocxRunProperties(previousPaintedStyle, active)) underlineLeadingKern = kern;
                       if (firstCharacter && active.underline === 3) runLeft += kern;
                       if (firstWaveCharacter) {
+                        wordLeadingKern = kern;
                         // A continued word moves the shared endpoint with its first glyph.
                         if (patternUnderline && (deviceUnderline && active.autoKerning ? sameDocxRunProperties(patternUnderline.active, active) : patternUnderline.active === active)
                           && !part.text.startsWith("\u00a0") && Math.abs(patternUnderline.right - patternLeft) < 0.001) {
@@ -3390,17 +3392,29 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   if (active?.underline === 3) {
                     const metrics = docxSingleUnderline(part.size, active.bold ?? heading, !!active.italic, active.fontFamily);
                     const linePaint = active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
-                    const widths = deviceUnderline || isolatedWords ? wordUnderlineRanges(part.text, value => (scriptWords ? docxScriptUnderlineWidth : docxFitWidth)(value, scriptWords ? layoutSize * part.size / paintSize : part.size, active.bold ?? heading, !!active.italic, active.fontFamily) * scale) : undefined;
-                    if (scriptWords) scriptWordLayout += docxScriptUnderlineWidth(part.text, layoutSize * part.size / paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) * scale;
-                    for (const [left, right] of wordUnderlineRanges(part.text, value => (!frame && active.verticalAlign ? docxFitWidth(value, layoutSize * part.size / paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : docxRunWidth(value, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.autoKerning, 0, bodyPaint)) * scale + value.length * tracking)) {
-                      const measured = widths?.next().value;
-                      const end = measured ? left + (isolatedWords ? Math.trunc(Math.round((measured[1] - measured[0]) * 120) / 12) / 10
-                        : Math.trunc((measured[1] - measured[0]) * 10 + 1e-9) / 10) : right;
-                      const local = localUnderline || isolatedWords;
-                      const bottom = (local ? 0 : y + rise) - metrics.offset;
-                      await pdf.append("ET\nq\n");
-                      if (local) await pdf.append(`1 0 0 1 ${(isolatedWords || deviceUnderline ? wordLeft : patternLeft) + decorationOriginOffset} ${y + rise} cm\n`);
-                      await pdf.append(`${linePaint} RG\n${metrics.width} w\n${(local ? 0 : patternLeft) + left} ${bottom} m ${(local ? 0 : patternLeft) + end} ${bottom} l S\nQ\nBT\n${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
+                    if (isolatedWords && active.autoKerning) {
+                      // The shaped advance includes real pairs and layout loss. An
+                      // incoming pair positions a new word but belongs to the
+                      // preceding portion; outgoing pairs are added at its boundary.
+                      const width = x + layoutLoss - underlineLeft;
+                      if (joinedUnderline) { joinedUnderline.right = x; joinedUnderline.width += width; }
+                      else joinedUnderline = {active,
+                        left: Math.round(Math.round((underlineLeft + wordLeadingKern) * 120) / 6) / 20,
+                        right: x, width: width - wordLeadingKern, rise, size: part.size,
+                        offset: -metrics.offset, thickness: metrics.width, paint: linePaint, local: true};
+                    } else {
+                      const widths = deviceUnderline || isolatedWords ? wordUnderlineRanges(part.text, value => (scriptWords ? docxScriptUnderlineWidth : docxFitWidth)(value, scriptWords ? layoutSize * part.size / paintSize : part.size, active.bold ?? heading, !!active.italic, active.fontFamily) * scale) : undefined;
+                      if (scriptWords) scriptWordLayout += docxScriptUnderlineWidth(part.text, layoutSize * part.size / paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) * scale;
+                      for (const [left, right] of wordUnderlineRanges(part.text, value => (!frame && active.verticalAlign ? docxFitWidth(value, layoutSize * part.size / paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : docxRunWidth(value, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.autoKerning, 0, bodyPaint)) * scale + value.length * tracking)) {
+                        const measured = widths?.next().value;
+                        const end = measured ? left + (isolatedWords ? Math.trunc(Math.round((measured[1] - measured[0]) * 120) / 12) / 10
+                          : Math.trunc((measured[1] - measured[0]) * 10 + 1e-9) / 10) : right;
+                        const local = localUnderline || isolatedWords;
+                        const bottom = (local ? 0 : y + rise) - metrics.offset;
+                        await pdf.append("ET\nq\n");
+                        if (local) await pdf.append(`1 0 0 1 ${(isolatedWords || deviceUnderline ? wordLeft : patternLeft) + decorationOriginOffset} ${y + rise} cm\n`);
+                        await pdf.append(`${linePaint} RG\n${metrics.width} w\n${(local ? 0 : patternLeft) + left} ${bottom} m ${(local ? 0 : patternLeft) + end} ${bottom} l S\nQ\nBT\n${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
+                      }
                     }
                   }
                   if (typeof active?.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) {

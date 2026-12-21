@@ -164,6 +164,9 @@ run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
 // Preserve native RDFT butterfly rounding at fftfilt's half-integer pixels.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./fftfilt-rounding.patch', import.meta.url))]);
+// Reuse the same FFT rounding for phase-sensitive showspatial dots.
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
+  fileURLToPath(new URL('./showspatial-rounding.patch', import.meta.url))]);
 // Match native SAB prefilter per-tap fixed-point truncation.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./sab-rounding.patch', import.meta.url))]);

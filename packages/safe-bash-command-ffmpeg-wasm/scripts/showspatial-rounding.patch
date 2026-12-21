@@ -1,0 +1,105 @@
+--- a/libavfilter/avf_showspatial.c
++++ b/libavfilter/avf_showspatial.c
+@@ -32,6 +32,7 @@
+ #include "avfilter.h"
+ #include "filters.h"
+ #include "window_func.h"
++#include "fftfilt_rdft.h"
+
+ typedef struct ShowSpatialContext {
+     const AVClass *class;
+@@ -40,6 +41,8 @@
+     AVTXContext *fft[2];          ///< Fast Fourier Transform context
+     AVComplexFloat *fft_data[2];  ///< bins holder for each (displayed) channels
+     AVComplexFloat *fft_tdata[2]; ///< bins holder for each (displayed) channels
++    double *fft_scratch[2];
++    float *fft_cosine;
+     float *window_func_lut;       ///< Window function LUT
+     av_tx_fn tx_fn[2];
+     int win_func;
+@@ -75,7 +78,9 @@
+     for (int i = 0; i < 2; i++) {
+         av_freep(&s->fft_data[i]);
+         av_freep(&s->fft_tdata[i]);
+-    }
++        av_freep(&s->fft_scratch[i]);
++    }
++    av_freep(&s->fft_cosine);
+     av_freep(&s->window_func_lut);
+     av_audio_fifo_free(s->fifo);
+ }
+@@ -112,6 +117,23 @@
+     AVFrame *fin = arg;
+     const int ch = jobnr;
+     const float *p = (float *)fin->extended_data[ch];
++
++    if (s->fft_cosine) {
++        double *input = s->fft_scratch[ch];
++        double *output = input + 2 * s->win_size;
++        for (int n = 0; n < fin->nb_samples; n++) {
++            input[2 * n] = p[n] * window_func_lut[n];
++            input[2 * n + 1] = 0;
++        }
++        // Share fftfilt's scalar x86 butterfly order: tiny phase differences
++        // in quiet bins move visible dots even when their magnitudes agree.
++        fftfilt_split(input, output, s->fft_cosine, 0, 1, s->win_size, 0, 2 * s->win_size);
++        for (int n = 0; n < s->win_size; n++) {
++            s->fft_data[ch][n].re = output[2 * n];
++            s->fft_data[ch][n].im = output[2 * n + 1];
++        }
++        return 0;
++    }
+
+     for (int n = 0; n < fin->nb_samples; n++) {
+         s->fft_tdata[ch][n].re = p[n] * window_func_lut[n];
+@@ -150,8 +172,17 @@
+             av_tx_uninit(&s->fft[i]);
+             av_freep(&s->fft_data[i]);
+             av_freep(&s->fft_tdata[i]);
+-        }
+-        for (int i = 0; i < 2; i++) {
++            av_freep(&s->fft_scratch[i]);
++        }
++        av_freep(&s->fft_cosine);
++        if (!(s->win_size & (s->win_size - 1))) {
++            s->fft_cosine = av_calloc(s->win_size / 2 + 1, sizeof(*s->fft_cosine));
++            if (!s->fft_cosine)
++                return AVERROR(ENOMEM);
++            for (int n = 0; n < s->win_size / 2; n++)
++                s->fft_cosine[n] = cos(M_PI * n / s->win_size);
++        }
++        for (int i = 0; !s->fft_cosine && i < 2; i++) {
+             float scale = 1.f;
+             ret = av_tx_init(&s->fft[i], &s->tx_fn[i], AV_TX_FLOAT_FFT,
+                              0, s->win_size, &scale, 0);
+@@ -160,9 +191,15 @@
+         }
+
+         for (int i = 0; i < 2; i++) {
+-            s->fft_tdata[i] = av_calloc(s->buf_size, sizeof(**s->fft_tdata));
+-            if (!s->fft_tdata[i])
+-                return AVERROR(ENOMEM);
++            if (s->fft_cosine) {
++                s->fft_scratch[i] = av_calloc(4 * s->buf_size, sizeof(**s->fft_scratch));
++                if (!s->fft_scratch[i])
++                    return AVERROR(ENOMEM);
++            } else {
++                s->fft_tdata[i] = av_calloc(s->buf_size, sizeof(**s->fft_tdata));
++                if (!s->fft_tdata[i])
++                    return AVERROR(ENOMEM);
++            }
+
+             s->fft_data[i] = av_calloc(s->buf_size, sizeof(**s->fft_data));
+             if (!s->fft_data[i])
+@@ -223,8 +260,9 @@
+
+     for (int j = 0; j < z; j++) {
+         const int idx = z - 1 - j;
+-        float l = hypotf(RE(idx, 0), IM(idx, 0));
+-        float r = hypotf(RE(idx, 1), IM(idx, 1));
++        // Round magnitudes once: musl hypotf rounds the squared sum before sqrt.
++        float l = hypot(RE(idx, 0), IM(idx, 0));
++        float r = hypot(RE(idx, 1), IM(idx, 1));
+         float sum = l + r;
+         float lp = atan2f(IM(idx, 0), RE(idx, 0));
+         float rp = atan2f(IM(idx, 1), RE(idx, 1));

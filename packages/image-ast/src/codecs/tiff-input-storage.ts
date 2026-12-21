@@ -356,7 +356,7 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
  const output=new Output(meta?{...metadata,position:combined,space:bits===16?"grey16":"b-w",channels:1,hasAlpha:false}:{...metadata,position:combined},width,height,storage,signal);
  // Palette precision is independent of index width; extra planes keep their source depth.
  const storedData16=((palette&&!meta)||bits===16)&&sampleFormat!==3?{position:allocate(width*height*8),length:width*height*4}:undefined;
- const storedEvaluateSamples=sampleFormat===3?allocate(width*height*32):undefined;
+ const storedEvaluateSamples=sampleFormat===3||(cmyk&&bits===8&&!meta)?allocate(width*height*32):undefined;
  const evaluated=new Float64Array(storedEvaluateSamples===undefined?0:512);
  let evaluatedUsed=0,evaluatedOffset=0;
  const storedHueSamples=(cmyk||photometric===8)&&!meta?allocate(width*height*32):undefined;
@@ -393,7 +393,7 @@ export async function decodeTiffToStorage(source:ImageByteSource,storage:ImageBy
      if(offset+4===inks.length||i+1===width*height)await write(storedHueSamples+(i*4-offset)*8,new Uint8Array(inks.buffer,0,(offset+4)*8));
     }
     const black=straight(await readSample(base+channelStep*3,high));
-    const rgb=(ink:number)=>{const value=(max-straight(ink))*(max-black)/max;return sampleFormat===3?value:Math.round(value);};
+    const rgb=(ink:number)=>{const value=(max-straight(ink))*(max-black)/max;return storedEvaluateSamples!==undefined?value:Math.round(value);};
     await pixel(rgb(r),rgb(await readSample(base+channelStep,high)),rgb(await readSample(base+channelStep*2,high)),alpha);
    }
    else if(compression===34676){

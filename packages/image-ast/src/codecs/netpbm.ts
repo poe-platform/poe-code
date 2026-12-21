@@ -925,7 +925,8 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
   // TIFF ColorMap entries are 16-bit even when their indices are packed or 8-bit.
   const data16 = (palette || bitsPerSample === 16) && sampleFormat !== 3 ? new Uint16Array(rgba.length) : undefined;
   const hueSamples = cmyk || photometric === 8 ? new Float64Array(rgba.length) : undefined;
-  const evaluateSamples = sampleFormat === 3 ? new Float64Array(rgba.length) : undefined;
+  // Eight-bit inks can produce fractional RGB; defer quantization to output.
+  const evaluateSamples = sampleFormat === 3 || (cmyk && bitsPerSample === 8) ? new Float64Array(rgba.length) : undefined;
   for (const target of evaluateSamples ? [evaluateSamples] : data16 ? [rgba, data16] : [rgba]) {
     const high = target === data16, max = high ? 65535 : 255;
     for (let i = 0; i < width * height; i++) {
@@ -990,7 +991,7 @@ export function decodeTiffImage(bytes: Uint8Array, page = 0): RgbaImage & { magi
   for (let channel = colorSamples + Number(hasAlpha); channel < samplesPerPixel; channel++) {
     const data = new Uint8Array(rgba.length);
     const plane16 = bitsPerSample === 16 && data16 ? new Uint16Array(rgba.length) : undefined;
-    const working = evaluateSamples ? new Float64Array(rgba.length) : undefined;
+    const working = sampleFormat === 3 ? new Float64Array(rgba.length) : undefined;
     for (const target of working ? [working] : plane16 ? [data, plane16] : [data]) {
       const high = target === plane16;
       for (let i = 0; i < width * height; i++) {

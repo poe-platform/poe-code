@@ -1,0 +1,197 @@
+{
+  "reference": {
+    "name": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "integrity": "sha512-62S8uLiFvwbXiCu3IfkO1cDjTyZWUy5nlMsTrmj3l+G5zf5fQcgpvzfRDR9wId+bduarrv11ZDb8Olz5zj4zJA==",
+    "embeddedRtfGenerator": "LibreOfficeDev/24.8.8.0.0$Emscripten_x86 LibreOffice_project/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1"
+  },
+  "explanatorySource": "d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1",
+  "cases": [
+    {
+      "name": "enabled-inherited",
+      "sha256": "20402d77e4f63aaa2387313710814df9dec87c7b1cbeb49cda67ec08583a5af8",
+      "commonKerning": "true",
+      "originalBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          233.78201293945312,
+          200.69802856445312
+        ]
+      },
+      "editedBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          242.08200073242188,
+          200.69802856445312
+        ]
+      }
+    },
+    {
+      "name": "enabled-direct-same",
+      "sha256": "cedefb64516af78144b98195cc3a742afc79bbeeed18aef249aa9230ad8c1d2c",
+      "commonKerning": "true",
+      "originalBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          233.78201293945312,
+          200.69802856445312
+        ]
+      },
+      "editedBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          233.78201293945312,
+          200.69802856445312
+        ]
+      }
+    },
+    {
+      "name": "enabled-direct-off",
+      "sha256": "70247047172bd74377ed305ed980131b3dce897d493a3e2527d86049d9f325d2",
+      "commonKerning": "true",
+      "originalBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          242.08200073242188,
+          200.69802856445312
+        ]
+      },
+      "editedBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          242.08200073242188,
+          200.69802856445312
+        ]
+      }
+    },
+    {
+      "name": "enabled-child",
+      "sha256": "68b5f4a34993eec89ddae40b3aed2331c041002733993b48b87db7b4a62797e1",
+      "commonKerning": "true",
+      "originalBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          233.78201293945312,
+          200.69802856445312
+        ]
+      },
+      "editedBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          242.08200073242188,
+          200.69802856445312
+        ]
+      }
+    },
+    {
+      "name": "disabled-inherited",
+      "sha256": "870dda98f2b09a04423702b121998c46a757818bb38c4b84faf2a910faa4eeaa",
+      "commonKerning": "false",
+      "originalBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          242.08200073242188,
+          200.69802856445312
+        ]
+      },
+      "editedBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          233.78201293945312,
+          200.69802856445312
+        ]
+      }
+    },
+    {
+      "name": "disabled-direct-same",
+      "sha256": "df0e36afebe6e6cfbb4c390f50565c9e47e06a346848b8ddb07f530113b62fc2",
+      "commonKerning": "false",
+      "originalBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          242.08200073242188,
+          200.69802856445312
+        ]
+      },
+      "editedBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          242.08200073242188,
+          200.69802856445312
+        ]
+      }
+    },
+    {
+      "name": "disabled-direct-off",
+      "sha256": "62f958a9d998586695d7d44ba892ac6c5b89d7d2db420424fe49c3165cf9bb83",
+      "commonKerning": "false",
+      "originalBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          233.78201293945312,
+          200.69802856445312
+        ]
+      },
+      "editedBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          233.78201293945312,
+          200.69802856445312
+        ]
+      }
+    },
+    {
+      "name": "disabled-child",
+      "sha256": "1891a5dd823bf3d1911b9a9f863c21f15aedfb1e2d1d6532f6025e9e2a615151",
+      "commonKerning": "false",
+      "originalBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          242.08200073242188,
+          200.69802856445312
+        ]
+      },
+      "editedBody": {
+        "text": "AVATAR ToWa Normal",
+        "bbox": [
+          54.099998474121094,
+          180.6100311279297,
+          233.78201293945312,
+          200.69802856445312
+        ]
+      }
+    }
+  ],
+  "note": "Recorded original and common-Effect-only edit rereads in actual WASM. Ownership-only repairs matched all original and edited kerning pages at 144dpi; no live reference is used in tests. Source pin is explanatory, not exact WASM build attestation."
+}

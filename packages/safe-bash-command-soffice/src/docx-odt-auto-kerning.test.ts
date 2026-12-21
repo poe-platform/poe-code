@@ -15,12 +15,25 @@ function text(node: XmlElement): string {
   return node.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" ? part.text : "").join("");
 }
 function inspect(output: Uint8Array) {
-  const nodes = [...elements(parseXml(decode(readZipArchiveEntries(output).get("content.xml")), {retainContent: true}))];
-  return nodes.filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(span => {
-    const style = nodes.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
-    const properties = style.children.find(node => node.localName === "text-properties")!;
-    return {text: text(span), kerning: attr(properties, "letter-kerning"), font: attr(properties, "font-family"), size: attr(properties, "font-size")};
-  });
+  const parts = readZipArchiveEntries(output);
+  const root = parseXml(decode(parts.get("content.xml")), {retainContent: true});
+  const styles = [...elements(root), ...elements(parseXml(decode(parts.get("styles.xml")), {retainContent: true}))].filter(node => node.localName === "style");
+  const result: {text: string; kerning: string | undefined; font: string | undefined; size: string | undefined}[] = [];
+  function visit(node: XmlElement, inherited?: string) {
+    const selected = styles.find(style => attr(style, "name") === attr(node, "style-name"));
+    let kerning: string | undefined;
+    for (let style = selected; style; style = styles.find(parent => attr(parent, "name") === attr(style!, "parent-style-name"))) {
+      const properties = style.children.find(child => child.localName === "text-properties");
+      kerning ??= properties && attr(properties, "letter-kerning");
+    }
+    kerning ??= inherited;
+    if (node.localName === "span" && !node.children.some(child => child.localName === "span")) {
+      const properties = selected!.children.find(child => child.localName === "text-properties")!;
+      result.push({text: text(node), kerning, font: attr(properties, "font-family"), size: attr(properties, "font-size")});
+    } else for (const child of node.children) visit(child, kerning);
+  }
+  visit(root);
+  return result;
 }
 function document(body: string, styles = ""): Uint8Array {
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';

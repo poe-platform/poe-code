@@ -29,7 +29,8 @@ export async function renderDrawgraph(
   const max = Math.fround(parseFilterExpression(options.max ?? "1", name, {}));
   if (!Number.isFinite(rate) || rate <= 0) throw new Error(`${name}: invalid rate`);
   if (!Number.isFinite(min) || !Number.isFinite(max) || min >= max) throw new Error(`${name}: invalid range`);
-  if (!["dot", "1"].includes(options.mode ?? "line")) throw new Error(`${name}: only dot mode is supported`);
+  const mode = parseFilterExpression(options.mode ?? "line", name, { bar: 0, dot: 1, line: 2 });
+  if (mode !== 0 && mode !== 1) throw new Error(`${name}: only bar and dot modes are supported`);
   const slide = parseFilterExpression(options.slide ?? "frame", name, { frame: 0, replace: 1, scroll: 2, rscroll: 3 });
   if (!Number.isInteger(slide) || slide < 0 || slide > 3) throw new Error(`${name}: invalid slide`);
   const background = parseColorRgba(options.bg ?? "white");
@@ -88,9 +89,21 @@ export async function renderDrawgraph(
           if (step.done) { color = step.value; break; }
           await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
         }
-        const offset = (y * width + x) * 4;
         // Foreground expressions are packed 0xAABBGGRR values.
-        for (let channel = 0; channel < 4; channel++) canvas[offset + channel] = color >>> (channel * 8) & 255;
+        const pixels = new DataView(canvas.buffer);
+        const old = pixels.getUint32((y * width + x) * 4, true);
+        const bg = (background[0]! | background[1]! << 8 | background[2]! << 16 | background[3]! << 24) >>> 0;
+        for (let row = y; row < (mode === 0 ? height : y + 1); row++) {
+          const offset = (row * width + x) * 4;
+          // Preserve the next band's first row; recolor through this band's last row.
+          const stop = mode === 0 && (
+            old !== bg && pixels.getUint32(offset, true) !== old ||
+            pixels.getUint32((Math.min(row + 1, height - 1) * width + x) * 4, true) !== old
+          );
+          pixels.setUint32(offset, color, true);
+          if (stop) break;
+          if (++work % 16384 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+        }
       }
       const pts = Math.round(frame.ptsSeconds * rate);
       const duration = (pts + 1) / rate;

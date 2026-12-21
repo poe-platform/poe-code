@@ -12,7 +12,7 @@ flowchart LR
 
 | Task                      | Use                                                     |
 | ------------------------- | ------------------------------------------------------- |
-| Plot frame metadata | `-vf "drawgraph=m1=key:fg1=0xff0000ff:min=0:max=16:mode=dot:slide=scroll:s=320x128:r=100"` (up to four keys; `frame`, `replace`, `scroll`, `rscroll`; use `adrawgraph` after audio metadata filters in `-filter_complex`) |
+| Plot frame metadata | `-vf "drawgraph=m1=key:fg1=0xff0000ff:min=0:max=16:mode=dot:slide=scroll:s=320x128:r=100"` (up to four keys; `mode=dot` or `mode=bar`; `frame`, `replace`, `scroll`, `rscroll`; use `adrawgraph` after audio metadata filters in `-filter_complex`) |
 | Select an input           | `ffmpeg -i /input.wav /output.wav`                      |
 | Read WAV audio beyond its declared length | `ffmpeg -ignore_length yes -i /input.wav -c:a copy /output.wav` (`true`/`false`, `yes`/`no`, `on`/`off`, or `1`/`0`; words are case-insensitive) |
 | Render stereo into a speaker layout | `ffmpeg -i /stereo.wav -af surround=chl_out=6.1 /surround.wav` (mono, stereo, 2.1, 3.0, 4.0, quad, 5.0, 5.1, 6.1 and 7.1) |

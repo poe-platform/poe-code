@@ -4,7 +4,7 @@ import { it } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, readZipArchiveEntries, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeFileCli } from "./index.js";
 
 function* elements(node: XmlElement): Generator<XmlElement> {
   yield node;
@@ -58,4 +58,9 @@ for (const [font, family] of [["arial", "Arial"], ["times", "Times New Roman"], 
 it("preserves the wide right padding through the file API", async () => {
   const input = new Uint8Array(await readFile(new URL("./fixtures/odt-docx-cell-padding/arial-direct-right120.odt", import.meta.url)));
   assert.deepEqual([...elements(await convert(input, true))].filter(n => n.localName === "tc").map(margins), [cases.right120, cases.zero, cases.zero, cases.right120]);
+});
+
+it("retains margins when cells have no text formatting or styles.xml", async () => {
+  const input = createStoredZipArchive({"content.xml": new TextEncoder().encode('<office:document-content><office:automatic-styles><style:style style:name="Padded" style:family="table-cell"><style:table-cell-properties fo:padding="6pt" fo:padding-right="120pt"/></style:style><style:style style:name="Reset" style:family="table-cell"><style:table-cell-properties fo:padding="0pt"/></style:style></office:automatic-styles><office:body><office:text><table:table><table:table-row><table:table-cell table:style-name="Padded"><text:p>Padded</text:p></table:table-cell><table:table-cell table:style-name="Reset"><text:p>Reset</text:p></table:table-cell></table:table-row></table:table></office:text></office:body></office:document-content>')});
+  assert.deepEqual([...elements(await convert(input))].filter(n => n.localName === "tc").map(margins), [[120, 2400, 120, 120], cases.zero]);
 });

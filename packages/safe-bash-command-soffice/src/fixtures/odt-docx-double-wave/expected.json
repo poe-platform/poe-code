@@ -1,0 +1,362 @@
+[
+  {
+    "file": "arial-normal-span.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "arial-normal-paragraph.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "arial-normal-inherited.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "arial-normal-nested.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "arial-double-wave-span.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "wavyDouble"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "arial-double-wave-paragraph.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "wavyDouble"
+      }
+    ]
+  },
+  {
+    "file": "arial-double-wave-inherited.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "wavyDouble"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "arial-double-wave-nested.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "wavyDouble"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "wavyDouble"
+      }
+    ]
+  },
+  {
+    "file": "times-normal-span.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "times-normal-paragraph.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "times-normal-inherited.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "times-normal-nested.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "times-double-wave-span.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "wavyDouble"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "times-double-wave-paragraph.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "wavyDouble"
+      }
+    ]
+  },
+  {
+    "file": "times-double-wave-inherited.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "wavyDouble"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "times-double-wave-nested.odt",
+    "family": "Times New Roman",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "wavyDouble"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "wavyDouble"
+      }
+    ]
+  },
+  {
+    "file": "courier-normal-span.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "courier-normal-paragraph.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "courier-normal-inherited.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "courier-normal-nested.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "courier-double-wave-span.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "wavyDouble"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "courier-double-wave-paragraph.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA BBBB CCCC",
+        "underline": "wavyDouble"
+      }
+    ]
+  },
+  {
+    "file": "courier-double-wave-inherited.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "none"
+      },
+      {
+        "text": "BBBB",
+        "underline": "wavyDouble"
+      },
+      {
+        "text": " CCCC",
+        "underline": "none"
+      }
+    ]
+  },
+  {
+    "file": "courier-double-wave-nested.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AAAA ",
+        "underline": "wavyDouble"
+      },
+      {
+        "text": "BBBB",
+        "underline": "none"
+      },
+      {
+        "text": " CCCC",
+        "underline": "wavyDouble"
+      }
+    ]
+  }
+]

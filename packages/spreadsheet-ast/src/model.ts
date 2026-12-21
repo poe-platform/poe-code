@@ -615,6 +615,7 @@ export function updateWorkbook(
     throw new SsconvertError("resource-limit", "ssconvert operations limit exceeded");
   book = snapshotWorkbook(book, limits);
   updates = snapshotRecords(updates, limits);
+  if (updates.length === 0) return book;
   const sheets = book.sheets.map((sheet) => ({ ...sheet, cells: [...sheet.cells] }));
   const indexed = new Map(
     sheets.map((sheet) => [

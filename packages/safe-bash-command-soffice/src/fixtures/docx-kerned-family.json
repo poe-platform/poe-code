@@ -22,5 +22,21 @@
   {"id":"To-AV-leading-kern0-to-Courier-New-14","text":" AV To","tail":"To AV","family":"Courier New","kern":0,"baseline":706.849976,"x":[90.099998,93.977997,103.301994,112.625992,116.50399,125.043991,132.899994,141.299988,149.699982,158.099976,166.499969]},
   {"id":"To-AV-leading-kern2-to-Arial-14","text":" AV To","tail":"To AV","family":"Arial","kern":2,"baseline":706.849976,"x":[90.099998,93.222,101.523994,110.847992,114.487991,121.487991,129.271988,136.271988,144.055984,147.177994,155.466003]},
   {"id":"To-AV-leading-kern2-to-Times-New-Roman-14","text":" AV To","tail":"To AV","family":"Times New Roman","kern":2,"baseline":706.849976,"x":[90.099998,93.222,101.523994,110.847992,114.487991,121.487991,129.300003,136.873993,143.873993,146.603989,154.905991]},
-  {"id":"To-AV-leading-kern2-to-Courier-New-14","text":" AV To","tail":"To AV","family":"Courier New","kern":2,"baseline":706.849976,"x":[90.099998,93.222,101.523994,110.847992,114.487991,121.487991,129.300003,137.699997,146.099991,154.499985,162.899979]}
+  {"id":"To-AV-leading-kern2-to-Courier-New-14","text":" AV To","tail":"To AV","family":"Courier New","kern":2,"baseline":706.849976,"x":[90.099998,93.222,101.523994,110.847992,114.487991,121.487991,129.300003,137.699997,146.099991,154.499985,162.899979]},
+  {"id":"V-pair-kern0-to-Arial-14","text":"A","tail":"V","family":"Arial","kern":0,"x":[90.0999984741211,99.42399597167969],"baseline":706.8499755859375},
+  {"id":"V-pair-kern0-to-Times-New-Roman-14","text":"A","tail":"V","family":"Times New Roman","kern":0,"x":[90.0999984741211,99.44999694824219],"baseline":706.8499755859375},
+  {"id":"V-pair-kern0-to-Courier-New-14","text":"A","tail":"V","family":"Courier New","kern":0,"x":[90.0999984741211,99.44999694824219],"baseline":706.8499755859375},
+  {"id":"V-pair-kern2-to-Arial-14","text":"A","tail":"V","family":"Arial","kern":2,"x":[90.0999984741211,98.40199279785156],"baseline":706.8499755859375},
+  {"id":"V-pair-kern2-to-Times-New-Roman-14","text":"A","tail":"V","family":"Times New Roman","kern":2,"x":[90.0999984741211,98.4000015258789],"baseline":706.8499755859375},
+  {"id":"V-pair-kern2-to-Courier-New-14","text":"A","tail":"V","family":"Courier New","kern":2,"x":[90.0999984741211,98.4000015258789],"baseline":706.8499755859375},
+  {"id":"o-pair-kern0-to-Arial-14","text":"T","tail":"o","family":"Arial","kern":0,"x":[90.0999984741211,98.63999938964844],"baseline":706.8499755859375},
+  {"id":"o-pair-kern0-to-Times-New-Roman-14","text":"T","tail":"o","family":"Times New Roman","kern":0,"x":[90.0999984741211,98.6500015258789],"baseline":706.8499755859375},
+  {"id":"o-pair-kern0-to-Courier-New-14","text":"T","tail":"o","family":"Courier New","kern":0,"x":[90.0999984741211,98.6500015258789],"baseline":706.8499755859375},
+  {"id":"o-pair-kern2-to-Arial-14","text":"T","tail":"o","family":"Arial","kern":2,"x":[90.0999984741211,97.0999984741211],"baseline":706.8499755859375},
+  {"id":"o-pair-kern2-to-Times-New-Roman-14","text":"T","tail":"o","family":"Times New Roman","kern":2,"x":[90.0999984741211,97.0999984741211],"baseline":706.8499755859375},
+  {"id":"o-pair-kern2-to-Courier-New-14","text":"T","tail":"o","family":"Courier New","kern":2,"x":[90.0999984741211,97.0999984741211],"baseline":706.8499755859375},
+  {"id":"T-pair-kern0-to-Arial-14","text":" ","tail":"T","family":"Arial","kern":0,"x":[90.0999984741211,93.97799682617188],"baseline":706.8499755859375},
+  {"id":"T-pair-kern2-to-Arial-14","text":" ","tail":"T","family":"Arial","kern":2,"x":[90.0999984741211,93.73999786376953],"baseline":706.8499755859375},
+  {"id":"T-pair-kern2-to-Times-New-Roman-14","text":" ","tail":"T","family":"Times New Roman","kern":2,"x":[90.0999984741211,93.75],"baseline":706.9000244140625},
+  {"id":"T-pair-kern2-to-Courier-New-14","text":" ","tail":"T","family":"Courier New","kern":2,"x":[90.0999984741211,93.75],"baseline":708.3499755859375}
 ]

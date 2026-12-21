@@ -7,12 +7,12 @@ import {createSofficeCommand, createStoredZipArchive, runSofficeCliSync} from ".
 import {RetainedPdf} from "./retained-pdf-storage.js";
 import recorded from "./fixtures/docx-kerned-family.json" with {type: "json"};
 
-function document(sample: typeof recorded[number], firstFamily = "Arial", split = false) {
+function document(sample: typeof recorded[number], firstFamily = "Arial", split = false, pageWidth = 5760) {
   const runs = [{text: sample.text, family: firstFamily}, {text: sample.tail, family: sample.family}];
   const encode = (value: string) => new TextEncoder().encode(value);
   return createStoredZipArchive({
     "word/styles.xml": encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:kern w:val="2"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>'),
-    "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:ind w:left="360"/></w:pPr>${(split ? runs.flatMap(run => [...run.text].map(text => ({...run, text}))) : runs).map(run => `<w:r><w:rPr><w:rFonts w:ascii="${run.family}" w:hAnsi="${run.family}"/><w:sz w:val="28"/><w:kern w:val="${sample.kern}"/></w:rPr><w:t xml:space="preserve">${run.text}</w:t></w:r>`).join("")}</w:p><w:sectPr><w:pgSz w:w="5760" w:h="15840"/><w:pgMar w:top="1440" w:left="1440" w:right="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`)
+    "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:ind w:left="360"/></w:pPr>${(split ? runs.flatMap(run => [...run.text].map(text => ({...run, text}))) : runs).map(run => `<w:r><w:rPr><w:rFonts w:ascii="${run.family}" w:hAnsi="${run.family}"/><w:sz w:val="28"/><w:kern w:val="${sample.kern}"/></w:rPr><w:t xml:space="preserve">${run.text}</w:t></w:r>`).join("")}</w:p><w:sectPr><w:pgSz w:w="${pageWidth}" w:h="15840"/><w:pgMar w:top="1440" w:left="1440" w:right="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`)
   });
 }
 async function convert(input: Uint8Array, route: "command" | "sync") {
@@ -56,17 +56,13 @@ it(`completes kerned family portions ${sample.id} (${route})`, async () => {
   const page = await convert(document(sample), route);
   assert.equal(page.glyphs.map(g => g.unicode).join(""), sample.text + sample.tail);
   assert.equal(page.paths.length, 0);
-  // These two synchronous outgoing space-to-T pairs have a separate shaping
-  // defect. Preserve its recorded 0.25pt residual after portion completion.
-  const outgoingPair = route === "sync" && sample.kern === 2 && sample.family !== "Arial"
-    && sample.text === "AVTo " && sample.tail === "To AV";
   for (const [index, glyph] of page.glyphs.entries()) {
     const first = index < sample.text.length, family = first ? "Arial" : sample.family;
     assert.ok(glyph.fontName.endsWith(family === "Arial" ? "LiberationSans" : family === "Courier New" ? "LiberationMono" : "LiberationSerif"));
     assert.equal(glyph.fontSize, 14);
     assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
     assert.deepEqual(glyph.matrix.slice(0, 4), [1, 0, 0, 1]);
-    const expected = sample.x[index]! + (outgoingPair && !first ? 0.25 : 0);
+    const expected = sample.x[index]!;
     assert.ok(Math.abs(glyph.matrix[4] - expected) < 0.0001, `glyph ${index} ${glyph.unicode}: ${glyph.matrix[4]}, expected ${expected}`);
     assert.ok(Math.abs(glyph.baselineY - sample.baseline) < 0.0001);
   }
@@ -125,4 +121,20 @@ it(`keeps kerned family-boundary output atomic on ${failure}`, async t => {
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
   } finally {await fs.destroy();}
+});
+
+for (const kern of [0, 2]) it(`fits the following word using the outgoing family pair (kern=${kern})`, () => {
+  const sample = {...recorded[0]!, text: "A", tail: "V X", family: "Times New Roman", kern};
+  // 32pt content width: the 1.04pt outgoing pair is decisive for the final X.
+  const input = document(sample, "Arial", false, 3880), original = input.slice();
+  const files = new Map([["/input.docx", input]]);
+  const result = runSofficeCliSync(["--convert-to", "pdf", "/input.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const pdf = PdfDocument.load(files.get("/input.pdf")!);
+  assert.equal(pdf.pageCount, 1);
+  const lines = new Map<number, string>();
+  for (const glyph of pdf.getPage(0).evaluateDisplayList().glyphs)
+    lines.set(glyph.baselineY, (lines.get(glyph.baselineY) ?? "") + glyph.unicode);
+  assert.deepEqual([...lines.values()].map(line => line.trim()), kern ? ["AV X"] : ["AV", "X"]);
+  assert.deepEqual(input, original);
 });

@@ -371,10 +371,20 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
       }
       x += shift;
       // The final pair belongs to this run even when the following run resets
-      // kerning. Include it in both wrapping advances and the painted line.
+      // kerning. Cross physical fonts only for ordinary Western pairs; retain
+      // script, field and transformed-run boundaries. The preceding font owns
+      // the adjustment in both wrapping advances and the painted line.
       const next = selected[stop], last = glyphs.at(-1);
       if (last && stop < end && !(level % 2) && embedding.levels[stop] === level
-          && next?.font === font && !"\t\r\n".includes(text[stop]!)
+          && next?.font && (next.font === font || size === next.size
+            && [stop - 1, stop].every(index => {
+              const item = selected[index]!, properties = item.style, char = text[index]!;
+              return !item.complexScript && !item.skew && !item.baselineRise
+                && (char === " " || char >= "A" && char <= "Z" || char >= "a" && char <= "z")
+                && !properties?.documentField && !properties?.pageField && !properties?.footnoteReference && !properties?.noteLabel
+                && !properties?.rotation && !properties?.combine && !properties?.ruby
+                && !properties?.smallCaps && !properties?.verticalAlign;
+            })) && !"\t\r\n".includes(text[stop]!)
           && continuesRunKerning(style, next.style)) {
         const adjustment = fontPairKerning(engine, Array.from(last.unicode).at(-1)!, String.fromCodePoint(text.codePointAt(stop)!)) * engine.unitsPerEm * widthScale;
         last.advance += adjustment; x += adjustment;

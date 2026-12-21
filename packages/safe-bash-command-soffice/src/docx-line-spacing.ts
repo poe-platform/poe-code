@@ -18,3 +18,18 @@ export function docxLineAdvance(natural: number, spacing: DocxLineSpacing | unde
   const percent = Math.trunc((spacing?.line ?? 240) * 100 / 240);
   return (twips + Math.trunc(twips * (percent - 100) / 100)) / 20;
 }
+
+/** DOCX keeps DocumentSettingManager's PROP_LINE_SPACING_SHRINKS_FIRST_LINE default. */
+export function docxCompressedLineMetrics(natural: number, textHeight: number, spacing: DocxLineSpacing | undefined, firstLine: boolean): {height: number; ascent: number | undefined} | undefined {
+  if (spacing?.rule !== "auto") return undefined;
+  // DomainMapper imports w:line in 240ths as an integer percentage.
+  const imported = Math.trunc(spacing.line * 100 / 240);
+  if (imported >= 100) return undefined;
+  const percent = imported ? Math.max(50, imported) : 100;
+  const twips = Math.round(natural * 20);
+  // SwTextFormatter::CalcRealHeight truncates the first line's product, but
+  // later lines subtract truncated text leading from the combined font box.
+  const height = Math.max(1, firstLine ? Math.trunc(twips * percent / 100)
+    : twips + Math.trunc(Math.round(textHeight * 20) * (percent - 100) / 100));
+  return {height: height / 20, ascent: percent < 100 ? Math.trunc(height * 4 / 5) / 20 : undefined};
+}

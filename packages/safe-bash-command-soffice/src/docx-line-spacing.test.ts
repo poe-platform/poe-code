@@ -129,7 +129,7 @@ for (const attributes of ['w:line="0"', 'w:line="-1"', 'w:line="NaN"', 'w:line="
   });
 }
 
-for (const spacing of ['w:line="480"', 'w:line="600" w:lineRule="atLeast"', 'w:line="360" w:lineRule="exact"'])
+for (const spacing of ['w:line="180"', 'w:line="480"', 'w:line="600" w:lineRule="atLeast"', 'w:line="360" w:lineRule="exact"'])
 for (const failure of ["output limit", "cancellation"] as const) it(`preserves spaced source and output on ${failure} (${spacing})`, async () => {
   const input = document(paragraph("A</w:t><w:br/><w:t>B", `<w:spacing ${spacing}/>`)), previous = Uint8Array.of(1, 2, 3);
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
@@ -382,4 +382,59 @@ for (const height of [160, 161, 162, 163, 164, 170]) it(`fits exact lines across
   const first = pages[0]!;
   assert.equal(first[perColumn * 3]!.matrix[4], 315.1);
   assert.ok(Math.abs(first[0]!.baselineY - first[perColumn * 3]!.baselineY) < 0.002);
+});
+
+// Recorded actual WASM: @matbee/libreoffice-converter 2.7.2,
+// LibreOfficeDev 24.8.8.0.0 Emscripten, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0.
+// Courier New 24pt, no comment markers; baselines measured from the page top.
+// Fixture ZIP members are unchanged; only archive compression was reapplied.
+for (const route of routes) for (const [line, expected] of [
+  [120, [82.85, 96.45, 129.2]], [180, [88.3, 108.7, 142.8]],
+  [239, [93.5, 120.45, 155.85]], [240, [92, 119.2, 156.4]],
+  [360, [92, 132.8, 183.6]]
+] as const) it(`matches recorded compressed body spacing and ordinary controls (${route}, ${line})`, async () => {
+  const input = readFileSync(new URL(`./fixtures/line-spacing/compressed-${line}.docx`, import.meta.url));
+  const pages = await convert(input, route);
+  assert.equal(pages.length, 1);
+  const glyphs = pages[0]!;
+  assert.equal(glyphs.map(g => g.unicode).join(""), "Before MARKER after.Before MARKER after.Second body paragraph.");
+  assert.ok(glyphs.every(g => g.fontSize === 24));
+  assert.deepEqual([...new Set(glyphs.map(g => Math.round((792 - g.baselineY) * 100) / 100))], expected);
+});
+
+for (const route of routes) it(`compresses each line's own font metrics without shifting the next paragraph (${route})`, async () => {
+  // Arial: 253 twips at 11pt, 552 at 24pt. At 75% Writer's first line
+  // floors 253*75/100 to 189; subsequent lines subtract truncated leading.
+  const run = (text: string, size: number) => `<w:r><w:rPr><w:rFonts w:ascii="Helvetica"/><w:sz w:val="${size * 2}"/></w:rPr><w:t>${text}</w:t></w:r>`;
+  const source = document(`<w:p><w:pPr><w:spacing w:line="180"/></w:pPr>${run("A", 11)}${run("</w:t><w:br/><w:t>B", 24)}${run("</w:t><w:br/><w:t>C", 11)}</w:p>` + paragraph("D"));
+  const pages = await convert(source, route);
+  assert.equal(pages.length, 1);
+  assert.equal(pages[0]!.map(g => g.unicode).join(""), "ABCD");
+  assert.deepEqual(pages[0]!.map(g => Math.round((792 - g.baselineY) * 100) / 100), [79.55, 98, 109.75, 126.95]);
+});
+
+for (const route of routes) for (const [line, expected] of [
+  [1, [82.3, 94.95, 112.6]], [119, [77, 83.35, 99.95]]
+] as const) it(`uses Writer's zero-percent default and minimum proportional height (${route}, ${line})`, async () => {
+  const pages = await convert(document(paragraph("A</w:t><w:br/><w:t>B", `<w:spacing w:line="${line}"/>`) + paragraph("C")), route);
+  assert.equal(pages.length, 1);
+  assert.equal(pages[0]!.map(g => g.unicode).join(""), "ABC");
+  assert.deepEqual(pages[0]!.map(g => Math.round((792 - g.baselineY) * 100) / 100), expected);
+});
+
+it("cancels compressed body export during retained input work without replacing output", async () => {
+  const input = readFileSync(new URL("./fixtures/line-spacing/compressed-180.docx", import.meta.url));
+  const previous = Uint8Array.of(1, 2, 3), fs = createMemoryFuseFileSystem();
+  const controller = new AbortController(), failure = new Error("cancel compressed export");
+  try {
+    await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
+    await assert.rejects(runSofficeFileCli(["--convert-to", "pdf", "/input.docx"], {
+      filesystem: fs, signal: controller.signal,
+      inputBudget: {check() {setTimeout(() => controller.abort(failure), 0);}},
+      stdout: {async write() {}}, stderr: {async write() {}}
+    }), error => error === failure);
+    assert.equal(Buffer.compare(await readFuseFile(fs, "/input.docx"), input), 0);
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
+  } finally {await fs.destroy();}
 });

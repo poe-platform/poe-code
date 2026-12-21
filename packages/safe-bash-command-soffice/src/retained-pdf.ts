@@ -19,7 +19,7 @@ import { docxMathSymbolFont } from "./docx-math-font.js";
 import { docxMathFont, docxMathSize, docxMathRise, type DocxMathBox } from "./docx-math.js";
 import { cosString, formatPdfNumber, serializeCosNodeBytes, serializeContentAst } from "@poe-code/pdf-ast";
 import { docxShadowOffset, docxEmphasisMetrics, docxEmphasisPath, docxScript, docxPosition, odpFontMetrics, docxHighlightMetrics, docxFontHeight, docxFontAscent, docxFontDescent, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline, docxSingleOverline, docxDoubleOverline } from "./docx-font-height.js";
-import { docxLineAdvance } from "./docx-line-spacing.js";
+import { docxLineAdvance, docxCompressedLineMetrics } from "./docx-line-spacing.js";
 import {docxCellVerticalOffset} from "./docx-cell-vertical.js";
 import { formatCounter } from "./retained-docx-numbering.js";
 import { docxPageNumberFormats, sameDocxPageSize, docxPageSizeStartsPage } from "./docx-page-size.js";
@@ -2055,13 +2055,19 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // can belong to different fonts or images on the same line.
       const textHeight = natural;
       if (!frame) natural = Math.max(natural, ascent - ascentOffset + descent);
-      const extraAbove = ascent - baselineInset, extraBelow = descent - size * 0.25;
-      if ((extraAbove || extraBelow) && ascent + descent > layout.top + layout.baselineInset - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
+      if ((ascent !== baselineInset || descent !== size * 0.25) && ascent + descent > layout.top + layout.baselineInset - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
       const leadingHeight = Math.max(bodyFit && !hasImage ? textHeight : natural, blankHeight);
-      const leading = spacingRule?.rule === "auto" ? docxLineAdvance(leadingHeight, spacingRule) - docxLineAdvance(leadingHeight, undefined) : 0;
+      const compressed = text.writerPageGeometry && bodyFit ? docxCompressedLineMetrics(natural, leadingHeight, spacingRule, firstLine) : undefined;
+      if (compressed) {
+        natural = compressed.height;
+        ascent = compressed.ascent ?? ascent;
+        descent = natural - ascent;
+      }
+      const extraAbove = ascent - baselineInset;
+      const leading = !compressed && spacingRule?.rule === "auto" ? docxLineAdvance(leadingHeight, spacingRule) - docxLineAdvance(leadingHeight, undefined) : 0;
       // Writer's inter-line leading uses the tallest portion, while spacing to
       // the next paragraph still uses the final line's combined font box.
-      const advance = spacingRule?.rule === "auto" && (end < count || blankHeight > 0) ? docxLineAdvance(natural, undefined) + leading
+      const advance = compressed ? compressed.height : spacingRule?.rule === "auto" && (end < count || blankHeight > 0) ? docxLineAdvance(natural, undefined) + leading
         : frame && !spacingRule ? natural : docxLineAdvance(natural, spacingRule);
       if (spacingRule && advance > layout.top + layout.baselineInset - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
       const border = end === count ? bottomBorder : undefined;

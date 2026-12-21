@@ -60,7 +60,7 @@ import { docxParagraphProperties } from "./docx-paragraph-properties.js";
 import { docxStyleFonts } from "./docx-style-fonts.js";
 import { nextDocxTab, docxTabLeader, docxTabLeaderSpacing, type DocxTabStop } from "./docx-tab-stops.js";
 import { docxIndent } from "./docx-indent.js";
-import { docxLineSpacing, docxLineAdvance } from "./docx-line-spacing.js";
+import { docxLineSpacing, docxLineAdvance, docxCompressedLineMetrics } from "./docx-line-spacing.js";
 import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
 import { docxRunUnderline, docxRunUnderlineColor, docxPatternUnderline, drawDocxPatternUnderline, patternUnderlineRanges, wordUnderlineRanges, docxScriptUnderlineWidth } from "./docx-underline.js";
 import { docxDisplayUppercase, docxSmallCaps } from "./docx-small-caps.js";
@@ -2502,16 +2502,22 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         // Retain fontHeight separately for its proportional leading.
         if (equations.length || hasImage) natural = graphicOnly ? ascent : Math.max(natural, ascent + descent);
         else natural = Math.max(natural, ascent - ascentOffset + descent);
-        // Page layouts anchor the line independently of the semantic heading size.
-        const extraAbove = ascent - (heading && (twipSpacing || layout.baselineInset) ? layout.baselineInset : size);
         if ((equations.length || sized) && ascent + descent > layout.top + layout.baselineInset - layout.bottom) throw new Error("Unsupported DOCX equation: taller than the text column");
         // Writer's graphic-only line has no text descent. Proportional leading
         // comes from the font height, rather than scaling the picture's height.
         const leadingHeight = Math.max(graphicOnly || !hasImage && block.endnoteSeparator === undefined ? fontHeight : natural, blankHeight);
-        const leading = spacingRule?.rule === "auto" ? docxLineAdvance(leadingHeight, spacingRule) - docxLineAdvance(leadingHeight, undefined) : 0;
+        const compressed = writerPageGeometry && bodyFit ? docxCompressedLineMetrics(natural, leadingHeight, spacingRule, lineIndex === 0) : undefined;
+        if (compressed) {
+          natural = compressed.height;
+          ascent = compressed.ascent ?? ascent;
+          descent = natural - ascent;
+        }
+        // Page layouts anchor the line independently of the semantic heading size.
+        const extraAbove = ascent - (heading && (twipSpacing || layout.baselineInset) ? layout.baselineInset : size);
+        const leading = !compressed && spacingRule?.rule === "auto" ? docxLineAdvance(leadingHeight, spacingRule) - docxLineAdvance(leadingHeight, undefined) : 0;
         // Inter-line leading uses text portions; the next paragraph still uses
         // the final line's combined font box for its upper spacing.
-        const advance = spacingRule?.rule === "auto" && (graphicOnly || !lastLine || blankHeight > 0)
+        const advance = compressed ? compressed.height : spacingRule?.rule === "auto" && (graphicOnly || !lastLine || blankHeight > 0)
           ? (graphicOnly ? natural : docxLineAdvance(natural, undefined)) + leading
           : docxLineAdvance(natural, spacingRule);
         if (spacingRule && advance > layout.top + layout.baselineInset - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");

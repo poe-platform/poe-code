@@ -141,7 +141,8 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
             const color = part.color === undefined ? "" : `<w:color w:val="${part.color.toUpperCase()}"/>`;
             const underline = part.underline === 17 ? '<w:u w:val="wavyDouble"/>' : part.underline === 16 ? '<w:u w:val="wavyHeavy"/>' : part.underline === 4 ? '<w:u w:val="wave"/>' : part.underline === 9 || part.underline === 13 ? '<w:u w:val="dashLongHeavy"/>' : part.underline === 14 ? '<w:u w:val="dashDotDotHeavy"/>' : part.underline === 8 ? '<w:u w:val="dotDotDash"/>' : part.underline === 15 ? '<w:u w:val="dashDotHeavy"/>' : part.underline === 7 ? '<w:u w:val="dotDash"/>' : part.underline === 11 ? '<w:u w:val="dashedHeavy"/>' : part.underline === 6 ? '<w:u w:val="dash"/>' : part.underline === 10 ? '<w:u w:val="thick"/>' : part.underline === 12 ? '<w:u w:val="dottedHeavy"/>' : part.underline === 5 ? '<w:u w:val="dotted"/>' : part.underline === 2 ? '<w:u w:val="double"/>' : part.underline === true || part.underline === 1 ? '<w:u w:val="single"/>' : part.underline === false ? '<w:u w:val="none"/>' : "";
             const strike = part.strike === "double" ? '<w:dstrike/>' : part.strike === true ? '<w:strike/>' : part.strike === false ? '<w:strike w:val="0"/><w:dstrike w:val="0"/>' : "";
-            const properties = font || size || bold || color || underline || strike ? `<w:rPr>${font}${bold}${color}${size}${underline}${strike}</w:rPr>` : "";
+            const smallCaps = part.smallCaps === undefined ? "" : `<w:smallCaps w:val="${part.smallCaps ? 1 : 0}"/>`;
+            const properties = font || size || bold || color || underline || strike || smallCaps ? `<w:rPr>${font}${bold}${color}${size}${underline}${strike}${smallCaps}</w:rPr>` : "";
             if ("field" in part) {
               paragraph += `<w:fldSimple w:instr=" ${part.field} " w:dirty="true"><w:r>${properties}<w:t></w:t></w:r></w:fldSimple>`;
               continue;

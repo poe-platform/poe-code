@@ -1,0 +1,283 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2; LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "wrapper": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "description": "Resolved text and run properties from recorded actual WASM ODT-to-DOCX exports. Original ODT inputs are WASM exports. Header/body vertical placement is outside this regression.",
+  "cases": [
+    {
+      "file": "editable-smallcaps-body-inherited-reset.odt",
+      "parts": {
+        "word/document.xml": [
+          {
+            "text": "Mixed Case",
+            "smallCaps": false,
+            "family": "Arial",
+            "size": "36",
+            "color": "3466A3"
+          }
+        ],
+        "word/header1.xml": [
+          {
+            "text": "Header",
+            "smallCaps": false,
+            "family": "Arial",
+            "size": "36",
+            "color": "3466A3"
+          }
+        ]
+      }
+    },
+    {
+      "file": "editable-smallcaps-body-inherited.odt",
+      "parts": {
+        "word/document.xml": [
+          {
+            "text": "Mixed Case",
+            "smallCaps": true,
+            "family": "Arial",
+            "size": "36",
+            "color": "3466A3"
+          }
+        ],
+        "word/header1.xml": [
+          {
+            "text": "Header",
+            "smallCaps": false,
+            "family": "Arial",
+            "size": "36",
+            "color": "3466A3"
+          }
+        ]
+      }
+    },
+    {
+      "file": "editable-smallcaps-body-off.odt",
+      "parts": {
+        "word/document.xml": [
+          {
+            "text": "Mixed Case",
+            "smallCaps": false,
+            "family": "Arial",
+            "size": "36",
+            "color": "3466A3"
+          }
+        ],
+        "word/header1.xml": [
+          {
+            "text": "Header",
+            "smallCaps": false,
+            "family": "Arial",
+            "size": "36",
+            "color": "3466A3"
+          }
+        ]
+      }
+    },
+    {
+      "file": "editable-smallcaps-body-on.odt",
+      "parts": {
+        "word/document.xml": [
+          {
+            "text": "Mixed Case",
+            "smallCaps": true,
+            "family": "Arial",
+            "size": "36",
+            "color": "3466A3"
+          }
+        ],
+        "word/header1.xml": [
+          {
+            "text": "Header",
+            "smallCaps": false,
+            "family": "Arial",
+            "size": "36",
+            "color": "3466A3"
+          }
+        ]
+      }
+    },
+    {
+      "file": "editable-smallcaps-footer-inherited-reset.odt",
+      "parts": {
+        "word/document.xml": [
+          {
+            "text": "Body",
+            "smallCaps": false,
+            "family": "Arial",
+            "size": "36",
+            "color": "3466A3"
+          }
+        ],
+        "word/footer1.xml": [
+          {
+            "text": "Mixed Case",
+            "smallCaps": false,
+            "family": "Arial",
+            "size": "36",
+            "color": "3466A3"
+          }
+        ]
+      }
+    },
+    {
+      "file": "editable-smallcaps-footer-inherited.odt",
+      "parts": {
+        "word/document.xml": [
+          {
+            "text": "Body",
+            "smallCaps": false,
+            "family": "Arial",
+            "size": "36",
+            "color": "3466A3"
+          }
+        ],
+        "word/footer1.xml": [
+          {
+            "text": "Mixed Case",
+            "smallCaps": true,
+            "family": "Arial",
+            "size": "36",
+            "color": "3466A3"
+          }
+        ]
+      }
+    },
+    {
+      "file": "editable-smallcaps-footer-off.odt",
+      "parts": {
+        "word/document.xml": [
+          {
+            "text": "Body",
+            "smallCaps": false,
+            "family": "Arial",
+            "size": "36",
+            "color": "3466A3"
+          }
+        ],
+        "word/footer1.xml": [
+          {
+            "text": "Mixed Case",
+            "smallCaps": false,
+            "family": "Arial",
+            "size": "36",
+            "color": "3466A3"
+          }
+        ]
+      }
+    },
+    {
+      "file": "editable-smallcaps-footer-on.odt",
+      "parts": {
+        "word/document.xml": [
+          {
+            "text": "Body",
+            "smallCaps": false,
+            "family": "Arial",
+            "size": "36",
+            "color": "3466A3"
+          }
+        ],
+        "word/footer1.xml": [
+          {
+            "text": "Mixed Case",
+            "smallCaps": true,
+            "family": "Arial",
+            "size": "36",
+            "color": "3466A3"
+          }
+        ]
+      }
+    },
+    {
+      "file": "editable-smallcaps-header-inherited-reset.odt",
+      "parts": {
+        "word/document.xml": [
+          {
+            "text": "Body",
+            "smallCaps": false,
+            "family": "Arial",
+            "size": "36",
+            "color": "3466A3"
+          }
+        ],
+        "word/header1.xml": [
+          {
+            "text": "Mixed Case",
+            "smallCaps": false,
+            "family": "Arial",
+            "size": "36",
+            "color": "3466A3"
+          }
+        ]
+      }
+    },
+    {
+      "file": "editable-smallcaps-header-inherited.odt",
+      "parts": {
+        "word/document.xml": [
+          {
+            "text": "Body",
+            "smallCaps": false,
+            "family": "Arial",
+            "size": "36",
+            "color": "3466A3"
+          }
+        ],
+        "word/header1.xml": [
+          {
+            "text": "Mixed Case",
+            "smallCaps": true,
+            "family": "Arial",
+            "size": "36",
+            "color": "3466A3"
+          }
+        ]
+      }
+    },
+    {
+      "file": "editable-smallcaps-header-off.odt",
+      "parts": {
+        "word/document.xml": [
+          {
+            "text": "Body",
+            "smallCaps": false,
+            "family": "Arial",
+            "size": "36",
+            "color": "3466A3"
+          }
+        ],
+        "word/header1.xml": [
+          {
+            "text": "Mixed Case",
+            "smallCaps": false,
+            "family": "Arial",
+            "size": "36",
+            "color": "3466A3"
+          }
+        ]
+      }
+    },
+    {
+      "file": "editable-smallcaps-header-on.odt",
+      "parts": {
+        "word/document.xml": [
+          {
+            "text": "Body",
+            "smallCaps": false,
+            "family": "Arial",
+            "size": "36",
+            "color": "3466A3"
+          }
+        ],
+        "word/header1.xml": [
+          {
+            "text": "Mixed Case",
+            "smallCaps": true,
+            "family": "Arial",
+            "size": "36",
+            "color": "3466A3"
+          }
+        ]
+      }
+    }
+  ]
+}

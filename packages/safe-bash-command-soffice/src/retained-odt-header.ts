@@ -184,14 +184,14 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
       const {alignment, indent} = await paragraphProperties(paragraph, styles);
       story.parts.push({alignment: alignment === "center" || alignment === "right" ? alignment : "left", leftIndent: indent.left, rightIndent: indent.right, firstLineIndent: indent.firstLine});
       const resolved = await font(paragraph, "paragraph", undefined, styles);
-      let hidden = Boolean(resolved.hidden), size = resolved.size ?? 12, bold = Boolean(resolved.bold), italic = Boolean(resolved.italic), underline = resolved.underline ?? false, strike: boolean | "double" = resolved.strike === "double" ? "double" : Boolean(resolved.strike);
+      let smallCaps = Boolean(resolved.smallCaps), hidden = Boolean(resolved.hidden), size = resolved.size ?? 12, bold = Boolean(resolved.bold), italic = Boolean(resolved.italic), underline = resolved.underline ?? false, strike: boolean | "double" = resolved.strike === "double" ? "double" : Boolean(resolved.strike);
       let scope = -1;
       let odtPaintPortion: number | undefined;
       for (let index = paragraph.open + 1; index < paragraph.end; index++) {
         const token = await styles.token(index);
         const color = await colors.get(BigInt(index));
         // Writer uses a Latin serif default when no family is authored or inherited.
-        const style = {...(odtPaintPortion === undefined ? {} : {odtPaintPortion}), size, bold, italic, underline, strike, color: color ? (Number(color) - 1).toString(16).padStart(6, "0") : undefined, fontFamily: docxFontFamilies[Number(await families.get(BigInt(index))) - 1] ?? "Times-Roman" as const};
+        const style = {...(odtPaintPortion === undefined ? {} : {odtPaintPortion}), size, bold, italic, underline, strike, smallCaps, color: color ? (Number(color) - 1).toString(16).padStart(6, "0") : undefined, fontFamily: docxFontFamilies[Number(await families.get(BigInt(index))) - 1] ?? "Times-Roman" as const};
         if (token.kind === "text" || token.kind === "cdata") {
           if (hidden) continue;
           const decoder = new TextDecoder();
@@ -201,7 +201,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
           const name = await styles.name(token.range), first = index;
           if (name === "page-number" || kind === "footer" && name === "page-count") {
             for await (const field of styles.elements(first, paragraph.end, [name], true)) {
-              if (!hidden) story.simple(name === "page-count" ? "NUMPAGES" : "PAGE", {underline, strike});
+              if (!hidden) story.simple(name === "page-count" ? "NUMPAGES" : "PAGE", {underline, strike, smallCaps});
               index = field.end;
               break;
             }
@@ -210,23 +210,23 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
           while (++index < paragraph.end && (await styles.token(index)).kind !== "start-end") { /* Opening attributes. */ }
           // Writer's XMLImpSpanContext_Impl retains empty character-style hints.
           // A self-closing token has no end-name: split paint without entering a scope.
-          const resolved = (name === "span" || name === "a") ? await font({name: token.range, first, open: index, end: index, body: {start: 0, length: 0}}, "text", {hidden, size, bold, underline: name === "a" ? true : underline, italic, strike}, styles) : undefined;
+          const resolved = (name === "span" || name === "a") ? await font({name: token.range, first, open: index, end: index, body: {start: 0, length: 0}}, "text", {hidden, smallCaps, size, bold, underline: name === "a" ? true : underline, italic, strike}, styles) : undefined;
           const boundary = kind === "footer" && resolved?.hasStyle;
           if (boundary) odtPaintPortion = first;
           if (!(await styles.token(index)).empty) {
             const saved = new DataView(new ArrayBuffer(20));
-            saved.setFloat64(0, scope); saved.setFloat64(8, size); saved.setUint8(16, Number(bold)); saved.setUint8(17, Number(underline)); saved.setUint8(18, Number(italic)); saved.setUint8(19, (strike === "double" ? 8 : Number(strike)) | (hidden ? 2 : 0) | (boundary ? 4 : 0));
+            saved.setFloat64(0, scope); saved.setFloat64(8, size); saved.setUint8(16, Number(bold)); saved.setUint8(17, Number(underline)); saved.setUint8(18, Number(italic)); saved.setUint8(19, (strike === "double" ? 8 : Number(strike)) | (hidden ? 2 : 0) | (boundary ? 4 : 0) | (smallCaps ? 16 : 0));
             scope = storage.allocate(0);
             await storage.append(new Uint8Array(saved.buffer));
             if (resolved) {
-              hidden = Boolean(resolved.hidden); size = resolved.size ?? size; bold = Boolean(resolved.bold); underline = resolved.underline ?? false; italic = Boolean(resolved.italic); strike = resolved.strike === "double" ? "double" : Boolean(resolved.strike);
+              smallCaps = Boolean(resolved.smallCaps); hidden = Boolean(resolved.hidden); size = resolved.size ?? size; bold = Boolean(resolved.bold); underline = resolved.underline ?? false; italic = Boolean(resolved.italic); strike = resolved.strike === "double" ? "double" : Boolean(resolved.strike);
             }
           }
           if (!hidden && name === "line-break") story.endLine();
           if (!hidden && (name === "tab" || name === "s")) story.add(" ", style);
         } else if (token.kind === "end-name" && scope >= 0) {
           const bytes = await storage.read(scope, 20), saved = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-          scope = saved.getFloat64(0); size = saved.getFloat64(8); bold = Boolean(saved.getUint8(16)); underline = saved.getUint8(17) > 1 ? saved.getUint8(17) : Boolean(saved.getUint8(17)); italic = Boolean(saved.getUint8(18)); strike = saved.getUint8(19) & 8 ? "double" : Boolean(saved.getUint8(19) & 1); hidden = Boolean(saved.getUint8(19) & 2);
+          scope = saved.getFloat64(0); size = saved.getFloat64(8); bold = Boolean(saved.getUint8(16)); underline = saved.getUint8(17) > 1 ? saved.getUint8(17) : Boolean(saved.getUint8(17)); italic = Boolean(saved.getUint8(18)); strike = saved.getUint8(19) & 8 ? "double" : Boolean(saved.getUint8(19) & 1); hidden = Boolean(saved.getUint8(19) & 2); smallCaps = Boolean(saved.getUint8(19) & 16);
           if (saved.getUint8(19) & 4) odtPaintPortion = index;
         }
       }

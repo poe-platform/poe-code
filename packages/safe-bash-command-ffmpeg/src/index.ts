@@ -103,6 +103,7 @@ import { tmidequalizer } from "./tmidequalizer.js";
 import { lagfun } from "./lagfun.js";
 import { pixelize } from "./pixelize.js";
 import { deblock } from "./deblock.js";
+import { dedot } from "./dedot.js";
 import { chromanr } from "./chromanr.js";
 import { atadenoise } from "./atadenoise.js";
 import { noiseUniform } from "./noise-uniform.js";
@@ -7706,6 +7707,8 @@ async function applyVideoFilterChain(
       current = await hqdn3d(current, argStr, pixelFormat, budget, signal);
     } else if (name === "chromanr") {
       current = await chromanr(current, argStr, budget, signal);
+    } else if (name === "dedot") {
+      current = await dedot(current, argStr, budget, signal);
     } else if (name === "deblock") {
       current = await deblock(current, argStr, budget, signal);
     } else if (name === "pixelize") {

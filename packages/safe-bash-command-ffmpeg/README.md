@@ -110,6 +110,8 @@ With BT709 input and output, `irange=tv:range=pc` expands limited-range Y, U and
 
 `pixelize=w=3:h=4:m=avg:p=2` pixelates only Cb in 8-bit YUV444P video; `p=5` selects Y and Cr. Modes `avg`, `min`, and `max` use each clipped edge block’s actual size, with averages truncated. Unselected planes and frame timing stay unchanged. The long option names are `width`, `height`, `mode`, and `planes`.
 
+`dedot=m=dotcrawl` reduces alternating luma artifacts in 8-bit YUV444P video, preserving chroma, frame edges, and timing. `lt` gates spatial detail and `tl` limits temporal variation across five frames. `m=rainbows` selects chroma correction using `tc` and `ct`; the default mode applies both corrections, and `m=0` preserves every sample.
+
 `deblock=filter=weak:block=8:planes=1` smooths block edges on the selected 8-bit YUV444P planes (`1` for Y, `2` for Cb, `4` for Cr, or their sum). Unselected samples and frame timing stay unchanged. The `alpha`, `beta`, and `gamma` thresholds gate weak smoothing; `delta` has no effect in weak mode. Strong deblocking (`filter=strong`, the default) adjusts six samples around each edge and requires all four thresholds; zeroing any threshold disables strong smoothing.
 
 `noise=c0s=12:c0f=u:c3s=42:c3f=u` adds static uniform noise to selected YUVA444P planes, including alpha. Strengths range from 0 to 100; zero leaves a plane unchanged. Use `alls`/`allf` to set all planes, or the long names `c0_strength`/`c0_flags` through `c3_strength`/`c3_flags`. Noise stays fixed across frames with `u`; use `u+t` for fresh uniform noise on every frame, independently per plane. As in FFmpeg 7.0.2, `all_seed` controls the seed; component seeds are accepted but replaced by the default seed.

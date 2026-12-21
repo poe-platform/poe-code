@@ -2187,8 +2187,8 @@ const audioGraphTimeBases = new WeakMap<MediaTrack, number>();
 const ebur128VideoOutputs = new WeakMap<MediaTrack, MediaTrack>();
 
 // Resolve audio graph inputs and transitions before the PCM filter evaluator runs.
-async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: string[], outputMaps: Set<string>, mappedLabels: Set<string>, filterAudio: (track: MediaTrack, expression: string, index?: number, downstreamFilter?: string) => Promise<MediaTrack>, graphCommands: { time: number; target: string; action: string; expression: string }[], budget: MediaBudgetTracker, signal?: AbortSignal, outputSampleFormat?: string, simple = false) {
-  const nodes = new Map<string, { inputs: string[]; expression: string; asplit?: boolean; concatOutput?: number; streamselectOutput?: number; eburOutput?: number }>();
+async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: string[], outputMaps: Set<string>, mappedLabels: Set<string>, filterAudio: (track: MediaTrack, expression: string, index?: number, downstreamFilter?: string) => Promise<MediaTrack>, graphCommands: { time: number; target: string; action: string; expression: string }[], budget: MediaBudgetTracker, segmentSources: Map<string, Promise<MediaTrack>>, signal?: AbortSignal, outputSampleFormat?: string, simple = false) {
+  const nodes = new Map<string, { inputs: string[]; expression: string; asplit?: boolean; segment?: boolean; concatOutput?: number; streamselectOutput?: number; eburOutput?: number }>();
   const meters = new Map<string[], Promise<MediaTrack>>();
   let hasVideo = false;
   let unsupportedFilter: string | undefined;
@@ -2281,12 +2281,19 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
       }
     }
     if (outputs.length !== outputCount) throw new Error("Audio filter output label count does not match filter outputs");
+    let segmentInputs: string[] | undefined;
+    if (segments) {
+      const label = `\0asegment${nodes.size}`;
+      nodes.set(label, { inputs, expression: serializeFilterChain(filters.slice(0, -1)) || "anull" });
+      consumed.add(label);
+      segmentInputs = [label];
+    }
     for (const [index, output] of outputs.entries()) {
       if (!output || nodes.has(output)) throw new Error("Duplicate or empty audio filter output");
-      // Each graph edge evaluates the preceding chain, then selects its own PCM range or channel.
-      const selected = segments ? serializeFilterChain([...filters.slice(0, -1), segments[index]!])
+      // Segment branches select ranges from one evaluated prefix.
+      const selected = segments ? segments[index]!
         : split ? expression + (last.endsWith(":") ? "" : last.includes("=") ? ":" : "=") + `channels=${split.selected[index]}` : expression;
-      nodes.set(output, { inputs, expression: selected, asplit: last === "asplit" || last.startsWith("asplit="),
+      nodes.set(output, { inputs: segmentInputs ?? inputs, expression: selected, segment: segments !== undefined, asplit: last === "asplit" || last.startsWith("asplit="),
         ...(concat ? { concatOutput: index } : {}),
         ...(streamselect ? { streamselectOutput: index } : {}), ...(meter ? { eburOutput: index } : {}) });
     }
@@ -2358,7 +2365,27 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
         return { track, expression: "" };
       }
       const sources: { track: MediaTrack; expression: string }[] = [];
-      for (const input of node.inputs) sources.push(await resolve(input, new Set(visiting)));
+      for (const input of node.inputs) {
+        if (!node.segment) {
+          sources.push(await resolve(input, new Set(visiting)));
+          continue;
+        }
+        const key = `${graph}\0${input}`;
+        let pending = segmentSources.get(key);
+        if (!pending) {
+          pending = (async () => {
+            const source = await resolve(input, new Set(visiting));
+            budget.checkCpu();
+            signal?.throwIfAborted();
+            return source.expression && source.expression !== "anull"
+              ? filterAudio(source.track, source.expression) : source.track;
+          })();
+          segmentSources.set(key, pending);
+        }
+        const track = await pending;
+        const timeBase = audioGraphTimeBases.get(track);
+        sources.push({ track, expression: timeBase === undefined ? "" : `asettb=${timeBase}` });
+      }
       const filters = parseFilterChain(node.expression);
       const first = filters[0]!;
       const equals = first.indexOf("=");
@@ -11543,6 +11570,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       let inputReadFailed = false;
       let filterComplex: string | undefined;
       const mappedAudioLabels = new Set<string>();
+      const audioSegmentSources = new Map<string, Promise<MediaTrack>>();
       const audioOutputMaps = new Set<string>();
       const initializers: (() => Promise<{ exitCode: number } | void>)[] = [];
       const outputs: (() => Promise<{ exitCode: number }>)[] = [];
@@ -15761,7 +15789,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 if (audioGraph) {
                   if (features.audioTranscode === false) throw new Error("Audio transcoding is disabled by consumer feature configuration");
                   if (afFilters.length) throw new Error("Cannot combine simple and complex audio filters");
-                  const { outputs, sinks, invalidData } = await resolveAudioGraph(filterComplex, loadedDocs, maps, audioOutputMaps, mappedAudioLabels, filterAudio, graphCommands, budget, context.signal, outputAudioFormat);
+                  const { outputs, sinks, invalidData } = await resolveAudioGraph(filterComplex, loadedDocs, maps, audioOutputMaps, mappedAudioLabels, filterAudio, graphCommands, budget, audioSegmentSources, context.signal, outputAudioFormat);
                   filterInvalidData ||= invalidData;
                   for (const output of [...outputs, ...sinks]) {
                     if (output.track.type !== "video") continue;
@@ -16395,7 +16423,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     : { expression };
                   if (index !== undefined && filter?.expression.includes(";")) {
                     const graph = await resolveAudioGraph(filter.expression, [{ ...workingDoc, tracks: [t] }],
-                      [], new Set(), new Set(), filterAudio, graphCommands, budget, context.signal, outputAudioFormat, true);
+                      [], new Set(), new Set(), filterAudio, graphCommands, budget, new Map(), context.signal, outputAudioFormat, true);
                     filterInvalidData ||= graph.invalidData;
                     t = graph.outputs[0]!.track;
                     filter = { ...filter, expression: graph.outputs[0]!.expression };
@@ -16417,7 +16445,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   let lfeLevel = lfeMixLevel;
                   let origRate = audio.sampleRate;
                   // Frame timestamps stay in sample units; filters expose ticks in this time base.
-                  let audioTimeBase: number | undefined;
+                  let audioTimeBase = audioGraphTimeBases.get(t);
                   let loudnormResampling = false;
                   let filteredChannelMask = audio.channelMask;
                   const inputChannelLayout = t.codecDescriptions[0]?.channelLayout;
@@ -22294,6 +22322,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         audioCommands.sort((a, b) => a.sample - b.sample);
                         for (const command of audioCommands) command.sample = 0;
                         // These scheduling and hardware options do not change reversed PCM.
+                        budget.allocateMemory(stretched.reduce((bytes, channel) => bytes + channel.byteLength, 0));
                         stretched = await mapWork(stretched, async channel => channel.slice().reverse(), context.signal);
                         audioMetadata.reverse();
                         if (audioTimestamps) {
@@ -22348,7 +22377,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     for (const [n, frame] of (audioTimestamps ?? []).entries()) {
                       if (++work % 1024 === 0) { budget.checkCpu(); await yieldTurn(context.signal); context.signal?.throwIfAborted(); }
                       budget.allocateMemory(96);
-                      samples.push({ data: new Uint8Array(0), size: 0, pts: frame.pts, dts: frame.pts, cts: 0,
+                      samples.push({ data: new Uint8Array(0), size: 0, ...(frame.pos === undefined ? {} : { offset: frame.pos }), pts: frame.pts, dts: frame.pts, cts: 0,
                         ...(frame.exactTimestamp ? { exactTimestamp: frame.exactTimestamp } : {}),
                         ...(audioMetadata[n]?.tags.size ? { tags: Object.fromEntries(audioMetadata[n]!.tags) } : {}),
                         duration: frame.end - frame.start, isKeyframe: true, sampleDescriptionIndex: 1 });

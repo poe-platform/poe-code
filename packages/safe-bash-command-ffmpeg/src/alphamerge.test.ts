@@ -65,7 +65,10 @@ for (const [graph, options] of [
   ["[0:v][1:v]alphamerge[out]", { maskSize: "1x4" }],
   ["[0:v][2:v]alphamerge[out]", {}],
   ["[0:v][1:v]alphamerge[out]", { map: "[missing]" }],
-  ["[0:v][1:v]alphamerge=unknown=1[out]", {}]
+  ["[0:v][1:v]alphamerge=unknown=1[out]", {}],
+  ["[0:v][1:v]alphamerge=repeatlast=2[out]", {}],
+  ["[0:v][1:v]alphamerge=repeatlast=[out]", {}],
+  ["[0:v][1:v]alphamerge=eof_action=unknown[out]", {}]
 ] as const) {
   it(`rejects invalid alphamerge input without replacing output: ${graph} ${JSON.stringify(options)}`, async () => {
     const result = await execute(graph, options);

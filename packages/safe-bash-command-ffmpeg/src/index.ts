@@ -15061,7 +15061,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               } else if (alphaInputs) {
                 if (features.videoTranscode === false) throw new Error("Video transcoding is disabled by consumer feature configuration");
                 if (vfFilters.length) throw new Error("alphamerge: cannot combine simple and complex video filters");
-                const selected = alphaInputs.map(({ input, ordinal }) => {
+                const selected = alphaInputs.inputs.map(({ input, ordinal }) => {
                   const doc = loadedDocs[input];
                   const track = doc?.tracks.filter(track => track.type === "video")[ordinal];
                   if (!doc || !track) throw new Error(`alphamerge: video input ${input}:v:${ordinal} is unavailable`);
@@ -15074,7 +15074,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 }
                 const frames = await alphamerge(
                   await ensureDecodedFrames(main.track, main.doc.timescale, budget, context.signal),
-                  await ensureDecodedFrames(matte.track, matte.doc.timescale, budget, context.signal), budget, context.signal);
+                  await ensureDecodedFrames(matte.track, matte.doc.timescale, budget, context.signal), alphaInputs.repeatLast, budget, context.signal, alphaInputs.shortest, alphaInputs.nearest);
                 graphDoc = { ...main.doc, tracks: [{ ...main.track, samples: [],
                   codecDescriptions: main.track.codecDescriptions.map(description => ({ ...description, pixFmt: "rgba" })),
                   decodedVideoFrames: frames }] };

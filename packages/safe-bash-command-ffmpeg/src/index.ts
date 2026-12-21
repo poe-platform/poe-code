@@ -193,6 +193,7 @@ import { bench } from "./bench.js";
 import { entropy } from "./entropy.js";
 import { freezedetect } from "./freezedetect.js";
 import { vfrdet } from "./vfrdet.js";
+import { randomFrames } from "./random.js";
 import { siti } from "./siti.js";
 import { vmafmotion } from "./vmafmotion.js";
 import { blurdetect } from "./blurdetect.js";
@@ -3147,7 +3148,7 @@ async function applyVideoFilterChain(
     // A final pixel conversion preserves frame counts and timestamps, so output limits can stop replay first.
     if (pending && (name === "format" || name === "noformat") && filterIndex === filters.length - 1) {
       await materializePending(output);
-    } else if (pending && !["select", "framestep", "trim", "null", "latency", "noformat", "setrange", "metadata", "bench", "entropy", "freezedetect", "vfrdet", "vmafmotion", "siti", "blurdetect", "idet", "blockdetect", "photosensitivity"].includes(name)) {
+    } else if (pending && !["select", "framestep", "trim", "null", "latency", "noformat", "setrange", "metadata", "bench", "entropy", "freezedetect", "vfrdet", "random", "vmafmotion", "siti", "blurdetect", "idet", "blockdetect", "photosensitivity"].includes(name)) {
       // Keep replay lazy through filters that can discard frames or stop the source.
       if (!pendingBounded) throw new Error("loop: infinite replay requires a downstream trim before buffered filters");
       await materializePending();
@@ -3350,6 +3351,9 @@ async function applyVideoFilterChain(
     } else if (name === "siti") {
       pendingBounded = pending ? pendingBounded : true;
       pending = siti(pending ?? current, argStr, pixelFormat, budget, diagnostics, signal);
+    } else if (name === "random") {
+      if (!pending) pendingBounded = true;
+      pending = randomFrames(pending ?? current, argStr, budget, signal);
     } else if (name === "vfrdet") {
       if (argStr) throw new Error("vfrdet: this filter takes no options");
       pendingBounded = pending ? pendingBounded : true;

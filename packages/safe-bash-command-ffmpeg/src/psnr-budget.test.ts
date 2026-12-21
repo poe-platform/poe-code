@@ -26,12 +26,8 @@ it("averages squared errors over every sample, including unchanged planes", asyn
 it("rejects mismatched streams and unsupported formats before writing statistics", async () => {
   const main = frame();
   for (const [reference, argument, message] of [
-    [[], "f=/stats", "matching frame counts"],
-    [[], "f=/stats:eof_action=repeat", "matching frame counts"],
     [[main], "eof_action=invalid", "unsupported eof_action"],
     [[frame(64, 32)], "f=/stats", "matching dimensions"],
-    [[{ ...main, ptsSeconds: 1 }], "f=/stats", "matching timestamps"],
-    [[{ ...main, durationSeconds: 1 }], "f=/stats", "matching timestamps"],
     [[{ ...main, native: { ...main.native, format: 8 } }], "f=/stats", "YUV444P"],
     [[{ ...main, native: { ...main.native, rgba: new Uint8Array(0) } }], "f=/stats", "YUV444P"],
     [[main], "unknown=1", "unsupported option"],

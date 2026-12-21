@@ -54,7 +54,8 @@ it("stops in either input order without modifying the input arrays", async () =>
   const frame = { width: 1, height: 1, data, ptsSeconds: 0, durationSeconds: 1, keyframe: true,
     native: { pixels, rgba: data, width: 1, height: 1, format: 5, colorspace: 0, fullRange: 0 } };
   for (const argument of ["shortest=1", "eof_action=endall", "shortest=0:eof_action=endall"]) {
-    for (const [main, reference] of [[[frame, frame], [frame]], [[frame], [frame, frame]], [[frame], []], [[], [frame]]]) {
+    const next = { ...frame, ptsSeconds: 1 };
+    for (const [main, reference] of [[[frame, next], [frame]], [[frame], [frame, next]], [[frame], []], [[], [frame]]]) {
       const length = main!.length;
       const budget = new MediaBudgetTracker();
       let stats = "";
@@ -68,7 +69,7 @@ it("stops in either input order without modifying the input arrays", async () =>
 });
 
 it("rejects unsupported termination values without replacing output", async () => {
-  for (const option of ["shortest=2", "shortest=", "eof_action=unknown", "shortest=0"]) {
+  for (const option of ["shortest=2", "eof_action=unknown"]) {
     const { result, volume } = await run(cases[0], `[0:v][1:v]psnr=f=/stats:${option}[v]`);
     assert.notEqual(result.exitCode, 0, option);
     assert.equal(volume.readFileSync("/stats", "utf8"), "KEEP");

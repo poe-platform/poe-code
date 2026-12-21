@@ -565,7 +565,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       if (tag !== "table:table") terminalTable = false;
       const prefixSize = Number(await prefixes?.get(BigInt(next.value.range.start * 2 + 1)) ?? 0n);
       if (!await opening(docx && tag === "text:h")) {
-        if (docx && await lists?.get(BigInt(next.value.range.start))) { await paragraphStart(tag, next.value); await markup("</w:p>"); blocks++; }
+        if (docx && (tag === "text:p" || await lists?.get(BigInt(next.value.range.start)))) { await paragraphStart(tag, next.value); await markup("</w:p>"); blocks++; }
         if (prefixSize || options.plainText && tag !== "table:table") {
           if (blocks) await add(separator);
           if (prefixSize) await add({position: Number(await prefixes!.get(BigInt(next.value.range.start * 2))), size: prefixSize});
@@ -579,7 +579,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         await docxRuns(tag); await markup("</w:p>"); blocks++; continue;
       }
       const block = await retainXmlText(storage, textUntil(tag), signal);
-      if (block.size || prefixSize || options.plainText) {
+      if (block.size || prefixSize || options.plainText || docx && tag === "text:p") {
         if (html) {
           const element = tag === "text:h" ? "h1" : "p";
           await markup(`<${element}>`); await add(await escaped(block)); await markup(`</${element}>\n`);

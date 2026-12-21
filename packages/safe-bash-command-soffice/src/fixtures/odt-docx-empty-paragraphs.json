@@ -1,0 +1,286 @@
+{
+  "oracle": "@matbee/libreoffice-converter@2.7.2 WASM; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "recording": "Ordinary body paragraph sequence and spacing from DOCX exports. Paragraph-mark fonts are retained as recorded; separate font regressions own their serialization. No page-parity claim.",
+  "cases": [
+    {
+      "name": "leading-selfclosing",
+      "inputSha256": "7f441861efea7b735edc1342710545e943e18d3603638b8e3910ade32e7e5cc7",
+      "referenceSha256": "01452b58c6a3bf2b0539a53c8cb702e5a1e0d5b5673afe292a55cf16bdef6869",
+      "paragraphs": [
+        {
+          "text": "",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        },
+        {
+          "text": "First",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        },
+        {
+          "text": "Last",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "leading-explicit",
+      "inputSha256": "d1f4006d0bd0a3749889bdd59834a3c17ee0b28c7dc277b1a2c61d0ee59e23f4",
+      "referenceSha256": "01452b58c6a3bf2b0539a53c8cb702e5a1e0d5b5673afe292a55cf16bdef6869",
+      "paragraphs": [
+        {
+          "text": "",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        },
+        {
+          "text": "First",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        },
+        {
+          "text": "Last",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "middle-selfclosing",
+      "inputSha256": "43900d1b93b856fcdfdbe9b15c8a214a50ab7ca701f19d6495ad2269b729b737",
+      "referenceSha256": "b6b4759952a4a4aaa4c7e0dcfe39e2c1a92bae51451bfc96837744d8d9d8eb8b",
+      "paragraphs": [
+        {
+          "text": "First",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        },
+        {
+          "text": "",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        },
+        {
+          "text": "Last",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "middle-explicit",
+      "inputSha256": "ee01fe9cf9be2d8bbd17207d7a15004b52f4d1450bf8d5687d32546cc54d210e",
+      "referenceSha256": "b6b4759952a4a4aaa4c7e0dcfe39e2c1a92bae51451bfc96837744d8d9d8eb8b",
+      "paragraphs": [
+        {
+          "text": "First",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        },
+        {
+          "text": "",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        },
+        {
+          "text": "Last",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "trailing-selfclosing",
+      "inputSha256": "c41f681e2fe8f17d84f6f9e2aca954b9a72897d9801814b7f545dc07ed60f6c2",
+      "referenceSha256": "536dc8823f341732786a693795f1519b3310f1ec1c375de48f9e540cc8409127",
+      "paragraphs": [
+        {
+          "text": "First",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        },
+        {
+          "text": "Last",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        },
+        {
+          "text": "",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "trailing-explicit",
+      "inputSha256": "a9191843d0f9dc70beda18c72ce53a8cae72c700341af169b59dd44b5ae7bcc9",
+      "referenceSha256": "536dc8823f341732786a693795f1519b3310f1ec1c375de48f9e540cc8409127",
+      "paragraphs": [
+        {
+          "text": "First",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        },
+        {
+          "text": "Last",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        },
+        {
+          "text": "",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "double-selfclosing",
+      "inputSha256": "463224c96f92709a349390a84aa62d029c5cbdd1f855818a2c9a7bea58e8653c",
+      "referenceSha256": "0b47f705faef946b050565bf85f420d096be4123b6a1f164f2e25eb552e47b53",
+      "paragraphs": [
+        {
+          "text": "First",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        },
+        {
+          "text": "",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        },
+        {
+          "text": "",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        },
+        {
+          "text": "Last",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "double-explicit",
+      "inputSha256": "8cdd7fef58690fa1b6d16eaf199ca2fd1b6fb134342b5f8df33162b8a32c090e",
+      "referenceSha256": "0b47f705faef946b050565bf85f420d096be4123b6a1f164f2e25eb552e47b53",
+      "paragraphs": [
+        {
+          "text": "First",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        },
+        {
+          "text": "",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        },
+        {
+          "text": "",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        },
+        {
+          "text": "Last",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "none-selfclosing",
+      "inputSha256": "8b287b549694efa444a91371ae0aae21de95f8d891f283e40b3d0867d6c88b72",
+      "referenceSha256": "b7a1746863755ae03c681e3aef4c3a1a88edea0bb2604cc328344d35994974dc",
+      "paragraphs": [
+        {
+          "text": "First",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        },
+        {
+          "text": "Last",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        }
+      ]
+    },
+    {
+      "name": "none-explicit",
+      "inputSha256": "8b287b549694efa444a91371ae0aae21de95f8d891f283e40b3d0867d6c88b72",
+      "referenceSha256": "b7a1746863755ae03c681e3aef4c3a1a88edea0bb2604cc328344d35994974dc",
+      "paragraphs": [
+        {
+          "text": "First",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        },
+        {
+          "text": "Last",
+          "before": 0,
+          "after": 0,
+          "font": "Times New Roman",
+          "size": 12.0
+        }
+      ]
+    }
+  ]
+}

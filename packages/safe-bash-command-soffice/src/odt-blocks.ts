@@ -98,11 +98,14 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       if (lineSpacing === undefined && height !== undefined) {
         if (height.length > 64) throw new Error("Invalid ODT line height");
         const proportional = height === "normal" || height.endsWith("%");
+        // Preserve admission of explicit zero and rejection of sub-one percents.
+        if (height.endsWith("%") && height !== "0%" && Number(height.slice(0, -1)) < 1) throw new Error("Invalid ODT line height");
         // Match retained ODT import: Writer's PROP percent uses 240ths in
         // shared layout; round up to preserve integer percentages like 101%.
+        // XMLLineHeightHdl imports positive fractions as half-up whole percents.
         // Writer treats an explicit zero percentage as ordinary single spacing.
         const line = height === "normal" || height === "0%" ? 240 : proportional
-          ? Math.ceil(Math.trunc(Number(height.slice(0, -1))) * 240 / 100)
+          ? Math.ceil(Math.round(Number(height.slice(0, -1))) * 240 / 100)
           : Math.round(odtLength(height) * 20);
         if (!Number.isSafeInteger(line) || line <= 0 || line > 2147483647) throw new Error("Invalid ODT line height");
         // Writer CalcRealHeight (itrform2.cxx) floors positive proportional

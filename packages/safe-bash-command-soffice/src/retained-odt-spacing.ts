@@ -33,11 +33,14 @@ export async function retainOdtSpacing(content: OfficeXml, styles: OfficeXml | u
       const height = await small(owner, properties, "line-height");
       if (height !== undefined) {
         const proportional = height === "normal" || height.endsWith("%");
+        // Preserve admission of explicit zero and rejection of sub-one percents.
+        if (height.endsWith("%") && height !== "0%" && Number(height.slice(0, -1)) < 1) throw new Error("Invalid ODT line height");
         // The shared layout stores proportional spacing in 240ths. Round up
         // so its integer-percent conversion retains values such as 101%.
+        // XMLLineHeightHdl imports positive fractions as half-up whole percents.
         // Writer treats an explicit zero percentage as ordinary single spacing.
         const line = height === "normal" || height === "0%" ? 240 : proportional
-          ? Math.ceil(Math.trunc(Number(height.slice(0, -1))) * 240 / 100)
+          ? Math.ceil(Math.round(Number(height.slice(0, -1))) * 240 / 100)
           : Math.round(odtLength(height) * 20);
         if (!Number.isSafeInteger(line) || line <= 0 || line > 2147483647) throw new Error("Invalid ODT line height");
         value.lineSpacing = {line, rule: proportional ? "auto" : "exact"};

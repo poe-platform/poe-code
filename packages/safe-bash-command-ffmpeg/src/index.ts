@@ -90,6 +90,7 @@ import { packStereoPair } from "./stereo3d-pack.js";
 import { colorcorrect } from "./colorcorrect.js";
 import { createEq } from "./eq.js";
 import { lutyuv } from "./lutyuv.js";
+import { pseudocolor } from "./pseudocolor.js";
 import { createAudioSideDataSelection } from "./audio-asidedata.js";
 import { hdcdAudio } from "./audio-hdcd.js";
 import { deessAudio } from "./audio-deesser.js";
@@ -5352,6 +5353,8 @@ async function applyVideoFilterChain(
         return { width, height, data, ptsSeconds: f.ptsSeconds,
           durationSeconds: f.durationSeconds, keyframe: true };
       }, signal);
+    } else if (name === "pseudocolor") {
+      current = await pseudocolor(current, argStr, budget, signal);
     } else if (name === "lutyuv" || name === "lut" &&
       [0, 4, 5, 12, 13, 14, 33, 79].includes(current[0]?.native?.format ?? -1)) {
       current = await lutyuv(current, argStr, budget, signal);

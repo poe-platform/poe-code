@@ -1,5 +1,6 @@
 import type { MediaBudgetTracker, MediaVideoFrame } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
+import { parseFilterExpression } from "./filter-expression.js";
 
 type IdetFrame = MediaVideoFrame & {
   filterMetadata?: Record<string, string>;
@@ -12,7 +13,26 @@ export async function* idet(
   pixelFormat: string | undefined, budget: MediaBudgetTracker,
   diagnostics: { logLevel: number; write: (text: string) => Promise<void> }, signal?: AbortSignal
 ): AsyncGenerator<IdetFrame> {
-  if (argument) throw new Error("idet: unsupported options; use default thresholds");
+  const defaults: Record<string, number> = {
+    intl_thres: 1.04, prog_thres: 1.5, rep_thres: 3, half_life: 0, analyze_interlaced_flag: 0
+  };
+  let repeatThreshold = defaults.rep_thres!;
+  const parts = argument ? argument.split(":") : [];
+  if (parts.at(-1) === "") parts.pop();
+  for (const [index, part] of parts.entries()) {
+    const equal = part.indexOf("=");
+    const key = equal < 0 ? Object.keys(defaults)[index] : part.slice(0, equal).trim();
+    if (!key || !Object.hasOwn(defaults, key)) throw new Error(`idet: unsupported options: ${key}`);
+    const value = parseFilterExpression(equal < 0 ? part : part.slice(equal + 1), "idet", {
+      default: defaults[key]!, min: -1, max: 3.4028234663852886e38
+    });
+    if (key === "rep_thres") {
+      if (!Number.isFinite(value) || value < -1 || value > 3.4028234663852886e38) {
+        throw new RangeError("idet: rep_thres must be between -1 and FLT_MAX");
+      }
+      repeatThreshold = Math.fround(value);
+    } else if (value !== defaults[key]) throw new Error(`idet: unsupported options: ${key} must use its default`);
+  }
   // Pixel buffers already belong to the input budget. Retain references only;
   // the detector owns its counters, four-frame history, and output metadata.
   budget.allocateMemory(512);
@@ -52,8 +72,8 @@ export async function* idet(
     const type = Math.fround(alpha[0]!) > Math.fround(Math.fround(1.04) * Math.fround(alpha[1]!)) ? 0
       : Math.fround(alpha[1]!) > Math.fround(Math.fround(1.04) * Math.fround(alpha[0]!)) ? 1
       : Math.fround(alpha[1]!) > Math.fround(1.5 * Math.fround(delta)) ? 2 : 3;
-    const repeat = Math.fround(gamma[0]!) > Math.fround(3 * Math.fround(gamma[1]!)) ? 1
-      : Math.fround(gamma[1]!) > Math.fround(3 * Math.fround(gamma[0]!)) ? 2 : 0;
+    const repeat = Math.fround(gamma[0]!) > Math.fround(repeatThreshold * Math.fround(gamma[1]!)) ? 1
+      : Math.fround(gamma[1]!) > Math.fround(repeatThreshold * Math.fround(gamma[0]!)) ? 2 : 0;
     history.copyWithin(1, 0);
     history[0] = type;
     let best = 3, matches = 0;

@@ -34,3 +34,12 @@ and `SwTextMargin::GetLineWidth`, followed by `SwFntObj::DrawText` and
 `PDFWriterImpl::drawHorizontalGlyphs`. It explains stored twip widths, the
 inclusive line boundary, split space additions and PDF device arithmetic;
 the recorded WASM coordinates are the reference for this regression.
+
+`sync-times-wasm.json` records the same actual WASM build for four reduced
+Times paragraphs: 12pt/18pt, left/justify, 204pt width, two repetitions of
+“One two three four five six seven eight nine ten.” without a terminal blank.
+The synchronous tests construct these inputs in memory and check every glyph,
+including final lines, plus the neighboring-width arithmetic invariants above.
+The synchronous Times path uses the same physical-width budget, cumulative
+1/120pt positions and origin-aware PDF adjustments as the retained renderer;
+standard fitting and real style-portion boundaries keep their existing rules.

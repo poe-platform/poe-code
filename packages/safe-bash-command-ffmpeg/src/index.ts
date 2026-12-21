@@ -3094,13 +3094,13 @@ async function applyVideoFilterChain(
   signal?: AbortSignal,
   cleanFrames?: MediaVideoFrame[],
   output?: { frames: number | undefined; start: number | undefined; end: number | undefined; synchronization?: { filterIndex: number; duplicates: number } | undefined }
-): Promise<(MediaVideoFrame & { interlaced?: boolean; topFieldFirst?: boolean })[]> {
+): Promise<(MediaVideoFrame & { colorRange?: string; interlaced?: boolean; topFieldFirst?: boolean })[]> {
   let work = 0;
 
   let pixelFormat = diagnostics.pixelFormat;
   let timescale = diagnostics.timescale;
   let endTimeSeconds = diagnostics.endTimeSeconds;
-  let current: (MediaVideoFrame & { filterMetadata?: Record<string, string>; sarWidth?: number; sarHeight?: number; interlaced?: boolean; topFieldFirst?: boolean })[] = frames;
+  let current: (MediaVideoFrame & { colorRange?: string; filterMetadata?: Record<string, string>; sarWidth?: number; sarHeight?: number; interlaced?: boolean; topFieldFirst?: boolean })[] = frames;
   if (current.length === 0) return current;
   let { width, height } = current[0]!;
   let pending: AsyncIterable<typeof current[number]> | undefined;
@@ -3138,7 +3138,7 @@ async function applyVideoFilterChain(
     // A final pixel conversion preserves frame counts and timestamps, so output limits can stop replay first.
     if (pending && (name === "format" || name === "noformat") && filterIndex === filters.length - 1) {
       await materializePending(output);
-    } else if (pending && !["select", "framestep", "trim", "null", "latency", "noformat", "metadata", "bench", "entropy", "freezedetect", "vfrdet", "vmafmotion", "siti", "blurdetect", "idet", "blockdetect"].includes(name)) {
+    } else if (pending && !["select", "framestep", "trim", "null", "latency", "noformat", "setrange", "metadata", "bench", "entropy", "freezedetect", "vfrdet", "vmafmotion", "siti", "blurdetect", "idet", "blockdetect"].includes(name)) {
       // Keep replay lazy through filters that can discard frames or stop the source.
       if (!pendingBounded) throw new Error("loop: infinite replay requires a downstream trim before buffered filters");
       await materializePending();
@@ -3620,6 +3620,28 @@ async function applyVideoFilterChain(
       diagnostics.sarHeight = denominator / divisor;
       diagnostics.sar = diagnostics.sarWidth / diagnostics.sarHeight;
       current = await mapWork(current, ({ sarWidth: _sarWidth, sarHeight: _sarHeight, ...frame }) => frame, signal);
+    } else if (name === "setrange") {
+      if (positional.at(-1) === "") positional.pop();
+      if (positional.slice(1).some(part => !part.includes("=")) || Object.keys(named).some(key => key !== "range")) {
+        throw new Error("setrange: expected range=auto, unknown, limited, or full");
+      }
+      const value = parseFilterExpression(named.range ?? (positional[0]?.includes("=") ? "auto" : positional[0] || "auto"),
+        "setrange", { auto: -1, unknown: 0, unspecified: 0, limited: 1, tv: 1, mpeg: 1, full: 2, pc: 2, jpeg: 2 });
+      if (!Number.isFinite(value) || value < -1 || value > 2) throw new RangeError("setrange: range must be between -1 and 2");
+      const range = roundToEven(value);
+      if (range === -1) continue;
+      const colorRange = ["unknown", "tv", "pc"][range]!;
+      pendingBounded = pending ? pendingBounded : true;
+      pending = (async function* (source: Iterable<typeof current[number]> | AsyncIterable<typeof current[number]>) {
+        for await (const frame of source) {
+          if (++work % 1024 === 0) await yieldTurn(signal);
+          signal?.throwIfAborted();
+          budget.checkCpu();
+          // Retain only a frame descriptor; pixels, native planes and timing stay shared.
+          budget.allocateMemory(128);
+          yield { ...frame, colorRange };
+        }
+      })(pending ?? current);
     } else if (name === "showinfo") {
       const option = named.checksum ?? positional[0];
       if (positional.length > 1 || Object.keys(named).some(key => key !== "checksum") ||
@@ -3712,7 +3734,7 @@ async function applyVideoFilterChain(
         const frameInfo = `[showinfo] n:${n} pts:${Math.round(frame.ptsSeconds * diagnostics.timescale)} pts_time:${formatTime(frame.ptsSeconds)} duration:${Math.round(frame.durationSeconds * diagnostics.timescale)} duration_time:${formatTime(frame.durationSeconds)} fmt:${format} cl:${diagnostics.chromaLocation ?? "unspecified"} sar:${frame.sarWidth ?? diagnostics.sarWidth}/${frame.sarHeight ?? diagnostics.sarHeight} s:${frame.width}x${frame.height} i:${frame.interlaced ? frame.topFieldFirst ? "T" : "B" : "P"} iskey:${Number(frame.keyframe)} type:${["?", "I", "P", "B", "S", "i", "p", "b"][frame.pictureType ?? 0] ?? "?"}${stats}\n`;
         budget.checkOutputBytes(diagnosticBytes += frameInfo.length);
         await diagnostics.write(frameInfo);
-        const range = diagnostics.codec?.colorRange ??
+        const range = frame.colorRange ?? diagnostics.codec?.colorRange ??
           (["gray", "rgb", "bgr", "gbr", "yuvj", "ya"].some(prefix => format.startsWith(prefix)) ? "pc" : "unknown");
         const colorInfo = `[showinfo] color_range:${range} color_space:${diagnostics.codec?.colorSpace ?? "unknown"} color_primaries:${diagnostics.codec?.colorPrimaries ?? "unknown"} color_trc:${diagnostics.codec?.colorTransfer ?? "unknown"}\n`;
         budget.checkOutputBytes(diagnosticBytes += colorInfo.length);
@@ -16205,7 +16227,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       fieldOrder: first?.interlaced === undefined ? codec.fieldOrder
                         : first.interlaced ? first.topFieldFirst ? "tt" : "bb" : "progressive",
                       pixFmt: diagnostics.pixelFormat,
-                      colorRange: diagnostics.pixelFormat === "gray" || diagnostics.pixelFormat === "gray8" ? "pc" : codec.colorRange,
+                      colorRange: first?.colorRange ?? (diagnostics.pixelFormat === "gray" || diagnostics.pixelFormat === "gray8" ? "pc" : codec.colorRange),
                       sarWidth: diagnostics.sarWidth,
                       sarHeight: diagnostics.sarHeight
                     })),

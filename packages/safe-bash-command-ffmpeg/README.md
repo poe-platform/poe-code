@@ -41,6 +41,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+`il=l=d` groups even rows before odd rows; `il=l=i` interleaves rows from the top and bottom halves. Both require even-height grayscale frames and preserve 8-bit or 16-bit samples and frame timing.
+
 `scroll=h=0.25:v=-0.5` wraps grayscale video horizontally and vertically on each frame. It preserves 8-bit and 16-bit samples and frame timing; `hpos` and `vpos` set the initial position.
 
 `removegrain=m0=1` clamps grayscale pixels to the range of their eight neighbors; `m0=4` clamps to the middle two ranked neighbors. Both preserve the outer border, frame count, and timing. Gray16 input converts to gray8 before filtering; gray16 output expands those filtered samples. Other active modes and color input are unsupported.

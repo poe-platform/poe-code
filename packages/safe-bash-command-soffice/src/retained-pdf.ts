@@ -2448,10 +2448,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         else patternUnderline = {active, left, right, width, rise, paint, local: localUnderline || await isolatedUnderline(active)};
       };
       // Paint the complete text portion before its continuous strike.
-      let joinedStrike: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; width: number; rise: number; offsets: readonly number[]; thickness: number; paint: string} | undefined;
+      let joinedStrike: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; width: number; rise: number; offsets: readonly number[]; thickness: number; paint: string; physical: boolean} | undefined;
       const finishStrike = async () => {
         if (!joinedStrike) return;
-        const {active, left, width, rise, offsets, thickness, paint} = joinedStrike;
+        const {active, left, width, rise, offsets, thickness, paint, physical} = joinedStrike;
         if (active.strike === "/" || active.strike === "X") {
           const paintSize = active.size ?? size;
           const bold = active.bold ?? heading, italic = !!active.italic, family = active.fontFamily;
@@ -2465,8 +2465,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           joinedStrike = undefined;
           return;
         }
-        const lines = offsets.map(offset => `0 ${offset} m\n${Math.trunc(Math.round(width * 120) / 12) / 10} ${offset} l\nS\n`).join("");
-        await pdf.append(`ET\nq\n1 0 0 1 ${left + decorationOriginOffset} ${y + rise} cm\n${paint} RG\n${thickness} w\n${lines}`);
+        const lines = offsets.map(offset => `0 ${offset} m\n${physical ? Math.trunc(width * 10 + 1e-9) / 10 : Math.trunc(Math.round(width * 120) / 12) / 10} ${offset} l\nS\n`).join("");
+        await pdf.append(`ET\nq\n1 0 0 1 ${left + (physical ? textOriginOffset : decorationOriginOffset)} ${y + rise} cm\n${paint} RG\n${thickness} w\n${lines}`);
         await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         joinedStrike = undefined;
       };
@@ -2548,13 +2548,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         // the physical device metrics rather than the raw OS/2 strike position.
         const strike = active.fontStrike || active.strike === true ? (active.fontStrike && !(odtBodyPaint && active.strike === "bold") ? docxFontStrike : docxSingleStrike)(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, undefined, active.strike === "bold") : undefined;
         const doubleUnderline = active.underline === 2 ? docxDoubleUnderline(underlineSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
-        const joinStrike = active.strike === "/" || active.strike === "X" || active.strike && bodyPaint && !frame && !!decorationOriginOffset && !active.revision
+        const joinStrike = physicalStrikeWidth !== undefined || active.strike === "/" || active.strike === "X" || active.strike && bodyPaint && !frame && !!decorationOriginOffset && !active.revision
           && !active.characterSpacing && !active.rotation && !active.verticalAlign
           && !active.smallCaps && !active.emphasis && !wordSpacing;
+        if (joinedStrike && (!joinStrike || joinedStrike.physical !== (physicalStrikeWidth !== undefined)
+          || !sameDocxRunProperties(joinedStrike.active, active) || joinedStrike.rise !== rise || joinedStrike.paint !== paint || Math.abs(joinedStrike.right - runLeft) > 0.001)) await finishStrike();
         if (joinStrike) {
-          if (joinedStrike && (!sameDocxRunProperties(joinedStrike.active, active) || joinedStrike.rise !== rise || joinedStrike.paint !== paint || Math.abs(joinedStrike.right - runLeft) > 0.001)) await finishStrike();
-          if (joinedStrike) { joinedStrike.right = runRight; joinedStrike.width += width; }
-          else joinedStrike = {active, left: runLeft, right: runRight, width, rise, paint,
+          if (joinedStrike) { joinedStrike.right = runRight; joinedStrike.width += physicalStrikeWidth ?? width; }
+          else joinedStrike = {active, left: physicalStrikeWidth === undefined ? runLeft : strikeLeft, right: runRight, width: physicalStrikeWidth ?? width, rise, paint, physical: physicalStrikeWidth !== undefined,
             offsets: doubleStrike?.offsets ?? [strike ? Math.round(strike.offset * 20) / 20 : paintSize * 0.3],
             thickness: strike ? Math.round(strike.width * 20) / 20 : doubleStrike?.width ?? paintSize * 0.05};
         }
@@ -2773,7 +2774,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             // SwPostItsPortion has zero print width, but ends the authored text
             // portion even when PDF annotation export is disabled.
             const commentBoundary = bodyPaint && !odtBodyPaint && commentOffset === offset;
-            if (commentBoundary) { trackedGlyphs = undefined; paintedCharacter = ""; }
+            if (commentBoundary || odtHintBoundary) { trackedGlyphs = undefined; paintedCharacter = ""; }
+            if (odtHintBoundary) await finishStrike();
             if (paintedStyle !== active || bookmarkBoundary || emptyFieldBoundary || odtHintBoundary || commentBoundary) {
               const sameProperties = !bookmarkBoundary && !emptyFieldBoundary && !odtHintBoundary && !commentBoundary && sameDocxRunProperties(paintedStyle, active);
               const courierComment = commentBoundary && paintedStyle?.fontFamily === "Courier";

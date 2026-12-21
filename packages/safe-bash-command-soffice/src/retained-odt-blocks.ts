@@ -379,6 +379,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     let stack = 0, length = 0, trim = -1, last = 0, hasTabs = false;
     let wordStart: boolean = true, terminalSpace = false, rawSpace = false;
     let portionStart: number | undefined;
+    let namedHint = 0, paintedHint = 0;
     let uri: SofficeSnapshot | undefined;
     let emptyParagraph: {start: number; size: number | undefined; bold: boolean | undefined; italic: boolean | undefined; family: bigint} | undefined;
     const retainEmptyParagraph = async () => {
@@ -605,15 +606,14 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             size: resolved.size, bold: resolved.bold, italic: resolved.italic,
             family: await families.get(BigInt(span.open)) ?? emptyParagraph.family};
           const hintStart = !presentation && !cell && !textFrame && !endnotesStarted && !hidden
-            && resolved.hasStyle ? resolved.strikeHint ? -2 : length : -1;
-          // Named strike/reset styles retain Writer text hints even when their
-          // effective decoration matches the surrounding text.
-          if (hintStart === -2) portionStart = length;
+            && resolved.hasStyle ? length : -1;
           if ((await index.token(span.open)).empty) {
             if (hintStart >= 0) portionStart = length;
           } else {
-            const bytes = new Uint8Array(88), view = new DataView(bytes.buffer);
+            const bytes = new Uint8Array(104), view = new DataView(bytes.buffer);
             view.setFloat64(80, hintStart);
+            view.setFloat64(88, hintStart >= 0 ? resolved.namedStyle : 0);
+            view.setFloat64(96, namedHint);
             view.setFloat64(0, stack); view.setFloat64(8, size ?? 0); view.setFloat64(16, Number(italic ?? false)); view.setFloat64(24, bold === undefined ? NaN : Number(bold));
             view.setFloat64(33, textPosition?.offset ?? NaN); view.setFloat64(41, textPosition?.scale ?? 100);
             bytes[32] = (strike === undefined ? 3 : strike === "double" ? 2 : Number(!!strike)) | (hidden ? 4 : 0) | (outline ? 8 : 0) | (shadow ? 16 : 0) | (relief === "embossed" ? 32 : relief === "engraved" ? 64 : relief === "none" ? 128 : 0);
@@ -625,16 +625,18 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             bytes[63] = ((emphasis ?? 15) << 4) | (overline === "double-wave" ? 8 : overline === "dot-dot-dash" ? 7 : overline === "dot-dash" ? 6 : overline === "long-dash" ? 5 : overline === "dash" ? 4 : overline === "dotted" ? 3 : overline === "wave" ? 2 : Number(overline === "double"));
             bytes[49] = underline === undefined ? 255 : Number(underline);
             view.setFloat64(64, face?.position ?? 0); view.setFloat64(72, face?.size ?? 0);
-            stack = storage.allocate(88); await storage.write(stack, bytes);
+            stack = storage.allocate(104); await storage.write(stack, bytes);
+            if (view.getFloat64(88)) namedHint = stack;
             ({face, size, bold, italic, strikeWords, underlineWords, overlineWords, combine, rotation, emphasis, overline, underline, strike, textPosition, hidden, outline, shadow, relief, autoKerning, characterSpacing, horizontalScale, smallCaps, textTransform, turkishCase} = resolved);
           }
           at = span.open; break;
         }
       } else if (token.kind === "end-name" && await index.name(token.range) === "span" && stack) {
-        const bytes = await storage.read(stack, 88), view = new DataView(bytes.buffer, bytes.byteOffset, 88);
+        const bytes = await storage.read(stack, 104), view = new DataView(bytes.buffer, bytes.byteOffset, 104);
+        namedHint = view.getFloat64(96);
         // Compare effective byte offsets, after ordinary whitespace collapse.
         // Empty hints carry a boundary, never the discarded font's metrics.
-        if (view.getFloat64(80) === length || view.getFloat64(80) === -2) portionStart = length;
+        if (view.getFloat64(80) === length) portionStart = length;
         face = view.getFloat64(72) ? {position: view.getFloat64(64), size: view.getFloat64(72)} : undefined;
         overlineWords = bytes[62]! & 128 ? undefined : !!(bytes[62]! & 64);
         turkishCase = bytes[62]! & 32 ? undefined : !!(bytes[62]! & 16);
@@ -759,6 +761,22 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         } };
         for (let offset = 0; offset < run.size; offset += 16384) inspect(decoder.decode(await storage.read(run.position + offset, Math.min(16384, run.size - offset)), {stream: true}));
         inspect(decoder.decode());
+        if (run.size) {
+          // Writer joins equal adjacent hint sets, but keeps a nested copy of
+          // the same named style. Compare identity and count, not effective paint.
+          // The existing paged span stack owns both chains; no name cache or
+          // per-run copies of the active hints are needed.
+          let current = namedHint, previous = paintedHint;
+          while (current !== previous) {
+            signal.throwIfAborted();
+            if (!current || !previous) { portionStart = length; break; }
+            const left = await storage.read(current + 88, 16), right = await storage.read(previous + 88, 16);
+            const a = new DataView(left.buffer, left.byteOffset, 16), b = new DataView(right.buffer, right.byteOffset, 16);
+            if (a.getFloat64(0) !== b.getFloat64(0)) { portionStart = length; break; }
+            current = a.getFloat64(8); previous = b.getFloat64(8);
+          }
+          paintedHint = namedHint;
+        }
         const color = await colors.get(BigInt(at)) ?? (cell ? undefined : frameTextColor);
         const family = await families.get(BigInt(at));
         const background = await backgrounds.get(BigInt(at));
@@ -838,7 +856,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
               rotation: rotation === 270 && !lineBreak ? 270 : undefined,
               overline: overline === "dotted" || overline === "dash" || overline === "long-dash" || overline === "dot-dash" || overline === "dot-dot-dash" || overline === "wave" || overline === "double-wave" ? overline : undefined,
               overlineColor: overlineColor && overlineColor <= 0x1000000n ? (Number(overlineColor) - 1).toString(16).padStart(6, "0") : undefined,
-              shading: background && background <= 0x1000000n ? (Number(background) - 1).toString(16).padStart(6, "0") : undefined
+              shading: background && background <= 0x1000000n ? (Number(background) - 1).toString(16).padStart(6, "0") : false
             }));
             const position = storage.allocate(payload.length);
             await storage.write(position, payload);

@@ -298,6 +298,8 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       let wordStart = true, explicitTabs = false, ignoreLeadingSpace = true;
       let text = "", styles: NonNullable<DocBlock["styles"]> = [];
       let portionBoundaries: number[] = [];
+      type NamedHint = {style: XmlElement; parent: NamedHint | undefined};
+      let namedHint: NamedHint | undefined, paintedHint: NamedHint | undefined;
       const hasText = (element: XmlElement): boolean => element.localName !== "frame" && (word && element.localName === "s" || element.content.some(part => part.kind === "element" ? hasText(part) : (part.kind === "text" || part.kind === "cdata") && !!part.text.trim()));
       const mixed = hasText(element);
       const flush = (empty = false) => {
@@ -313,7 +315,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
           end++;
         }
         if (end > trim || empty) blocks.push({kind: heading ? "heading" : "paragraph", text: text.slice(trim, end), ...(portionBoundaries.length ? {portionBoundaries: portionBoundaries.filter(at => at > trim && at < end).map(at => at - trim)} : {}), ...spacing, ...(explicitTabs ? {defaultTabStop, tabStops} : {}), ...(empty && end <= trim || styles.some(style => style.hardBreak) ? {paragraphFont: {size: format.size, fontFamily: format.fontFamily, bold: format.bold ?? heading, italic: format.italic ?? false}} : {}), ...(word && bodyGlyphPaint && body ? {bodyGlyphOriginOffset: 0.1} : {}), styles: styles.filter(style => style.end > trim && style.start < end).map(style => ({...style, start: Math.max(trim, style.start) - trim, end: Math.min(end, style.end) - trim}))});
-        text = ""; styles = []; portionBoundaries = []; explicitTabs = false; ignoreLeadingSpace = true;
+        text = ""; styles = []; portionBoundaries = []; paintedHint = undefined; explicitTabs = false; ignoreLeadingSpace = true;
       };
       const append = (source: string, format: ReturnType<typeof font>, preserveSpace = false) => {
         if (word) {
@@ -332,6 +334,17 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
             source = normalized;
           }
           if (!source.length) return;
+        }
+        if (word && body && source.length) {
+          let current = namedHint, previous = paintedHint;
+          while (current !== previous) {
+            if (!current || !previous || current.style !== previous.style) {
+              if (portionBoundaries.at(-1) !== text.length) portionBoundaries.push(text.length);
+              break;
+            }
+            current = current.parent; previous = previous.parent;
+          }
+          paintedHint = namedHint;
         }
         const {bold, italic, strike, turkishCase, underlineWords, ...font} = format;
         const capitalized = format.textTransform === "capitalize" ? odtCapitalize(source, wordStart, turkishCase) : undefined;
@@ -379,14 +392,12 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
               const start = text.length;
               const resolved = part.localName === "span" ? font(part, "text", format) : format;
               const spanStyle = part.localName === "span" ? stylesByName.get(`text:${attribute(part, "style-name")}`) : undefined;
-              // Named strike/reset hints complete portions even when the
-              // inherited effective properties match the surrounding text.
-              const strikeHint = word && body && spanStyle && namedStyles.has(spanStyle)
-                && [false, true, "double", "bold"].includes(resolved.strike ?? "");
-              if (strikeHint && portionBoundaries.at(-1) !== start) portionBoundaries.push(start);
+              const parentHint = namedHint;
+              if (word && body && spanStyle && namedStyles.has(spanStyle)) namedHint = {style: spanStyle, parent: parentHint};
               inline(part, resolved);
+              namedHint = parentHint;
               // Empty styled spans retain their existing hint boundary too.
-              if (word && body && spanStyle && (strikeHint || text.length === start)
+              if (word && body && spanStyle && text.length === start
                 && portionBoundaries.at(-1) !== text.length) portionBoundaries.push(text.length);
             }
           } else if (part.kind === "text" || part.kind === "cdata") {

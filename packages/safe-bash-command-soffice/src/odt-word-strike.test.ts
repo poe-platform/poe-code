@@ -59,7 +59,10 @@ it("restores word mode around nested resets, adjacent runs, explicit spaces and 
   const body = '<text:p>A<text:span>A</text:span><text:s text:c="2"/>B<text:span text:style-name="Reset">C C<text:span text:style-name="Words">D D<text:span>D</text:span></text:span>C C</text:span>B<text:tab/>B&#160;B<text:line-break/>B ' + 'BB BB '.repeat(20) + '</text:p>';
   const actual = await convert(document(body, styles));
   const plain = await convert(document(body, styles.replaceAll("skip-white-space", "continuous")));
-  assert.deepEqual(actual.glyphs, plain.glyphs);
+  // A stroke flush can change a text matrix at machine epsilon. Compare glyph
+  // identity and placement; outlines are determined by that font and matrix.
+  const glyphs = (page: typeof actual) => JSON.parse(JSON.stringify(page.glyphs, (key, value: unknown) => key === "outline" ? undefined : typeof value === "number" ? Number(value.toFixed(9)) : value));
+  assert.deepEqual(glyphs(actual), glyphs(plain));
   const underlines = (page: typeof actual) => page.paths.filter(path => {
     const start = path.segments[0];
     return start?.kind === "move" && page.glyphs.some(g => start.y < g.baselineY && start.y > g.baselineY - 5);

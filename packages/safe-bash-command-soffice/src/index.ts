@@ -3042,7 +3042,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               while (portionBoundaries[portionIndex] === offset) portionIndex++;
               // Comment fields complete a portion independently of annotation visibility.
               const commentBoundary = bodyPaint && !odtFonts && commentOffset === offset;
-              if (commentBoundary) { trackedGlyphs = undefined; previousStyle = undefined; }
+              if (commentBoundary || odtFonts && bodyPaint && portionBoundary) { trackedGlyphs = undefined; previousStyle = undefined; }
+              if (odtFonts && bodyPaint && portionBoundary) finishStrike();
               if (paintStyleIndex !== styleIndex || portionBoundary || commentBoundary) {
                 const previous = styles[paintStyleIndex];
                 const sameProperties = !portionBoundary && !commentBoundary && sameDocxRunProperties(previous, active);
@@ -3229,7 +3230,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               while (portionBoundaries[portionIndex] === offset) portionIndex++;
               // Comment fields complete a portion independently of annotation visibility.
               const commentBoundary = bodyPaint && !odtFonts && commentOffset === offset;
-              if (commentBoundary) { trackedGlyphs = undefined; previousStyle = undefined; }
+              if (commentBoundary || odtFonts && bodyPaint && portionBoundary) { trackedGlyphs = undefined; previousStyle = undefined; }
+              if (odtFonts && bodyPaint && portionBoundary) finishStrike();
               if (paintStyleIndex !== styleIndex || portionBoundary || commentBoundary) {
                 const previous = styles[paintStyleIndex];
                 const sameProperties = !portionBoundary && !commentBoundary && sameDocxRunProperties(previous, active);

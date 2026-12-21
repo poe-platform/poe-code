@@ -25,7 +25,7 @@ function fixture(sample: typeof reference[number], width: string, named: boolean
     "styles.xml": new TextEncoder().encode(`<office:document-styles ${namespaces}><office:styles><style:default-style style:family="paragraph"><style:text-properties fo:font-family="${sample.family}" fo:font-size="${sample.size}pt" fo:color="#3466A3"/></style:default-style>${named ? mark : ""}</office:styles><office:automatic-styles><style:page-layout style:name="Page"><style:page-layout-properties fo:page-width="612pt" fo:page-height="792pt" fo:margin="54pt"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="Page"/></office:master-styles></office:document-styles>`)
   });
 }
-for (const route of ["command", "sync"]) for (const sample of reference) for (const width of ["none", "auto", "bold"]) for (const named of width === "bold" ? [true, false] : [true])
+for (const route of ["command", "sync"]) for (const sample of reference) for (const width of ["none", "auto", "bold"]) for (const named of width === "auto" ? [true] : [true, false])
 it(`matches recorded physical glyph origins at ODT ${width} strike boundaries (${sample.family}, ${named ? "named" : "automatic"}, ${route})`, async () => {
   const input = fixture(sample, width, named);
   let output: Uint8Array;
@@ -58,9 +58,9 @@ it(`matches recorded physical glyph origins at ODT ${width} strike boundaries ($
     assert.equal(glyph.fontSize, sample.size);
     // The synchronous PDF writer serializes color components to six decimals.
     assert.deepEqual(glyph.color, route === "sync" ? {r: 0.203922, g: 0.4, b: 0.639216} : {r: 52 / 255, g: 102 / 255, b: 163 / 255});
-    // Preserve the current plain origins: the recorded plain raster is exact
-    // at 144/288/576 DPI despite subpixel PDF-coordinate differences.
-    const expected = width === "none" ? sample.plain : sample.x;
+    // An empty common style keeps the same physical portion edges as a
+    // decorated one. Only the empty automatic style is a plain-text control.
+    const expected = width === "none" && !named ? sample.plain : sample.x;
     assert.ok(Math.abs(glyph.matrix[4] - expected[index]!) < 0.0001,
       `${glyph.unicode}: ${glyph.matrix[4]}, expected ${expected[index]}`);
     assert.ok(Math.abs(page.height - glyph.baselineY - sample.y) < 0.0001);

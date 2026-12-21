@@ -2569,8 +2569,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       };
       const isolatedUnderline = async (active: NonNullable<typeof paragraphStyle>) => {
         if (!localUnderline && typeof active.underline === "number" && active.underline > 0 && bodyPaint
-          && (!!decorationOriginOffset || odtBodyPaint && active.underline === 1 && active.fontFamily === "Helvetica"
-            && ["arial", "helvetica", "liberation sans"].includes(active.sourceFontFamily?.toLowerCase() ?? "")
+          && (!!decorationOriginOffset || odtBodyPaint && active.underline === 1
+            && (active.fontFamily === "Helvetica" && ["arial", "helvetica", "liberation sans"].includes(active.sourceFontFamily?.toLowerCase() ?? "")
+              || active.fontFamily === "Courier")
             && !active.verticalAlign && !active.revision && (active.horizontalScale ?? 100) === 100)
           && (!hasTab || active.underline <= 3 && active.start === 0 && active.length === markerUnderlineEnd)
           && !hasInlineImages && !hasEscapement && !hasRunBorders && !active.rotation

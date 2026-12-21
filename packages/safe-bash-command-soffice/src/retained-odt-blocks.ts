@@ -384,6 +384,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     let normalRun: {position: number; start: number; length: number} | undefined;
     let namedHint = 0, paintedHint = 0;
     let automaticFamily = false, paintedFamily: SofficeSnapshot | undefined;
+    let sizeHint = false, paintedSizeHint: number | undefined;
     let uri: SofficeSnapshot | undefined;
     let emptyParagraph: {start: number; size: number | undefined; bold: boolean | undefined; italic: boolean | undefined; family: bigint} | undefined;
     const retainEmptyParagraph = async () => {
@@ -618,7 +619,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             view.setFloat64(80, hintStart);
             view.setFloat64(88, hintStart >= 0 ? resolved.namedStyle : 0);
             view.setFloat64(96, namedHint);
-            view.setFloat64(0, stack); view.setFloat64(8, size ?? 0); view.setFloat64(16, italic === undefined ? NaN : Number(italic)); view.setFloat64(24, bold === undefined ? NaN : Number(bold));
+            view.setFloat64(0, stack); view.setFloat64(8, sizeHint ? -size! : size ?? 0); view.setFloat64(16, italic === undefined ? NaN : Number(italic)); view.setFloat64(24, bold === undefined ? NaN : Number(bold));
             view.setFloat64(33, textPosition?.offset ?? NaN); view.setFloat64(41, textPosition?.scale ?? 100);
             bytes[32] = (strike === undefined ? 3 : strike === "double" ? 2 : Number(!!strike)) | (hidden ? 4 : 0) | (outline ? 8 : 0) | (shadow ? 16 : 0) | (relief === "embossed" ? 32 : relief === "engraved" ? 64 : relief === "none" ? 128 : 0);
             view.setFloat64(50, characterSpacing ?? NaN);
@@ -633,6 +634,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             stack = storage.allocate(104); await storage.write(stack, bytes);
             if (view.getFloat64(88)) namedHint = stack;
             automaticFamily ||= hintStart >= 0 && !resolved.namedStyle && resolved.hasFontFamily;
+            // Size is positive; its saved sign retains declaration presence in
+            // the existing paged stack without copying a hint set per run.
+            sizeHint ||= hintStart >= 0 && !resolved.namedStyle && resolved.hasFontSize;
             ({face, size, bold, italic, strikeWords, underlineWords, overlineWords, combine, rotation, emphasis, overline, underline, strike, textPosition, hidden, outline, shadow, relief, autoKerning, characterSpacing, horizontalScale, smallCaps, textTransform, turkishCase} = resolved);
           }
           at = span.open; break;
@@ -660,7 +664,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         horizontalScale = view.getUint16(58) || undefined;
         characterSpacing = Number.isNaN(view.getFloat64(50)) ? undefined : view.getFloat64(50);
         textPosition = Number.isNaN(view.getFloat64(33)) ? undefined : {offset: view.getFloat64(33), scale: view.getFloat64(41)};
-        stack = view.getFloat64(0); size = view.getFloat64(8) || undefined; italic = Number.isNaN(view.getFloat64(16)) ? undefined : !!view.getFloat64(16); bold = Number.isNaN(view.getFloat64(24)) ? undefined : !!view.getFloat64(24); underline = bytes[49] === 255 ? undefined : bytes[49]! > 1 ? bytes[49] : !!bytes[49]; strike = bytes[61]! & 128 ? "X" : bytes[61]! & 64 ? "/" : bytes[60]! & 32 ? "bold" : (bytes[32]! & 3) === 3 ? undefined : (bytes[32]! & 3) === 2 ? "double" : !!(bytes[32]! & 1); hidden = !!(bytes[32]! & 4); outline = !!(bytes[32]! & 8); shadow = !!(bytes[32]! & 16); relief = bytes[32]! & 32 ? "embossed" : bytes[32]! & 64 ? "engraved" : bytes[32]! & 128 ? "none" : undefined;
+        sizeHint = view.getFloat64(8) < 0;
+        stack = view.getFloat64(0); size = Math.abs(view.getFloat64(8)) || undefined; italic = Number.isNaN(view.getFloat64(16)) ? undefined : !!view.getFloat64(16); bold = Number.isNaN(view.getFloat64(24)) ? undefined : !!view.getFloat64(24); underline = bytes[49] === 255 ? undefined : bytes[49]! > 1 ? bytes[49] : !!bytes[49]; strike = bytes[61]! & 128 ? "X" : bytes[61]! & 64 ? "/" : bytes[60]! & 32 ? "bold" : (bytes[32]! & 3) === 3 ? undefined : (bytes[32]! & 3) === 2 ? "double" : !!(bytes[32]! & 1); hidden = !!(bytes[32]! & 4); outline = !!(bytes[32]! & 8); shadow = !!(bytes[32]! & 16); relief = bytes[32]! & 32 ? "embossed" : bytes[32]! & 64 ? "engraved" : bytes[32]! & 128 ? "none" : undefined;
       } else if (token.kind === "start-name" && await index.name(token.range) === "tab") {
         if (hidden) continue;
         const position = await storage.append(new Uint8Array([9]));
@@ -790,6 +795,11 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             }
           }
           paintedFamily = familyHint;
+          // Equal automatic size hints coalesce, but an explicit size is not
+          // the same hint as an inherited paragraph size with the same value.
+          const currentSizeHint = sizeHint ? size : undefined;
+          if (length && currentSizeHint !== paintedSizeHint) portionStart = length;
+          paintedSizeHint = currentSizeHint;
           // Writer joins equal adjacent hint sets, but keeps a nested copy of
           // the same named style. Compare identity and count, not effective paint.
           // The existing paged span stack owns both chains; no name cache or

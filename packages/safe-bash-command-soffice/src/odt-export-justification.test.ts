@@ -42,6 +42,8 @@ for (const format of ["docx", "rtf"] as const) {
           assert.equal(run.children.find(n => n.localName === "color")?.attributes.find(a => a.localName === "val")?.value.toUpperCase(), "3466A3");
         }
       } else {
+        const controls = new TextDecoder().decode(output).split("{\\pard\\plain\\f1\\fs24\\").slice(1).map(part => part.slice(0, part.indexOf(" ")));
+        assert.deepEqual(controls, fixture.alignment.map(value => value === "distribute" ? "qd" : value === "both" ? "qj" : value === "right" ? "qr" : value === "center" ? "qc" : "ql"));
         const groups = new Map<number, number>(), colors = new Map<number, number>(), parser = rtfTextSteps(output.length);
         const paragraphs = [""];
         let step = parser.next();
@@ -56,7 +58,8 @@ for (const format of ["docx", "rtf"] as const) {
           else if (event.kind === "text") {
             if (event.paragraphEnd) paragraphs.push("");
             else {
-              assert.equal(event.alignment ?? "left", fixture.alignment[paragraphs.length - 1]);
+              // The text reader does not interpret qd; the exported controls are checked above.
+              if (fixture.alignment[paragraphs.length - 1] !== "distribute") assert.equal(event.alignment ?? "left", fixture.alignment[paragraphs.length - 1]);
               assert.equal(event.size, 18);
               assert.equal(event.color, 0x3466a3);
               paragraphs[paragraphs.length - 1] += event.value;
@@ -70,7 +73,7 @@ for (const format of ["docx", "rtf"] as const) {
   });
 
   for (const mode of ["cancel", "output-limit"] as const) it(`preserves existing ${format} output on justified export ${mode}`, async () => {
-    const input = new Uint8Array(await readFile(new URL("./fixtures/odt-export-justification/arial-justify-inherited.odt", import.meta.url)));
+    const input = new Uint8Array(await readFile(new URL("./fixtures/odt-export-justification/arial-distributed-inherited.odt", import.meta.url)));
     const fs = createMemoryFuseFileSystem(), controller = new AbortController(), previous = new TextEncoder().encode("previous output");
     try {
       await writeFuseFile(fs, "/input.odt", input);

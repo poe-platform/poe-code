@@ -1,0 +1,19 @@
+--- a/xpath.c
++++ b/xpath.c
+@@ -25,0 +26 @@
++#include <emscripten/emscripten.h>
+@@ -760,0 +762,10 @@
++/* Enter JavaScript periodically so Bun can interrupt compute-only Wasm. */
++static void
++xmlXPathPollInterrupt(void) {
++    static unsigned pollCount;
++    if (++pollCount == 4096) {
++        pollCount = 0;
++        EM_ASM({});
++    }
++}
++
+@@ -762 +773,2 @@
+-    ((ctxt->context->opLimit != 0) && (xmlXPathCheckOpLimit(ctxt, n) < 0))
++    (xmlXPathPollInterrupt(), \
++     ((ctxt->context->opLimit != 0) && (xmlXPathCheckOpLimit(ctxt, n) < 0)))

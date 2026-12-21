@@ -1,0 +1,16 @@
+--- a/libswscale/swscale.c
++++ b/libswscale/swscale.c
+@@ -615,6 +615,13 @@
+     solve_range_convert(src_min, src_max_lum, dst_min, dst_max_lum,
+                         src_bits, src_shift, mult_shift,
+                         &c->lumConvertRange_coeff, &c->lumConvertRange_offset);
++    /* Keep FFmpeg 7's RGB-to-gray8 rounding at half-integer samples.
++     * The newer endpoint-derived constants shift these samples downward. */
++    if (isAnyRGB(c->opts.src_format) && c->opts.dst_format == AV_PIX_FMT_GRAY8 &&
++        !c->opts.src_range) {
++        c->lumConvertRange_coeff = 19077;
++        c->lumConvertRange_offset = -39057361;
++    }
+     solve_range_convert(src_min, src_max_chr, dst_min, dst_max_chr,
+                         src_bits, src_shift, mult_shift,
+                         &c->chrConvertRange_coeff, &c->chrConvertRange_offset);

@@ -103,7 +103,7 @@ export function apngAst(): MediaAstPlugin {
         containerFormat: "apng", timescale: 1000000, duration, durationSeconds: duration / 1000000,
         tracks: [{ id: 1, type: "video", handlerType: "vide", timescale: 1000000, duration,
           language: "und", enabled: true, width, height,
-          codecDescriptions: [{ formatFourCC: "apng", codecName: "apng", width, height, pixFmt: "rgba" }],
+          codecDescriptions: [{ formatFourCC: "apng", codecName: "apng", codecTagString: "\0\0\0\0", width, height, pixFmt: "rgba" }],
           samples, decodedVideoFrames: frames, apngPlays: plays }], metadata: {}, byteLength: bytes.length
       };
     },

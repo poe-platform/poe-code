@@ -69,6 +69,7 @@ import { extractStereoColumns } from "./stereo3d-columns.js";
 import { packStereoPair } from "./stereo3d-pack.js";
 import { colorcorrect } from "./colorcorrect.js";
 import { lutyuv } from "./lutyuv.js";
+import { createAudioSideDataSelection } from "./audio-asidedata.js";
 import { deessAudio } from "./audio-deesser.js";
 import { declickAudio, parseDeclick } from "./audio-adeclick.js";
 import { deflicker } from "./deflicker.js";
@@ -2238,7 +2239,7 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
     const filters = parseFilterChain(expression);
     for (const filter of filters) {
       const name = filter.split("=", 1)[0]!.split("@", 1)[0]!;
-      if (name !== "tiltshelf" && name !== "biquad" && name !== "allpass" && !audioGraphFilterNames.has(name)) unsupportedFilter ??= name;
+      if (name !== "tiltshelf" && name !== "biquad" && name !== "allpass" && name !== "asidedata" && !audioGraphFilterNames.has(name)) unsupportedFilter ??= name;
     }
     const last = filters.at(-1)!;
     const split = last === "channelsplit" || last.startsWith("channelsplit=") || last.startsWith("channelsplit@") ? parseChannelSplit(last) : undefined;
@@ -16993,7 +16994,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       if (!["anull", "acopy", "ametadata", "arealtime", "asendcmd", "asetrate",
                         "asetnsamples", "ashowinfo", "afade", "silencedetect", "astats", "volume",
                         "aloop", "aresample", "apad", "adelay", "atempo", "aformat", "pan",
-                        "channelmap", "channelsplit", "asettb", "asetpts", "aselect", "atrim", "areverse", "earwax"
+                        "channelmap", "channelsplit", "asettb", "asetpts", "aselect", "asidedata", "atrim", "areverse", "earwax"
                       ].includes(filterName)) panSampleFormat = "flt";
                       if (filterName === "stereotools" &&
                         (!filteredChannelMask && filteredChannelNames?.some(name => name !== "") || filteredChannelMask === 0x30)) {
@@ -22031,12 +22032,14 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         stretched = [stretched[input.indexOf(selected[0]!)]!];
                         filteredChannelMask = audioSpeakerMasks[selected[0]!]!;
                         filteredChannelNames = undefined;
-                      } else if (["asettb", "asetpts", "aselect"].includes(filterName)) {
+                      } else if (["asettb", "asetpts", "aselect", "asidedata"].includes(filterName)) {
                         const timeBase = audioTimeBase ?? 1 / origRate;
                         const samplesPerTick = timeBase * origRate;
                         const toTicks = (pts: number) => Math.sign(pts) * Math.round(Math.abs(pts) / samplesPerTick);
-                        const selecting = trimmed === "aselect" || trimmed.startsWith("aselect=");
-                        const argument = trimmed.includes("=") ? trimmed.slice(trimmed.indexOf("=") + 1) : selecting ? "1" : filterName === "asettb" ? "intb" : "PTS";
+                        const selecting = filterName === "aselect" || filterName === "asidedata";
+                        const argument = trimmed.includes("=") ? trimmed.slice(trimmed.indexOf("=") + 1) : filterName === "asidedata" ? "" : selecting ? "1" : filterName === "asettb" ? "intb" : "PTS";
+                        const selectSideData = filterName === "asidedata" ? createAudioSideDataSelection(argument, origRate) : undefined;
+                        if (filterName === "asidedata" && !selectSideData) continue;
                         let expression = argument.startsWith("expr=") ? argument.slice(5) : argument;
                         if (filterName === "asettb") {
                           expression = "intb";
@@ -22084,7 +22087,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                           continue;
                         }
                         if (selecting) {
-                          const select = createAudioSelection(argument, origRate, timeBase);
+                          const select = selectSideData ?? createAudioSelection(argument, origRate, timeBase);
                           if (audioTimestamps.length === 0) select();
                           const selected: typeof audioTimestamps = [];
                           const selectedMetadata: typeof audioMetadata = [];
@@ -24105,6 +24108,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             if (msg.startsWith("Cannot find a matching stream for unlabeled input pad ")) return { exitCode: 234 };
             if (msg.startsWith("More input link labels specified for filter ")) return { exitCode: 234 };
             if (msg === "anull: no option name") return { exitCode: 234 };
+            if (msg.startsWith("asidedata: unsupported option ")) return { exitCode: 8 };
+            if (msg.startsWith("asidedata:") || msg.startsWith("asidedata enable:")) return { exitCode: err instanceof RangeError ? 222 : 234 };
             if (msg.startsWith("Unsupported audio filter:")) return { exitCode: 8 };
             if (msg.startsWith("showwavespic: unsupported option ")) return { exitCode: 8 };
             if (msg === "showwavespic: invalid split_channels" || msg === "showwavespic: invalid scale") return { exitCode: 234 };

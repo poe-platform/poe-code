@@ -22,6 +22,7 @@ flowchart LR
 | Apply an IIR filter | `ffmpeg -i /input.wav -af biquad=a0=1:a1=-0.25:a2=0.125:b0=0.5:b1=0.25:b2=0.125 /output.wav` (independent channel history across audio frames) |
 | Tilt the audio spectrum | `ffmpeg -i /input.wav -af tiltshelf=f=1000:t=q:w=0.5:g=6 /output.wav` (boost lows and cut highs around the center frequency) |
 | Shift audio phase | `ffmpeg -i /input.wav -af allpass=f=1000:t=q:w=0.5 /output.wav` (one- or two-pole filtering with per-channel history) |
+| Select or delete audio frame side data | `ffmpeg -i /input.wav -af asidedata=mode=delete:type=REPLAYGAIN /output.wav` (PCM has no frame side data: deletion preserves samples and metadata; `mode=select` produces empty audio; supports frame `enable` expressions) |
 | Generate a tone           | `ffmpeg -f lavfi -i sine=r=8000:d=0.25:f=400 /tone.wav` |
 | Transition between clips | `ffmpeg -i /a.mp4 -i /b.mp4 -filter_complex "[0:v][1:v]xfade=transition=slideright:duration=1:offset=2" /joined.mp4` |
 | Encode quality-based MP3 | `ffmpeg -i /input.wav -c:a libmp3lame -q:a 2 /output.mp3` |

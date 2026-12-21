@@ -2242,7 +2242,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // Keep layout advances for portion origins and background coverage,
       // independently of the integer widths emitted in the PDF font.
       let layoutLoss = 0, commentLayoutLoss = 0, spacingLoss = 0, afterTab = false;
-      let odtDecorationLoss = 0;
+      let odtDecorationLoss = 0, odtFontLoss = 0;
       let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined;
       let justifiedSpaces: ReturnType<typeof docxJustifiedSpaces> | undefined;
       let x = lineLeft, link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
@@ -2674,7 +2674,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
           await emitBookmarks(offset);
           await emitComments(offset);
-          x = next; commentLayoutLoss = 0; portionLeft = x; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; afterTab = true; trackedGlyphs = undefined; odtDecorationLoss = 0;
+          x = next; commentLayoutLoss = 0; portionLeft = x; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; afterTab = true; trackedGlyphs = undefined; odtDecorationLoss = 0;
           await emitComments(offset + 1);
           await pdf.append(`1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
           continue;
@@ -2729,13 +2729,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             while (portion && !portion.done && portion.value.offset < offset) portion = await portions!.next();
             const bookmarkBoundary = portion && !portion.done && portion.value.offset === offset;
             while (portion && !portion.done && portion.value.offset === offset) portion = await portions!.next();
-            const emptyInlineBoundary = odtBodyPaint && active?.portionStart === offset;
+            const odtHintBoundary = odtBodyPaint && active?.portionStart === offset;
             // SwPostItsPortion has zero print width, but ends the authored text
             // portion even when PDF annotation export is disabled.
             const commentBoundary = bodyPaint && !odtBodyPaint && commentOffset === offset;
             if (commentBoundary) { trackedGlyphs = undefined; paintedCharacter = ""; }
-            if (paintedStyle !== active || bookmarkBoundary || emptyFieldBoundary || emptyInlineBoundary || commentBoundary) {
-              const sameProperties = !bookmarkBoundary && !emptyFieldBoundary && !emptyInlineBoundary && !commentBoundary && sameDocxRunProperties(paintedStyle, active);
+            if (paintedStyle !== active || bookmarkBoundary || emptyFieldBoundary || odtHintBoundary || commentBoundary) {
+              const sameProperties = !bookmarkBoundary && !emptyFieldBoundary && !odtHintBoundary && !commentBoundary && sameDocxRunProperties(paintedStyle, active);
               const courierComment = commentBoundary && paintedStyle?.fontFamily === "Courier";
               // Complete the painted portion when the effective single underline
               // turns on or off. Equivalent imported declarations stay continuous.
@@ -2746,10 +2746,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 && !paintedStyle.revision && !active?.revision
                 && (paintedStyle.horizontalScale ?? 100) === 100
                 && (paintedStyle.underline === 1 && !active?.underline || !paintedStyle.underline && active?.underline === 1);
+              const odtStrikeBoundary = odtBodyPaint && paintedStyle && active
+                && paintedStyle.strike !== active.strike
+                && [false, true, "double"].includes(paintedStyle.strike ?? false)
+                && [false, true, "double"].includes(active.strike ?? false);
+              // SwAttrIter::GetNextAttr and SwTextFormatter::NewTextPortion keep
+              // character-style hints even when the effective strike is unchanged.
+              const odtPhysicalBoundary = odtBodyPaint && (odtStrikeBoundary || odtHintBoundary)
+                && paintFamily !== active?.fontFamily;
               // Effective weight or posture changes complete a layout portion;
               // equivalent declarations keep the current portion's glyph advances.
-              const odtPortionBoundary = paintedStyle && (emptyInlineBoundary || paintedStyle.color !== active?.color
-                || !!paintedStyle.bold !== !!active?.bold || !!paintedStyle.italic !== !!active?.italic || odtUnderlineBoundary);
+              const odtPortionBoundary = paintedStyle && (odtHintBoundary || paintedStyle.color !== active?.color
+                || !!paintedStyle.bold !== !!active?.bold || !!paintedStyle.italic !== !!active?.italic || odtUnderlineBoundary || odtStrikeBoundary);
               const continuousOdtPaint = paintFamily !== active?.fontFamily && paintedStyle?.sourceFontFamily?.toLowerCase() === "arial"
                 && !odtPortionBoundary;
               // Round the completed layout width, including automatic scripts whose
@@ -2758,15 +2766,17 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               // ODT's authored Arial uses Helvetica layout metrics and real Arial
               // glyph paint; complete that layout portion before moving the cursor.
               if (!sameProperties && (bodyPaint || endnotePaint && !paintedStyle?.verticalAlign) && !wordSpacing && paintedStyle
-                && (courierComment || paintedStyle.verticalAlign || odtBodyPaint && paintedStyle.fontFamily === "Helvetica" && paintedStyle.sourceFontFamily?.toLowerCase() === "arial" && odtPortionBoundary
+                && (courierComment || odtPhysicalBoundary || paintedStyle.verticalAlign || odtBodyPaint && paintedStyle.fontFamily === "Helvetica" && paintedStyle.sourceFontFamily?.toLowerCase() === "arial" && odtPortionBoundary
                   || paintedStyle.fontFamily === "Arial" || paintedStyle.fontFamily === "Times New Roman" || bodyPaint && paintedStyle.fontFamily === "Carlito" && !paintedStyle.pageField)
                 && !paintedStyle.characterSpacing && !paintedStyle.autoKerning && !paintedStyle.smallCaps
                 && !paintedStyle.rotation && !paintedStyle.image && !paintedStyle.math && (!paintedStyle.pageField || bodyPaint)
                 && (paintedStyle.horizontalScale ?? 100) === 100) {
                 const width = x + layoutLoss - portionLeft;
-                // Comment portions use physical Courier advances; glyph paint
-                // and the independent annotation cursor keep their own widths.
-                const physicalLoss = courierComment ? commentLayoutLoss - commentPortionStart : 0;
+                // GetTextSize completes the physical font's advance array in twips;
+                // SwLinePortion::Move advances by that width, not PDF /Widths.
+                // Courier comments keep their independent annotation cursor.
+                const physicalLoss = odtPhysicalBoundary ? odtFontLoss : courierComment ? commentLayoutLoss - commentPortionStart : 0;
+                // GetTextSize uses KernArray's default one subunit per twip.
                 const rounding = Math.round((width + physicalLoss) * 20 + 1e-9) / 20 - width;
                 layoutLoss += rounding;
                 if (courierComment) commentLayoutLoss -= rounding;
@@ -2785,7 +2795,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 x += adjustment;
                 await pdf.append(`${(active?.horizontalScale ?? 100) / 100} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
               }
-              if (!sameProperties && !continuousOdtPaint) { portionLeft = x; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; }
+              if (!sameProperties && !continuousOdtPaint) { portionLeft = x; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; }
             }
             hasRevision ||= !!active?.revision;
             if (hasRunBorders) await changeRunBorder(active);
@@ -2843,6 +2853,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const layoutTracking = preciseTracking ? docxFitSpacing(active?.characterSpacing, paintSize) : tracking;
               if (commentFont) commentLayoutLoss += (commentFont.getAdvanceWidthUnits(commentFont.getGlyphId(32)) * paintSize / commentFont.unitsPerEm
                 - docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * scale * (retainGaps ? end - offset : 1);
+              if (odtBodyPaint && paintFamily !== active?.fontFamily && !wordSpacing)
+                odtFontLoss += (docxFitWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, paintFamily)
+                  - docxFitWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * scale * (retainGaps ? end - offset : 1);
               const spaceLayoutLoss = (preciseLayout || endnoteLayout) && !wordSpacing
                 ? (docxFitWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
                   - docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, paintFamily, false, 0, bodyPaint || endnoteLayout)) * scale : 0;
@@ -3031,6 +3044,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   if (glyph) commentLayoutLoss += (commentFont.getAdvanceWidthUnits(glyph) * fontSize / commentFont.unitsPerEm
                     - docxRunWidth(character, fontSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * scale;
                 }
+                if (odtBodyPaint && paintFamily !== active?.fontFamily)
+                  odtFontLoss += (docxFitWidth(value, fontSize, active?.bold ?? heading, !!active?.italic, paintFamily)
+                    - docxFitWidth(value, fontSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * scale;
                 if (preciseLayout || endnoteLayout)
                   layoutLoss += (docxFitWidth(value, fontSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) - painted) * scale;
                 return rotation ? docxRotationAdvance(value, {...active, size: fontSize, horizontalScale: 100, characterSpacing: 0}) : painted;
@@ -3046,7 +3062,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       // Keep its source bytes, but neither paint nor advance a glyph.
                       const width = x + layoutLoss - portionLeft;
                       x = portionLeft + Math.round(width * 20) / 20;
-                      portionLeft = x; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; layoutLoss = 0; trackedGlyphs = undefined;
+                      portionLeft = x; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; layoutLoss = 0; trackedGlyphs = undefined;
                       paintedCharacter = ""; kernEnabled = false;
                       await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                       if (part === "\u00ad" && hyphen && lastWord && index === parts.length - 2 && drawEnd === limit)
@@ -3069,7 +3085,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 if (hardPortion) {
                   // Hard blanks and nonbreaking hyphens have independent Writer layout widths.
                   x = portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20;
-                  portionLeft = x; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; layoutLoss = 0; trackedGlyphs = undefined;
+                  portionLeft = x; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; layoutLoss = 0; trackedGlyphs = undefined;
                   paintedCharacter = ""; kernEnabled = false;
                   await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                 }
@@ -3222,7 +3238,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 }
                 if (hardPortion) {
                   x = portionLeft + Math.round((x + layoutLoss - portionLeft) * 20) / 20;
-                  portionLeft = x; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; layoutLoss = 0; trackedGlyphs = undefined;
+                  portionLeft = x; odtFontLoss = 0; scriptWordLayout = 0; commentPortionStart = commentLayoutLoss; layoutLoss = 0; trackedGlyphs = undefined;
                   paintedCharacter = ""; kernEnabled = false;
                   await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                 }

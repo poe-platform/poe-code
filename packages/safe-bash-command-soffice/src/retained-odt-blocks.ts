@@ -605,7 +605,10 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             size: resolved.size, bold: resolved.bold, italic: resolved.italic,
             family: await families.get(BigInt(span.open)) ?? emptyParagraph.family};
           const hintStart = !presentation && !cell && !textFrame && !endnotesStarted && !hidden
-            && resolved.hasStyle ? length : -1;
+            && resolved.hasStyle ? resolved.strikeHint ? -2 : length : -1;
+          // Named strike/reset styles retain Writer text hints even when their
+          // effective decoration matches the surrounding text.
+          if (hintStart === -2) portionStart = length;
           if ((await index.token(span.open)).empty) {
             if (hintStart >= 0) portionStart = length;
           } else {
@@ -631,7 +634,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const bytes = await storage.read(stack, 88), view = new DataView(bytes.buffer, bytes.byteOffset, 88);
         // Compare effective byte offsets, after ordinary whitespace collapse.
         // Empty hints carry a boundary, never the discarded font's metrics.
-        if (view.getFloat64(80) === length) portionStart = length;
+        if (view.getFloat64(80) === length || view.getFloat64(80) === -2) portionStart = length;
         face = view.getFloat64(72) ? {position: view.getFloat64(64), size: view.getFloat64(72)} : undefined;
         overlineWords = bytes[62]! & 128 ? undefined : !!(bytes[62]! & 64);
         turkishCase = bytes[62]! & 32 ? undefined : !!(bytes[62]! & 16);

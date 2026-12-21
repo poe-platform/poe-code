@@ -1047,8 +1047,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 && !previousStyle?.autoKerning && !previousStyle?.rotation && !previousStyle?.pageField && !image && !math
                 ? docxCursorWidth(chunk, size, bold, italic, family) : NaN;
               portionWidth += width;
-              portionFit += !characterSpacing && !border && !position && !smallCaps && !escapementSize && horizontalScale === 100
-                ? docxFitWidth(chunk, size, bold, italic, family) + (autoKerning ? width - docxRunWidth(chunk, size, bold, italic, family) : 0) : NaN;
+              // Completed text uses layout tracking, not quantized PDF TJ advances.
+              // SwBlankPortion owns its width; negative kern adds nothing beside it.
+              portionFit += characterSpacing <= 0 && !border && !position && !smallCaps && !escapementSize && horizontalScale === 100
+                ? docxFitWidth(chunk, size, bold, italic, family)
+                  + docxTextTracking(chunk, docxFitSpacing(characterSpacing, size))
+                  + (leadingTracking < 0 ? docxFitSpacing(characterSpacing, size) : 0)
+                  + (autoKerning ? width - docxRunWidth(chunk, size, bold, italic, family) : 0) : NaN;
               if (integerPaintWidths && runX !== layoutX) {
                 runX = layoutX;
                 await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
@@ -1098,7 +1103,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 runX += Math.round(portionFit * 20 + 1e-9) / 20 - portionWidth;
                 await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
               }
-              portionFit = portionWidth = commentFit = 0; paintedX = undefined;
+              portionFit = portionWidth = commentFit = 0; trackedGlyphs = undefined; paintedX = undefined;
             };
             for (const character of value) {
               if (characterPosition === nextLine) {
@@ -1171,7 +1176,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 if (paintSize !== size) { await flush(); size = paintSize; }
                 // Writer completes the text and each hard portion separately, across
                 // storage chunks and equivalent XML runs, using original hmtx widths.
-                const hardPortion = integerPaintWidths && (character === "\u00a0" || character === "\u2011") && !characterSpacing
+                // Tracked underline extents still use their unsplit decoration run.
+                const hardPortion = integerPaintWidths && (character === "\u00a0" && characterSpacing <= 0 && (!characterSpacing || !underline) || character === "\u2011" && !characterSpacing)
                   && !border && !position && !smallCaps && !escapementSize && horizontalScale === 100
                   && !previousStyle?.autoKerning && !previousStyle?.rotation && !previousStyle?.pageField;
                 if (hardPortion) await finishHardPortion();
@@ -1233,7 +1239,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const value = decoder.decode(bytes.subarray(offset, offset + length), {stream: true});
               if (value) {
                 if (!sameDocxRunProperties(previousStyle, active)) {
-                  if (integerPaintWidths && Number.isFinite(portionFit) && !previousStyle?.rotation
+                  if (integerPaintWidths && !previousStyle?.characterSpacing && Number.isFinite(portionFit) && !previousStyle?.rotation
                     && !previousStyle?.pageField && !previousStyle?.image && !previousStyle?.math) {
                     // Complete formatting and field portions in Writer layout units.
                     // Accumulate across equivalent XML runs and bounded storage chunks,

@@ -61,17 +61,19 @@ it(`preserves table hard-blank advances ${sample.id} (${route})`, async () => {
   }
 });
 
-// Zero tracking now completes hard-blank portions: at 8pt Arial, H/HH/blank
+// Both zero and negative tracking complete hard-blank portions: at 8pt Arial, H/HH/blank
 // occupy 5.8/11.55/2.2pt versus PDF advances 5.776/11.552/2.216. Include the
 // following ordinary space: a final untracked H also completes to 5.8pt
 // before changing back to the 12pt run, rather than retaining 5.776pt.
 // Device quantization makes the first tracked H interval 4.472pt (recorded
 // ordinary-cell control), versus its 5.776pt untracked PDF advance.
+// A completed HH contracts by the clamped 1.3pt; blanks add no contraction.
+// The following formatting run retains its existing raw negative endpoint.
 for (const [text, shifts] of [
-  ["\u00a0HH", [0, 0.016, -1.288, -1.272]],
-  ["HH\u00a0", [0, -1.304, -1.302, -1.27]],
-  ["H\u00a0\u00a0H", [0, -0.024, -0.008, 0.008, 0]],
-  ["\u00a0H\u00a0H\u00a0", [0, 0.016, -0.008, 0.008, -0.016, 0.024]]
+  ["\u00a0HH", [0, 0, -1.304, -1.294]],
+  ["HH\u00a0", [0, -1.304, -1.3, -1.3]],
+  ["H\u00a0\u00a0H", [0, 0, 0, 0, -0.024]],
+  ["\u00a0H\u00a0H\u00a0", [0, 0, 0, 0, 0, 0]]
 ] as const) for (const route of ["command", "sync"] as const)
 it(`preserves repeated and edge cell hard blanks ${JSON.stringify(text)} (${route})`, async () => {
   const plain = await convert(await fixture(text, 0), route), tracked = await convert(await fixture(text), route);
@@ -95,13 +97,15 @@ it(`measures hard-blank cell portions for right alignment (${route})`, async () 
   const plain = await convert(await fixture("HH\u00a0HH", 0, "none", 6000, "right"), route);
   const tracked = await convert(await fixture("HH\u00a0HH", -40, "none", 6000, "right"), route);
   // The zero-tracking baseline now completes text and hard-blank alignment
-  // portions independently. Tracked paint is unchanged; the corrected plain
+  // portions independently. Alignment measurement is unchanged; the plain
   // line begins one twip later than whole-run alignment measurement.
   const first = tracked.glyphs[0]!.matrix[4] - plain.glyphs[0]!.matrix[4];
   assert.ok(Math.abs(first - 2.546) < 0.002, `line shift ${first}`);
   const after = tracked.glyphs.find(g => g.unicode === "A")!, plainAfter = plain.glyphs.find(g => g.unicode === "A")!;
-  // The final plain HH now completes from 11.552pt to 11.55pt before " After".
-  assert.ok(Math.abs(after.matrix[4] - plainAfter.matrix[4] + 0.02 - (11.552 - 11.55)) < 0.002, `after shift ${after.matrix[4] - plainAfter.matrix[4]}`);
+  // Two HH portions contract by 1.3pt each; the final formatting endpoint
+  // retains raw PDF widths/tracking, unlike the completed first HH portion.
+  const afterShift = first - 2.6 + (11.552 - 11.55) + (1.3 - 1.296);
+  assert.ok(Math.abs(after.matrix[4] - plainAfter.matrix[4] - afterShift) < 0.002, `after shift ${after.matrix[4] - plainAfter.matrix[4]}`);
 });
 
 for (const route of ["command", "sync"] as const)

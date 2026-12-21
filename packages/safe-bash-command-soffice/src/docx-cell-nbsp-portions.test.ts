@@ -9,11 +9,15 @@ import {runSofficeFileCli} from "./index.js";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCliSync} from "./index.js";
 import alignment from "./fixtures/docx-nbsp-tracking/table-alignment.json" with {type: "json"};
+import negative from "./fixtures/docx-nbsp-tracking/table-negative-portions.json" with {type: "json"};
 import reference from "./fixtures/docx-nbsp-tracking/table-portions.json" with {type: "json"};
 
 // Recorded converter 2.7.2 / LibreOfficeDev 24.8.8 WASM, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0.
 // Explanatory core d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1: itrform2.cxx SwBlankPortion,
-// porexp.cxx GetExpText/Format, fntcache.cxx GetTextSize. No live reference runtime.
+// porexp.cxx GetExpText/Format, fntcache.cxx GetTextSize and porrst.cxx
+// SwKernPortion::FormatEOL. The negative recordings include every glyph and
+// the following body paragraph; 8/18pt cases also check device-state resets.
+// No live reference runtime.
 const source = await readFile(new URL("./fixtures/docx-nbsp-tracking/table.docx", import.meta.url));
 function fixture(xml: string) {
   const entries = readZipArchiveEntries(source);
@@ -57,7 +61,7 @@ it(`aligns measured table portions ${JSON.stringify(sample.text)} ${sample.align
 });
 
 for (const route of ["command", "sync"] as const)
-for (const sample of reference)
+for (const sample of [...reference, ...negative])
 it(`rounds only table hard-blank portions: ${sample.name} (${route})`, async () => {
   const glyphs = await convert(sample.xml, route);
   assert.equal(glyphs.length, sample.glyphs.length);
@@ -73,9 +77,31 @@ it(`rounds only table hard-blank portions: ${sample.name} (${route})`, async () 
   }
 });
 
+// Center/right alignment remains a separate contract. Preserve the current
+// first origins while comparing only relative cell paint to the WASM recording.
 for (const route of ["command", "sync"] as const)
-it(`keeps table portion widths across identical XML runs and UTF-8 chunks (${route})`, async t => {
-  const sample = reference.find(sample => sample.name === "table-nbsp-12")!;
+for (const [name, origins] of [["s12-k-20-left", [216.7, 343.3]], ["s12-k-40-left", [217.696, 345.292]]] as const)
+for (const [index, alignment] of ["center", "right"].entries())
+it(`preserves first origin and completes relative portions: ${name} ${alignment} (${route})`, async () => {
+  const sample = negative.find(sample => sample.name === name)!;
+  const glyphs = await convert(sample.xml.replace('w:val="left"', `w:val="${alignment}"`), route);
+  assert.equal(glyphs.length, sample.glyphs.length);
+  assert.ok(Math.abs(glyphs[0]!.matrix[4] - origins[index]!) < 0.0001);
+  for (const [i, glyph] of glyphs.entries()) {
+    const expected = sample.glyphs[i]!, cell = i < sample.cellLength;
+    const shift = cell ? origins[index]! - sample.glyphs[0]!.x : 0;
+    assert.equal(glyph.unicode, expected.text);
+    assert.ok(Math.abs(glyph.matrix[4] - shift - expected.x) < 0.002);
+    assert.ok(Math.abs(glyph.baselineY - expected.y) < 0.002);
+    assert.equal(glyph.fontSize, cell ? sample.size : 12);
+    assert.equal(glyph.fontName.split("+").at(-1), "LiberationSans");
+    assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
+  }
+});
+
+for (const route of ["command", "sync"] as const)
+for (const sample of [reference.find(sample => sample.name === "table-nbsp-12")!, ...negative.filter(sample => sample.name.startsWith("s12-"))])
+it(`keeps table portion widths across identical XML runs and UTF-8 chunks: ${sample.name} (${route})`, async t => {
   const whole = await convert(sample.xml, route);
   const table = RetainedOfficeBlocks.prototype.table;
   let chunks = 0;
@@ -98,6 +124,9 @@ it(`keeps table portion widths across identical XML runs and UTF-8 chunks (${rou
     assert.equal(glyph.unicode, whole[index]!.unicode);
     assert.ok(Math.abs(glyph.matrix[4] - whole[index]!.matrix[4]) < 0.000001);
     assert.equal(glyph.baselineY, whole[index]!.baselineY);
+    assert.equal(glyph.fontName, whole[index]!.fontName);
+    assert.equal(glyph.fontSize, whole[index]!.fontSize);
+    assert.deepEqual(glyph.color, whole[index]!.color);
   }
 });
 
@@ -123,10 +152,10 @@ it(`keeps a table hard-blank word on one line (${route})`, async () => {
   assert.ok(Math.abs(glyphs[8]!.matrix[4] - 101.45) < 0.002);
 });
 
-for (const separator of ["\u00a0", "\u2011"])
+for (const [separator, sample] of [["\u00a0", reference[0]!], ["\u2011", reference[0]!], ["\u00a0", negative.find(sample => sample.name === "s12-k-40-left")!]] as const)
 for (const failure of ["none", "input limit", "output limit", "cancel", "storage"] as const)
-it(`bounds table portion storage and preserves atomic output on ${failure} (U+${separator.codePointAt(0)!.toString(16)})`, async t => {
-  const input = fixture(reference[0]!.xml.replaceAll("\u00a0", separator)), backing = createMemoryFuseFileSystem(), scratch = new Set<unknown>();
+it(`bounds table portion storage and preserves atomic output on ${failure} (${sample.name}, U+${separator.codePointAt(0)!.toString(16)})`, async t => {
+  const input = fixture(sample.xml.replaceAll("\u00a0", separator)), backing = createMemoryFuseFileSystem(), scratch = new Set<unknown>();
   const fs = {...backing,
     async createAnonymous(...args: Parameters<NonNullable<typeof backing.createAnonymous>>) {
       const entry = await backing.createAnonymous!(...args); scratch.add(entry.fh); return entry;

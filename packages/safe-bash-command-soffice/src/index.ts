@@ -3962,7 +3962,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (!sameDocxRunProperties(previousStyle, active)) {
               // Finish the preceding formatting portion in Writer layout units;
               // equivalent XML runs retain their separate painted endpoint.
-              if (Number.isFinite(portionFit)) {
+              if (!previousStyle?.characterSpacing && Number.isFinite(portionFit)) {
                 if (Number.isFinite(commentFit)) commentCorrection += (Math.round(commentFit * 20 + 1e-9) - Math.round(portionFit * 20 + 1e-9)) / 20;
                 x += Math.round(portionFit * 20 + 1e-9) / 20 - portionWidth;
               }
@@ -3981,12 +3981,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               tab = cellText.indexOf("\t", offset);
               continue;
             }
-            const roundHardPortions = !!bodyTextOriginOffset && !active?.characterSpacing && !active?.border && !active?.position
+            const roundHardPortions = !!bodyTextOriginOffset && (active?.characterSpacing ?? 0) <= 0 && (!active?.characterSpacing || !active.underline) && !active?.border && !active?.position
               && !active?.smallCaps && !active?.escapementSize && (active?.horizontalScale ?? 100) === 100
               && !active?.autoKerning && !active?.rotation && !active?.pageField && !active?.image && !active?.math;
             if (hardBlankAt >= 0 && hardBlankAt < offset) hardBlankAt = cellText.indexOf("\u00a0", offset);
             if (hardHyphenAt >= 0 && hardHyphenAt < offset) hardHyphenAt = cellText.indexOf("\u2011", offset);
-            const hardPortionAt = Math.min(hardBlankAt < 0 ? Infinity : hardBlankAt, hardHyphenAt < 0 ? Infinity : hardHyphenAt);
+            const hardPortionAt = Math.min(hardBlankAt < 0 ? Infinity : hardBlankAt, hardHyphenAt < 0 || active?.characterSpacing ? Infinity : hardHyphenAt);
             const hardPortion = roundHardPortions && offset === hardPortionAt;
             if (hardPortion) {
               // Complete the preceding layout portion, not each glyph or XML run.
@@ -3994,7 +3994,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 if (Number.isFinite(commentFit)) commentCorrection += (Math.round(commentFit * 20 + 1e-9) - Math.round(portionFit * 20 + 1e-9)) / 20;
                 x += Math.round(portionFit * 20 + 1e-9) / 20 - portionWidth;
               }
-              portionFit = portionWidth = commentFit = 0; paintedX = undefined;
+              portionFit = portionWidth = commentFit = 0; trackedGlyphs = undefined; paintedX = undefined;
             }
             const end = Math.min(cellText.length, active ? active.end : next?.start ?? cellText.length, tab < 0 ? Infinity : tab,
               roundHardPortions ? hardPortionAt + (hardPortion ? 1 : 0) : Infinity);
@@ -4037,7 +4037,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             emitCellComments(end, point => {
               const prefix = value.slice(0, Math.max(0, point - offset));
               // SwTextCursor sums physical portion widths, independently of PDF advances.
-              if (roundHardPortions && Number.isFinite(commentFit)) return x + commentCorrection + commentFit - portionWidth
+              if (roundHardPortions && !active?.characterSpacing && Number.isFinite(commentFit)) return x + commentCorrection + commentFit - portionWidth
                 + docxCursorWidth(prefix, size, !!active?.bold, !!active?.italic, active?.fontFamily);
               return x + commentCorrection + docxRunWidth(prefix, size, !!active?.bold, !!active?.italic, active?.fontFamily, autoKerning) * scale
                 + docxTextTracking(prefix, spacing) + (prefix ? leadingTracking + leadingPair : 0);
@@ -4180,15 +4180,17 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             previousSpacing = active?.characterSpacing ?? 0;
             previousCharacter = value.at(-1) ?? previousCharacter;
             x += advance; draws++;
-            commentFit += cellComments.length && roundHardPortions ? docxCursorWidth(value, size, !!active?.bold, !!active?.italic, active?.fontFamily) : NaN;
+            commentFit += cellComments.length && roundHardPortions && !active?.characterSpacing ? docxCursorWidth(value, size, !!active?.bold, !!active?.italic, active?.fontFamily) : NaN;
             portionWidth += advance;
             portionFit += roundHardPortions || autoKerning && !active?.characterSpacing && !active?.border && !active?.position && scale === 1
               ? docxFitWidth(value, size, !!active?.bold, !!active?.italic, active?.fontFamily)
+                + docxTextTracking(value, docxFitSpacing(active?.characterSpacing, size))
+                + (leadingTracking < 0 ? docxFitSpacing(active?.characterSpacing, size) : 0)
                 + (autoKerning ? advance - docxRunWidth(value, size, !!active?.bold, !!active?.italic, active?.fontFamily) : 0) : NaN;
             if (hardPortion) {
               if (Number.isFinite(commentFit)) commentCorrection += (Math.round(commentFit * 20 + 1e-9) - Math.round(portionFit * 20 + 1e-9)) / 20;
               x += Math.round(portionFit * 20 + 1e-9) / 20 - portionWidth;
-              portionFit = portionWidth = commentFit = 0; paintedX = undefined;
+              portionFit = portionWidth = commentFit = 0; trackedGlyphs = undefined; paintedX = undefined;
             }
             if (runBox) runBox.right = x - docxCharacterSpacing(Math.max(0, active?.characterSpacing ?? 0), size);
             }

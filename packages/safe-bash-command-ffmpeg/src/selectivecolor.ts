@@ -53,6 +53,7 @@ export async function selectivecolor(
       const secondary = corrections[red === minimum ? 3 : green === minimum ? 4 : 5]!;
       for (let channel = 0; channel < 3; channel++) {
         const sample = frame.data[offset + channel]!;
+        // FFmpeg multiplies by a float32 reciprocal rather than dividing by 255.
         const value = Math.fround(sample * Math.fround(1 / 255));
         const headroom = Math.fround(1 - value);
         let adjusted = sample;

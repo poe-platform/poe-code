@@ -600,7 +600,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         if (!opened && !docx) continue;
         const repeat = Number(await tables?.repeats.get(BigInt(token.range.start)) ?? 1n);
         if (docx && cells + repeat > 63) throw new Error("Unsupported ODT table grid: expected at most 63 columns");
-        const cell = hasRuns || !opened || merge === 2n ? undefined : await retainXmlText(storage, textUntil(tag), signal);
+        const cell = docx || hasRuns || !opened || merge === 2n ? undefined : await retainXmlText(storage, textUntil(tag), signal);
         if (!cells) {
           if (!rows) {
             if (structured) await markup(html ? "<table>\n" : "<w:tbl>"); else if (blocks) await add(separator);
@@ -634,17 +634,35 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
               for (const side of ["top", "left", "bottom", "right"]) await markup(`<w:${side} w:w="0" w:type="dxa"/>`);
               await markup("</w:tcMar>");
             }
-            await markup("</w:tcPr><w:p>");
+            await markup("</w:tcPr>");
             if (!occurrence) {
               bodyStart = count;
-              if (opened && merge !== 2n && hasRuns) await docxRuns(tag);
-              else if (cell) { await markup("<w:r><w:t>"); await add(await escaped(cell)); await markup("</w:t></w:r>"); }
+              if (opened && merge !== 2n) for (;;) {
+                signal.throwIfAborted();
+                const next = await tokens.next();
+                if (next.done) break;
+                const paragraph = next.value;
+                const paragraphTag = paragraph.kind === "start-name" || paragraph.kind === "end-name" ? await name(paragraph) : "";
+                if (paragraph.kind === "end-name" && paragraphTag === tag) break;
+                if (paragraph.kind !== "start-name" || paragraphTag !== "text:p" && paragraphTag !== "text:h") continue;
+                const opened = await opening(paragraphTag === "text:h");
+                await paragraphStart(paragraphTag, paragraph);
+                if (opened) {
+                  if (hasRuns) await docxRuns(paragraphTag);
+                  else {
+                    const text = await retainXmlText(storage, textUntil(paragraphTag), signal);
+                    await markup("<w:r><w:t>"); await add(await escaped(text)); await markup("</w:t></w:r>");
+                  }
+                }
+                await paragraphEnd(paragraph);
+              }
+              if (count === bodyStart) await markup("<w:p/>");
               bodyEnd = count;
             } else for (let index = bodyStart; index < bodyEnd; index++) {
               signal.throwIfAborted();
               await add({position: Number(await spans.get(BigInt(index * 2))), size: Number(await spans.get(BigInt(index * 2 + 1)))});
             }
-            await markup("</w:p></w:tc>");
+            await markup("</w:tc>");
           }
         }
         else if (html) { await markup("<td>"); await add(await escaped(cell!)); await markup("</td>"); }

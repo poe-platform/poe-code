@@ -61,7 +61,7 @@ for (const expected of reference.cases) it(`retains recorded WASM editing minute
   const withoutMetadata = readZipArchiveEntries(input);
   withoutMetadata.delete("meta.xml");
   const baseline = inspect(await convert(createStoredZipArchive(Object.fromEntries(withoutMetadata))), 0);
-  for (const [path, bytes] of baseline) if (path !== "docProps/app.xml") assert.deepEqual(actual.get(path), bytes, path);
+  for (const [path, bytes] of baseline) if (path !== "docProps/app.xml" && !(expected.id.endsWith("-linked") && path === "word/document.xml")) assert.deepEqual(actual.get(path), bytes, path);
 });
 
 it("resolves duration namespaces while preserving unrelated core properties", async () => {

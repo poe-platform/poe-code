@@ -5,7 +5,7 @@ import { retainXmlText } from "./retained-xml-text.js";
 import type { SofficeSnapshot } from "./retained-input.js";
 
 /** Retain date switches and refreshed results by field offset in caller storage. */
-export async function retainOdtDateFields(xml: RetainedXml, styles: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal, fieldName: "creation-date" | "modification-date" | "print-date" | "user-defined", value: SofficeSnapshot | SpanMap | undefined): Promise<IntegerTable | undefined> {
+export async function retainOdtDateFields(xml: RetainedXml, styles: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal, fieldName: "creation-date" | "modification-date" | "print-date" | "user-defined" | "editing-duration", value: SofficeSnapshot | SpanMap | number | undefined): Promise<IntegerTable | undefined> {
   const encoder = new TextEncoder(), decoder = new TextDecoder();
   let found = false;
   for await (const token of xml.tokens()) {
@@ -24,10 +24,15 @@ export async function retainOdtDateFields(xml: RetainedXml, styles: RetainedXml 
     if (range && range.length <= 32) for await (const bytes of document.xml.value(range, true)) value += decoder.decode(bytes);
     return value;
   };
-  const render = async (document: OfficeXml, style: OfficeElement, source: SofficeSnapshot | undefined) => {
-    const timestamp = source && source.size <= 64 ? decoder.decode(await storage.read(source.position, source.size)).trim() : "";
+  const render = async (document: OfficeXml, style: OfficeElement, source: SofficeSnapshot | number | undefined) => {
+    const timestamp = typeof source !== "number" && source && source.size <= 64 ? decoder.decode(await storage.read(source.position, source.size)).trim() : "";
     // ODF stores the document's wall-clock value; do not shift it to the host zone.
-    const date = timestamp && Number.isFinite(Date.parse(timestamp)) ? [timestamp.slice(0, 4), timestamp.slice(5, 7), timestamp.slice(8, 10), timestamp.slice(11, 13) || "00", timestamp.slice(14, 16) || "00", timestamp.slice(17, 19) || "00"] : undefined;
+    let date = timestamp && Number.isFinite(Date.parse(timestamp)) ? [timestamp.slice(0, 4), timestamp.slice(5, 7), timestamp.slice(8, 10), timestamp.slice(11, 13) || "00", timestamp.slice(14, 16) || "00", timestamp.slice(17, 19) || "00"] : undefined;
+    if (typeof source === "number") {
+      const truncate = await text(document, await document.attribute(style, "truncate-on-overflow"));
+      const hours = Math.floor(source / 3600);
+      date = ["", "", "", String(truncate === "false" || truncate === "0" ? hours : hours % 24).padStart(2, "0"), String(Math.floor(source / 60) % 60).padStart(2, "0"), String(source % 60).padStart(2, "0")];
+    }
     let supported = true;
     const parts = async function* (result: boolean) {
       for await (const part of document.elements(style.open + 1, style.end, ["year", "month", "day", "hours", "minutes", "seconds", "text"], true)) {
@@ -55,7 +60,7 @@ export async function retainOdtDateFields(xml: RetainedXml, styles: RetainedXml 
   };
   for (const document of [definitions, content]) {
     if (!document) continue;
-    for await (const style of document.elements(0, document.count, ["date-style"])) {
+    for await (const style of document.elements(0, document.count, [fieldName === "editing-duration" ? "time-style" : "date-style"])) {
       const name = await document.attribute(style, "name");
       if (!name) continue;
       const key = await retainXmlText(storage, document.xml.value(name, true), signal, false);
@@ -77,7 +82,7 @@ export async function retainOdtDateFields(xml: RetainedXml, styles: RetainedXml 
       const name = await content.attribute(field, "name");
       if (name) timestamp = await value.get(await retainXmlText(storage, xml.value(name, true), signal, false));
     }
-    const styles = document.elements(bounds.position, bounds.size + 1, ["date-style"]);
+    const styles = document.elements(bounds.position, bounds.size + 1, [fieldName === "editing-duration" ? "time-style" : "date-style"]);
     const style = await styles.next();
     if (style.done) continue;
     const rendered = await render(document, style.value, timestamp);

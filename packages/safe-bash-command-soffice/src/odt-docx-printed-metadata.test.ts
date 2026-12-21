@@ -76,7 +76,7 @@ for (const expected of reference.cases) it(`retains the recorded WASM last-print
   const withoutMetadata = readZipArchiveEntries(input);
   withoutMetadata.delete("meta.xml");
   const baseline = inspect(await convert(createStoredZipArchive(Object.fromEntries(withoutMetadata))), null);
-  for (const [path, bytes] of baseline) if (path !== "_rels/.rels" && path !== "[Content_Types].xml") assert.deepEqual(actual.get(path), bytes, path);
+  for (const [path, bytes] of baseline) if (path !== "_rels/.rels" && path !== "[Content_Types].xml" && !(expected.kind === "linked" && path === "word/document.xml")) assert.deepEqual(actual.get(path), bytes, path);
 });
 
 it("resolves print-date namespaces and preserves unrelated properties without inventing absent dates", async () => {

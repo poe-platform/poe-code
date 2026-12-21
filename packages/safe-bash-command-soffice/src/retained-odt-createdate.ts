@@ -5,7 +5,7 @@ import { retainXmlText } from "./retained-xml-text.js";
 import type { SofficeSnapshot } from "./retained-input.js";
 
 /** Retain date switches and refreshed results by field offset in caller storage. */
-export async function retainOdtDateFields(xml: RetainedXml, styles: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal, fieldName: "creation-date" | "modification-date", value: SofficeSnapshot | undefined): Promise<IntegerTable | undefined> {
+export async function retainOdtDateFields(xml: RetainedXml, styles: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal, fieldName: "creation-date" | "modification-date" | "print-date", value: SofficeSnapshot | undefined): Promise<IntegerTable | undefined> {
   const encoder = new TextEncoder(), decoder = new TextDecoder();
   let found = false;
   for await (const token of xml.tokens()) {

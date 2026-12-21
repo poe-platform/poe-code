@@ -120,7 +120,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
     let section = "", documentPrefix = docxDocumentPrefix;
     let paragraphs: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>> | undefined;
     let lists: IntegerTable | undefined;
-    let creationDates: IntegerTable | undefined, modificationDates: IntegerTable | undefined;
+    let creationDates: IntegerTable | undefined, modificationDates: IntegerTable | undefined, printDates: IntegerTable | undefined;
     let runs: OdtDocxRuns | undefined;
     let tables: Awaited<ReturnType<typeof retainOdtDocxTableWidths>> | undefined;
     if (options.docx) {
@@ -152,6 +152,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         options.docx.metadata["[Content_Types].xml"] = options.docx.metadata["[Content_Types].xml"]!.replace("</Types>", '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/></Types>');
         creationDates = await retainOdtDateFields(xml, styleXml, storage, signal, "creation-date", options.docx.documentCreated);
         modificationDates = await retainOdtDateFields(xml, styleXml, storage, signal, "modification-date", options.docx.documentModified);
+        printDates = await retainOdtDateFields(xml, styleXml, storage, signal, "print-date", options.docx.documentPrinted);
         runs = await retainOdtDocxRuns(xml, styleXml, storage, signal);
         tables = await retainOdtDocxTableWidths(xml, styleXml, storage, signal);
       } finally { await styleXml?.close(); }
@@ -255,13 +256,13 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       } finally { await styleXml?.close(); }
     }
     const tableNames = await retainOdtTableNames(xml, storage, context);
-    const result = await extract(xml, storage, signal, tableNames, options, resources, section, documentPrefix, runs, paragraphs, lists, prefixes, fieldValues, tables, creationDates, modificationDates);
+    const result = await extract(xml, storage, signal, tableNames, options, resources, section, documentPrefix, runs, paragraphs, lists, prefixes, fieldValues, tables, creationDates, modificationDates, printDates);
     failed = false;
     return result;
   } finally { await xml.close().catch(error => { if (!failed) throw error; }); }
 }
 
-async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, tableNames: IntegerTable | undefined, options: OdtOutput, resources: SpanMap, section: string, documentPrefix: string, runs?: OdtDocxRuns, paragraphs?: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>>, lists?: IntegerTable, prefixes?: IntegerTable, fieldValues?: IntegerTable, tables?: Awaited<ReturnType<typeof retainOdtDocxTableWidths>>, creationDates?: IntegerTable, modificationDates?: IntegerTable): Promise<SofficeSnapshot> {
+async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, tableNames: IntegerTable | undefined, options: OdtOutput, resources: SpanMap, section: string, documentPrefix: string, runs?: OdtDocxRuns, paragraphs?: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>>, lists?: IntegerTable, prefixes?: IntegerTable, fieldValues?: IntegerTable, tables?: Awaited<ReturnType<typeof retainOdtDocxTableWidths>>, creationDates?: IntegerTable, modificationDates?: IntegerTable, printDates?: IntegerTable): Promise<SofficeSnapshot> {
   const spans = new IntegerTable(storage), decoder = new TextDecoder();
   let tokens = xml.tokens();
   const html = options.htmlTitle !== undefined, docx = options.docx !== undefined, structured = html || docx, encoder = new TextEncoder();
@@ -384,7 +385,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const insertions = docx ? await retainOdtDocxInsertions(xml, storage, signal) : undefined;
   let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
-    if (token.kind === "start-name" && ["text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:page-number", "text:page-count", "text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator", "text:editing-cycles", "text:creation-date", "text:modification-date", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
+    if (token.kind === "start-name" && ["text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:page-number", "text:page-count", "text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator", "text:editing-cycles", "text:creation-date", "text:modification-date", "text:print-date", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
   }
   const bookmarkEnds = new SpanMap(storage, signal);
   const commentEnds = new SpanMap(storage, signal);
@@ -635,9 +636,9 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       } else if (token.kind === "end-name" && await name(token) === "text:conditional-text") {
         if (conditionalField) await markup('<w:r><w:fldChar w:fldCharType="end"/></w:r>');
         conditionalField = false;
-      } else if (token.kind === "start-name" && ["text:creation-date", "text:modification-date"].includes(await name(token))) {
-        const tag = await name(token), modified = tag === "text:modification-date";
-        const dates = modified ? modificationDates : creationDates;
+      } else if (token.kind === "start-name" && ["text:creation-date", "text:modification-date", "text:print-date"].includes(await name(token))) {
+        const tag = await name(token), modified = tag === "text:modification-date", printed = tag === "text:print-date";
+        const dates = printed ? printDates : modified ? modificationDates : creationDates;
         let attribute = "", fixed = false, empty = false;
         for (;;) {
           signal.throwIfAborted();
@@ -652,9 +653,9 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
             fixed = value === "true" || value === "1";
           }
         }
-        // Writer flattens fixed modification dates, preserving their cached runs.
-        if (modified && fixed) continue;
-        await markup(`<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ${modified ? "SAVEDATE" : "CREATEDATE"}`);
+        // Writer flattens fixed modification and print dates, preserving their cached runs.
+        if ((modified || printed) && fixed) continue;
+        await markup(`<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ${printed ? "PRINTDATE" : modified ? "SAVEDATE" : "CREATEDATE"}`);
         const offset = BigInt(token.range.start * 4);
         const formatSize = Number(await dates?.get(offset + 1n) ?? 0n);
         if (formatSize) {
@@ -677,7 +678,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         await markup(`<w:${deleted ? "delText" : "t"} xml:space="preserve">`);
         if (!fixed && valueSize) await add(await escaped({position: Number(await dates!.get(offset + 2n)), size: valueSize}));
         await markup(`</w:${deleted ? "delText" : "t"}></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`);
-      } else if (token.kind === "end-name" && ["text:creation-date", "text:modification-date"].includes(await name(token)) && dateField) {
+      } else if (token.kind === "end-name" && ["text:creation-date", "text:modification-date", "text:print-date"].includes(await name(token)) && dateField) {
         await markup('<w:r><w:fldChar w:fldCharType="end"/></w:r>');
         dateField = false;
       } else if (token.kind === "start-name" && ["text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator", "text:editing-cycles"].includes(await name(token))) {

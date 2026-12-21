@@ -1,0 +1,187 @@
+{
+  "oracle": "@matbee/libreoffice-converter@2.7.2",
+  "wrapperGitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "packetSHA256": "ca4b404254ab24cf906f991462e3cb23281a8085b4d8439e70def9fbb95daa9d",
+  "cases": [
+    {
+      "base": "odt-docx-timestamp-printed-arial-absent",
+      "kind": "absent",
+      "font": "Arial",
+      "inputSHA256": "68757112fc9d75318d61c029fee72dac4cb6bd0af3e9a15148729dbd300bd0cd",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "base": "odt-docx-timestamp-printed-arial-metadata-only",
+      "kind": "metadata-only",
+      "font": "Arial",
+      "inputSHA256": "aca778a8604568d109cb05da590433c2ca2fb9daef6675b9c4188f74768e5976",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "base": "odt-docx-timestamp-printed-arial-linked",
+      "kind": "linked",
+      "font": "Arial",
+      "inputSHA256": "ed4e5ea5639be2b10cd501e199b1785107f1f402a1cad1300f1f66ee9dc00976",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2022-03-04 05:06:07 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " PRINTDATE \\@\"yyyy\\-MM\\-dd\\ HH:mm:ss\" ",
+          "result": "2022-03-04 05:06:07",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-timestamp-printed-arial-fixed",
+      "kind": "fixed",
+      "font": "Arial",
+      "inputSHA256": "81305cd91d5ca22bd167f3550066832d8095fe8f5c5dc70245cbb7ff8983381d",
+      "paragraphs": [
+        "DocStart",
+        "Value: 1999-01-01 00:00:00 end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "base": "odt-docx-timestamp-printed-times-absent",
+      "kind": "absent",
+      "font": "Times New Roman",
+      "inputSHA256": "655c6e5ba8d11062deff80ff146df813b9d647f293a0f8e57d7cc4c31ed99d44",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "base": "odt-docx-timestamp-printed-times-metadata-only",
+      "kind": "metadata-only",
+      "font": "Times New Roman",
+      "inputSHA256": "95f24d75524e64819b66b257dde6bbc32160e5e782cff0acd4445f3c31e82f8d",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "base": "odt-docx-timestamp-printed-times-linked",
+      "kind": "linked",
+      "font": "Times New Roman",
+      "inputSHA256": "4fec37184f9ceb558b5a3a56c34437c5ff37603e8fd3e73fbfb5a5884f1f45e9",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2022-03-04 05:06:07 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " PRINTDATE \\@\"yyyy\\-MM\\-dd\\ HH:mm:ss\" ",
+          "result": "2022-03-04 05:06:07",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-timestamp-printed-times-fixed",
+      "kind": "fixed",
+      "font": "Times New Roman",
+      "inputSHA256": "a4c046cb368504be32239e07875168b562fc6538133c3e5a3539e25ee800bc00",
+      "paragraphs": [
+        "DocStart",
+        "Value: 1999-01-01 00:00:00 end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "base": "odt-docx-timestamp-printed-courier-absent",
+      "kind": "absent",
+      "font": "Courier New",
+      "inputSHA256": "b51aeaa4200b1c81e57aa82e88a0df0dd9a8e9e6f0ed9856198d8aefd12d24f7",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "base": "odt-docx-timestamp-printed-courier-metadata-only",
+      "kind": "metadata-only",
+      "font": "Courier New",
+      "inputSHA256": "6ce8a7b36453c406e3846561eb4fb6c86ab2404dd4132cb7ed5f7b2647c494e4",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "base": "odt-docx-timestamp-printed-courier-linked",
+      "kind": "linked",
+      "font": "Courier New",
+      "inputSHA256": "06a83ba632ab4cdf2be6733df47c8899043eed88ce8a8e0e2468b5e089aecd9f",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2022-03-04 05:06:07 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " PRINTDATE \\@\"yyyy\\-MM\\-dd\\ HH:mm:ss\" ",
+          "result": "2022-03-04 05:06:07",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-timestamp-printed-courier-fixed",
+      "kind": "fixed",
+      "font": "Courier New",
+      "inputSHA256": "0f71e1ce9b3a79b558b3f5dc7dba6e84aa153d6dd7a2988444da8cf76aa684bc",
+      "paragraphs": [
+        "DocStart",
+        "Value: 1999-01-01 00:00:00 end.",
+        "DocEnd"
+      ],
+      "fields": []
+    }
+  ]
+}

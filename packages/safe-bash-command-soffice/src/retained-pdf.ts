@@ -2679,7 +2679,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         joinedUnderline = undefined;
       };
-      let patternUnderline: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; width: number; rise: number; paint: string; local: boolean} | undefined;
+      let patternUnderline: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; portionLeft: number; width: number; rise: number; paint: string; local: boolean} | undefined;
       const finishPatternUnderline = async () => {
         if (!patternUnderline) return;
         const {active, left, right, width, rise, paint, local} = patternUnderline;
@@ -2691,10 +2691,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         patternUnderline = undefined;
       };
       const addPatternUnderline = async (active: NonNullable<typeof paragraphStyle>, left: number, right: number, rise: number, paint: string, width = right - left) => {
-        if (patternUnderline && ((deviceUnderline && active.autoKerning ? !sameDocxRunProperties(patternUnderline.active, active) : patternUnderline.active !== active) || patternUnderline.rise !== rise || patternUnderline.paint !== paint || Math.abs(patternUnderline.right - left) > 0.001)) await finishPatternUnderline();
+        // Endnote glyph endpoints and space origins use different width grids.
+        // Keep the dash phase while the existing layout portion remains open;
+        // hard blanks and other explicit boundaries still finish it below.
+        if (patternUnderline && ((deviceUnderline && active.autoKerning ? !sameDocxRunProperties(patternUnderline.active, active) : patternUnderline.active !== active) || patternUnderline.rise !== rise || patternUnderline.paint !== paint || (patternUnderline.portionLeft !== portionLeft || !endnotePaint) && Math.abs(patternUnderline.right - left) > 0.001)) await finishPatternUnderline();
         if (patternUnderline) { patternUnderline.right = right; patternUnderline.width += width; }
         // Capture eligibility before a later straight underline advances the selection cursor.
-        else patternUnderline = {active, left, right, width, rise, paint, local: localUnderline || await isolatedUnderline(active)};
+        else patternUnderline = {active, left, right, portionLeft, width, rise, paint, local: localUnderline || await isolatedUnderline(active)};
       };
       // Paint the complete text portion before its continuous strike.
       let joinedStrike: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; width: number; rise: number; offsets: readonly number[]; thickness: number; paint: string; physical: boolean} | undefined;

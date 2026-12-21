@@ -5,6 +5,7 @@ import { PdfDocument } from "@poe-code/pdf-ast";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import { RetainedPdf } from "./retained-pdf-storage.js";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
@@ -40,6 +41,89 @@ async function convert(input: Uint8Array, route: Route) {
 const dashes = (display: Awaited<ReturnType<typeof convert>>) => display.paths.filter(path => !!path.dashArray?.length);
 const layout = (display: Awaited<ReturnType<typeof convert>>) => display.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, matrix: g.matrix.map(n => Math.round(n * 1e6) / 1e6)}));
 const font = (family: string, size: number) => `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="${size * 2}"/>`;
+
+// Recorded converter 2.7.2 WASM: ordinary spaces continue a single dash phase;
+// NBSP owns its own portion. These endpoints retain our existing outer geometry,
+// independently of the recorded reference's separate endnote origin difference.
+for (const route of ["command", "sync", "file", "async"] as const)
+for (const [family, left, ends, thickness, top] of [
+  ["Arial", 113.5, [151.48, 151.492, 172.132], 0.6, 107.65],
+  ["Times-New-Roman", 110.45, [150.77, 150.794, 172.418], 0.7, 107.7],
+  ["Courier-New", 125.2, [161.2, 161.2, 182.8], 0.8, 107]
+] as const)
+for (const [index, text] of ["space", "nbsp", "nbsp-space"].entries()) {
+  if ((route === "file" || route === "async") && (family !== "Times-New-Roman" || text !== "space")) continue;
+  it(`keeps recorded endnote dash ${family} ${text} continuous (${route})`, async () => {
+    const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-dash-space/endnote-${family}-dash-${text}.docx`, import.meta.url)));
+    const actual = await convert(input, route), paths = dashes(actual);
+    assert.equal(paths.length, text === "space" ? 1 : 3);
+    const start = paths[0]!.segments[0]!, end = paths.at(-1)!.segments[1]!;
+    assert.ok(start.kind === "move" && end.kind === "line");
+    assert.ok(Math.abs(start.x - left) < 0.001);
+    assert.ok(Math.abs(end.x - ends[index]!) < 0.001);
+    for (const path of paths) {
+      const start = path.segments[0]!;
+      assert.ok(start.kind === "move");
+      assert.ok(Math.abs(start.y - (792 - top)) < 0.001);
+      assert.equal(path.strokeWidth, thickness);
+      assert.deepEqual(path.dashArray, [4 * thickness, 2 * thickness]);
+      assert.deepEqual(Object.values(path.strokeColor!).map(n => Math.round(n * 255)), [0, 128, 255]);
+      assert.equal(path.dashPhase ?? 0, 0);
+    }
+  });
+}
+
+for (const route of ["command", "sync"] as const)
+for (const family of ["Arial", "Times New Roman", "Courier New"])
+for (const size of [9, 18, 24])
+it(`keeps endnote ordinary-space dash continuity and glyphs at ${family} ${size}pt (${route})`, async () => {
+  const content = (underline: string) => run("Before ", font(family, size))
+    + run("HH HH HH", font(family, size) + `<w:u w:val="${underline}" w:color="0080FF"/><w:b/><w:i/>`)
+    + run(" after", font(family, size));
+  const single = await convert(fixture("endnote", content("single")), route);
+  const actual = await convert(fixture("endnote", content("dash")), route);
+  assert.deepEqual(layout(actual), layout(single));
+  assert.equal(dashes(actual).length, 1);
+  const solids = single.paths.filter(p => p.strokeColor?.b === 1 && p.strokeColor.r === 0);
+  assert.deepEqual(dashes(actual)[0]!.segments, [solids[0]!.segments[0], solids.at(-1)!.segments[1]]);
+});
+
+for (const route of ["command", "sync"] as const)
+for (const boundary of ["color", "style", "plain", "break"] as const)
+it(`preserves explicit endnote dash ${boundary} boundaries (${route})`, async () => {
+  const properties = font("Times New Roman", 12) + '<w:u w:val="dash" w:color="0080FF"/>';
+  const content = boundary === "break"
+    ? `<w:r><w:rPr>${properties}</w:rPr><w:t>HH HH</w:t><w:br/><w:t>HH HH</w:t></w:r>`
+    : run("HH HH", properties) + (boundary === "plain" ? run(" plain ", font("Times New Roman", 12)) : "")
+      + run("HH HH", boundary === "color" ? font("Times New Roman", 12) + '<w:u w:val="dash" w:color="FF0000"/>'
+        : properties + (boundary === "style" ? '<w:b/>' : ""));
+  const paths = dashes(await convert(fixture("endnote", content), route));
+  assert.equal(paths.length, 2);
+  if (boundary === "color") assert.notDeepEqual(paths[0]!.strokeColor, paths[1]!.strokeColor);
+  if (boundary === "break") {
+    const first = paths[0]!.segments[0]!, second = paths[1]!.segments[0]!;
+    assert.ok(first.kind === "move" && second.kind === "move");
+    assert.notEqual(first.y, second.y);
+  }
+});
+
+it("keeps endnote dash source portions across single-byte retained chunks", async t => {
+  const content = (underline: string) => run("Before ", font("Times New Roman", 12))
+    + run("HH\u00a0HH HH", font("Times New Roman", 12) + `<w:u w:val="${underline}"/><w:b/><w:i/>`)
+    + run(" after", font("Times New Roman", 12));
+  const stream = RetainedOfficeBlocks.prototype.streamBlock;
+  let chunks = 0;
+  t.mock.method(RetainedOfficeBlocks.prototype, "streamBlock", async function* (this: RetainedOfficeBlocks, ...args: Parameters<typeof stream>) {
+    for await (const bytes of stream.apply(this, args)) {
+      for (let offset = 0; offset < bytes.length; offset++) { chunks++; yield bytes.subarray(offset, offset + 1); }
+    }
+  });
+  const expected = await convert(fixture("endnote", content("single")), "command");
+  const actual = await convert(fixture("endnote", content("dash")), "command");
+  assert.ok(chunks > 20);
+  assert.equal(dashes(actual).length, 3);
+  assert.deepEqual(layout(actual), layout(expected));
+});
 
 // LibreOffice WASM 24.8.8 / converter 2.7.2: long dashes use [8h, 2h]
 // with the same single-underline font metrics, glyph layout and note separators.

@@ -2939,7 +2939,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             else joinedStrike = {style, left, right, width: physicalWidth ?? width, size, rise, paint, local, device, physical: physicalWidth !== undefined};
             if (!join) finishStrike();
           };
-          let patternUnderline: {style: typeof styles[number]; left: number; right: number; width: number; size: number; rise: number; paint: ReturnType<typeof rgb>} | undefined;
+          let patternUnderline: {style: typeof styles[number]; left: number; right: number; portionLeft: number; width: number; size: number; rise: number; paint: ReturnType<typeof rgb>} | undefined;
           const finishPatternUnderline = () => {
             if (!patternUnderline) return;
             const {style, left, right, width, size, rise, paint} = patternUnderline;
@@ -2957,9 +2957,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             patternUnderline = undefined;
           };
           const addPatternUnderline = (style: typeof styles[number], left: number, right: number, size: number, rise: number, paint: ReturnType<typeof rgb>, width = right - left) => {
-            if (patternUnderline && (patternUnderline.style !== style || patternUnderline.size !== size || patternUnderline.rise !== rise || Math.abs(patternUnderline.right - left) > 0.001)) finishPatternUnderline();
+            // Endnote glyph endpoints and space origins use different width grids.
+            // Keep the dash phase while the existing layout portion remains open;
+            // hard blanks and other explicit boundaries still finish it below.
+            if (patternUnderline && (patternUnderline.style !== style || patternUnderline.size !== size || patternUnderline.rise !== rise || (patternUnderline.portionLeft !== portionLeft || !endnotePaint) && Math.abs(patternUnderline.right - left) > 0.001)) finishPatternUnderline();
             if (patternUnderline) { patternUnderline.right = right; patternUnderline.width += width; }
-            else patternUnderline = {style, left, right, width, size, rise, paint};
+            else patternUnderline = {style, left, right, portionLeft, width, size, rise, paint};
           };
           // PDF glyph widths are truncated; the next styled portion and its
           // background still use the font's full layout advances.

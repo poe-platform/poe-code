@@ -1,0 +1,60 @@
+[
+  {
+    "name": "showvolume/80/False/p/lin/hold",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "s16le",
+      "-ar",
+      "8000",
+      "-ac",
+      "2",
+      "-i",
+      "/in",
+      "-filter_complex",
+      "[0:a]showvolume=rate=100:w=80:h=4:b=2:o=h:m=p:ds=lin:p=0.25:t=0:v=0:c=0xff204080:s=0:f=0:dm=0.02:dmc=yellow[v]",
+      "-map",
+      "[v]",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "rgba",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "input": "H4sIAAAAAAACA2NwYFBgQAajfNL4CgwJo3wK+AIMBqN8CvgcQJFRPtl8ABtcP7oABQAA",
+    "native": "H4sIAAAAAAACA+3YwQ2EMAxFQZdCJ0tp6dx7ogMQ5mcO7x6NFMfKOo9eQ+uurqrf5BY/fvw+6yel3N8d7xs/fvz4Xd15th33P378+Ene37SemAf8+PHL93tjNiftf/z48ZM0YX9JmQf8+PHL8bMz8OPHT9Le/wdJ+x8/fvzm+f0BHvu0GgAyAAA="
+  },
+  {
+    "name": "showvolume/128/True/r/log/hold",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "s16le",
+      "-ar",
+      "8000",
+      "-ac",
+      "2",
+      "-i",
+      "/in",
+      "-filter_complex",
+      "[0:a]showvolume=r=100:w=128:h=4:b=2:o=v:m=r:ds=log:p=0.25:t=0:v=0:c=0xff204080:s=0:f=0:dm=0.02:dmc=yellow[v]",
+      "-map",
+      "[v]",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "rgba",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "input": "H4sIAAAAAAACA2NwYFBgQAajfNL4CgwJo3wK+AIMBqN8CvgcQJFRPvl8BWCOHuWTzx+tD0brj9H6Y7T+GK0/Rvmj9Qfd+QBFA0B2wA0AAA==",
+    "native": "H4sIAAAAAAACA+3dMQqEMBRF0b8Ud6JLc+exEkIgEoiC+k/xmuEUMoUDFydGxBpmN6+UKPV6bt+WUo+7du332nPt5xzHcRzHcRzHcRzH5XValZ72hOtdr453r3Nf4ziO4ziO4ziO4zhO/8vV/1zv3HRH/ZTjOI7jOI7jOI7j9D/T08z+vexddPT5Xb+rHMdxHMdxHMdx+p+ZcwH1F47jOI7jOI7jOI7j9D/L0/lG31+hB8459z+O4ziO4ziO4ziO4/Q/z8294fk1Hc/5dRzHcRzHcRzHcRzH6X/m/R/OfeP0U47jOI7jOI7jOI7T//Q/M9OBnT/JcRzHcRzHcRzH6X/mf8z6C8dxHMdxHMdxHMdx+p+Z93981bn/cRzHcRzHcRzHcRx37gBoChB+ANwAAA=="
+  }
+]

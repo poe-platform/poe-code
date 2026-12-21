@@ -79,7 +79,7 @@ for (const route of routes) for (const name of ["plain", "paragraph", "level", "
 
 function document(suffix = "space", decoration = "single", color?: string) {
   const namespace = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
-  const level = (index: number, underline: string) => `<w:lvl w:ilvl="${index}"><w:numFmt w:val="decimal"/><w:lvlText w:val="${index ? "%1.%2)" : "%1)"}"/><w:suff w:val="${suffix}"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="28"/>${color === undefined ? "" : '<w:color w:val="FF0000"/>'}${underline}</w:rPr></w:lvl>`;
+  const level = (index: number, underline: string) => `<w:lvl w:ilvl="${index}"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="${index ? "%1.%2)" : "%1)"}"/><w:suff w:val="${suffix}"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="28"/>${color === undefined ? "" : '<w:color w:val="FF0000"/>'}${underline}</w:rPr></w:lvl>`;
   const paragraph = (id: number, index = 0) => `<w:p><w:pPr><w:pStyle w:val="Child"/><w:numPr><w:numId w:val="${id}"/><w:ilvl w:val="${index}"/></w:numPr></w:pPr><w:r><w:rPr><w:u w:val="none"/></w:rPr><w:t>Body words wrap onto another line and END</w:t></w:r></w:p>`;
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${namespace}><w:body>${paragraph(1)}${paragraph(1, 1)}${paragraph(1, 1)}${paragraph(1)}${paragraph(1, 1)}${paragraph(2)}${paragraph(3)}<w:sectPr><w:pgSz w:w="5760" w:h="15840"/><w:pgMar w:top="1440" w:left="1440" w:right="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`),
@@ -87,6 +87,32 @@ function document(suffix = "space", decoration = "single", color?: string) {
     "word/numbering.xml": encode(`<w:numbering ${namespace}><w:abstractNum w:abstractNumId="1">${level(0, `<w:u w:val="${decoration}"${color ? ` w:color="${color}"` : ""}/>`)}${level(1, decoration === "single" && color === undefined ? '<w:u w:val="single"/>' : `<w:u w:val="${decoration}"${color ? ` w:color="${color}"` : ""}/>`)}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="9"/></w:lvlOverride></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/>${level(0, '<w:u w:val="none"/>')}</w:lvlOverride></w:num><w:num w:numId="3"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/>${level(0, '')}</w:lvlOverride></w:num></w:numbering>`)
   });
 }
+
+// Recorded Matbee converter 2.7.2 / LibreOffice WASM 24.8.8.0.0,
+// wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Counter fixtures retain every
+// original ZIP entry, recompressed only: named styles, ilvl before numId, and one
+// numbering relationship/content type. These measurements cover text and layout;
+// decoration remains independently asserted below. No live oracle runs in tests.
+for (const route of ["sync", "command"] as const) for (const source of ["generated", "omitted", "explicit-one"] as const) it(`preserves recorded DOCX counter starts and overrides with ${source} start (${route})`, async () => {
+  const input = source === "generated" ? document() : new Uint8Array(readFileSync(new URL(`./fixtures/docx-list-marker-underline/counter-start-${source}.docx`, import.meta.url)));
+  const pdf = await convert(input, route), page = pdf.getPage(0), {glyphs} = page.evaluateDisplayList();
+  assert.equal(pdf.pageCount, 1);
+  assert.deepEqual([page.width, page.height], [288, 792]);
+  const lines = [...new Set(glyphs.map(g => g.baselineY))].map(y => glyphs.filter(g => g.baselineY === y));
+  // Explicit top-level overrides stay 9 and 1; only omitted level starts are zero.
+  const labels = source === "omitted" ? ["9)", "9.0)", "9.1)", "10)", "10.0)", "1)", "1)"] : ["9)", "9.1)", "9.2)", "10)", "10.1)", "1)", "1)"];
+  assert.deepEqual(lines.map(line => line.map(g => g.unicode).join("")), [
+    `${labels[0]} Body words wrap onto`, "another line and END",
+    `${labels[1]} Body words wrap `, "onto another line and ", "END",
+    `${labels[2]} Body words wrap `, "onto another line and ", "END",
+    `${labels[3]} Body words wrap `, "onto another line and ", "END",
+    `${labels[4]} Body words `, "wrap onto another line ", "and END",
+    `${labels[5]} Body words wrap onto`, "another line and END",
+    `${labels[6]} Body words wrap onto`, "another line and END"
+  ]);
+  const topBaselines = [83.65, 98.55, 112.95, 127.85, 141.3, 155.7, 170.6, 184.05, 198.45, 213.35, 226.8, 241.2, 256.1, 269.55, 283.95, 298.85, 313.25, 328.15];
+  for (const [index, line] of lines.entries()) assert.ok(Math.abs(line[0]!.baselineY - (792 - topBaselines[index]!)) < 0.001);
+});
 
 for (const decoration of ["single", "double", "words"]) for (const route of ["sync", "command"] as const) for (const suffix of ["space", "nothing", "tab"]) it(`preserves level inheritance, resets, multilevel counters and wrapping with ${decoration} ${suffix} (${route})`, async () => {
   const pdf = await convert(document(suffix, decoration), route), {glyphs, paths} = pdf.getPage(0).evaluateDisplayList();

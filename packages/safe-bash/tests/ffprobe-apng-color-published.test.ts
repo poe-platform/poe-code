@@ -25,6 +25,28 @@ const cases = [
       "color_transfer": "iec61966-2-1",
       "color_primaries": "bt709"
     }
+  },
+  {
+    "name": "4x3/3/srgb",
+    "inputHex": "89504e470d0a1a0a0000000d4948445200000004000000030806000000b4f4aec6000000017352474200aece1ce9000000086163544c0000000300000001b9ea8a560000001a6663544c0000000000000004000000030000000000000000000100190000d21311d20000001149444154789c636068f8d08082090a00004591174169826cb80000001a6663544c00000001000000040000000300000000000000000001001900004960fb06000000166664415400000002789c63606cf8d0808c19080a000046d5174d369574030000001a6663544c0000000300000004000000030000000000000000000100190000a4f628ef000000166664415400000004789c63606af8d0808c19080a000048191759313bf8cc0000000049454e44ae426082",
+    "frames": 3,
+    "color": {
+      "color_range": "pc",
+      "color_space": "gbr",
+      "color_transfer": "iec61966-2-1",
+      "color_primaries": "bt709"
+    }
+  },
+  {
+    "name": "16x12/3/srgb",
+    "inputHex": "89504e470d0a1a0a0000000d49484452000000100000000c08060000006be73d81000000017352474200aece1ce9000000086163544c0000000300000001b9ea8a560000001a6663544c00000000000000100000000c00000000000000000001001900007cb1e4a70000001649444154789c636068f8d040111e3560d480e1610000223674101c5597520000001a6663544c00000001000000100000000c0000000000000000000100190000e7c20e730000001b6664415400000002789c63606cf8d0400966183560d480e161000047e574d0e2b9724e0000001a6663544c00000003000000100000000c00000000000000000001001900000a54dd9a0000001b6664415400000004789c63606af8d0400966183560d480e16100006d9475903a2316e10000000049454e44ae426082",
+    "frames": 3,
+    "color": {
+      "color_range": "pc",
+      "color_space": "gbr",
+      "color_transfer": "iec61966-2-1",
+      "color_primaries": "bt709"
+    }
   }
 ];
 
@@ -40,7 +62,7 @@ for (const fixture of cases) {
       const result = await command.execute({
         command: "ffprobe",
         args: ["-v", "error", "-count_packets", "-show_entries",
-          `${section}=color_range,color_space,color_transfer,color_primaries`, "-of", "json", "/clip.png"],
+          `${section}=sample_aspect_ratio,${section === "stream" ? "display_aspect_ratio," : ""}color_range,color_space,color_transfer,color_primaries:${section}_tags`, "-of", "json", "/clip.png"],
         fs, cwd: "/", env: {}, signal: new AbortController().signal,
         stdin: { async *[Symbol.asyncIterator]() {} },
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
@@ -48,8 +70,9 @@ for (const fixture of cases) {
       });
       assert.equal(result.exitCode, 0, stderr);
       assert.equal(stderr, "");
-      assert.deepEqual(JSON.parse(stdout)[`${section}s`],
-        Array.from({ length: section === "stream" ? 1 : fixture.frames }, () => fixture.color));
+      assert.deepEqual(JSON.parse(stdout), section === "stream"
+        ? { programs: [], stream_groups: [], streams: [fixture.color] }
+        : { frames: Array.from({ length: fixture.frames }, () => fixture.color) });
     }
   });
 }

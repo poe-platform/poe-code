@@ -1,0 +1,31 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 / LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "wrapper": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "plain-boundary-plain",
+      "sha256": "b3d24341d3e67dc1cfbe6398ea4e8f7b9167cd748c5ed714f2ff1d97f4640c52",
+      "body": "First {\\b0\\i0\\fs24\\f1 Plain }{\\b0\\i1\\fs24\\f1 Face }Last"
+    },
+    {
+      "name": "plain-boundary-empty-style",
+      "sha256": "93ee76de4b9368f0926c16f14bb534c75211876b06c103f0d032ad4ae204fbd3",
+      "body": "First Plain {\\b0\\i1\\fs24\\f1 Face }Last"
+    },
+    {
+      "name": "plain-boundary-anonymous",
+      "sha256": "955d2aafdac75ad9bc2c3e17aca10d14eea1b597b143a861c1a9633bc1a7a403",
+      "body": "First Plain {\\b0\\i1\\fs24\\f1 Face }Last"
+    },
+    {
+      "name": "plain-boundary-flat",
+      "sha256": "0e5d1091b3168f14585be5e465f785b9bac8d19d0502d70afe3c60e098186639",
+      "body": "First Plain {\\b0\\i1\\fs24\\f1 Face }Last"
+    },
+    {
+      "name": "plain-boundary-split-plain",
+      "sha256": "7310deee875650205f76ccb64e9ae9464e6b932db68e3c2028dc96b288a0a8c3",
+      "body": "First {\\b0\\i0\\fs24\\f1 Plain }{\\b0\\i1\\fs24\\f1 Face }Last"
+    }
+  ]
+}

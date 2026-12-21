@@ -381,6 +381,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     let stack = 0, length = 0, trim = -1, last = 0, hasTabs = false;
     let wordStart: boolean = true, terminalSpace = false, rawSpace = false;
     let portionStart: number | undefined;
+    let normalRun: {position: number; start: number; length: number} | undefined;
     let namedHint = 0, paintedHint = 0;
     let uri: SofficeSnapshot | undefined;
     let emptyParagraph: {start: number; size: number | undefined; bold: boolean | undefined; italic: boolean | undefined; family: bigint} | undefined;
@@ -616,7 +617,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             view.setFloat64(80, hintStart);
             view.setFloat64(88, hintStart >= 0 ? resolved.namedStyle : 0);
             view.setFloat64(96, namedHint);
-            view.setFloat64(0, stack); view.setFloat64(8, size ?? 0); view.setFloat64(16, Number(italic ?? false)); view.setFloat64(24, bold === undefined ? NaN : Number(bold));
+            view.setFloat64(0, stack); view.setFloat64(8, size ?? 0); view.setFloat64(16, italic === undefined ? NaN : Number(italic)); view.setFloat64(24, bold === undefined ? NaN : Number(bold));
             view.setFloat64(33, textPosition?.offset ?? NaN); view.setFloat64(41, textPosition?.scale ?? 100);
             bytes[32] = (strike === undefined ? 3 : strike === "double" ? 2 : Number(!!strike)) | (hidden ? 4 : 0) | (outline ? 8 : 0) | (shadow ? 16 : 0) | (relief === "embossed" ? 32 : relief === "engraved" ? 64 : relief === "none" ? 128 : 0);
             view.setFloat64(50, characterSpacing ?? NaN);
@@ -655,7 +656,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         horizontalScale = view.getUint16(58) || undefined;
         characterSpacing = Number.isNaN(view.getFloat64(50)) ? undefined : view.getFloat64(50);
         textPosition = Number.isNaN(view.getFloat64(33)) ? undefined : {offset: view.getFloat64(33), scale: view.getFloat64(41)};
-        stack = view.getFloat64(0); size = view.getFloat64(8) || undefined; italic = !!view.getFloat64(16); bold = Number.isNaN(view.getFloat64(24)) ? undefined : !!view.getFloat64(24); underline = bytes[49] === 255 ? undefined : bytes[49]! > 1 ? bytes[49] : !!bytes[49]; strike = bytes[61]! & 128 ? "X" : bytes[61]! & 64 ? "/" : bytes[60]! & 32 ? "bold" : (bytes[32]! & 3) === 3 ? undefined : (bytes[32]! & 3) === 2 ? "double" : !!(bytes[32]! & 1); hidden = !!(bytes[32]! & 4); outline = !!(bytes[32]! & 8); shadow = !!(bytes[32]! & 16); relief = bytes[32]! & 32 ? "embossed" : bytes[32]! & 64 ? "engraved" : bytes[32]! & 128 ? "none" : undefined;
+        stack = view.getFloat64(0); size = view.getFloat64(8) || undefined; italic = Number.isNaN(view.getFloat64(16)) ? undefined : !!view.getFloat64(16); bold = Number.isNaN(view.getFloat64(24)) ? undefined : !!view.getFloat64(24); underline = bytes[49] === 255 ? undefined : bytes[49]! > 1 ? bytes[49] : !!bytes[49]; strike = bytes[61]! & 128 ? "X" : bytes[61]! & 64 ? "/" : bytes[60]! & 32 ? "bold" : (bytes[32]! & 3) === 3 ? undefined : (bytes[32]! & 3) === 2 ? "double" : !!(bytes[32]! & 1); hidden = !!(bytes[32]! & 4); outline = !!(bytes[32]! & 8); shadow = !!(bytes[32]! & 16); relief = bytes[32]! & 32 ? "embossed" : bytes[32]! & 64 ? "engraved" : bytes[32]! & 128 ? "none" : undefined;
       } else if (token.kind === "start-name" && await index.name(token.range) === "tab") {
         if (hidden) continue;
         const position = await storage.append(new Uint8Array([9]));
@@ -797,7 +798,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const underlineColor = runUnderline ? await underlineColors.get(BigInt(at)) : undefined;
         const overlineColor = overline ? await overlineColors.get(BigInt(at)) : undefined;
         // Plain body runs need a scoped i0 when the RTF paragraph mark is italic.
-        if (portionStart !== undefined && run.size || combine !== undefined || rotation !== undefined || emphasis !== undefined || overline !== undefined || overlineWords !== undefined || autoKerning !== undefined || smallCaps || horizontalScale !== undefined || characterSpacing !== undefined || runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || blocks.authoredOdtTabStops && paragraphFont.rtfItalic && !cell && !textFrame && !list && !endnotesStarted || runUnderline || runStrike || outline || shadow || relief !== undefined || color || (background && background <= 0x1000000n) || family || uri) {
+        const formatted = portionStart !== undefined && run.size || combine !== undefined || rotation !== undefined || emphasis !== undefined || overline !== undefined || overlineWords !== undefined || autoKerning !== undefined || smallCaps || horizontalScale !== undefined || characterSpacing !== undefined || runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || blocks.authoredOdtTabStops && paragraphFont.rtfItalic && !cell && !textFrame && !list && !endnotesStarted || runUnderline || runStrike || outline || shadow || relief !== undefined || color || (background && background <= 0x1000000n) || family || uri;
+        if (formatted || blocks.authoredOdtTabStops && italic === false) {
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
           view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? heading)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : bodyFontSize) : 0));
           if (uri) { view.setFloat64(32, uri.position); view.setFloat64(40, uri.size); }
@@ -875,8 +877,17 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             bytes[88]! &= ~2;
             bytes[118]! |= 2;
           }
-          const position = storage.allocate(120); await storage.write(position, bytes);
-          await formats.add({position, size: 120});
+          // An authored normal posture is formatting, but equivalent normal
+          // spans share one RTF run even when the XML splits their text.
+          if (!formatted && normalRun && normalRun.start + normalRun.length === length) {
+            normalRun.length += run.size;
+            view.setFloat64(0, normalRun.start); view.setFloat64(8, normalRun.length);
+            await storage.write(normalRun.position, bytes);
+          } else {
+            const position = storage.allocate(120); await storage.write(position, bytes);
+            await formats.add({position, size: 120});
+            normalRun = !formatted ? {position, start: length, length: run.size} : undefined;
+          }
         }
         if (run.size) portionStart = undefined;
         await runs.add(run); length += run.size;

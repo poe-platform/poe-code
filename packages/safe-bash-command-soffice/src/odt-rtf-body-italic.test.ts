@@ -116,3 +116,48 @@ for (const failure of ["output", "cancel"] as const) it(`keeps italic paragraph 
   const source = new Uint8Array(await readFile(new URL("./fixtures/odt-rtf-body-italic/italic-named-empty.odt", import.meta.url)));
   await convert(source, failure === "cancel" ? "file" : "command", failure);
 });
+
+// Actual WASM keeps one normal-posture boundary for both ForcePlain inputs.
+// Empty-style, anonymous and flat controls have none. Adding only scoped i0
+// to the failing exports made glyph traces and 144/288/576 DPI pages exact.
+const boundaries: {cases: {name: string; sha256: string; body: string}[]} =
+  JSON.parse(await readFile(new URL("./fixtures/odt-rtf-normal-span/recorded.json", import.meta.url), "utf8"));
+for (const sample of boundaries.cases) it(`preserves recorded normal-italic run boundaries: ${sample.name}`, async () => {
+  const source = new Uint8Array(await readFile(new URL(`./fixtures/odt-rtf-normal-span/${sample.name}.odt`, import.meta.url)));
+  assert.equal(createHash("sha256").update(source).digest("hex"), sample.sha256);
+  const output = await convert(source);
+  const paragraph = new TextDecoder().decode(output).split("{\\pard")[1]!;
+  assert.equal(paragraph.slice(paragraph.indexOf("\\fi0 ") + 5, paragraph.indexOf("\\par}")), sample.body);
+  assert.deepEqual((await paragraphs(output)).map(({text, italic}) => ({text, italic})), [{text: "First Plain Face Last", italic: false}]);
+});
+
+it("restores unspecified posture after nested spans without inventing normal formatting", async () => {
+  const input = createStoredZipArchive({"content.xml": encode(`<office:document-content><office:automatic-styles>
+    <style:style style:name="Normal" style:family="text"><style:text-properties fo:font-style="normal"/></style:style>
+    <style:style style:name="Italic" style:family="text"><style:text-properties fo:font-style="italic"/></style:style>
+    <style:style style:name="Bold" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>
+    <style:style style:name="Empty" style:family="text"/>
+    </office:automatic-styles><office:body><office:text><text:p>First <text:span text:style-name="Empty">plain</text:span> <text:span>text</text:span> <text:span text:style-name="Normal">Pla<text:span>in</text:span> </text:span><text:span text:style-name="Bold">Bold <text:span text:style-name="Italic">both</text:span> bold</text:span> Last</text:p></office:text></office:body></office:document-content>`)});
+  const output = new TextDecoder().decode(await convert(input, "file"));
+  assert.ok(output.includes("First plain text {\\b0\\i0\\fs24\\f1 Plain }{\\b1\\i0\\fs24\\f1 Bold }{\\b1\\i1\\fs24\\f1 both}{\\b1\\i0\\fs24\\f1  bold} Last\\par}"), output);
+});
+
+for (const failure of ["output", "cancel"] as const) it(`keeps normal-span export bounded and atomic on ${failure}`, async () => {
+  const source = new Uint8Array(await readFile(new URL("./fixtures/odt-rtf-normal-span/plain-boundary-split-plain.odt", import.meta.url)));
+  await convert(source, failure === "cancel" ? "file" : "command", failure);
+});
+
+it("preserves the recorded automatic italic and reset paragraphs around explicit normal spans", async () => {
+  // This input's RTF was identical before and after the paragraph-mark fix.
+  const source = new Uint8Array(await readFile(new URL("./fixtures/odt-rtf-normal-span/italic-direct-mixed.odt", import.meta.url)));
+  assert.equal(createHash("sha256").update(source).digest("hex"), "ca38b379fe28434f4c7adc8d5094d9f10af0982e624fa686187a5b651e7f9d27");
+  const output = await convert(source);
+  const bodies = new TextDecoder().decode(output).split("{\\pard").slice(1).map(paragraph =>
+    paragraph.slice(paragraph.indexOf("\\fi0 ") + 5, paragraph.indexOf("\\par}")));
+  assert.deepEqual(bodies, [
+    "{\\b0\\i1\\fs24\\f1 First }{\\b0\\i0\\fs24\\f1 Plain }{\\b0\\i1\\fs24\\f1 Face }{\\b0\\i1\\fs24\\f1 Last}",
+    "First {\\b0\\i0\\fs24\\f1 Plain }{\\b0\\i1\\fs24\\f1 Face }Last",
+    "{\\b0\\i1\\fs24\\f1 First }{\\b0\\i0\\fs24\\f1 Plain }{\\b0\\i1\\fs24\\f1 Face }{\\b0\\i1\\fs24\\f1 Last}"
+  ]);
+  assert.deepEqual((await paragraphs(output)).map(paragraph => paragraph.italic), [false, false, false]);
+});

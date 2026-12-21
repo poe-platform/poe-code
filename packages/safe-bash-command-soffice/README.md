@@ -138,6 +138,8 @@ settings enable it, while explicit false or omission in an imported configuratio
 disable it. Applying a
 valid paragraph master-page style starts a new page, including inherited and repeated assignments, without a leading blank page.
 PAGE and NUMPAGES fields reflect the resulting pagination.
+ODT-to-DOCX preserves paragraph keep-together rules from automatic styles, named parents,
+and paragraph defaults; explicit `auto` resets restore ordinary paragraph splitting.
 Asynchronous ODT-to-DOCX conversion preserves the selected page dimensions, margins,
 and header separately from body text, including Unicode text and inherited master-page selection. Body
 paragraphs and spans retain inherited bold and italic formatting, including explicit

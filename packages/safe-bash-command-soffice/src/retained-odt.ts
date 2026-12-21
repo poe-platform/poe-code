@@ -504,6 +504,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     ordinaryParagraph = Boolean(await paragraphs?.ordinary.get(BigInt(token.range.start)));
     const value = await paragraphs?.alignment.get(BigInt(token.range.start));
     const keepNext = await paragraphs?.keepNext.get(BigInt(token.range.start));
+    const keepLines = await paragraphs?.keepLines.get(BigInt(token.range.start));
     const breakBefore = await paragraphs?.breaks.get(BigInt(token.range.start));
     const list = await lists?.get(BigInt(token.range.start));
     const encodedLeft = await paragraphs?.left.get(BigInt(token.range.start));
@@ -517,7 +518,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     const line = await paragraphs?.line.get(BigInt(token.range.start));
     const tabSize = Number(await paragraphs?.tabSizes.get(BigInt(token.range.start)) ?? 0n);
     const tabs = tabSize ? decoder.decode(await storage.read(Number(await paragraphs!.tabPositions.get(BigInt(token.range.start))), tabSize)) : "";
-    await markup(`<w:p><w:pPr>${keepNext === undefined ? "" : keepNext ? "<w:keepNext/>" : '<w:keepNext w:val="false"/>'}${breakBefore ? "<w:pageBreakBefore/>" : ""}${list ? `<w:numPr><w:ilvl w:val="${list % 9n}"/><w:numId w:val="${list / 9n}"/></w:numPr>` : ""}${tabs}${before !== undefined || after !== undefined || line !== undefined ? `<w:spacing${before !== undefined ? ` w:before="${before}"` : ""}${after !== undefined ? ` w:after="${after}"` : ""}${line !== undefined ? ` w:line="${line / 4n}" w:lineRule="${line % 4n === 2n ? "atLeast" : line % 4n === 1n ? "exact" : "auto"}"` : ""}/>` : ""}${!list && left !== undefined ? `<w:ind w:left="${left}" w:right="${right ?? 0n}" w:${firstLine < 0n ? "hanging" : "firstLine"}="${firstLine < 0n ? -firstLine : firstLine}"/>` : ""}<w:jc w:val="${value === 1n ? "center" : value === 2n ? "right" : value === 3n ? "both" : value === 4n ? "distribute" : "left"}"/>${tag === "text:h" ? `<w:outlineLvl w:val="${outlineLevel}"/>` : ""}`);
+    await markup(`<w:p><w:pPr>${keepNext === undefined ? "" : keepNext ? "<w:keepNext/>" : '<w:keepNext w:val="false"/>'}${keepLines === undefined ? "" : keepLines ? "<w:keepLines/>" : '<w:keepLines w:val="false"/>'}${breakBefore ? "<w:pageBreakBefore/>" : ""}${list ? `<w:numPr><w:ilvl w:val="${list % 9n}"/><w:numId w:val="${list / 9n}"/></w:numPr>` : ""}${tabs}${before !== undefined || after !== undefined || line !== undefined ? `<w:spacing${before !== undefined ? ` w:before="${before}"` : ""}${after !== undefined ? ` w:after="${after}"` : ""}${line !== undefined ? ` w:line="${line / 4n}" w:lineRule="${line % 4n === 2n ? "atLeast" : line % 4n === 1n ? "exact" : "auto"}"` : ""}/>` : ""}${!list && left !== undefined ? `<w:ind w:left="${left}" w:right="${right ?? 0n}" w:${firstLine < 0n ? "hanging" : "firstLine"}="${firstLine < 0n ? -firstLine : firstLine}"/>` : ""}<w:jc w:val="${value === 1n ? "center" : value === 2n ? "right" : value === 3n ? "both" : value === 4n ? "distribute" : "left"}"/>${tag === "text:h" ? `<w:outlineLvl w:val="${outlineLevel}"/>` : ""}`);
     if (list) await runProperties(token.range.start);
     else if (tag === "text:p") {
       // DOCX marks use resolved paragraph fonts, including automatic overrides.

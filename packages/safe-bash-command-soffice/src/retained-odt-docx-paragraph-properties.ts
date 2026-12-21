@@ -22,10 +22,10 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
   for await (const paragraph of content.elements(0, content.count, ["p", "h", "table", "list"], true)) {
     if (await content.name(paragraph.name) === "p") await ordinary.set(BigInt(paragraph.name.start), 1n);
   }
-  const keepNext = new IntegerTable(storage), left = new IntegerTable(storage), right = new IntegerTable(storage);
+  const keepNext = new IntegerTable(storage), keepLines = new IntegerTable(storage), left = new IntegerTable(storage), right = new IntegerTable(storage);
   const before = new IntegerTable(storage), after = new IntegerTable(storage), firstLine = new IntegerTable(storage), line = new IntegerTable(storage);
   for await (const paragraph of content.elements(0, content.count, ["p", "h"], true)) {
-    const {alignment: value, breakBefore, indent, keepNext: keep} = await properties(paragraph);
+    const {alignment: value, breakBefore, indent, keepNext: keep, keepLines: together} = await properties(paragraph);
     // IntegerTable is unsigned; retain the sign in the low bit.
     for (const [table, value] of [[left, indent.left], [right, indent.right], [firstLine, indent.firstLine]] as const) {
       const twips = BigInt(Math.round(value * 20));
@@ -41,6 +41,7 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
     }
     const heading = await odtDocxHeading(content, paragraph);
     if (heading || keep !== undefined) await keepNext.set(BigInt(paragraph.name.start), heading || keep ? 1n : 0n);
+    if (together !== undefined) await keepLines.set(BigInt(paragraph.name.start), together ? 1n : 0n);
     const resolvedSpacing = await spacing(paragraph);
     const margins = heading ?? resolvedSpacing;
     const font = resolvedSpacing.lineSpacing?.rule === "leading" ? await fonts(paragraph, "paragraph") : undefined;
@@ -54,5 +55,5 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
     if (margins.before !== undefined) await before.set(BigInt(paragraph.name.start), BigInt(Math.round(margins.before * 20)));
     if (margins.after !== undefined) await after.set(BigInt(paragraph.name.start), BigInt(Math.round(margins.after * 20)));
   }
-  return {ordinary, alignment, breaks, before, after, line, left, right, firstLine, keepNext, tabPositions, tabSizes, defaultTabDistance: tabs.defaultDistance};
+  return {ordinary, alignment, breaks, before, after, line, left, right, firstLine, keepNext, keepLines, tabPositions, tabSizes, defaultTabDistance: tabs.defaultDistance};
 }

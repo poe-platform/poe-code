@@ -3,9 +3,13 @@ export interface DocxLineSpacing { line: number; rule: "auto" | "exact" | "atLea
 export function docxLineSpacing(line: string | undefined, rule: string | undefined): DocxLineSpacing | undefined {
   if (line === undefined) return undefined;
   if (rule !== undefined && rule !== "auto" && rule !== "exact" && rule !== "atLeast") throw new Error("Unsupported DOCX line spacing rule");
-  const value = Number(line);
-  if (!line || line.length > 64 || [...line].some(char => char < "0" || char > "9") || !Number.isInteger(value) || (value === 0 && (rule === "exact" || rule === "atLeast")) || value > 2147483647)
+  const negative = line.startsWith("-") && (rule === undefined || rule === "auto");
+  const digits = negative ? line.slice(1) : line;
+  const value = Number(digits);
+  if (!digits || line.length > 64 || [...digits].some(char => char < "0" || char > "9") || !Number.isInteger(value) || (value === 0 && (negative || rule === "exact" || rule === "atLeast")) || value > 2147483647)
     throw new Error("Invalid DOCX line spacing");
+  // DomainMapper imports negative automatic spacing as positive fixed twips.
+  if (negative) return {line: value, rule: "exact"};
   // Explicit automatic zero is the ordinary 100% spacing sentinel.
   return {line: value === 0 ? 240 : value, rule: rule ?? "auto"};
 }

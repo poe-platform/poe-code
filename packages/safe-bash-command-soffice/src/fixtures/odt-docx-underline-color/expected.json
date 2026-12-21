@@ -1,0 +1,248 @@
+[
+  {
+    "file": "arial-single-red-paragraph.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AA BB CC DD",
+        "underline": "single",
+        "underlineColor": "D22B2B"
+      }
+    ]
+  },
+  {
+    "file": "arial-single-red-span.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AA BB CC DD",
+        "underline": "single",
+        "underlineColor": "D22B2B"
+      }
+    ]
+  },
+  {
+    "file": "courier-single-red-inherited.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AA BB CC DD",
+        "underline": "single",
+        "underlineColor": "D22B2B"
+      }
+    ]
+  },
+  {
+    "file": "arial-single-red-off-reset.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AA ",
+        "underline": "single",
+        "underlineColor": "D22B2B"
+      },
+      {
+        "text": "BB CC",
+        "underline": "none",
+        "underlineColor": null
+      },
+      {
+        "text": " DD",
+        "underline": "single",
+        "underlineColor": "D22B2B"
+      }
+    ]
+  },
+  {
+    "file": "arial-single-red-color-reset.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AA ",
+        "underline": "single",
+        "underlineColor": "D22B2B"
+      },
+      {
+        "text": "BB CC",
+        "underline": "single",
+        "underlineColor": null
+      },
+      {
+        "text": " DD",
+        "underline": "single",
+        "underlineColor": "D22B2B"
+      }
+    ]
+  },
+  {
+    "file": "courier-double-red-paragraph.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AA BB CC DD",
+        "underline": "double",
+        "underlineColor": "D22B2B"
+      }
+    ]
+  },
+  {
+    "file": "arial-double-red-inherited.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AA BB CC DD",
+        "underline": "double",
+        "underlineColor": "D22B2B"
+      }
+    ]
+  },
+  {
+    "file": "courier-double-red-off-reset.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AA ",
+        "underline": "double",
+        "underlineColor": "D22B2B"
+      },
+      {
+        "text": "BB CC",
+        "underline": "none",
+        "underlineColor": null
+      },
+      {
+        "text": " DD",
+        "underline": "double",
+        "underlineColor": "D22B2B"
+      }
+    ]
+  },
+  {
+    "file": "arial-double-red-color-reset.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AA ",
+        "underline": "double",
+        "underlineColor": "D22B2B"
+      },
+      {
+        "text": "BB CC",
+        "underline": "double",
+        "underlineColor": null
+      },
+      {
+        "text": " DD",
+        "underline": "double",
+        "underlineColor": "D22B2B"
+      }
+    ]
+  },
+  {
+    "file": "courier-words-red-continuous-reset.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AA ",
+        "underline": "single",
+        "underlineColor": "D22B2B"
+      },
+      {
+        "text": "BB CC",
+        "underline": "single",
+        "underlineColor": "D22B2B"
+      },
+      {
+        "text": " DD",
+        "underline": "single",
+        "underlineColor": "D22B2B"
+      }
+    ]
+  },
+  {
+    "file": "arial-single-black-paragraph.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AA BB CC DD",
+        "underline": "single",
+        "underlineColor": "000000"
+      }
+    ]
+  },
+  {
+    "file": "courier-single-black-color-reset.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AA ",
+        "underline": "single",
+        "underlineColor": "000000"
+      },
+      {
+        "text": "BB CC",
+        "underline": "single",
+        "underlineColor": null
+      },
+      {
+        "text": " DD",
+        "underline": "single",
+        "underlineColor": "000000"
+      }
+    ]
+  },
+  {
+    "file": "courier-single-green-paragraph.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AA BB CC DD",
+        "underline": "single",
+        "underlineColor": "228833"
+      }
+    ]
+  },
+  {
+    "file": "arial-single-green-color-reset.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AA ",
+        "underline": "single",
+        "underlineColor": "228833"
+      },
+      {
+        "text": "BB CC",
+        "underline": "single",
+        "underlineColor": null
+      },
+      {
+        "text": " DD",
+        "underline": "single",
+        "underlineColor": "228833"
+      }
+    ]
+  },
+  {
+    "file": "arial-normal-paragraph.odt",
+    "family": "Arial",
+    "runs": [
+      {
+        "text": "AA BB CC DD",
+        "underline": "none",
+        "underlineColor": null
+      }
+    ]
+  },
+  {
+    "file": "courier-double-blue-color-reset.odt",
+    "family": "Courier New",
+    "runs": [
+      {
+        "text": "AA BB CC DD",
+        "underline": "double",
+        "underlineColor": null
+      }
+    ]
+  }
+]

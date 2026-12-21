@@ -402,6 +402,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const runProperties = async (offset: number) => {
     const format = await runs?.fonts.get(BigInt(offset)) ?? 0n;
     const color = await runs?.colors.get(BigInt(offset));
+    const underlineColor = await runs?.underlineColors.get(BigInt(offset));
+    const underlinePaint = underlineColor ? ` w:color="${(underlineColor - 1n).toString(16).padStart(6, "0").toUpperCase()}"` : "";
     const numeric = await runs?.positions.get(BigInt(offset)) ?? 0n;
     const displacement = Number(numeric & 255n) - 101;
     const size = Number(format >> 9n) || (numeric ? 24 : 0);
@@ -410,7 +412,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       (halfPoints ? `<w:sz w:val="${halfPoints}"/>` : "") +
       (numeric ? `<w:position w:val="${Math.sign(displacement) * Math.round(size * Math.abs(displacement) / 100)}"/>` : "") +
       ((format & 384n) === 384n ? '<w:dstrike/>' : format & 128n ? '<w:strike/>' : format & 256n ? '<w:strike w:val="0"/><w:dstrike w:val="0"/>' : "") +
-      ((format & 96n) === 96n ? '<w:u w:val="double"/>' : format & 32n ? '<w:u w:val="single"/>' : format & 64n ? '<w:u w:val="none"/>' : "") +
+      ((format & 96n) === 96n ? `<w:u w:val="double"${underlinePaint}/>` : format & 32n ? `<w:u w:val="single"${underlinePaint}/>` : format & 64n ? '<w:u w:val="none"/>' : "") +
       ((format & 24n) === 24n ? '<w:vertAlign w:val="subscript"/>' : format & 8n ? '<w:vertAlign w:val="superscript"/>' : format & 16n ? '<w:vertAlign w:val="baseline"/>' : "") + (color ? `<w:color w:val="${(color - 1n).toString(16).padStart(6, "0").toUpperCase()}"/>` : "");
     const familySize = Number(await runs?.families.get(BigInt(offset * 2 + 1)) ?? 0n);
     if (properties || familySize) {

@@ -6,7 +6,7 @@ import { OfficeXml } from "./retained-office-xml.js";
 import { retainOdtColors } from "./retained-odt-colors.js";
 import { retainOdtFonts } from "./retained-odt-fonts.js";
 
-export interface OdtDocxRuns { readonly positions: IntegerTable; readonly fonts: IntegerTable; readonly colors: IntegerTable; readonly families: IntegerTable }
+export interface OdtDocxRuns { readonly positions: IntegerTable; readonly fonts: IntegerTable; readonly colors: IntegerTable; readonly underlineColors: IntegerTable; readonly families: IntegerTable }
 
 /** Resolve run properties once; scope stacks and text offsets stay in caller storage. */
 export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal): Promise<OdtDocxRuns | undefined> {
@@ -15,7 +15,8 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
   if (definitions) await definitions.retain();
   const font = await retainOdtFonts(content, definitions, storage, signal);
   const paint = await retainOdtColors(content, definitions, storage, signal);
-  const positions = new IntegerTable(storage), colors = new IntegerTable(storage), families = new IntegerTable(storage);
+  const underlinePaint = await retainOdtColors(content, definitions, storage, signal, "text-underline-color");
+  const positions = new IntegerTable(storage), colors = new IntegerTable(storage), underlineColors = new IntegerTable(storage), families = new IntegerTable(storage);
   let face: SofficeSnapshot | undefined, headingFace: SofficeSnapshot | undefined;
   const formats = new IntegerTable(storage), scopes = new IntegerTable(storage);
   // Numeric records: low byte is offset + 101; next byte is proportional size.
@@ -34,6 +35,8 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
       }
       const color = await paint.get(BigInt(at));
       if (color) { await colors.set(BigInt(token.range.start), color); hasRuns = true; }
+      const underlineColor = await underlinePaint.get(BigInt(at));
+      if (underlineColor && underlineColor <= 0x1000000n) { await underlineColors.set(BigInt(token.range.start), underlineColor); hasRuns = true; }
       if (numeric) { await positions.set(BigInt(token.range.start), numeric); hasRuns = true; }
       if (format) { await formats.set(BigInt(token.range.start), format); hasRuns = true; }
     }
@@ -86,5 +89,5 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
       face = size ? {position: Number(await scopes.get(BigInt(depth * 4 + 1))), size} : undefined;
     }
   }
-  return hasRuns ? {positions, fonts: formats, colors, families} : undefined;
+  return hasRuns ? {positions, fonts: formats, colors, underlineColors, families} : undefined;
 }

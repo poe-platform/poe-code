@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import recordedColors from "./fixtures/odt-docx-underline-color/expected.json" with { type: "json" };
 import recorded from "./fixtures/odt-docx-underline/expected.json" with { type: "json" };
 import { it } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
@@ -9,8 +10,8 @@ import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, ru
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"';
-function document(body: string, family = "Arial", story = "", kind = "single") {
-  const underline = `style:text-underline-style="solid" style:text-underline-type="${kind}" style:text-underline-width="auto" style:text-underline-color="font-color"`;
+function document(body: string, family = "Arial", story = "", kind = "single", color = "font-color") {
+  const underline = `style:text-underline-style="solid" style:text-underline-type="${kind}" style:text-underline-width="auto" style:text-underline-color="${color}"`;
   const styles = `<style:style style:name="Base" style:family="paragraph"><style:text-properties fo:font-family="${family}" fo:font-size="18pt" fo:color="#3466A3"/></style:style><style:style style:name="Paragraph" style:family="paragraph" style:parent-style-name="Base"><style:text-properties ${underline}/></style:style><style:style style:name="On" style:family="text"><style:text-properties ${underline}/></style:style><style:style style:name="Inherited" style:family="text" style:parent-style-name="On"/><style:style style:name="Off" style:family="text"><style:text-properties style:text-underline-style="none"/></style:style>`;
   return createStoredZipArchive({
     "content.xml": encode(`<office:document-content ${ns}><office:body><office:text>${body}</office:text></office:body></office:document-content>`),
@@ -31,6 +32,7 @@ function inspect(bytes: Uint8Array, part: string) {
       const properties = run.children.find(node => node.localName === "rPr")?.children ?? [];
       return {text: [...elements(run)].filter(node => node.localName === "t").map(node => node.text).join(""),
         underline: attribute(properties.find(node => node.localName === "u"), "val"),
+        underlineColor: attribute(properties.find(node => node.localName === "u"), "color"),
         size: attribute(properties.find(node => node.localName === "sz"), "val"),
         color: attribute(properties.find(node => node.localName === "color"), "val"),
         family: attribute(properties.find(node => node.localName === "rFonts"), "ascii")};
@@ -77,12 +79,13 @@ for (const kind of ["single", "double"]) {
     });
   }
   for (const route of ["file", "map"] as const) it(`preserves ${kind} underline through the ${route} API`, async () => {
-    const {runs} = inspect(await convert(document('<text:p text:style-name="Paragraph">ABC</text:p>', "Arial", "", kind), route), "document");
+    const {runs} = inspect(await convert(document('<text:p text:style-name="Paragraph">ABC</text:p>', "Arial", "", kind, "#D22B2B"), route), "document");
     assert.equal(runs[0]?.underline, kind);
+    assert.equal(runs[0]?.underlineColor, "D22B2B");
   });
   for (const mode of ["cancel", "output-limit"] as const) it(`keeps source and existing output on ${kind} underlined DOCX ${mode}`, async () => {
     const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-    const input = document('<text:p text:style-name="Paragraph">ABC</text:p>', "Arial", "", kind), previous = Uint8Array.of(1, 2, 3);
+    const input = document('<text:p text:style-name="Paragraph">ABC</text:p>', "Arial", "", kind, "#D22B2B"), previous = Uint8Array.of(1, 2, 3);
     await writeFuseFile(fs, "/input.odt", input); await writeFuseFile(fs, "/input.docx", previous);
     await assert.rejects(runSofficeFileCli(["--convert-to", "docx", "/input.odt"], {filesystem: fs, signal: controller.signal, limits: mode === "output-limit" ? {maxOutputBytes: 10} : {}, inputBudget: {check() { if (mode === "cancel") setTimeout(() => controller.abort(), 0); }}, stdout: {async write() {}}, stderr: {async write() {}}}));
     assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
@@ -102,4 +105,21 @@ for (const sample of recorded) it(`matches recorded DOCX underline for ${sample.
     assert.deepEqual(fields, expected.fields);
     assert.deepEqual(runs.filter(run => !run.text).map(run => run.underline === "single"), expected.fieldUnderline);
   }
+});
+
+// Original ODT inputs and resolved run properties from LibreOffice WASM 2.7.2.
+// Word-only ODT underlines export as continuous lines in that reference.
+for (const sample of recordedColors) it(`matches recorded DOCX underline colors for ${sample.file}`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-docx-underline-color/${sample.file}`, import.meta.url)));
+  const {runs} = inspect(await convert(input), "document");
+  assert.equal(runs.map(run => run.text).join(""), "AA BB CC DD");
+  assert.deepEqual(runs.flatMap(run => [...run.text].map(text => ({text, underline: run.underline ?? "none", underlineColor: run.underline === "none" ? null : run.underlineColor ?? null}))),
+    sample.runs.flatMap(run => [...run.text].map(text => ({text, underline: run.underline, underlineColor: run.underlineColor}))));
+  for (const run of runs) assert.deepEqual([run.family, run.size, run.color], [sample.family, "36", "3466A3"]);
+});
+
+it("retains explicit black underline color on counted spaces", async () => {
+  const {runs} = inspect(await convert(document('<text:p text:style-name="Paragraph">A<text:s text:c="3"/>B</text:p>', "Arial", "", "single", "#000000")), "document");
+  assert.equal(runs.map(run => run.text).join(""), "A   B");
+  for (const run of runs) assert.deepEqual([run.underline, run.underlineColor, run.color], ["single", "000000", "3466A3"]);
 });

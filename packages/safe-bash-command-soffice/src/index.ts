@@ -2814,9 +2814,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             const double = style.strike === "double" ? docxDoubleStrike(size, style.bold, !!style.italic, style.fontFamily) : undefined;
             const single = style.fontStrike ? docxFontStrike(size, style.bold, !!style.italic, style.fontFamily, undefined, style.strike === "bold") : style.strike === true || style.strike === "bold" ? docxSingleStrike(size, style.bold, !!style.italic, style.fontFamily, undefined, style.strike === "bold") : undefined;
+            // Writer rounds cumulative physical advances to six subunits per
+            // twip (8640dpi), then PDFWriter truncates their sum at 720dpi.
             for (const offset of double?.offsets ?? [size * 0.3]) {
               const lineY = (local ? 0 : y + rise) + (single ? Math.round(single.offset * 20) / 20 : offset);
-              page.drawLine({x1: local ? 0 : left, x2: local ? physical ? Math.trunc(width * 10 + 1e-9) / 10 : device ? Math.trunc(Math.round(width * 120) / 12) / 10 : right - left : right,
+              page.drawLine({x1: local ? 0 : left, x2: local ? physical || device ? Math.trunc(Math.round(width * 120) / 12) / 10 : right - left : right,
                 y1: lineY, y2: lineY, stroke: paint, strokeWidth: single ? Math.round(single.width * 20) / 20 : double?.width ?? size * 0.05});
               if (local) {
                 const content = page.getContentAst(), drawing = content.pop()!;

@@ -2465,7 +2465,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           joinedStrike = undefined;
           return;
         }
-        const lines = offsets.map(offset => `0 ${offset} m\n${physical ? Math.trunc(width * 10 + 1e-9) / 10 : Math.trunc(Math.round(width * 120) / 12) / 10} ${offset} l\nS\n`).join("");
+        // Writer retains six subunits per twip (8640dpi) in cumulative
+        // physical advances before PDFWriter truncates the layout at 720dpi.
+        const lines = offsets.map(offset => `0 ${offset} m\n${Math.trunc(Math.round(width * 120) / 12) / 10} ${offset} l\nS\n`).join("");
         await pdf.append(`ET\nq\n1 0 0 1 ${left + (physical ? textOriginOffset : decorationOriginOffset)} ${y + rise} cm\n${paint} RG\n${thickness} w\n${lines}`);
         await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         joinedStrike = undefined;

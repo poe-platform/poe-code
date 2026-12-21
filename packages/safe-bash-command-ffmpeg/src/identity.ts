@@ -1,12 +1,21 @@
 import type { MediaBudgetTracker } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
+import { parseFilterBoolean } from "./filter-boolean.js";
 import type { SignalFrame } from "./signalstats.js";
 
 export async function identity(
   main: SignalFrame[], reference: SignalFrame[], argument: string, budget: MediaBudgetTracker, signal?: AbortSignal
 ): Promise<SignalFrame[]> {
-  if (argument && argument !== "eof_action=repeat") throw new Error("identity: options are not supported");
-  if (main.length < reference.length || main.length > 0 && reference.length === 0) {
+  let pass = false, repeatLast = true;
+  for (const option of argument ? argument.split(":") : []) {
+    const separator = option.indexOf("=");
+    const key = option.slice(0, separator), value = option.slice(separator + 1);
+    if (key === "repeatlast") repeatLast = parseFilterBoolean(value, "identity: invalid repeatlast");
+    else if (key === "eof_action" && (value === "repeat" || value === "pass")) pass = value === "pass";
+    else throw new Error("identity: unsupported options");
+  }
+  pass ||= !repeatLast;
+  if (!pass && (main.length < reference.length || main.length > 0 && reference.length === 0)) {
     throw new Error("identity: inputs must have matching frame counts or a final reference to repeat");
   }
   const output: SignalFrame[] = [];
@@ -15,7 +24,14 @@ export async function identity(
     for (const [index, frame] of main.entries()) {
       await yieldTurn(signal); budget.checkCpu(); signal?.throwIfAborted();
       // Reuse the final decoded reference after EOF without retaining pixel copies.
-      const other = reference[Math.min(index, reference.length - 1)]!;
+      const other = reference[pass ? index : Math.min(index, reference.length - 1)];
+      if (!other) {
+        // The input owns the frame and its metadata; retain only the array entry.
+        retainedBytes += 8;
+        budget.allocateMemory(8);
+        output.push(frame);
+        continue;
+      }
       const size = frame.width * frame.height;
       if (frame.width !== other.width || frame.height !== other.height) {
         throw new Error("identity: inputs must have matching dimensions");

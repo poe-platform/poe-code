@@ -725,7 +725,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
               const value = text.slice(first);
               let trim = 0, end = value.length;
               if (!value.includes("\t")) {
-                while (trim < end && value[trim] !== "\n" && !value[trim]!.trim()) trim++;
+                // NBSP is authored text, not XML whitespace. Keep line breaks as layout boundaries.
+                while (trim < end && (value[trim] === " " || value[trim] === "\r")) trim++;
                 while (end > trim && value[end - 1] !== "\n" && !value[end - 1]!.trim()) end--;
               }
               const {alignment, spacing, direction, indent, tabStops, context} = paragraphProperties(paragraph, listMarker?.(paragraph)?.definition, resolvedTable?.paragraphAlignments[rowIndex]?.[column], resolvedTable?.paragraphAfterSpacings[rowIndex]?.[column], resolvedTable?.paragraphBefore[rowIndex]?.[column], resolvedTable?.paragraphLineSpacing[rowIndex]?.[column], resolvedTable?.paragraphRightIndents[rowIndex]?.[column], resolvedTable?.paragraphHangingIndents[rowIndex]?.[column], resolvedTable?.paragraphLeftIndents[rowIndex]?.[column], resolvedTable?.paragraphFirstLineIndents[rowIndex]?.[column], resolvedTable?.paragraphTabStops[rowIndex]?.[column]);

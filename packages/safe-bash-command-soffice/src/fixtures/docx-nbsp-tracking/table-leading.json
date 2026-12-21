@@ -1,0 +1,182 @@
+[
+  {
+    "id": "Arial-leading1",
+    "text": " HH",
+    "font": "LiberationSans",
+    "x": [
+      90.1,
+      93.45,
+      102.114
+    ],
+    "y": 83.25,
+    "followingY": 109.1
+  },
+  {
+    "id": "Arial-leading2",
+    "text": "  HH",
+    "font": "LiberationSans",
+    "x": [
+      90.1,
+      93.45,
+      96.8,
+      105.464
+    ],
+    "y": 83.25,
+    "followingY": 109.1
+  },
+  {
+    "id": "Arial-internal",
+    "text": "H H",
+    "font": "LiberationSans",
+    "x": [
+      90.1,
+      98.75,
+      102.1
+    ],
+    "y": 83.25,
+    "followingY": 109.1
+  },
+  {
+    "id": "Arial-plain",
+    "text": "HH",
+    "font": "LiberationSans",
+    "x": [
+      90.1,
+      98.764
+    ],
+    "y": 83.25,
+    "followingY": 109.1
+  },
+  {
+    "id": "Arial-body-leading",
+    "text": " HH",
+    "font": "LiberationSans",
+    "x": [
+      90.1,
+      93.45,
+      102.114
+    ],
+    "y": 83.25,
+    "followingY": 109.1
+  },
+  {
+    "id": "Times-New-Roman-leading1",
+    "text": " HH",
+    "font": "LiberationSerif",
+    "x": [
+      90.1,
+      93.1,
+      101.764
+    ],
+    "y": 83.2,
+    "followingY": 109.1
+  },
+  {
+    "id": "Times-New-Roman-leading2",
+    "text": "  HH",
+    "font": "LiberationSerif",
+    "x": [
+      90.1,
+      93.1,
+      96.1,
+      104.764
+    ],
+    "y": 83.2,
+    "followingY": 109.1
+  },
+  {
+    "id": "Times-New-Roman-internal",
+    "text": "H H",
+    "font": "LiberationSerif",
+    "x": [
+      90.1,
+      98.75,
+      101.75
+    ],
+    "y": 83.2,
+    "followingY": 109.1
+  },
+  {
+    "id": "Times-New-Roman-plain",
+    "text": "HH",
+    "font": "LiberationSerif",
+    "x": [
+      90.1,
+      98.764
+    ],
+    "y": 83.2,
+    "followingY": 109.1
+  },
+  {
+    "id": "Times-New-Roman-body-leading",
+    "text": " HH",
+    "font": "LiberationSerif",
+    "x": [
+      90.1,
+      93.1,
+      101.764
+    ],
+    "y": 83.2,
+    "followingY": 109.1
+  },
+  {
+    "id": "Courier-New-leading1",
+    "text": " HH",
+    "font": "LiberationMono",
+    "x": [
+      90.1,
+      97.3,
+      104.5
+    ],
+    "y": 82.0,
+    "followingY": 108.9
+  },
+  {
+    "id": "Courier-New-leading2",
+    "text": "  HH",
+    "font": "LiberationMono",
+    "x": [
+      90.1,
+      97.3,
+      104.5,
+      111.7
+    ],
+    "y": 82.0,
+    "followingY": 108.9
+  },
+  {
+    "id": "Courier-New-internal",
+    "text": "H H",
+    "font": "LiberationMono",
+    "x": [
+      90.1,
+      97.3,
+      104.5
+    ],
+    "y": 82.0,
+    "followingY": 108.9
+  },
+  {
+    "id": "Courier-New-plain",
+    "text": "HH",
+    "font": "LiberationMono",
+    "x": [
+      90.1,
+      97.3
+    ],
+    "y": 82.0,
+    "followingY": 108.9
+  },
+  {
+    "id": "Courier-New-body-leading",
+    "text": " HH",
+    "font": "LiberationMono",
+    "x": [
+      90.1,
+      97.3,
+      104.5
+    ],
+    "y": 82.0,
+    "followingY": 108.85
+  }
+]

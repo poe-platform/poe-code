@@ -2527,7 +2527,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           && (!hasTab || active.underline <= 3 && active.start === 0 && active.length === markerUnderlineEnd)
           && !hasInlineImages && !hasEscapement && !hasRunBorders && !active.rotation
           && !active.outline && !active.shadow && !active.emboss && !active.imprint
-          && !active.characterSpacing && (!active.autoKerning || !odtBodyPaint && simpleUnderlineText && !hasHardBlank && (active.underline === 1 || active.underline === 2 || active.underline === 3)
+          && !active.characterSpacing && (!active.autoKerning || !odtBodyPaint
+            && (simpleUnderlineText || active.start === 0 && active.length === markerUnderlineEnd)
+            && !hasHardBlank && (active.underline === 1 || active.underline === 2 || active.underline === 3)
             && !active.verticalAlign && !active.baselineRise && (active.horizontalScale ?? 100) === 100)
           && (!active.verticalAlign || active.verticalAlign === "superscript" || active.underline === 1 || active.underline === 3) && !active.position
           && !active.smallCaps && !active.emphasis && !wordSpacing) {

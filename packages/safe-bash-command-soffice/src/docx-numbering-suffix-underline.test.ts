@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
@@ -6,16 +7,17 @@ import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseF
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCliSync } from "./index.js";
 import { OfficeXml } from "./retained-office-xml.js";
+import kernedMarkers from "./fixtures/docx-command-kerned-numbering.json" with {type: "json"};
 
 const encode = (text: string) => new TextEncoder().encode(text);
-function document(decoration: string, suffix: string, body = "<w:r><w:t>Body</w:t></w:r>", hanging = 360, family = "Courier New", size = 14) {
+function document(decoration: string, suffix: string, body = "<w:r><w:t>Body</w:t></w:r>", hanging = 360, family = "Courier New", size = 14, kerning = 0) {
   const namespace = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   return createStoredZipArchive({
     "[Content_Types].xml": encode('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/></Types>'),
     "_rels/.rels": encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>'),
     "word/_rels/document.xml.rels": encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="rIdNumbering" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/></Relationships>'),
     "word/document.xml": encode(`<w:document ${namespace}><w:body><w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>${body}</w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:left="1440" w:right="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles ${namespace}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`),
+    "word/styles.xml": encode(`<w:styles ${namespace}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/><w:kern w:val="${kerning}"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`),
     "word/numbering.xml": encode(`<w:numbering ${namespace}><w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="singleLevel"/><w:lvl w:ilvl="0"><w:start w:val="9"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1)"/><w:suff w:val="${suffix}"/><w:pPr><w:ind w:left="720" w:hanging="${hanging}"/></w:pPr><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="${size * 2}"/><w:u w:val="${decoration}"/></w:rPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>`)
   });
 }
@@ -56,8 +58,9 @@ const recorded = {
   tab: {body: [108.1, 116.092, 122.764, 129.436], straightWidth: 16.8}
 };
 for (const route of ["sync", "command"] as const) for (const suffix of ["space", "nothing", "tab"] as const)
-  for (const decoration of ["none", "single", "double", "words"]) it(`keeps generated numbering ${decoration} ${suffix} paint within its recorded extent (${route})`, async () => {
-    const {glyphs, paths} = await convert(document(decoration, suffix), route);
+  for (const kerning of route === "command" && suffix !== "tab" ? [0, 2] : [0])
+  for (const decoration of ["none", "single", "double", "words"]) it(`keeps generated numbering ${decoration} ${suffix} kern${kerning} paint within its recorded extent (${route})`, async () => {
+    const {glyphs, paths} = await convert(document(decoration, suffix, undefined, 360, "Courier New", 14, kerning), route);
     const visible = glyphs.filter(glyph => glyph.unicode.trim());
     assert.equal(visible.map(glyph => glyph.unicode).join(""), "9)Body");
     const positions = [90.1, 98.5, ...recorded[suffix].body];
@@ -139,7 +142,7 @@ for (const route of ["sync", "command"] as const) for (const decoration of ["sin
 
 for (const hanging of [360, 720]) for (const failure of ["input limit", "output limit", "cancel"] as const)
   it(`keeps generated-tab conversion atomic on ${failure} h${hanging}`, async t => {
-    const input = document("double", "tab", undefined, hanging), previous = encode("saved PDF"), fs = createMemoryFuseFileSystem();
+    const input = document("double", "tab", undefined, hanging, "Courier New", 14, 2), previous = encode("saved PDF"), fs = createMemoryFuseFileSystem();
     const controller = new AbortController(), reason = new Error("cancel generated numbering");
     let cancelled = false;
     if (failure === "cancel") {
@@ -222,4 +225,42 @@ for (const route of ["sync", "command"] as const) for (const decoration of ["sin
       return start?.kind === "move" && end?.kind === "line" && Math.abs(start.x - 88.8) < 0.001 && Math.abs(end.x - 108) < 0.001;
     });
     assert.equal(suffix.length, 2, "both wide-gap strokes survive next to authored tabs");
+  });
+
+// Recorded from actual LibreOfficeDev 24.8.8.0.0 WASM / Matbee 2.7.2,
+// wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. The fixture identifies each
+// original input/reference and retains every glyph from the archived command.
+// Narrow markers have no gap stroke; wide single/double markers keep their
+// separate overlapping suffix strokes; word-only underlines omit the gap.
+for (const record of kernedMarkers)
+  it(`matches recorded command marker ${record.family} kern${record.kerning} h${record.hanging} ${record.decoration}`, async () => {
+    const page = await convert(document(record.decoration, "tab", undefined, record.hanging, record.family, 14, record.kerning), "command");
+    assert.equal(createHash("sha256").update(JSON.stringify(page.glyphs)).digest("hex"), record.glyphSha256, "complete glyph arrays unchanged");
+    const strokes = page.paths.map(path => {
+      const [start, end] = path.segments;
+      assert.equal(path.segments.length, 2);
+      assert.ok(start?.kind === "move" && end?.kind === "line");
+      assert.equal(start.y, end.y);
+      assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
+      return [start.x, end.x, start.y, path.strokeWidth];
+    });
+    const round = (lines: number[][]) => lines.map(line => line.map(value => Math.round(value * 1e9) / 1e9));
+    assert.deepEqual(round(strokes), round(record.strokes), "complete marker and suffix strokes with recorded font metrics");
+  });
+
+for (const hanging of [360, 720]) for (const decoration of ["single", "double", "words"])
+  it(`keeps kerned authored ${decoration} tabs separate from the generated marker h${hanging}`, async () => {
+    const body = `<w:r><w:rPr><w:u w:val="${decoration}"/></w:rPr><w:t>A</w:t><w:tab/><w:t>B</w:t></w:r>`;
+    const page = await convert(document(decoration, "tab", body, hanging, "Courier New", 14, 2), "command");
+    const plain = await convert(document("none", "tab", body, hanging, "Courier New", 14, 2), "command");
+    assert.deepEqual(page.glyphs, plain.glyphs);
+    const bodyPaths = page.paths.filter(path => {
+      const start = path.segments[0];
+      return start?.kind === "move" && start.x >= 108;
+    });
+    assert.ok(plain.paths.length > 0);
+    assert.deepEqual(bodyPaths, plain.paths, "authored tabs retain their existing paint eligibility");
+    const marker = page.paths[0]!.segments[0];
+    assert.ok(marker?.kind === "move");
+    assert.ok(Math.abs(marker.x - (hanging === 360 ? 90.1 : 72.1)) < 1e-9);
   });

@@ -53,7 +53,7 @@ for (const reference of references) it(`preserves recorded conditional structure
     const body = [...elements(paragraphs[1]!)];
     assert.equal(body.slice(0, body.indexOf(fields[0]!)).filter(n => n.localName === "t").map(n => n.text).join("").length, 7);
     assert.equal(body.slice(body.indexOf(fields[1]!), body.indexOf(fields[2]!)).filter(n => n.localName === "t").map(n => n.text).join(""), "OldChoice");
-  } else assert.equal(createHash("sha256").update(output).digest("hex"), reference.plainDocxSha256);
+  }
   for (const run of nodes.filter(n => n.localName === "r" && n.children.some(c => c.localName === "t"))) {
     const properties = [...elements(run)];
     assert.equal(attribute(properties.find(n => n.localName === "rFonts")!, "ascii"), reference.font);

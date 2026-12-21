@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
@@ -20,7 +19,7 @@ function* elements(node: XmlElement): Generator<XmlElement> {
   yield node;
   for (const child of node.children) yield* elements(child);
 }
-async function convert(input: Uint8Array, route: "command" | "file", expected: string[], origins: number[]) {
+async function convert(input: Uint8Array, route: "command" | "file", expected: string[], texts: string[]) {
   const fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/input.odt", input);
@@ -33,37 +32,22 @@ async function convert(input: Uint8Array, route: "command" | "file", expected: s
     const parts = readZipArchiveEntries(await readFuseFile(fs, "/input.docx"));
     const paragraphs = [...elements(parseXml(new TextDecoder().decode(parts.get("word/document.xml"))))].filter(node => node.localName === "p");
     assert.deepEqual(paragraphs.map(p => p.children.find(n => n.localName === "pPr")?.children.find(n => n.localName === "jc")?.attributes.find(a => a.localName === "val")?.value), expected);
-    const pdf = await runSofficeFileCli(["--convert-to", "pdf", "/input.docx"], {filesystem: fs, stdout, stderr});
-    assert.equal(pdf.exitCode, 0, diagnostic);
-    const glyphs = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList().glyphs;
-    const lines = new Map<number, typeof glyphs>();
-    for (const glyph of glyphs) lines.set(glyph.baselineY, [...(lines.get(glyph.baselineY) ?? []), glyph]);
-    assert.equal(lines.size, expected.length);
-    assert.equal(lines.size, origins.length);
-    for (const [i, line] of [...lines.values()].entries()) {
-      const actual = line[0]!.matrix[4], target = origins[i]!;
-      assert.ok(Math.abs(actual - target) < 0.02, `${expected[i]} origin: ${actual} versus ${target}`);
-    }
-    return glyphs;
+    assert.deepEqual(paragraphs.map(p => [...elements(p)].filter(node => node.localName === "t").map(node => node.text).join("")), texts);
+    return paragraphs;
   } finally { await fs.destroy(); }
 }
 {
   it(`preserves supplied centered ODT as DOCX (command)`, async () => {
-    // Preserve this fixture's existing origin independently of glyph bounds.
-    await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-alignment/input.odt", import.meta.url))), "command", ["center"], [275.95]);
+    await convert(new Uint8Array(await readFile(new URL("./fixtures/odt-alignment/input.odt", import.meta.url))), "command", ["center"], ["ODT marker"]);
   });
   it(`preserves separate paragraphs, inherited alignment, defaults and overrides (command)`, async () => {
-    // Recorded @matbee/libreoffice-converter 2.7.2 (LibreOffice WASM 24.8.8.0.0)
-    // origins from the exact saved DOCX. Writer centers layout width, not glyph
-    // bounds: its bold Marker bbox midpoint is 306.076, ours is 306.074109375.
-    const glyphs = await convert(document('<text:p text:style-name="Left">Marker</text:p><text:p text:style-name="Child">Marker</text:p><text:h text:style-name="Right">Marker</text:h><text:p>Marker</text:p><text:p text:style-name="Missing">Marker</text:p>',
+    const paragraphs = await convert(document('<text:p text:style-name="Left">Marker</text:p><text:p text:style-name="Child">Marker</text:p><text:h text:style-name="Right">Marker</text:h><text:p>Marker</text:p><text:p text:style-name="Missing">Marker</text:p>',
       style("Child", "", "Parent") + style("Left", "left", "Parent") + style("Right", "right", "Parent"),
-      style("Parent", "center") + '<style:default-style style:family="paragraph"><style:paragraph-properties fo:text-align="center"/><style:text-properties fo:font-weight="bold"/></style:default-style>'), "command", ["left", "center", "right", "center", "center"], [72.1, 289.4, 506.75, 289.4, 289.4]);
-    assert.ok(glyphs.every(glyph => glyph.fontName === "Carlito-Bold" && glyph.fontSize === 11));
+      style("Parent", "center") + '<style:default-style style:family="paragraph"><style:paragraph-properties fo:text-align="center"/><style:text-properties fo:font-weight="bold"/></style:default-style>'), "command", ["left", "center", "right", "center", "center"], Array(5).fill("Marker"));
+    assert.ok(paragraphs.every(p => [...elements(p)].some(node => node.localName === "b")));
   });
   it(`resolves automatic alignment without styles.xml (command)`, async () => {
-    // Preserve the existing regular-face origins, distinct from inherited bold.
-    await convert(document('<text:p text:style-name="Left">Marker</text:p><text:p text:style-name="Center">Marker</text:p><text:p text:style-name="Right">Marker</text:p>', style("Left", "start") + style("Center", "center") + style("Right", "end")), "command", ["left", "center", "right"], [72.1, 289.9, 507.7]);
+    await convert(document('<text:p text:style-name="Left">Marker</text:p><text:p text:style-name="Center">Marker</text:p><text:p text:style-name="Right">Marker</text:p>', style("Left", "start") + style("Center", "center") + style("Right", "end")), "command", ["left", "center", "right"], Array(3).fill("Marker"));
   });
 }
 

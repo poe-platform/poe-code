@@ -76,7 +76,7 @@ import { authorTimecode } from "./timecode.js";
 import { parseRawVideo, serializeRawVideo, synchronizeRawVideoFrames } from "./rawvideo.js";
 import { formatYuv } from "./format-yuv.js";
 import { swapUv } from "./swapuv.js";
-import { mergePlanes } from "./mergeplanes.js";
+import { mergePlanes, parseMergePlanesMapping } from "./mergeplanes.js";
 import { swapRect } from "./swaprect.js";
 import { createScroll } from "./scroll.js";
 import { createIl } from "./il.js";
@@ -7910,7 +7910,7 @@ async function applyVideoFilterChain(
       current = blended;
       if (([6, 13].includes(modes[3]!) || fractionalOpacity || hasExpressions) && packedAlpha) pixelFormat = "gbrap";
     } else if (name === "mergeplanes") {
-      current = await mergePlanes(current, argStr, budget, signal);
+      current = await mergePlanes([current], parseMergePlanesMapping(argStr), budget, signal);
       pixelFormat = diagnostics.pixelFormat = "yuv444p";
     } else if (name === "shuffleplanes") {
       const mapping = [0, 1, 2, 3];
@@ -15256,6 +15256,30 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const medianOptions = parseXmedianOptions(equal < 0 ? "" : spec.slice(equal + 1));
                 const { inputs: frames, inputTracks } = await resolveVideoInputs(filterComplex, "xmedian", medianOptions.inputs);
                 const output = await xmedian(frames, medianOptions, budget, context.signal);
+                if (filters.length) vfFilters.push(serializeFilterChain(filters));
+                graphDoc = { ...loadedDocs[0]!, tracks: [{ ...inputTracks[0]!, samples: [], decodedVideoFrames: output }] };
+              } else if (filterComplex.includes("mergeplanes")) {
+                if (features.videoTranscode === false) throw new Error("Video transcoding is disabled by consumer feature configuration");
+                if (vfFilters.length) throw new Error("mergeplanes: cannot combine simple and complex video filters");
+                let expression = filterComplex.slice(filterComplex.indexOf("mergeplanes")).trim();
+                if (expression.endsWith("]")) {
+                  const start = expression.lastIndexOf("[");
+                  const label = expression.slice(start);
+                  if (label === "[]" || maps.length !== 1 || maps[0] !== label) {
+                    throw new Error("mergeplanes: output label must be mapped exactly once");
+                  }
+                  expression = expression.slice(0, start).trim();
+                } else if (maps.length) throw new Error("mergeplanes: unsupported output map");
+                if (expression.includes(";") || expression.includes("[") || expression.includes("]")) {
+                  throw new Error("mergeplanes: unsupported output graph");
+                }
+                const filters = parseFilterChain(expression);
+                const spec = filters.shift()!;
+                const equal = spec.indexOf("=");
+                const mapping = parseMergePlanesMapping(equal < 0 ? "" : spec.slice(equal + 1));
+                const count = 1 + Math.max(...mapping.map(({ stream }) => stream));
+                const { inputs: frames, inputTracks } = await resolveVideoInputs(filterComplex, "mergeplanes", count);
+                const output = await mergePlanes(frames, mapping, budget, context.signal);
                 if (filters.length) vfFilters.push(serializeFilterChain(filters));
                 graphDoc = { ...loadedDocs[0]!, tracks: [{ ...inputTracks[0]!, samples: [], decodedVideoFrames: output }] };
               } else if (filterComplex.includes("xfade")) {

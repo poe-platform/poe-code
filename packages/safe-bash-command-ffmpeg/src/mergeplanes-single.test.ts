@@ -49,7 +49,7 @@ it("supports the same plane routing in a simple filter chain", async () => {
   assert.equal(result.output.toString("hex"), expected);
 });
 
-for (const option of ["map0s=1", "map0p=3", "map1p=-1", "map2p=1.5", "map0p=NaN", "format=yuv420p", "unknown=1"]) {
+for (const option of ["map0s=1", "map0s=4", "map1s=-1", "map2s=1.5", "map0p=3", "map1p=-1", "map2p=1.5", "map0p=NaN", "format=yuv420p", "unknown=1"]) {
   it(`rejects unsupported mergeplanes ${option} before replacing output`, async () => {
     const { size, input } = cases[0]!;
     const result = await run(input, size, `${filter}:${option}`);

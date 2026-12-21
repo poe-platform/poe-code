@@ -4,7 +4,7 @@ import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirect
 import { PdfDocument, encodePng } from "@poe-code/pdf-ast";
 import { decodePngImage } from "@poe-code/image-ast";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createLibreofficeCommand, createStoredZipArchive, runSofficeCliSync, runSofficeCli, runSofficeFileCli } from "./index.js";
+import { readZipArchiveEntries, createSofficeCommand, createLibreofficeCommand, createStoredZipArchive, runSofficeCliSync, runSofficeCli, runSofficeFileCli } from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const pixels = new Uint8Array(80 * 40 * 4);
@@ -35,7 +35,7 @@ async function convert(mode: typeof modes[number], input: Uint8Array) {
   return {exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr, output: mode === "sync" || mode === "async" ? files.get("/doc.pdf")! : await readFuseFile(fs, "/doc.pdf"), previous};
 }
 
-for (const mode of modes) it(`places floating pictures at page offsets without consuming text space (${mode})`, async () => {
+for (const mode of modes) it(`places floating pictures at page offsets while preserving their paragraph line (${mode})`, async () => {
   let afterY: number | undefined;
   for (const [x, y] of [[288, 216], [72, 144], [0, 0]]) {
     const result = await convert(mode, document(anchor(x!, y!)));
@@ -67,7 +67,12 @@ for (const mode of modes) it(`places floating pictures at page offsets without c
   const display = PdfDocument.load(inline.output).getPage(0).evaluateDisplayList();
   assert.deepEqual(display.images[0]!.matrix.slice(0, 5), [144, 0, 0, 72, 81.05]);
   assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "BeforeAfter");
-  assert.equal(afterY! - display.glyphs.find(glyph => glyph.unicode === "A")!.baselineY, 72);
+  const entries = readZipArchiveEntries(document(anchor(288, 216)));
+  const xml = new TextDecoder().decode(entries.get("word/document.xml"));
+  entries.set("word/document.xml", encode(xml.slice(0, xml.indexOf("<w:drawing>")) + xml.slice(xml.indexOf("</w:drawing>") + "</w:drawing>".length)));
+  const blank = await convert(mode, createStoredZipArchive(Object.fromEntries(entries)));
+  assert.equal(blank.exitCode, 0, blank.stderr);
+  assert.equal(afterY, PdfDocument.load(blank.output).getPage(0).evaluateDisplayList().glyphs.find(glyph => glyph.unicode === "A")!.baselineY);
 });
 
 for (const mode of modes) it(`preserves page-relative size, fractional offsets and the anchor page (${mode})`, async () => {

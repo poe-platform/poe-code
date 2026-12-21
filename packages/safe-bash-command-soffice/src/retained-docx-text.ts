@@ -3304,6 +3304,17 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const alignment = justification === 1n ? "center" : justification === 2n ? "right" : justification === 3n ? "both" : justification === 4n ? "distribute" : undefined;
         if (documentBlocks && await paragraphProperties?.breaks.get(BigInt(block.first))) await documentBlocks.addPageBreak(true);
         const firstBlock = documentBlocks?.snapshot().count;
+        // A page float has no flow height, but its empty owning paragraph does.
+        // Retain that line before the pictures so pagination moves them together.
+        let anchorOnly = false;
+        if (pdf && documentBlocks && !paragraphList) for await (const item of xml.elements(block.open + 1, block.end,
+          ["anchor", "inline", "pict", "t", "tab", "br", "cr", "oMath", "oMathPara", "sym", "noBreakHyphen", "softHyphen", "fldSimple", "fldChar", "commentReference", "commentRangeEnd", "bookmarkStart", "bookmarkEnd", ...resolveNotes.keys()], true)) {
+          const name = await xml.name(item.name);
+          if (name === "t" && !item.body.length) continue;
+          if (name !== "anchor") { anchorOnly = false; break; }
+          anchorOnly = true;
+        }
+        if (anchorOnly) await documentBlocks!.paragraph({position: 0, size: 0}, paragraphHeading, undefined, 0, alignment, indent, tabStops);
         async function* segments() {
           if (!documentBlocks) { yield {element: block, pageBreak: undefined}; return; }
           let first = block.open;
@@ -3517,8 +3528,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (documentBlocks) await documentBlocks.setDirection(firstBlock!, documentBlocks.snapshot().count,
           await paragraphProperties?.directions.get(BigInt(block.first)) === 1n);
         if (documentBlocks) await documentBlocks.setParagraphFill(firstBlock!, documentBlocks.snapshot().count, paragraphFill);
-        if (documentBlocks) await documentBlocks.setParagraphSpacing(firstBlock!, documentBlocks.snapshot().count - 1, spaceBefore, spaceAfter ?? (pdf && !paragraphHeading ? 0 : undefined), await paragraphProperties?.contexts.get(BigInt(block.first)));
-        if (documentBlocks && bottomBorder) await documentBlocks.setBottomBorder(documentBlocks.snapshot().count - 1, bottomBorder);
+        const lastParagraphBlock = anchorOnly ? firstBlock! : documentBlocks ? documentBlocks.snapshot().count - 1 : 0;
+        if (documentBlocks) await documentBlocks.setParagraphSpacing(firstBlock!, lastParagraphBlock, spaceBefore, spaceAfter ?? (pdf && !paragraphHeading ? 0 : undefined), await paragraphProperties?.contexts.get(BigInt(block.first)));
+        if (documentBlocks && bottomBorder) await documentBlocks.setBottomBorder(lastParagraphBlock, bottomBorder);
       }
     }
     if (remainingNotes) throw new Error("Unsupported DOCX footnote/endnote reference location");

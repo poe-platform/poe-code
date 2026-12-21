@@ -56,9 +56,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   const retainGaps = !(text instanceof RetainedPlainText);
   const paragraphSpacing = async (block: number) => {
     const spacing = await text.paragraphSpacing?.(snapshot, block);
-    if (!spacing?.context?.enabled || text.addParagraphSpacing) return spacing;
-    const previous = block > 0 ? await text.paragraphSpacing?.(snapshot, block - 1) : undefined;
-    const next = block + 1 < snapshot.count ? await text.paragraphSpacing?.(snapshot, block + 1) : undefined;
+    if (!spacing?.context?.enabled || text.addParagraphSpacing || (await text.image?.(snapshot, block))?.pagePosition) return spacing;
+    // Page floats belong to a paragraph; they are not neighboring paragraphs.
+    let previousBlock = block - 1, nextBlock = block + 1;
+    while (previousBlock >= 0 && (await text.image?.(snapshot, previousBlock))?.pagePosition) { await yieldTurn(signal); previousBlock--; }
+    while (nextBlock < snapshot.count && (await text.image?.(snapshot, nextBlock))?.pagePosition) { await yieldTurn(signal); nextBlock++; }
+    const previous = previousBlock >= 0 ? await text.paragraphSpacing?.(snapshot, previousBlock) : undefined;
+    const next = nextBlock < snapshot.count ? await text.paragraphSpacing?.(snapshot, nextBlock) : undefined;
     // Resolve only layout margins; editable exports retain the authored values.
     // Additive Word spacing suppresses a gap only when both neighbors opt in.
     return {...spacing,

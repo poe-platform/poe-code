@@ -972,6 +972,14 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
         }
         text = ""; styles = []; commentAnchors = []; portionBoundaries = []; word97Deletions = []; word97Comment = undefined; word97Fields = []; word97Bookmarks = []; bookmarkStarts.clear(); word97Footnotes = []; word97Endnotes = []; pendingFootnotes = []; fixedStyle = undefined;
       };
+      // Keep one empty owning line before page floats, including at page breaks.
+      let anchorOnly = false;
+      if (pdf && !list) for (const item of pptxElements(element, "anchor", "inline", "pict", "t", "tab", "br", "cr", "oMath", "oMathPara", "sym", "noBreakHyphen", "softHyphen", "fldSimple", "fldChar", "commentReference", "commentRangeEnd", "bookmarkStart", "bookmarkEnd", ...resolveNotes.keys())) {
+        if (item.localName === "t" && !item.text.length) continue;
+        if (item.localName !== "anchor") { anchorOnly = false; break; }
+        anchorOnly = true;
+      }
+      if (anchorOnly) blocks.push({kind, text: "", indent, lineSpacing, keepLines, paragraphFill, ...(paragraphFont.size !== undefined ? {paragraphFont} : {})});
       const mixedPictures = pdf && [...pptxElements(element, "t")].some(run => run.text.length > 0);
       const fields = new DocxBodyFields();
       const word97Complex: {instruction: string; field?: NonNullable<DocBlock["word97Fields"]>[number]}[] = [];
@@ -1317,8 +1325,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
       if (blocks.length > firstBlock) {
         if (pdf && properties) for (let index = firstBlock; index < blocks.length; index++) blocks[index]!.spacingContext = properties.context;
         if (spaceBefore !== undefined) blocks[firstBlock]!.spaceBefore = spaceBefore;
-        if (spaceAfter !== undefined) blocks.at(-1)!.spaceAfter = spaceAfter;
-        if (bottomBorder) blocks.at(-1)!.bottomBorder = bottomBorder;
+        const lastParagraphBlock = blocks[anchorOnly ? firstBlock : blocks.length - 1]!;
+        if (spaceAfter !== undefined) lastParagraphBlock.spaceAfter = spaceAfter;
+        if (bottomBorder) lastParagraphBlock.bottomBorder = bottomBorder;
       }
     } else pending.push(...[...element.children].reverse());
     if (pageSize) for (let index = first; index < blocks.length; index++) blocks[index]!.pageSize = pageSize;
@@ -1622,9 +1631,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   const doc = PdfDocument.create();
   const paragraphSpacing = (index: number) => {
     const block = blocks[index], context = block?.spacingContext;
+    // Page floats belong to a paragraph; they are not neighboring paragraphs.
+    let previous = index - 1, next = index + 1;
+    if (context?.enabled && !block?.pagePosition) {
+      while (blocks[previous]?.kind === "image" && blocks[previous]?.pagePosition) previous--;
+      while (blocks[next]?.kind === "image" && blocks[next]?.pagePosition) next++;
+    }
     return {
-      before: context?.enabled && blocks[index - 1]?.spacingContext?.style === context.style && (!addParaTableSpacing || blocks[index - 1]?.spacingContext?.enabled) ? 0 : block?.spaceBefore,
-      after: context?.enabled && blocks[index + 1]?.spacingContext?.style === context.style && (!addParaTableSpacing || blocks[index + 1]?.spacingContext?.enabled) ? 0 : block?.spaceAfter
+      before: context?.enabled && blocks[previous]?.spacingContext?.style === context.style && (!addParaTableSpacing || blocks[previous]?.spacingContext?.enabled) ? 0 : block?.spaceBefore,
+      after: context?.enabled && blocks[next]?.spacingContext?.style === context.style && (!addParaTableSpacing || blocks[next]?.spacingContext?.enabled) ? 0 : block?.spaceAfter
     };
   };
   const blankMappings = new Map<string, string>();

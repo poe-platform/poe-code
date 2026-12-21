@@ -33,8 +33,8 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
   // Remaining bits: size in DOCX half-points.
   for (let at = 0; at < content.count; at++) {
     const token = await content.token(at), name = token.kind === "start-name" ? await content.name(token.range) : "";
-    // Counted spaces inherit the current run even without adjacent lexical text.
-    if (token.kind === "text" || token.kind === "start-name" && name === "s") {
+    // Structural spaces and tabs inherit the run even without adjacent text.
+    if (token.kind === "text" || token.kind === "start-name" && (name === "s" || name === "tab")) {
       if (face) {
         await families.set(BigInt(token.range.start * 2), BigInt(face.position));
         await families.set(BigInt(token.range.start * 2 + 1), BigInt(face.size));

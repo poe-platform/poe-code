@@ -658,6 +658,14 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         if (hidden) continue;
         const position = await storage.append(new Uint8Array([9]));
         await runs.add({position, size: 1});
+        const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
+        view.setFloat64(0, length); view.setFloat64(8, 1);
+        view.setFloat64(16, Number(bold ?? heading)); view.setFloat64(24, Number(italic ?? false));
+        view.setFloat64(72, size ?? bodyFontSize);
+        bytes[89] = Number(await families.get(BigInt(at)) ?? 0n);
+        const color = await colors.get(BigInt(at));
+        if (color) bytes.set(new TextEncoder().encode((Number(color) - 1).toString(16).padStart(6, "0")), 80);
+        await formats.add({position: await storage.append(bytes), size: bytes.length});
         if (trim < 0) trim = length;
         last = ++length; terminalSpace = false; rawSpace = false; hasTabs = true; wordStart = true;
       } else if (citation || pageField || token.kind === "text" || pageCount || lineBreak || token.kind === "start-name" && await index.name(token.range) === "s") {

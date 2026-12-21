@@ -405,7 +405,9 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       } else if (token.kind === "start-name" && await name(token) === "draw:frame") {
         await markup(await options.docx!.frame(xml, tokens, resources));
       } else if (token.kind === "start-name" && await name(token) === "text:tab") {
-        await markup("<w:r><w:tab/></w:r>");
+        await markup("<w:r>");
+        await runProperties(token.range.start);
+        await markup("<w:tab/></w:r>");
         wordStart = true;
       } else if (token.kind === "start-name" && await name(token) === "text:line-break") {
         await markup("<w:r><w:br/></w:r>");

@@ -294,6 +294,7 @@ type AudioProbeInput = { bytes: Uint8Array; args: readonly string[] } | { audio:
 
 export type FfprobeFormatOptions = {
     printFormat: string;
+    explicitFormat?: string | undefined;
     findStreamInfo?: boolean;
     bitexact?: boolean;
     printFilename?: string | undefined;
@@ -730,6 +731,7 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
     return prepared;
   };
   const format: Record<string, unknown> = { ...probe.format };
+  if (opts.explicitFormat === "gif") format.probe_score = 0;
   if (opts.printFilename !== undefined) format.filename = new StringValidation(opts.printFormat).replace(opts.printFilename);
   if (format.format_name === "webvtt") {
     // Cue timestamps do not declare container timing or an overall bit rate.

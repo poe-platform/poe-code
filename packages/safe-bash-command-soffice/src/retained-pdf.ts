@@ -2895,7 +2895,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const endnoteLayout = endnotePaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation
               && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps && !active?.image && !active?.math && !active?.pageField
               && (active?.horizontalScale ?? 100) === 100 && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
-            const quantizedTracking = preciseTracking && (active?.characterSpacing || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman" || active?.fontFamily === "Carlito" || active?.fontFamily === "Caladea" || active?.fontFamily === "NotoSerif" || active?.fontFamily === "Courier" || active?.fontFamily === "DejaVu Sans" || active?.fontFamily === "Noto Sans") && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
+            const fractionalBodyHeight = text.roundBodyFontHeight && preciseTracking && !active?.verticalAlign && !active?.characterSpacing
+              && active?.escapementSize === undefined && Math.round((active?.size ?? size) * 10) / 10 !== (active?.size ?? size);
+            const quantizedTracking = preciseTracking && active && (fractionalBodyHeight || active?.characterSpacing || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman" || active?.fontFamily === "Carlito" || active?.fontFamily === "Caladea" || active?.fontFamily === "NotoSerif" || active?.fontFamily === "Courier" || active?.fontFamily === "DejaVu Sans" || active?.fontFamily === "Noto Sans") && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
             const quantizedKerning = preciseTracking && !!bodyTextOriginOffset && active?.autoKerning && !active.characterSpacing && !active.spaceExpansion
               && !active.verticalAlign && !active.smallCaps && (active.horizontalScale ?? 100) === 100
               && (active.fontFamily === "Arial" || active.fontFamily === "Times New Roman" || active.fontFamily === "Courier" || active.fontFamily === "Carlito");
@@ -3091,7 +3093,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if ((typeof active?.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) && tracking < 0 && sameDocxRunProperties(previousPaintedStyle, active)) runLeft += tracking;
               if (tracking || quantizedTracking || quantizedKerning) {
                 // Ordinary gaps share the surrounding portion's cumulative glyph rounding.
-                if (quantizedTracking || quantizedKerning) trackedGlyphs ??= docxTrackedGlyphs(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize : undefined, blankMappings, quantizedTracking && !active.characterSpacing && !active.verticalAlign ? x : undefined);
+                if (quantizedTracking || quantizedKerning) trackedGlyphs ??= docxTrackedGlyphs(paintSize, active.bold ?? heading, !!active.italic, fractionalBodyHeight ? paintFamily : active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize : undefined, blankMappings, quantizedTracking && !active.characterSpacing && !active.verticalAlign ? x : undefined, fractionalBodyHeight ? deviceSize : undefined);
                 let previous = previousPaintedStyle, pairKerning = quantizedKerning ? kern : 0;
                 const drawSpaces = async (value: string) => {
                   for (const character of value) {
@@ -3352,7 +3354,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   let patternLeft = x + (paintFamily !== active?.fontFamily ? layoutLoss + odtDecorationLoss : 0), firstWaveCharacter = true;
                   const tracking = docxCharacterSpacing(active?.characterSpacing, part.size);
                   const layoutTracking = preciseTracking ? docxFitSpacing(active?.characterSpacing, part.size) : tracking;
-                  if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize * part.size / paintSize : undefined, blankMappings, active.characterSpacing || active.verticalAlign ? undefined : x);
+                  if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(part.size, active.bold ?? heading, !!active.italic, fractionalBodyHeight ? paintFamily : active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize * part.size / paintSize : undefined, blankMappings, active.characterSpacing || active.verticalAlign ? undefined : x, fractionalBodyHeight ? deviceSize : undefined);
                   if (active?.highlight) {
                     let width = 0;
                     let previous = paintedCharacter;

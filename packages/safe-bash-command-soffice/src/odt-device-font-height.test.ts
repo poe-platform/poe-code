@@ -12,25 +12,9 @@ const style = (name: string, properties: string, parent = "") => `<style:style s
 // retain narrower advances than 8.3 and 8.4pt despite equal PDF font sizes.
 const sizes = [8.25, 8.35, 12.25, 8.2, 8.3, 8.4, 11, 12.5];
 const paintSizes = [8.3, 8.4, 12.3, 8.2, 8.3, 8.4, 11, 12.5, 8.3, 8.3];
-// Standard-family positions stay unchanged. Arial integer advances are covered
-// by the recorded ODT Arial paint cases; fractional heights are checked below.
-const positions: Record<string, number[][]> = {
-  "Helvetica": [
-    [54.1, 59.60275, 64.18975, 68.31475, 70.60825, 76.56475, 81.15175, 83.44525, 85.73875, 92.611],
-    [54.1, 59.66945, 64.31205, 68.48705, 70.80835, 76.83705, 81.47965, 83.80095, 86.12225, 93.0778],
-    [54.1, 62.27075, 69.08175, 75.20675, 78.61225, 87.45675, 94.26775, 97.67325, 101.07875, 111.283]
-  ],
-  "Times New Roman": [
-    [54.1, 60.0565, 64.1815, 67.8445, 69.907, 75.8635, 79.5265, 82.27375, 84.33625, 91.6705],
-    [54.1, 60.1287, 64.3037, 68.0111, 70.0986, 76.1273, 79.8347, 82.61525, 84.70275, 92.1259],
-    [54.1, 62.9445, 69.0695, 74.5085, 77.571, 86.4155, 91.8545, 95.93375, 98.99625, 109.8865]
-  ],
-  "Courier New": [
-    [54.1, 59.05, 64, 68.95, 73.9, 78.85, 83.8, 88.75, 93.7, 98.65],
-    [54.1, 59.11, 64.12, 69.13, 74.14, 79.15, 84.16, 89.17, 94.18, 99.19],
-    [54.1, 61.45, 68.8, 76.15, 83.5, 90.85, 98.2, 105.55, 112.9, 120.25]
-  ]
-};
+// Paint-size compensation used to preserve legacy fractional positions here.
+// Recorded ordinary ODT glyphs instead use integer PDF font-unit advances;
+// exact glyph origins are covered by odt-fractional-glyphs.test.ts.
 for (const family of ["Arial", "Helvetica", "Times New Roman", "Courier New"]) it(`rounds ODT glyph paint without rounding layout (${family})`, async () => {
   const base = `fo:font-family="${family}" fo:font-size="11pt" fo:color="#3466A3"`;
   const styles = style("Base", base) + style("Named", 'fo:font-size="8.25pt"', "Base") + style("Percent", 'fo:font-size="75%"', "Base");
@@ -55,8 +39,13 @@ for (const family of ["Arial", "Helvetica", "Times New Roman", "Courier New"]) i
     assert.equal(glyphs.map(g => g.unicode).join(""), "Abc Def MW".repeat(10));
     const lines = [...new Set(glyphs.map(g => g.baselineY))].map(y => glyphs.filter(g => g.baselineY === y));
     assert.equal(lines.length, 10);
-    for (const [index, expected] of (positions[family] ?? []).entries()) for (const [glyph, x] of expected.entries())
-      assert.ok(Math.abs(lines[index]![glyph]!.matrix[4] - x) < 0.00001, `paragraph ${index}, glyph ${glyph} retains its position`);
+    for (const [index, line] of lines.slice(0, 3).entries()) {
+      assert.ok(Math.abs(line[0]!.matrix[4] - 54.1) < 0.00001);
+      for (let glyph = 1; glyph < line.length; glyph++) {
+        const advance = (line[glyph]!.matrix[4] - line[glyph - 1]!.matrix[4]) * 1000 / paintSizes[index]!;
+        assert.ok(Math.abs(advance - Math.round(advance)) < 0.00001, `paragraph ${index}, glyph ${glyph} uses integer PDF advances`);
+      }
+    }
     for (const [index, line] of lines.entries()) for (const glyph of line) {
       assert.equal(glyph.fontSize, paintSizes[index], `paragraph ${index}`);
       assert.deepEqual(glyph.color, {r: 52 / 255, g: 102 / 255, b: 163 / 255});

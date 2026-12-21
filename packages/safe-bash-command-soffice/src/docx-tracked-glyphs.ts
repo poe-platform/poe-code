@@ -3,7 +3,7 @@ import { docxCharacterSpacing, docxFitSpacing, docxPortionTracking, docxRunWidth
 import type { DocxFontFamily } from "./docx-run-font.js";
 
 /** Paint offsets from Writer's layout positions; the portion's layout cursor stays independent. */
-export function docxTrackedGlyphs(size: number, bold: boolean, italic: boolean, family: DocxFontFamily | undefined, twips: number, layoutSize?: number, blankMappings = new Map<string, string>(), origin?: number): (character: string, kerning?: number, expansion?: number) => number {
+export function docxTrackedGlyphs(size: number, bold: boolean, italic: boolean, family: DocxFontFamily | undefined, twips: number, layoutSize?: number, blankMappings = new Map<string, string>(), origin?: number, paintSize = size): (character: string, kerning?: number, expansion?: number) => number {
   const spacing = docxFitSpacing(twips, size), paintedSpacing = docxCharacterSpacing(twips, size);
   // Only the four Courier faces enter this document-scoped map. Layout and
   // rounding remain local to the portion; PDF blank identity survives it.
@@ -32,9 +32,11 @@ export function docxTrackedGlyphs(size: number, bold: boolean, italic: boolean, 
       // Converting the difference instead loses half-unit ties (Caladea 8pt italic).
       // Scale PDF1 device units (720 DPI), as PDFWriter does: using points
       // changes the half-unit boundary for Noto Serif 12pt italic.
+      // Fractional ODT heights retain their authored layout grid but scale
+      // PDF adjustments by the rounded paint height (nPixelFontHeight).
       // Negative adjustments truncate toward zero, not -infinity.
-      const adjustment = Math.trunc(previousWidth * 1000 / size - advance * (1000 / (size * 10)) + 0.5);
-      offset += previousWidth - previousPaintWidth - adjustment * size / 1000 - docxPortionTracking(previous, character, paintedSpacing) - expansion;
+      const adjustment = Math.trunc(previousWidth * 1000 / size - advance * (1000 / (paintSize * 10)) + 0.5);
+      offset += previousWidth * (paintSize / size) - previousPaintWidth - adjustment * paintSize / 1000 - docxPortionTracking(previous, character, paintedSpacing) - expansion;
     }
     // Reusing the blank for another codepoint splits Writer's ActualText run.
     // Its new matrix rounds the cumulative subpixel origin to whole twips;

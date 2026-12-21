@@ -575,12 +575,16 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   };
   const table = async (offset: number): Promise<void> => {
     ordinaryParagraph = false;
-    let rows = 0;
+    let rows = 0, header = false;
     for (;;) {
       const next = await tokens.next();
       if (next.done) break;
       const token = next.value, tag = token.kind === "start-name" || token.kind === "end-name" ? await name(token) : "";
       if (token.kind === "end-name" && tag === "table:table") break;
+      if (tag === "table:table-header-rows") {
+        header = token.kind === "start-name" && await opening();
+        continue;
+      }
       if (token.kind !== "start-name" || tag !== "table:table-row" || !await opening()) continue;
       const height = await tables?.rows.get(BigInt(token.range.start));
       const minimumHeight = await tables?.minimumRows.get(BigInt(token.range.start));
@@ -610,7 +614,10 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
             terminalTable = true;
           } else if (!structured) await add(newline);
           if (structured) await markup(html ? "  <tr>" : "<w:tr>");
-          if (docx && (height !== undefined || minimumHeight !== undefined)) await markup(`<w:trPr><w:trHeight w:val="${height ?? minimumHeight}" w:hRule="${height !== undefined ? "exact" : "atLeast"}"/></w:trPr>`);
+          if (docx && (header || height !== undefined || minimumHeight !== undefined)) {
+            const rowHeight = height !== undefined || minimumHeight !== undefined ? `<w:trHeight w:val="${height ?? minimumHeight}" w:hRule="${height !== undefined ? "exact" : "atLeast"}"/>` : "";
+            await markup(`<w:trPr>${rowHeight}${header ? "<w:tblHeader/>" : ""}</w:trPr>`);
+          }
           rows++;
         } else if (!structured) await add(tab);
         const fill = await paragraphs?.cellFills.get(BigInt(token.range.start));

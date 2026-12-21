@@ -1,0 +1,77 @@
+{
+  "odt-docx-table-header-arial-headers0": {
+    "headerIndices": [],
+    "page2RepeatedLabels": []
+  },
+  "odt-docx-table-header-arial-headers1": {
+    "headerIndices": [
+      0
+    ],
+    "page2RepeatedLabels": [
+      "H1Left",
+      "H1Right"
+    ]
+  },
+  "odt-docx-table-header-arial-headers2": {
+    "headerIndices": [
+      0,
+      1
+    ],
+    "page2RepeatedLabels": [
+      "H1Left",
+      "H1Right",
+      "H2Left",
+      "H2Right"
+    ]
+  },
+  "odt-docx-table-header-times-headers0": {
+    "headerIndices": [],
+    "page2RepeatedLabels": []
+  },
+  "odt-docx-table-header-times-headers1": {
+    "headerIndices": [
+      0
+    ],
+    "page2RepeatedLabels": [
+      "H1Left",
+      "H1Right"
+    ]
+  },
+  "odt-docx-table-header-times-headers2": {
+    "headerIndices": [
+      0,
+      1
+    ],
+    "page2RepeatedLabels": [
+      "H1Left",
+      "H1Right",
+      "H2Left",
+      "H2Right"
+    ]
+  },
+  "odt-docx-table-header-courier-headers0": {
+    "headerIndices": [],
+    "page2RepeatedLabels": []
+  },
+  "odt-docx-table-header-courier-headers1": {
+    "headerIndices": [
+      0
+    ],
+    "page2RepeatedLabels": [
+      "H1Left",
+      "H1Right"
+    ]
+  },
+  "odt-docx-table-header-courier-headers2": {
+    "headerIndices": [
+      0,
+      1
+    ],
+    "page2RepeatedLabels": [
+      "H1Left",
+      "H1Right",
+      "H2Left",
+      "H2Right"
+    ]
+  }
+}

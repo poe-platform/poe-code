@@ -1,6 +1,7 @@
 import type { MediaBudgetTracker, MediaVideoFrame } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { parseFilterExpression } from "./filter-expression.js";
+import { parseFilterExpression, parseFilterExpressionSteps } from "./filter-expression.js";
+import { compileFilterExpressionSteps, type FilterExpression } from "./filter-expression-syntax.js";
 import { rawVideoPackets } from "./rawvideo.js";
 
 // FFmpeg's numeric transition options use this order, with custom at -1.
@@ -53,9 +54,19 @@ export function createXfadeTransition(option: string, expression?: string) {
   const f = Math.fround;
   const registers = new Float64Array(10);
   const randomStates: BigUint64Array[] = [];
+  let customExpression: FilterExpression | undefined;
   return async (a: MediaVideoFrame, b: MediaVideoFrame, p: number, budget: MediaBudgetTracker, signal?: AbortSignal): Promise<Uint8Array> => {
     signal?.throwIfAborted();
     budget.checkCpu();
+    if (transition === "custom" && !customExpression) {
+      const compile = compileFilterExpressionSteps(expression!, "xfade");
+      let step = compile.next();
+      while (!step.done) {
+        await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
+        step = compile.next();
+      }
+      customExpression = step.value;
+    }
     const { width: w, height: h } = a;
     budget.recordFrame(w, h);
     budget.allocateMemory(a.data.byteLength);
@@ -242,7 +253,18 @@ export function createXfadeTransition(option: string, expression?: string) {
           } else if (transition === "custom") {
             variables.X = x; variables.Y = y; variables.A = av; variables.B = bv;
             variables.PLANE = gray ? 0 : [2, 0, 1, 3][c]!;
-            value = gray && c > 0 ? (c === 3 ? 255 : output[index]!) : parseFilterExpression(expression!, "xfade", variables, undefined, registers, randomStates, undefined, undefined, sample);
+            if (gray && c > 0) value = c === 3 ? 255 : output[index]!;
+            else {
+              const evaluation = parseFilterExpressionSteps(customExpression!, "xfade", variables, undefined, registers, randomStates, undefined, undefined, sample);
+              try {
+                let step = evaluation.next();
+                while (!step.done) {
+                  await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
+                  step = evaluation.next();
+                }
+                value = step.value;
+              } finally { evaluation.return(0); }
+            }
           }
           // Preserve the existing fade's RGB rounding; native integer planes truncate.
           output[index + c] = transition === "fade" ? Math.round(value) : value;

@@ -1,4 +1,5 @@
 import type { MediaBudgetTracker } from "@poe-code/mp4-ast";
+import { compileFilterExpressionSteps, type FilterExpression } from "./filter-expression-syntax.js";
 
 export function parseFilterExpression(...args: Parameters<typeof parseFilterExpressionSteps>): number {
   const work = parseFilterExpressionSteps(...args);
@@ -7,59 +8,35 @@ export function parseFilterExpression(...args: Parameters<typeof parseFilterExpr
   return step.value;
 }
 
-export function* parseFilterExpressionSteps(expression: string, filter: string, variables: Record<string, number>, sampleValue?: (channel: number) => number, registers?: Float64Array, randomStates?: BigUint64Array[], print?: (value: number, level: number) => void, spectrumValue?: (component: "real" | "imag", bin: number, channel: number) => number, pixelValue?: (input: number, plane: number, x: number, y: number) => number, budget?: MediaBudgetTracker): Generator<void, number> {
-  let offset = 0;
+export function* parseFilterExpressionSteps(expression: string | FilterExpression, filter: string, variables: Record<string, number>, sampleValue?: (channel: number) => number, registers?: Float64Array, randomStates?: BigUint64Array[], print?: (value: number, level: number) => void, spectrumValue?: (component: "real" | "imag", bin: number, channel: number) => number, pixelValue?: (input: number, plane: number, x: number, y: number) => number, budget?: MediaBudgetTracker): Generator<void, number> {
+  const root = typeof expression === "string" ? yield* compileFilterExpressionSteps(expression, filter) : expression;
   let work = 0;
   let rootEvaluations = 0;
-  // FFmpeg removes ASCII whitespace before tokenizing, including inside tokens.
-  let source = "";
-  for (const character of expression) {
-    if (character !== " " && !(character >= "\t" && character <= "\r")) source += character;
-  }
-  function* parse(minPrecedence = 0, depth = 0, evaluate = true): Generator<void, number> {
+  function* evaluateNode(node: FilterExpression, evaluate = true): Generator<void, number> {
     // Count across recursive coefficient evaluations, including nested Taylor/root calls.
     if (++work % 1024 === 0) yield;
-    if (depth > 64) throw new Error(`${filter}: expression is too deeply nested`);
+    const atom = node.atom;
     let value: number;
-    let sign = 1;
-    if (source[offset] === "+" || source[offset] === "-") {
-      sign = source[offset++] === "-" ? -1 : 1;
-    }
-    const first = source[offset];
-    if (first === "+" || first === "-") {
-      offset++;
-      if (source[offset] === "+" || source[offset] === "-") throw new Error(`${filter}: invalid expression`);
-      value = (yield* parse(3, depth + 1, evaluate)) * (first === "-" ? -1 : 1);
-    } else if (first === "(") {
-      offset++;
-      value = yield* parse(0, depth + 1, evaluate);
-      if (source[offset++] !== ")") throw new Error(`${filter}: invalid expression`);
-    } else if (first && ((first >= "a" && first <= "z") || (first >= "A" && first <= "Z") || first === "_")) {
-      const start = offset++;
-      while (offset < source.length) {
-        const c = source[offset]!;
-        if ((c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || (c >= "0" && c <= "9") || c === "_") offset++;
-        else break;
-      }
-      const name = source.slice(start, offset);
-      if (source[offset] === "(") {
+    if (typeof atom === "number") value = atom;
+    else if (typeof atom === "object" && "expression" in atom) {
+      value = (yield* evaluateNode(atom.expression, evaluate)) * atom.sign;
+    } else {
+      const name = typeof atom === "string" ? atom : atom.name;
+      if (typeof atom !== "string") {
         // Numeric AVOption constants shadow min/max functions, unlike timeline expressions.
         if (((filter === "aloop" && Object.hasOwn(variables, name)) || filter === "atrim" || filter === "tremolo" || filter === "stereowiden" || filter === "format_version") && (name === "min" || name === "max")) {
           throw new Error(`${filter}: invalid expression`);
         }
-        offset++;
-        const coefficientStart = offset;
         const savedRoot = name === "root" ? registers?.[0] : undefined;
-        const args = [yield* parse(0, depth + 1, evaluate && name !== "taylor" && name !== "root")];
-        while (source[offset] === ",") {
-          offset++;
+        const args = [yield* evaluateNode(atom.args[0]!, evaluate && name !== "taylor" && name !== "root")];
+        for (let i = 1; i < atom.args.length; i++) {
           // Validate both branches, but only evaluate the selected branch.
           const selected = name === "if" ? args[0] !== 0 : args[0] === 0;
           const evaluateArgument = evaluate && (!(name === "if" || name === "ifnot")
             || (args.length === 1 ? selected : !selected));
-          args.push(yield* parse(0, depth + 1, evaluateArgument));
+          args.push(yield* evaluateNode(atom.args[i]!, evaluateArgument));
         }
-        if (source[offset++] !== ")" || args.some(arg => !Number.isFinite(arg) && !((filter === "weave" || filter === "doubleweave" || filter === "tmix" || filter === "astats" || filter === "chorus" || filter === "fps: frame rate" || filter === "tremolo" || filter === "crop" || filter === "silenceremove" || filter === "silencedetect" || filter === "afade: silence" || filter === "afade: unity" || filter === "format_version") && Math.abs(arg) === Infinity) && filter !== "asendcmd" && filter !== "asetpts" && filter !== "volume" && filter !== "atrim" && filter !== "aeval" && filter !== "tblend" && filter !== "aselect" && filter !== "ametadata expr" && filter !== "asidedata enable" && filter !== "asetnsamples enable" && filter !== "tmix enable" && filter !== "deband enable" && filter !== "unsharp enable" && filter !== "colorcontrast enable" && filter !== "colorcorrect enable" && filter !== "colorbalance enable" && filter !== "framestep enable" && filter !== "thumbnail enable" && filter !== "metadata enable" && filter !== "negate enable" && filter !== "lutrgb enable" && filter !== "swapuv enable" && filter !== "hue enable" && filter !== "hflip enable" && filter !== "vflip enable" && filter !== "aemphasis" && filter !== "adecorrelate enable" && filter !== "aemphasis enable" && filter !== "asubcut enable" && filter !== "adelay enable" && filter !== "compensationdelay enable" && filter !== "asoftclip enable" && filter !== "dcshift enable" && filter !== "afade enable" && filter !== "stereotools enable" && filter !== "silenceremove enable" && filter !== "afftfilt: enable" && filter !== "afwtdn enable" && filter !== "vibrato enable" && filter !== "tremolo enable" && filter !== "dynaudnorm enable" && filter !== "acrusher enable" && filter !== "highpass enable" && filter !== "lowpass enable" && filter !== "drawbox enable" && filter !== "drawtext enable" && filter !== "gradfun enable" && filter !== "virtualbass enable" && !((filter === "deesser enable" || filter === "sidechaingate enable" || filter === "setpts" || filter === "select" || filter === "overlay" || filter === "crop" || filter === "pad" || filter === "scale" || filter === "drawbox" || filter === "drawgrid" || filter === "drawbox enable") && Number.isNaN(arg)))) {
+        if (args.some(arg => !Number.isFinite(arg) && !((filter === "weave" || filter === "doubleweave" || filter === "tmix" || filter === "astats" || filter === "chorus" || filter === "fps: frame rate" || filter === "tremolo" || filter === "crop" || filter === "silenceremove" || filter === "silencedetect" || filter === "afade: silence" || filter === "afade: unity" || filter === "format_version") && Math.abs(arg) === Infinity) && filter !== "asendcmd" && filter !== "asetpts" && filter !== "volume" && filter !== "atrim" && filter !== "aeval" && filter !== "tblend" && filter !== "aselect" && filter !== "ametadata expr" && filter !== "asidedata enable" && filter !== "asetnsamples enable" && filter !== "tmix enable" && filter !== "deband enable" && filter !== "unsharp enable" && filter !== "colorcontrast enable" && filter !== "colorcorrect enable" && filter !== "colorbalance enable" && filter !== "framestep enable" && filter !== "thumbnail enable" && filter !== "metadata enable" && filter !== "negate enable" && filter !== "lutrgb enable" && filter !== "swapuv enable" && filter !== "hue enable" && filter !== "hflip enable" && filter !== "vflip enable" && filter !== "aemphasis" && filter !== "adecorrelate enable" && filter !== "aemphasis enable" && filter !== "asubcut enable" && filter !== "adelay enable" && filter !== "compensationdelay enable" && filter !== "asoftclip enable" && filter !== "dcshift enable" && filter !== "afade enable" && filter !== "stereotools enable" && filter !== "silenceremove enable" && filter !== "afftfilt: enable" && filter !== "afwtdn enable" && filter !== "vibrato enable" && filter !== "tremolo enable" && filter !== "dynaudnorm enable" && filter !== "acrusher enable" && filter !== "highpass enable" && filter !== "lowpass enable" && filter !== "drawbox enable" && filter !== "drawtext enable" && filter !== "gradfun enable" && filter !== "virtualbass enable" && !((filter === "deesser enable" || filter === "sidechaingate enable" || filter === "setpts" || filter === "select" || filter === "overlay" || filter === "crop" || filter === "pad" || filter === "scale" || filter === "drawbox" || filter === "drawgrid" || filter === "drawbox enable") && Number.isNaN(arg)))) {
           throw new Error(`${filter}: invalid expression`);
         }
         if (name === "val" && args.length === 1 && sampleValue) value = evaluate ? sampleValue(args[0]!) : 0;
@@ -87,7 +64,6 @@ export function* parseFilterExpressionSteps(expression: string, filter: string, 
         else if (name === "taylor" && (args.length === 2 || args.length === 3) && registers) {
           value = 0;
           if (evaluate) {
-            const end = offset;
             const index = Math.max(0, Math.min(9, Math.trunc(args[2] ?? 0) || 0));
             const saved = registers[index]!;
             let factor = 1;
@@ -95,8 +71,7 @@ export function* parseFilterExpressionSteps(expression: string, filter: string, 
               // FFmpeg reevaluates the coefficient with ld(index) set to each order.
               for (let order = 0; order < 1000; order++) {
                 registers[index] = order;
-                offset = coefficientStart;
-                const coefficient = yield* parse(0, depth + 1);
+                const coefficient = yield* evaluateNode(atom.args[0]!);
                 const previous = value;
                 value += factor * coefficient;
                 if (previous === value && coefficient !== 0) break;
@@ -104,22 +79,19 @@ export function* parseFilterExpressionSteps(expression: string, filter: string, 
               }
             } finally {
               registers[index] = saved;
-              offset = end;
             }
           }
         }
         else if (name === "root" && args.length === 2 && registers) {
           value = 0;
           if (evaluate) {
-            const end = offset;
             let low = -1, high = -1;
             let lowValue = -Number.MAX_VALUE, highValue = Number.MAX_VALUE;
             const maximum = args[1]!;
             const evaluateRoot = function* (): Generator<void, number> {
               // Bound total work even when root searches are nested.
               if (++rootEvaluations > 65536) throw new RangeError(`${filter}: root evaluation limit exceeded`);
-              offset = coefficientStart;
-              return yield* parse(0, depth + 1);
+              return yield* evaluateNode(atom.args[0]!);
             };
             try {
               for (let i = -1; i < 1024; i++) {
@@ -153,7 +125,6 @@ export function* parseFilterExpressionSteps(expression: string, filter: string, 
               value = -lowValue < highValue ? low : high;
             } finally {
               registers[0] = savedRoot!;
-              offset = end;
             }
           }
         }
@@ -269,62 +240,11 @@ export function* parseFilterExpressionSteps(expression: string, filter: string, 
       } else {
         throw new Error(`${filter}: invalid or unsupported expression`);
       }
-    } else {
-      const start = offset;
-      const hexadecimal = source[offset] === "0" && (source[offset + 1] === "x" || source[offset + 1] === "X");
-      if (hexadecimal) offset += 2;
-      const digitsStart = offset;
-      while (offset < source.length) {
-        const c = source[offset]!;
-        if ((c >= "0" && c <= "9") || (hexadecimal
-          ? (c >= "a" && c <= "f") || (c >= "A" && c <= "F")
-          : c === ".")) offset++;
-        else break;
-      }
-      if (digitsStart === offset) throw new Error(`${filter}: invalid or unsupported expression`);
-      if (!hexadecimal && (source[offset] === "e" || source[offset] === "E")) {
-        let end = offset + 1;
-        if (source[end] === "+" || source[end] === "-") end++;
-        const digits = end;
-        while (source[end] && source[end]! >= "0" && source[end]! <= "9") end++;
-        if (end > digits) offset = end;
-      }
-      value = Number(source.slice(start, offset));
-      if (Number.isNaN(value)) throw new Error(`${filter}: invalid or unsupported expression`);
-      // The dB suffix belongs to the signed numeric literal, not the expression.
-      if (source.startsWith("dB", offset)) {
-        value = 10 ** (sign * value / 20);
-        sign = 1;
-        offset += 2;
-      } else {
-        const exponents: Record<string, number> = { y: -24, z: -21, a: -18, f: -15, p: -12, n: -9, u: -6, m: -3, c: -2, d: -1, h: 2, k: 3, K: 3, M: 6, G: 9, T: 12, P: 15, E: 18, Z: 21, Y: 24 };
-        const exponent = exponents[source[offset]!];
-        if (exponent !== undefined) {
-          offset++;
-          if (source[offset] === "i") {
-            value *= 2 ** (exponent / 0.3);
-            offset++;
-          } else value *= 10 ** exponent;
-        }
-        if (source[offset] === "B") {
-          value *= 8;
-          offset++;
-        }
-      }
     }
-    // FFmpeg groups powers left to right, before the leading sign.
-    while (minPrecedence <= 3) {
-      if (source[offset] !== "^") break;
-      offset++;
-      value = Math.pow(value, yield* parse(4, depth + 1, evaluate));
-    }
-    value *= sign;
-    for (;;) {
-      const operator = source[offset];
-      const precedence = operator === ";" ? 0 : operator === "+" || operator === "-" ? 1 : operator === "*" || operator === "/" ? 2 : -1;
-      if (precedence < minPrecedence) break;
-      offset++;
-      const right = yield* parse(precedence + 1, depth + 1, evaluate);
+    for (const power of node.powers) value = Math.pow(value, yield* evaluateNode(power, evaluate));
+    value *= node.sign;
+    for (const { operator, right: operand } of node.operations) {
+      const right = yield* evaluateNode(operand, evaluate);
       if (operator === ";") value = right;
       else if (operator === "+") value += right;
       else if (operator === "-") value -= right;
@@ -334,14 +254,10 @@ export function* parseFilterExpressionSteps(expression: string, filter: string, 
     // Discard skipped results before their parent validates function arguments.
     return evaluate ? value : 0;
   }
-  // Parse the complete expression before emitting any print() side effects.
-  if (print) {
-    yield* parse(0, 0, false);
-    if (offset !== source.length) throw new Error(`${filter}: invalid or unsupported expression`);
-    offset = 0;
-  }
-  const angle = yield* parse();
-  if (offset !== source.length || (!Number.isFinite(angle) && !((filter === "pad: aspect" || filter === "weave" || filter === "doubleweave" || filter === "tmix" || filter === "astats" || filter === "chorus" || filter === "fps: frame rate" || filter === "tremolo" || filter === "crop" || filter === "silenceremove" || filter === "silencedetect" || filter === "afade: silence" || filter === "afade: unity" || filter === "format_version" || filter === "virtualbass" || filter === "deesser") && Math.abs(angle) === Infinity) && filter !== "asendcmd" && filter !== "asetpts" && filter !== "volume" && filter !== "atrim" && filter !== "aeval" && filter !== "tblend" && filter !== "aselect" && filter !== "ametadata expr" && filter !== "asidedata enable" && filter !== "asetnsamples enable" && filter !== "tmix enable" && filter !== "deband enable" && filter !== "unsharp enable" && filter !== "colorcontrast enable" && filter !== "colorcorrect enable" && filter !== "colorbalance enable" && filter !== "framestep enable" && filter !== "thumbnail enable" && filter !== "metadata enable" && filter !== "negate enable" && filter !== "lutrgb enable" && filter !== "swapuv enable" && filter !== "hue enable" && filter !== "hflip enable" && filter !== "vflip enable" && filter !== "adecorrelate enable" && filter !== "aemphasis enable" && filter !== "asubcut enable" && filter !== "adelay enable" && filter !== "compensationdelay enable" && filter !== "asoftclip enable" && filter !== "dcshift enable" && filter !== "afade enable" && filter !== "stereotools enable" && filter !== "silenceremove enable" && filter !== "afftfilt: enable" && filter !== "afwtdn enable" && filter !== "vibrato enable" && filter !== "tremolo enable" && filter !== "dynaudnorm enable" && filter !== "acrusher enable" && filter !== "highpass enable" && filter !== "lowpass enable" && filter !== "drawbox enable" && filter !== "drawtext enable" && filter !== "gradfun enable" && filter !== "virtualbass enable" && !((filter === "deesser enable" || filter === "sidechaingate enable" || filter === "select" || filter === "overlay" || filter === "crop" || filter === "pad" || filter === "scale" || filter === "drawbox" || filter === "drawgrid" || filter === "drawbox enable") && Number.isNaN(angle)))) throw new Error(`${filter}: invalid or unsupported expression`);
+  // Validate all functions before emitting any print() side effects.
+  if (print) yield* evaluateNode(root, false);
+  const angle = yield* evaluateNode(root);
+  if ((!Number.isFinite(angle) && !((filter === "pad: aspect" || filter === "weave" || filter === "doubleweave" || filter === "tmix" || filter === "astats" || filter === "chorus" || filter === "fps: frame rate" || filter === "tremolo" || filter === "crop" || filter === "silenceremove" || filter === "silencedetect" || filter === "afade: silence" || filter === "afade: unity" || filter === "format_version" || filter === "virtualbass" || filter === "deesser") && Math.abs(angle) === Infinity) && filter !== "asendcmd" && filter !== "asetpts" && filter !== "volume" && filter !== "atrim" && filter !== "aeval" && filter !== "tblend" && filter !== "aselect" && filter !== "ametadata expr" && filter !== "asidedata enable" && filter !== "asetnsamples enable" && filter !== "tmix enable" && filter !== "deband enable" && filter !== "unsharp enable" && filter !== "colorcontrast enable" && filter !== "colorcorrect enable" && filter !== "colorbalance enable" && filter !== "framestep enable" && filter !== "thumbnail enable" && filter !== "metadata enable" && filter !== "negate enable" && filter !== "lutrgb enable" && filter !== "swapuv enable" && filter !== "hue enable" && filter !== "hflip enable" && filter !== "vflip enable" && filter !== "adecorrelate enable" && filter !== "aemphasis enable" && filter !== "asubcut enable" && filter !== "adelay enable" && filter !== "compensationdelay enable" && filter !== "asoftclip enable" && filter !== "dcshift enable" && filter !== "afade enable" && filter !== "stereotools enable" && filter !== "silenceremove enable" && filter !== "afftfilt: enable" && filter !== "afwtdn enable" && filter !== "vibrato enable" && filter !== "tremolo enable" && filter !== "dynaudnorm enable" && filter !== "acrusher enable" && filter !== "highpass enable" && filter !== "lowpass enable" && filter !== "drawbox enable" && filter !== "drawtext enable" && filter !== "gradfun enable" && filter !== "virtualbass enable" && !((filter === "deesser enable" || filter === "sidechaingate enable" || filter === "select" || filter === "overlay" || filter === "crop" || filter === "pad" || filter === "scale" || filter === "drawbox" || filter === "drawgrid" || filter === "drawbox enable") && Number.isNaN(angle)))) throw new Error(`${filter}: invalid or unsupported expression`);
   return angle;
 }
 

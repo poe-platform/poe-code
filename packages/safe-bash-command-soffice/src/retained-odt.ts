@@ -113,18 +113,19 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       failed = false;
       return {position: storage.allocate(0), size: 0};
     }
-    let section = "";
+    let section = "", documentPrefix = docxDocumentPrefix;
     let paragraphs: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>> | undefined;
     let lists: IntegerTable | undefined;
     let runs: OdtDocxRuns | undefined;
     if (options.docx) {
       const styleXml = styles ? await open(styles) : undefined;
-      const page: Pick<RetainedOfficeBlocks, "pageSize" | "stories" | "pageBorders"> = {pageSize: {width: 612, height: 792}};
+      const page: Pick<RetainedOfficeBlocks, "pageSize" | "stories" | "pageBorders" | "pageBackground"> = {pageSize: {width: 612, height: 792}};
       try {
         if (styleXml) page.pageSize.margins = await retainOdtHeader(xml, styleXml, storage, signal, page);
+        if (page.pageBackground) documentPrefix = docxDocumentPrefix.replace("<w:body>", `<w:background w:color="${page.pageBackground.toUpperCase()}"/><w:body>`);
         lists = await retainOdtDocxLists(xml, styleXml, storage, signal, options.docx);
         paragraphs = await retainOdtDocxParagraphProperties(xml, styleXml, storage, signal);
-        options.docx.metadata["word/settings.xml"] = `<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:defaultTabStop w:val="${Math.round(paragraphs.defaultTabDistance * 20)}"/></w:settings>`;
+        options.docx.metadata["word/settings.xml"] = `<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${page.pageBackground ? "<w:displayBackgroundShape/>" : ""}<w:defaultTabStop w:val="${Math.round(paragraphs.defaultTabDistance * 20)}"/></w:settings>`;
         options.docx.metadata["[Content_Types].xml"] = options.docx.metadata["[Content_Types].xml"]!.replace("</Types>", '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/></Types>');
         runs = await retainOdtDocxRuns(xml, styleXml, storage, signal);
       } finally { await styleXml?.close(); }
@@ -227,13 +228,13 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         }
       } finally { await styleXml?.close(); }
     }
-    const result = await extract(xml, storage, signal, options, resources, section, runs, paragraphs, lists, prefixes, fieldValues);
+    const result = await extract(xml, storage, signal, options, resources, section, documentPrefix, runs, paragraphs, lists, prefixes, fieldValues);
     failed = false;
     return result;
   } finally { await xml.close().catch(error => { if (!failed) throw error; }); }
 }
 
-async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, options: OdtOutput, resources: SpanMap, section: string, runs?: OdtDocxRuns, paragraphs?: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>>, lists?: IntegerTable, prefixes?: IntegerTable, fieldValues?: IntegerTable): Promise<SofficeSnapshot> {
+async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, options: OdtOutput, resources: SpanMap, section: string, documentPrefix: string, runs?: OdtDocxRuns, paragraphs?: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>>, lists?: IntegerTable, prefixes?: IntegerTable, fieldValues?: IntegerTable): Promise<SofficeSnapshot> {
   const spans = new IntegerTable(storage), tokens = xml.tokens(), decoder = new TextDecoder();
   const html = options.htmlTitle !== undefined, docx = options.docx !== undefined, structured = html || docx, encoder = new TextEncoder();
   const cellMargins = docx ? await retainOdtDocxCellMargins(xml, storage, signal) : undefined;
@@ -272,7 +273,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     return { position, size };
   };
   if (html) await markup(`<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(options.htmlTitle!)}</title></head><body>\n`);
-  if (docx) await markup(docxDocumentPrefix);
+  if (docx) await markup(documentPrefix);
   const name = async (token: XmlLexicalToken): Promise<string> => {
     if (token.range.length > 26) return "";
     let result = "";

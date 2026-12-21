@@ -7,7 +7,7 @@ export async function ssim(
   writeReport: (file: string, text: string) => Promise<void>, signal?: AbortSignal
 ): Promise<MediaVideoFrame[]> {
   let file: string | undefined;
-  let shortest = false, endall = false;
+  let shortest = false, endall = false, repeat = false;
   for (const [index, option] of (argument ? argument.split(":") : []).entries()) {
     const separator = option.indexOf("=");
     const key = separator < 0 && index === 0 ? "stats_file" : option.slice(0, separator);
@@ -18,11 +18,13 @@ export async function ssim(
     } else if (key === "shortest") {
       shortest = parseFilterBoolean(value, "ssim: invalid shortest");
     } else if (key === "eof_action") {
-      if (value !== "endall") throw new Error("ssim: unsupported eof_action");
-      endall = true;
+      if (value !== "endall" && value !== "repeat") throw new Error("ssim: unsupported eof_action");
+      endall = value === "endall";
+      repeat = value === "repeat";
     } else throw new Error("ssim: unsupported option");
   }
-  if (!shortest && !endall && main.length !== reference.length) {
+  if (!shortest && !endall && main.length !== reference.length &&
+      !(repeat && reference.length > 0 && main.length > reference.length)) {
     throw new Error("ssim: inputs must have matching frame counts");
   }
   const count = shortest || endall ? Math.min(main.length, reference.length) : main.length;
@@ -34,13 +36,14 @@ export async function ssim(
     const scores = [0, 0, 0];
     for (let index = 0; index < count; index++) {
       await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
-      const frame = main[index]!, other = reference[index]!;
+      const frame = main[index]!, other = reference[Math.min(index, reference.length - 1)]!;
       const size = frame.width * frame.height;
       if (frame.width !== other.width || frame.height !== other.height) {
         throw new Error("ssim: inputs must have matching dimensions");
       }
       if (frame.width < 8 || frame.height < 8) throw new Error("ssim: inputs must be at least 8x8");
-      if (Math.abs(frame.ptsSeconds - other.ptsSeconds) > 1e-9 ||
+      // A repeated reference retains its original timestamp and decoded pixels.
+      if (index < reference.length && Math.abs(frame.ptsSeconds - other.ptsSeconds) > 1e-9 ||
           Math.abs(frame.durationSeconds - other.durationSeconds) > 1e-9) {
         throw new Error("ssim: inputs must have matching timestamps and frame durations");
       }

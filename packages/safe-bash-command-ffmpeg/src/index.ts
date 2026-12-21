@@ -1,6 +1,7 @@
 import { firSourceSteps } from "./afirsrc.js";
 import { expressionSourceSteps } from "./aevalsrc.js";
 import { noiseSourceSteps } from "./anoisesrc.js";
+import { sincSourceSteps } from "./sinc-source.js";
 import { renderDrawgraph } from "./drawgraph.js";
 import { assCaptions, type CaptionColor } from "./ass-captions.js";
 import { parseLogLevel } from "./loglevel.js";
@@ -766,6 +767,7 @@ function* lavfiSteps(
   if (filterName === "afirsrc") return yield* firSourceSteps(argsPart, budget, durationOverride);
   if (filterName === "aevalsrc") return yield* expressionSourceSteps(argsPart, budget, durationOverride);
   if (filterName === "anoisesrc") return yield* noiseSourceSteps(argsPart, budget, durationOverride);
+  if (filterName === "sinc") return yield* sincSourceSteps(argsPart, budget, durationOverride);
   const kv: Record<string, string> = {};
   let positionalIndex = 0;
   let decimals = 0;

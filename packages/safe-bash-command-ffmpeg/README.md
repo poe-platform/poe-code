@@ -31,6 +31,7 @@ flowchart LR
 | Shift audio phase | `ffmpeg -i /input.wav -af allpass=f=1000:t=q:w=0.5 /output.wav` (one- or two-pole filtering with per-channel history) |
 | Select or delete audio frame side data | `ffmpeg -i /input.wav -af asidedata=mode=delete:type=REPLAYGAIN /output.wav` (PCM has no frame side data: deletion preserves samples and metadata; `mode=select` produces empty audio; supports frame `enable` expressions) |
 | Generate a tone           | `ffmpeg -f lavfi -i sine=r=8000:d=0.25:f=400 /tone.wav` |
+| Generate high-pass FIR coefficients | `ffmpeg -f lavfi -i sinc=r=8000:hp=500:att=80:hptaps=65 -f f32le /coefficients.raw` (mono linear phase; Kaiser attenuation or `beta`, automatic or explicit tap counts, `round`, and `nb_samples`/`n` frame sizes; padded to the next power of two) |
 | Generate FIR coefficients | `ffmpeg -f lavfi -i "afirsrc=t=65:f=0 0.25 0.5 1:m=1 1 0 0:p=0 0 0 0:r=8000:n=32:w=hann" -f f32le /fir.raw` (mono coefficients, odd tap count, rectangular, Hann, Hamming or Blackman windows) |
 | Generate audio from expressions | `ffmpeg -f lavfi -i "aevalsrc=0.25\|-0.25:s=8000:n=32:d=0.016:c=stereo" /audio.wav` (`s` selects the sample rate; one expression per channel, with `n`, `t` and `s` variables) |
 | Generate repeatable noise | `ffmpeg -f lavfi -i anoisesrc=r=8000:a=0.25:d=1:c=pink:s=314 /noise.wav` (mono white, pink, brown, blue, violet or velvet noise; `s` and `seed` select the same seed) |

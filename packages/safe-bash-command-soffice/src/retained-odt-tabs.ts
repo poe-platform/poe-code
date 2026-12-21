@@ -35,7 +35,13 @@ export async function retainOdtTabs(content: OfficeXml, styles: OfficeXml | unde
           if (result.stops.length >= 64) throw new Error("Unsupported ODT tab stops: more than 64 stops");
           const position = odtLength(await small(owner, stop, "position"));
           const type = await small(owner, stop, "type");
-          result.stops.push({position, alignment: type === "right" || type === "center" ? type : type === "char" ? "decimal" : "left"});
+          const style = await small(owner, stop, "leader-style");
+          // Writer disables fill when style is absent/none; otherwise the first
+          // explicit character overrides the style's dot/underscore default.
+          const text = style && style !== "none" ? await small(owner, stop, "leader-text") : undefined;
+          const character = !style || style === "none" ? "" : text?.[0] ?? (style === "dotted" ? "." : "_");
+          const leader = character === "." ? "dot" : character === "-" ? "hyphen" : character === "_" ? "underscore" : character === "·" ? "middleDot" : undefined;
+          result.stops.push({position, alignment: type === "right" || type === "center" ? type : type === "char" ? "decimal" : "left", ...(leader ? {leader} : {})});
         }
       }
     }

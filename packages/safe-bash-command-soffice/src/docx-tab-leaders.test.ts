@@ -60,7 +60,8 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.equal(c, b + 1);
     assert.ok(d > c + 2);
     assert.equal(value.slice(d), "DE");
-    assert.deepEqual(chars.filter(g => g.unicode !== ".").map(g => [g.unicode, g.matrix[4]]), [["A", 54.1], ["B", 126.1], ["C", 198.1], ["D", 270.1], ["E", 306.1]]);
+    // With no settings part, Writer continues on its 709-twip default grid.
+    assert.deepEqual(chars.filter(g => g.unicode !== ".").map(g => [g.unicode, g.matrix[4]]), [["A", 54.1], ["B", 126.1], ["C", 198.1], ["D", 270.1], ["E", 302.25]]);
   });
 
   it(`uses the tab run's font and size for its dots (${mode})`, async () => {

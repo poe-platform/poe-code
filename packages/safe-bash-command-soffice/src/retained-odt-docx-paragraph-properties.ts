@@ -48,7 +48,7 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
     await breaks.set(BigInt(paragraph.name.start), (breakBefore ? 1n : 0n) | (breakAfter ? 2n : 0n));
     const stops = await tabs.stops(paragraph);
     if (stops.length) {
-      const bytes = new TextEncoder().encode(`<w:tabs>${stops.map(stop => `<w:tab w:val="${stop.alignment}" w:pos="${Math.round(stop.position * 20)}"/>`).join("")}</w:tabs>`);
+      const bytes = new TextEncoder().encode(`<w:tabs>${stops.map(stop => `<w:tab w:val="${stop.alignment}" w:pos="${Math.round(stop.position * 20)}"${stop.leader ? ` w:leader="${stop.leader}"` : ""}/>`).join("")}</w:tabs>`);
       await tabPositions.set(BigInt(paragraph.name.start), BigInt(await storage.append(bytes)));
       await tabSizes.set(BigInt(paragraph.name.start), BigInt(bytes.length));
     }

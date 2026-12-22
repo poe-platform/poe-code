@@ -1,4 +1,3 @@
-import {DocxCellRows} from "./docx-cell.js";
 import {readDocxCommentPoints} from "./retained-docx-comments.js";
 import {readBookmarkRanges, type RetainedBookmark} from "./retained-docx-bookmarks.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
@@ -1013,7 +1012,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       async *paragraphs(row, column, width) {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         const firstRecord = Number(await cellLayouts.get(BigInt(cell * 2))), size = Number(await cellLayouts.get(BigInt(cell * 2 + 1)));
-        const flow = new DocxCellRows();
+        const flow = new (await import("./docx-cell.js")).DocxCellRows();
         let paragraphIndex = 0;
         let previousContext: bigint | undefined;
         const paragraphPosition = Number(await cellParagraphs.get(BigInt(cell * 2)));

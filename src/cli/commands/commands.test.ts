@@ -365,7 +365,7 @@ describe("install command", () => {
     return program;
   }
 
-  it("does not list spawn-only Pi in install help", async () => {
+  it("lists Pi in install help", async () => {
     const container = createCliContainer({
       fs: await createMemFs(),
       prompts: vi.fn().mockResolvedValue({}),
@@ -376,8 +376,8 @@ describe("install command", () => {
     registerInstallCommand(program, container);
 
     const help = program.commands.find((command) => command.name() === "install")?.helpInformation() ?? "";
-    expect(help).not.toContain("pi");
-    expect(container.registry.get("pi")).toBeUndefined();
+    expect(help).toContain("pi");
+    expect(container.registry.get("pi")?.name).toBe("pi");
   });
 
   it("installs a registered provider", async () => {
@@ -1176,14 +1176,14 @@ describe("test command", () => {
     await expect(readFuseDirectory(container.fs, `${homeDir}/.poe-code`).then(entries => entries.map(entry => new TextDecoder().decode(entry.name)))).resolves.toEqual(["config.json"]);
   });
 
-  it("does not list spawn-only Pi in test help", async () => {
+  it("lists Pi in test help", async () => {
     const container = await createTestContainer();
     const program = createBaseProgram();
     registerTestCommand(program, container);
 
     const help = program.commands.find((command) => command.name() === "test")?.helpInformation() ?? "";
-    expect(help).not.toContain("pi");
-    expect(container.registry.get("pi")).toBeUndefined();
+    expect(help).toContain("pi");
+    expect(container.registry.get("pi")?.name).toBe("pi");
   });
 
   it("fails when the provider does not support the test command", async () => {

@@ -79,11 +79,11 @@ describe("plan install shares the unknown-agent message", () => {
     expect(error.message).toContain("Agents supporting skill:");
   });
 
-  it("reports pi as spawn-only instead of a bare Unsupported agent", async () => {
+  it("explains that Pi does not support skill configuration", async () => {
     const error = await captureError(["plan", "install", "--agent", "pi", "--local", "--yes"]);
     expect(error).toBeInstanceOf(ValidationError);
     expect(error.message).toContain('Agent "pi" does not support skill.');
-    expect(error.message).toContain("pi supports: spawn.");
+    expect(error.message).toContain("pi supports: spawn, configure, install, test.");
   });
 
 });

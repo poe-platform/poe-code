@@ -5,7 +5,6 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { Command } from "commander";
 import { executeConfigure, registerConfigureCommand, resolveServiceArgument } from "./configure.js";
-import { executeUnconfigure } from "./unconfigure.js";
 import { createCliContainer } from "../container.js";
 import { createTestProgram } from "../../../tests/test-helpers.js";
 import { loadConfiguredServices } from "../../services/config.js";
@@ -178,17 +177,7 @@ describe("configure provider resolution", () => {
     onTestFinished(() => fs.destroy());
   });
 
-  it("rejects Pi as spawn-only rather than unknown", async () => {
-    const container = createContainer(fs);
-
-    for (const run of [executeConfigure, executeUnconfigure]) {
-      await expect(run(createTestProgram(), container, "pi", {})).rejects.toThrow(
-        'Agent "pi" does not support configure. pi supports: spawn.'
-      );
-    }
-  });
-
-  it("does not offer Pi in configure, install, or test selection", async () => {
+  it("offers Pi in configure, install, and test selection", async () => {
     for (const action of ["configure", "install", "test"] as const) {
       let offeredValues: string[] = [];
       const prompts = vi.fn<PromptFn>(async value => {
@@ -202,7 +191,7 @@ describe("configure provider resolution", () => {
         resolveServiceArgument(createBaseProgram(), container, undefined, { action })
       ).resolves.toBe("codex");
 
-      expect(offeredValues).not.toContain("pi");
+      expect(offeredValues).toContain("pi");
     }
   });
 

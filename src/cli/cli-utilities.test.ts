@@ -192,7 +192,9 @@ describe("listIsolatedServiceIds", () => {
       "gemini-cli",
       "gemini",
       "goose",
-      "opencode"
+      "opencode",
+      "pi",
+      "pi-agent"
     ]);
   });
 
@@ -224,6 +226,8 @@ describe("listIsolatedServiceIds", () => {
       "gemini",
       "goose",
       "opencode",
+      "pi",
+      "pi-agent",
       "custom-isolated"
     ]);
   });

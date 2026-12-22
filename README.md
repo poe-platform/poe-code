@@ -7,7 +7,7 @@
 
 </div>
 
-Power your favorite coding agents (Claude Code, Codex, OpenCode, and more) with your Poe subscription—**no need to handle multiple providers/accounts.** Poe Code routes everything through the [Poe API](https://poe.com/api) .
+Power your favorite coding agents (Claude Code, Codex, OpenCode, Pi, and more) with your Poe subscription—**no need to handle multiple providers/accounts.** Poe Code routes everything through the [Poe API](https://poe.com/api) .
 
 Configure an agent once and use its normal CLI or desktop app, or spawn one-off prompts through Poe.
 
@@ -22,7 +22,7 @@ This updates the provider’s config files and continue using your tools normall
 npx poe-code@latest configure
 
 # Setup a specific agent
-npx poe-code@latest configure codex # (or claude, opencode, goose)
+npx poe-code@latest configure codex # (or claude, opencode, goose, pi)
 ```
 
 ### Unconfigure (remove overrides)

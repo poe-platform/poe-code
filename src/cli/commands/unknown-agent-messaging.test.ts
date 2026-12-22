@@ -52,11 +52,11 @@ describe("unknown agent messaging is shared across agent commands", () => {
       expect(error.message).toContain(`Agents supporting ${capability}:`);
     });
 
-    it(`${command} tells the user pi is spawn-only instead of unknown`, async () => {
-      const error = await captureError(() => run("pi"));
+    it(`${command} explains that Claude Desktop only supports MCP`, async () => {
+      const error = await captureError(() => run("claude-desktop"));
       expect(error).toBeInstanceOf(ValidationError);
-      expect(error.message).toContain(`Agent "pi" does not support ${capability}.`);
-      expect(error.message).toContain("pi supports: spawn.");
+      expect(error.message).toContain(`Agent "claude-desktop" does not support ${capability}.`);
+      expect(error.message).toContain("claude-desktop supports: mcp.");
       expect(error.message).not.toContain("Unknown agent");
     });
   }

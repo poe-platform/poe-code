@@ -1,0 +1,100 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; recorded ODT input and PDF output",
+  "cases": [
+    {
+      "input": "dropdown.odt",
+      "sha256": "d7fa42e3bd2ca0c11fba9ca37827d6b10a6b172a1152a531b1e8607899d4d9a1",
+      "option": "default",
+      "text": "Before Sam After\nUnchanged ordinary text.",
+      "widgets": []
+    },
+    {
+      "input": "dropdown.odt",
+      "sha256": "d7fa42e3bd2ca0c11fba9ca37827d6b10a6b172a1152a531b1e8607899d4d9a1",
+      "option": "forms-true",
+      "text": "Before \n After\nUnchanged ordinary text.\nSam",
+      "widgets": [
+        {
+          "name": "Widget",
+          "label": "Recipient dropdown",
+          "value": "Sam",
+          "flags": 131072,
+          "choices": [
+            "Alex",
+            "Sam",
+            "Taylor"
+          ],
+          "rect": [
+            106.64900207519531,
+            71.0009765625,
+            130.05099487304688,
+            86.79901123046875
+          ]
+        }
+      ]
+    },
+    {
+      "input": "dropdown-missing.odt",
+      "sha256": "ccee47b37e78decf66990b1645643e48b0429ee81146633a3bf0269bbbe1a684",
+      "option": "default",
+      "text": "Before Robin After\nUnchanged ordinary text.",
+      "widgets": []
+    },
+    {
+      "input": "dropdown-missing.odt",
+      "sha256": "ccee47b37e78decf66990b1645643e48b0429ee81146633a3bf0269bbbe1a684",
+      "option": "forms-true",
+      "text": "Before \n After\nUnchanged ordinary text.\nRobin",
+      "widgets": [
+        {
+          "name": "Widget",
+          "label": "Recipient dropdown",
+          "value": "Robin",
+          "flags": 131072,
+          "choices": [
+            "Robin",
+            "Alex",
+            "Sam",
+            "Taylor"
+          ],
+          "rect": [
+            106.64900207519531,
+            71.0009765625,
+            138.05099487304688,
+            86.79901123046875
+          ]
+        }
+      ]
+    },
+    {
+      "input": "dropdown-empty.odt",
+      "sha256": "7ab319ecad17bef5b21b5b6bafc48775095dac587ca108fb18611e5a2f156f8d",
+      "option": "default",
+      "text": "Before Sam After\nUnchanged ordinary text.",
+      "widgets": []
+    },
+    {
+      "input": "dropdown-empty.odt",
+      "sha256": "7ab319ecad17bef5b21b5b6bafc48775095dac587ca108fb18611e5a2f156f8d",
+      "option": "forms-true",
+      "text": "Before \n After\nUnchanged ordinary text.\nSam",
+      "widgets": [
+        {
+          "name": "Widget",
+          "label": "Recipient dropdown",
+          "value": "Sam",
+          "flags": 131072,
+          "choices": [
+            "Sam"
+          ],
+          "rect": [
+            106.64900207519531,
+            71.0009765625,
+            130.05099487304688,
+            86.79901123046875
+          ]
+        }
+      ]
+    }
+  ]
+}

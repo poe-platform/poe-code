@@ -21,6 +21,7 @@ import type { RetainedXml } from "@poe-code/office-xml";
 import { OfficeXml, type OfficeElement, SpanMap } from "./retained-office-xml.js";
 import type { SofficeSnapshot } from "./retained-input.js";
 import type { RetainedOfficeBlocks } from "./retained-office-blocks.js";
+import type { RetainedContentControl } from "./retained-blocks.js";
 import { retainXmlText } from "./retained-xml-text.js";
 import { RetainedSpans } from "./retained-spans.js";
 import { retainOdfPageLayouts } from "./retained-odf-page-layout.js";
@@ -451,6 +452,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
     }
     let placeholderEnd = -1;
+    let contentControl: RetainedContentControl | undefined, contentControlEnd = -1;
     let formText = false;
     let documentField: {end: number; emitted: boolean; value: typeof blocks.documentTitle} | undefined;
     let resume: {at: number; first: number; end: number; face: typeof face; size: typeof size; bold: typeof bold; italic: typeof italic; strikeWords: boolean | undefined; underlineWords: boolean | undefined; overlineWords: boolean | undefined; combine: typeof combine; rotation: typeof rotation; emphasis: typeof emphasis; overline: typeof overline; underline: typeof underline; strike: typeof strike; textPosition: typeof textPosition; hidden: typeof hidden; outline: typeof outline; shadow: typeof shadow; relief: typeof relief; autoKerning: typeof autoKerning; characterSpacing: typeof characterSpacing; horizontalScale: typeof horizontalScale; smallCaps: typeof smallCaps; textTransform: typeof textTransform; turkishCase: typeof turkishCase} | undefined;
@@ -461,6 +463,31 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         if (at >= end) break;
       }
       const token = await index.token(at);
+      if (at >= contentControlEnd) contentControl = undefined;
+      if (!blocks.authoredOdtTabStops && token.kind === "start-name" && await index.name(token.range) === "content-control") {
+        for await (const field of index.elements(at, end, ["content-control"], true)) {
+          if (!["true", "1"].includes(await attribute(field, "dropdown") ?? "")) break;
+          const choices = new RetainedSpans(storage, signal);
+          for await (const item of index.elements(field.open + 1, field.end, ["list-item"], true)) {
+            const label = await index.attribute(item, "display-text") ?? await index.attribute(item, "value");
+            const span = label ? await retainXmlText(storage, xml.read(label), signal, false) : {position: 0, size: 0};
+            const bytes = new Uint8Array(16), view = new DataView(bytes.buffer);
+            view.setFloat64(0, span.position); view.setFloat64(8, span.size);
+            await choices.add({position: await storage.append(bytes), size: bytes.length});
+          }
+          const value = await retainXmlText(storage, (async function* () {
+            for (let part = field.open + 1; part < field.end; part++) {
+              const token = await index.token(part);
+              if (token.kind === "text") yield* xml.read(token.range);
+            }
+          })(), signal, false);
+          const alias = await index.attribute(field, "alias");
+          contentControl = {value, choices: await choices.finish(), selectionOnly: true,
+            description: alias ? await retainXmlText(storage, xml.read(alias), signal, false) : undefined};
+          contentControlEnd = field.end;
+          break;
+        }
+      }
       if (token.kind === "start-name" && ["fieldmark-start", "fieldmark-end"].includes(await index.name(token.range))) {
         const starting = await index.name(token.range) === "fieldmark-start";
         for await (const field of index.elements(at, end, ["fieldmark-start", "fieldmark-end"], true)) {
@@ -1056,7 +1083,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const underlineColor = placeholder ? undefined : runUnderline ? await underlineColors.get(BigInt(at)) : undefined;
         const overlineColor = overline ? await overlineColors.get(BigInt(at)) : undefined;
         // Plain body runs need a scoped i0 when the RTF paragraph mark is italic.
-        const formatted = checkbox !== undefined || placeholder || bibliographyIdentifier || portionStart !== undefined && run.size || combine !== undefined || rotation !== undefined || emphasis !== undefined || overline !== undefined || overlineWords !== undefined || autoKerning !== undefined || smallCaps || horizontalScale !== undefined || characterSpacing !== undefined || runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || blocks.authoredOdtTabStops && paragraphFont.rtfItalic && !cell && !textFrame && !list && !endnotesStarted || runUnderline || runStrike || outline || shadow || relief !== undefined || color || (background && background <= 0x1000000n) || family || uri;
+        const formatted = contentControl || checkbox !== undefined || placeholder || bibliographyIdentifier || portionStart !== undefined && run.size || combine !== undefined || rotation !== undefined || emphasis !== undefined || overline !== undefined || overlineWords !== undefined || autoKerning !== undefined || smallCaps || horizontalScale !== undefined || characterSpacing !== undefined || runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || blocks.authoredOdtTabStops && paragraphFont.rtfItalic && !cell && !textFrame && !list && !endnotesStarted || runUnderline || runStrike || outline || shadow || relief !== undefined || color || (background && background <= 0x1000000n) || family || uri;
         if (formatted || blocks.authoredOdtTabStops && italic === false) {
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
           view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? heading)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : bodyFontSize) : 0));
@@ -1121,11 +1148,12 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             && ["arial", "helvetica", "liberation sans", "times new roman"].includes(new TextDecoder().decode(await storage.read(face.position, face.size)).toLowerCase())) {
             view.setFloat64(96, face.position); view.setFloat64(104, face.size);
           }
-          if (checkbox !== undefined || placeholder || bibliographyIdentifier || blocks.authoredOdtTabStops && autoKerning === undefined || portionStart !== undefined && run.size || runStrike === "/" || runStrike === "X" || rotation === 270 && !lineBreak || overline === "dotted" || overline === "dash" || overline === "long-dash" || overline === "dot-dash" || overline === "dot-dot-dash" || overline === "wave" || overline === "double-wave" || overlineColor && overlineColor <= 0x1000000n) {
+          if (contentControl || checkbox !== undefined || placeholder || bibliographyIdentifier || blocks.authoredOdtTabStops && autoKerning === undefined || portionStart !== undefined && run.size || runStrike === "/" || runStrike === "X" || rotation === 270 && !lineBreak || overline === "dotted" || overline === "dash" || overline === "long-dash" || overline === "dot-dash" || overline === "dot-dot-dash" || overline === "wave" || overline === "double-wave" || overlineColor && overlineColor <= 0x1000000n) {
             const payload = new TextEncoder().encode(JSON.stringify({
               // RTF distinguishes omitted kerning from an authored false value.
               autoKerningAbsent: blocks.authoredOdtTabStops && autoKerning === undefined ? true : undefined,
               checkbox,
+              contentControl,
               placeholder: placeholder || undefined,
               placeholderField: placeholderRun ? {value: placeholderRun, description: placeholderDescription} : undefined,
               strike: runStrike === "/" || runStrike === "X" ? runStrike : undefined,

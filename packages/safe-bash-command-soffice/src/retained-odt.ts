@@ -417,7 +417,9 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         if (capitalize) ({text, wordStart} = odtCapitalize(text, wordStart));
         else wordStart = text.endsWith(" ") || text.endsWith("\t");
       }
-      const bytes = encoder.encode(html || attribute ? escapeHtmlText(text) : text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;"));
+      let escaped = html || attribute ? escapeHtmlText(text) : text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+      if (attribute) escaped = escaped.replaceAll("\t", "&#9;").replaceAll("\n", "&#10;").replaceAll("\r", "&#13;");
+      const bytes = encoder.encode(escaped);
       for (let offset = 0; offset < bytes.length; offset += 16384) {
         signal.throwIfAborted(); await storage.append(bytes.subarray(offset, offset + 16384));
       }
@@ -985,7 +987,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         await runProperties(token.range.start); await markup('<w:fldChar w:fldCharType="end"/></w:r>');
         collapseSpace = false;
       } else if (token.kind === "start-name" && await name(token) === "loext:content-control") {
-        let attribute = "", empty = false, plain = false, checkbox = false, checked = false, otherKind = false, dropdown = false;
+        let attribute = "", empty = false, plain = false, checkbox = false, checked = false, otherKind = false, dropdown = false, combo = false;
         let checkedState = 0x2612, uncheckedState = 0x2610;
         const metadata: Partial<Record<"alias" | "tag" | "id", SofficeSnapshot>> = {};
         for (;;) {
@@ -998,7 +1000,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           if (part.kind !== "attribute-value") continue;
           if (attribute === "loext:alias" || attribute === "loext:tag" || attribute === "loext:id") {
             metadata[attribute.slice(6) as keyof typeof metadata] = await retainXmlText(storage, xml.read(part.range), signal, false);
-          } else if (["loext:plain-text", "loext:checkbox", "loext:checked", "loext:checked-state", "loext:unchecked-state", "loext:combo-box", "loext:dropdown", "loext:date", "loext:picture"].includes(attribute)) {
+          } else if (["loext:plain-text", "loext:checkbox", "loext:checked", "loext:checked-state", "loext:unchecked-state", "loext:combobox", "loext:dropdown", "loext:date", "loext:picture"].includes(attribute)) {
             let value = "";
             if (part.range.length <= 32) for await (const bytes of xml.value(part.range, true)) value += decoder.decode(bytes);
             if (attribute === "loext:plain-text") plain = value === "true" || value === "1";
@@ -1008,11 +1010,12 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
             else if (attribute === "loext:unchecked-state") uncheckedState = value.codePointAt(0) ?? uncheckedState;
             else {
               if (attribute === "loext:dropdown") dropdown = value === "true" || value === "1";
+              if (attribute === "loext:combobox") combo = value === "true" || value === "1";
               otherKind ||= value === "true" || value === "1";
             }
           }
         }
-        if (dropdown) {
+        if (dropdown || combo) {
           const first = count, bodySize = size;
           const items = {count: 0, spans: new IntegerTable(storage)};
           if (!empty) await docxRuns("loext:content-control", deleted, items);
@@ -1024,7 +1027,9 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
             if (!value) continue;
             await markup(`<w:${key} w:val="`); await add(await escaped(value, true)); await markup('"/>');
           }
-          await markup("<w:dropDownList>");
+          // Writer sets both ODT flags for editable combos; combo semantics win.
+          const kind = combo ? "comboBox" : "dropDownList";
+          await markup(`<w:${kind}>`);
           // Choices and current content are independent: never synthesize a list item.
           for (let item = 0; item < items.count; item++) {
             await yieldTurn(signal);
@@ -1037,7 +1042,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
             }
             await markup("/>");
           }
-          await markup("</w:dropDownList></w:sdtPr><w:sdtContent>");
+          await markup(`</w:${kind}></w:sdtPr><w:sdtContent>`);
           await add(content); await markup("</w:sdtContent></w:sdt>");
           collapseSpace = false;
           continue;

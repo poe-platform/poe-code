@@ -1,0 +1,81 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; recorded WASM ODT to DOCX export and independently edited DOCX to PDF reread",
+  "cases": [
+    {
+      "name": "combo",
+      "sha256": "bcb699f459a7d6a216b4063fca630155484e2df73dd99481461d3889bcab6fb9",
+      "controls": [
+        {
+          "alias": "Recipient combo",
+          "tag": "recipient-tag",
+          "id": "12345",
+          "type": "comboBox",
+          "choices": [
+            {
+              "displayText": "Alex",
+              "value": "A"
+            },
+            {
+              "displayText": "Sam",
+              "value": "S"
+            },
+            {
+              "displayText": "Taylor",
+              "value": "T"
+            }
+          ],
+          "text": "Robin"
+        }
+      ],
+      "text": "Before Robin AfterUnchanged ordinary text.",
+      "referenceDocxSha256": "940057a8200353ed0ea39d48fbddc90511ae1e6195cbaaee5aa7ed938726011a"
+    },
+    {
+      "name": "combo-selected",
+      "sha256": "e21914a42a740678752dd18b6d18c5087aaa58ad0e5610969f8919c328f94e6c",
+      "controls": [
+        {
+          "alias": "Recipient combo",
+          "tag": "recipient-tag",
+          "id": "12345",
+          "type": "comboBox",
+          "choices": [
+            {
+              "displayText": "Alex",
+              "value": "A"
+            },
+            {
+              "displayText": "Sam",
+              "value": "S"
+            },
+            {
+              "displayText": "Taylor",
+              "value": "T"
+            }
+          ],
+          "text": "Taylor"
+        }
+      ],
+      "text": "Before Taylor AfterUnchanged ordinary text.",
+      "referenceDocxSha256": "f1b68f764011bc4bedfa6c4ef9d0eec93fd9adf54b4bde78b06402b3bc1507ac"
+    },
+    {
+      "name": "plain",
+      "sha256": "be30e9fc112bf609d02062d3bdbcc39ebfc79aa7de4a5b71aea99f0aaf816af3",
+      "controls": [],
+      "text": "Before Alex AfterUnchanged ordinary text.",
+      "referenceDocxSha256": "2dccc86da637bdae66d97a189b93013d898febdddfaf338fca3eff6e622313ca"
+    }
+  ],
+  "editedWidget": {
+    "name": "Widget",
+    "label": "Recipient combo",
+    "value": "New name",
+    "choices": [
+      "Alex",
+      "Sam",
+      "Taylor"
+    ],
+    "flags": 393216
+  }
+}

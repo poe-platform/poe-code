@@ -1,10 +1,11 @@
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedXml } from "@poe-code/office-xml";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
+import { odtLength } from "./odt-length.js";
 import { retainXmlText } from "./retained-xml-text.js";
 
 /** Body pictures use content.xml automatic styles, not styles.xml automatic styles. */
-export async function retainOdtDocxPictureReflection(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal) {
+export async function retainOdtDocxPictureStyles(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal) {
   const content = new OfficeXml(xml, storage, signal);
   await content.retain();
   const styles = new SpanMap(storage, signal), frames = new IntegerTable(storage);
@@ -20,14 +21,21 @@ export async function retainOdtDocxPictureReflection(xml: RetainedXml, storage: 
       if (!family || !name || new TextDecoder().decode(await storage.read(family.position, family.size)) !== "graphic") continue;
       for await (const properties of content.elements(style.open + 1, style.end, ["graphic-properties"], true)) {
         const mirror = await attribute(properties, "mirror");
-        if (mirror && new TextDecoder().decode(await storage.read(mirror.position, mirror.size)) === "horizontal")
-          await styles.set(name, mirror);
+        const bytes = new Uint8Array(40), view = new DataView(bytes.buffer);
+        view.setFloat64(0, Number(!!mirror && new TextDecoder().decode(await storage.read(mirror.position, mirror.size)) === "horizontal"));
+        const margin = await attribute(properties, "margin");
+        for (const [index, side] of ["left", "top", "right", "bottom"].entries()) {
+          const span = await attribute(properties, `margin-${side}`) ?? margin;
+          if (span) view.setFloat64((index + 1) * 8, Math.round(odtLength(new TextDecoder().decode(await storage.read(span.position, span.size))) * 20));
+        }
+        await styles.set(name, {position: await storage.append(bytes), size: bytes.length});
       }
     }
   }
   for await (const frame of content.elements(0, content.count, ["frame"], true)) {
     const name = await attribute(frame, "style-name");
-    if (name && await styles.get(name)) await frames.set(BigInt(frame.name.start), 1n);
+    const style = name && await styles.get(name);
+    if (style) await frames.set(BigInt(frame.name.start), BigInt(style.position));
   }
   return frames;
 }

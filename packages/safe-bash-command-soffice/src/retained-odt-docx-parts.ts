@@ -4,6 +4,7 @@ import type { OdtListElement } from "./retained-odt-lists.js";
 import { docxMetadata } from "./docx-parts.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedXml, XmlLexicalToken } from "@poe-code/office-xml";
+import { odfDrawTransform } from "./odf-draw-transform.js";
 import { odtImagePath, odtImagePlacement } from "./odt-image.js";
 import { retainXmlText } from "./retained-xml-text.js";
 import { SpanMap } from "./retained-office-xml.js";
@@ -16,6 +17,7 @@ export class OdtDocxParts {
   readonly storyLinks = new Map<"header" | "footer", SofficeSnapshot[]>();
   chapterStyles?: AsyncIterable<Uint8Array>;
   imageCrops?: IntegerTable;
+  imageStyles?: IntegerTable;
   documentCustom?: SofficeSnapshot | undefined;
   readonly userVariables: SpanMap;
   documentSettings?: SofficeSnapshot | undefined;
@@ -136,7 +138,7 @@ export class OdtDocxParts {
     return id;
   }
 
-  async frame(xml: RetainedXml, tokens: AsyncIterator<XmlLexicalToken>, resources: SpanMap, start: number, flipHorizontal = false): Promise<string> {
+  async frame(xml: RetainedXml, tokens: AsyncIterator<XmlLexicalToken>, resources: SpanMap, start: number): Promise<string> {
     const attributes = new Map<string, string>(), metadata = new Map<string, string>();
     let attribute = "", element = "draw:frame", image = false;
     for (;;) {
@@ -170,7 +172,7 @@ export class OdtDocxParts {
       if (token.kind === "start-name") element = value;
       if (token.kind === "end-name") element = "";
       if (token.kind === "attribute-name") attribute = value;
-      if (token.kind === "attribute-value" && ["draw:name", "xlink:href", "svg:width", "svg:height", "text:anchor-type", "svg:x", "svg:y"].includes(attribute)) attributes.set(attribute, value);
+      if (token.kind === "attribute-value" && ["draw:transform", "draw:name", "xlink:href", "svg:width", "svg:height", "text:anchor-type", "svg:x", "svg:y"].includes(attribute)) attributes.set(attribute, value);
     }
     if (!image) return "";
     const path = new TextEncoder().encode(odtImagePath(attributes.get("xlink:href")));
@@ -183,11 +185,28 @@ export class OdtDocxParts {
       const bytes = await this.storage.read(Number(cropPosition), 32), view = new DataView(bytes.buffer, bytes.byteOffset, 32);
       crop = [0, 1, 2, 3].map(index => view.getFloat64(index * 8));
     }
+    const stylePosition = await this.imageStyles?.get(BigInt(start));
+    let flipHorizontal = false;
+    const margins = [0, 0, 0, 0];
+    if (stylePosition !== undefined) {
+      const bytes = await this.storage.read(Number(stylePosition), 40), view = new DataView(bytes.buffer, bytes.byteOffset, 40);
+      flipHorizontal = view.getFloat64(0) === 1;
+      for (let index = 0; index < 4; index++) margins[index] = view.getFloat64((index + 1) * 8);
+    }
+    let rotation = 0;
+    const transform = attributes.get("draw:transform");
+    if (transform) {
+      const points = [{x: 0, y: 0}, {x: 1, y: 0}];
+      odfDrawTransform(points, transform);
+      // Writer stores graphic rotation in tenths of a degree; DrawingML is clockwise.
+      const angle = Math.round(Math.atan2(points[1]!.y - points[0]!.y, points[1]!.x - points[0]!.x) * 1800 / Math.PI);
+      rotation = ((angle % 3600) + 3600) % 3600;
+    }
     const title = metadata.get("svg:title"), description = metadata.get("svg:desc");
-    return this.image(resource, placement.width, placement.height, undefined, attributes.get("draw:name"), title ? title + (description ? "\n" + description : "") : description, flipHorizontal, crop);
+    return this.image(resource, placement.width, placement.height, undefined, attributes.get("draw:name"), title ? title + (description ? "\n" + description : "") : description, flipHorizontal, crop, rotation ? {rotation, margins} : undefined);
   }
 
-  async image(resource: SofficeSnapshot, width: number, height: number, story?: "header" | "footer", sourceName?: string, description?: string, flipHorizontal = false, crop?: number[]): Promise<string> {
+  async image(resource: SofficeSnapshot, width: number, height: number, story?: "header" | "footer", sourceName?: string, description?: string, flipHorizontal = false, crop?: number[], transform?: {rotation: number; margins: number[]}): Promise<string> {
     const header = await this.storage.read(resource.position, Math.min(8, resource.size));
     const png = header.length === 8 && [137, 80, 78, 71, 13, 10, 26, 10].every((value, index) => header[index] === value);
     if (!png && !(header[0] === 255 && header[1] === 216 && header[2] === 255)) throw new Error("Unsupported ODT image format");
@@ -207,6 +226,24 @@ export class OdtDocxParts {
       });
       sourceRect = `<a:srcRect l="${edges[0]}" t="${edges[1]}" r="${edges[2]}" b="${edges[3]}"/>`;
     }
+    let effectExtent = "";
+    if (transform) {
+      // Undo Writer's inclusive shape extent: ODF export subtracts one hundredth-mm,
+      // and import restores it before converting back to the unrotated twip size.
+      const twips = [width, height].map(size => Math.round((Math.round(size * 2540 / 72) + 1) * 72 / 127) - 1);
+      width = twips[0]! / 20; height = twips[1]! / 20;
+      const radians = transform.rotation * Math.PI / 1800;
+      const boundWidth = Math.round(Math.abs(twips[0]! * Math.cos(radians)) + Math.abs(twips[1]! * Math.sin(radians)));
+      const boundHeight = Math.round(Math.abs(twips[0]! * Math.sin(radians)) + Math.abs(twips[1]! * Math.cos(radians)));
+      // Word swaps the base rectangle in these counterclockwise angle intervals.
+      const angle = 3600 - transform.rotation;
+      const swap = angle > 450 && angle <= 1350 || angle > 2250 && angle <= 3150;
+      const horizontal = Math.trunc((boundWidth - twips[swap ? 1 : 0]!) / 2);
+      const vertical = Math.trunc((boundHeight - twips[swap ? 0 : 1]!) / 2);
+      // Word ignores inline distances. Fold wrap margins into nonnegative extents.
+      const effects = transform.margins.map((margin, index) => Math.max(0, margin + (index % 2 === 0 ? horizontal : vertical)) * 635);
+      effectExtent = `<wp:effectExtent l="${effects[0]}" t="${effects[1]}" r="${effects[2]}" b="${effects[3]}"/>`;
+    }
     const id = ++this.count, cx = Math.round(width * 12700), cy = Math.round(height * 12700);
     const name = escapeHtmlText(sourceName ?? `Image ${id}`);
     for (const [field, value] of [resource.position, resource.size, Number(png)].entries()) await this.records.set(BigInt(id * 3 + field), BigInt(value));
@@ -216,7 +253,7 @@ export class OdtDocxParts {
       this.storyImages.set(story, images);
     }
     const alternative = description ? ` descr="${escapeHtmlText(description).replaceAll("\n", "&#10;").replaceAll("\r", "&#13;").replaceAll("\t", "&#9;")}"` : "";
-    return `<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="${name}"${alternative}/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}"${alternative}/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="image${id}"/>${sourceRect}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm${flipHorizontal ? ' flipH="1"' : ""}><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+    return `<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/>${effectExtent}<wp:docPr id="${id}" name="${name}"${alternative}/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}"${alternative}/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="image${id}"/>${sourceRect}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm${flipHorizontal ? ' flipH="1"' : ""}${transform ? ` rot="${transform.rotation * 6000}"` : ""}><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
   }
 
   async *parts(): AsyncGenerator<{ name: string; source: AsyncIterable<Uint8Array> }> {

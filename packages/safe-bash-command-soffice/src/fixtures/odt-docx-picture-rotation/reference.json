@@ -1,0 +1,525 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2; saved DOCX geometry (not original ODT layout)",
+  "cases": [
+    {
+      "name": "png-plain",
+      "inline": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      },
+      "xfrm": {},
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "name": "png-rotate90",
+      "inline": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectExtent": {
+        "l": "228600",
+        "t": "0",
+        "r": "228600",
+        "b": "0"
+      },
+      "xfrm": {
+        "rot": "5400000"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "name": "png-rotate180",
+      "inline": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      },
+      "xfrm": {
+        "rot": "10800000"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "name": "png-rotate270",
+      "inline": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectExtent": {
+        "l": "228600",
+        "t": "0",
+        "r": "228600",
+        "b": "0"
+      },
+      "xfrm": {
+        "rot": "16200000"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "name": "png-rotate45",
+      "inline": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectExtent": {
+        "l": "227965",
+        "t": "27305",
+        "r": "228600",
+        "b": "27305"
+      },
+      "xfrm": {
+        "rot": "2700000"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "name": "png-rotate315",
+      "inline": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "255905",
+        "r": "0",
+        "b": "255905"
+      },
+      "xfrm": {
+        "rot": "18900000"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "name": "png-horizontal",
+      "inline": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      },
+      "xfrm": {
+        "flipH": "1"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "name": "png-vertical",
+      "inline": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      },
+      "xfrm": {
+        "flipH": "1",
+        "rot": "10800000"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "name": "png-both",
+      "inline": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      },
+      "xfrm": {
+        "rot": "10800000"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "name": "png-vertical90",
+      "inline": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectExtent": {
+        "l": "228600",
+        "t": "0",
+        "r": "228600",
+        "b": "0"
+      },
+      "xfrm": {
+        "flipH": "1",
+        "rot": "16200000"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "name": "jpeg-plain",
+      "inline": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      },
+      "xfrm": {},
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "name": "jpeg-rotate90",
+      "inline": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectExtent": {
+        "l": "228600",
+        "t": "0",
+        "r": "228600",
+        "b": "0"
+      },
+      "xfrm": {
+        "rot": "5400000"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "name": "jpeg-rotate180",
+      "inline": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      },
+      "xfrm": {
+        "rot": "10800000"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "name": "jpeg-rotate270",
+      "inline": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectExtent": {
+        "l": "228600",
+        "t": "0",
+        "r": "228600",
+        "b": "0"
+      },
+      "xfrm": {
+        "rot": "16200000"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "name": "jpeg-rotate45",
+      "inline": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectExtent": {
+        "l": "227965",
+        "t": "27305",
+        "r": "228600",
+        "b": "27305"
+      },
+      "xfrm": {
+        "rot": "2700000"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "name": "jpeg-rotate315",
+      "inline": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "255905",
+        "r": "0",
+        "b": "255905"
+      },
+      "xfrm": {
+        "rot": "18900000"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "name": "jpeg-horizontal",
+      "inline": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      },
+      "xfrm": {
+        "flipH": "1"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "name": "jpeg-vertical",
+      "inline": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      },
+      "xfrm": {
+        "flipH": "1",
+        "rot": "10800000"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "name": "jpeg-both",
+      "inline": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      },
+      "xfrm": {
+        "rot": "10800000"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "name": "jpeg-vertical90",
+      "inline": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectExtent": {
+        "l": "228600",
+        "t": "0",
+        "r": "228600",
+        "b": "0"
+      },
+      "xfrm": {
+        "flipH": "1",
+        "rot": "16200000"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    }
+  ]
+}

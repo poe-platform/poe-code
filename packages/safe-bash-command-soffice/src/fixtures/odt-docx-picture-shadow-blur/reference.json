@@ -1,0 +1,83 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 WASM, saved DOCX; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "file": "png-opacity50.odt",
+      "sha256": "86da7758d9ec2224c43edef7e5cd0b0038e146c7f5001f6b3f8bed9301fc8ad7",
+      "shadow": {
+        "dist": "85328",
+        "dir": "3806096",
+        "blurRad": "0",
+        "rotWithShape": "0"
+      },
+      "color": "c02040",
+      "alpha": "50000",
+      "reopenedBlur": "0mm"
+    },
+    {
+      "file": "png-blur2.odt",
+      "sha256": "168efa239e8ec7993cf9f93f97294387449899ec7f515ba9501a08bbdd8396bb",
+      "shadow": {
+        "dist": "85328",
+        "dir": "3806096",
+        "blurRad": "25560",
+        "rotWithShape": "0"
+      },
+      "color": "c02040",
+      "alpha": "50000",
+      "reopenedBlur": "0.71mm"
+    },
+    {
+      "file": "png-blur4.odt",
+      "sha256": "ea21b82c6149e26947490de5cea8d77a2c164552baced1252330f60e35411b3f",
+      "shadow": {
+        "dist": "85328",
+        "dir": "3806096",
+        "blurRad": "50760",
+        "rotWithShape": "0"
+      },
+      "color": "c02040",
+      "alpha": "50000",
+      "reopenedBlur": "1.41mm"
+    },
+    {
+      "file": "jpeg-opacity50.odt",
+      "sha256": "e085db691c2e845eda43e800101e2455e8366bd429cbb2a83a64e544ab4842e5",
+      "shadow": {
+        "dist": "85328",
+        "dir": "3806096",
+        "blurRad": "0",
+        "rotWithShape": "0"
+      },
+      "color": "c02040",
+      "alpha": "50000",
+      "reopenedBlur": "0mm"
+    },
+    {
+      "file": "jpeg-blur2.odt",
+      "sha256": "e661c9ddb0d551a611e7acd9af378c9c6390be8344dd7034642138b756c28267",
+      "shadow": {
+        "dist": "85328",
+        "dir": "3806096",
+        "blurRad": "25560",
+        "rotWithShape": "0"
+      },
+      "color": "c02040",
+      "alpha": "50000",
+      "reopenedBlur": "0.71mm"
+    },
+    {
+      "file": "jpeg-blur4.odt",
+      "sha256": "8db9a580c89244284c78e54db7f40e03a7b20280439c8fe84aae86408a794c00",
+      "shadow": {
+        "dist": "85328",
+        "dir": "3806096",
+        "blurRad": "50760",
+        "rotWithShape": "0"
+      },
+      "color": "c02040",
+      "alpha": "50000",
+      "reopenedBlur": "1.41mm"
+    }
+  ]
+}

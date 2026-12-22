@@ -75,8 +75,11 @@ export async function retainOdtDocxPictureStyles(xml: RetainedXml, storage: Page
             const span = await attribute(properties, name);
             return span && new TextDecoder().decode(await storage.read(span.position, span.size));
           };
-          const blur = await value("shadow-blur");
-          if (await value("draw:shadow") === "visible" && (!blur || odtLength(blur) === 0)) {
+          if (await value("draw:shadow") === "visible") {
+            const blur = odtLength(await value("shadow-blur") ?? "0pt");
+            // Draw stores the blur radius in hundredths of a millimeter before EMU export.
+            const blurRadius = Math.round(blur * 2540 / 72) * 360;
+            if (blur < 0 || !Number.isSafeInteger(blurRadius) || blurRadius > 27273042316900) throw new Error("Invalid ODT shadow blur radius");
             const offsets = [];
             for (const axis of ["x", "y"]) {
               const points = odtLength(await value(`draw:shadow-offset-${axis}`) ?? "0pt");
@@ -91,7 +94,7 @@ export async function retainOdtDocxPictureStyles(xml: RetainedXml, storage: Page
             const percent = Number(opacity.slice(0, -1));
             if (!opacity.endsWith("%") || !Number.isFinite(percent) || percent < 0 || percent > 100) throw new Error("Invalid ODT shadow opacity");
             const alpha = Math.round(percent) * 1000;
-            const effect = new TextEncoder().encode(`<a:effectLst><a:outerShdw dist="${distance}" dir="${direction}" blurRad="0" rotWithShape="0"><a:srgbClr val="${color.slice(1)}">${alpha === 100000 ? "" : `<a:alpha val="${alpha}"/>`}</a:srgbClr></a:outerShdw></a:effectLst>`);
+            const effect = new TextEncoder().encode(`<a:effectLst><a:outerShdw dist="${distance}" dir="${direction}" blurRad="${blurRadius}" rotWithShape="0"><a:srgbClr val="${color.slice(1)}">${alpha === 100000 ? "" : `<a:alpha val="${alpha}"/>`}</a:srgbClr></a:outerShdw></a:effectLst>`);
             view.setFloat64(104, await storage.append(effect));
             view.setFloat64(112, effect.length);
           }

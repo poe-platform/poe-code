@@ -9,7 +9,8 @@ const wav = encodeWav({ sampleRate: 8000,
   channels: [Float64Array.from([100, -200, 300, -400], value => value / 32768)] });
 
 for (const map of ["0:a:0:extra", "0:0:extra", "0:a:0:extra?", "0:0:extra?",
-  "-0:a:0:extra?", "0:p:1:a:0:extra", "0:V:0:extra?", "0:a:0:"]) {
+  "-0:a:0:extra?", "0:p:1:a:0:extra", "0:V:0:extra?", "0:a:0:",
+  "0:a:p:1:0:extra", "0:a:p:1:0:extra?", "-0:a:p:1:0:extra?", "0:a:p:1:a:0:"]) {
   it(`rejects trailing numeric map components in ${map} before media I/O`, async () => {
     const volume = Volume.fromJSON({ "/in.wav": Buffer.from(wav), "/out.wav": "keep" });
     const opens: string[] = [];

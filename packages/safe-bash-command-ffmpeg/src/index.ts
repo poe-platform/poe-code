@@ -14706,8 +14706,12 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               if (!clean.startsWith("[")) {
                 const specifier = clean.slice(clean.indexOf(":") + 1);
                 const parts = specifier.split(":");
-                let ordinal = parts[0] === "p" ? 2 : 0;
-                if (["v", "V", "a", "s", "d", "t"].includes(parts[ordinal]!)) ordinal++;
+                let ordinal = 0;
+                while (ordinal < parts.length) {
+                  if (parts[ordinal] === "p") ordinal += 2;
+                  else if (["v", "V", "a", "s", "d", "t"].includes(parts[ordinal]!)) ordinal++;
+                  else break;
+                }
                 if (parts.length > ordinal + 1 && Number.isInteger(Number(parts[ordinal]))) {
                   await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Invalid stream specifier: ${specifier}\n`), context.signal);
                   return { exitCode: 234 };
@@ -17501,19 +17505,25 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Invalid input file index: ${inputIdx}.\n`), context.signal);
                   return { exitCode: 234 };
                 }
-                const programMap = specifier[0] === "p";
-                const programId = programMap ? parseMapId(specifier[1] ?? "") : NaN;
-                const program = programMap
-                  ? srcDoc.programs?.find(program => program.programNumber === programId) : undefined;
-                if (programMap) specifier.splice(0, 2);
-                const selector = specifier[0];
-                const type = selector === "v" || selector === "V" ? "video" : selector === "a" ? "audio" : selector === "s" ? "subtitle" : selector === "d" ? "data" : undefined;
-                let matches: readonly (MediaTrack | MediaAttachment)[] = type ? inputTracks[inputIdx]!.filter(t => t.type === type &&
-                  (selector !== "V" || !t.disposition?.attached_pic && !t.disposition?.timed_thumbnails))
-                  : selector === "t" ? srcDoc.attachments ?? [] : [...inputTracks[inputIdx]!, ...srcDoc.attachments ?? []];
-                if (programMap) matches = matches.filter(track => "id" in track && program?.streamPids.includes(track.id));
-                const streamSpecifier = type || selector === "t" ? specifier.slice(1) : specifier;
-                const [index, key, ...valueParts] = streamSpecifier;
+                let matches: readonly (MediaTrack | MediaAttachment)[] = [...inputTracks[inputIdx]!, ...srcDoc.attachments ?? []];
+                let position = 0;
+                while (position < specifier.length) {
+                  const selector = specifier[position];
+                  const type = selector === "v" || selector === "V" ? "video" : selector === "a" ? "audio" : selector === "s" ? "subtitle" : selector === "d" ? "data" : undefined;
+                  if (selector === "p") {
+                    const programId = parseMapId(specifier[position + 1] ?? "");
+                    const program = srcDoc.programs?.find(program => program.programNumber === programId);
+                    matches = matches.filter(track => "id" in track && program?.streamPids.includes(track.id));
+                    position += 2;
+                  } else if (type || selector === "t") {
+                    matches = matches.filter(track => type
+                      ? "samples" in track && track.type === type &&
+                        (selector !== "V" || !track.disposition?.attached_pic && !track.disposition?.timed_thumbnails)
+                      : !("samples" in track));
+                    position++;
+                  } else break;
+                }
+                const [index, key, ...valueParts] = specifier.slice(position);
                 if (index?.startsWith("#") || index === "i") {
                   const id = parseMapId((index === "i" ? key : index.slice(1)) ?? "");
                   // WAV and Matroska demuxers expose zero IDs, independently of internal track IDs.

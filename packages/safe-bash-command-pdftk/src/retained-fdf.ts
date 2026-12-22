@@ -50,7 +50,6 @@ export async function* retainedFdf(document: PdfRetainedDocument, storage: Stora
   const save = async (id: number, items: PdfCosNode[]) => tree.set({ objectNumber: id, generationNumber: 0, value: cosArray(items) });
   try {
     for await (const field of document.formFieldDetails()) {
-      for await (const ignored of field.options()) void ignored;
       const name = await names.intern(field.name);
       const staged = await PdfFileSource.fromStream(storage.fs, storage.directory, fieldValue(field), { signal });
       let valueFailed = false;

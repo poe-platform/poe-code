@@ -19,6 +19,7 @@ import { dilation } from "./dilation.js";
 import { erosion } from "./erosion.js";
 import { inflate } from "./inflate.js";
 import { hsvhold } from "./hsvhold.js";
+import { curves } from "./curves.js";
 import { colorlevels } from "./colorlevels.js";
 import { colorbalance } from "./colorbalance.js";
 import { selectivecolor } from "./selectivecolor.js";
@@ -5416,6 +5417,8 @@ async function applyVideoFilterChain(
     } else if (name === "lutyuv" || name === "lut" &&
       [0, 4, 5, 12, 13, 14, 33, 79].includes(current[0]?.native?.format ?? -1)) {
       current = await lutyuv(current, argStr, budget, signal);
+    } else if (name === "curves") {
+      current = await curves(current, argStr, budget, signal);
     } else if (name === "lutrgb" || name === "lut") {
       const gray = name === "lut";
       if (gray && !["gray", "gray8", "gray16le", "gray16be"].includes(pixelFormat ?? "")) {

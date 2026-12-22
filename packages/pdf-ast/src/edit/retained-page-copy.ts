@@ -1,3 +1,4 @@
+import { inherited as inheritedFieldSteps } from "./default-appearance.js";
 import { sharedImageSteps } from "./shared-image.js";
 import { mergeNamesSteps } from "./merge-names.js";
 import { mergeOutputIntentsSteps, type OutputIntentMergeMode, type PdfOutputIntentWarning } from "./merge-output-intents.js";
@@ -274,6 +275,14 @@ async function createPageCopy(sources: Iterable<PdfRetainedPageSelection> | Asyn
       }
     }
     async function sourceValue(node: PdfCosNode | undefined) { return (await document.lookup(node))?.value; }
+    async function buttonOptions(field: PdfCosDict) {
+      const options = await sourceValue(dictGet(field, "Opt"));
+      if (options?.kind !== "array") return;
+      const steps = inheritedFieldSteps(field, "FT");
+      let step = steps.next(), depth = 0;
+      while (!step.done) { await checkpoint(++depth); step = steps.next(await sourceValue(step.value)); }
+      if (step.value?.kind === "name" && step.value.decoded === "Btn") return options;
+    }
     async function sourceParent(node: PdfCosNode | undefined) {
       if (node?.kind !== "ref") return sourceValue(node);
       const cached = await indexed!.parents.get(node.objectNumber);
@@ -346,7 +355,11 @@ async function createPageCopy(sources: Iterable<PdfRetainedPageSelection> | Asyn
           const kids = await sourceValue(dictGet(originalValue, "Kids"));
           if (kids?.kind === "array") {
             originalValue = { ...originalValue, entries: originalValue.entries.map(entry => ({ ...entry })) };
-            dictSet(originalValue, "Kids", cosArray(kids.items.filter(kid => kid.kind === "ref" && selectedFields.has(kid.objectNumber))));
+            const indices = kids.items.flatMap((kid, index) => kid.kind === "ref" && selectedFields.has(kid.objectNumber) ? [index] : []);
+            dictSet(originalValue, "Kids", cosArray(indices.map(index => kids.items[index]!)));
+            const options = await buttonOptions(originalValue);
+            // Button exports belong to widget positions, not appearance names.
+            if (options) dictSet(originalValue, "Opt", cosArray(indices.map(index => options.items[index] ?? { kind: "null" })));
           }
         }
         let value = await clone(originalValue, depth + 1, content);
@@ -612,12 +625,17 @@ async function createPageCopy(sources: Iterable<PdfRetainedPageSelection> | Asyn
             const kids = await sourceValue(dictGet(source, "Kids"));
             if (!target || kids?.kind !== "array") continue;
             const existing = dictGet(target, "Kids"), merged = existing?.kind === "array" ? [...existing.items] : [];
-            for (const kid of kids.items) {
+            const options = await buttonOptions(source), existingOptions = dictGet(target, "Opt");
+            const mergedOptions = existingOptions?.kind === "array" ? [...existingOptions.items] : [];
+            for (const [index, kid] of kids.items.entries()) {
               if (kid.kind !== "ref" || !selectedFields.has(kid.objectNumber)) continue;
               const child = await clone(kid);
-              if (!merged.some(item => item.kind === "ref" && child.kind === "ref" && item.objectNumber === child.objectNumber)) merged.push(child);
+              if (merged.some(item => item.kind === "ref" && child.kind === "ref" && item.objectNumber === child.objectNumber)) continue;
+              merged.push(child);
+              if (options) mergedOptions.push(await clone(options.items[index] ?? { kind: "null" }));
             }
             dictSet(target, "Kids", cosArray(merged));
+            if (options) dictSet(target, "Opt", cosArray(mergedOptions));
             if (reference.kind === "ref") await store.set({ objectNumber: reference.objectNumber, generationNumber: 0, value: target });
           }
         }

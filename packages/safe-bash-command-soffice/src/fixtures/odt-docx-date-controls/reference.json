@@ -1,0 +1,33 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "wrapper": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "archiveSha256": "f603b84a99e3d29c9675b87835c7eaa15e7c08e5ba6aaebd9c843be7eb8937da",
+  "cases": [
+    {
+      "name": "date",
+      "sha256": "6cbb44eb74c3f90c045c50348a766dd558e292470e6d8a487b8724e0c946daf4",
+      "control": {
+        "alias": "Recipient date",
+        "tag": "recipient-tag",
+        "id": "12345",
+        "fullDate": "2026-12-18T00:00:00Z",
+        "format": "yyyy-MM-dd",
+        "language": "en-US",
+        "text": "2026-12-18"
+      }
+    },
+    {
+      "name": "date-display",
+      "sha256": "9bf9655febc8896b59169c8da1e67df87b2b0b490b4b7a8928987a94be715a4a",
+      "control": {
+        "alias": "Recipient date",
+        "tag": "recipient-tag",
+        "id": "12345",
+        "fullDate": "2026-12-18T00:00:00Z",
+        "format": "dd/MM/yyyy",
+        "language": "en-US",
+        "text": "18/12/2026"
+      }
+    }
+  ]
+}

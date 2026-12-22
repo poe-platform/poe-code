@@ -987,9 +987,9 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         await runProperties(token.range.start); await markup('<w:fldChar w:fldCharType="end"/></w:r>');
         collapseSpace = false;
       } else if (token.kind === "start-name" && await name(token) === "loext:content-control") {
-        let attribute = "", empty = false, plain = false, checkbox = false, checked = false, otherKind = false, dropdown = false, combo = false;
+        let attribute = "", empty = false, plain = false, date = false, checkbox = false, checked = false, otherKind = false, dropdown = false, combo = false;
         let checkedState = 0x2612, uncheckedState = 0x2610;
-        const metadata: Partial<Record<"alias" | "tag" | "id", SofficeSnapshot>> = {};
+        const metadata: Partial<Record<"alias" | "tag" | "id" | "current-date" | "date-format" | "date-rfc-language-tag", SofficeSnapshot>> = {};
         for (;;) {
           signal.throwIfAborted();
           const next = await tokens.next();
@@ -998,12 +998,13 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           if (part.kind === "start-end") { empty = Boolean(part.empty); break; }
           if (part.kind === "attribute-name") attribute = await name(part);
           if (part.kind !== "attribute-value") continue;
-          if (attribute === "loext:alias" || attribute === "loext:tag" || attribute === "loext:id") {
+          if (["loext:alias", "loext:tag", "loext:id", "loext:current-date", "loext:date-format", "loext:date-rfc-language-tag"].includes(attribute)) {
             metadata[attribute.slice(6) as keyof typeof metadata] = await retainXmlText(storage, xml.read(part.range), signal, false);
           } else if (["loext:plain-text", "loext:checkbox", "loext:checked", "loext:checked-state", "loext:unchecked-state", "loext:combobox", "loext:dropdown", "loext:date", "loext:picture"].includes(attribute)) {
             let value = "";
             if (part.range.length <= 32) for await (const bytes of xml.value(part.range, true)) value += decoder.decode(bytes);
             if (attribute === "loext:plain-text") plain = value === "true" || value === "1";
+            else if (attribute === "loext:date") date = value === "true" || value === "1";
             else if (attribute === "loext:checkbox") checkbox = value === "true" || value === "1";
             else if (attribute === "loext:checked") checked = value === "true" || value === "1";
             else if (attribute === "loext:checked-state") checkedState = value.codePointAt(0) ?? checkedState;
@@ -1054,6 +1055,14 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           }
           if (checkbox) {
             await markup(`<w14:checkbox xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"><w14:checked w14:val="${Number(checked)}"/><w14:checkedState w14:val="${checkedState.toString(16).toUpperCase()}"/><w14:uncheckedState w14:val="${uncheckedState.toString(16).toUpperCase()}"/></w14:checkbox>`);
+          } else if (date) {
+            await markup("<w:date");
+            if (metadata["current-date"]) { await markup(' w:fullDate="'); await add(await escaped(metadata["current-date"], true)); await markup('"'); }
+            await markup(">");
+            for (const [key, element] of [["date-format", "dateFormat"], ["date-rfc-language-tag", "lid"]] as const) if (metadata[key]) {
+              await markup(`<w:${element} w:val="`); await add(await escaped(metadata[key], true)); await markup('"/>');
+            }
+            await markup("</w:date>");
           } else if (plain) await markup("<w:text/>");
           await markup("</w:sdtPr><w:sdtContent>");
           if (empty) await markup("</w:sdtContent></w:sdt>");

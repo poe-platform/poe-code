@@ -1,0 +1,113 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2, WASM wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "file": "odt-picture-color-modes-png-standard.odt",
+      "sha256": "2100c75f34948b3997e1ddf42ab09170155b751001671d8dc5a0355ecc4e8b83",
+      "effects": [],
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-color-modes-png-watermark.odt",
+      "sha256": "c502aa5f27d9057ff78474a425f662ba2513253f8663a776b30a68370c94dbcd",
+      "effects": [
+        {
+          "tag": "lum",
+          "attrs": {
+            "bright": "70000",
+            "contrast": "-70000"
+          }
+        }
+      ],
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-color-modes-jpeg-standard.odt",
+      "sha256": "1004edc887545a07b4bfb72a79f7187e0ee0d885dcdd9b651ced69e00742b56d",
+      "effects": [],
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-color-modes-jpeg-watermark.odt",
+      "sha256": "8dfac216e49b5a36e714fe5d348a9ed90c3ba51d7d281a85280e9894a82563eb",
+      "effects": [
+        {
+          "tag": "lum",
+          "attrs": {
+            "bright": "70000",
+            "contrast": "-70000"
+          }
+        }
+      ],
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    }
+  ]
+}

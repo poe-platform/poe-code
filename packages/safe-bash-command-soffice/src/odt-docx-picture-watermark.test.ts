@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { it } from "node:test";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli } from "./index.js";
+import reference from "./fixtures/odt-docx-picture-watermark/reference.json" with { type: "json" };
+
+function* elements(node: XmlElement): Generator<XmlElement> {
+  yield node;
+  for (const child of node.children) yield* elements(child);
+}
+const attribute = (node: XmlElement | undefined, name: string) => node?.attributes.find(a => a.localName === name)?.value;
+
+// Recorded WASM exports retain the encoded media and put an editable effect on the blip.
+for (const expected of reference.cases) it(`preserves picture watermark with bounded IO (${expected.file})`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-docx-picture-watermark/${expected.file}`, import.meta.url)));
+  assert.equal(createHash("sha256").update(input).digest("hex"), expected.sha256);
+  const original = input.slice(), backing = createMemoryFuseFileSystem();
+  const fs = {...backing,
+    async read(...args: Parameters<typeof backing.read>) { assert.ok(args[3] <= 16384); return backing.read(...args); },
+    async write(...args: Parameters<NonNullable<typeof backing.write>>) { assert.ok(args[3].length <= 16384); return backing.write!(...args); }
+  };
+  try {
+    await writeFuseFile(backing, "/input.odt", input);
+    let stderr = "";
+    const result = await createSofficeCommand().execute({
+      command: "soffice", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      ...createCommandArguments(["--headless", "--convert-to", "docx", "--outdir", "/output", "/input.odt"]),
+      stdin: toByteSource(""), stdout: { async write() {} },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+    });
+    assert.equal(result.exitCode, 0, stderr);
+    assert.deepEqual(input, original);
+    assert.deepEqual(await readFuseFile(backing, "/input.odt"), original);
+    const parts = readZipArchiveEntries(await readFuseFile(backing, "/output/input.docx"));
+    const nodes = [...elements(parseXml(new TextDecoder().decode(parts.get("word/document.xml"))))];
+    const blips = nodes.filter(node => node.localName === "blip");
+    assert.equal(blips.length, 1);
+    assert.deepEqual(blips[0]!.children.map(node => ({tag: node.localName, attrs: Object.fromEntries(node.attributes.map(a => [a.localName, a.value]))})), expected.effects);
+    for (const child of blips[0]!.children) assert.equal(child.namespace, "http://schemas.openxmlformats.org/drawingml/2006/main");
+    for (const extent of ["extent", "ext"]) {
+      const extents = nodes.filter(node => node.localName === extent);
+      assert.equal(extents.length, 1);
+      for (const [name, value] of Object.entries(expected.extent)) assert.equal(attribute(extents[0], name), value);
+    }
+    assert.equal(nodes.map(node => node.localName === "t" ? node.text : node.localName === "drawing" ? "\ufffc" : "").join(""), expected.order.map(part => part.text ?? "\ufffc").join(""));
+    const inline = nodes.find(node => node.localName === "inline");
+    for (const side of ["T", "B", "L", "R"]) assert.equal(attribute(inline, `dist${side}`), "0");
+    const relationships = parseXml(new TextDecoder().decode(parts.get("word/_rels/document.xml.rels")));
+    const image = relationships.children.find(node => attribute(node, "Id") === attribute(blips[0], "embed"));
+    assert.ok(attribute(image, "Type")?.endsWith("/image"));
+    const sourceImages = [...readZipArchiveEntries(input)].filter(([name]) => name.startsWith("Pictures/"));
+    assert.equal(sourceImages.length, 1);
+    assert.deepEqual(parts.get(`word/${attribute(image, "Target")}`), sourceImages[0]![1]);
+  } finally { await backing.destroy(); }
+});
+
+for (const [name, styles, automatic, expected] of [
+  ["inherited named style", '<style:style style:name="Base" style:family="graphic"><style:graphic-properties draw:color-mode="watermark"/></style:style>', '<style:style style:name="Picture" style:family="graphic" style:parent-style-name="Base"/>', true],
+  ["default graphic style", '<style:default-style style:family="graphic"><style:graphic-properties draw:color-mode="watermark"/></style:default-style>', "", true],
+  ["explicit standard override", '<style:style style:name="Base" style:family="graphic"><style:graphic-properties draw:color-mode="watermark"/></style:style>', '<style:style style:name="Picture" style:family="graphic" style:parent-style-name="Base"><style:graphic-properties draw:color-mode="standard"/></style:style>', false],
+  ["inert page-story automatic style", '</office:styles><office:automatic-styles><style:style style:name="Picture" style:family="graphic"><style:graphic-properties draw:color-mode="watermark"/></style:style></office:automatic-styles><office:styles>', "", false],
+  ["unrelated paragraph style", "", '<style:style style:name="Picture" style:family="paragraph"><style:graphic-properties draw:color-mode="watermark"/></style:style>', false],
+  ["independent crop inheritance", '<style:style style:name="Base" style:family="graphic"><style:graphic-properties draw:color-mode="watermark" fo:clip="rect(0pt 0pt 0pt 3pt)"/></style:style>', '<style:style style:name="Picture" style:family="graphic" style:parent-style-name="Base"><style:graphic-properties fo:clip="auto"/></style:style>', true]
+] as const) it(`resolves watermark from ${name}`, async () => {
+  const input = await readFile(new URL("./fixtures/odt-docx-picture-watermark/odt-picture-color-modes-png-standard.odt", import.meta.url));
+  const image = [...readZipArchiveEntries(input)].find(([name]) => name.startsWith("Pictures/"))![1];
+  const encode = (value: string) => new TextEncoder().encode(value);
+  const namespaces = 'xmlns:office="office" xmlns:style="style" xmlns:fo="fo" xmlns:text="text" xmlns:draw="draw" xmlns:svg="svg" xmlns:xlink="xlink"';
+  const odt = createStoredZipArchive({
+    "mimetype": encode("application/vnd.oasis.opendocument.text"),
+    "styles.xml": encode(`<office:document-styles ${namespaces}><office:styles>${styles}</office:styles></office:document-styles>`),
+    "content.xml": encode(`<office:document-content ${namespaces}><office:automatic-styles>${automatic}</office:automatic-styles><office:body><office:text><text:p><draw:frame draw:style-name="Picture" text:anchor-type="as-char" svg:width="72pt" svg:height="36pt"><draw:image xlink:href="Pictures/image.png"/></draw:frame></text:p></office:text></office:body></office:document-content>`),
+    "Pictures/image.png": image
+  });
+  const files = new Map([["/input.odt", odt]]);
+  const result = await runSofficeCli(["--convert-to", "docx", "/input.odt"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const parts = readZipArchiveEntries(files.get("/input.docx")!);
+  const nodes = [...elements(parseXml(new TextDecoder().decode(parts.get("word/document.xml"))))];
+  assert.equal(nodes.some(node => node.localName === "lum"), expected);
+  if (name === "independent crop inheritance") assert.equal(nodes.some(node => node.localName === "srcRect"), false);
+});

@@ -16,7 +16,7 @@ async function run(fixture: typeof fixtures[number], limits: FfmpegLimits = {}, 
   const volume = Volume.fromJSON({ "/in": Buffer.from(fixture.inputHex, "hex"), "/out": "KEEP" });
   let stderr = "";
   const result = await executeWithVolume(createFfmpegCommand({ limits }), {
-    args: ["-y", ...args], cwd: "/", env: {}, signal: new AbortController().signal,
+    command: "ffmpeg", args: ["-y", ...args], cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
   }, volume);

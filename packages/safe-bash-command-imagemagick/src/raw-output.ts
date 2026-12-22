@@ -392,6 +392,11 @@ function encodeRawPixels(image: RgbaImage & HueMetadata, options: OutputEncodeOp
             else data[offset] = quantum;
         }
     }
+    if (format === "graya" && depth === 1 && !options.rawInterlace && image.width % 4 === 3) {
+        // Match ImageMagick's ExportGrayAlphaQuantum: a three-pixel tail exports only two pairs.
+        // Keep this compatibility quirk in the command coder, outside shared image encoders.
+        for (let offset = rowBytes - 1; offset < data.length; offset += rowBytes) data[offset] = data[offset]! & 0xf0;
+    }
     return data;
 }
 

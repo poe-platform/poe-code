@@ -36,6 +36,11 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+Packed one-bit `graya:` output matches ImageMagick's trailing-byte behavior:
+when a row ends with three pixels in its final byte, only the first two gray/alpha
+pairs are written and the remaining bits are zero. Use `-interlace Line`,
+`-interlace Plane`, or `-depth 8` to retain every pixel's gray and alpha samples.
+
 `-process analyze` records mean HSL saturation in `%[filter:saturation.mean]` and
 mean HSL lightness in `%[filter:brightness.mean]`, on the Q16 scale from 0 to
 65535, including fully transparent pixels. Analysis leaves pixels unchanged,

@@ -101,6 +101,7 @@ import { colorcorrect } from "./colorcorrect.js";
 import { createEq } from "./eq.js";
 import { lutyuv } from "./lutyuv.js";
 import { pseudocolor } from "./pseudocolor.js";
+import { thistogram } from "./thistogram.js";
 import { createAudioSideDataSelection } from "./audio-asidedata.js";
 import { hdcdAudio } from "./audio-hdcd.js";
 import { deessAudio } from "./audio-deesser.js";
@@ -5382,6 +5383,9 @@ async function applyVideoFilterChain(
     } else if (name === "palettegen") {
       current = await palettegen(current, argStr, budget, signal);
       pixelFormat = diagnostics.pixelFormat = "bgra";
+      diagnostics.sar = diagnostics.sarWidth = diagnostics.sarHeight = 1;
+    } else if (name === "thistogram") {
+      current = await thistogram(current, argStr, pixelFormat, budget, signal);
       diagnostics.sar = diagnostics.sarWidth = diagnostics.sarHeight = 1;
     } else if (name === "histogram") {
       if (argStr) throw new Error("histogram: options are not supported");

@@ -34,7 +34,8 @@ export function* sketchPixelSteps(image: Pick<RgbaImage, "width" | "height" | "h
     let values = new Float64Array(size), scratch = new Float64Array(size);
     for (let i = 0; i < size; i++) {
         if (i % 1024 === 0) yield;
-        values[i] = random();
+        // Q16-HDRI stores pixels as float Quantum values between operations.
+        values[i] = Math.fround(65535 * random()) / 65535;
     }
     const virtualPixel = image.virtualPixel ?? "edge";
     const outside = virtualPixel === "white" || virtualPixel === "background" || virtualPixel.endsWith("-tile") ? 1 : virtualPixel === "gray" ? 0.5 : 0;
@@ -53,8 +54,8 @@ export function* sketchPixelSteps(image: Pick<RgbaImage, "width" | "height" | "h
             const opacity = index < 0 ? outsideAlpha : value;
             sum += weights[k]! * value * (hasAlpha ? opacity : 1); alpha += weights[k]! * opacity;
         }
-        scratch[y * width + x] = hasAlpha ? sum / Math.max(1e-12, alpha) : sum;
-        if (alphas) alphas[y * width + x] = copyAlpha ? values[y * width + x]! : alpha;
+        scratch[y * width + x] = Math.fround(65535 * (hasAlpha ? sum / Math.max(1e-12, alpha) : sum)) / 65535;
+        if (alphas) alphas[y * width + x] = copyAlpha ? values[y * width + x]! : Math.fround(65535 * alpha) / 65535;
     }
     [values, scratch] = [scratch, values];
     const edgeWidth = kernelWidth(radius, 0.5), half = (edgeWidth - 1) / 2, histogram = new Uint32Array(65536);
@@ -104,9 +105,9 @@ export function* sketchPixelSteps(image: Pick<RgbaImage, "width" | "height" | "h
             const alpha = alphas ? edgeWidth * edgeWidth * alphas[i]! - alphaSum : 1;
             const divisor = image.hasAlpha ? alpha : 1;
             const edge = (edgeWidth * edgeWidth * values[i]! * (image.hasAlpha ? alphas![i]! : 1) - sum) / (Math.abs(divisor) < 1e-12 ? (divisor < 0 ? -1e-12 : 1e-12) : divisor);
-            const bin = Math.round(Math.max(0, Math.min(1, edge)) * 65535);
+            const bin = Math.round(Math.fround(Math.max(0, Math.min(1, edge)) * 65535));
             values[i] = bin; histogram[bin]!++;
-            if (alphas && !copyAlpha) alphas[i] = Math.round(Math.max(0, Math.min(1, alpha)) * 65535);
+            if (alphas && !copyAlpha) alphas[i] = Math.round(Math.fround(Math.max(0, Math.min(1, alpha)) * 65535));
             sum += rowSample(x, y + half + 1) - rowSample(x, y - half);
             alphaSum += rowAlpha(x, y + half + 1) - rowAlpha(x, y - half);
         }
@@ -117,8 +118,8 @@ export function* sketchPixelSteps(image: Pick<RgbaImage, "width" | "height" | "h
     for (; high > 0; high--) { count += histogram[high]!; if (count > size * 0.01) break; }
     for (let i = 0; i < size; i++) {
         if (i % 1024 === 0) yield;
-        values[i] = 1 - Math.max(0, Math.min(1, high === low ? values[i]! / 65535 : (values[i]! - low) / (high - low)));
-        if (alphas && !copyAlpha) alphas[i] = 1 - Math.max(0, Math.min(1, high === low ? alphas[i]! / 65535 : (alphas[i]! - low) / (high - low)));
+        values[i] = Math.fround(65535 - Math.fround(65535 * Math.max(0, Math.min(1, high === low ? values[i]! / 65535 : (values[i]! - low) / (high - low))))) / 65535;
+        if (alphas && !copyAlpha) alphas[i] = Math.fround(65535 - Math.fround(65535 * Math.max(0, Math.min(1, high === low ? alphas[i]! / 65535 : (alphas[i]! - low) / (high - low))))) / 65535;
     }
     // Native 50% resize filters vertically first; alpha defaults to Mitchell.
     kernel = settings.window ? "sinc" : kernel ?? (hasAlpha ? "mitchell" : "lanczos3");
@@ -134,8 +135,8 @@ export function* sketchPixelSteps(image: Pick<RgbaImage, "width" | "height" | "h
                 sum += values[i]! * w * (alphas?.[i] ?? 1);
                 alpha += w * (alphas?.[i] ?? 1); weight += w;
             }
-            scratch[y * width + x] = sum / (Math.abs(alpha) < 1e-12 ? (alpha < 0 ? -1e-12 : 1e-12) : alpha);
-            if (alphaScratch) alphaScratch[y * width + x] = copyAlpha ? alphas![Math.min(height - 1, y * 2 + 1) * width + x]! : alpha / weight;
+            scratch[y * width + x] = Math.fround(65535 * sum / (Math.abs(alpha) < 1e-12 ? (alpha < 0 ? -1e-12 : 1e-12) : alpha)) / 65535;
+            if (alphaScratch) alphaScratch[y * width + x] = copyAlpha ? alphas![Math.min(height - 1, y * 2 + 1) * width + x]! : Math.fround(65535 * alpha / weight) / 65535;
         }
     }
     for (let y = 0; y < image.height; y++) for (let left = 0; left < image.width; left += 1024) {
@@ -159,25 +160,28 @@ export function* sketchPixelSteps(image: Pick<RgbaImage, "width" | "height" | "h
                 alpha += w * (alphaScratch?.[i] ?? 1); weight += w;
             }
             // Keep resize overshoot until compositing; native clamps each composite result.
-            const sourceColor = sum / (Math.abs(alpha) < 1e-12 ? (alpha < 0 ? -1e-12 : 1e-12) : alpha);
+            const sourceColor = Math.fround(65535 * sum / (Math.abs(alpha) < 1e-12 ? (alpha < 0 ? -1e-12 : 1e-12) : alpha)) / 65535;
             const dodge = alpha > 0 ? Math.max(0, Math.min(1, sourceColor)) : 0;
-            const sourceAlpha = copyAlpha ? alphaScratch![y * width + Math.min(width - 1, (left + x) * 2 + 1)]! : alpha / weight;
+            const sourceAlpha = copyAlpha ? alphaScratch![y * width + Math.min(width - 1, (left + x) * 2 + 1)]! : Math.fround(65535 * alpha / weight) / 65535;
             const originalAlpha = hasAlpha ? originalSamples[x * 4 + 3]! / 255 : 1;
             const dodgeAlpha = Math.max(0, Math.min(1, sourceAlpha + originalAlpha - sourceAlpha * originalAlpha));
             // Sketch's final Blend adds the original when it has an alpha channel.
             const blendAlpha = image.hasAlpha ? originalAlpha : 0;
-            const outputAlpha = Math.max(0, Math.min(1, blendAlpha + (copyAlpha ? originalAlpha : dodgeAlpha)));
+            const destinationAlpha = copyAlpha ? originalAlpha : Math.fround(65535 * dodgeAlpha) / 65535;
+            const outputAlpha = Math.max(0, Math.min(1, blendAlpha + destinationAlpha));
             for (let channel = 0; channel < (cmyk ? 4 : 3); channel++) {
                 if (selected && !selected[channel]) continue;
                 const original = channels ? channels[x * 4 + channel]! : originalSamples[x * 4 + channel]! / 255;
                 const color = dodge >= 1 ? 1 : Math.min(1, original / Math.max(1e-12, 1 - dodge));
                 const premultiplied = sourceAlpha * originalAlpha * color + sourceAlpha * (1 - originalAlpha) * sourceColor + originalAlpha * (1 - sourceAlpha) * original;
-                const dodgeColor = Math.max(0, Math.min(1, premultiplied / Math.max(1e-12, dodgeAlpha)));
-                const value = Math.max(0, Math.min(1, (blendAlpha * original + (copyAlpha ? originalAlpha : dodgeAlpha) * dodgeColor) / Math.max(1e-12, outputAlpha)));
-                if (channels) channels[x * 4 + channel] = Math.fround(value * 65535) / 65535;
-                else data[x * 4 + channel] = Math.fround(65535 * value) / 257;
+                const dodgeQuantum = Math.fround(65535 * Math.max(0, Math.min(1, premultiplied / Math.max(1e-12, dodgeAlpha))));
+                // Blend adds stored Quantum samples, preserving exact float halfway cases.
+                const originalQuantum = channels ? channels[x * 4 + channel]! * 65535 : originalSamples[x * 4 + channel]! * 257;
+                const value = Math.max(0, Math.min(65535, (blendAlpha * originalQuantum + destinationAlpha * dodgeQuantum) / Math.max(1e-12, outputAlpha)));
+                if (channels) channels[x * 4 + channel] = Math.fround(value) / 65535;
+                else data[x * 4 + channel] = Math.fround(value) / 257;
             }
-            if (!copyAlpha && (!selected || selected[3])) data[x * 4 + 3] = 255 * outputAlpha;
+            if (!copyAlpha && (!selected || selected[3])) data[x * 4 + 3] = Math.fround(65535 * outputAlpha) / 257;
             if (channels && !cmyk && !copyAlpha && (!selected || selected[3])) channels[x * 4 + 3] = Math.fround(outputAlpha * 65535) / 65535;
         }
         if (channels) {

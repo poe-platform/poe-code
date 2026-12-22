@@ -11,6 +11,7 @@ const cases = [
     { command: createCompositeCommand(), args: ["in.png", "in.png", "out.png"], destination: "/out.png" },
     { command: createMogrifyCommand(), args: ["-negate", "in.png"], destination: "/in.png" },
     { command: createMagickCommand(), args: ["in.png", "-sharpen", "1x1", "-depth", "16", "rgba:/out.rgba"], destination: "/out.rgba" },
+    { command: createMagickCommand(), args: ["in.png", "-seed", "1", "-sketch", "0x1+30", "-depth", "16", "rgba:/out.rgba"], destination: "/out.rgba" },
 ];
 
 async function fixture(args: string[], command: string) {

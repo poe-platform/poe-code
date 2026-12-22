@@ -78,7 +78,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       before: previous?.context?.style === spacing.context.style && (!text.addParaTableSpacing || previous.context.enabled) ? 0 : spacing.before,
       after: next?.context?.style === spacing.context.style && (!text.addParaTableSpacing || next.context.enabled) ? 0 : spacing.after};
   };
-  let skipEmptyPages = true, exportNotes = true, losslessImages = false, imageQuality = 80, maxImageResolution = 300;
+  let skipEmptyPages = true, exportNotes = true, exportPlaceholders = false, losslessImages = false, imageQuality = 80, maxImageResolution = 300;
   if (filterOptions?.trim().startsWith("{")) {
     try {
       const options = JSON.parse(filterOptions);
@@ -97,6 +97,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const value = option && typeof option === "object" ? option.value : option;
       // Empty FilterData uses the configured false default; nonempty data defaults to true.
       exportNotes = Object.keys(options).length > 0 && value !== false && value !== "false";
+      const placeholders = options.ExportPlaceholders?.value ?? options.ExportPlaceholders;
+      exportPlaceholders = placeholders === true || placeholders === "true";
       const reduce = options.ReduceImageResolution?.value ?? options.ReduceImageResolution ?? true;
       const resolution = Number(options.MaxImageResolution?.value ?? options.MaxImageResolution ?? 300);
       maxImageResolution = (reduce === true || reduce === "true") && Number.isFinite(resolution) && resolution > 0 ? resolution : 0;
@@ -3686,30 +3688,35 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await emitBookmarks(offset);
             await emitComments(offset);
             const end = Math.min(limit, portion && !portion.done ? portion.value.offset : limit, bookmark && !bookmark.done ? bookmark.value.offset : limit, comment && !comment.done ? comment.value.offset : limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);
+            let placeholderCursor: {x: number; layoutLoss: number; spacingLoss: number} | undefined;
             if (active?.placeholder) {
-              // Writer lays out prompt text but omits the field's paint in PDF.
+              // Writer always lays out prompts; ExportPlaceholders controls their paint.
               // Keep the original retained bytes and character formatting for layout.
               await finishOverline();
               await finishPatternUnderline();
               await finishLink();
               const script = docxScript(active.size ?? size, active.verticalAlign, active.bold ?? heading, active.italic, active.fontFamily, active.emphasis);
               const decoder = new TextDecoder();
-              let previous = "";
+              let previous = "", cursor = x;
               for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset})) {
                 signal.throwIfAborted();
                 for (const character of decoder.decode(bytes, {stream: true})) {
                   const display = active.smallCaps ? docxDisplayUppercase(character, active.turkishCase) : character;
                   const fontSize = script.size * (display !== character ? 0.8 : 1);
-                  x += (docxRunWidth(display, fontSize, active.bold ?? heading, active.italic, active.fontFamily, false, active.characterSpacing, bodyPaint)
+                  cursor += (docxRunWidth(display, fontSize, active.bold ?? heading, active.italic, active.fontFamily, false, active.characterSpacing, bodyPaint)
                     + (active.autoKerning ? runKerning(previous, display, active.bold ?? heading, active.italic, active.fontFamily) * fontSize : 0)) * (active.horizontalScale ?? 100) / 100;
                   previous = display;
                 }
               }
-              if (range.space) x += wordSpacing * (end - offset);
-              paintedCharacter = ""; paintedStyle = undefined; trackedGlyphs = undefined;
-              await pdf.append(`1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
-              offset = end;
-              continue;
+              if (range.space) cursor += wordSpacing * (end - offset);
+              if (!exportPlaceholders) {
+                x = cursor;
+                paintedCharacter = ""; paintedStyle = undefined; trackedGlyphs = undefined;
+                await pdf.append(`1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
+                offset = end;
+                continue;
+              }
+              placeholderCursor = {x: cursor, layoutLoss, spacingLoss};
             }
             // Set color outside the saved rotation state so Q agrees with the paint cache.
             const color = active?.color;
@@ -4326,6 +4333,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               paintedCharacter = ""; paintedStyle = undefined;
             }
             if (link) link.right = bodySelection ? x + layoutLoss + commentLayoutLoss + selectionLoss : x + (rotation ? 0 : text instanceof RetainedRtfText ? bodyTextOriginOffset : textOriginOffset);
+            if (placeholderCursor) {
+              // Field paint owns its internal glyph rounding, never the next portion's origin.
+              await finishOverline();
+              await finishPatternUnderline();
+              await finishLink();
+              ({x, layoutLoss, spacingLoss} = placeholderCursor);
+              paintedCharacter = ""; paintedStyle = undefined; trackedGlyphs = undefined;
+              await pdf.append(`1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
+            }
             offset = end;
             await emitComments(offset);
           }

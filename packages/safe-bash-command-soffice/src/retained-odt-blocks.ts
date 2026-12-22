@@ -956,14 +956,15 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           }
           paintedHint = namedHint;
         }
-        const color = await colors.get(BigInt(at)) ?? (cell ? undefined : frameTextColor);
+        // Writer's Placeholder character format supplies teal, dotted prompt ink.
+        const color = placeholder ? 0x008081n : await colors.get(BigInt(at)) ?? (cell ? undefined : frameTextColor);
         const family = await families.get(BigInt(at));
         const background = await backgrounds.get(BigInt(at));
         const runPosition = citation ? {offset: 101, scale: 58} : textPosition;
         const runStrike = !!resume || strike;
         const insertion = !!await insertions.get(BigInt(at));
-        const runUnderline = underlineWords && (underline === true || underline === 1) ? 3 : underline || insertion;
-        const underlineColor = runUnderline ? await underlineColors.get(BigInt(at)) : undefined;
+        const runUnderline = placeholder ? 5 : underlineWords && (underline === true || underline === 1) ? 3 : underline || insertion;
+        const underlineColor = placeholder ? undefined : runUnderline ? await underlineColors.get(BigInt(at)) : undefined;
         const overlineColor = overline ? await overlineColors.get(BigInt(at)) : undefined;
         // Plain body runs need a scoped i0 when the RTF paragraph mark is italic.
         const formatted = placeholder || bibliographyIdentifier || portionStart !== undefined && run.size || combine !== undefined || rotation !== undefined || emphasis !== undefined || overline !== undefined || overlineWords !== undefined || autoKerning !== undefined || smallCaps || horizontalScale !== undefined || characterSpacing !== undefined || runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || blocks.authoredOdtTabStops && paragraphFont.rtfItalic && !cell && !textFrame && !list && !endnotesStarted || runUnderline || runStrike || outline || shadow || relief !== undefined || color || (background && background <= 0x1000000n) || family || uri;

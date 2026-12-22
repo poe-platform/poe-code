@@ -6,8 +6,8 @@ export async function smartblur(
   frames: MediaVideoFrame[], argument: string, pixelFormat: string | undefined,
   budget: MediaBudgetTracker, signal?: AbortSignal
 ): Promise<MediaVideoFrame[]> {
-  if (pixelFormat !== "gray" && pixelFormat !== "gray8" && pixelFormat !== "yuv444p") {
-    throw new Error("smartblur: requires 8-bit grayscale or YUV444P input");
+  if (pixelFormat !== "gray" && pixelFormat !== "gray8" && pixelFormat !== "yuv444p" && pixelFormat !== "yuv420p") {
+    throw new Error("smartblur: requires 8-bit grayscale, YUV444P or YUV420P input");
   }
   const keys = ["lr", "ls", "lt", "cr", "cs", "ct"];
   const names = ["luma_radius", "luma_strength", "luma_threshold", "chroma_radius", "chroma_strength", "chroma_threshold"];
@@ -37,12 +37,12 @@ export async function smartblur(
     if (enable !== undefined && Math.abs(parseFilterExpression(enable, "smartblur enable", {
       n, t: frame.ptsSeconds, w: frame.width, h: frame.height
     })) < 0.5) { output.push(frame); continue; }
-    const gray = pixelFormat !== "yuv444p";
+    const gray = pixelFormat === "gray" || pixelFormat === "gray8";
     if (!values[1] && (gray || !values[4])) { output.push(frame); continue; }
     const retained = frame.native;
-    const native = !gray && retained?.format === 5 && retained.rgba === frame.data &&
+    const native = !gray && retained?.format === (pixelFormat === "yuv420p" ? 0 : 5) && retained.rgba === frame.data &&
       retained.width === frame.width && retained.height === frame.height ? retained : undefined;
-    if (!gray && !native) throw new Error("smartblur: requires retained YUV444P input");
+    if (!gray && !native) throw new Error(`smartblur: requires retained ${pixelFormat} input`);
     const source = native?.pixels ?? frame.data;
     budget.allocateMemory(source.byteLength + (native ? frame.data.byteLength : 0));
     const pixels = new Uint8Array(source);
@@ -52,6 +52,10 @@ export async function smartblur(
       const radius = values[slot]!, strength = values[slot + 1]!, threshold = values[slot + 2]!;
       const length = Math.floor(radius * 3 + 0.5) | 1;
       if (!strength || length === 1) continue;
+      const subsampled = plane > 0 && pixelFormat === "yuv420p";
+      const width = subsampled ? Math.ceil(frame.width / 2) : frame.width;
+      const height = subsampled ? Math.ceil(frame.height / 2) : frame.height;
+      const offset = plane === 0 ? 0 : frame.width * frame.height + (plane - 1) * width * height;
       const middle = (length - 1) / 2;
       const scratchBytes = width * height * 4 + (width + height) * (length + 1) * 4 + length * 16;
       budget.allocateMemory(scratchBytes);
@@ -82,11 +86,11 @@ export async function smartblur(
         };
         const horizontal = await coefficients(width, 16384), vertical = await coefficients(height, 4096);
         const intermediate = new Int32Array(width * height);
-        const offset = plane * width * height, stride = native ? 1 : 4;
+        const stride = native ? 1 : 4;
         let work = 0;
         for (let y = 0; y < height; y++) {
           for (let x = 0; x < width; x++) {
-            if (++work % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+            if ((work += length) >= 16384) { work = 0; await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
             const start = horizontal.starts[x]!;
             let sum = 0;
             for (let tap = 0; tap < Math.min(length, width - start); tap++) {
@@ -98,7 +102,7 @@ export async function smartblur(
         for (let y = 0; y < height; y++) {
           const start = vertical.starts[y]!;
           for (let x = 0; x < width; x++) {
-            if (++work % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+            if ((work += length) >= 16384) { work = 0; await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
             // swscale uses the scalar output path for the final two rows;
             // elsewhere the x86 fast scaler truncates each product separately.
             const scalar = y >= height - 2;

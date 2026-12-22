@@ -3031,6 +3031,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           return advance;
         };
         const paintMath = (math: DocxMathBox, x: number) => {
+          if (math.display) x = lineLeft + (lineWidth(lineIndex === 0) - math.width * docxMathSize) / 2;
           const mathY = y + docxMathRise(math, mathAscent, mathDescent);
           for (const run of math.runs) {
             page.drawText(run.text, {x: x + run.x * docxMathSize, y: mathY + run.y * docxMathSize, size: run.size * docxMathSize, font: runFont(run.symbol ? docxMathSymbolFont() : docxMathFont, false, run.italic, run.text), color});

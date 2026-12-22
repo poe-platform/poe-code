@@ -19,6 +19,7 @@ interface MathElement {
 }
 
 const wordNamespaces = ["http://schemas.openxmlformats.org/wordprocessingml/2006/main", "http://purl.oclc.org/ooxml/wordprocessingml/main"];
+const mathNamespaces = ["http://schemas.openxmlformats.org/officeDocument/2006/math", "http://purl.oclc.org/ooxml/officeDocument/math"];
 
 /** Coordinates are in ems, relative to the equation baseline and its independent base size. */
 export interface DocxMathBox {
@@ -227,7 +228,22 @@ export function docxMathBox(root: MathElement): DocxMathBox {
       box.alignBottom = 0;
       box.ascent = size * docxFontAscent(docxMathSize, false, false, docxMathFont) / docxMathSize;
       box.descent = size * (docxFontHeight(docxMathSize, false, false, docxMathFont) - docxParagraphAscent(docxMathSize, false, false, docxMathFont)) / docxMathSize;
-    } else if (["oMath", "oMathPara", "e", "sup", "sub", "num", "den", "deg", "lim"].includes(node.localName)) {
+    } else if (node.localName === "oMathPara") {
+      const properties = node.children[0]?.localName === "oMathParaPr" ? node.children[0] : undefined;
+      if (properties) {
+        if (!mathNamespaces.includes(properties.namespace ?? "") || properties.children.length > 1)
+          unsupported("math paragraph properties");
+        for (const setting of properties.children) {
+          const value = setting.attributes.find(attribute => attribute.localName === "val" && mathNamespaces.includes(attribute.namespace ?? ""));
+          if (setting.localName !== "jc" || !mathNamespaces.includes(setting.namespace ?? "") || setting.children.length || value?.value !== "center")
+            unsupported("math paragraph justification");
+        }
+      }
+      const equations = properties ? node.children.slice(1) : node.children;
+      if (!equations.length || equations.some(child => child.localName !== "oMath")) unsupported("math paragraph content");
+      // Display equations already use the centered layout in both PDF renderers.
+      sequence(equations);
+    } else if (["oMath", "e", "sup", "sub", "num", "den", "deg", "lim"].includes(node.localName)) {
       sequence(node.children);
     } else if (node.localName === "r") {
       for (const child of node.children) {
@@ -678,7 +694,7 @@ export function docxMathBox(root: MathElement): DocxMathBox {
 export async function retainedDocxMath(xml: OfficeXml, element: OfficeElement): Promise<DocxMathBox> {
   if (element.body.length > 32768 || element.end - element.first > 4096) unsupported("equation XML exceeds the bounded profile");
   const stack: (MathElement & {first: number; children: MathElement[]; attributes: {localName: string; namespace?: string; value: string}[]})[] = [];
-  // Resolve only run-property names. Walk the retained index backwards through
+  // Resolve only property names. Walk the retained index backwards through
   // ancestor scopes, skipping closed siblings without retaining their content.
   const shortValue = async (range: {start: number; length: number}, attribute = false) => {
     if (range.length > 128) return "";
@@ -711,12 +727,12 @@ export async function retainedDocxMath(xml: OfficeXml, element: OfficeElement): 
     if (token.kind === "start-name") {
       if (stack.length >= 17) unsupported("equation nesting exceeds 16 levels");
       const localName = await xml.name(token.range);
-      const node = {localName, first: index, namespace: ["rPr", "sz"].includes(localName) ? await namespace(index) : "",
+      const node = {localName, first: index, namespace: ["rPr", "sz", "oMathParaPr", "jc"].includes(localName) ? await namespace(index) : "",
         children: [] as MathElement[], text: "", attributes: [] as {localName: string; namespace?: string; value: string}[]};
       stack.at(-1)?.children.push(node); root ??= node; stack.push(node);
     } else if (token.kind === "attribute-name") {
       attribute = await xml.name(token.range);
-      attributeNamespace = stack.at(-1)?.localName === "sz" ? await namespace(stack.at(-1)!.first, index) : "";
+      attributeNamespace = ["sz", "jc"].includes(stack.at(-1)?.localName ?? "") ? await namespace(stack.at(-1)!.first, index) : "";
     }
     else if (token.kind === "attribute-value" || token.kind === "text" || token.kind === "cdata") {
       let value = "";

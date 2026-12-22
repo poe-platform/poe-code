@@ -1,0 +1,55 @@
+{
+  "inputHex": "000010050b0ada0e6913a417791bd71eb021f823a425ad260f27c926db254a241b225a1f111c4e182314a10fdb0ae605d800c6fbc6f6eff154ed09e922e5afe1bfde5fdc98da74d9f5d820d9f2d969db7ddd27e05be30ae725eb9aef56f445f950fe63036708470dee1147163f1ac71dcd204623272567260127f3263d26e124",
+  "files": {
+    "/graph0": "766f6c756d653d31",
+    "/graph1": "766f6c756d653d302e35"
+  },
+  "cases": [
+    {
+      "args": [
+        "-v",
+        "error",
+        "-y",
+        "-f",
+        "s16le",
+        "-ar",
+        "8000",
+        "-ac",
+        "1",
+        "-i",
+        "/in",
+        "-filter_complex_script",
+        "/graph0",
+        "-t",
+        "1.7",
+        "-f",
+        "s16le",
+        "/out"
+      ],
+      "expectedHex": "000010050b0ada0e6913a417791bd71eb021f823a425ad260f27c926db254a241b225a1f111c4e182314a10fdb0ae605d800c6fbc6f6eff154ed09e922e5afe1bfde5fdc98da74d9f5d820d9f2d969db7ddd27e05be30ae725eb9aef56f445f950fe63036708470dee1147163f1ac71dcd204623272567260127f3263d26e124"
+    },
+    {
+      "args": [
+        "-v",
+        "error",
+        "-y",
+        "-f",
+        "s16le",
+        "-ar",
+        "8000",
+        "-ac",
+        "1",
+        "-i",
+        "/in",
+        "-filter_complex_script",
+        "/graph1",
+        "-t",
+        "1.7",
+        "-f",
+        "s16le",
+        "/out"
+      ],
+      "expectedHex": "0000880206056d07b409d20bbc0d6c0fd810fc11d212561388136413ee1225120e11ad0f080e270c120ad0076e05f3026c00e3fd63fbf8f8aaf684f491f2d8f060ef30ee4cedbaec7aec90ecf9ecb4edbeee14f0aef185f392f5cdf72bfaa2fc28ffb2013404a406f708240b200de40e6610a3119412341380137a131e137012"
+    }
+  ]
+}

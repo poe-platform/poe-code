@@ -4,10 +4,10 @@ import { it } from "node:test";
 import { Volume } from "memfs";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
-// ffprobe N-66595-gc2b38619c0 reports 320 frames/packet at 8 kHz and
-// 1024 at 48 kHz. Output stream-copy seeks discard packets before -ss;
-// input seeks start at the exact interleaved PCM frame (FFmpeg 7.0.2).
-for (const [rate, channels, outputFrames] of [[8000, 1, 320], [8000, 2, 320], [48000, 1, 2048], [48000, 2, 2048]] as const) {
+// FFmpeg 7.1 uses power-of-two PCM packets (see mp4-ast's IRCAM packet fixtures).
+// Output stream-copy seeks discard packets before -ss; input seeks start at
+// the exact interleaved PCM frame.
+for (const [rate, channels, outputFrames] of [[8000, 1, 512], [8000, 2, 512], [48000, 1, 4096], [48000, 2, 4096]] as const) {
   for (const inputSeek of [false, true]) {
     it(`seeks IRCAM PCM ${rate} Hz/${channels} ch at ${inputSeek ? "input" : "output"}`, async () => {
       const bytes = Buffer.alloc(17024);

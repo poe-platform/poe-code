@@ -356,7 +356,7 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
                     checkpoint();
                     const part = line.subarray(offset, offset + 16384);
                     if (decoder) text += decoder.decode(part, { stream: true });
-                    else for (const byte of part) text += String.fromCharCode(byte);
+                    else text += String.fromCharCode(...part);
                   }
                   checkpoint();
                   if (decoder) text += decoder.decode();

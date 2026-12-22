@@ -17,7 +17,7 @@ const fs=createMemoryFuseFileSystem();
 const commands=(mode: string)=>createPythonExecutorCommands({createExecutor:()=>createPythonJspiExecutor({trampoline,nativeCall,statResult,async loadRuntime(configuration){
   return await loadPyodide({indexURL:fileURLToPath(root),jsglobals:configuration.jsglobals,args:configuration.args,env:configuration.env,stdin:()=>null,stdout:()=>{},stderr:()=>{},enableRunUntilComplete:false,
     async createPyodideModule(settings: any){const instantiate=settings.instantiateWasm;const module=await createPyodideModule({...settings,instantiateWasm(imports: any,receive: any){configuration.bindImports(imports);return instantiate(imports,(instance: any,compiled: any)=>{configuration.bindInstance(instance);receive(instance,compiled);});}});configuration.bindScheduler(module.API);return module;}});
-}}),createCapabilities:context=>mode==='subprocess'?{subprocess:createPythonSubprocessCapability(context,{maxChildren:4})}:mode==='shell'?{shell:createPythonShellCapability(context)}:{}})[0]!;
+}}),createCapabilities:context=>mode==='subprocess'?{subprocess:createPythonSubprocessCapability(context,{maxChildren:4,maxCaptureBytes:4*1024*1024})}:mode==='shell'?{shell:createPythonShellCapability(context)}:{}})[0]!;
 
 const redirected = String.raw`
 import subprocess, io
@@ -103,6 +103,17 @@ try:
     assert False
 except FileNotFoundError:
     pass
+for action in [lambda: subprocess.run(['burst'], capture_output=True),
+               lambda: subprocess.check_output(['burst']),
+               lambda: subprocess.Popen(['burst'], stdout=subprocess.PIPE, text=True).communicate()]:
+    try: action()
+    except subprocess.CaptureLimitExceeded as error:
+        assert '4194304 bytes' in str(error)
+    else: raise AssertionError('capture limit did not fire')
+    assert subprocess.check_output(['echo', 'recovered']) == b'recovered\n'
+with subprocess.Popen(['burst'], stdout=subprocess.PIPE) as p:
+    assert sum(len(chunk) for chunk in iter(lambda: p.stdout.read(16384), b'')) == 4*1024*1024+1
+print('capture cleanup and larger streaming ok')
 print('launch failure ok')
 `:mode==='shell'?redirected:`import subprocess
 try:
@@ -111,8 +122,9 @@ try:
 except NotImplementedError:
     print('disabled')
 `;
-const result=await commands(mode).execute({command:'python',args:['-c',code],cwd:'/',env:{PATH:'/bin'},fs,executionScope:{},signal:AbortSignal.timeout(30000),stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(b){stdout+=new TextDecoder().decode(b);}},stderr:{async write(b){stderr+=new TextDecoder().decode(b);}},commandDiscovery:{isExecutable:p=>['echo','cat','sleep','printf','binary','delay','true'].includes(p.slice(5))},async invoke(name,args,options){
+const result=await commands(mode).execute({command:'python',args:['-c',code],cwd:'/',env:{PATH:'/bin'},fs,executionScope:{},signal:AbortSignal.timeout(30000),stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(b){stdout+=new TextDecoder().decode(b);}},stderr:{async write(b){stderr+=new TextDecoder().decode(b);}},commandDiscovery:{isExecutable:p=>['echo','cat','sleep','printf','binary','delay','true','burst'].includes(p.slice(5))},async invoke(name,args,options){
  name=name.startsWith('/bin/')?name.slice(5):name;
+ if(name==='burst'){await options!.stdout!.write(new Uint8Array(4*1024*1024+1).fill(65));return {exitCode:0};}
  if(name==='true')return {exitCode:0};
  if(name==='printf'){await options!.stdout!.write(new TextEncoder().encode(args[0]));return {exitCode:0};}
  if(name==='binary'){await options!.stdout!.write(Uint8Array.of(255,0,42));await options!.stderr!.write(Uint8Array.of(101));return {exitCode:0};}

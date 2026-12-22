@@ -7,6 +7,11 @@ import operator as _process_operator
 
 _virtual_subprocess_enabled = None
 
+class CaptureLimitExceeded(subprocess.SubprocessError):
+    pass
+
+subprocess.CaptureLimitExceeded = CaptureLimitExceeded
+
 def _output_descriptor(stream):
     if stream in (None, subprocess.PIPE, subprocess.DEVNULL, subprocess.STDOUT):
         return None
@@ -152,6 +157,7 @@ class _Popen:
             failure = result['error']
             raise OSError(getattr(_process_errno, failure['code']), failure['message'], failure.get('filename'))
         self.pid, self._chunk_size = result['pid'], result['chunkSize']
+        self._capture_limited = result.get('captureLimited', False)
         try:
             for name, mode in (('stdin',stdin), ('stdout',stdout), ('stderr',stderr)):
                 if mode != subprocess.PIPE:
@@ -173,6 +179,16 @@ class _Popen:
         result = self._host_call('subprocess', dict(op=operation, pid=self.pid, **fields))
         if isinstance(result, dict) and 'error' in result:
             failure = result['error']
+            if failure['code'] == 'CAPTURE_LIMIT':
+                self._released = True
+                self.returncode = -9
+                self._output.clear()
+                self._diagnostic.clear()
+                self._input = None
+                for stream in (self.stdin, self.stdout, self.stderr):
+                    if stream is not None and not stream.closed:
+                        stream.close()
+                raise CaptureLimitExceeded(failure['message'])
             raise OSError(getattr(_process_errno, failure['code']), failure['message'])
         return result
     def poll(self):
@@ -195,6 +211,8 @@ class _Popen:
         self._release_if_closed()
         return self.returncode
     def _release_if_closed(self):
+        if self._communicating and not self._communicated:
+            return
         if not self._communicated and (self._output_fd is not None or self._diagnostic_fd is not None):
             return
         if not self._released and self.returncode is not None and all(stream is None or stream.closed or name in self._eof for name,stream in (('stdin',self.stdin),('stdout',self.stdout),('stderr',self.stderr))):
@@ -209,66 +227,92 @@ class _Popen:
         self.send_signal(9)
     def communicate(self, input=None, timeout=None):
         self._timeout(timeout)
-        if self._communicated:
-            if input is not None:
-                raise ValueError('Cannot send input after starting communication')
-            return self._communication_result()
-        if self._communicating and input is not None:
-            raise ValueError('Cannot send input after starting communication')
-        if not self._communicating:
-            if input is not None and self.stdin is None:
-                raise ValueError('stdin must be PIPE for input')
-            if input and self.stdin.closed:
-                raise ValueError('I/O operation on closed file')
-            if input is not None:
-                if self.text_mode:
-                    input = input.encode(self.encoding, self.errors)
-                elif not isinstance(input, (bytes,bytearray,memoryview)):
-                    raise TypeError('binary input must be bytes')
-                self._input = memoryview(input).cast('B')
-            if self.stdin is not None and not self.stdin.closed:
-                self.stdin.flush()
-            self._communicating = True
-            if timeout is None and self.stdin is None and (self.stdout is None) != (self.stderr is None) and self._output_fd is None and self._diagnostic_fd is None:
-                # A lone pipe needs no multiplexing. Preserve bytes or decoded
-                # text already buffered by an earlier public stream read.
-                stream = self.stdout if self.stdout is not None else self.stderr
-                output = stream.read()
-                stream.close()
-                self.wait()
-                if stream is self.stdout:
-                    self._output = output
-                else:
-                    self._diagnostic = output
-                self._communicated = True
+        try:
+            if self._communicated:
+                if input is not None:
+                    raise ValueError('Cannot send input after starting communication')
                 return self._communication_result()
-        deadline = None if timeout is None else _process_time.monotonic() + timeout
-        while not self._released:
-            remaining = None if deadline is None else deadline - _process_time.monotonic()
-            data = self._input[self._input_offset:self._input_offset + self._chunk_size] if self._input is not None else b''
-            result = self._call('exchange', input=list(data), eof=not len(data), **self._timeout(remaining))
-            self._input_offset += result['written']
-            if self._output_fd is None:
-                self._output.extend(result['stdout'])
-            else:
-                _write_output(self._output_fd, result['stdout'])
-            if self._diagnostic_fd is None:
-                self._diagnostic.extend(result['stderr'])
-            else:
-                _write_output(self._diagnostic_fd, result['stderr'])
-            self.returncode = result['returncode']
-            if result['done']:
-                break
-            if result['timeout'] or deadline is not None and _process_time.monotonic() >= deadline:
-                raise subprocess.TimeoutExpired(self.args, timeout, output=bytes(self._output) if self._capture_stdout else None,
-                                                stderr=bytes(self._diagnostic) if self._capture_stderr else None)
-        for stream in (self.stdin,self.stdout,self.stderr):
-            if stream is not None and not stream.closed:
-                stream.close()
-        self._communicated = True
-        self._input = None
-        self._release_if_closed()
-        return self._communication_result()
+            if self._communicating and input is not None:
+                raise ValueError('Cannot send input after starting communication')
+            if not self._communicating:
+                if input is not None and self.stdin is None:
+                    raise ValueError('stdin must be PIPE for input')
+                if input and self.stdin.closed:
+                    raise ValueError('I/O operation on closed file')
+                if input is not None:
+                    if self.text_mode:
+                        input = input.encode(self.encoding, self.errors)
+                    elif not isinstance(input, (bytes,bytearray,memoryview)):
+                        raise TypeError('binary input must be bytes')
+                    self._input = memoryview(input).cast('B')
+                if self.stdin is not None and not self.stdin.closed:
+                    self.stdin.flush()
+                self._communicating = True
+                if timeout is None and self.stdin is None and (self.stdout is None) != (self.stderr is None) and self._output_fd is None and self._diagnostic_fd is None:
+                    # A lone pipe needs no multiplexing. Preserve bytes or decoded
+                    # text already buffered by an earlier public stream read.
+                    stream = self.stdout if self.stdout is not None else self.stderr
+                    with (_process_io.StringIO() if self.text_mode else _process_io.BytesIO()) as captured:
+                        while True:
+                            chunk = stream.read(self._chunk_size)
+                            if not chunk:
+                                break
+                            if self._capture_limited:
+                                self._call('capture', bytes=len(chunk.encode('utf-8', 'surrogatepass') if isinstance(chunk, str) else chunk))
+                            captured.write(chunk)
+                        output = captured.getvalue()
+                    stream.close()
+                    self.wait()
+                    if stream is self.stdout:
+                        self._output = output
+                    else:
+                        self._diagnostic = output
+                    self._communicated = True
+                    self._release_if_closed()
+                    return self._communication_result()
+            deadline = None if timeout is None else _process_time.monotonic() + timeout
+            while not self._released:
+                remaining = None if deadline is None else deadline - _process_time.monotonic()
+                data = self._input[self._input_offset:self._input_offset + self._chunk_size] if self._input is not None else b''
+                result = self._call('exchange', input=list(data), eof=not len(data), **self._timeout(remaining))
+                self._input_offset += result['written']
+                if self._capture_limited:
+                    count = (len(result['stdout']) if self._capture_stdout else 0) + (len(result['stderr']) if self._capture_stderr else 0)
+                    if count:
+                        self._call('capture', bytes=count)
+                if self._output_fd is None:
+                    self._output.extend(result['stdout'])
+                else:
+                    _write_output(self._output_fd, result['stdout'])
+                if self._diagnostic_fd is None:
+                    self._diagnostic.extend(result['stderr'])
+                else:
+                    _write_output(self._diagnostic_fd, result['stderr'])
+                self.returncode = result['returncode']
+                if result['done']:
+                    break
+                if result['timeout'] or deadline is not None and _process_time.monotonic() >= deadline:
+                    raise subprocess.TimeoutExpired(self.args, timeout, output=bytes(self._output) if self._capture_stdout else None,
+                                                    stderr=bytes(self._diagnostic) if self._capture_stderr else None)
+            for stream in (self.stdin,self.stdout,self.stderr):
+                if stream is not None and not stream.closed:
+                    stream.close()
+            self._communicated = True
+            self._input = None
+            self._release_if_closed()
+            return self._communication_result()
+        except subprocess.TimeoutExpired:
+            # Partial output remains reserved for a later communicate() retry.
+            raise
+        except BaseException:
+            if self._communicating and not self._released:
+                self._call('release')
+                self._released = True
+                self.returncode = -9
+                self._output.clear()
+                self._diagnostic.clear()
+                self._input = None
+            raise
     def _communication_result(self):
         def decode(value, capture):
             if not capture:

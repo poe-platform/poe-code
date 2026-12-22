@@ -11,6 +11,7 @@ export interface PythonSubprocessOptions {
   readonly maxTransferBytes?: number;
   readonly maxInputBytes?: number;
   readonly maxOutputBytes?: number;
+  readonly maxCaptureBytes?: number;
 }
 interface Output {
   pipe: BytePipe;
@@ -32,6 +33,7 @@ interface Process {
   writeFailure?: {reason:unknown};
   inputClosed: boolean;
   inputBytes: number;
+  captured: number;
   release: () => void;
 }
 const empty = {async *[Symbol.asyncIterator]() {}};
@@ -44,12 +46,14 @@ export function createPythonSubprocessCapability(context: CommandContext, option
   const chunkSize = options.maxTransferBytes ?? 16384;
   const maxInput = options.maxInputBytes ?? Infinity;
   const maxOutput = options.maxOutputBytes ?? Infinity;
-  for (const limit of [maxChildren, chunkSize, maxInput, maxOutput]) if (limit !== Infinity && (!Number.isSafeInteger(limit) || limit < 1)) throw new RangeError('Invalid Python subprocess limit');
+  const maxCapture = options.maxCaptureBytes ?? Infinity;
+  for (const limit of [maxChildren, chunkSize, maxInput, maxOutput, maxCapture]) if (limit !== Infinity && (!Number.isSafeInteger(limit) || limit < 1)) throw new RangeError('Invalid Python subprocess limit');
   if (!Number.isSafeInteger(chunkSize)) throw new RangeError('Subprocess transfer size must be finite');
   const processes = new Map<number, Process>();
   let nextPid = 1;
   let closed = false;
   let closing: Promise<void> | undefined;
+  let captured = 0;
   const outcome = (process: Process): number | null => {
     const value = process.child.outcome;
     if (value?.kind === 'failure') throw value.reason;
@@ -102,7 +106,7 @@ export function createPythonSubprocessCapability(context: CommandContext, option
     for (const process of entries) process.child.cancel(reason);
     closing = (async () => {
       await Promise.all(entries.map(async process => {
-        await Promise.allSettled([process.input?.abort(), process.stdout?.pipe.abort(), process.stderr?.pipe.abort()]);
+        await Promise.allSettled([process.input?.abort(reason), process.stdout?.pipe.abort(reason), process.stderr?.pipe.abort(reason)]);
         await process.child.clean();
         await process.child.completion;
         await Promise.allSettled([process.writing,process.stdout?.pending,process.stderr?.pending]);
@@ -158,9 +162,9 @@ export function createPythonSubprocessCapability(context: CommandContext, option
       if (processes.size >= maxChildren) return {error:{code:'EAGAIN',message:'Python subprocess child limit exceeded'}};
       const free = context.memoryBudget?.reserve(chunkSize * 8);
       let released = false;
-      const release = () => { if (!released) {released=true;free?.();} };
+      const release = () => { if (!released) {released=true;captured-=process.captured;process.captured=0;free?.();} };
       const child = new VirtualChild({signal:context.signal});
-      const process: Process = {child, inputClosed:false, inputBytes:0, written:0, release,
+      const process: Process = {child, inputClosed:false, inputBytes:0, written:0, captured:0, release,
         ...(request.stdin === 'pipe' ? {input:createBytePipe({highWaterMark:chunkSize,signal:context.signal})} : {}),
         ...(request.stdout === 'pipe' ? {stdout:output()} : {}),
         ...(request.stderr === 'pipe' ? {stderr:output()} : {}),
@@ -206,7 +210,7 @@ export function createPythonSubprocessCapability(context: CommandContext, option
         });
         child.start();
       } catch (reason) { processes.delete(pid); release(); throw reason; }
-      return {pid,chunkSize};
+      return {pid,chunkSize,captureLimited:maxCapture !== Infinity};
     }
     const process = typeof request.pid === 'number' ? processes.get(request.pid) : undefined;
     if (!process) throw new Error('Unknown Python subprocess');
@@ -214,19 +218,31 @@ export function createPythonSubprocessCapability(context: CommandContext, option
       if (!Number.isInteger(request.signal) || ![0,9,15].includes(request.signal as number)) throw new TypeError('Unsupported subprocess signal');
       if (request.signal !== 0) {
         process.child.cancel(new Error('Python subprocess terminated'),-(request.signal as number));
-        await Promise.allSettled([process.input?.abort(),process.stdout?.pipe.close(),process.stderr?.pipe.close()]);
+        process.inputClosed = true;
+        await process.input?.abort();
+        // Closing waits for pending writers. Let the caller drain the pipes first.
+        void Promise.allSettled([process.stdout?.pipe.close(),process.stderr?.pipe.close()]);
       }
       return null;
     }
     if (request.op === 'poll') return {returncode:outcome(process)};
     if (request.op === 'wait') return await wait(process.child.completion,request.timeoutMs,signal) ? {returncode:outcome(process)} : {timeout:true};
-    if (request.op === 'release') {
-      process.child.cancel(new Error('Python subprocess released'));
-      await Promise.allSettled([process.input?.abort(),process.stdout?.pipe.abort(),process.stderr?.pipe.abort()]);
+    if (request.op === 'capture') {
+      if (typeof request.bytes !== 'number' || !Number.isSafeInteger(request.bytes) || request.bytes < 0) throw new TypeError('Invalid subprocess capture reservation');
+      if (request.bytes <= maxCapture - captured) {
+        captured += request.bytes;
+        process.captured += request.bytes;
+        return null;
+      }
+    }
+    if (request.op === 'release' || request.op === 'capture') {
+      const reason = new Error(request.op === 'capture' ? `Python subprocess capture limit exceeded (${maxCapture} bytes). Read output in chunks or have the command write to files.` : 'Python subprocess released');
+      process.child.cancel(reason);
+      await Promise.allSettled([process.input?.abort(reason),process.stdout?.pipe.abort(reason),process.stderr?.pipe.abort(reason)]);
       await process.child.completion;
       await Promise.allSettled([process.writing,process.stdout?.pending,process.stderr?.pending]);
       process.release(); processes.delete(request.pid as number);
-      return null;
+      return request.op === 'capture' ? {error:{code:'CAPTURE_LIMIT',message:reason.message}} : null;
     }
     if (request.op === 'close') {
       if (request.stream === 'stdin') { if (!process.inputClosed) {process.inputClosed = true; await process.input?.close();} }

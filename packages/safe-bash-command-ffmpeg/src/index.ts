@@ -10953,6 +10953,7 @@ export function evalSyncFfmpeg(
       const arg = args[i]!;
       if (
         arg === "-L" ||
+        arg === "-buildconf" ||
         arg === "-version" ||
         arg === "--version" ||
         arg === "-h" ||
@@ -12480,6 +12481,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
           }
           if (
             arg === "-L" ||
+            arg === "-buildconf" ||
             arg === "-version" ||
             arg === "--version" ||
             arg === "-h" ||

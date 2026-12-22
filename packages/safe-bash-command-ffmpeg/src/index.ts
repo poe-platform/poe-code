@@ -152,6 +152,7 @@ import { parseDecimateGraph } from "./decimate-graph.js";
 import { blendFrames, blendSample } from "./blend.js";
 import { limitdiff } from "./limitdiff.js";
 import { maskedclamp } from "./maskedclamp.js";
+import { maskedthreshold } from "./maskedthreshold.js";
 import { parsePairedVideoGraph } from "./paired-video-graph.js";
 import { identity } from "./identity.js";
 import { msad } from "./msad.js";
@@ -15220,7 +15221,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const filters = parseFilterChain(pairedVideoGraph.expression);
                 const spec = filters.shift()!;
                 const separator = spec.indexOf("=");
-                const render = name === "corr" ? corr : name === "msad" ? msad : name === "identity" ? identity : name === "ssim360" ? ssim360 : name === "varblur" ? varblur : name === "blend" ? blendFrames : name === "guided" ? guided : name === "morpho" ? morpho : name === "paletteuse" ? paletteuse : name === "haldclut" ? haldclut : midequalizer;
+                const render = name === "maskedthreshold" ? maskedthreshold : name === "corr" ? corr : name === "msad" ? msad : name === "identity" ? identity : name === "ssim360" ? ssim360 : name === "varblur" ? varblur : name === "blend" ? blendFrames : name === "guided" ? guided : name === "morpho" ? morpho : name === "paletteuse" ? paletteuse : name === "haldclut" ? haldclut : midequalizer;
                 const main = await ensureDecodedFrames(top.track, top.doc.timescale, budget, context.signal);
                 const reference = await ensureDecodedFrames(bottom.track, bottom.doc.timescale, budget, context.signal);
                 const argument = separator < 0 ? "" : spec.slice(separator + 1);

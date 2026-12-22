@@ -468,8 +468,9 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       if (next.done) return;
       const token = next.value;
       if (end && token.kind === "end-name" && await name(token) === end) return;
-      if (options.plainText && token.kind === "start-name" && await name(token) === "text:ruby-text") {
-        // Pronunciation annotations do not contribute text or whitespace to TXT.
+      if (options.plainText && token.kind === "start-name" && ["text:ruby-text", "text:note-body"].includes(await name(token))) {
+        // Annotations and note bodies do not contribute text or whitespace to TXT.
+        // Skip their nested paragraphs without ending the surrounding paragraph.
         if (await opening()) for (let depth = 1; depth;) {
           signal.throwIfAborted();
           const next = await tokens.next();

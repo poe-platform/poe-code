@@ -1,7 +1,7 @@
 import type { CliEnvironment } from "../cli/environment.js";
 import {
   createBinaryExistsCheck,
-  createCommandExpectationCheck,
+  createSpawnHealthCheck,
   type CommandRunnerOptions
 } from "../utils/command-checks.js";
 import { configMutation, fileMutation, type ConfigObject } from "@poe-code/config-mutations";
@@ -27,7 +27,6 @@ const GOOSE_CONFIG_FILE = "~/.config/goose/config.yaml";
 const GOOSE_SECRETS_FILE = "~/.config/goose/secrets.yaml";
 const CUSTOM_PROVIDER_API_KEY_ENV = "CUSTOM_POE_API_KEY";
 const GOOSE_FILE_SECRETS_ENV = { GOOSE_DISABLE_KEYRING: "1" };
-const HEALTH_CHECK_PROMPT = "Reply with exactly: GOOSE_OK";
 export const GOOSE_INSTALL_DEFINITION: ServiceInstallDefinition = {
   id: "goose",
   summary: "Goose CLI",
@@ -211,12 +210,9 @@ export const gooseService = createProvider<
   install: GOOSE_INSTALL_DEFINITION,
   test(context) {
     return context.runCheck(
-      createCommandExpectationCheck({
-        id: "goose-cli-health",
-        command: "goose",
-        args: ["run", "--text", HEALTH_CHECK_PROMPT, "--output-format", "text"],
-        expectedOutput: "GOOSE_OK",
-        commandOptions: { env: GOOSE_FILE_SECRETS_ENV }
+      createSpawnHealthCheck("goose", {
+        model: context.model,
+        expectedOutput: "GOOSE_OK"
       })
     );
   },

@@ -2061,20 +2061,16 @@ describe("goose service", () => {
     );
   });
 
-  it("runs the Goose health check via goose run", async () => {
+  it("tests Goose through spawn with the selected model", async () => {
     const runCommand = vi.fn().mockResolvedValue({
-      stdout: "GOOSE_OK\n",
-      stderr: "",
-      exitCode: 0
+      stdout: "GOOSE_OK\n", stderr: "", exitCode: 0
     });
     const { context } = createProviderTestContext(runCommand);
-
-    await gooseService.gooseService.test?.(context);
-
+    await gooseService.gooseService.test?.({ ...context, model: "claude-haiku-4.5" });
     expect(runCommand).toHaveBeenCalledWith(
       "goose",
-      ["run", "--text", "Reply with exactly: GOOSE_OK", "--output-format", "text"],
-      { env: { GOOSE_DISABLE_KEYRING: "1" } }
+      ["run", "--output-format", "stream-json", "--text", "Output exactly: GOOSE_OK", "--model", "claude-haiku-4.5"],
+      { env: { GOOSE_DISABLE_KEYRING: "1", GOOSE_MODE: "chat" } }
     );
   });
 });

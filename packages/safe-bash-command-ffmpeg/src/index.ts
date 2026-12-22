@@ -17510,7 +17510,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       const backSideDownmix = layouts[0] === "5.1" && inputMask === 0x63f;
                       const downmixMono = layouts[0] === "mono" && inputMask === 0x60000000;
                       const twoPointOneMono = layouts[0] === "mono" && inputMask === 0xb;
-                      if (!stereoExpansion && !multichannelStereo && !twoChannelStereo && !centerLfeExpansion && !centerLfeMono && !downmixMono && !twoPointOneMono && !backSideDownmix && !surroundDownmix &&
+                      const sevenPointOneMono = layouts[0] === "mono" && inputMask === 0x63f;
+                      if (!stereoExpansion && !multichannelStereo && !twoChannelStereo && !centerLfeExpansion && !centerLfeMono && !downmixMono && !twoPointOneMono && !sevenPointOneMono && !backSideDownmix && !surroundDownmix &&
                           !(inputLayout === "mono" && layouts[0] === "stereo" || inputLayout === "stereo" && layouts[0] === "mono")) {
                         throw new Error(`${filterName}: unsupported input channel layout`);
                       }
@@ -17518,8 +17519,12 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       // Integer rematrixing normalizes the contributing speakers.
                       const assignment = ["u8", "u8p", "s16", "s16p", "s32", "s32p", "s64", "s64p"].includes(outputSampleFormat) ? "<" : "=";
                       let monoGains: number[] | undefined;
-                      if (twoPointOneMono) {
-                        monoGains = [Math.SQRT1_2, Math.SQRT1_2, Math.fround(lfeLevel ?? 0)];
+                      if (twoPointOneMono || sevenPointOneMono) {
+                        const surroundGain = Math.fround(surroundLevel ?? Math.SQRT1_2) * Math.SQRT1_2;
+                        monoGains = sevenPointOneMono
+                          ? [Math.SQRT1_2, Math.SQRT1_2, Math.fround(mixLevel ?? Math.SQRT1_2) * Math.SQRT2,
+                            Math.fround(lfeLevel ?? 0), surroundGain, surroundGain, surroundGain, surroundGain]
+                          : [Math.SQRT1_2, Math.SQRT1_2, Math.fround(lfeLevel ?? 0)];
                         const maxval = matrixMaxval || (assignment === "<" ? 1 : 2147483647);
                         const normalization = remixVolume < 0 ? -remixVolume / maxval
                           : Math.max(1, monoGains.reduce((sum, gain) => sum + Math.abs(gain), 0) / maxval);

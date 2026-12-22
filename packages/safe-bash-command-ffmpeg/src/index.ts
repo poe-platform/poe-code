@@ -23709,7 +23709,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       samples: exactSamples, decodedAudio: undefined };
                   }
 
-                  if (encoderTimeBaseModes.get(index) === "filter") {
+                  // Without an encoded frame, checksum headers retain the negotiated
+                  // filter clock instead of switching to the audio sample-rate clock.
+                  if (encoderTimeBaseModes.get(index) === "filter" ||
+                      frameChecksumOutput && targetSamples === 0 && !encoderTimeBases.has(index)) {
                     encoderTimeBases.set(index, targetRate !== filterRate ? 1 / targetRate : audioTimeBase ?? 1 / targetRate);
                   }
 

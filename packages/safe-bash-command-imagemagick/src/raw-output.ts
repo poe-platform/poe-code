@@ -255,7 +255,7 @@ export function encodeImage(image: RawImage, options: OutputEncodeOptions): Retu
         const data = new Uint8Array(frames.reduce((size, frame) => size + frame.length, 0));
         let offset = 0;
         for (const frame of frames) { data.set(frame, offset); offset += frame.length; }
-        return { data, format: "raw", channels: image.hasAlpha ? 4 : 3 };
+        return { data, format: "raw", channels: data[11]! };
     }
     if (format === "dcx") return { data: encodeDcxImage(image, { ...options, format: "pcx" }), format: "raw", channels: 3 };
     if (format === "dds") return { data: encodeDdsImage(image), format: "raw", channels: image.hasAlpha ? 4 : 3 };
@@ -530,12 +530,15 @@ export async function* encodeStoredImage(image: StoredRawImage, storage: ImageBy
         return { format: "raw", width: image.width, height: image.height, channels: 4, premultiplied: false, size };
     }
     if (options.format === "sgi") {
-        let size = 0;
+        let size = 0, channels = 0;
         for (let index = 0; index < (image.rawFrames?.length ?? 1); index++) {
             const frame = image.rawFrames ? await image.rawFrames.at(index) : image;
-            for await (const chunk of encodeSgiFromStorage(frame, storage, signal)) { size += chunk.length; yield chunk; }
+            for await (const chunk of encodeSgiFromStorage(frame, storage, signal)) {
+                if (size === 0) channels = chunk[11]!;
+                size += chunk.length; yield chunk;
+            }
         }
-        return { format: "raw", width: image.width, height: image.height, channels: image.hasAlpha ? 4 : 3, premultiplied: false, size };
+        return { format: "raw", width: image.width, height: image.height, channels, premultiplied: false, size };
     }
     if (options.format === "dpx") {
         let size = 0;

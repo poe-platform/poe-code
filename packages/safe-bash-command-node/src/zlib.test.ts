@@ -146,3 +146,48 @@ test('handling a callback error cannot suppress the compression budget',async()=
   assert.equal(result.exitCode,1);
   assert.match(result.stderr,/compression limit exceeded/);
 });
+
+// Node 22.22.0 accepts mtime without changing the gzip header or output bytes.
+test('gzip ignores mtime while preserving compression settings and original bytes',async()=>{
+  const result=await run(`
+    const zlib=require('node:zlib'),assert=require('assert/strict');
+    const input=Buffer.from('ok'),omitted=zlib.gzipSync(input);
+    assert.equal(omitted.length,22);
+    for(const mtime of [0,1234567890]){
+      const compressed=zlib.gzipSync(input,{mtime});
+      assert.equal(compressed.toString('hex'),omitted.toString('hex'));
+      assert.equal(compressed.readUInt32LE(4),0);
+      console.log(zlib.gunzipSync(compressed).toString());
+    }
+    const bytes=Buffer.from('café 😀\\0'.repeat(100));
+    for(const level of [1,9]){
+      const options={level,windowBits:9,strategy:zlib.constants.Z_HUFFMAN_ONLY,chunkSize:64};
+      const baseline=zlib.gzipSync(bytes,options);
+      const compressed=zlib.gzipSync(bytes,{...options,mtime:0});
+      assert.equal(compressed.toString('hex'),baseline.toString('hex'));
+      assert.equal(zlib.gunzipSync(compressed).toString('hex'),bytes.toString('hex'));
+    }
+    zlib.gzip(input,{mtime:0},(error,compressed)=>{
+      if(error)throw error;
+      assert.equal(compressed.toString('hex'),omitted.toString('hex'));
+      console.log(zlib.gunzipSync(compressed).toString());
+    });
+  `);
+  assert.equal(result.exitCode,0,result.stderr);
+  assert.equal(result.stdout,'ok\nok\nok\n');
+});
+
+test('gzip mtime does not bypass invalid inputs, compression options or output limits',async()=>{
+  const result=await run(`
+    const zlib=require('zlib'),assert=require('assert/strict');
+    for(const input of [null,[1,2]])assert.throws(()=>zlib.gzipSync(input,{mtime:0}),TypeError);
+    for(const options of [{level:10},{windowBits:8},{strategy:5},{chunkSize:0},{maxOutputLength:-1}]){
+      assert.throws(()=>zlib.gzipSync('ok',{...options,mtime:0}),RangeError);
+    }
+    assert.throws(()=>zlib.gzipSync('ok',{mtime:0,unknown:true}),TypeError);
+    assert.throws(()=>zlib.gzipSync('ok',{mtime:0,maxOutputLength:1}),{code:'ERR_BUFFER_TOO_LARGE'});
+    zlib.gzip('ok',{mtime:0,maxOutputLength:1},error=>console.log(error.code));
+  `);
+  assert.equal(result.exitCode,0,result.stderr);
+  assert.equal(result.stdout,'ERR_BUFFER_TOO_LARGE\n');
+});

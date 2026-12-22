@@ -39,7 +39,8 @@ for (const [name, direction, format] of zlibFormats) {
   const argumentsFor = (input, options = {}) => {
     options ??= {};
     if (typeof options !== 'object') throw new TypeError('Expected compression options');
-    for (const key of Object.keys(options)) if (!['level','chunkSize','maxOutputLength','dictionary','windowBits','strategy','params'].includes(key)) throw new TypeError('Unsupported compression option: ' + key);
+    // Native Node accepts mtime but ignores it; keep the codec's deterministic header.
+    for (const key of Object.keys(options)) if (!['level','chunkSize','maxOutputLength','dictionary','windowBits','strategy','params','mtime'].includes(key)) throw new TypeError('Unsupported compression option: ' + key);
     const level = options.level ?? -1, chunkSize = options.chunkSize ?? 16384, maxOutputLength = options.maxOutputLength;
     if (!Number.isInteger(level) || level < -1 || level > 9) throw new RangeError('Invalid compression level');
     if (!Number.isSafeInteger(chunkSize) || chunkSize < 64) throw new RangeError('Invalid compression chunk size');

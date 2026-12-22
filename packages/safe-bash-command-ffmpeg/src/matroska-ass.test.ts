@@ -28,8 +28,9 @@ for (const sync of [false, true]) {
         } as never, volume);
         assert.equal(result.exitCode, 0, stderr);
       }
+      // FFmpeg 7.0.2's SubRip encoder uses CRLF within dialogue for either input codec.
       assert.equal(volume.readFileSync(target, "utf8"),
-        `1\n00:00:00,250 --> 00:00:01,125\nPlain <i>slant</i> <b>bold</b>${format === "ass" ? "\r\n" : "\n"}Next line\n\n`);
+        "1\n00:00:00,250 --> 00:00:01,125\nPlain <i>slant</i> <b>bold</b>\r\nNext line\n\n");
     });
   }
 }

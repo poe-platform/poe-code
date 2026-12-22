@@ -27,7 +27,7 @@ it("reuses one zscale scratch plane and retains only output buffers and metadata
   const budget = new MediaBudgetTracker();
   const scratch = t.mock.method(globalThis, "Float64Array", new Proxy(Float64Array, {}));
   const output = await zscaleFrame(frame, 12, 8, false, budget);
-  assert.equal(scratch.mock.calls.filter(call => call.result.length === 12 * 16).length, 1);
+  assert.equal(scratch.mock.calls.filter(call => call.result?.length === 12 * 16).length, 1);
   assert.equal(budget.getStats().currentMemoryBytes, 12 * 8 * 7);
   assert.equal(output.native!.rgba, output.data);
   assert.deepEqual(output.native!.pixels, new Uint8Array(12 * 8 * 3).fill(128));

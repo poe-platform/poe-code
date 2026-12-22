@@ -90,5 +90,5 @@ it("expands root through the report hierarchy", () => {
 
 it("selects parent streams and their descendants", () => {
   const result = JSON.parse(formatFfprobeResult(base, { ...opts, showEntries: "streams" }));
-  expect(result).toEqual({ programs: [], stream_groups: [], streams: base.streams });
+  expect(result).toEqual({ programs: [], stream_groups: [], streams: base.streams.map(stream => ({ ...stream, initial_padding: 0 })) });
 });

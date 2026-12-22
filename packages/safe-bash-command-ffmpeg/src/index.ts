@@ -276,7 +276,8 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { convertAudioSampleFormat, resampleAudio } from "./audio-resample.js";
 import { resampleStreamselectInput } from "./audio-astreamselect-resample.js";
 import { resampleSoxr } from "./audio-soxr.js";
-import { parseTempo, tempoHelp } from "./audio-tempo.js";
+import { parseTempo } from "./audio-tempo.js";
+import { filterHelp } from "./filter-help.js";
 import { filterScheduledTempo } from "./audio-tempo-commands.js";
 import { datascopeFrame } from "./datascope.js";
 import { scaleFrame, scaleNeighborGray16 } from "./scale.js";
@@ -11088,8 +11089,8 @@ export function evalSyncFfmpeg(
         arg === "-filters" ||
         arg === "-bsfs"
       ) {
-        if ((arg === "-h" || arg === "-?" || arg === "-help" || arg === "--help") && args[i + 1] === "filter=atempo")
-          return tempoHelp;
+        if (arg === "-h" || arg === "-?" || arg === "-help" || arg === "--help")
+          return filterHelp(args[i + 1]) ?? formatIntrospectionOutput(arg, astPlugins);
         return arg === "-sinks" ? "" : formatIntrospectionOutput(arg, astPlugins);
       }
       if (arg === "-y" || arg === "-n") {
@@ -12757,8 +12758,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             arg === "-filters" ||
             arg === "-bsfs"
           ) {
-            const output = (arg === "-h" || arg === "-?" || arg === "-help" || arg === "--help") && args[i + 1] === "filter=atempo"
-              ? tempoHelp : arg === "-sinks" ? "" : formatIntrospectionOutput(arg, astPlugins);
+            const output = (arg === "-h" || arg === "-?" || arg === "-help" || arg === "--help")
+              ? filterHelp(args[i + 1]) ?? formatIntrospectionOutput(arg, astPlugins)
+              : arg === "-sinks" ? "" : formatIntrospectionOutput(arg, astPlugins);
             try {
               budget.checkCpu();
               // UTF-8 needs at most three bytes per UTF-16 code unit.

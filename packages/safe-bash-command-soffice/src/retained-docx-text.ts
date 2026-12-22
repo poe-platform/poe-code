@@ -3238,7 +3238,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             first = drawing.end;
           }
         }
-        if (first < block.end || (pdf || paragraphPictures === "all") && block.open === block.end && await xml.name(block.name) === "p") yield {...entry, block: first === block.open ? block : {...block, open: first}, wpsFrame: undefined};
+        if (first < block.end || (documentBlocks || pdf || paragraphPictures === "all") && block.open === block.end && await xml.name(block.name) === "p") yield {...entry, block: first === block.open ? block : {...block, open: first}, wpsFrame: undefined};
       }
     }
     const contents = documentBlocks?.preserveTextCase ? docxIndexes(xml) : undefined;

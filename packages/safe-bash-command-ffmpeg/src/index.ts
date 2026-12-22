@@ -10529,6 +10529,8 @@ function inputStartTime(doc: MediaDocument, budget: MediaBudgetTracker): number 
   let start = Infinity;
   for (const track of doc.tracks) {
     budget.checkCpu();
+    // Matroska subtitle cue times do not establish the demuxer's input origin.
+    if ((doc.containerFormat === "matroska" || doc.containerFormat === "webm") && track.type !== "audio" && track.type !== "video") continue;
     if (!track.samples.length) continue;
     let seconds = track.samples[0]!.pts / track.timescale;
     if (track.editList?.length) {
@@ -10538,8 +10540,6 @@ function inputStartTime(doc: MediaDocument, budget: MediaBudgetTracker): number 
       for (const edit of track.editList) {
         if (edit.mediaTime >= 0) break;
         seconds += edit.segmentDuration / doc.timescale;
-    // Matroska subtitle cue times do not establish the demuxer's input origin.
-    if ((doc.containerFormat === "matroska" || doc.containerFormat === "webm") && track.type !== "audio" && track.type !== "video") continue;
       }
     }
     start = Math.min(start, seconds);

@@ -1,3 +1,4 @@
+import { replacePackageText } from "./package-text-replace.js";
 import { bookmarkInventory } from "./bookmarks.js";
 import { parseFields } from "./field-parser.js";
 import { documentDialects, dialectForNamespace } from "./dialect.js";
@@ -83,13 +84,17 @@ export async function setDocumentDummyText(input: Uint8Array, options: DummyText
 async function mutateDocumentText(input: Uint8Array, identity: PublicationInput | undefined, context: PublicationContext,
   operation: "text.replace" | "lorem.set", settings: ReturnType<typeof archiveSettings>, invocation: ReturnType<typeof validateDocxInvocation>): Promise<TextMutationData> {
   const dummy = operation === "lorem.set";
-  const opts = invocation.options as DocxOperationArguments<"text.replace"> & Partial<DocxOperationArguments<"lorem.set">>;
+  const opts = invocation.options as DocxOperationArguments<"text.replace"> & Omit<Partial<DocxOperationArguments<"lorem.set">>, "scope">;
   const budget = settings.budget.lower(Object.fromEntries((opts.limit ?? []).map(item => [item.name, item.value])));
   const document = await openDocumentLocations(input, { ...settings, budget }, "inventory");
   let selection = resolveDocxSelection(document, invocation);
   const archive = document.snapshot();
   assertDocumentEditable(archive, { ...settings, budget }, archive);
   const editor = new DocumentArchiveEditor(archive, {}, undefined, budget);
+  if (opts.scope === "package") {
+    const changes = replacePackageText(document, archive, editor, opts, settings.limits, budget);
+    return publishTextChanges(editor, archive, changes, identity, opts, context, { ...settings, budget }, operation);
+  }
   // Marker-based resources own a sibling interval, not an XML subtree.
   let boundary: { start: readonly number[]; end: readonly number[] } | undefined;
   if (selection.length === 1 && ["bookmark", "field", "annotation"].includes(selection[0]!.kind)) {
@@ -475,15 +480,21 @@ async function mutateDocumentText(input: Uint8Array, identity: PublicationInput 
     const markup = whole && !whole.props ? runOpen(run) + whole.properties + xml.sourceXml(run, patches, true) + `</${run.name}>` : xml.sourceXml(run, patches);
     xml[replaceSplitTextRunXml](run, markup);
   }
-  const changed = changedMatches.length > 0;
   const changes = changedMatches.map(match => {
     const before = match.paragraph;
     const value = { ...before.value, generation: 1 };
     return { kind: "replace" as const, before, after: { ...before, value, token: encodeLocation(value) } };
   });
+  return publishTextChanges(editor, archive, changes, identity, opts, context, { ...settings, budget }, operation);
+}
+
+async function publishTextChanges(editor: DocumentArchiveEditor, archive: ReturnType<DocumentArchiveEditor["snapshot"]>,
+  changes: TextMutationData["changes"], identity: PublicationInput | undefined, opts: TextReplaceOptions,
+  context: PublicationContext, settings: ReturnType<typeof archiveSettings>, operation: "text.replace" | "lorem.set"): Promise<TextMutationData> {
   const publication = { ...(identity ? { input: identity } : {}), ...(opts.output === undefined ? {} : { output: opts.output }),
     ...(opts.inPlace === undefined ? {} : { inPlace: opts.inPlace }), ...(opts.force === undefined ? {} : { force: opts.force }),
     ...(opts.dryRun === undefined ? {} : { dryRun: opts.dryRun }), ...(opts.json === undefined ? {} : { json: opts.json }) };
+  const changed = changes.length > 0, budget = settings.budget;
   const prospective: TextMutationData = { changed, changes, dryRun: opts.dryRun ?? false, output: opts.dryRun ? null : {
     path: opts.inPlace ? identity?.path ?? null : opts.output === "-" ? null : opts.output ?? null, bytes: Math.min(settings.limits.maxArchiveBytes, Number.MAX_SAFE_INTEGER), sha256: "0".repeat(64) } };
   budget.check("serializedOutput", new TextEncoder().encode(JSON.stringify({ version: 1, operation, ok: true,

@@ -17,6 +17,7 @@ export function resolveDocxSelection(document: DocumentLocations, value: DocxInv
   closedRecord(value, ["operation", "inputs", "options", "sources"]);
   const invocation = validateDocxInvocation({ operation: value.operation, inputs: value.inputs, options: value.options }, docxLocationBudgets.get(document));
   const { operation, options } = invocation;
+  if (operation === "text.replace" && options.scope === "package") return document.list("part");
   const resource = operation.split(".")[0]!;
   const inserting = operation.endsWith(".add") && !operation.startsWith("tables.rows.") && !operation.startsWith("tables.columns.");
   const targetKind = operation === "images.add" ? options.paragraph !== undefined ? "paragraph" : "story"

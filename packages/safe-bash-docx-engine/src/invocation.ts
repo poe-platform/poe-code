@@ -112,6 +112,8 @@ export function validateSelections(operation: string, options: Record<string, un
 export function validateEffects(operation: string, options: Record<string, unknown>, schema: DocxOperationSchema): void {
   const has = (name: string) => options[name] !== undefined;
   if (operation === "text.replace") {
+    if (options.scope === "package" && ["select", ...selectors, "view", "bold", "italic", "trackChanges", "author", "timestamp"].some(has))
+      usage("Package replacement rejects story selection, review views and formatting or tracking options.");
     if (options.trackChanges === true) {
       if (!has("author") || !has("timestamp")) usage("Tracked replacement requires explicit author and timestamp.");
     } else if (has("author") || has("timestamp")) usage("Untracked replacement rejects author and timestamp.");

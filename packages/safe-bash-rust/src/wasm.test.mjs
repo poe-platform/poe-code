@@ -5619,7 +5619,8 @@ test("JSON session checkpoints restore bindings without repeating filesystem wri
 });
 
 
-test("JavaScript and Rust can exchange supported cold session state", async () => {
+test("JavaScript and Rust can exchange supported cold session state", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2032, 0, 2) });
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const js = new Shell({ fs: createMemoryFuseFileSystem(), cwd: "/" });
   js.use(agentCommands());
@@ -5636,12 +5637,27 @@ test("JavaScript and Rust can exchange supported cold session state", async () =
       const restored = to.createSession(snapshot);
       const result = await restored.exec(source);
       assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, "");
       assert.equal(result.stdout, "1:value:two words:bar baz:a:1\n5\nok\n0027\nnullglob:0\noptind:3\n");
+      const readonly = await restored.exec('(fixed=2) 2>/dev/null; echo "variable:$?"; (unset -f f) 2>/dev/null; echo "function:$?"');
+      assert.deepEqual([readonly.exitCode, readonly.stdout, readonly.stderr], [0, "variable:1\nfunction:1\n", ""]);
     }
     for (const key of ["exported", "readonlyVariables", "exportedFunctions", "readonlyFunctions"]) {
       for (const s of snapshots) s[key].sort();
     }
-    assert.deepEqual(snapshots[1],snapshots[0]);
+    // Compare the supported state, then verify functions by executing them above:
+    // serializers may spell equivalent definitions differently.
+    for (const key of ["cwd", "status", "umask", "variablesComplete", "secondsOrigin", "variables", "aliases", "disabledBuiltins", "arrays", "variableAttributes", "readonlyVariables", "exported", "directoryStack", "positionalParams", "exportedFunctions", "readonlyFunctions"]) {
+      assert.deepEqual(snapshots[1][key], snapshots[0][key], key);
+    }
+    assert.deepEqual(Object.keys(snapshots[1].functions), Object.keys(snapshots[0].functions));
+    for (const key of new Set([...Object.keys(snapshots[0].options), ...Object.keys(snapshots[1].options)])) {
+      assert.equal(snapshots[1].options[key] ?? false, snapshots[0].options[key] ?? false, key);
+    }
+    for (const key of ["globIgnoreActive", "secondsDisabled"]) {
+      assert.equal(snapshots[1][key] ?? false, snapshots[0][key] ?? false, key);
+    }
+    assert.deepEqual(snapshots[1].hashedCommands ?? {}, snapshots[0].hashedCommands ?? {});
   } finally { await js.dispose(); await rust.dispose(); }
 });
 
@@ -21252,33 +21268,6 @@ test("named descriptors allocate, duplicate, close and honor varredir_close",asy
       assert.equal(bounded.stderr,'');
     }
   } finally {await js.dispose();await rust.dispose();}
-});
-
-
-test("JavaScript and Rust can exchange cold session snapshots", async () => {
-  const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
-  const js = new Shell({ fs: createMemoryFuseFileSystem(), cwd: "/" });
-  js.use(agentCommands());
-  const rust = new RustWasmBash({ cwd: "/" });
-  try {
-    const setup = "export E=value; set -- 'two words'; readonly fixed=1; declare -i number=3; declare -A m=([foo]='bar baz'); declare -a sparse=([5]=a); f() { echo ok; } > /output; readonly -f f; export -f f; shopt -s nullglob; umask 027; false";
-    const source = 'echo "$?:$E:$1:${m[foo]}:${sparse[5]}:$fixed"; number=2+3; echo "$number"; f; read -r line < /output; echo "$line"; umask';
-    const snapshots = [];
-    for (const [from, to] of [[js, rust], [rust, js]]) {
-      const session = from.createSession();
-      await session.exec(setup);
-      const snapshot = JSON.parse(JSON.stringify(session.state));
-      snapshots.push(snapshot);
-      const restored = to.createSession(snapshot);
-      const result = await restored.exec(source);
-      assert.equal(result.exitCode, 0, result.stderr);
-      assert.equal(result.stdout, "1:value:two words:bar baz:a:1\n5\nok\n0027\n");
-    }
-    for (const key of ["exported", "readonlyVariables", "exportedFunctions", "readonlyFunctions"]) {
-      for (const s of snapshots) s[key].sort();
-    }
-    assert.deepEqual(snapshots[1], snapshots[0]);
-  } finally { await js.dispose(); await rust.dispose(); }
 });
 
 

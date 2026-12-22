@@ -170,6 +170,7 @@ export function rawAudioAsts(): MediaAstPlugin[] {
     },
     serialize(doc, options = {}) {
       const budget = options.budget ?? new MediaBudgetTracker(options.limits);
+      budget.checkCpu();
       if (format === "sln") throw new Error("SLN output is not supported");
       const track = doc.tracks.find(t => t.type === "audio");
       if (!track) throw new Error("Raw audio output requires an audio stream");
@@ -214,6 +215,7 @@ export function rawAudioAsts(): MediaAstPlugin[] {
         const view = new DataView(bytes.buffer);
         const littleEndian = codec.endsWith("le");
         for (let i = 0; i < frames; i++) {
+          if (i % 4096 === 0) budget.checkCpu();
           for (let channel = 0; channel < channels; channel++) {
             const offset = (i * channels + channel) * bytesPerSample;
             const value = audio.channelData[channel]![i] ?? 0;
@@ -248,6 +250,7 @@ export function rawAudioAsts(): MediaAstPlugin[] {
             } else view.setInt32(offset, sample, littleEndian);
           }
         }
+        budget.checkCpu();
         return bytes;
       } catch (error) {
         budget.releaseMemory(budget.getStats().currentMemoryBytes - retained);

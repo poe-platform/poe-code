@@ -88,6 +88,7 @@ export function* rtfTextSteps(size: number, pdf = false, docx = false): Generato
   }
   let picture: {depth: number; format: "png" | "jpeg" | undefined; position: number; end: number; binary: boolean; width: number; height: number; scaleX: number; scaleY: number; crop: [number, number, number, number]} | undefined;
   let resultDepth = 0, resultEmitted = false;
+  let resultField: "PAGE" | "NUMPAGES" = "PAGE";
   let pending: Extract<RtfTextStep, { kind: "text" }> | undefined;
   let pendingSpace: Extract<RtfTextStep, {kind: "text"}> | undefined;
   function* finishSpace(): Generator<RtfTextStep, void, number | undefined> {
@@ -97,7 +98,7 @@ export function* rtfTextSteps(size: number, pdf = false, docx = false): Generato
     if (uriInstructionDepth) { if (instructionDepth && instruction.length < 128) instruction += value; yield* instructionText(value); return; }
     if (resultDepth) {
       if (resultEmitted) return;
-      resultEmitted = true; value = "1"; pageField = "PAGE";
+      resultEmitted = true; value = "1"; pageField = resultField;
     }
     if (!storyDepth && defaultTabStop !== undefined) {
       yield {kind: "default-tab-stop", value: defaultTabStop};
@@ -269,7 +270,7 @@ export function* rtfTextSteps(size: number, pdf = false, docx = false): Generato
         if (word === "fldinst" && fieldDepth) { instructionDepth = depth; instruction = ""; hidden = true; }
         if (word === "fldrslt" && !hidden && fieldDepth) {
           const field = yield {kind: "group-read", index: (fieldDepth - 1) * 23 + 12};
-          if (field === 2) { resultDepth = depth; resultEmitted = false; }
+          if (field === 2 || docx && field === 1) { resultDepth = depth; resultEmitted = false; resultField = field === 2 ? "PAGE" : "NUMPAGES"; }
           else if (pdf && field === 1) { yield* text("1", "NUMPAGES"); hidden = true; }
         }
         if (word === "pict" && !hidden) picture = {depth, format: undefined, position: -1, end: -1, binary: false, width: 0, height: 0, scaleX: 100, scaleY: 100, crop: [0, 0, 0, 0]};

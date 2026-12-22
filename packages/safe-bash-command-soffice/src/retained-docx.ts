@@ -42,9 +42,9 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       // Table blocks retain their existing flattened text route; their styles use cell offsets.
       let hasStyle = false;
       if (text.styles && !table) for await (const run of text.styles(snapshot, block)) {
-        if (run.pageField === "PAGE" || run.highlight || run.documentField?.name === "bibliography-mark" || run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign) { hasStyle = true; break; }
+        if (run.pageField || run.highlight || run.documentField?.name === "bibliography-mark" || run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign) { hasStyle = true; break; }
       }
-      let pageField = false;
+      let pageField: "PAGE" | "NUMPAGES" | false | undefined;
       let citation: number | undefined, highlight: string | undefined;
       let verticalAlign: "superscript" | "subscript" | undefined, strike: boolean | "double" | undefined, underline: number | undefined, autoKerning: boolean | undefined, bold: boolean | undefined, italic: boolean | undefined, family: string | undefined, size: number | undefined, color: string | undefined;
       if (hasStyle) for await (const run of text.styles!(snapshot, block)) {
@@ -55,7 +55,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
         const textColor = run.color;
         const runUnderline = run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 ? run.underline : 0;
         const background = Object.entries(docxNoteHighlightColors).find(([, color]) => color === run.highlight)?.[0];
-        if (run.pageField === "PAGE" || pageField || verticalAlign !== run.verticalAlign || highlight !== background || citation !== field?.id || strike !== (run.strike === "double" ? "double" : run.strike === true) || underline !== runUnderline || autoKerning !== run.autoKerning || bold !== run.bold || italic !== run.italic || family !== font || size !== fontSize || color !== textColor) {
+        if (run.pageField || pageField || verticalAlign !== run.verticalAlign || highlight !== background || citation !== field?.id || strike !== (run.strike === "double" ? "double" : run.strike === true) || underline !== runUnderline || autoKerning !== run.autoKerning || bold !== run.bold || italic !== run.italic || family !== font || size !== fontSize || color !== textColor) {
           if (bold !== undefined) yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>");
           if (pageField) yield encoder.encode("</w:fldSimple>");
           if (citation !== field?.id) {
@@ -63,8 +63,8 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
             if (field) yield encoder.encode(`<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve">${escape(field.identifier)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`);
             citation = field?.id;
           }
-          pageField = run.pageField === "PAGE";
-          if (pageField) yield encoder.encode('<w:fldSimple w:instr="PAGE" w:dirty="true">');
+          pageField = run.pageField;
+          if (pageField) yield encoder.encode(`<w:fldSimple w:instr="${pageField}" w:dirty="true">`);
           const fonts = font ? `<w:rFonts w:ascii="${escape(font).replaceAll('"', "&quot;")}" w:hAnsi="${escape(font).replaceAll('"', "&quot;")}"/>` : "";
           yield encoder.encode(`<w:r>${background || run.bold || run.italic || fonts || fontSize !== undefined || textColor || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign ? `<w:rPr>${fonts}${run.bold ? "<w:b/>" : ""}${run.italic ? "<w:i/>" : ""}${textColor ? `<w:color w:val="${textColor}"/>` : ""}${fontSize !== undefined ? `<w:sz w:val="${fontSize * 2}"/>` : ""}${run.autoKerning === false ? '<w:kern w:val="0"/>' : ""}${background ? `<w:highlight w:val="${background}"/>` : ""}${runUnderline ? `<w:u w:val="${runUnderline === 4 ? "wave" : runUnderline === 3 ? "words" : runUnderline === 2 ? "double" : "single"}"/>` : ""}${run.strike === "double" ? "<w:dstrike/>" : run.strike === true ? "<w:strike/>" : ""}${run.verticalAlign ? `<w:vertAlign w:val="${run.verticalAlign}"/>` : ""}</w:rPr>` : ""}<w:t xml:space="preserve">`);
           verticalAlign = run.verticalAlign;

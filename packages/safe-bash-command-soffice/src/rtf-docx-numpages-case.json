@@ -1,0 +1,18 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "wrapperGitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Value {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}.\\par\\pard\\plain\\f0\\fs22\\kerning1 RESET.\\par}",
+  "inputSHA256": "12379e5aa1d12b253a4c0ad3eecd7c716a7a8fef882f93dbedf093bcd022b40f",
+  "docxSHA256": "289eeea7d429cc52bae7b43994c72569cf6ecb0d937c7b42d06155f68535e598",
+  "fields": [
+    "NUMPAGES"
+  ],
+  "paragraphs": [
+    "Value 1.",
+    "RESET."
+  ],
+  "pdfSHA256": "26ac3300581c019fed63b8e8e79c96c3e4567dc81e7d6c007d78b34434eb6f86",
+  "pageText": "Value 1.\nRESET.\n",
+  "editedPdfSHA256": "6aa2e68bc740429460c4fbb3aef0df3a60d1e0c7dd5f9f8c68f9f27bb79845dd",
+  "editedPageText": "Value 2.\nRESET.\n"
+}

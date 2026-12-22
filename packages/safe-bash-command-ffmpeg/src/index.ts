@@ -8,6 +8,7 @@ import { sincSourceSteps } from "./sinc-source.js";
 import { hilbertSourceSteps } from "./hilbert.js";
 import { renderDrawgraph } from "./drawgraph.js";
 import { renderAbitscope } from "./abitscope.js";
+import { renderShowwaves } from "./showwaves.js";
 import { assCaptions, type CaptionColor } from "./ass-captions.js";
 import { parseLogLevel } from "./loglevel.js";
 import { validateAudioTag } from "./audio-tags.js";
@@ -15230,9 +15231,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 decimateSource = selected[1];
                 graphDoc = { ...main.doc, tracks: [main.track] };
                 vfFilters.push(decimateGraph.expression);
-              } else if (filterComplex.includes("showwavespic") || filterComplex.includes("adrawgraph") || filterComplex.includes("abitscope")) {
+              } else if (filterComplex.includes("showwaves") || filterComplex.includes("adrawgraph") || filterComplex.includes("abitscope")) {
                 const visualization = filterComplex.includes("abitscope") ? "abitscope"
-                  : filterComplex.includes("adrawgraph") ? "adrawgraph" : "showwavespic";
+                  : filterComplex.includes("adrawgraph") ? "adrawgraph"
+                    : filterComplex.includes("showwavespic") ? "showwavespic" : "showwaves";
                 const automaticAudio = frameChecksumOutput && !maps.length && !stripAudio
                   ? selectAutomaticStreams(loadedDocs, outPlugin).flatMap(doc => doc.tracks).find(track => track.type === "audio")
                   : undefined;
@@ -15272,8 +15274,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const waveformIndex = filters.findIndex(filter => filter.split("=", 1)[0]!.split("@", 1)[0] === visualization);
                 if (waveformIndex < 0) throw new Error(`${visualization}: invalid filter chain`);
                 const upstream = filters.splice(0, waveformIndex);
-                // showwavespic accepts signed PCM16, including after upstream audio filters.
-                if (visualization === "showwavespic") upstream.push("aformat=sample_fmts=s16");
+                // Waveforms accept signed PCM16, including after upstream audio filters.
+                if (visualization === "showwavespic" || visualization === "showwaves") upstream.push("aformat=sample_fmts=s16");
                 const filteredTrack = await filterAudio(track, serializeFilterChain(upstream));
                 const audio = filteredTrack.decodedAudio ?? (filteredTrack.codecDescriptions[0]?.codecName === "aac"
                   ? decodeAacTrack(doc, filteredTrack) : undefined);
@@ -15288,9 +15290,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   : visualization === "abitscope"
                     ? await renderAbitscope(audio, audioGraphFormats.get(filteredTrack) ??
                       pcmSampleFormat(filteredTrack.codecDescriptions[0]?.codecName) ?? "flt", spec, budget, context.signal)
-                    : await renderShowwavespic(audio, spec, budget, context.signal);
+                    : visualization === "showwaves" ? await renderShowwaves(audio, spec, budget, context.signal)
+                      : await renderShowwavespic(audio, spec, budget, context.signal);
                 if (!waveform.decodedVideoFrames?.length) {
-                  if (audio.channelData[0]?.length && logLevel >= 16) {
+                  if (visualization === "showwavespic" && audio.channelData[0]?.length && logLevel >= 16) {
                     await writeBytes(context.stderr, encodeUtf8("showwavespic: Too few samples.\n"), context.signal);
                   }
                   if (imageOutput) {

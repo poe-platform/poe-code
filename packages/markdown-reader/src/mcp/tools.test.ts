@@ -1,5 +1,9 @@
+import { resolve, dirname } from "node:path";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import fixture from "../testing/fixtures/with-frontmatter.md";
 import { createMCPServer } from "toolcraft/mcp";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { McpClient, createSdkTestPair } from "tiny-mcp-client";
 import { toJsonSchema } from "toolcraft-schema";
 import { markdownGroup } from "./group.js";
@@ -7,6 +11,16 @@ import { readSectionTool, readTool } from "./tools.js";
 
 const EXPECTED_TOOL_NAMES = ["read", "read_section"];
 const FIXTURE_PATH = "packages/markdown-reader/src/testing/fixtures/with-frontmatter.md";
+
+vi.mock("#markdown-reader-filesystem", () => ({
+  openDefaultFileSystem: async () => {
+    const fs = createMemoryFuseFileSystem();
+    const file = resolve(FIXTURE_PATH);
+    await mkdirFusePath(fs, dirname(file), { recursive: true });
+    await writeFuseFile(fs, file, new TextEncoder().encode(fixture));
+    return fs;
+  }
+}));
 
 async function createClientPair() {
   const server = createMCPServer(markdownGroup, {

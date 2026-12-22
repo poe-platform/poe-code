@@ -35,10 +35,9 @@
     "name": "tabs-lines",
     "right": [
       36,
-      36,
       36
     ],
-    "baselineContentSHA256": "32ba7b27d3b48987bccd0852bfdaa7ef4d0b6b269ce038244668f0259accaf49"
+    "baselineContentSHA256": "5e7fd0faf05dc550423f6e7a026450f59ad87d6993bf2c9c05fe19f450c97a2d"
   },
   {
     "name": "blank-paragraphs",

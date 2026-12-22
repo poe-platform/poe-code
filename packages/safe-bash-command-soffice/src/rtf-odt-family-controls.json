@@ -134,15 +134,13 @@
     {
       "name": "tabs-lines",
       "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 Courier New;}{\\f3 Liberation Mono;}{\\f4 ACME & \"Sans\" <One>;}}\\f0 \\f1 A\\tab B\\line {\\f2 C}\\par\\plain\\f0 D}",
-      "contentSHA256": "cb773a032853941de5a7ebf8258514e37379f53bd108b6676a3138ad9d014d29",
+      "contentSHA256": "7e0cb064743853835530b87232eb4a0159914f940c6479d2c3c2854e14a5ca9d",
       "paragraphs": [
         [
           [
-            "A B",
+            "A B\n",
             "Arial"
-          ]
-        ],
-        [
+          ],
           [
             "C",
             "Courier New"

@@ -5127,34 +5127,34 @@ function renderBlocksToText(blocks: readonly DocBlock[], separator = "\n\n"): Ui
 }
 
 function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf = false, authoredFonts = false): Uint8Array {
-  const escapeText = (value: string) => escapeHtmlText(value).replaceAll("\n", rtf ? "<br>" : "\n");
   let html = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(title)}</title></head><body>\n`;
-  const styledText = (value: string, styles: DocBlock["styles"]) => {
-    let text = "", offset = 0, uri: string | undefined;
-    for (const style of styles ?? []) {
-      if (!style.image && !style.uri && !style.fontFamily && !style.size && !style.color && !style.highlight && !style.bold && !style.italic && style.underline !== 1 && style.strike !== true && style.verticalAlign !== "superscript" && style.verticalAlign !== "subscript") continue;
-      if (uri && (style.start > offset || style.uri !== uri)) { text += "</a>"; uri = undefined; }
-      text += escapeText(value.slice(offset, style.start));
-      if (style.uri && !uri) { uri = style.uri; text += `<a href="${escapeHtmlText(uri)}">`; }
-      if (style.image) {
-        const {bytes, width, height} = style.image;
-        text += `<img src="data:image/${bytes[0] === 255 ? "jpeg" : "png"};base64,`;
-        for (let at = 0; at < bytes.length; at += 12288) text += btoa(String.fromCharCode(...bytes.subarray(at, at + 12288)));
-        text += `" width="${width * 96 / 72}" height="${height * 96 / 72}">`;
-        offset = style.end;
-        continue;
-      }
-      const css = [style.color ? `color:#${escapeHtmlText(style.color.toLowerCase())}` : "", style.highlight ? `background-color:#${typeof style.highlight === "string" ? escapeHtmlText(style.highlight) : "FFFF00"}` : "", style.size ? `font-size:${style.size}pt` : "", style.fontFamily ? `font-family:&quot;${escapeHtmlText(style.fontFamily)}&quot;` : ""].filter(Boolean).join(";");
-      text += (css ? `<span${authoredFonts && style.sourceFontFamily ? ` data-rtf-font-family="${escapeHtmlText(style.sourceFontFamily)}"` : ""}${authoredFonts && style.size !== undefined ? ` data-rtf-font-size="${style.size}pt"` : ""}${authoredFonts ? ` data-rtf-color="${style.color ? `#${escapeHtmlText(style.color)}` : "auto"}"` : ""}${authoredFonts && style.autoKerning !== undefined ? ` data-rtf-auto-kerning="${style.autoKerning}"` : ""} style="${css}">` : "") + (style.verticalAlign === "superscript" ? "<sup>" : style.verticalAlign === "subscript" ? "<sub>" : "") + (style.bold ? "<b>" : "") + (style.italic ? "<i>" : "") + (style.underline === 1 ? "<u>" : "") + (style.strike === true ? "<s>" : "") +
-        escapeText(value.slice(style.start, style.end)) +
-        (style.strike === true ? "</s>" : "") + (style.underline === 1 ? "</u>" : "") + (style.italic ? "</i>" : "") + (style.bold ? "</b>" : "") + (style.verticalAlign === "superscript" ? "</sup>" : style.verticalAlign === "subscript" ? "</sub>" : "") + (css ? "</span>" : "");
-      offset = style.end;
-    }
-    if (uri) text += "</a>";
-    text += escapeText(value.slice(offset));
-    return text;
-  };
   for (const b of blocks) {
+    const escapeText = (value: string) => escapeHtmlText(value).replaceAll("\n", (rtf || authoredFonts && b.kind !== "table") ? "<br>" : "\n");
+    const styledText = (value: string, styles: DocBlock["styles"]) => {
+      let text = "", offset = 0, uri: string | undefined;
+      for (const style of styles ?? []) {
+        if (!style.image && !style.uri && !style.fontFamily && !style.size && !style.color && !style.highlight && !style.bold && !style.italic && style.underline !== 1 && style.strike !== true && style.verticalAlign !== "superscript" && style.verticalAlign !== "subscript") continue;
+        if (uri && (style.start > offset || style.uri !== uri)) { text += "</a>"; uri = undefined; }
+        text += escapeText(value.slice(offset, style.start));
+        if (style.uri && !uri) { uri = style.uri; text += `<a href="${escapeHtmlText(uri)}">`; }
+        if (style.image) {
+          const {bytes, width, height} = style.image;
+          text += `<img src="data:image/${bytes[0] === 255 ? "jpeg" : "png"};base64,`;
+          for (let at = 0; at < bytes.length; at += 12288) text += btoa(String.fromCharCode(...bytes.subarray(at, at + 12288)));
+          text += `" width="${width * 96 / 72}" height="${height * 96 / 72}">`;
+          offset = style.end;
+          continue;
+        }
+        const css = [style.color ? `color:#${escapeHtmlText(style.color.toLowerCase())}` : "", style.highlight ? `background-color:#${typeof style.highlight === "string" ? escapeHtmlText(style.highlight) : "FFFF00"}` : "", style.size ? `font-size:${style.size}pt` : "", style.fontFamily ? `font-family:&quot;${escapeHtmlText(style.fontFamily)}&quot;` : ""].filter(Boolean).join(";");
+        text += (css ? `<span${authoredFonts && style.sourceFontFamily ? ` data-rtf-font-family="${escapeHtmlText(style.sourceFontFamily)}"` : ""}${authoredFonts && style.size !== undefined ? ` data-rtf-font-size="${style.size}pt"` : ""}${authoredFonts ? ` data-rtf-color="${style.color ? `#${escapeHtmlText(style.color)}` : "auto"}"` : ""}${authoredFonts && style.autoKerning !== undefined ? ` data-rtf-auto-kerning="${style.autoKerning}"` : ""} style="${css}">` : "") + (style.verticalAlign === "superscript" ? "<sup>" : style.verticalAlign === "subscript" ? "<sub>" : "") + (style.bold ? "<b>" : "") + (style.italic ? "<i>" : "") + (style.underline === 1 ? "<u>" : "") + (style.strike === true ? "<s>" : "") +
+          escapeText(value.slice(style.start, style.end)) +
+          (style.strike === true ? "</s>" : "") + (style.underline === 1 ? "</u>" : "") + (style.italic ? "</i>" : "") + (style.bold ? "</b>" : "") + (style.verticalAlign === "superscript" ? "</sup>" : style.verticalAlign === "subscript" ? "</sub>" : "") + (css ? "</span>" : "");
+        offset = style.end;
+      }
+      if (uri) text += "</a>";
+      text += escapeText(value.slice(offset));
+      return text;
+    };
     const text = styledText(b.text ?? "", b.styles);
     const css = [
       b.alignment === "center" || b.alignment === "right" ? `text-align:${b.alignment}` : "",
@@ -5249,7 +5249,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   let table: DocBlock | undefined, inRow = false, edge = 0;
   let row: string[] = [], rowStyles: NonNullable<DocBlock["styles"]>[] = [], widths: number[] = [];
   const paragraph = () => {
-    const value = pdf ? text : editable === "docx" && !inRow ? text.slice(0, Math.max(text.trimEnd().length, text.lastIndexOf("\n") + 1)) : text.trimEnd();
+    const value = pdf ? text : editable && !inRow ? text.slice(0, Math.max(text.trimEnd().length, text.lastIndexOf("\n") + 1)) : text.trimEnd();
     const image = !html && value === "\ufffc" ? styles[0]?.image : undefined;
     if (image) {
       const previous = blocks.at(-1);
@@ -5336,8 +5336,8 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         text += "\ufffc";
         if (!inline) paragraph();
       }
-      else if (step.kind === "text" && step.value === "\n" && (!(pdf || html || editable === "docx") || step.paragraphEnd) && !inRow) { table = undefined; paragraph(); }
-      else if (step.kind === "text" && (text.length || step.value.trim() || (pdf || html || editable === "docx" && !inRow) && step.value === "\n")) {
+      else if (step.kind === "text" && step.value === "\n" && (!(pdf || html || editable) || step.paragraphEnd) && !inRow) { table = undefined; paragraph(); }
+      else if (step.kind === "text" && (text.length || step.value.trim() || (pdf || html || editable && !inRow) && step.value === "\n")) {
         if (!inRow) table = undefined;
         const start = text.length;
         text += step.value;

@@ -35,10 +35,9 @@
     "name": "tabs-lines",
     "alignments": [
       "center",
-      "center",
       "center"
     ],
-    "baselineContentSHA256": "75dc273c514e11c803e8080240d9b4e87153b49bc671008ee779065143e2317a"
+    "baselineContentSHA256": "c3258b4938a2fdc55ffdb21a38feaaaa1ee86506dc0405b74642d20da758d7b7"
   },
   {
     "name": "blank-paragraphs",

@@ -8169,10 +8169,10 @@ async function applyVideoFilterChain(
         registers[plane]!.fill(0);
       }
       const modes = modeKeys.map(key => {
-        const value = parseFilterExpression(options[key] ?? "normal", "tblend", { normal: 0, addition: 1, average: 3, difference: 6, multiply: 13 });
+        const value = parseFilterExpression(options[key] ?? "normal", "tblend", { normal: 0, addition: 1, average: 3, difference: 6, difference128: 7, grainextract: 7, multiply: 13 });
         if (value < (key === "all_mode" ? -1 : 0) || value > 39) throw new RangeError(`tblend: ${key} out of range`);
         const mode = roundToEven(value);
-        if (value < 0 || ![0, 1, 3, 6, 13].includes(mode)) throw new Error("tblend: only normal, addition, difference, average or multiply modes are supported");
+        if (value < 0 || ![0, 1, 3, 6, 7, 13].includes(mode)) throw new Error("tblend: only normal, addition, difference, difference128, grainextract, average or multiply modes are supported");
         return mode;
       });
       if (options.all_mode !== undefined) modes.fill(modes[4]!);
@@ -8204,9 +8204,9 @@ async function applyVideoFilterChain(
           if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
           const command = commands[nextCommand++]!;
           try {
-            const value = parseFilterExpression(command.expression, "tblend", { normal: 0, addition: 1, average: 3, difference: 6, multiply: 13 });
+            const value = parseFilterExpression(command.expression, "tblend", { normal: 0, addition: 1, average: 3, difference: 6, difference128: 7, grainextract: 7, multiply: 13 });
             const updatedMode = roundToEven(value);
-            if (value >= 0 && value <= 39 && [0, 1, 3, 6, 13].includes(updatedMode)) modes.fill(updatedMode);
+            if (value >= 0 && value <= 39 && [0, 1, 3, 6, 7, 13].includes(updatedMode)) modes.fill(updatedMode);
           } catch {
             // Rejected runtime commands preserve the active blend mode.
           }
@@ -8249,13 +8249,13 @@ async function applyVideoFilterChain(
           const mode = modes[component]!;
           const expression = expressions[component];
           const amount = Math.fround(opacity[component]!);
-          if (([6, 13].includes(mode) || fractionalOpacity || hasExpressions) && !useNative && offset % 4 === 3 && packedAlpha) {
+          if (([6, 7, 13].includes(mode) || fractionalOpacity || hasExpressions) && !useNative && offset % 4 === 3 && packedAlpha) {
             // swscale rounds packed alpha when converting to planar GBR for tblend.
             first = Math.min(255, Math.round(first * 257 / 256));
             second = Math.min(255, Math.round(second * 257 / 256));
           }
           const maximum = sampleBytes === 1 ? 255 : [62, 68].includes(native!.format) ? 1023 : 65535;
-          const calculated = mode === 6 && !useNative && offset % 4 === 3 && !hasAlpha ? 255 :
+          const calculated = [6, 7].includes(mode) && !useNative && offset % 4 === 3 && !hasAlpha ? 255 :
             blendSample(first, second, mode, maximum);
           // Native blend kernels round each opacity operation to float before integer conversion.
           let value = mode === 0 ? Math.fround(Math.fround(first * amount) + Math.fround(second * Math.fround(1 - amount)))
@@ -8286,7 +8286,7 @@ async function applyVideoFilterChain(
         }
       }
       current = blended;
-      if (([6, 13].includes(modes[3]!) || fractionalOpacity || hasExpressions) && packedAlpha) pixelFormat = "gbrap";
+      if (([6, 7, 13].includes(modes[3]!) || fractionalOpacity || hasExpressions) && packedAlpha) pixelFormat = "gbrap";
     } else if (name === "mergeplanes") {
       current = await mergePlanes([current], parseMergePlanesMapping(argStr), budget, signal);
       pixelFormat = diagnostics.pixelFormat = "yuv444p";

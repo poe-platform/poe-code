@@ -9,6 +9,7 @@ import { DocxStoryContent, type DocxStories } from "./docx-stories.js";
 import { RetainedSpans } from "./retained-spans.js";
 import { rtfPictureHex, rtfPictureSize } from "./rtf-picture.js";
 import { rtfTextSteps } from "./rtf-text.js";
+import {footnotesPrefix, rtfDocxFootnote} from "./rtf-docx-footnotes.js";
 
 import type { RetainedTable, RetainedTextSnapshot } from "./retained-blocks.js";
 
@@ -43,6 +44,8 @@ export class RetainedRtfText {
   private readonly citations: IntegerTable;
   private readonly citationRuns: IntegerTable;
   private readonly rubyRuns: IntegerTable;
+  private readonly noteReferences: IntegerTable;
+  private readonly noteParts: IntegerTable;
   private citationCount = 0;
   private readonly uris: IntegerTable;
   private uriCount = 0;
@@ -66,6 +69,8 @@ export class RetainedRtfText {
     this.citations = new IntegerTable(storage);
     this.citationRuns = new IntegerTable(storage);
     this.rubyRuns = new IntegerTable(storage);
+    this.noteReferences = new IntegerTable(storage);
+    this.noteParts = new IntegerTable(storage);
     this.storySections = new IntegerTable(storage);
     this.groups = new IntegerTable(storage); this.pages = new IntegerTable(storage); this.blocks = new IntegerTable(storage); this.runs = new IntegerTable(storage);
   }
@@ -87,6 +92,7 @@ export class RetainedRtfText {
     const entrySpans = new RetainedSpans(storage, signal);
     let firstEntrySpan = 0, entryCount = 0;
     const uriSpans = new RetainedSpans(storage, signal);
+    const noteSpans = new RetainedSpans(storage, signal);
     let firstUriSpan = 0, runUri = 0;
     const firstPage = this.page, firstBlock = this.count;
     let pageNumberStart: number | undefined;
@@ -176,6 +182,18 @@ export class RetainedRtfText {
           sourcePage = selected;
         }
         next = steps.next(sourceBytes[step.position % 4096]);
+      } else if (step.kind === "footnote-start" || step.kind === "footnote-text" || step.kind === "footnote-paragraph" || step.kind === "footnote-end") {
+        if (step.kind === "footnote-start") {
+          await finishRun();
+          await this.noteReferences.set(BigInt(this.runCount), BigInt(step.id));
+          start ??= length;
+          for (const byte of encoder.encode("\ufffc")) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
+          end = length;
+          await finishRun();
+        }
+        const bytes = encoder.encode((noteSpans.count ? "" : footnotesPrefix) + rtfDocxFootnote(step));
+        await noteSpans.add({position: await storage.append(bytes), size: bytes.length});
+        next = steps.next();
       } else if (step.kind === "dropdown-text") {
         const bytes = encoder.encode(step.value);
         await entrySpans.add({position: await storage.append(bytes), size: bytes.length}); next = steps.next();
@@ -416,6 +434,13 @@ export class RetainedRtfText {
     await paragraph(); await flush();
     // Empty documents still own a block so their paper metadata stays isolated.
     if (this.count === firstBlock) { start = 0; await paragraph(); }
+    if (noteSpans.count) {
+      const suffix = encoder.encode("</w:footnotes>");
+      await noteSpans.add({position: await storage.append(suffix), size: suffix.length});
+      const part = await noteSpans.finish();
+      await this.noteParts.set(BigInt(firstBlock * 2), BigInt(part.position));
+      await this.noteParts.set(BigInt(firstBlock * 2 + 1), BigInt(part.size));
+    }
     for (const [index, side] of (["left", "right", "top", "bottom", "header", "footer"] as const).entries()) await this.margins.set(BigInt(firstBlock * 7 + index), BigInt(Math.round(margins[side] * 20)));
     const storyBytes = encoder.encode(JSON.stringify(stories)), storyPosition = storage.allocate(storyBytes.length);
     await storage.write(storyPosition, storyBytes);
@@ -428,6 +453,10 @@ export class RetainedRtfText {
     const position = Number(await this.storySections.get(BigInt(index * 2)));
     const size = Number(await this.storySections.get(BigInt(index * 2 + 1)));
     return JSON.parse(new TextDecoder().decode(await this.storage.read(position, size)));
+  }
+  async footnotesPart(snapshot: RetainedTextSnapshot) {
+    const size = Number(await this.noteParts.get(BigInt(snapshot.firstBlock * 2 + 1)) ?? 0n);
+    return size ? {position: Number(await this.noteParts.get(BigInt(snapshot.firstBlock * 2))), size} : undefined;
   }
   async pageSizeAt(snapshot: RetainedTextSnapshot) {
     const at = BigInt(snapshot.firstBlock * 7);
@@ -554,7 +583,7 @@ export class RetainedRtfText {
         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         crop = [view.getFloat64(0), view.getFloat64(8), view.getFloat64(16), view.getFloat64(24)];
       }
-      if (to > from || field > 2) yield {...documentField?.name === "form-checkbox" && to > from ? {checkbox: documentField.checked} : {}, ...(ruby ? {ruby} : {}), ...(dropdown ? {dropdown} : {}), documentField, sourceFontFamily, pageField: field === 2 ? "PAGE" as const : field === 1 ? "NUMPAGES" as const : undefined, start: from - start, length: to - from,
+      if (to > from || field > 2) yield {noteId: Number(await this.noteReferences.get(BigInt(run)) ?? 0n) || undefined, ...documentField?.name === "form-checkbox" && to > from ? {checkbox: documentField.checked} : {}, ...(ruby ? {ruby} : {}), ...(dropdown ? {dropdown} : {}), documentField, sourceFontFamily, pageField: field === 2 ? "PAGE" as const : field === 1 ? "NUMPAGES" as const : undefined, start: from - start, length: to - from,
         ...(imageSize ? {image: {crop, position: Number(await this.inlineImages.get(imageAt)), size: imageSize,
           width: Number(await this.inlineImages.get(imageAt + 2n)) / 20, height: Number(await this.inlineImages.get(imageAt + 3n)) / 20}} : {}),
         ...(uriSize ? {uri: {position: Number(await this.uris.get(BigInt(uriId * 2))), size: uriSize}} : {}),

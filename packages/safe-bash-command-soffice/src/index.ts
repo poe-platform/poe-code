@@ -106,6 +106,7 @@ import { tryRetainedTextConversion } from "./retained-conversion.js";
 import { docxFontFamilies } from "./docx-run-font.js";
 import { rtfPictureHex, rtfPictureSize } from "./rtf-picture.js";
 import { rtfTextSteps, type RtfTextStep } from "./rtf-text.js";
+import {docxFootnotesMetadata, footnotesPrefix, rtfDocxFootnote} from "./rtf-docx-footnotes.js";
 import { catRetainedText } from "./retained-text.js";
 import { renderHtmlSvg } from "./html-image.js";
 import { parseHtmlBlocks, escapeHtmlText, type DocBlock } from "./html.js";
@@ -5426,7 +5427,8 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false, plainText = false): D
   return blocks.length > 0 ? blocks : [{ kind: "paragraph", text: stripTags(xml) }];
 }
 
-function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editable?: "docx" | "odt", txt = false): {blocks: DocBlock[]; stories: DocxStories[]} {
+function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editable?: "docx" | "odt", txt = false): {blocks: DocBlock[]; stories: DocxStories[]; footnotesXml: string} {
+  let footnotesXml = "";
   const fontNames = new Map<number, string>();
   const fonts = new Map<number, number>(), colors = new Map<number, number>();
   const uris = new Map<number, string>();
@@ -5535,7 +5537,14 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
     else if (step.kind === "group-read") next = steps.next(groups[step.index]);
     else if (step.kind === "color-read") next = steps.next(colors.get(step.index));
     else {
-      if (step.kind === "dropdown-text") choice += step.value;
+      if (step.kind === "footnote-start" || step.kind === "footnote-text" || step.kind === "footnote-paragraph" || step.kind === "footnote-end") {
+        if (step.kind === "footnote-start") {
+          styles.push({start: text.length, end: text.length + 1, bold: false, italic: false, noteId: step.id});
+          text += "\ufffc";
+        }
+        footnotesXml += rtfDocxFootnote(step);
+      }
+      else if (step.kind === "dropdown-text") choice += step.value;
       else if (step.kind === "dropdown-entry-end") { choices.push(choice); choice = ""; }
       else if (step.kind === "dropdown-end") {
         if (step.valid) dropdownFields.set(step.index, {selection: step.selection, choices});
@@ -5640,7 +5649,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         const previous = styles.at(-1), uri = uris.get(step.uri), documentField = step.formField ?? citations.get(step.uri);
         const rtfNoLigatures = pdf && !inRow ? step.nonzeroTracking : undefined;
         const legacyDropdown = !pdf && step.dropdown ? dropdownFields.get(step.dropdown) : undefined;
-        if (previous?.ruby?.id === step.ruby?.id && previous?.ruby?.annotation === step.ruby?.annotation && !legacyDropdown && !previous?.legacyDropdown && previous?.verticalAlign === verticalAlign && previous?.documentField?.id === documentField?.id && previous?.documentField?.name === documentField?.name && previous?.rtfNoLigatures === rtfNoLigatures && previous?.autoKerning === (pdf && !inRow || editable !== undefined ? step.autoKerning : undefined) && previous?.spaceExpansion === spaceExpansion && !previous?.image && previous?.uri === uri && !step.pageField && previous?.pageField === step.pageField && previous?.baselineRise === baselineRise && previous?.bold === step.bold && previous.italic === step.italic && previous.strike === step.strike && previous.underline === step.underline && previous.size === size && previous.fontFamily === fontFamily && previous.sourceFontFamily === sourceFontFamily && previous.color === color && previous.highlight === highlight) previous.end = text.length;
+        if (!previous?.noteId && previous?.ruby?.id === step.ruby?.id && previous?.ruby?.annotation === step.ruby?.annotation && !legacyDropdown && !previous?.legacyDropdown && previous?.verticalAlign === verticalAlign && previous?.documentField?.id === documentField?.id && previous?.documentField?.name === documentField?.name && previous?.rtfNoLigatures === rtfNoLigatures && previous?.autoKerning === (pdf && !inRow || editable !== undefined ? step.autoKerning : undefined) && previous?.spaceExpansion === spaceExpansion && !previous?.image && previous?.uri === uri && !step.pageField && previous?.pageField === step.pageField && previous?.baselineRise === baselineRise && previous?.bold === step.bold && previous.italic === step.italic && previous.strike === step.strike && previous.underline === step.underline && previous.size === size && previous.fontFamily === fontFamily && previous.sourceFontFamily === sourceFontFamily && previous.color === color && previous.highlight === highlight) previous.end = text.length;
         else styles.push({...pdf && documentField?.name === "form-checkbox" ? {checkbox: documentField.checked} : {}, ...(step.ruby ? {ruby: step.ruby} : {}), legacyDropdown, highlight, verticalAlign, documentField, ...(rtfNoLigatures === undefined ? {} : {rtfNoLigatures}), ...(pdf && !inRow || editable !== undefined ? {autoKerning: step.autoKerning} : {}), spaceExpansion, preserveSpace: true, start, end: text.length, pageField: step.pageField, bold: step.bold, italic: step.italic, strike: step.strike, underline: step.underline, size, baselineRise, fontFamily, sourceFontFamily, color, ...(uri ? {uri} : {})});
       }
       if (editable === "odt" && !story && inRow && step.kind === "text" && step.paragraphEnd) cellParagraphStart = text.length;
@@ -5651,10 +5660,10 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   if (!blocks.length) blocks.push({kind: "paragraph", text: "", pageSize, ...(emptyParagraphTabs?.length ? {tabStops: emptyParagraphTabs} : {})});
   if (blocks[0] && pageNumberStart !== undefined) blocks[0].pageNumberStart = pageNumberStart;
   if (blocks[0] && defaultTabStop !== undefined && blocks.some(block => block.kind === "paragraph" || block.kind === "image" || block.kind === "pageBreak")) blocks[0].defaultTabStop = defaultTabStop;
-  return {blocks, stories: [stories]};
+  return {blocks, stories: [stories], footnotesXml: footnotesXml ? footnotesPrefix + footnotesXml + "</w:footnotes>" : ""};
 }
 
-function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?: DocxStories): Uint8Array {
+function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?: DocxStories, footnotesXml?: string): Uint8Array {
   const esc = (s: string) =>
     s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const bodyParts: string[] = [];
@@ -5672,6 +5681,10 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
         const text = (value: string) => esc(value).replaceAll("\n", rtf ? '</w:t><w:br/><w:t xml:space="preserve">' : "\n").replaceAll("\t", rtf ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t");
         let content = "", offset = 0;
         if (rtf) for (const style of b.cellStyles?.[rowIndex]?.[column] ?? []) {
+          if (style.noteId) {
+            content += text(cell.slice(offset, style.start)) + `</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="${style.noteId}"/></w:r><w:r><w:t xml:space="preserve">`;
+            offset = style.end; continue;
+          }
           if (!style.image) continue;
           const id = ++imageCount;
           content += text(cell.slice(offset, style.start)) + "</w:t>" + docxInlinePicture(id, style.image.width, style.image.height) + '<w:t xml:space="preserve">';
@@ -5687,7 +5700,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
     } else {
       const text = b.text ?? "";
       let runs = "";
-      if (rtf && b.styles?.some(style => style.ruby || style.legacyDropdown || style.image || style.uri || style.pageField || style.highlight || (style.documentField?.name === "bibliography-mark" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox") || style.bold || style.italic || style.sourceFontFamily && style.sourceFontFamily !== "Calibri" || style.size !== undefined && style.size !== 11 || style.color || style.autoKerning === false || style.underline === 1 || style.underline === 2 || style.underline === 3 || style.underline === 4 || style.strike === true || style.strike === "double" || style.verticalAlign)) {
+      if (rtf && b.styles?.some(style => style.noteId || style.ruby || style.legacyDropdown || style.image || style.uri || style.pageField || style.highlight || (style.documentField?.name === "bibliography-mark" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox") || style.bold || style.italic || style.sourceFontFamily && style.sourceFontFamily !== "Calibri" || style.size !== undefined && style.size !== 11 || style.color || style.autoKerning === false || style.underline === 1 || style.underline === 2 || style.underline === 3 || style.underline === 4 || style.strike === true || style.strike === "double" || style.verticalAlign)) {
         let pageField: "PAGE" | "NUMPAGES" | false | undefined;
         let uri: string | undefined;
         let documentField: DocxDocumentField | undefined;
@@ -5695,7 +5708,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
         let ruby: DocxRuby | undefined;
         let verticalAlign: "superscript" | "subscript" | undefined, strike: boolean | "double" | undefined, underline: number | undefined, autoKerning: boolean | undefined, bold: boolean | undefined, italic: boolean | undefined, family: string | undefined, size: number | undefined, color: string | undefined;
         for (const style of b.styles) {
-          if (style.legacyDropdown) {
+          if (style.legacyDropdown || style.noteId) {
             if (ruby) {runs += "</w:t></w:r>" + docxRubyMarkup(ruby, undefined); ruby = undefined; bold = undefined;}
             if (bold !== undefined) runs += "</w:t></w:r>";
             if (documentField !== undefined) runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
@@ -5703,7 +5716,11 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
             if (pageField) runs += "</w:fldSimple>";
             if (uri) runs += "</w:hyperlink>";
             pageField = undefined; uri = undefined;
-            const {choices, selection} = style.legacyDropdown;
+            if (style.noteId) {
+              runs += `<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="${style.noteId}"/></w:r>`;
+              continue;
+            }
+            const {choices, selection} = style.legacyDropdown!;
             runs += `<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:ddList><w:result w:val="${selection}"/>`;
             for (const choice of choices) runs += `<w:listEntry w:val="${esc(choice).replaceAll('"', "&quot;").replaceAll("\t", "&#9;").replaceAll("\n", "&#10;").replaceAll("\r", "&#13;")}"/>`;
             runs += `</w:ddList></w:ffData></w:fldChar></w:r><w:r><w:instrText xml:space="preserve"> FORMDROPDOWN </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t xml:space="preserve">${esc(choices[selection]!)}</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`;
@@ -5780,6 +5797,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
   }
   const metadata: Record<string, string> = {...rtf && blocks.some(block => block.kind !== "table" && block.text?.includes("\t")) ? docxTabMetadata : docxMetadata};
   const storyReferences = rtfDocxStories(rtf ? stories : undefined, metadata);
+  if (footnotesXml) { docxFootnotesMetadata(metadata); metadata["word/footnotes.xml"] = footnotesXml; }
   if (relationships) metadata["word/_rels/document.xml.rels"] = (metadata["word/_rels/document.xml.rels"] ?? '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>').replace("</Relationships>", relationships + "</Relationships>");
   const pageSize = rtf ? blocks[0]?.pageSize : undefined;
   if (pageSize) {
@@ -6054,7 +6072,7 @@ function* runSofficeSteps(
             outBytes = (yield async () => (await import("./rtf-odt-fonts.js")).rtfOdtFonts(html, signal, blocks, docx?.stories?.[0]))!;
           }
         } else if (targetExt === "docx") {
-          outBytes = lowerIn.endsWith(".docx") ? inputBytes.slice() : buildDocxFromBlocks(blocks, lowerIn.endsWith(".rtf"), docx?.stories?.[0]);
+          outBytes = lowerIn.endsWith(".docx") ? inputBytes.slice() : buildDocxFromBlocks(blocks, lowerIn.endsWith(".rtf"), docx?.stories?.[0], docx && "footnotesXml" in docx ? docx.footnotesXml : undefined);
         } else {
           outBytes = renderBlocksToText(blocks, isWordPackage(lowerIn) && targetExt === "txt" ? "\n" : "\n\n");
           if ((isWordPackage(lowerIn) || (!filterNameRaw && lowerIn.endsWith(".odt"))) && targetExt === "txt") {

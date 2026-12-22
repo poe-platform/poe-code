@@ -6,6 +6,10 @@ import { docxFontFamilies, docxRunFont } from "./docx-run-font.js";
 
 /** The RTF compatibility grammar requests bytes and group state from its caller. */
 export type RtfTextStep =
+  | { readonly kind: "footnote-start"; readonly id: number }
+  | { readonly kind: "footnote-text"; readonly value: string }
+  | { readonly kind: "footnote-paragraph" }
+  | { readonly kind: "footnote-end" }
   | { readonly kind: "read"; readonly position: number }
   | { readonly kind: "group-read"; readonly index: number }
   | { readonly kind: "group-write"; readonly index: number; readonly value: number }
@@ -48,6 +52,13 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   let color = 0, colorTableDepth = 0, colorIndex = 0, red = 0, green = 0, blue = 0;
   let leftIndent = 0, firstLineIndent = 0, rightIndent = 0;
   let unicodeFallback = 1, skip = 0, storyDepth = 0;
+  let noteDepth = 0, noteCount = 0, noteStarted = false, endnote = false, noteText = "", noteParagraphs = 0;
+  function* startNote(): Generator<RtfTextStep, void, number | undefined> {
+    if (!noteStarted) { yield {kind: "footnote-start", id: ++noteCount}; noteStarted = true; }
+  }
+  function* flushNote(): Generator<RtfTextStep, void, number | undefined> {
+    if (noteText) { yield {kind: "footnote-text", value: noteText}; noteText = ""; }
+  }
   let before = 0, after = 0;
   let alignment: "center" | "right" | "both" | undefined;
   let fieldDepth = 0, instructionDepth = 0, instruction = "", rubyInstruction = "";
@@ -125,6 +136,16 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       return;
     }
     if (uriInstructionDepth) { if (instructionDepth && instruction.length < 128) instruction += value; yield* instructionText(value); return; }
+    if (noteDepth) {
+      if (endnote) return;
+      yield* startNote();
+      if (paragraphEnd) { yield* flushNote(); noteParagraphs++; return; }
+      while (noteParagraphs) { yield {kind: "footnote-paragraph"}; noteParagraphs--; }
+      noteText += value;
+      const unit = noteText.charCodeAt(noteText.length - 1);
+      if (noteText.length >= 1024 && !(unit >= 0xd800 && unit <= 0xdbff)) yield* flushNote();
+      return;
+    }
     if (resultDepth && resultField !== "FORMTEXT") {
       if (resultEmitted) return;
       resultEmitted = true;
@@ -193,6 +214,14 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       depth++;
     } else if (byte === 125) {
       let completedRuby: ReturnType<typeof rtfRubyInstruction>;
+      if (noteDepth && depth === noteDepth) {
+        if (!endnote) {
+          yield* startNote(); yield* flushNote();
+          while (noteParagraphs > 1) { yield {kind: "footnote-paragraph"}; noteParagraphs--; }
+          yield {kind: "footnote-end"};
+        }
+        noteDepth = 0; noteStarted = false; endnote = false; noteParagraphs = 0;
+      }
       if (stylesheetDepth && depth === stylesheetDepth + 1 && paragraphStyle) {
         yield paragraphStyle; paragraphStyle = undefined;
       }
@@ -312,6 +341,15 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           skip--;
           if (word === "bin" && Number.isSafeInteger(parameter) && parameter > 0) position += parameter;
           continue;
+        }
+        if (editable === "docx" && word === "footnote" && !storyDepth && depth && !(yield {kind: "group-read", index: (depth - 1) * 23})) {
+          if (noteDepth) throw new Error("Unsupported nested RTF footnote");
+          if (pending) { yield pending; pending = undefined; }
+          noteDepth = depth; hidden = false;
+        }
+        if (noteDepth && word === "ftnalt") {
+          if (noteStarted) throw new Error("Invalid RTF endnote destination");
+          endnote = true; hidden = true;
         }
         if (word === "generator") { generatorDepth = depth; generatorPrefix = ""; hidden = true; }
         if (!hidden && (word === "dntblnsbdb" || word === "stshfdbch" && hasParameter && parameter !== 31505)) longerSpaceSequence = false;
@@ -543,6 +581,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     } else if ((!hidden || uriInstructionDepth) && byte !== undefined && byte !== 13 && byte !== 10) yield* text(latin1[byte]!);
   }
   yield* finishSpace();
+  if (noteDepth) throw new Error("Truncated RTF footnote group");
   if (picture?.format) throw new Error("Truncated RTF picture group");
   if (pending) yield pending;
   if (defaultTabStop !== undefined) yield {kind: "default-tab-stop", value: 0};

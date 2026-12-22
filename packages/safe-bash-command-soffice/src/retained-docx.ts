@@ -8,6 +8,7 @@ import { docxMetadata, docxTabMetadata, docxDocumentPrefix, docxDocumentSuffix, 
 import { docxNoteHighlightColors } from "./docx-highlight.js";
 import { docxPageDimension } from "./docx-page-size.js";
 import { rtfDocxStories } from "./rtf-docx-stories.js";
+import {docxFootnotesMetadata} from "./rtf-docx-footnotes.js";
 
 /** XML and ZIP records remain in the same caller-owned backing as their text. */
 export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBlocks, snapshot: RetainedTextSnapshot, signal: AbortSignal): Promise<ZipSealedArchive> {
@@ -22,6 +23,8 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
   const metadata: Record<string, string> = {...hasTabs ? docxTabMetadata : docxMetadata};
   const stories = await text.sectionStories?.(snapshot.firstBlock) ?? text.stories;
   const storyReferences = rtfDocxStories(stories, metadata);
+  const footnotes = await text.footnotesPart?.(snapshot);
+  if (footnotes) docxFootnotesMetadata(metadata);
   const relationships = metadata["word/_rels/document.xml.rels"];
   delete metadata["word/_rels/document.xml.rels"];
   let linkCount = 0, imageCount = 0;
@@ -61,12 +64,14 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
               // Consume text and image spans together, including placeholders that
               // cross a storage-page boundary. No cell text or media is buffered.
               while (run && !run.done) {
-                const {image, start: from, length} = run.value;
-                if (!image) {run = await styles!.next(); continue;}
+                const {image, noteId, start: from, length} = run.value;
+                if (!image && !noteId) {run = await styles!.next(); continue;}
                 if (from >= offset + bytes.length) break;
                 const before = Math.max(start, from - offset);
                 yield encoder.encode(escape(decoder.decode(bytes.subarray(start, before), {stream: true})).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">').replaceAll("\t", '</w:t><w:tab/><w:t xml:space="preserve">'));
-                if (from >= offset) {
+                if (from >= offset && noteId) {
+                  yield encoder.encode(escape(decoder.decode()) + `</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="${noteId}"/></w:r><w:r><w:t xml:space="preserve">`);
+                } else if (from >= offset && image) {
                   const id = ++imageCount;
                   await images.set(BigInt(id * 2), BigInt(image.position));
                   await images.set(BigInt(id * 2 + 1), BigInt(image.size));
@@ -99,7 +104,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
       let hasStyle = false;
       if (text.styles) for await (const run of text.styles(snapshot, block)) {
-        if (run.ruby || run.dropdown || run.image || run.uri || run.pageField || run.highlight || (run.documentField?.name === "bibliography-mark" || run.documentField?.name === "form-text" || run.documentField?.name === "form-checkbox") || run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign) { hasStyle = true; break; }
+        if (run.noteId || run.ruby || run.dropdown || run.image || run.uri || run.pageField || run.highlight || (run.documentField?.name === "bibliography-mark" || run.documentField?.name === "form-text" || run.documentField?.name === "form-checkbox") || run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign) { hasStyle = true; break; }
       }
       let pageField: "PAGE" | "NUMPAGES" | false | undefined;
       let uri: {position: number; size: number} | undefined;
@@ -109,7 +114,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       let verticalAlign: "superscript" | "subscript" | undefined, strike: boolean | "double" | undefined, underline: number | undefined, autoKerning: boolean | undefined, bold: boolean | undefined, italic: boolean | undefined, family: string | undefined, size: number | undefined, color: string | undefined;
       if (hasStyle) for await (const run of text.styles!(snapshot, block)) {
         signal.throwIfAborted();
-        if (run.dropdown) {
+        if (run.dropdown || run.noteId) {
           if (ruby) {yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>" + docxRubyMarkup(ruby, undefined)); ruby = undefined; bold = undefined;}
           if (bold !== undefined) yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>");
           if (documentField !== undefined) yield encoder.encode('<w:r><w:fldChar w:fldCharType="end"/></w:r>');
@@ -117,13 +122,17 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
           if (pageField) yield encoder.encode("</w:fldSimple>");
           if (uri) yield encoder.encode("</w:hyperlink>");
           pageField = undefined; uri = undefined;
-          yield encoder.encode(`<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:ddList><w:result w:val="${run.dropdown.selection}"/>`);
-          const choices = run.dropdown.choices;
+          if (run.noteId) {
+            yield encoder.encode(`<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="${run.noteId}"/></w:r>`);
+            continue;
+          }
+          yield encoder.encode(`<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:ddList><w:result w:val="${run.dropdown!.selection}"/>`);
+          const choices = run.dropdown!.choices;
           for (let offset = 0; offset < choices.size; offset += 1024) {
             signal.throwIfAborted(); yield await storage.read(choices.position + offset, Math.min(1024, choices.size - offset));
           }
           yield encoder.encode('</w:ddList></w:ffData></w:fldChar></w:r><w:r><w:instrText xml:space="preserve"> FORMDROPDOWN </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t xml:space="preserve">');
-          const value = run.dropdown.value;
+          const value = run.dropdown!.value;
           for (let offset = 0; offset < value.size; offset += 1024) {
             signal.throwIfAborted(); yield encoder.encode(escape(decoder.decode(await storage.read(value.position + offset, Math.min(1024, value.size - offset)), {stream: true})));
           }
@@ -199,6 +208,12 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
     }
     yield encoder.encode(docxDocumentSuffix);
   })(), signal, {metadata, documentPath: "word/document.xml", resources: (async function* () {
+    if (footnotes) yield {name: "word/footnotes.xml", source: (async function* () {
+      for (let offset = 0; offset < footnotes.size; offset += 16384) {
+        signal.throwIfAborted();
+        yield await storage.read(footnotes.position + offset, Math.min(16384, footnotes.size - offset));
+      }
+    })()};
     if (!relationships && !linkCount && !imageCount) return;
     yield {name: "word/_rels/document.xml.rels", source: (async function* () {
       yield encoder.encode((relationships ?? '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>').replace("</Relationships>", ""));

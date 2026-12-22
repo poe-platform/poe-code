@@ -1,0 +1,112 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; recorded WASM PDF export",
+  "cases": [
+    {
+      "input": "dropdown.docx",
+      "sha256": "f955dcef3ff79e5d87f05e1b64ccb5d8b411c4d5dd43fe459a38847eacee8c82",
+      "option": "default",
+      "widgets": []
+    },
+    {
+      "input": "dropdown.docx",
+      "sha256": "f955dcef3ff79e5d87f05e1b64ccb5d8b411c4d5dd43fe459a38847eacee8c82",
+      "option": "forms-false",
+      "widgets": []
+    },
+    {
+      "input": "dropdown.docx",
+      "sha256": "f955dcef3ff79e5d87f05e1b64ccb5d8b411c4d5dd43fe459a38847eacee8c82",
+      "option": "forms-true",
+      "widgets": [
+        {
+          "name": "Widget",
+          "label": "Recipient dropdown",
+          "value": "Sam",
+          "choices": [
+            "Alex",
+            "Sam",
+            "Taylor"
+          ],
+          "flags": 131072,
+          "rect": [
+            106.64900207519531,
+            71.0009765625,
+            130.05099487304688,
+            86.79901123046875
+          ]
+        }
+      ]
+    },
+    {
+      "input": "dropdown-missing.docx",
+      "sha256": "1f43631b6856f7e85712f70189e7cf8202ad96c9cf91a32483974c046fa64b06",
+      "option": "default",
+      "widgets": []
+    },
+    {
+      "input": "dropdown-missing.docx",
+      "sha256": "1f43631b6856f7e85712f70189e7cf8202ad96c9cf91a32483974c046fa64b06",
+      "option": "forms-false",
+      "widgets": []
+    },
+    {
+      "input": "dropdown-missing.docx",
+      "sha256": "1f43631b6856f7e85712f70189e7cf8202ad96c9cf91a32483974c046fa64b06",
+      "option": "forms-true",
+      "widgets": [
+        {
+          "name": "Widget",
+          "label": "Recipient dropdown",
+          "value": "Robin",
+          "choices": [
+            "Robin",
+            "Alex",
+            "Sam",
+            "Taylor"
+          ],
+          "flags": 131072,
+          "rect": [
+            106.64900207519531,
+            71.0009765625,
+            138.05099487304688,
+            86.79901123046875
+          ]
+        }
+      ]
+    },
+    {
+      "input": "dropdown-empty.docx",
+      "sha256": "437da42ece27d745870cebcd29ad7cb52d2e1964b50086e409c75c450b5577c1",
+      "option": "default",
+      "widgets": []
+    },
+    {
+      "input": "dropdown-empty.docx",
+      "sha256": "437da42ece27d745870cebcd29ad7cb52d2e1964b50086e409c75c450b5577c1",
+      "option": "forms-false",
+      "widgets": []
+    },
+    {
+      "input": "dropdown-empty.docx",
+      "sha256": "437da42ece27d745870cebcd29ad7cb52d2e1964b50086e409c75c450b5577c1",
+      "option": "forms-true",
+      "widgets": [
+        {
+          "name": "Widget",
+          "label": "Recipient dropdown",
+          "value": "Sam",
+          "choices": [
+            "Sam"
+          ],
+          "flags": 131072,
+          "rect": [
+            106.64900207519531,
+            71.0009765625,
+            130.05099487304688,
+            86.79901123046875
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -490,7 +490,7 @@ export class RetainedPdf {
     if (spacing) await this.append("0 Tc\n");
     return width;
   }
-  async formField(field: {value: {position: number; size: number}; description?: {position: number; size: number} | undefined; choices?: {position: number; size: number} | undefined; dateFormat?: {position: number; size: number} | undefined; checked?: boolean | undefined}, bounds: number[], size = 8, bold = false, italic = false, family?: DocxFontFamily, control?: {color?: string | undefined}): Promise<void> {
+  async formField(field: {value: {position: number; size: number}; description?: {position: number; size: number} | undefined; choices?: {position: number; size: number} | undefined; dateFormat?: {position: number; size: number} | undefined; selectionOnly?: boolean | undefined; checked?: boolean | undefined}, bounds: number[], size = 8, bold = false, italic = false, family?: DocxFontFamily, control?: {color?: string | undefined}): Promise<void> {
     this.signal.throwIfAborted();
     const checkbox = field.checked !== undefined;
     // Writer centers a font-sized box on the content-control line. Its border
@@ -516,7 +516,7 @@ export class RetainedPdf {
       if (font) this.standardFonts.add(font);
       const color = control?.color;
       const paint = color ? [0, 2, 4].map(i => formatPdfNumber(parseInt(color.slice(i, i + 2), 16) / 255)).join(" ") : "0 0 0";
-      await body.append(this.encoder.encode(` /FT ${checkbox ? "/Btn" : field.choices ? "/Ch /Ff 393216" : control ? "/Tx /Ff 4096" : "/Tx"} /DA (${paint} rg /${font ? control || field.dateFormat ? widgetFontNames[font] : font : "Body"} ${formatPdfNumber(size)} Tf)`));
+      await body.append(this.encoder.encode(` /FT ${checkbox ? "/Btn" : field.choices ? `/Ch /Ff ${field.selectionOnly ? 131072 : 393216}` : control ? "/Tx /Ff 4096" : "/Tx"} /DA (${paint} rg /${font ? control || field.dateFormat ? widgetFontNames[font] : font : "Body"} ${formatPdfNumber(size)} Tf)`));
       const string = async (span: {position: number; size: number}, prefix = "") => {
         await body.append(this.encoder.encode(`${prefix}<FEFF`));
         const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
@@ -535,6 +535,24 @@ export class RetainedPdf {
       if (checkbox) await body.append(this.encoder.encode(` /V /${field.checked ? "Yes" : "Off"} /DV /${field.checked ? "Yes" : "Off"} /AS /${field.checked ? "Yes" : "Off"}`));
       if (field.choices) {
         await body.append(this.encoder.encode(" /Opt ["));
+        if (field.selectionOnly && field.value.size) {
+          // Writer prepends a missing current label, preserving the authored order.
+          let matched = false;
+          for (let offset = 0; offset < field.choices.size && !matched; offset += 16) {
+            this.signal.throwIfAborted();
+            const bytes = await this.storage.read(field.choices.position + offset, 16);
+            const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+            matched = view.getFloat64(8) === field.value.size;
+            for (let position = 0; matched && position < field.value.size; position += 2048) {
+              this.signal.throwIfAborted();
+              const size = Math.min(2048, field.value.size - position);
+              const label = await this.storage.read(view.getFloat64(0) + position, size);
+              const value = await this.storage.read(field.value.position + position, size);
+              matched = label.every((byte, index) => byte === value[index]);
+            }
+          }
+          if (!matched) await string(field.value);
+        }
         for (let offset = 0; offset < field.choices.size; offset += 16) {
           this.signal.throwIfAborted();
           const bytes = await this.storage.read(field.choices.position + offset, 16);

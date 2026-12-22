@@ -113,11 +113,6 @@ it("streams aliases and retains a single Unicode control across styled shaped ru
   assert.equal((fields[0] as PDFTextField).getText(), "NaMé");
   assert.equal(fields[0]!.acroField.dict.lookup(PDFName.of("TU"), PDFHexString).decodeText(), label);
 });
-for (const name of ["dropdown"]) it(`leaves ${name} controls flattened`, async () => {
-  const input = fixture(`${name}.docx`), bytes = await convert(input, format("forms-true"));
-  assert.equal((await PDFDocument.load(bytes)).getForm().getFields().length, 0);
-  assert.deepEqual(PdfDocument.load(bytes).getPage(0).evaluateDisplayList(), PdfDocument.load(await convert(input, "pdf")).getPage(0).evaluateDisplayList());
-});
 for (const failure of ["storage failure", "cancel field", "cancel publication", "input limit", "output limit"] as const)
 it(`preserves source, destination and scratch cleanup on ${failure}`, async t => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error(failure);

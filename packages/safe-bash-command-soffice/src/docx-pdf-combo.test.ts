@@ -95,7 +95,9 @@ it("keeps multi-run custom text separate from Unicode and escaped display labels
   const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
     '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:sdt><w:sdtPr><w:alias w:val="Name &amp; choice"/><w:comboBox><w:listItem w:displayText="A&amp;B" w:value="token"/><w:listItem w:displayText="😀" w:value="emoji"/></w:comboBox></w:sdtPr><w:sdtContent><w:r><w:t xml:space="preserve">New </w:t></w:r><w:r><w:t>name</w:t></w:r></w:sdtContent></w:sdt><w:r><w:t> after</w:t></w:r><w:sdt><w:sdtPr><w:dropDownList><w:listItem w:displayText="Ordinary"/></w:dropDownList></w:sdtPr><w:sdtContent><w:r><w:t>Ordinary</w:t></w:r></w:sdtContent></w:sdt></w:p></w:body></w:document>')});
   const pdf = await PDFDocument.load(await convert(input, format("forms-true")));
-  assert.equal(pdf.getForm().getFields().length, 1);
+  assert.equal(pdf.getForm().getFields().length, 2);
+  assert.equal(pdf.getForm().getDropdown("_2").isEditable(), false);
+  assert.deepEqual(pdf.getForm().getDropdown("_2").getOptions(), ["Ordinary"]);
   const field = pdf.getForm().getFields()[0]!;
   assert.ok(field instanceof PDFDropdown);
   assert.deepEqual(field.getSelected(), ["New name"]);

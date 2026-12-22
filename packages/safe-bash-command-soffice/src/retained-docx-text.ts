@@ -653,7 +653,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
             if (editable) for await (const child of xml.elements(run.open + 1, run.end, ["sdtContent"]))
               textControl = {value: await setCache(child.open + 1, child.end), description, checked};
-            for await (const control of xml.elements(properties.open + 1, properties.end, ["comboBox", "date"], true)) {
+            for await (const control of xml.elements(properties.open + 1, properties.end, ["comboBox", "dropDownList", "date"], true)) {
               const entries = new RetainedSpans(storage, signal), current = new RetainedSpans(storage, signal);
               for await (const item of xml.elements(control.open + 1, control.end, ["listItem"], true)) {
                 const label = await xml.attribute(item, "displayText") ?? await xml.attribute(item, "value");
@@ -677,7 +677,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   if (value) dateFormat = await retain(xml.xml.value(value, true));
                 }
               }
-              contentControl = {value: await current.finish(), choices: dateFormat ? undefined : await entries.finish(), dateFormat, description};
+              contentControl = {value: await current.finish(), choices: dateFormat ? undefined : await entries.finish(), dateFormat, selectionOnly: await xml.name(control.name) === "dropDownList", description};
             }
           }
           const start = length;

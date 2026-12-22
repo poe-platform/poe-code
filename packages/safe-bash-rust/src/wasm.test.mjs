@@ -8,6 +8,7 @@ import "./background-execution.wasm.test.mjs";
 import "./conditional-profiles.wasm.test.mjs";
 import "./apply-patch-offsets.wasm.test.mjs";
 import "./apply-patch-trailing-empty.wasm.test.mjs";
+import "./apply-patch-endings.wasm.test.mjs";
 import "./pdf-font-embedding.wasm.test.mjs";
 import "./qpdf-rotation-inheritance.wasm.test.mjs";
 import "./wc-bytes.wasm.test.mjs";

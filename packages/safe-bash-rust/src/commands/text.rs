@@ -9242,6 +9242,8 @@ fn patch_record<'a>(source: &'a str, offsets: &[usize], index: usize) -> (&'a st
         (text, "\r\n")
     } else if let Some(text) = line.strip_suffix('\n') {
         (text, "\n")
+    } else if let Some(text) = line.strip_suffix('\r') {
+        (text, "\r")
     } else {
         (line, "")
     }
@@ -9741,15 +9743,23 @@ fn cmd_apply_patch(
                         Err(_) => return err_out("apply_patch: invalid UTF-8\n", 1),
                     };
                     let orig = raw_text.strip_prefix('\u{feff}').unwrap_or(raw_text);
-                    let terminated = orig_bytes.is_empty() || orig_bytes.ends_with(b"\n");
                     let mut offsets = vec![0];
-                    offsets.extend(orig.match_indices('\n').map(|(i, _)| i + 1));
+                    for (i, byte) in orig.bytes().enumerate() {
+                        if byte == b'\n'
+                            || (byte == b'\r' && orig.as_bytes().get(i + 1) != Some(&b'\n'))
+                        {
+                            offsets.push(i + 1);
+                        }
+                    }
                     if offsets.last() != Some(&orig.len()) {
                         offsets.push(orig.len());
                     }
                     let count = offsets.len() - 1;
-                    let default_ending = if count > 0 && patch_record(orig, &offsets, 0).1 == "\r\n" {
-                        "\r\n"
+                    let default_ending = if count > 0 {
+                        match patch_record(orig, &offsets, 0).1 {
+                            "" => "\n",
+                            ending => ending,
+                        }
                     } else {
                         "\n"
                     };
@@ -9821,7 +9831,6 @@ fn cmd_apply_patch(
                     }
 
                     let mut out_str = String::new();
-                    let mut last_ending = 0;
                     let mut emit = |text: &str, ending: &str| {
                         let ending = if ending.is_empty() {
                             default_ending
@@ -9830,7 +9839,6 @@ fn cmd_apply_patch(
                         };
                         out_str.push_str(text);
                         out_str.push_str(ending);
-                        last_ending = ending.len();
                     };
                     let mut pos = 0;
                     for (start, end, lines) in replacements {
@@ -9870,9 +9878,6 @@ fn cmd_apply_patch(
                                 emit(text, default_ending);
                             }
                         }
-                    }
-                    if !terminated {
-                        out_str.truncate(out_str.len() - last_ending);
                     }
                     out_str.into_bytes()
                 };
@@ -12238,10 +12243,10 @@ mod tests {
     fn apply_patch_source_records_preserve_matching_and_endings() {
         for (input, hunk, expected, code) in [
             ("", "+new", "new\n", 0),
-            ("\u{feff}", "+new", "new", 0),
+            ("\u{feff}", "+new", "new\n", 0),
             ("last", "-last", "", 0),
-            ("a\r\nb\nlast", "-b\n+B", "a\r\nB\r\nlast", 0),
-            ("a\nlast", " last\n+next", "a\nlast\nnext", 0),
+            ("a\r\nb\nlast", "-b\n+B", "a\r\nB\r\nlast\r\n", 0),
+            ("a\nlast", " last\n+next", "a\nlast\nnext\n", 0),
             (" b \nb\n", "-b\n+B", " b \nB\n", 0),
             (" b\nb \n", "-b\n+B", " b\nB\n", 0),
             ("“hi”\n", "-\"hi\"\n+hello", "hello\n", 0),

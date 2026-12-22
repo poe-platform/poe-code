@@ -5,7 +5,7 @@ import { retainXmlText } from "./retained-xml-text.js";
 import type { SofficeSnapshot } from "./retained-input.js";
 
 /** Retain date switches and refreshed results by field offset in caller storage. */
-export async function retainOdtDateFields(xml: RetainedXml, styles: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal, fieldName: "date" | "creation-date" | "modification-date" | "print-date" | "user-defined" | "editing-duration", value: SofficeSnapshot | SpanMap | number | undefined): Promise<IntegerTable | undefined> {
+export async function retainOdtDateFields(xml: RetainedXml, styles: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal, fieldName: "time" | "date" | "creation-date" | "modification-date" | "print-date" | "user-defined" | "editing-duration", value: SofficeSnapshot | SpanMap | number | undefined): Promise<IntegerTable | undefined> {
   const encoder = new TextEncoder(), decoder = new TextDecoder();
   let found = false;
   for await (const token of xml.tokens()) {
@@ -60,7 +60,7 @@ export async function retainOdtDateFields(xml: RetainedXml, styles: RetainedXml 
   };
   for (const document of [definitions, content]) {
     if (!document) continue;
-    for await (const style of document.elements(0, document.count, [fieldName === "editing-duration" ? "time-style" : "date-style"])) {
+    for await (const style of document.elements(0, document.count, [(fieldName === "time" || fieldName === "editing-duration") ? "time-style" : "date-style"])) {
       const name = await document.attribute(style, "name");
       if (!name) continue;
       const key = await retainXmlText(storage, document.xml.value(name, true), signal, false);
@@ -82,12 +82,17 @@ export async function retainOdtDateFields(xml: RetainedXml, styles: RetainedXml 
       const name = await content.attribute(field, "name");
       if (name) timestamp = await value.get(await retainXmlText(storage, xml.value(name, true), signal, false));
     }
-    if (fieldName === "date") {
+    if (fieldName === "date" || fieldName === "time") {
       const fixed = await text(content, await content.attribute(field, "fixed"));
       if (fixed !== "true" && fixed !== "1") continue;
-      const value = await content.attribute(field, "date-value");
+      const value = await content.attribute(field, `${fieldName}-value`);
       timestamp = value && value.length <= 64 ? await retainXmlText(storage, xml.value(value, true), signal, false) : undefined;
-      const adjustment = await text(content, await content.attribute(field, "date-adjust"));
+      if (fieldName === "time" && timestamp) {
+        const source = decoder.decode(await storage.read(timestamp.position, timestamp.size));
+        const bytes = encoder.encode("1970-01-01T" + source);
+        timestamp = {position: await storage.append(bytes), size: bytes.length};
+      }
+      const adjustment = await text(content, await content.attribute(field, `${fieldName}-adjust`));
       const duration = /^(-)?P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/.exec(adjustment);
       if (timestamp && duration) {
         // Writer floors signed adjustments to whole minutes. Use the authored
@@ -102,7 +107,7 @@ export async function retainOdtDateFields(xml: RetainedXml, styles: RetainedXml 
         }
       }
     }
-    const styles = document.elements(bounds.position, bounds.size + 1, [fieldName === "editing-duration" ? "time-style" : "date-style"]);
+    const styles = document.elements(bounds.position, bounds.size + 1, [(fieldName === "time" || fieldName === "editing-duration") ? "time-style" : "date-style"]);
     const style = await styles.next();
     if (style.done) continue;
     const rendered = await render(document, style.value, timestamp);

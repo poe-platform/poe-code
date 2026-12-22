@@ -4,6 +4,8 @@ Edit an Excel workbook as structured data while keeping the supported workbook d
 
 Use it beneath an import/export workflow that needs more than rows of text, such as changing values while retaining supported comments and formatting. XLSB import and explicit rejection or loss diagnostics make the documented format boundaries visible.
 
+`replaceXlsxText(bytes, { search, replacement }, context)` replaces case-sensitive whole names directly in an XLSX package, including hidden cells, rich strings, formula string literals, validation prompts, comments, authors, properties, and all print headers and footers. It preserves formulas outside string literals, print control codes, run formatting, and untouched package parts. Replacement text spanning rich-text runs takes the first run's formatting. Register it as a codec's `replaceText` handler to use `engine.replaceText` with explicit input and output capabilities.
+
 ```mermaid
 flowchart LR
     Need["Workbook that must remain<br/>useful after an edit"] --> Work["Update supported cells and<br/>retained workbook metadata"]

@@ -1,0 +1,25 @@
+--- a/splash/SplashBitmap.cc
++++ b/splash/SplashBitmap.cc
+@@ -174,9 +174,19 @@
+         return SplashError::OpenFile;
+     }
+ 
+-    const SplashError e = this->writePNMFile(f);
+-
+-    fclose(f);
++    // Raster rows otherwise become individual synchronous filesystem calls in Wasm.
++    char buffer[65536];
++    if (setvbuf(f, buffer, _IOFBF, sizeof(buffer)) != 0) {
++        fclose(f);
++        return SplashError::Generic;
++    }
++    SplashError e = this->writePNMFile(f);
++    if (ferror(f)) {
++        e = SplashError::Generic;
++    }
++    if (fclose(f) != 0) {
++        e = SplashError::Generic;
++    }
+     return e;
+ }
+ 

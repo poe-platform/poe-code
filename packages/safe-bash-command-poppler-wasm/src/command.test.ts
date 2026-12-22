@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
-import { createMemoryFuseFileSystem } from '@poe-code/safe-fs/core';
+import { createHash } from 'node:crypto';
+import { createMemoryFuseFileSystem, FsError } from '@poe-code/safe-fs/core';
 import { readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
 import { toByteSource, type CommandDefinition } from 'safe-bash-contracts';
 import { createPopplerCommand, createPopplerCommands, preloadPopplerWasm } from './index.js';
@@ -135,5 +136,56 @@ test('pdftocairo writes PostScript without a precreated temporary directory', as
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, '');
     assert.ok(new TextDecoder().decode(await readFuseFile(fs, '/output.ps')).startsWith('%!PS-Adobe-3.0'));
+  } finally { await fs.destroy(); }
+});
+
+for (const gray of [false, true]) test(`PNM ${gray ? 'gray' : 'RGB'} output batches raster rows for remote filesystems`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  let writes = 0;
+  const remote = { ...fs, async write(...args: Parameters<NonNullable<typeof fs.write>>) {
+    writes++;
+    return fs.write!(...args);
+  } };
+  try {
+    await writeFuseFile(fs, '/input.pdf', new TextEncoder().encode(new TextDecoder().decode(document()).replace('100 100', '480 336')));
+    const result = await run(createPopplerCommand('pdftoppm'), ['-r', '300', '-singlefile', ...(gray ? ['-gray'] : []), '/input.pdf', '/page'], remote);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const pixels = await readFuseFile(fs, '/page.' + (gray ? 'pgm' : 'ppm'));
+    assert.equal(pixels.length, 17 + 2000 * 1400 * (gray ? 1 : 3));
+    assert.equal(createHash('sha256').update(pixels).digest('hex'), gray
+      ? 'b239852106453db0f6013b9483a06a3a78e90ba353cbd7b0be3b7415390080b3'
+      : 'd429839e2352603d4356c4740af284e3157b211baa85742efc3de6626ce10dbb');
+    // At 10ms per filesystem round trip, row-sized writes exceed 28 seconds.
+    assert.ok(writes <= 256, `${writes} filesystem writes for one page`);
+  } finally { await fs.destroy(); }
+});
+
+for (const scale of [16, 2000]) test(`PNM reports write failure ${scale === 16 ? 'on close' : 'while filling the buffer'}`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  let failed = false, writes = 0;
+  try {
+    await writeFuseFile(fs, '/input.pdf', document());
+    const remote = { ...fs, async write(...args: Parameters<NonNullable<typeof fs.write>>) {
+      if (++writes === (scale === 16 ? 1 : 3)) { failed = true; throw new FsError('ENOSPC'); }
+      return fs.write!(...args);
+    } };
+    const result = await run(createPopplerCommand('pdftoppm'), ['-scale-to', String(scale), '-singlefile', '/input.pdf', '/page'], remote);
+    assert.ok(failed);
+    assert.notEqual(result.exitCode, 0);
+  } finally { await fs.destroy(); }
+});
+
+test('PNM completes short filesystem writes without losing buffered pixels', async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, '/input.pdf', document());
+    const command = createPopplerCommand('pdftoppm');
+    const args = ['-scale-to', '32', '-singlefile', '/input.pdf'];
+    assert.equal((await run(command, [...args, '/reference'], fs)).exitCode, 0);
+    const remote = { ...fs, async write(...[ino, fh, offset, bytes, options]: Parameters<NonNullable<typeof fs.write>>) {
+      return fs.write!(ino, fh, offset, bytes.subarray(0, 997), options);
+    } };
+    assert.equal((await run(command, [...args, '/partial'], remote)).exitCode, 0);
+    assert.deepEqual(await readFuseFile(fs, '/partial.ppm'), await readFuseFile(fs, '/reference.ppm'));
   } finally { await fs.destroy(); }
 });

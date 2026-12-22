@@ -90,6 +90,7 @@ run('patch', ['--batch', '--directory', directory, '-p1', '-i', join(packageRoot
 run('patch', ['--batch', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/pdfunite-size.patch')]);
 run('patch', ['--batch', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/structure-classes.patch')]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/usage-write.patch')]);
+run('patch', ['--batch', '--directory', directory, '-p1', '-i', join(packageRoot, 'scripts/pnm-buffer.patch')]);
 const names = ['pdftotext', 'pdftoppm', 'pdftocairo', 'pdfinfo', 'pdfunite', 'pdfseparate', 'pdfimages', 'pdftohtml', 'pdftops', 'pdfdetach', 'pdfattach', 'pdffonts'];
 // Link the upstream CLI entrypoints together so fonts, character maps and the
 // PDF engine are packaged once. Each invocation still gets its own worker.

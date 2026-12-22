@@ -1,3 +1,4 @@
+import { fourierPixelSteps } from "./fourier.js";
 import { MagickDebug } from "./debug.js";
 import { MagickResourceLimits } from "./resource-limits.js";
 import { compositeStoredView, prepareStored16BitOutput, prepareStoredInactiveAlphaOutput } from "./pixel-views.js";
@@ -15423,8 +15424,22 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
         }
         if (t === "-fft" || t === "+fft") {
             if (!stack.length) throw new Error(`no images found for operation '${t}'`);
-            const image = stack[0]!;
-            analysis.warnings += `magick: delegate library support not built-in \`${(image as MagickImage)[magickInput]?.filePath ?? ""}' (FFTW) @ warning/fourier.c/ForwardFourierTransformImage/922.\n`;
+            const result: RgbaImage[] = [];
+            let image = stack[0]!;
+            const size = Math.ceil(Math.max(image.width, image.height) / 2) * 2;
+            const dimensions = { width: size, height: size * 2, hasAlpha: image.hasAlpha };
+            state.resources.check([{ width: size, height: size }, { width: size, height: size }]);
+            if (image.width !== size || image.height !== size)
+                image = yield* applyMagickRasterSteps(image, extendEdgePixelSteps(image, size, size, true, state.virtualPixel, state.background), signal, { ...image, width: size, height: size });
+            const rows = yield* applyMagickRasterSteps(image, fourierPixelSteps(image, false, false, false), signal, dimensions);
+            const output = yield* applyMagickRasterSteps(rows, fourierPixelSteps(image, true, t === "-fft", !state.optionProperties?.["fourier:normalize"] || state.optionProperties["fourier:normalize"]?.toLowerCase() === "forward"), signal, dimensions);
+            const length = size * size * 4;
+            for (let part = 0; part < 2; part++) result.push({ ...output, height: size, bitsPerSample: 32, isPalette: false,
+                data: output.data.subarray(part * length, (part + 1) * length),
+                data16: output.data16!.subarray(part * length, (part + 1) * length),
+                evaluateSamples: output.evaluateSamples!.subarray(part * length, (part + 1) * length),
+                ...(output.hueSamples ? { hueSamples: output.hueSamples.subarray(part * length, (part + 1) * length) } : {}) });
+            stack = result;
             i++;
             continue;
         }
@@ -19040,11 +19055,32 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
             continue;
         }
         if (!operandsOnly && (token === "-fft" || token === "+fft")) {
-            stackStep(async stack => {
+            const { virtualPixel, background, optionProperties, resources } = state;
+            stackStep(async (stack, backend) => {
                 if (!stack.length) throw new Error(`no images found for operation '${token}'`);
-                const image = (await stack.get(0))! as StoredMagickImage;
-                analysis.warnings += `magick: delegate library support not built-in \`${image[magickInput]?.filePath ?? ""}' (FFTW) @ warning/fourier.c/ForwardFourierTransformImage/922.\n`;
-                return stack;
+                resources.checkCount(2);
+                const result = new StoredImageStack(backend.storage, signal, stack);
+                let image = (await stack.get(0))!;
+                const size = Math.ceil(Math.max(image.width, image.height) / 2) * 2;
+                const dimensions = { width: size, height: size * 2, hasAlpha: image.hasAlpha };
+                // Two complex scanlines (up to CMYKA), one channel pair,
+                // and Bluestein's four convolution arrays.
+                const workspace = (size * 12 + 4 * 2 ** Math.ceil(Math.log2(2 * size - 1))) * 8;
+                const release = backend.storage.memoryBudget?.reserve(workspace);
+                try {
+                    resources.check([{ width: size, height: size }], true);
+                    if (image.width !== size || image.height !== size)
+                        image = await transformStoredMagickRaster(image, backend, extendEdgePixelSteps(image, size, size, true, virtualPixel, background), signal, { ...image, width: size, height: size });
+                    const rows = await transformStoredMagickRaster(image, backend, fourierPixelSteps(image, false, false, false), signal, dimensions);
+                    const output = await transformStoredMagickRaster(rows, backend, fourierPixelSteps(image, true, token === "-fft", !optionProperties?.["fourier:normalize"] || optionProperties["fourier:normalize"]?.toLowerCase() === "forward"), signal, dimensions);
+                    const length = size * size * 4;
+                    for (let part = 0; part < 2; part++) await result.push({ ...output, height: size, bitsPerSample: 32, isPalette: false,
+                        position: output.position + part * length,
+                        storedData16: { position: output.storedData16!.position + part * length * 2, length },
+                        storedEvaluateSamples: output.storedEvaluateSamples! + part * length * 8,
+                        ...(output.storedHueSamples === undefined ? {} : { storedHueSamples: output.storedHueSamples + part * length * 8 }) });
+                } finally { release?.(); }
+                return result;
             });
             continue;
         }

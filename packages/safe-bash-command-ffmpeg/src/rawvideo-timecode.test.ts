@@ -17,7 +17,7 @@ for (const codec of ["rawvideo", "libx264"]) {
         args: ["-v", "error", "-f", "rawvideo", "-pixel_format", "yuv420p", "-video_size", "16x16",
           "-framerate", "5", "-i", "/in", "-c:v", codec, "-pix_fmt", codec === "rawvideo" ? "rgb24" : "yuv420p",
           "-timecode", `00:00:0${seconds}:00`, "-bitexact", "-f", "mov", "/out"],
-        cwd: "/", env: {}, signal: new AbortController().signal,
+        command: "ffmpeg", cwd: "/", env: {}, signal: new AbortController().signal,
         stdin: (async function* () {})(), stdout: { async write() {} },
         stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
       }, volume);

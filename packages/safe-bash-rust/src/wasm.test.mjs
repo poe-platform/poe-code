@@ -24676,7 +24676,7 @@ test("qpdf selects JSON sections and emits versioned objects without decoding om
           for (const backend of [shell, bash]) await backend.exec("rm -f stream-*");
           const script = `qpdf ${path} --json=${version} ${keys.map(k => "--json-key=" + k).join(" ")} --json-stream-data=${mode} --json-stream-prefix=stream-`;
           // Native qpdf inserts the separator between prefix and object number.
-          const want = await shell.exec(script), got = await bash.exec(script.replace("--json-stream-prefix=stream-", "--json-stream-prefix=stream"));
+          const want = await shell.exec(script), got = await bash.exec(script);
           assert.equal(want.exitCode, 0, want.stderr);
           assert.deepEqual([got.exitCode, got.stderr], [want.exitCode, want.stderr], script);
           const expected = JSON.parse(want.stdout);
@@ -24884,14 +24884,14 @@ test("qpdf JSON decode levels preserve raw filters and bytes or export decoded s
     for (const level of ["none", "generalized", "specialized", "all"]) for (const mode of ["none", "inline", "file"]) {
       const script = `qpdf in.pdf --json --json-key=qpdf --json-object=7 --json-object=8 --json-stream-prefix=stream- --json-stream-data=${mode} --decode-level=${level}`;
       // Native qpdf inserts the separator between prefix and object number.
-          const want = await shell.exec(script), got = await bash.exec(script.replace("--json-stream-prefix=stream-", "--json-stream-prefix=stream"));
+      const want = await shell.exec(script), got = await bash.exec(script);
       assert.equal(want.exitCode, 0, want.stderr);
       assert.deepEqual([got.exitCode, got.stderr], [want.exitCode, want.stderr], script);
       assert.deepEqual(JSON.parse(got.stdout), JSON.parse(want.stdout), script);
       const native = structuredClone(snapshots[`${level === "none" ? "none" : "generalized"}-${mode === "file" ? "inline" : mode}`]);
       native.parameters.decodelevel = level;
       if (mode === "file") for (const [key, {stream}] of Object.entries(native.qpdf[1])) {
-        stream.datafile = "stream-" + key.slice(4).split(" ")[0];
+        stream.datafile = "stream--" + key.slice(4).split(" ")[0];
         const bytes = Buffer.from(stream.data, "base64"); delete stream.data;
         assert.deepEqual(Buffer.from(await readFuseFile(bash.fs, "/" + stream.datafile)), bytes, script);
         assert.deepEqual(Buffer.from(await readFuseFile(fs, "/" + stream.datafile)), bytes, script);

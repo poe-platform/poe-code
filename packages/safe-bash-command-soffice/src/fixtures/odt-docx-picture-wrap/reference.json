@@ -1,0 +1,102 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "attachmentSHA256": "44affd15eefc8a586fef2f3dae2469be956d6a4d027bcfefa19fa7e6eadbbcac",
+  "cases": [
+    {
+      "file": "odt-picture-wrap-jpeg-none-gap6.odt",
+      "sha256": "41374a495c3b59d43281f668aa0477c02ea9cf1493a3e543c54c4b35f7a147ae",
+      "behindDoc": "0",
+      "distances": {
+        "distL": "76200",
+        "distT": "76200",
+        "distR": "76200",
+        "distB": "76200"
+      },
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "914400",
+        "cy": "914400"
+      },
+      "order": [
+        "\ufffc",
+        "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48",
+        "B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+      ]
+    },
+    {
+      "file": "odt-picture-wrap-jpeg-none.odt",
+      "sha256": "e18b69dfad39b001540b27f32878925b89367a72a12820775d1405911319a959",
+      "behindDoc": "0",
+      "distances": {
+        "distL": "0",
+        "distT": "0",
+        "distR": "0",
+        "distB": "0"
+      },
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "914400",
+        "cy": "914400"
+      },
+      "order": [
+        "\ufffc",
+        "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48",
+        "B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+      ]
+    },
+    {
+      "file": "odt-picture-wrap-png-none-gap6.odt",
+      "sha256": "8847148352318353006c1f4384fd2ebf59345c49013e3417c6fe0922ec592b88",
+      "behindDoc": "0",
+      "distances": {
+        "distL": "76200",
+        "distT": "76200",
+        "distR": "76200",
+        "distB": "76200"
+      },
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "914400",
+        "cy": "914400"
+      },
+      "order": [
+        "\ufffc",
+        "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48",
+        "B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+      ]
+    },
+    {
+      "file": "odt-picture-wrap-png-none.odt",
+      "sha256": "c7faaf95339b2cfd3bdb401671deb0f0bc9ff215d7bd383cd91a536d984bfe36",
+      "behindDoc": "0",
+      "distances": {
+        "distL": "0",
+        "distT": "0",
+        "distR": "0",
+        "distB": "0"
+      },
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "914400",
+        "cy": "914400"
+      },
+      "order": [
+        "\ufffc",
+        "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48",
+        "B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+      ]
+    }
+  ]
+}

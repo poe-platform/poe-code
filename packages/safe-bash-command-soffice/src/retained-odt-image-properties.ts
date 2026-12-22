@@ -5,13 +5,14 @@ import { odtLength } from "./odt-length.js";
 import { odfBorders, type OdpCellBorders } from "./odp-cell-borders.js";
 
 /** Body picture properties resolve graphic styles without retaining images in memory. */
-export async function retainOdtImageProperties(xml: RetainedXml, stylesXml: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal): Promise<{crops: IntegerTable; monochrome: IntegerTable; grayscale: IntegerTable; watermark: IntegerTable; behindText: IntegerTable; outlines: SpanMap}> {
+export async function retainOdtImageProperties(xml: RetainedXml, stylesXml: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal): Promise<{crops: IntegerTable; monochrome: IntegerTable; grayscale: IntegerTable; watermark: IntegerTable; behindText: IntegerTable; topAndBottom: IntegerTable; outlines: SpanMap}> {
   const content = new OfficeXml(xml, storage, signal), definitions = stylesXml ? new OfficeXml(stylesXml, storage, signal) : undefined;
   await content.retain();
   if (definitions) await definitions.retain();
   const styles = new SpanMap(storage, signal), crops = new IntegerTable(storage), monochrome = new IntegerTable(storage), grayscale = new IntegerTable(storage), watermark = new IntegerTable(storage);
-  const outlines = new SpanMap(storage, signal), behindText = new IntegerTable(storage);
+  const outlines = new SpanMap(storage, signal), behindText = new IntegerTable(storage), topAndBottom = new IntegerTable(storage);
   let defaultBorders: OdpCellBorders = {};
+  let defaultMargins: Record<string, string> = {};
   let count = 0, fallback: string | undefined, defaultMode: string | undefined, defaultWrap: string | undefined, defaultRunThrough: string | undefined;
   const attribute = async (source: OfficeXml, element: OfficeElement, name: string, maximum = 4096) => {
     const range = await source.attribute(element, name);
@@ -32,23 +33,28 @@ export async function retainOdtImageProperties(xml: RetainedXml, stylesXml: Reta
       for await (const style of source.elements(scope.open + 1, scope.end, ["style", "default-style"], true)) {
         if (await attribute(source, style, "family", 64) !== "graphic") continue;
         let clip: string | undefined, mode: string | undefined, wrap: string | undefined, runThrough: string | undefined;
-        const borders = new Map<string, string>();
+        const borders = new Map<string, string>(), margins: Record<string, string> = {};
         for await (const properties of source.elements(style.open + 1, style.end, ["graphic-properties"], true)) {
           clip = await attribute(source, properties, "clip", 512) ?? clip;
           mode = await attribute(source, properties, "color-mode", 64) ?? mode;
           wrap = await attribute(source, properties, "wrap", 64) ?? wrap;
           runThrough = await attribute(source, properties, "run-through", 64) ?? runThrough;
+          const margin = await attribute(source, properties, "margin", 64);
+          for (const side of ["left", "top", "right", "bottom"]) {
+            const value = await attribute(source, properties, `margin-${side}`, 64) ?? margin;
+            if (value !== undefined) margins[side] = value;
+          }
           for (const name of ["border", "border-top", "border-left", "border-bottom", "border-right"]) {
             const value = await attribute(source, properties, name, 64);
             if (value !== undefined) borders.set(name, value);
           }
         }
         const edges = odfBorders(borders, "paragraph");
-        if (await source.name(style.name) === "default-style") { fallback = clip ?? fallback; defaultMode = mode ?? defaultMode; defaultWrap = wrap ?? defaultWrap; defaultRunThrough = runThrough ?? defaultRunThrough; defaultBorders = {...defaultBorders, ...edges}; continue; }
+        if (await source.name(style.name) === "default-style") { fallback = clip ?? fallback; defaultMode = mode ?? defaultMode; defaultWrap = wrap ?? defaultWrap; defaultRunThrough = runThrough ?? defaultRunThrough; defaultBorders = {...defaultBorders, ...edges}; defaultMargins = {...defaultMargins, ...margins}; continue; }
         const name = await attribute(source, style, "name");
         if (name === undefined) continue;
         const parent = await attribute(source, style, "parent-style-name");
-        await styles.set(await retain(name), await retain(JSON.stringify({clip, mode, wrap, runThrough, parent, borders: edges})));
+        await styles.set(await retain(name), await retain(JSON.stringify({clip, mode, wrap, runThrough, parent, borders: edges, margins})));
         count++;
       }
     }
@@ -56,17 +62,19 @@ export async function retainOdtImageProperties(xml: RetainedXml, stylesXml: Reta
   for await (const frame of content.elements(0, content.count, ["frame"], true)) {
     let name = await attribute(content, frame, "style-name"), clip: string | undefined, mode: string | undefined, wrap: string | undefined, runThrough: string | undefined, remaining = count;
     let borders: OdpCellBorders = {};
+    let margins: Record<string, string> = {};
     while (name !== undefined) {
       signal.throwIfAborted();
       const span = await styles.get(await retain(name));
       if (!span) break;
       if (!remaining--) throw new Error("Cyclic ODT picture crop style inheritance");
-      const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {clip?: string; mode?: string; wrap?: string; runThrough?: string; parent?: string; borders: OdpCellBorders};
+      const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {clip?: string; mode?: string; wrap?: string; runThrough?: string; parent?: string; borders: OdpCellBorders; margins: Record<string, string>};
       clip ??= style.clip;
       mode ??= style.mode;
       wrap ??= style.wrap;
       runThrough ??= style.runThrough;
       borders = {...style.borders, ...borders};
+      margins = {...style.margins, ...margins};
       name = style.parent;
     }
     borders = {...defaultBorders, ...borders};
@@ -79,6 +87,17 @@ export async function retainOdtImageProperties(xml: RetainedXml, stylesXml: Reta
     if ((mode ?? defaultMode)?.trim() === "greyscale") await grayscale.set(BigInt(frame.name.start), 1n);
     if ((mode ?? defaultMode)?.trim() === "watermark") await watermark.set(BigInt(frame.name.start), 1n);
     if ((wrap ?? defaultWrap)?.trim() === "run-through" && (runThrough ?? defaultRunThrough)?.trim() === "background") await behindText.set(BigInt(frame.name.start), 1n);
+    if ((wrap ?? defaultWrap)?.trim() === "none") {
+      margins = {...defaultMargins, ...margins};
+      const bytes = new Uint8Array(32), view = new DataView(bytes.buffer);
+      for (const [index, side] of ["left", "top", "right", "bottom"].entries()) {
+        // Writer stores frame distances in twips; DrawingML uses unsigned EMUs.
+        const distance = Math.max(0, Math.round(odtLength(margins[side] ?? "0pt") * 20)) * 635;
+        if (!Number.isSafeInteger(distance) || distance > 4294967295) throw new Error("Invalid ODT picture wrap distance");
+        view.setFloat64(index * 8, distance);
+      }
+      await topAndBottom.set(BigInt(frame.name.start), BigInt(await storage.append(bytes)));
+    }
     clip = (clip ?? fallback)?.trim();
     if (!clip || clip === "auto") continue;
     if (!clip.startsWith("rect(") || !clip.endsWith(")")) throw new Error("Invalid ODT picture crop");
@@ -97,5 +116,5 @@ export async function retainOdtImageProperties(xml: RetainedXml, stylesXml: Reta
     for (const [index, value] of [values[3]!, values[0]!, values[1]!, values[2]!].entries()) view.setFloat64(index * 8, value);
     await crops.set(BigInt(frame.name.start), BigInt(await storage.append(bytes)));
   }
-  return {crops, monochrome, grayscale, watermark, behindText, outlines};
+  return {crops, monochrome, grayscale, watermark, behindText, topAndBottom, outlines};
 }

@@ -1981,6 +1981,49 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   const hasBalance = storySections?.some(section => section.balanceColumns);
   let balanceCursor = 0, balanceHeight: number | undefined, balanceUsed = 0;
   let work = 0;
+  const paintImage = (block: DocBlock, blockIndex: number, imageLeft: number, imageTop: number) => {
+    const b = block.imageBytes!;
+    const isPng = b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
+    const isJpg = b.length > 3 && b[0] === 0xff && b[1] === 0xd8;
+    if (!isPng && !isJpg) throw new Error("Unsupported DOCX image");
+    if (isJpg) decodeJpegImage(b);
+    const embedded = block.imageOpacity === 0 ? undefined : isPng ? doc.embedPng(b) : doc.embedJpg(b);
+    const w = block.width ?? 400;
+    const h = block.height ?? 210;
+    const contentStart = page.getContentAst().length;
+    let imageX = imageLeft + (block.flipHorizontal ? w : 0), imageY = block.flipVertical ? imageTop : imageTop - h;
+    let imageWidth = block.flipHorizontal ? -w : w, imageHeight = block.flipVertical ? -h : h;
+    const crop = block.crop?.some(value => value !== 0) ? docxImagePdfCrop(block) : undefined;
+    if (crop) {
+      imageWidth *= 100000 / (100000 - crop[0] - crop[2]);
+      imageHeight *= 100000 / (100000 - crop[1] - crop[3]);
+      imageX -= imageWidth * crop[0] / 100000;
+      imageY -= imageHeight * crop[3] / 100000;
+    }
+    if (embedded) {
+      page.drawImage(embedded, {x: imageX, y: imageY, width: imageWidth, height: imageHeight});
+      if (crop) {
+        const nodes = page.getContentAst(), image = nodes.pop()!;
+        nodes.push({kind: "graphics-group", ops: [
+          {kind: "path-op", segments: [{kind: "rect", x: imageLeft, y: imageTop - h, width: w, height: h}], paint: "n", clip: "W"},
+          image
+        ]});
+        page.setContentAst(nodes);
+      }
+      pictureOpacity(block.imageOpacity);
+      paintOdtPictureFrame(page, block.frameBorders, imageLeft, imageTop - h, w, h, block.frameShadow, block.framePadding);
+      paintOdtPictureGlow(doc, page, block.drawGlow, imageLeft, imageTop - h, w, h);
+      paintOdtPictureDrawShadow(doc, page, block.drawShadow, imageLeft, imageTop - h, w, h);
+      if (block.rotation) {
+        const content = page.getContentAst(), drawing = content.pop()!;
+        content.push({kind: "graphics-group", ops: [
+          {kind: "state-op", operator: "cm", operands: docxImageRotationMatrix(block.rotation, imageLeft, imageTop - h, w, h).map(value => cosNumber(value))}, drawing
+        ]});
+        page.setContentAst(content);
+      }
+    }
+    tags?.add(page, blockIndex, "Figure", contentStart, block.alt);
+  };
   for (const measuring of hasBalance || blocks.some(block => block.keepNext || block.keepLines) ? [true, false] : [false]) {
   sectionIndex = 0; sectionStart = 1; stories = storySections?.[0];
   currentSize = blocks[0]?.pageSize ?? {width, height};
@@ -4690,14 +4733,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       // The following paragraph supplies its own ascent and authored spacing.
       if (block.htmlCellPadding === undefined && !layout.baselineInset) y -= 14;
     } else if (block.kind === "image" && block.imageBytes) {
-      const b = block.imageBytes;
-      const isPng = b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
-      const isJpg = b.length > 3 && b[0] === 0xff && b[1] === 0xd8;
-      if (!isPng && !isJpg) throw new Error("Unsupported DOCX image");
-      if (isJpg) decodeJpegImage(b);
-      const embedded = block.imageOpacity === 0 ? undefined : isPng ? doc.embedPng(b) : doc.embedJpg(b);
-      const w = block.width ?? 400;
-      const h = block.height ?? 210;
+      if (block.pagePosition?.pageNumber !== undefined) continue;
+      const w = block.width ?? 400, h = block.height ?? 210;
       const margins = block.imageMargins;
       const boxWidth = w + (margins?.left ?? 0) + (margins?.right ?? 0);
       const boxHeight = h + (margins?.top ?? 0) + (margins?.bottom ?? 0);
@@ -4735,39 +4772,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       // This is the same line frame used by retained Writer and FlyCnt::SetBase.
       const imageLeft = block.pagePosition?.x ?? left() + imageLineOffset + imageAdvance + (margins?.left ?? 0), imageTop = block.pagePosition ? height - block.pagePosition.y
         : y + (writerPageGeometry ? layout.baselineInset + boxHeight - imageLineAscent : 0) - (margins?.top ?? 0);
-      const contentStart = page.getContentAst().length;
-      let imageX = imageLeft + (block.flipHorizontal ? w : 0), imageY = block.flipVertical ? imageTop : imageTop - h;
-      let imageWidth = block.flipHorizontal ? -w : w, imageHeight = block.flipVertical ? -h : h;
-      const crop = block.crop?.some(value => value !== 0) ? docxImagePdfCrop(block) : undefined;
-      if (crop) {
-        imageWidth *= 100000 / (100000 - crop[0] - crop[2]);
-        imageHeight *= 100000 / (100000 - crop[1] - crop[3]);
-        imageX -= imageWidth * crop[0] / 100000;
-        imageY -= imageHeight * crop[3] / 100000;
-      }
-      if (embedded) {
-        page.drawImage(embedded, {x: imageX, y: imageY, width: imageWidth, height: imageHeight});
-        if (crop) {
-          const nodes = page.getContentAst(), image = nodes.pop()!;
-          nodes.push({kind: "graphics-group", ops: [
-            {kind: "path-op", segments: [{kind: "rect", x: imageLeft, y: imageTop - h, width: w, height: h}], paint: "n", clip: "W"},
-            image
-          ]});
-          page.setContentAst(nodes);
-        }
-        pictureOpacity(block.imageOpacity);
-        paintOdtPictureFrame(page, block.frameBorders, imageLeft, imageTop - h, w, h, block.frameShadow, block.framePadding);
-        paintOdtPictureGlow(doc, page, block.drawGlow, imageLeft, imageTop - h, w, h);
-        paintOdtPictureDrawShadow(doc, page, block.drawShadow, imageLeft, imageTop - h, w, h);
-        if (block.rotation) {
-          const content = page.getContentAst(), drawing = content.pop()!;
-          content.push({kind: "graphics-group", ops: [
-            {kind: "state-op", operator: "cm", operands: docxImageRotationMatrix(block.rotation, imageLeft, imageTop - h, w, h).map(value => cosNumber(value))}, drawing
-          ]});
-          page.setContentAst(content);
-        }
-      }
-      tags?.add(page, blockIndex, "Figure", contentStart, block.alt);
+      paintImage(block, blockIndex, imageLeft, imageTop);
       if (!block.pagePosition) {
         imageAdvance += boxWidth; imageLineHeight = Math.max(imageLineHeight, boxHeight);
         if (!block.imageContinues) {
@@ -4799,6 +4804,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     const after = docxStoryLayout(page.width, page.height, stories, index + 1, doc.pageCount, number, pageMargins[index], sectionPages[index], pageNumberFormat);
     if (after.top < before.top || after.bottom > before.bottom)
       return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, rtf, tagged, skipEmptyPages, exportNotes, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes}, doc.pageCount, footnotePass);
+  }
+  for (const [index, block] of blocks.entries()) {
+    if (++work % 32 === 0) yield undefined;
+    const position = block.pagePosition;
+    if (block.kind !== "image" || !block.imageBytes || position?.pageNumber === undefined || position.pageNumber > doc.pageCount) continue;
+    page = doc.getPage(position.pageNumber - 1);
+    paintImage(block, index, position.x, page.height - position.y);
   }
   for (const page of glyphPages.keys()) page.setContentAst(page.getContentAst());
   if (stories || pageBorders?.length) for (let index = 0; index < doc.pageCount; index++) {

@@ -17,7 +17,7 @@ export function odtImageRotation(placement: {width: number; height: number; page
   if (placement.pagePosition) {
     const center = {x: placement.width / 2, y: placement.height / 2};
     odfDrawTransform([center], transform);
-    placement.pagePosition = {x: center.x - placement.width / 2, y: center.y - placement.height / 2};
+    placement.pagePosition = {...placement.pagePosition, x: center.x - placement.width / 2, y: center.y - placement.height / 2};
   } else {
     const radians = rotation * Math.PI / 180, cos = Math.abs(Math.cos(radians)), sin = Math.abs(Math.sin(radians));
     const horizontal = (placement.width * cos + placement.height * sin - placement.width) / 2;

@@ -32,11 +32,13 @@ export function odtImagePath(href: string | undefined): string {
   return path;
 }
 
-export function odtImagePlacement(width: string | undefined, height: string | undefined, anchor: string | undefined, x: string | undefined, y: string | undefined) {
+export function odtImagePlacement(width: string | undefined, height: string | undefined, anchor: string | undefined, x: string | undefined, y: string | undefined, anchorPageNumber?: string) {
   const size = {width: odtLength(width), height: odtLength(height)};
   if (size.width <= 0 || size.height <= 0) throw new Error("Invalid ODT image dimensions");
   if (anchor !== undefined && anchor !== "as-char" && anchor !== "page") throw new Error("Unsupported ODT image anchor");
-  return {...size, pagePosition: anchor === "page" ? {x: odtLength(x ?? "0pt"), y: odtLength(y ?? "0pt")} : undefined};
+  const pageNumber = anchor === "page" && anchorPageNumber !== undefined ? Number(anchorPageNumber) : 0;
+  if (!Number.isSafeInteger(pageNumber) || pageNumber < 0) throw new Error("Invalid ODT image anchor page number");
+  return {...size, pagePosition: anchor === "page" ? {x: odtLength(x ?? "0pt"), y: odtLength(y ?? "0pt"), ...(pageNumber ? {pageNumber} : {})} : undefined};
 }
 
 export type OdtImageMargins = {left?: number; top?: number; right?: number; bottom?: number};

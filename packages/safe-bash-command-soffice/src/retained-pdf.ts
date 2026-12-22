@@ -308,10 +308,41 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
     }
   };
+  const paintImage = async (image: RetainedImage, imageLeft: number, imageTop: number) => {
+    const retained = await retainPdfImage(storage, image, signal, losslessImages, imageQuality, maxImageResolution);
+    if (!retained) throw new Error("Invalid referenced DOCX image");
+    if (retained.jpeg && retained.position === image.position) await decodeJpegToStorage({size: retained.size, read: (offset, length) => storage.read(retained.position + offset, length)}, storage, signal);
+    if (pdf.tags) await pdf.append(await pdf.tags.begin("Figure", image.alt));
+    await pdf.image(retained, {
+      x: imageLeft + (image.flipHorizontal ? image.width : 0),
+      y: image.flipVertical ? imageTop : imageTop - image.height,
+      width: image.flipHorizontal ? -image.width : image.width,
+      height: image.flipVertical ? -image.height : image.height,
+      rotation: image.rotation ?? 0
+    }, docxImagePdfCrop(image), image.opacity, image.frameBorders, image.frameShadow, image.framePadding, image.drawShadow, image.drawGlow);
+    if (pdf.tags) await pdf.append(pdf.tags.end());
+  };
+  // Index explicit page anchors before pagination, including pictures authored
+  // after their target page. Keep only block links in caller-owned storage.
+  let pageImages: IntegerTable | undefined, nextPageImage: IntegerTable | undefined;
+  for (let block = snapshot.count - 1; text.image && block >= 0; block--) {
+    await yieldTurn(signal);
+    const pageNumber = (await text.image(snapshot, block))?.pagePosition?.pageNumber;
+    if (pageNumber === undefined) continue;
+    pageImages ??= new IntegerTable(storage);
+    nextPageImage ??= new IntegerTable(storage);
+    await nextPageImage.set(BigInt(block), await pageImages.get(BigInt(pageNumber)) ?? 0n);
+    await pageImages.set(BigInt(pageNumber), BigInt(block + 1));
+  }
   const finishPage = async () => {
     if (pdf.tags) await pdf.append(pdf.tags.end());
     await finishColumnSeparators();
     await finishColumnNotes();
+    for (let entry = await pageImages?.get(BigInt(page)); entry; entry = await nextPageImage!.get(entry - 1n)) {
+      await yieldTurn(signal);
+      const image = (await text.image!(snapshot, Number(entry - 1n)))!;
+      await paintImage(image, image.pagePosition!.x, height - image.pagePosition!.y);
+    }
     for (const line of docxPageBorderPaint(pageBorders, width, height, currentSize.margins ?? stories?.margins)) {
       signal.throwIfAborted();
       if (line.fill) {
@@ -567,10 +598,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (image.pagePosition?.horizontalRelativeFrom === "margin") throw new Error("Unsupported DOCX floating picture: margin-relative PDF export");
       if (image.pagePosition?.behindText) throw new Error("Unsupported DOCX floating picture: behind-text PDF export");
       if (measuring && stories?.balanceColumns) await balanceDisabled.set(BigInt(sectionIndex), 1n);
-      if (measuring) continue;
-      const retained = await retainPdfImage(storage, image, signal, losslessImages, imageQuality, maxImageResolution);
-      if (!retained) throw new Error("Invalid referenced DOCX image");
-      if (retained.jpeg && retained.position === image.position) await decodeJpegToStorage({size: retained.size, read: (offset, length) => storage.read(retained.position + offset, length)}, storage, signal);
+      if (measuring || image.pagePosition?.pageNumber !== undefined) continue;
       const margins = image.margins;
       if (!image.pagePosition && !imageAdvance) imageParagraphTop = paragraphPaintTop;
       const boxWidth = image.width + (margins?.left ?? 0) + (margins?.right ?? 0);
@@ -626,16 +654,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const clipHeight = Math.max(0, Math.min(imageTop, imageParagraphTop) - (imageTop - image.height));
         await pdf.append(`q\n${imageLeft} ${imageTop - image.height} ${image.width} ${clipHeight} re W n\n`);
       }
-      if (pdf.tags) await pdf.append(await pdf.tags.begin("Figure", image.alt));
-      await pdf.image(retained, {
-        x: imageLeft + (image.flipHorizontal ? image.width : 0),
-        y: image.flipVertical ? imageTop : imageTop - image.height,
-        width: image.flipHorizontal ? -image.width : image.width,
-        height: image.flipVertical ? -image.height : image.height,
-        rotation: image.rotation ?? 0
-      }, docxImagePdfCrop(image), image.opacity, image.frameBorders, image.frameShadow, image.framePadding, image.drawShadow, image.drawGlow);
+      await paintImage(image, imageLeft, imageTop);
       if (clipImage) await pdf.append("Q\n");
-      if (pdf.tags) await pdf.append(pdf.tags.end());
       if (!image.pagePosition) {
         imageAdvance += boxWidth;
         if (!image.continues) {

@@ -324,7 +324,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     const colorInversion = local && ["true", "1"].includes(attribute(local, "color-inversion")?.trim() ?? "");
     const imageOpacity = odtPictureOpacity(local && attribute(local, "image-opacity"));
     const softEdgeRadius = local ? odtSoftEdgeRadius(attribute(local, "softedge-radius")) : undefined;
-    const placement = odtImagePlacement(attribute(element, "width"), attribute(element, "height"), attribute(element, "anchor-type"), attribute(element, "x"), attribute(element, "y"));
+    const placement = odtImagePlacement(attribute(element, "width"), attribute(element, "height"), attribute(element, "anchor-type"), attribute(element, "x"), attribute(element, "y"), word ? attribute(element, "anchor-page-number") : undefined);
     const tone = local ? odtPictureTone(attribute(local, "luminance"), attribute(local, "contrast"), attribute(local, "green"), attribute(local, "red")) : undefined;
     if (softEdgeRadius || colorInversion || tone || gamma !== 1 || blue || colorMode === "greyscale" || colorMode === "watermark" || colorMode?.trim() === "mono") {
       let decoded = imageBytes[0] === 137 ? decodePngImage(imageBytes) : decodeJpegImage(imageBytes);

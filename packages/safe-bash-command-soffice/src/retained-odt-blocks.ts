@@ -1058,7 +1058,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       const bytes = new TextEncoder().encode(path), position = await storage.append(bytes);
       const resource = await resources.get({position, size: bytes.length});
       if (!resource?.size) throw new Error("Missing referenced ODT image");
-      const placement = odtImagePlacement(await attribute(element, "width"), await attribute(element, "height"), presentation ? "page" : await attribute(element, "anchor-type"), await attribute(element, "x"), await attribute(element, "y"));
+      const placement = odtImagePlacement(await attribute(element, "width"), await attribute(element, "height"), presentation ? "page" : await attribute(element, "anchor-type"), await attribute(element, "x"), await attribute(element, "y"), presentation ? undefined : await attribute(element, "anchor-page-number"));
       let name = await attribute(element, "style-name", 4096), remaining = styleCount + 1;
       const imageMargins = await margins(name);
       const padding = presentation ? {} : await margins(name, "padding");

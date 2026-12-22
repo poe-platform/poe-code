@@ -42,7 +42,7 @@ export class TsortError extends PublicDiagnostic {
 
 export function raw(value: Uint8Array): string {
   let result = "";
-  for (let offset = 0; offset < value.length; offset += 4096) result += String.fromCharCode(...value.subarray(offset, offset + 4096));
+  for (let offset = 0; offset < value.length; offset += 4096) result += Reflect.apply(String.fromCharCode, undefined, value.subarray(offset, offset + 4096));
   return result;
 }
 

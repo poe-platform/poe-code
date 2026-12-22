@@ -2,12 +2,17 @@ import { TsortError, fileQuote, raw } from "./internal.js";
 import { Lifecycle, Reader } from "./io.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 
-interface Edge { target: Node; next: Edge | undefined }
-interface Node { name: string; count: number; printed: boolean; top: Edge | undefined; link: Node | undefined }
+interface EdgePage { targets: Node[]; links: number[] }
+interface Node { name: string; count: number; printed: boolean; top: number; link: Node | undefined }
 
 export async function sort(reader: Reader, lifecycle: Lifecycle): Promise<number> {
   const { budget } = lifecycle;
   const nodes = new Map<string, Node>();
+  // One-based links keep zero as the end of each adjacency list.
+  const pages: EdgePage[] = [];
+  const pageOf = (id: number) => pages[Math.floor((id - 1) / 4096)]!;
+  const slot = (id: number) => (id - 1) % 4096;
+  const nextEdge = (id: number) => pageOf(id).links[slot(id)]!;
   let tokens = 0, edges = 0, length = 0, nameLength = 0;
   let nul = false;
   let token: Uint8Array = new Uint8Array();
@@ -16,12 +21,15 @@ export async function sort(reader: Reader, lifecycle: Lifecycle): Promise<number
     budget.check(++tokens, budget.limits.maxTokens, "tokens");
     budget.charge(nameLength + 1);
     budget.retain(nameLength * 4);
-    const name = raw(token.subarray(0, nameLength));
+    let name = "";
+    if (nameLength <= 16) {
+      for (let index = 0; index < nameLength; index++) name += String.fromCharCode(token[index]!);
+    } else name = raw(token.subarray(0, nameLength));
     let node = nodes.get(name);
     if (!node) {
       budget.check(nodes.size + 1, budget.limits.maxNodes, "nodes");
       budget.retain(160);
-      node = { name, count: 0, printed: false, top: undefined, link: undefined };
+      node = { name, count: 0, printed: false, top: 0, link: undefined };
       nodes.set(name, node);
     } else budget.retain(-nameLength * 4);
     if (!predecessor) predecessor = node;
@@ -29,7 +37,11 @@ export async function sort(reader: Reader, lifecycle: Lifecycle): Promise<number
       if (predecessor !== node) {
         budget.check(++edges, budget.limits.maxEdges, "edges");
         budget.retain(48);
-        predecessor.top = { target: node, next: predecessor.top };
+        if (!slot(edges)) pages.push({ targets: [], links: [] });
+        const page = pageOf(edges);
+        page.targets.push(node);
+        page.links.push(predecessor.top);
+        predecessor.top = edges;
         node.count++;
       }
       predecessor = undefined;
@@ -103,11 +115,12 @@ export async function sort(reader: Reader, lifecycle: Lifecycle): Promise<number
       { const w = lifecycle.write(`${node.name}\n`); if (w) await w; }
       node.printed = true;
       remaining--;
-      for (let edge = node.top; edge; edge = edge.next) {
+      for (let edge = node.top; edge; edge = nextEdge(edge)) {
         budget.charge();
-        if (!--edge.target.count) {
-          tail!.link = edge.target;
-          tail = edge.target;
+        const target = pageOf(edge).targets[slot(edge)]!;
+        if (!--target.count) {
+          tail!.link = target;
+          tail = target;
           tail.link = undefined;
         }
         { const cp = budget.checkpointWork(); if (cp) await cp; }
@@ -126,19 +139,21 @@ export async function sort(reader: Reader, lifecycle: Lifecycle): Promise<number
         { const cp = budget.checkpointWork(); if (cp) await cp; }
         if (!node.count) continue;
         if (!loop) { loop = node; continue; }
-        let previous: Edge | undefined;
-        for (let edge = node.top; edge; edge = edge.next) {
+        let previous = 0;
+        for (let edge = node.top; edge; edge = nextEdge(edge)) {
           budget.charge();
           { const cp = budget.checkpointWork(); if (cp) await cp; }
-          if (edge.target === loop) {
+          const target = pageOf(edge).targets[slot(edge)]!;
+          if (target === loop) {
             if (node.link) {
               while (loop) {
                 budget.charge();
                 const next: Node | undefined = loop.link;
                 await lifecycle.write(`tsort: ${loop.name}\n`, true);
                 if (loop === node) {
-                  edge.target.count--;
-                  if (previous) previous.next = edge.next; else node.top = edge.next;
+                  target.count--;
+                  if (previous) pageOf(previous).links[slot(previous)] = nextEdge(edge);
+                  else node.top = nextEdge(edge);
                   break;
                 }
                 loop.link = undefined;

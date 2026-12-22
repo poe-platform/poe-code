@@ -13455,6 +13455,14 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: Invalid muxdelay: expected seconds from 0 to 2147.483647\n"), context.signal);
               return { exitCode: 1 };
             }
+          } else if (arg === "-copytb") {
+            const value = args[++i];
+            const mode = value?.trim() ? Number(value) : NaN;
+            if (!Number.isInteger(mode) || mode < -2147483648 || mode > 2147483647) {
+              await writeBytes(context.stderr, encodeUtf8("ffmpeg: Invalid value for -copytb\n"), context.signal);
+              return { exitCode: 234 };
+            }
+            // Rawvideo stream copy already uses the input frame rate as its time base.
           } else if (arg === "-copyts") {
             copyTimestamps = true;
           } else if (arg === "-start_at_zero") {

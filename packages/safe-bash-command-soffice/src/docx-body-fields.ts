@@ -8,6 +8,7 @@ export type DocxDocumentField = {id: number; fixed: boolean} & (
   {name: "title" | "keywords" | "subject" | "editing-cycles" | "description" | "initial-creator" | "creator"} |
   {name: "form-text"} |
   {name: "alphabetical-index-mark"; key: string} |
+  {name: "bibliography-mark"; identifier: string} |
   {name: "table-formula"; formula: string; result?: string} |
   {name: "variable-set"; variable: string; value: string; cache?: import("./retained-input.js").SofficeSnapshot} |
   {name: "variable-input"; variable: string; description: string} |
@@ -377,13 +378,14 @@ export function docxPropertyInstruction(instruction: string): string | undefined
 }
 
 /** Recognized body fields; unsupported instructions retain their cached display text. */
-export function docxBodyField(instruction: string): false | "SEQ" | "MERGEFIELD" | "FILLIN" | "IF" | "PAGE" | "NUMPAGES" | "TITLE" | "KEYWORDS" | "SUBJECT" | "REVNUM" | "COMMENTS" | "AUTHOR" | "LASTSAVEDBY" | "DOCPROPERTY LASTSAVEDBY" {
+export function docxBodyField(instruction: string): false | "CITATION" | "SEQ" | "MERGEFIELD" | "FILLIN" | "IF" | "PAGE" | "NUMPAGES" | "TITLE" | "KEYWORDS" | "SUBJECT" | "REVNUM" | "COMMENTS" | "AUTHOR" | "LASTSAVEDBY" | "DOCPROPERTY LASTSAVEDBY" {
   if (instruction.length > 256) return false;
   if (docxMergefieldInstruction(instruction)) return "MERGEFIELD";
   if (docxFillinInstruction(instruction) !== undefined) return "FILLIN";
   if (docxConditionalInstruction(instruction)) return "IF";
   if (docxSequenceInstruction(instruction)) return "SEQ";
   const words = docxFieldWords(instruction);
+  if (words[0]?.toUpperCase() === "CITATION" && words.length > 1) return "CITATION";
   const page = docxPageInstruction(instruction);
   if (page) return page.field;
   for (let i = 0; i < words.length; i++) words[i] = words[i]!.toUpperCase();
@@ -463,6 +465,7 @@ export class DocxBodyFields {
       // retain only the legacy boundary/type and stream its current result.
       if (this.instruction.length <= 256 && this.instruction.trim().toUpperCase() === "FORMTEXT") { this.document = {name: "form-text", id: this.id, fixed: false}; return false; }
       const field = docxBodyField(this.instruction);
+      if (field === "CITATION") { this.document = {name: "bibliography-mark", id: this.id, fixed: false, identifier: this.instruction}; return false; }
       if (field === "FILLIN") { this.document = {name: "text-input", id: this.id, fixed: false, description: docxFillinInstruction(this.instruction)!}; return false; }
       if (field === "MERGEFIELD") { this.document = {name: "database-display", id: this.id, fixed: false, column: docxMergefieldInstruction(this.instruction)!}; return false; }
       if (field === "SEQ") { this.document = {name: "sequence", id: this.id, fixed: false, sequence: docxSequenceInstruction(this.instruction)!}; return false; }

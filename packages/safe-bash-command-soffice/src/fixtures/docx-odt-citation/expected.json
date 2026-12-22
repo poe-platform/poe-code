@@ -1,0 +1,49 @@
+[
+  {
+    "name": "book, article, web and stale-cache",
+    "inputSHA256": "ff7a3c9fb6fa96097c4b06b31c5ac9ef889ed2a421e035831e840c3e3d1b45e6",
+    "fields": [
+      {
+        "attributes": {
+          "identifier": " CITATION  \"Ada2020\"",
+          "bibliography-type": "article",
+          "title": "Analytical Notes"
+        },
+        "cache": "Analytical Notes"
+      }
+    ],
+    "body": "BEFORE Analytical Notes AFTER.BODY SECOND.",
+    "file": "book.docx"
+  },
+  {
+    "name": "two-citations",
+    "inputSHA256": "3c8c75f708acfca6f7a2a6cf7322a4cb4474045fcb10b1d7be7cd9932cb57cae",
+    "fields": [
+      {
+        "attributes": {
+          "identifier": " CITATION  \"Ada2020\"",
+          "bibliography-type": "article",
+          "title": "Analytical Notes"
+        },
+        "cache": "Analytical Notes"
+      },
+      {
+        "attributes": {
+          "identifier": " CITATION  \"Grace2021\"",
+          "bibliography-type": "article",
+          "title": "Compiler Notes"
+        },
+        "cache": "Compiler Notes"
+      }
+    ],
+    "body": "BEFORE Analytical Notes and Compiler Notes AFTER.BODY SECOND.",
+    "file": "two-citations.docx"
+  },
+  {
+    "name": "plain",
+    "inputSHA256": "204288efb5db19dc4a4eab1822c8648219d16f12148b21f0267c647a00e0e7fa",
+    "fields": [],
+    "body": "BEFORE [Ada2020] AFTER.BODY SECOND.",
+    "file": "plain.docx"
+  }
+]

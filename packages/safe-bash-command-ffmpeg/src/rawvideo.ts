@@ -576,6 +576,8 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
           append(native.pixels);
           continue;
         }
+        const gray = channels > 1 && native?.format === 8 && native.rgba === frame.data &&
+          native.width === frame.width && native.height === frame.height ? native.pixels : undefined;
         const planar = channels === 1 && native?.rgba === frame.data &&
           native.width === frame.width && native.height === frame.height &&
           [0, 4, 5, 8, 12, 13, 14, 29, 30, 33, 79, 62, 68, 45, 49].includes(native.format) ? native : undefined;
@@ -596,6 +598,15 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
         const normalize = Math.fround(1 / 65535);
         for (let pixel = 0; pixel < planeSize; pixel++) {
           if (pixel % 4096 === 0) budget.checkCpu();
+          if (gray) {
+            // Widen native gray8 directly into RGB16 before float normalization.
+            const sample = (gray[pixel]! << 8) * normalize;
+            for (let channel = 0; channel < 3; channel++) {
+              view.setFloat32((planeSize * channel + pixel) * 4, sample, true);
+            }
+            if (channels === 4) view.setFloat32((planeSize * 3 + pixel) * 4, 1, true);
+            continue;
+          }
           if (planar) {
             let sample = source ? source.getUint16(pixel * 2, planar.format !== 29) : planar.pixels[pixel]!;
             if (planar.format === 8) {

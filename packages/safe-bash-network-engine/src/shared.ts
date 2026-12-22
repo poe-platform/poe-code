@@ -57,10 +57,26 @@ export async function collectNetworkBytes(source: ByteSource, options: { signal:
   if (Number.isFinite(options.maxBytes)) return collectBytes(source, options);
   const chunks: Uint8Array[] = [];
   let size = 0;
+  let pending: Uint8Array | undefined;
+  let used = 0;
   for await (const chunk of readBytes(source, options.signal)) {
-    chunks.push(new Uint8Array(chunk));
+    if (!chunk.length) continue;
+    if (!pending || chunk.length > pending.length - used) {
+      if (pending) chunks.push(pending.subarray(0, used));
+      pending = undefined;
+      used = 0;
+      if (chunk.length >= 4096) {
+        chunks.push(new Uint8Array(chunk));
+        size += chunk.length;
+        continue;
+      }
+      pending = new Uint8Array(4096);
+    }
+    pending.set(chunk, used);
+    used += chunk.length;
     size += chunk.length;
   }
+  if (pending) chunks.push(pending.subarray(0, used));
   const bytes = new Uint8Array(size);
   let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }

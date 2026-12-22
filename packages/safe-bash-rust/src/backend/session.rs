@@ -180,20 +180,17 @@ impl HybridBackend {
                     .into_iter()
                     .map(|(key, value)| (jstr(&host_text(key)), string(value))),
             );
-            (
-                name,
-                object([
-                    (
-                        "kind",
-                        string(if assoc { "associative" } else { "indexed" }),
-                    ),
-                    (
-                        "assigned",
-                        Value::Bool(keys.is_some() || !ordered.is_empty()),
-                    ),
-                    ("elements", Value::Object(ordered)),
-                ]),
-            )
+            let mut fields = vec![
+                ("kind", string(if assoc { "associative" } else { "indexed" })),
+                ("assigned", Value::Bool(keys.is_some() || !ordered.is_empty())),
+            ];
+            if assoc {
+                fields.push(("keyOrder", Value::Array(
+                    ordered.iter().map(|(key, _)| Value::String(key.clone())).collect(),
+                )));
+            }
+            fields.push(("elements", Value::Object(ordered)));
+            (name, object(fields))
         }));
         exported.extend(
             variables.keys().copied().filter(|k| {
@@ -318,7 +315,14 @@ impl HybridBackend {
             );
             env.remove(&name);
             let mut keys = vec![];
-            for (key, val) in string_entries(arr.get("elements")) {
+            let mut elements: Vec<_> = string_entries(arr.get("elements")).collect();
+            if assoc && matches!(arr.get("keyOrder"), Some(Value::Array(_))) {
+                let mut values: BTreeMap<_, _> = elements.into_iter().collect();
+                elements = list(arr.get("keyOrder")).into_iter()
+                    .filter_map(|key| values.remove(&key).map(|value| (key, value)))
+                    .collect();
+            }
+            for (key, val) in elements {
                 if !assoc && key.parse::<u64>().is_err() {
                     continue;
                 }

@@ -41,7 +41,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     }
     await append(text);
   };
-  const picture = async (image: RetainedImage) => {
+  const picture = async (image: Pick<RetainedImage, "position" | "size" | "width" | "height" | "pagePosition">) => {
     if (image.pagePosition) throw new Error("Unsupported ODT-to-RTF positioned image");
     const header = await storage.read(image.position, Math.min(24, image.size));
     let width: number, height: number, format: string;
@@ -253,6 +253,10 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     let paragraphFont = "", currentFont = "";
     for (const part of story) {
       await yieldTurn(signal);
+      if ("image" in part) {
+        await picture({...part.image, width: part.width, height: part.height});
+        continue;
+      }
       if ("field" in part && part.field === "NUMPAGES") await append("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 1}}");
       if ("field" in part && part.field === "PAGE") await append("{\\field{\\*\\fldinst PAGE}{\\fldrslt 1}}");
       if ("alignment" in part) {

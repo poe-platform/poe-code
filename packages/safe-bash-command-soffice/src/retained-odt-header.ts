@@ -17,9 +17,10 @@ import { docxFontFamilies } from "./docx-run-font.js";
 import { retainXmlText } from "./retained-xml-text.js";
 import type { retainOdtDocxTableWidths } from "./retained-odt-docx-table-widths.js";
 import { DocxStoryTable } from "./docx-story-table.js";
+import { odtImagePath, odtImagePlacement } from "./odt-image.js";
 
 /** Resolve the initial Writer master page, its dimensions, margins and page-bounded header and footer. */
-export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: Pick<RetainedOfficeBlocks, "pageSize" | "odtPageDimensions" | "stories" | "pageBackground" | "pageBorders">, tables?: Awaited<ReturnType<typeof retainOdtDocxTableWidths>>): Promise<DocxStories["margins"] | undefined> {
+export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: Pick<RetainedOfficeBlocks, "pageSize" | "odtPageDimensions" | "stories" | "pageBackground" | "pageBorders">, resources: SpanMap, tables?: Awaited<ReturnType<typeof retainOdtDocxTableWidths>>): Promise<DocxStories["margins"] | undefined> {
   const content = new OfficeXml(contentXml, storage, signal), styles = new OfficeXml(stylesXml, storage, signal);
   await content.retain();
   for await (const ignoredPresentation of content.elements(0, content.count, ["presentation"], true)) return;
@@ -215,6 +216,32 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
           story.add(decoder.decode(), style);
         } else if (token.kind === "start-name") {
           const name = await styles.name(token.range), first = index;
+          if (name === "frame") {
+            for await (const frame of styles.elements(first, paragraph.end, [name], true)) {
+              for await (const image of styles.elements(frame.open + 1, frame.end, ["image"], true)) {
+                index = frame.end;
+                if (hidden) break;
+                const attribute = async (element: OfficeElement, name: string, maximum = 64) => {
+                  const range = await styles.attribute(element, name);
+                  if (!range) return undefined;
+                  if (range.length > maximum) throw new Error("Invalid ODT image attribute");
+                  let value = "";
+                  for await (const bytes of styles.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+                  return value;
+                };
+                const path = new TextEncoder().encode(odtImagePath(await attribute(image, "href", 4096)));
+                const resource = await resources.get({position: await storage.append(path), size: path.length});
+                if (!resource?.size) throw new Error("Missing referenced ODT image");
+                const placement = odtImagePlacement(await attribute(frame, "width"), await attribute(frame, "height"), await attribute(frame, "anchor-type"), await attribute(frame, "x"), await attribute(frame, "y"));
+                if (placement.pagePosition) throw new Error("Unsupported ODT header/footer positioned image");
+                story.addImage(resource, placement.width, placement.height);
+                // Alternate representations belong to the same frame.
+                break;
+              }
+              break;
+            }
+            if (index !== first) continue;
+          }
           if (name === "a") for await (const link of styles.elements(first, paragraph.end, [name], true)) {
             const href = await styles.attribute(link, "href");
             if (href && link.open < link.end) {

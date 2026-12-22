@@ -119,7 +119,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       }
       const styleXml = styles ? await open(styles) : undefined;
       try {
-        if (styleXml) options.blocks.pageSize.margins = await retainOdtHeader(xml, styleXml, storage, signal, options.blocks);
+        if (styleXml) options.blocks.pageSize.margins = await retainOdtHeader(xml, styleXml, storage, signal, options.blocks, resources);
         await retainOdtBlocks(xml, storage, signal, options.blocks, resources, styleXml, options.bodyFontSize, options.filterOptions);
       } finally { await styleXml?.close(); }
       failed = false;
@@ -180,7 +180,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       const styleXml = styles ? await open(styles) : undefined;
       const page: Pick<RetainedOfficeBlocks, "pageSize" | "stories" | "pageBorders" | "pageBackground"> = {pageSize: {width: 612, height: 792}};
       try {
-        if (styleXml) page.pageSize.margins = await retainOdtHeader(xml, styleXml, storage, signal, page, await retainOdtDocxTableWidths(styleXml, xml, storage, signal));
+        if (styleXml) page.pageSize.margins = await retainOdtHeader(xml, styleXml, storage, signal, page, resources, await retainOdtDocxTableWidths(styleXml, xml, storage, signal));
         if (page.pageBackground) documentPrefix = docxDocumentPrefix.replace("<w:body>", `<w:background w:color="${page.pageBackground.toUpperCase()}"/><w:body>`);
         lists = await retainOdtDocxLists(xml, styleXml, storage, signal, options.docx);
         paragraphs = await retainOdtDocxParagraphProperties(xml, styleXml, storage, signal);

@@ -537,6 +537,11 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     };
     const advanceRuns = async () => {
       while (!run.done && run.value.start + run.value.length <= position) {
+        if (run.value.start === position && run.value.documentField?.name === "alphabetical-index-mark") {
+          await close(); current = undefined; repeatedEndnote = false;
+          const key = escape(run.value.documentField.key).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;").replaceAll("\r", "&#13;");
+          await append(output, `<text:alphabetical-index-mark text:string-value=" " text:key1="${key}"/>`);
+        }
         // Empty citations and field caches still own a semantic anchor, including at paragraph end.
         if (run.value.start === position && run.value.length === 0 && (run.value.endnote || run.value.documentField?.name === "sequence" || run.value.documentField?.name === "text-input" || run.value.documentField?.name === "table-formula" || run.value.documentField?.name === "variable-set" || run.value.documentField?.name === "variable-input" || run.value.documentField?.name === "variable-get")) {
           // At a shared text offset, XML position orders empty anchors and pictures.

@@ -22,7 +22,7 @@ import {docxCellMargin} from "./docx-cell-lines.js";
 import type {DocxCellVertical} from "./docx-cell-vertical.js";
 import { docxLineAdvance, type DocxLineSpacing } from "./docx-line-spacing.js";
 import { retainDocxCell } from "./retained-docx-cell.js";
-import { DocxBodyFields, docxAskInstruction, docxSetInstruction, docxReferenceInstruction, docxBodyField, docxPageInstruction, docxConditionalInstruction, docxMergefieldInstruction, docxFillinInstruction, docxSequenceInstruction, docxSequenceFormulaInstruction, docxArithmeticInstruction, docxAutoNumInstruction, docxPropertyInstruction } from "./docx-body-fields.js";
+import { DocxBodyFields, docxIndexInstruction, docxAskInstruction, docxSetInstruction, docxReferenceInstruction, docxBodyField, docxPageInstruction, docxConditionalInstruction, docxMergefieldInstruction, docxFillinInstruction, docxSequenceInstruction, docxSequenceFormulaInstruction, docxArithmeticInstruction, docxAutoNumInstruction, docxPropertyInstruction } from "./docx-body-fields.js";
 import { docxParagraphBorder, type DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxPageEdges, docxPageBorder, docxPageBorderMargins, validateDocxPageBorders, type DocxPageBorders } from "./docx-page-borders.js";
 import { docxTableBorder, resolveDocxTableBorder, type DocxTableBorders } from "./docx-table-borders.js";
@@ -529,7 +529,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const {type, value} = JSON.parse(new TextDecoder().decode(await storage.read(record.position, record.size))) as {type: string; value?: SofficeSnapshot};
     return {name: "user-defined", property, id, fixed: fixed || type !== "string", dataStyle: type === "boolean" ? "N99" : "N0", value};
   };
-  const text = async (element: OfficeElement, preserveStyles = false, linkScope = element, heading = false, table = false, automaticColor?: string, above?: {range: string; result: string}): Promise<SofficeSnapshot & { styles?: SofficeSnapshot; comments?: SofficeSnapshot; bookmarks?: SofficeSnapshot; hiddenAssignment?: boolean; variableReference?: boolean; formText?: boolean }> => {
+  const text = async (element: OfficeElement, preserveStyles = false, linkScope = element, heading = false, table = false, automaticColor?: string, above?: {range: string; result: string}): Promise<SofficeSnapshot & { styles?: SofficeSnapshot; comments?: SofficeSnapshot; bookmarks?: SofficeSnapshot; hiddenAssignment?: boolean; variableReference?: boolean; formText?: boolean; indexMark?: boolean }> => {
     const runs = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), points = new RetainedSpans(storage, signal);
     const marks = new RetainedSpans(storage, signal), bookmarkStarts = new SpanMap(storage, signal);
     const links = xml.elements(linkScope.open + 1, linkScope.end, ["hyperlink"])[Symbol.asyncIterator]();
@@ -551,6 +551,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let simpleDocument: typeof fields.document;
     let setCacheStart: number | undefined;
     let hiddenAssignment = false, variableReference = false, formText = false;
+    let indexMark = false;
     let evaluatedReference: number | undefined;
     let evaluatedConditional: number | undefined;
     let evaluatedFormula: number | undefined;
@@ -583,6 +584,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (await xml.name(run.name) === "fldSimple") {
           const instruction = await fieldValue(await xml.attribute(run, "instr"));
+          const key = documentBlocks?.preserveTextCase ? docxIndexInstruction(instruction) : undefined;
+          if (key !== undefined) {
+            const previous = simpleDocument;
+            simpleDocument = {name: "alphabetical-index-mark", id: run.first, fixed: false, key};
+            yield run;
+            simpleDocument = previous;
+            yield* content(run);
+            continue;
+          }
           // TXT exports the empty sequence presentation, not the authored cache.
           if (plainText && docxAutoNumInstruction(instruction)) continue;
           const assignment = docxSetInstruction(instruction);
@@ -727,6 +737,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       if (name === "instrText") { fields.addInstruction(await fieldValue(run.body, false)); continue; }
       if (name === "fldChar") {
         const type = await fieldValue(await xml.attribute(run, "fldCharType"));
+        if (documentBlocks?.preserveTextCase && (type === "separate" || type === "end")) fieldEnd = fields.indexEntry;
         const previous = fields.document ?? (type === "end" ? fields.stringAssignment : undefined);
         pageField = fields.marker(type, run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
         if (documentBlocks?.preserveTextCase && type === "separate" && !previous && fields.document?.name === "variable-set" && fields.document.value === "")
@@ -807,7 +818,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       let span: SofficeSnapshot | undefined;
       let customMark: DocxNoteLabel | undefined;
       // Resolve each conditional once before PDF measurement; editable/text exports keep the cache.
-      if (documentField?.name === "variable-set") { span = {position: 0, size: 0}; hiddenAssignment = true; }
+      if (documentField?.name === "alphabetical-index-mark") { span = {position: 0, size: 0}; indexMark = true; }
+      else if (documentField?.name === "variable-set") { span = {position: 0, size: 0}; hiddenAssignment = true; }
       else if (pdfStringReferences && documentField?.name === "variable-get") {
         if (evaluatedReference === documentField.id) continue;
         evaluatedReference = documentField.id;
@@ -1144,7 +1156,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const joined = await runs.finish();
     // A standalone page break already has its paragraph's text boundary.
     if (plainText && pageBreaks === 1 && joined.size === 1 && await xml.name(element.name) === "p") return {position: joined.position, size: 0};
-    return {...joined, hiddenAssignment, variableReference, formText, ...(preserveStyles ? {styles: await styles.finish(), comments: await points.finish(), bookmarks: await marks.finish()} : {})};
+    return {...joined, hiddenAssignment, variableReference, formText, indexMark, ...(preserveStyles ? {styles: await styles.finish(), comments: await points.finish(), bookmarks: await marks.finish()} : {})};
   };
   const inlineHtml = async (element: OfficeElement, heading = false): Promise<SofficeSnapshot> => {
     const runs = new RetainedSpans(storage, signal);
@@ -3530,7 +3542,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 if (emptyEndnote) break;
               }
             }
-            if (value.size || element.first !== block.first || value.formText || documentBlocks?.preserveTextCase && (value.hiddenAssignment || value.variableReference) || emptyEndnote || value.comments?.size || value.bookmarks?.size || list || plainText ||
+            if (value.size || element.first !== block.first || value.formText || value.indexMark || documentBlocks?.preserveTextCase && (value.hiddenAssignment || value.variableReference) || emptyEndnote || value.comments?.size || value.bookmarks?.size || list || plainText ||
               html && !(await xml.elements(block.open + 1, block.end, ["bookmarkStart", "inline"], true).next()).done) {
               const inherited = await runProperties?.runs.get(BigInt(block.name.start)) ?? 0n;
               const marker = documentBlocks && list?.marker && (list.caps ?? Boolean(inherited & 1n))

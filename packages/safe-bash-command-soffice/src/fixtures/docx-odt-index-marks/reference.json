@@ -1,0 +1,116 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 (LibreOffice WASM)",
+  "wrapperGitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "base": "odt-index-marks-plain",
+      "inputSHA256": "e595a18093877f1dd3953b462a3eaf349384e2af0f77eaa996542a998107c80a",
+      "outputSHA256": "97f37133cabb3081bf2d34d6dd6498b76a06fc6ac04294ae9f93e1dd9a5e23ee",
+      "paragraphs": [
+        "BEFORE Alpha AFTER.",
+        "BODY SECOND."
+      ],
+      "marks": []
+    },
+    {
+      "base": "odt-index-marks-point",
+      "inputSHA256": "00529f75bca239f681f4c4dfba5fd9220f23955f0b620f19deb739dc9b3a1b03",
+      "outputSHA256": "905bc299b9bd1b5246ff2b1fc9279deca61c04cb6aebf27c6916ef789ed92612",
+      "paragraphs": [
+        "BEFORE Alpha AFTER.",
+        "BODY SECOND."
+      ],
+      "marks": [
+        {
+          "name": "text:alphabetical-index-mark",
+          "attributes": {
+            "text:string-value": " ",
+            "text:key1": "Apricot"
+          },
+          "paragraph": 0,
+          "offset": 7
+        }
+      ]
+    },
+    {
+      "base": "odt-index-marks-main-entry",
+      "inputSHA256": "00529f75bca239f681f4c4dfba5fd9220f23955f0b620f19deb739dc9b3a1b03",
+      "outputSHA256": "518e0620c57e01b1eedb82faa1716d691b06696cbbf239b6735f6db1abbe2fc1",
+      "paragraphs": [
+        "BEFORE Alpha AFTER.",
+        "BODY SECOND."
+      ],
+      "marks": [
+        {
+          "name": "text:alphabetical-index-mark",
+          "attributes": {
+            "text:string-value": " ",
+            "text:key1": "Apricot"
+          },
+          "paragraph": 0,
+          "offset": 7
+        }
+      ]
+    },
+    {
+      "base": "odt-index-marks-key1",
+      "inputSHA256": "83de3ab9743de49ccf458bded913f564f5ae00f511e03ed3f754bb3999786230",
+      "outputSHA256": "26cf07946b16e8c16aa6c9dedf0a5e450bebfa07c2d73e4cb6c0e4375f983417",
+      "paragraphs": [
+        "BEFORE Alpha AFTER.",
+        "BODY SECOND."
+      ],
+      "marks": [
+        {
+          "name": "text:alphabetical-index-mark",
+          "attributes": {
+            "text:string-value": " ",
+            "text:key1": "Fruit:Apricot"
+          },
+          "paragraph": 0,
+          "offset": 7
+        }
+      ]
+    },
+    {
+      "base": "odt-index-marks-key2",
+      "inputSHA256": "847bccc26f3e3a735d1c304c98bb3e1cddb6fdce3f6c3d7267fdace56652d2d8",
+      "outputSHA256": "01d8d783920b983b7a466f6926539e6caa7a438fa6708f01c760c71956f149fc",
+      "paragraphs": [
+        "BEFORE Alpha AFTER.",
+        "BODY SECOND."
+      ],
+      "marks": [
+        {
+          "name": "text:alphabetical-index-mark",
+          "attributes": {
+            "text:string-value": " ",
+            "text:key1": "Fruit:Fresh:Apricot"
+          },
+          "paragraph": 0,
+          "offset": 7
+        }
+      ]
+    },
+    {
+      "base": "odt-index-marks-range",
+      "inputSHA256": "0693c4e6873f9019d04b7e729efd378b8e9019864798a33a401de7d7a7b3b6c0",
+      "outputSHA256": "ef5bffd1b47ad5ff21549c514055bd145ed61abed35816fcf1f09a47bf4d5cd1",
+      "paragraphs": [
+        "BEFORE Alpha AFTER.",
+        "BODY SECOND."
+      ],
+      "marks": [
+        {
+          "name": "text:alphabetical-index-mark",
+          "attributes": {
+            "text:string-value": " ",
+            "text:key1": "Alpha"
+          },
+          "paragraph": 0,
+          "offset": 7
+        }
+      ]
+    }
+  ]
+}

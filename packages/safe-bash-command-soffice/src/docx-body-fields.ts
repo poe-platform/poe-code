@@ -7,6 +7,7 @@ export interface DocxConditionalInstruction {
 export type DocxDocumentField = {id: number; fixed: boolean} & (
   {name: "title" | "keywords" | "subject" | "editing-cycles" | "description" | "initial-creator" | "creator"} |
   {name: "form-text"} |
+  {name: "alphabetical-index-mark"; key: string} |
   {name: "table-formula"; formula: string; result?: string} |
   {name: "variable-set"; variable: string; value: string; cache?: import("./retained-input.js").SofficeSnapshot} |
   {name: "variable-input"; variable: string; description: string} |
@@ -17,6 +18,23 @@ export type DocxDocumentField = {id: number; fixed: boolean} & (
   {name: "sequence"; sequence: string; formula?: string; numberFormat?: string; formulaFromCache?: true} |
   {name: "user-defined"; property: string; dataStyle: "N0" | "N99"; value?: import("./retained-input.js").SofficeSnapshot | undefined}
 );
+
+/** Writer imports the complete XE operand as one primary key, not a hierarchy. */
+export function docxIndexInstruction(instruction: string): string | undefined {
+  if (instruction.length > 256 || instruction.includes("\0")) return;
+  const source = instruction.trim();
+  if (source.slice(0, 2).toUpperCase() !== "XE" || !source[2] || source[2]!.trim()) return;
+  let offset = 2;
+  while (offset < source.length && !source[offset]!.trim()) offset++;
+  if (source[offset++] !== '"') return;
+  let key = "";
+  while (offset < source.length && source[offset] !== '"') {
+    if (source[offset] === "\\" && (source[offset + 1] === '"' || source[offset + 1] === "\\")) offset++;
+    key += source[offset++]!;
+  }
+  if (!key || source[offset++] !== '"' || source.slice(offset).trim()) return;
+  return key;
+}
 
 /** SET assigns a hidden string; unsupported grammar keeps its cache opaque. */
 export function docxSetInstruction(instruction: string): {variable: string; value: string} | undefined {
@@ -392,6 +410,11 @@ export class DocxBodyFields {
   document: DocxDocumentField | undefined;
   private id = 0;
   private fixed = false;
+
+  get indexEntry(): Extract<DocxDocumentField, {name: "alphabetical-index-mark"}> | undefined {
+    const key = this.depth === 1 && !this.result ? docxIndexInstruction(this.instruction) : undefined;
+    return key === undefined ? undefined : {name: "alphabetical-index-mark", id: this.id, fixed: false, key};
+  }
 
   get stringAssignment(): Extract<DocxDocumentField, {name: "variable-set"}> | undefined {
     const assignment = this.depth === 1 ? docxSetInstruction(this.instruction) : undefined;

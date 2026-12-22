@@ -1,0 +1,87 @@
+[
+  {
+    "name": "minimal-checkbox-off",
+    "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\field{\\*\\fldinst FORMCHECKBOX {\\*\\formfield{\\fftype1\\ffres0\\ffdefres0}}}{\\fldrslt }} After\\par Unchanged ordinary text.\\par}",
+    "inputSHA256": "540447653a7d8d1ba1fdf941f21ebe86c5dc419ee9aff8793842e652155e10a1",
+    "odtSHA256": "d1f9b88427c1cdf00b048f1c2fbacc48c664ae1b48b08dc2d3216a2a7ab49a1c",
+    "fields": [
+      {
+        "type": "vnd.oasis.opendocument.field.FORMCHECKBOX",
+        "parameters": []
+      }
+    ],
+    "paragraphs": [
+      "Before  After",
+      "Unchanged ordinary text."
+    ]
+  },
+  {
+    "name": "minimal-checkbox-on",
+    "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\field{\\*\\fldinst FORMCHECKBOX {\\*\\formfield{\\fftype1\\ffres1\\ffdefres0}}}{\\fldrslt }} After\\par Unchanged ordinary text.\\par}",
+    "inputSHA256": "d62d25333e0861dae46ab8542f5c8a9ad367f5a0e22723b15aa93551c4ac950d",
+    "odtSHA256": "e26c706b48da474353a4096e4d6f97c3a967285b92c5b62cb885b772e3d358d9",
+    "fields": [
+      {
+        "type": "vnd.oasis.opendocument.field.FORMCHECKBOX",
+        "parameters": [
+          {
+            "name": "Checkbox_Checked",
+            "value": "true"
+          }
+        ]
+      }
+    ],
+    "paragraphs": [
+      "Before  After",
+      "Unchanged ordinary text."
+    ]
+  },
+  {
+    "name": "import-checkbox-default",
+    "rtf": "{\\rtf1\\ansi\\deff3\\adeflang1025\n{\\fonttbl{\\f0\\froman\\fprq2\\fcharset0 Times New Roman;}{\\f1\\froman\\fprq2\\fcharset2 Symbol;}{\\f2\\fswiss\\fprq2\\fcharset0 Arial;}{\\f3\\froman\\fprq2\\fcharset0 Liberation Serif{\\*\\falt Times New Roman};}{\\f4\\fswiss\\fprq2\\fcharset0 Liberation Sans{\\*\\falt Arial};}{\\f5\\fnil\\fprq2\\fcharset0 Noto Sans;}}\n{\\colortbl;\\red0\\green0\\blue0;\\red0\\green0\\blue255;\\red0\\green255\\blue255;\\red0\\green255\\blue0;\\red255\\green0\\blue255;\\red255\\green0\\blue0;\\red255\\green255\\blue0;\\red255\\green255\\blue255;\\red0\\green0\\blue128;\\red0\\green128\\blue128;\\red0\\green128\\blue0;\\red128\\green0\\blue128;\\red128\\green0\\blue0;\\red128\\green128\\blue0;\\red128\\green128\\blue128;\\red192\\green192\\blue192;}\n{\\stylesheet{\\s0\\snext0\\rtlch\\af5\\afs20\\alang1081 \\ltrch\\lang1033\\langfe2052\\hich\\af3\\loch\\sl240\\slmult1\\ql\\widctlpar\\sb0\\sa0\\ltrpar\\sl240\\slmult1\\ql\\widctlpar\\hyphpar0\\sb0\\sa0\\ltrpar\\cf0\\f3\\fs24\\lang1033\\kerning0\\dbch\\af5\\langfe2052 Normal;}\n{\\s15\\sbasedon0\\snext16\\rtlch\\af5\\afs28 \\ltrch\\hich\\af4\\loch\\sl240\\slmult1\\ql\\widctlpar\\sb240\\sa120\\keepn\\ltrpar\\f4\\fs28\\dbch\\af5 Heading;}\n{\\s16\\sbasedon0\\snext16\\loch\\sl276\\slmult1\\ql\\widctlpar\\sb0\\sa140\\ltrpar Body Text;}\n{\\s17\\sbasedon16\\snext17\\loch\\sl276\\slmult1\\ql\\widctlpar\\sb0\\sa140\\ltrpar List;}\n{\\s18\\sbasedon0\\snext18\\rtlch\\afs24\\ai \\ltrch\\loch\\sl240\\slmult1\\ql\\widctlpar\\sb120\\sa120\\noline\\ltrpar\\fs24\\i caption;}\n{\\s19\\sbasedon0\\snext19\\loch\\sl240\\slmult1\\ql\\widctlpar\\sb0\\sa0\\noline\\ltrpar Index;}\n}{\\*\\generator LibreOfficeDev/24.8.8.0.0$Emscripten_x86 LibreOffice_project/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1}{\\info{\\creatim\\yr0\\mo0\\dy0\\hr0\\min0}{\\revtim\\yr0\\mo0\\dy0\\hr0\\min0}{\\printim\\yr0\\mo0\\dy0\\hr0\\min0}}{\\*\\userprops}\\deftab709\n\\hyphauto1\\viewscale100\\formshade\\nobrkwrptbl\\paperh15840\\paperw12240\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\sbknone\\sftnnar\\saftnnrlc\\sectunlocked1\\pgwsxn12240\\pghsxn15840\\marglsxn1440\\margrsxn1440\\margtsxn1440\\margbsxn1440\\ftnbj\\ftnstart1\\ftnrstcont\\ftnnar\\fet\\aftnrstcont\\aftnstart1\\aftnnrlc\n{\\*\\ftnsep\\chftnsep}\\pgndec\\pard\\plain \\s0\\rtlch\\af5\\afs20\\alang1081 \\ltrch\\lang1033\\langfe2052\\hich\\af3\\loch\\sl240\\slmult1\\ql\\widctlpar\\sb0\\sa0\\ltrpar\\sl240\\slmult1\\ql\\widctlpar\\hyphpar0\\sb0\\sa0\\ltrpar\\cf0\\f3\\fs24\\lang1033\\kerning0\\dbch\\af5\\langfe2052{\\loch\nBefore }{\\loch\n{\\*\\bkmkstart Recipient}{\\*\\bkmkend Recipient}{\\field{\\*\\fldinst { FORMCHECKBOX }}{\\fldrslt {}}}{\\*\\bkmkstart Recipient}{\\*\\bkmkend Recipient}}{\\loch\n After}\n\\par \\pard\\plain \\s0\\rtlch\\af5\\afs20\\alang1081 \\ltrch\\lang1033\\langfe2052\\hich\\af3\\loch\\sl240\\slmult1\\ql\\widctlpar\\sb0\\sa0\\ltrpar\\sl240\\slmult1\\ql\\widctlpar\\hyphpar0\\sb0\\sa0\\ltrpar\\cf0\\f3\\fs24\\lang1033\\kerning0\\dbch\\af5\\langfe2052{\\loch\nUnchanged ordinary text.}\n\\par }",
+    "inputSHA256": "f16e69297a0297b3521f73692de8ea0505d232a11ccb30fbbd2674113ef7ab95",
+    "odtSHA256": "b247efb1b3dcbd4cc10b206034d38b55117c74058f6d436a444c2a09098c5041",
+    "fields": [
+      {
+        "type": "vnd.oasis.opendocument.field.FORMCHECKBOX",
+        "parameters": []
+      }
+    ],
+    "paragraphs": [
+      "Before  After",
+      "Unchanged ordinary text."
+    ]
+  },
+  {
+    "name": "import-checkbox-off",
+    "rtf": "{\\rtf1\\ansi\\deff3\\adeflang1025\n{\\fonttbl{\\f0\\froman\\fprq2\\fcharset0 Times New Roman;}{\\f1\\froman\\fprq2\\fcharset2 Symbol;}{\\f2\\fswiss\\fprq2\\fcharset0 Arial;}{\\f3\\froman\\fprq2\\fcharset0 Liberation Serif{\\*\\falt Times New Roman};}{\\f4\\fswiss\\fprq2\\fcharset0 Liberation Sans{\\*\\falt Arial};}{\\f5\\fnil\\fprq2\\fcharset0 Noto Sans;}}\n{\\colortbl;\\red0\\green0\\blue0;\\red0\\green0\\blue255;\\red0\\green255\\blue255;\\red0\\green255\\blue0;\\red255\\green0\\blue255;\\red255\\green0\\blue0;\\red255\\green255\\blue0;\\red255\\green255\\blue255;\\red0\\green0\\blue128;\\red0\\green128\\blue128;\\red0\\green128\\blue0;\\red128\\green0\\blue128;\\red128\\green0\\blue0;\\red128\\green128\\blue0;\\red128\\green128\\blue128;\\red192\\green192\\blue192;}\n{\\stylesheet{\\s0\\snext0\\rtlch\\af5\\afs20\\alang1081 \\ltrch\\lang1033\\langfe2052\\hich\\af3\\loch\\sl240\\slmult1\\ql\\widctlpar\\sb0\\sa0\\ltrpar\\sl240\\slmult1\\ql\\widctlpar\\hyphpar0\\sb0\\sa0\\ltrpar\\cf0\\f3\\fs24\\lang1033\\kerning0\\dbch\\af5\\langfe2052 Normal;}\n{\\s15\\sbasedon0\\snext16\\rtlch\\af5\\afs28 \\ltrch\\hich\\af4\\loch\\sl240\\slmult1\\ql\\widctlpar\\sb240\\sa120\\keepn\\ltrpar\\f4\\fs28\\dbch\\af5 Heading;}\n{\\s16\\sbasedon0\\snext16\\loch\\sl276\\slmult1\\ql\\widctlpar\\sb0\\sa140\\ltrpar Body Text;}\n{\\s17\\sbasedon16\\snext17\\loch\\sl276\\slmult1\\ql\\widctlpar\\sb0\\sa140\\ltrpar List;}\n{\\s18\\sbasedon0\\snext18\\rtlch\\afs24\\ai \\ltrch\\loch\\sl240\\slmult1\\ql\\widctlpar\\sb120\\sa120\\noline\\ltrpar\\fs24\\i caption;}\n{\\s19\\sbasedon0\\snext19\\loch\\sl240\\slmult1\\ql\\widctlpar\\sb0\\sa0\\noline\\ltrpar Index;}\n}{\\*\\generator LibreOfficeDev/24.8.8.0.0$Emscripten_x86 LibreOffice_project/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1}{\\info{\\creatim\\yr0\\mo0\\dy0\\hr0\\min0}{\\revtim\\yr0\\mo0\\dy0\\hr0\\min0}{\\printim\\yr0\\mo0\\dy0\\hr0\\min0}}{\\*\\userprops}\\deftab709\n\\hyphauto1\\viewscale100\\formshade\\nobrkwrptbl\\paperh15840\\paperw12240\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\sbknone\\sftnnar\\saftnnrlc\\sectunlocked1\\pgwsxn12240\\pghsxn15840\\marglsxn1440\\margrsxn1440\\margtsxn1440\\margbsxn1440\\ftnbj\\ftnstart1\\ftnrstcont\\ftnnar\\fet\\aftnrstcont\\aftnstart1\\aftnnrlc\n{\\*\\ftnsep\\chftnsep}\\pgndec\\pard\\plain \\s0\\rtlch\\af5\\afs20\\alang1081 \\ltrch\\lang1033\\langfe2052\\hich\\af3\\loch\\sl240\\slmult1\\ql\\widctlpar\\sb0\\sa0\\ltrpar\\sl240\\slmult1\\ql\\widctlpar\\hyphpar0\\sb0\\sa0\\ltrpar\\cf0\\f3\\fs24\\lang1033\\kerning0\\dbch\\af5\\langfe2052{\\loch\nBefore }{\\loch\n{\\*\\bkmkstart Recipient}{\\*\\bkmkend Recipient}{\\field{\\*\\fldinst { FORMCHECKBOX }}{\\fldrslt {}}}{\\*\\bkmkstart Recipient}{\\*\\bkmkend Recipient}}{\\loch\n After}\n\\par \\pard\\plain \\s0\\rtlch\\af5\\afs20\\alang1081 \\ltrch\\lang1033\\langfe2052\\hich\\af3\\loch\\sl240\\slmult1\\ql\\widctlpar\\sb0\\sa0\\ltrpar\\sl240\\slmult1\\ql\\widctlpar\\hyphpar0\\sb0\\sa0\\ltrpar\\cf0\\f3\\fs24\\lang1033\\kerning0\\dbch\\af5\\langfe2052{\\loch\nUnchanged ordinary text.}\n\\par }",
+    "inputSHA256": "f16e69297a0297b3521f73692de8ea0505d232a11ccb30fbbd2674113ef7ab95",
+    "odtSHA256": "3dbbdddd466c60f4f2e9a52d604fe1e11165ea1a5d9db0e1085d6e8989eab57e",
+    "fields": [
+      {
+        "type": "vnd.oasis.opendocument.field.FORMCHECKBOX",
+        "parameters": []
+      }
+    ],
+    "paragraphs": [
+      "Before  After",
+      "Unchanged ordinary text."
+    ]
+  },
+  {
+    "name": "import-checkbox-on",
+    "rtf": "{\\rtf1\\ansi\\deff3\\adeflang1025\n{\\fonttbl{\\f0\\froman\\fprq2\\fcharset0 Times New Roman;}{\\f1\\froman\\fprq2\\fcharset2 Symbol;}{\\f2\\fswiss\\fprq2\\fcharset0 Arial;}{\\f3\\froman\\fprq2\\fcharset0 Liberation Serif{\\*\\falt Times New Roman};}{\\f4\\fswiss\\fprq2\\fcharset0 Liberation Sans{\\*\\falt Arial};}{\\f5\\fnil\\fprq2\\fcharset0 Noto Sans;}}\n{\\colortbl;\\red0\\green0\\blue0;\\red0\\green0\\blue255;\\red0\\green255\\blue255;\\red0\\green255\\blue0;\\red255\\green0\\blue255;\\red255\\green0\\blue0;\\red255\\green255\\blue0;\\red255\\green255\\blue255;\\red0\\green0\\blue128;\\red0\\green128\\blue128;\\red0\\green128\\blue0;\\red128\\green0\\blue128;\\red128\\green0\\blue0;\\red128\\green128\\blue0;\\red128\\green128\\blue128;\\red192\\green192\\blue192;}\n{\\stylesheet{\\s0\\snext0\\rtlch\\af5\\afs20\\alang1081 \\ltrch\\lang1033\\langfe2052\\hich\\af3\\loch\\sl240\\slmult1\\ql\\widctlpar\\sb0\\sa0\\ltrpar\\sl240\\slmult1\\ql\\widctlpar\\hyphpar0\\sb0\\sa0\\ltrpar\\cf0\\f3\\fs24\\lang1033\\kerning0\\dbch\\af5\\langfe2052 Normal;}\n{\\s15\\sbasedon0\\snext16\\rtlch\\af5\\afs28 \\ltrch\\hich\\af4\\loch\\sl240\\slmult1\\ql\\widctlpar\\sb240\\sa120\\keepn\\ltrpar\\f4\\fs28\\dbch\\af5 Heading;}\n{\\s16\\sbasedon0\\snext16\\loch\\sl276\\slmult1\\ql\\widctlpar\\sb0\\sa140\\ltrpar Body Text;}\n{\\s17\\sbasedon16\\snext17\\loch\\sl276\\slmult1\\ql\\widctlpar\\sb0\\sa140\\ltrpar List;}\n{\\s18\\sbasedon0\\snext18\\rtlch\\afs24\\ai \\ltrch\\loch\\sl240\\slmult1\\ql\\widctlpar\\sb120\\sa120\\noline\\ltrpar\\fs24\\i caption;}\n{\\s19\\sbasedon0\\snext19\\loch\\sl240\\slmult1\\ql\\widctlpar\\sb0\\sa0\\noline\\ltrpar Index;}\n}{\\*\\generator LibreOfficeDev/24.8.8.0.0$Emscripten_x86 LibreOffice_project/d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1}{\\info{\\creatim\\yr0\\mo0\\dy0\\hr0\\min0}{\\revtim\\yr0\\mo0\\dy0\\hr0\\min0}{\\printim\\yr0\\mo0\\dy0\\hr0\\min0}}{\\*\\userprops}\\deftab709\n\\hyphauto1\\viewscale100\\formshade\\nobrkwrptbl\\paperh15840\\paperw12240\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\sbknone\\sftnnar\\saftnnrlc\\sectunlocked1\\pgwsxn12240\\pghsxn15840\\marglsxn1440\\margrsxn1440\\margtsxn1440\\margbsxn1440\\ftnbj\\ftnstart1\\ftnrstcont\\ftnnar\\fet\\aftnrstcont\\aftnstart1\\aftnnrlc\n{\\*\\ftnsep\\chftnsep}\\pgndec\\pard\\plain \\s0\\rtlch\\af5\\afs20\\alang1081 \\ltrch\\lang1033\\langfe2052\\hich\\af3\\loch\\sl240\\slmult1\\ql\\widctlpar\\sb0\\sa0\\ltrpar\\sl240\\slmult1\\ql\\widctlpar\\hyphpar0\\sb0\\sa0\\ltrpar\\cf0\\f3\\fs24\\lang1033\\kerning0\\dbch\\af5\\langfe2052{\\loch\nBefore }{\\loch\n{\\*\\bkmkstart Recipient}{\\*\\bkmkend Recipient}{\\field{\\*\\fldinst { FORMCHECKBOX }}{\\fldrslt {}}}{\\*\\bkmkstart Recipient}{\\*\\bkmkend Recipient}}{\\loch\n After}\n\\par \\pard\\plain \\s0\\rtlch\\af5\\afs20\\alang1081 \\ltrch\\lang1033\\langfe2052\\hich\\af3\\loch\\sl240\\slmult1\\ql\\widctlpar\\sb0\\sa0\\ltrpar\\sl240\\slmult1\\ql\\widctlpar\\hyphpar0\\sb0\\sa0\\ltrpar\\cf0\\f3\\fs24\\lang1033\\kerning0\\dbch\\af5\\langfe2052{\\loch\nUnchanged ordinary text.}\n\\par }",
+    "inputSHA256": "f16e69297a0297b3521f73692de8ea0505d232a11ccb30fbbd2674113ef7ab95",
+    "odtSHA256": "4f1566e69f34f47483b84292bcca654157d58df728d3cf01df30ec38eef61f7f",
+    "fields": [
+      {
+        "type": "vnd.oasis.opendocument.field.FORMCHECKBOX",
+        "parameters": []
+      }
+    ],
+    "paragraphs": [
+      "Before  After",
+      "Unchanged ordinary text."
+    ]
+  }
+]

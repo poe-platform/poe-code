@@ -5222,7 +5222,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
   let html = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(title)}</title></head><body>\n`;
   for (const [blockIndex, b] of blocks.entries()) {
     // Empty paragraphs after hard breaks are emitted directly by the ODT writer.
-    if (authoredFonts && b.kind === "paragraph" && b.text === "" && !b.styles?.some(style => style.documentField?.name === "form-text") && blocks[blockIndex - 1]?.kind === "pageBreak") continue;
+    if (authoredFonts && b.kind === "paragraph" && b.text === "" && !b.styles?.some(style => style.documentField?.name === "form-checkbox" || style.documentField?.name === "form-text") && blocks[blockIndex - 1]?.kind === "pageBreak") continue;
     let leadingSpaces = 0;
     if (authoredFonts && b.kind === "paragraph") while (b.text?.[leadingSpaces] === " ") leadingSpaces++;
     const escapeText = (value: string, start: number, citation = false) => {
@@ -5235,6 +5235,14 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
       let paragraphIndex = 0, paragraphStart = 0, paragraphStyleIndex = 0;
       let text = "", offset = 0, uri: string | undefined, endLink = "</a>", citation: NonNullable<DocBlock["styles"]>[number]["documentField"];
       for (const [styleIndex, style] of (styles ?? []).entries()) {
+        if (authoredFonts && style.documentField?.name === "form-checkbox") {
+          if (uri) { text += endLink; uri = undefined; citation = undefined; }
+          text += escapeText(value.slice(offset, style.start), offset);
+          // Carry an empty editable control through HTML normalization.
+          text += `<a href="rtf-checkbox:${blockIndex}:${styleIndex}" data-rtf-checkbox="true">\ufffc</a>`;
+          offset = style.end;
+          continue;
+        }
         const field = authoredFonts && (style.documentField?.name === "bibliography-mark" || style.documentField?.name === "form-text") ? style.documentField : undefined;
         if (!field && !style.image && !style.uri && !style.fontFamily && !style.size && !style.color && !style.highlight && !style.bold && !style.italic && style.underline !== 1 && style.strike !== true && style.verticalAlign !== "superscript" && style.verticalAlign !== "subscript") continue;
         if (uri && (style.start > offset || (field ? field.name === "form-text" ? citation?.name !== field.name || citation.id !== field.id : field !== citation : citation || style.uri !== uri))) { text += endLink; uri = undefined; citation = undefined; }

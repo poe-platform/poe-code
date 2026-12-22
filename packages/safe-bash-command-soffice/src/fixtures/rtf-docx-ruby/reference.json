@@ -1,0 +1,188 @@
+[
+  {
+    "name": "minimal-cached",
+    "inputSha256": "189f04c019d35a3ffb87c9cf923b177592ded270a76d99073a9a8410cfd84fea",
+    "text": "Before hintBaseSTALE after",
+    "rubies": [
+      {
+        "annotation": "hint",
+        "base": "Base",
+        "alignment": "center",
+        "size": 12,
+        "baseSize": 24
+      }
+    ]
+  },
+  {
+    "name": "minimal-empty",
+    "inputSha256": "1777ef81a08f9907929e05c1882f33b8100b410b2924f4f50d0fb4a166b8ed3f",
+    "text": "Before hintBase after",
+    "rubies": [
+      {
+        "annotation": "hint",
+        "base": "Base",
+        "alignment": "center",
+        "size": 12,
+        "baseSize": 24
+      }
+    ]
+  },
+  {
+    "name": "minimal-literal",
+    "inputSha256": "1fcc3ff6f167b92424d139d5519d71ced3c83aae8aee6be0b84e397443b338e4",
+    "text": "Before Basehint after",
+    "rubies": []
+  },
+  {
+    "name": "pair-edited",
+    "inputSha256": "dae82251d5edde637bcc14094ae32a355d8058a5bb889ec815978ac56cd5b5f2",
+    "text": "Before readBase between noteOther after",
+    "rubies": [
+      {
+        "annotation": "read",
+        "base": "Base",
+        "alignment": "center",
+        "size": 12,
+        "baseSize": 24
+      },
+      {
+        "annotation": "note",
+        "base": "Other",
+        "alignment": "center",
+        "size": 12,
+        "baseSize": 24
+      }
+    ]
+  },
+  {
+    "name": "font-next-mixed-center",
+    "inputSha256": "ee95f6402d49d4f51dbb26c6d0b72d361061646fb4d95cd39ee2215f8a0bdd52",
+    "text": "Before RubyBase after",
+    "rubies": [
+      {
+        "annotation": "Ruby",
+        "base": "Base",
+        "alignment": "center",
+        "size": 18,
+        "baseSize": 48
+      }
+    ]
+  },
+  {
+    "name": "font-next-widebase-center",
+    "inputSha256": "558bb84bb8592adb1461d1d53c7d4f8eab485f4c9b4494a261dcfc3bdc50a5c6",
+    "text": "Before iAb12CD after",
+    "rubies": [
+      {
+        "annotation": "i",
+        "base": "Ab12CD",
+        "alignment": "center",
+        "size": 12,
+        "baseSize": 36
+      }
+    ]
+  },
+  {
+    "name": "font-next-widehint-center",
+    "inputSha256": "41575aa196e8c946f51b066403d8137d99ab81120c31b36594aa2d2121dae5f4",
+    "text": "Before Long annotationA after",
+    "rubies": [
+      {
+        "annotation": "Long annotation",
+        "base": "A",
+        "alignment": "center",
+        "size": 24,
+        "baseSize": 24
+      }
+    ]
+  },
+  {
+    "name": "literal",
+    "inputSha256": "720f7a764bf1284174baa74166b85b5a5d8aa13fb0b6a148392e91d0c6fa999d",
+    "text": "Before Basehint after",
+    "rubies": []
+  },
+  {
+    "name": "next-body-center",
+    "inputSha256": "3716298e622e590f01912454ac435507ad400f8fe94b07af5648b0c99481fe44",
+    "text": "Before hintBase after",
+    "rubies": [
+      {
+        "annotation": "hint",
+        "base": "Base",
+        "alignment": "center",
+        "size": 12,
+        "baseSize": 24
+      }
+    ]
+  },
+  {
+    "name": "next-body-distributeSpace",
+    "inputSha256": "cc65a97d9c7da0bbb4327fa7ec03a2ebe43943bc65eae34405c64d1e6c0d6173",
+    "text": "Before hintBase after",
+    "rubies": [
+      {
+        "annotation": "hint",
+        "base": "Base",
+        "alignment": "distributeSpace",
+        "size": 12,
+        "baseSize": 24
+      }
+    ]
+  },
+  {
+    "name": "next-body-left",
+    "inputSha256": "7ecc966c23dd0c2a9e47c481be4dfcb6af00a00acfd94a7bd3dd0ce4a6ca8b2c",
+    "text": "Before hintBase after",
+    "rubies": [
+      {
+        "annotation": "hint",
+        "base": "Base",
+        "alignment": "left",
+        "size": 12,
+        "baseSize": 24
+      }
+    ]
+  },
+  {
+    "name": "next-body-plain",
+    "inputSha256": "5b964f51237c6c4cfcb7a2ca94bdd2036877215bcdcf88b5fe96b1a310f5c874",
+    "text": "Before Base after",
+    "rubies": []
+  },
+  {
+    "name": "next-body-right",
+    "inputSha256": "a613b3cfc6ffcd3aedd2f9d9dd11f2d98384fb2bc9f7ef8ae5051210aafe6be9",
+    "text": "Before hintBase after",
+    "rubies": [
+      {
+        "annotation": "hint",
+        "base": "Base",
+        "alignment": "right",
+        "size": 12,
+        "baseSize": 24
+      }
+    ]
+  },
+  {
+    "name": "pair",
+    "inputSha256": "900dea8f6ee711103c3c2530c8e5ba4384a3c41b87d962fb268ffb60e486cfa4",
+    "text": "Before hintBase between noteOther after",
+    "rubies": [
+      {
+        "annotation": "hint",
+        "base": "Base",
+        "alignment": "center",
+        "size": 12,
+        "baseSize": 24
+      },
+      {
+        "annotation": "note",
+        "base": "Other",
+        "alignment": "center",
+        "size": 12,
+        "baseSize": 24
+      }
+    ]
+  }
+]

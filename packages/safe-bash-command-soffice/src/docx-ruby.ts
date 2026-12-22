@@ -7,6 +7,7 @@ export interface DocxRuby {
   annotation: boolean;
   alignment: "center" | "left" | "right" | "distributeSpace" | "distributeLetter";
   size?: number | undefined;
+  baseSize?: number | undefined;
 }
 
 export function docxRubyAlignment(value = "center"): DocxRuby["alignment"] {

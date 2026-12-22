@@ -1,3 +1,4 @@
+import type {DocxRuby} from "./docx-ruby.js";
 import { readJpegMetadataFromSource } from "@poe-code/image-ast";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
@@ -41,6 +42,7 @@ export class RetainedRtfText {
   private dropdownCount = 0;
   private readonly citations: IntegerTable;
   private readonly citationRuns: IntegerTable;
+  private readonly rubyRuns: IntegerTable;
   private citationCount = 0;
   private readonly uris: IntegerTable;
   private uriCount = 0;
@@ -63,6 +65,7 @@ export class RetainedRtfText {
     this.dropdownRuns = new IntegerTable(storage);
     this.citations = new IntegerTable(storage);
     this.citationRuns = new IntegerTable(storage);
+    this.rubyRuns = new IntegerTable(storage);
     this.storySections = new IntegerTable(storage);
     this.groups = new IntegerTable(storage); this.pages = new IntegerTable(storage); this.blocks = new IntegerTable(storage); this.runs = new IntegerTable(storage);
   }
@@ -97,11 +100,19 @@ export class RetainedRtfText {
     let runScript = 0, runExpandedSpace = false, runAutoKerning = true, runNoLigatures = false, runStart = 0, runSize = 12, runRise = 0, runBold = false, runItalic = false, runStrike: boolean | "double" = false, runUnderline = 0, runFont = 0, runColor = 0, runHighlight = 0;
     let runFontPosition = 0, runFontSize = 0;
     let runFormField = 0;
+    let runRuby: DocxRuby | undefined;
     let runField: "PAGE" | "NUMPAGES" | undefined;
     const finishRun = async (emptyField = false) => {
       if (runStart === length && !emptyField) return;
       if (runDropdown) await this.dropdownRuns.set(BigInt(this.runCount), BigInt(runDropdown));
       if (runCitation) await this.citationRuns.set(BigInt(this.runCount), BigInt(runCitation));
+      if (runRuby) {
+        const row = BigInt(this.runCount * 4);
+        await this.rubyRuns.set(row, BigInt(runRuby.id));
+        await this.rubyRuns.set(row + 1n, runRuby.annotation ? 1n : 0n);
+        await this.rubyRuns.set(row + 2n, BigInt(["center", "distributeLetter", "distributeSpace", "left", "right"].indexOf(runRuby.alignment)));
+        await this.rubyRuns.set(row + 3n, BigInt(runRuby.baseSize! * 2));
+      }
       const row = BigInt(this.runCount++ * 15);
       await runs.set(row, BigInt(runStart)); await runs.set(row + 1n, BigInt(length));
       await runs.set(row + 2n, BigInt(Math.round(runSize * 20))); await runs.set(row + 3n, (runBold ? 1n : 0n) | (runAutoKerning ? 2n : 0n) | (runExpandedSpace ? 4n : 0n) | (runNoLigatures ? 8n : 0n) | (BigInt(runScript) << 4n));
@@ -379,8 +390,8 @@ export class RetainedRtfText {
             const expandedSpace = !!step.expandedSpace && docxFontFamilies[font] !== "Courier";
             // Multiples of three retain text fields; offsets one/two retain unchecked/checked fields.
             const formField = step.formField ? step.formField.id * 3 + (step.formField.name === "form-checkbox" ? step.formField.checked ? 2 : 1 : 0) : 0;
-            if (runDropdown !== (pdf ? 0 : dropdown) || runFormField !== formField || runScript !== script || runCitation !== citation || runFontPosition !== fontPosition || runFontSize !== fontSize || runExpandedSpace !== expandedSpace || runAutoKerning !== step.autoKerning || runNoLigatures !== (pdf && step.nonzeroTracking) || runUri !== uri || step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runBold !== step.bold || runItalic !== step.italic || runStrike !== step.strike || runUnderline !== step.underline || runColor !== color || runHighlight !== step.highlight) {
-              await finishRun(); runDropdown = pdf ? 0 : dropdown; runFormField = formField; runScript = script; runCitation = citation; runFontPosition = fontPosition; runFontSize = fontSize; runExpandedSpace = expandedSpace; runAutoKerning = step.autoKerning; runNoLigatures = pdf && step.nonzeroTracking; runUri = uri; runField = step.pageField; runSize = size; runRise = baselineRise; runBold = step.bold; runItalic = step.italic; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = color; runHighlight = step.highlight;
+            if (runRuby?.id !== step.ruby?.id || runRuby?.annotation !== step.ruby?.annotation || runDropdown !== (pdf ? 0 : dropdown) || runFormField !== formField || runScript !== script || runCitation !== citation || runFontPosition !== fontPosition || runFontSize !== fontSize || runExpandedSpace !== expandedSpace || runAutoKerning !== step.autoKerning || runNoLigatures !== (pdf && step.nonzeroTracking) || runUri !== uri || step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runBold !== step.bold || runItalic !== step.italic || runStrike !== step.strike || runUnderline !== step.underline || runColor !== color || runHighlight !== step.highlight) {
+              await finishRun(); runRuby = step.ruby; runDropdown = pdf ? 0 : dropdown; runFormField = formField; runScript = script; runCitation = citation; runFontPosition = fontPosition; runFontSize = fontSize; runExpandedSpace = expandedSpace; runAutoKerning = step.autoKerning; runNoLigatures = pdf && step.nonzeroTracking; runUri = uri; runField = step.pageField; runSize = size; runRise = baselineRise; runBold = step.bold; runItalic = step.italic; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = color; runHighlight = step.highlight;
             }
             if (pdf && dropdown) {
               const row = BigInt(dropdown * 5);
@@ -526,6 +537,10 @@ export class RetainedRtfText {
       const dropdown = dropdownId ? {selection: Number(await this.dropdowns.get(dropdownRow)),
         choices: {position: Number(await this.dropdowns.get(dropdownRow + 1n)), size: Number(await this.dropdowns.get(dropdownRow + 2n))},
         value: {position: Number(await this.dropdowns.get(dropdownRow + 3n)), size: Number(await this.dropdowns.get(dropdownRow + 4n))}} : undefined;
+      const rubyId = Number(await this.rubyRuns.get(BigInt(run * 4)) ?? 0n);
+      const ruby: DocxRuby | undefined = rubyId ? {id: rubyId, annotation: !!(await this.rubyRuns.get(BigInt(run * 4 + 1))),
+        alignment: (["center", "distributeLetter", "distributeSpace", "left", "right"] as const)[Number(await this.rubyRuns.get(BigInt(run * 4 + 2)))]!,
+        size: Number(await this.runs.get(at + 2n)) / 20, baseSize: Number(await this.rubyRuns.get(BigInt(run * 4 + 3))) / 2} : undefined;
       const citationId = Number(await this.citationRuns.get(BigInt(run)) ?? 0n);
       const field = Number(await this.runs.get(at + 10n));
       const documentField = field > 2 ? (field % 3 ? {name: "form-checkbox" as const, id: Math.floor(field / 3), fixed: false, checked: field % 3 === 2} : {name: "form-text" as const, id: field / 3, fixed: false}) : citationId ? {name: "bibliography-mark" as const, id: citationId, fixed: false,
@@ -539,7 +554,7 @@ export class RetainedRtfText {
         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         crop = [view.getFloat64(0), view.getFloat64(8), view.getFloat64(16), view.getFloat64(24)];
       }
-      if (to > from || field > 2) yield {...documentField?.name === "form-checkbox" && to > from ? {checkbox: documentField.checked} : {}, dropdown, documentField, sourceFontFamily, pageField: field === 2 ? "PAGE" as const : field === 1 ? "NUMPAGES" as const : undefined, start: from - start, length: to - from,
+      if (to > from || field > 2) yield {...documentField?.name === "form-checkbox" && to > from ? {checkbox: documentField.checked} : {}, ...(ruby ? {ruby} : {}), ...(dropdown ? {dropdown} : {}), documentField, sourceFontFamily, pageField: field === 2 ? "PAGE" as const : field === 1 ? "NUMPAGES" as const : undefined, start: from - start, length: to - from,
         ...(imageSize ? {image: {crop, position: Number(await this.inlineImages.get(imageAt)), size: imageSize,
           width: Number(await this.inlineImages.get(imageAt + 2n)) / 20, height: Number(await this.inlineImages.get(imageAt + 3n)) / 20}} : {}),
         ...(uriSize ? {uri: {position: Number(await this.uris.get(BigInt(uriId * 2))), size: uriSize}} : {}),

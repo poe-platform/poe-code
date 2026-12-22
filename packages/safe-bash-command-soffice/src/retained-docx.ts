@@ -1,3 +1,5 @@
+import type {DocxRuby} from "./docx-ruby.js";
+import {docxRubyMarkup} from "./rtf-ruby.js";
 import type { DocxDocumentField } from "./docx-body-fields.js";
 import { createZipCodec, type ZipSealedArchive } from "@poe-code/office-package";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
@@ -97,16 +99,18 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
       let hasStyle = false;
       if (text.styles) for await (const run of text.styles(snapshot, block)) {
-        if (run.dropdown || run.image || run.uri || run.pageField || run.highlight || (run.documentField?.name === "bibliography-mark" || run.documentField?.name === "form-text" || run.documentField?.name === "form-checkbox") || run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign) { hasStyle = true; break; }
+        if (run.ruby || run.dropdown || run.image || run.uri || run.pageField || run.highlight || (run.documentField?.name === "bibliography-mark" || run.documentField?.name === "form-text" || run.documentField?.name === "form-checkbox") || run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign) { hasStyle = true; break; }
       }
       let pageField: "PAGE" | "NUMPAGES" | false | undefined;
       let uri: {position: number; size: number} | undefined;
       let documentField: DocxDocumentField | undefined;
       let highlight: string | undefined;
+      let ruby: DocxRuby | undefined;
       let verticalAlign: "superscript" | "subscript" | undefined, strike: boolean | "double" | undefined, underline: number | undefined, autoKerning: boolean | undefined, bold: boolean | undefined, italic: boolean | undefined, family: string | undefined, size: number | undefined, color: string | undefined;
       if (hasStyle) for await (const run of text.styles!(snapshot, block)) {
         signal.throwIfAborted();
         if (run.dropdown) {
+          if (ruby) {yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>" + docxRubyMarkup(ruby, undefined)); ruby = undefined; bold = undefined;}
           if (bold !== undefined) yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>");
           if (documentField !== undefined) yield encoder.encode('<w:r><w:fldChar w:fldCharType="end"/></w:r>');
           bold = undefined; documentField = undefined;
@@ -128,13 +132,14 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
         }
         const field = (run.documentField?.name === "bibliography-mark" || run.documentField?.name === "form-text" || run.documentField?.name === "form-checkbox") ? run.documentField : undefined;
         const font = run.sourceFontFamily === "Calibri" ? undefined : run.sourceFontFamily;
-        const fontSize = run.size === 11 ? undefined : run.size;
+        const fontSize = !run.ruby && run.size === 11 ? undefined : run.size;
         const textColor = run.color;
         const runUnderline = run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 ? run.underline : 0;
         const background = Object.entries(docxNoteHighlightColors).find(([, color]) => color === run.highlight)?.[0];
-        if (uri?.position !== run.uri?.position || uri?.size !== run.uri?.size || run.pageField || pageField || verticalAlign !== run.verticalAlign || highlight !== background || documentField?.id !== field?.id || documentField?.name !== field?.name || strike !== (run.strike === "double" ? "double" : run.strike === true) || underline !== runUnderline || autoKerning !== run.autoKerning || bold !== run.bold || italic !== run.italic || family !== font || size !== fontSize || color !== textColor) {
+        if (ruby?.id !== run.ruby?.id || ruby?.annotation !== run.ruby?.annotation || uri?.position !== run.uri?.position || uri?.size !== run.uri?.size || run.pageField || pageField || verticalAlign !== run.verticalAlign || highlight !== background || documentField?.id !== field?.id || documentField?.name !== field?.name || strike !== (run.strike === "double" ? "double" : run.strike === true) || underline !== runUnderline || autoKerning !== run.autoKerning || bold !== run.bold || italic !== run.italic || family !== font || size !== fontSize || color !== textColor) {
           if (bold !== undefined) yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>");
           if (pageField) yield encoder.encode("</w:fldSimple>");
+          yield encoder.encode(docxRubyMarkup(ruby, ruby?.id === run.ruby?.id ? run.ruby : undefined));
           if (documentField?.id !== field?.id || documentField?.name !== field?.name) {
             if (documentField !== undefined) yield encoder.encode('<w:r><w:fldChar w:fldCharType="end"/></w:r>');
             if (field) yield encoder.encode(`<w:r><w:fldChar w:fldCharType="begin">${field.name === "form-text" ? "<w:ffData><w:enabled/><w:textInput/></w:ffData>" : field.name === "form-checkbox" ? `<w:ffData><w:enabled/><w:checkBox><w:sizeAuto/>${field.checked ? "<w:checked/>" : ""}</w:checkBox></w:ffData>` : ""}</w:fldChar></w:r><w:r><w:instrText xml:space="preserve">${field.name === "form-text" ? "FORMTEXT" : field.name === "form-checkbox" ? "FORMCHECKBOX" : escape(field.identifier)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`);
@@ -147,6 +152,8 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
           }
           pageField = run.pageField;
           if (pageField) yield encoder.encode(`<w:fldSimple w:instr="${pageField}" w:dirty="true">`);
+          if (ruby?.id !== run.ruby?.id) yield encoder.encode(docxRubyMarkup(undefined, run.ruby));
+          ruby = run.ruby;
           const fonts = font ? `<w:rFonts w:ascii="${escape(font).replaceAll('"', "&quot;")}" w:hAnsi="${escape(font).replaceAll('"', "&quot;")}"/>` : "";
           yield encoder.encode(`<w:r>${background || run.bold || run.italic || fonts || fontSize !== undefined || textColor || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign ? `<w:rPr>${fonts}${run.bold ? "<w:b/>" : ""}${run.italic ? "<w:i/>" : ""}${textColor ? `<w:color w:val="${textColor}"/>` : ""}${fontSize !== undefined ? `<w:sz w:val="${fontSize * 2}"/>` : ""}${run.autoKerning === false ? '<w:kern w:val="0"/>' : ""}${background ? `<w:highlight w:val="${background}"/>` : ""}${runUnderline ? `<w:u w:val="${runUnderline === 4 ? "wave" : runUnderline === 3 ? "words" : runUnderline === 2 ? "double" : "single"}"/>` : ""}${run.strike === "double" ? "<w:dstrike/>" : run.strike === true ? "<w:strike/>" : ""}${run.verticalAlign ? `<w:vertAlign w:val="${run.verticalAlign}"/>` : ""}</w:rPr>` : ""}<w:t xml:space="preserve">`);
           verticalAlign = run.verticalAlign;
@@ -173,7 +180,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
         yield encoder.encode("<w:r><w:t>");
         for await (const bytes of text.streamBlock(snapshot, block)) yield encoder.encode(escape(decoder.decode(bytes, { stream: true })).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">').replaceAll("\t", text.defaultTabStop === 36 ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t"));
       }
-      yield encoder.encode((bold !== undefined || !hasStyle ? escape(decoder.decode()) + "</w:t></w:r>" : "") + (pageField ? "</w:fldSimple>" : "") + (uri ? "</w:hyperlink>" : "") + (documentField !== undefined ? '<w:r><w:fldChar w:fldCharType="end"/></w:r>' : ""));
+      yield encoder.encode((bold !== undefined || !hasStyle ? escape(decoder.decode()) + "</w:t></w:r>" : "") + docxRubyMarkup(ruby, undefined) + (pageField ? "</w:fldSimple>" : "") + (uri ? "</w:hyperlink>" : "") + (documentField !== undefined ? '<w:r><w:fldChar w:fldCharType="end"/></w:r>' : ""));
       // A page marker ends the preceding paragraph; consecutive markers own blank pages.
       if (block + 1 < snapshot.count && await text.pageBreak?.(snapshot, block + 1) === "always") {
         yield encoder.encode('<w:r><w:br w:type="page"/></w:r>');

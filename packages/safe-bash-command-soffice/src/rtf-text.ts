@@ -1,3 +1,5 @@
+import type {DocxRuby} from "./docx-ruby.js";
+import {rtfRubyInstruction} from "./rtf-ruby.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import { docxBodyField, docxFieldWords, type DocxDocumentField } from "./docx-body-fields.js";
 import { docxFontFamilies, docxRunFont } from "./docx-run-font.js";
@@ -30,7 +32,7 @@ export type RtfTextStep =
   | { readonly kind: "font-write"; readonly index: number; readonly value: number; readonly name: string }
   | { readonly kind: "color-write"; readonly index: number; readonly value: number }
   | { readonly kind: "color-read"; readonly index: number }
-  | { readonly kind: "text"; readonly dropdown?: number; readonly lineSpacing: DocxLineSpacing | undefined; readonly before: number; readonly after: number; readonly paragraphEnd: boolean; readonly keepLines: boolean; readonly keepNext: boolean; readonly widowControl: boolean; readonly leftIndent: number; readonly rightIndent: number; readonly firstLineIndent: number; readonly uri: number; readonly formField?: Extract<DocxDocumentField, {name: "form-text" | "form-checkbox"}> | undefined; readonly pageField?: "PAGE" | "NUMPAGES" | undefined; readonly alignment: "center" | "right" | "both" | undefined; readonly color: number; readonly autoColor: boolean; readonly highlight: number; readonly font: number; readonly value: string; readonly expandedSpace?: boolean; readonly autoKerning: boolean; readonly nonzeroTracking: boolean; readonly bold: boolean; readonly italic: boolean; readonly strike: boolean | "double"; readonly underline: number; readonly script: number; readonly size: number; readonly baselineRise: number };
+  | { readonly kind: "text"; readonly ruby?: DocxRuby | undefined; readonly dropdown?: number; readonly lineSpacing: DocxLineSpacing | undefined; readonly before: number; readonly after: number; readonly paragraphEnd: boolean; readonly keepLines: boolean; readonly keepNext: boolean; readonly widowControl: boolean; readonly leftIndent: number; readonly rightIndent: number; readonly firstLineIndent: number; readonly uri: number; readonly formField?: Extract<DocxDocumentField, {name: "form-text" | "form-checkbox"}> | undefined; readonly pageField?: "PAGE" | "NUMPAGES" | undefined; readonly alignment: "center" | "right" | "both" | undefined; readonly color: number; readonly autoColor: boolean; readonly highlight: number; readonly font: number; readonly value: string; readonly expandedSpace?: boolean; readonly autoKerning: boolean; readonly nonzeroTracking: boolean; readonly bold: boolean; readonly italic: boolean; readonly strike: boolean | "double"; readonly underline: number; readonly script: number; readonly size: number; readonly baselineRise: number };
 const latin1 = new TextDecoder("windows-1252").decode(Uint8Array.from({ length: 256 }, (_, index) => index));
 const letter = (byte: number | undefined): boolean => byte !== undefined && (byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122);
 const digit = (byte: number | undefined): boolean => byte !== undefined && byte >= 48 && byte <= 57;
@@ -48,7 +50,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   let unicodeFallback = 1, skip = 0, storyDepth = 0;
   let before = 0, after = 0;
   let alignment: "center" | "right" | "both" | undefined;
-  let fieldDepth = 0, instructionDepth = 0, instruction = "";
+  let fieldDepth = 0, instructionDepth = 0, instruction = "", rubyInstruction = "";
   let formFieldDepth = 0, formFieldType = -1, formFieldResult = 0;
   let inRow = false;
   let storyKind: "header" | "footer" = "header";
@@ -64,6 +66,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   function* instructionText(value: string): Generator<RtfTextStep, void, number | undefined> {
     // Match the existing bounded DOCX field grammar; oversized instructions stay opaque.
     if (citationInstruction.length <= 256) citationInstruction += value;
+    if (editable === "docx" && rubyInstruction.length <= 65536) rubyInstruction += value;
     const whitespace = value.trim().length === 0;
     if (instructionState === "keyword") {
       if (!keywordLength && whitespace) return;
@@ -112,7 +115,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   function* finishSpace(): Generator<RtfTextStep, void, number | undefined> {
     if (pendingSpace) { yield pendingSpace; pendingSpace = undefined; }
   }
-  function* text(value: string, pageField?: "PAGE" | "NUMPAGES", paragraphEnd = false, dropdown?: number): Generator<RtfTextStep, void, number | undefined> {
+  function* text(value: string, pageField?: "PAGE" | "NUMPAGES", paragraphEnd = false, dropdown?: number, ruby?: DocxRuby): Generator<RtfTextStep, void, number | undefined> {
     if (formFieldDepth) {
       if (entryDepth) {
         entryText += value;
@@ -144,7 +147,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       }
       yield previous;
     }
-    const step: Extract<RtfTextStep, {kind: "text"}> = { kind: "text", ...dropdown ? {dropdown} : {}, lineSpacing: lineSpace ? {line: Math.abs(lineSpace), rule: lineMultiple ? "auto" : lineSpace < 0 ? "exact" : "atLeast"} : undefined, before, after, paragraphEnd, keepLines, keepNext, widowControl, leftIndent, firstLineIndent, rightIndent, pageField, formField: resultDepth && resultField === "FORMTEXT" ? {name: "form-text", id: field, fixed: false} : resultDepth && resultField === "FORMCHECKBOX" ? {name: "form-checkbox", id: field, fixed: false, checked: resultChecked} : undefined, uri, alignment, color: color ? color - 1 : 0, autoColor: color === 0, highlight, font, autoKerning, nonzeroTracking, bold, italic, strike: strikeState & 2 && (!(strikeState & 1) || strikeState & 4) ? "double" : !!(strikeState & 1), underline, script, size: fontSize / 2, baselineRise: 0, value } as const;
+    const step: Extract<RtfTextStep, {kind: "text"}> = { kind: "text", ...(ruby ? {ruby} : {}), ...dropdown ? {dropdown} : {}, lineSpacing: lineSpace ? {line: Math.abs(lineSpace), rule: lineMultiple ? "auto" : lineSpace < 0 ? "exact" : "atLeast"} : undefined, before, after, paragraphEnd, keepLines, keepNext, widowControl, leftIndent, firstLineIndent, rightIndent, pageField, formField: resultDepth && resultField === "FORMTEXT" ? {name: "form-text", id: field, fixed: false} : resultDepth && resultField === "FORMCHECKBOX" ? {name: "form-checkbox", id: field, fixed: false, checked: resultChecked} : undefined, uri, alignment, color: color ? color - 1 : 0, autoColor: color === 0, highlight, font, autoKerning, nonzeroTracking, bold, italic, strike: strikeState & 2 && (!(strikeState & 1) || strikeState & 4) ? "double" : !!(strikeState & 1), underline, script, size: ruby?.size ?? fontSize / 2, baselineRise: 0, value } as const;
     // Retain only one lookahead character: expansion is layout metadata, never text.
     if (pdf && longerSpaceSequence && value === " ") {
       if (pendingSpace) {
@@ -189,6 +192,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       yield {kind: "group-write", index: depth * 23 + 22, value: Math.abs(rightIndent) * 2 + (rightIndent < 0 ? 1 : 0)};
       depth++;
     } else if (byte === 125) {
+      let completedRuby: ReturnType<typeof rtfRubyInstruction>;
       if (stylesheetDepth && depth === stylesheetDepth + 1 && paragraphStyle) {
         yield paragraphStyle; paragraphStyle = undefined;
       }
@@ -234,7 +238,8 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         yield { kind: storyKind, active: false }; storyDepth = 0;
       }
       if (uriInstructionDepth && depth === uriInstructionDepth) {
-        yield* finishUri(); uriInstructionDepth = 0; uriText = "";
+        if (editable === "docx" && fieldDepth && !storyDepth && !inRow) completedRuby = rtfRubyInstruction(rubyInstruction);
+        yield* finishUri(); uriInstructionDepth = 0; uriText = ""; rubyInstruction = "";
       }
       if (depth === colorTableDepth) colorTableDepth = 0;
       if (depth === fontTableDepth) fontTableDepth = 0;
@@ -271,6 +276,13 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         leftIndent = Math.floor(left / 2) * (left % 2 ? -1 : 1);
         firstLineIndent = Math.floor(first / 2) * (first % 2 ? -1 : 1);
       } else { autoKerning = true; nonzeroTracking = false; keepLines = keepNext = widowControl = false; lineSpace = 0; lineMultiple = false; before = after = 0; leftIndent = firstLineIndent = rightIndent = 0; field = uri = 0; alignment = undefined; hidden = false; bold = false; italic = false; strikeState = 0; underline = 0; script = 0; fontSize = 24; font = defaultFont; color = highlight = 0; unicodeFallback = 1; }
+      if (completedRuby) {
+        const {annotation, base, alignment, size} = completedRuby;
+        for (const [isAnnotation, value] of [[true, annotation], [false, base]] as const) {
+          const ruby: DocxRuby = {id: field, annotation: isAnnotation, alignment, size: isAnnotation ? size : fontSize / 2, baseSize: fontSize / 2};
+          for (const character of value) yield* text(character, undefined, false, undefined, ruby);
+        }
+      }
     } else if (byte === 92) {
       const symbol = yield { kind: "read", position: position++ };
       if (symbol === 42) { if (skip) skip--; else hidden = true; }
@@ -304,7 +316,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         if (word === "field" && !hidden) field = ++fieldCount;
         if (word === "fldinst" && field && !uriInstructionDepth) {
           formFieldType = -1; formFieldResult = 0; entryCount = 0;
-          uriInstructionDepth = depth; instructionState = "keyword"; keywordLength = 0; escaped = false; uriText = ""; citationInstruction = ""; hidden = true;
+          uriInstructionDepth = depth; instructionState = "keyword"; keywordLength = 0; escaped = false; uriText = ""; citationInstruction = ""; rubyInstruction = ""; hidden = true;
         }
         if (word === "formfield" && fieldDepth && uriInstructionDepth && !formFieldDepth) {
           formFieldDepth = depth; formFieldType = -1; formFieldResult = 0;

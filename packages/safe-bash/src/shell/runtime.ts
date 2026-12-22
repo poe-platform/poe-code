@@ -11827,7 +11827,8 @@ export class Runtime {
           status = 1;
           continue;
         }
-        const attributeName = namerefDeclaration || disabled.has("n") && !removedReference ? name : variableTarget(this.referenceName(state, name))!.name;
+        const attributeTarget = namerefDeclaration || disabled.has("n") && !removedReference ? name : this.referenceName(state, name);
+        const attributeName = variableTarget(attributeTarget)!.name;
         const integerReference = namerefDeclaration && enabled.has("i") && assignedText !== undefined;
         const declared = Object.hasOwn(state.variables, name) || state.variableAttributes?.has(name);
         if (command === "declare" || command === "local") this.declareAttributes(state, attributeName,
@@ -11874,7 +11875,12 @@ export class Runtime {
           state.exported.add(attributeName);
         }
         if (command === "export" && enabled.has("n")) state.exported.delete(attributeName);
-        if (command === "readonly" || enabled.has("r")) { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(attributeName); }
+        if (command === "readonly" && attributeTarget !== attributeName) {
+          await this.diagnostic(context, `readonly: \`${attributeTarget}': not a valid identifier`);
+        } else if (command === "readonly" || enabled.has("r")) {
+          state.readonlyVariables ??= new Set();
+          state.readonlyVariables.add(attributeName);
+        }
         if (command !== "declare" || localDeclaration || enabled.has("x") || enabled.has("r")) {
           const previous = assignments.get(name);
           assignments.delete(name);

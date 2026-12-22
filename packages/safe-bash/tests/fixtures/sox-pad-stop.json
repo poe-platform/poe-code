@@ -1,0 +1,154 @@
+{
+  "inputs": {
+    "1": "524946463400000057415645666d74201000000001000100401f0000803e000002001000646174611000000000040008000c001000140018001c0020",
+    "2": "524946464400000057415645666d74201000000001000200401f0000007d0000040010006461746120000000000400fc000800f8000c00f4001000f0001400ec001800e8001c00e4002000e0"
+  },
+  "cases": [
+    {
+      "name": "1 channel(s): pad",
+      "channels": "1",
+      "effects": [
+        "pad",
+        "2s",
+        "2s",
+        "fade",
+        "t",
+        "2s",
+        "9s",
+        "2s"
+      ],
+      "exitCode": 0,
+      "stderr": "sox WARN pad: Input audio too short; pads not applied: 1\n",
+      "hex": "0000000000040008000c001000140018000e"
+    },
+    {
+      "name": "1 channel(s): full",
+      "channels": "1",
+      "effects": [
+        "pad",
+        "2s",
+        "2s"
+      ],
+      "exitCode": 0,
+      "stderr": "",
+      "hex": "0000000000040008000c001000140018001c002000000000"
+    },
+    {
+      "name": "1 channel(s): past",
+      "channels": "1",
+      "effects": [
+        "pad",
+        "2s",
+        "2s",
+        "fade",
+        "t",
+        "2s",
+        "12s",
+        "2s"
+      ],
+      "exitCode": 0,
+      "stderr": "",
+      "hex": "0000000000040008000c001000140018001c002000000000"
+    },
+    {
+      "name": "1 channel(s): into",
+      "channels": "1",
+      "effects": [
+        "pad",
+        "2s",
+        "2s",
+        "fade",
+        "t",
+        "2s",
+        "11s",
+        "2s"
+      ],
+      "exitCode": 0,
+      "stderr": "",
+      "hex": "0000000000040008000c001000140018001c00200000"
+    },
+    {
+      "name": "1 channel(s): edge",
+      "channels": "1",
+      "effects": [
+        "pad",
+        "2s",
+        "2s",
+        "fade",
+        "t",
+        "2s",
+        "10s",
+        "2s"
+      ],
+      "exitCode": 0,
+      "stderr": "sox WARN pad: Input audio too short; pads not applied: 1\n",
+      "hex": "0000000000040008000c001000140018001c0010"
+    },
+    {
+      "name": "1 channel(s): head",
+      "channels": "1",
+      "effects": [
+        "pad",
+        "2s",
+        "0s",
+        "fade",
+        "t",
+        "2s",
+        "9s",
+        "2s"
+      ],
+      "exitCode": 0,
+      "stderr": "sox WARN pad: Input audio too short; pads not applied: 1\n",
+      "hex": "0000000000040008000c001000140018000e"
+    },
+    {
+      "name": "1 channel(s): last",
+      "channels": "1",
+      "effects": [
+        "pad",
+        "0s",
+        "2s",
+        "fade",
+        "t",
+        "2s",
+        "5s",
+        "2s"
+      ],
+      "exitCode": 0,
+      "stderr": "sox WARN pad: Input audio too short; pads not applied: 1\n",
+      "hex": "00000004000c0010000a"
+    },
+    {
+      "name": "1 channel(s): only",
+      "channels": "1",
+      "effects": [
+        "pad",
+        "2s",
+        "2s",
+        "trim",
+        "0",
+        "6s"
+      ],
+      "exitCode": 0,
+      "stderr": "sox WARN pad: Input audio too short; pads not applied: 1\n",
+      "hex": "0000000000040008000c0010"
+    },
+    {
+      "name": "2 channel(s): edge",
+      "channels": "2",
+      "effects": [
+        "pad",
+        "2s",
+        "2s",
+        "fade",
+        "t",
+        "2s",
+        "10s",
+        "2s"
+      ],
+      "exitCode": 0,
+      "stderr": "sox WARN pad: Input audio too short; pads not applied: 1\n",
+      "hex": "0000000000000000000400fc000800f8000c00f4001000f0001400ec001800e8001c00e4001000f0"
+    }
+  ]
+}

@@ -5418,7 +5418,7 @@ async function applyVideoFilterChain(
       [0, 4, 5, 12, 13, 14, 33, 79].includes(current[0]?.native?.format ?? -1)) {
       current = await lutyuv(current, argStr, budget, signal);
     } else if (name === "curves") {
-      current = await curves(current, argStr, budget, signal, readFilterFile);
+      current = await curves(current, argStr, budget, signal, readFilterFile, diagnostics.writeReport);
     } else if (name === "lutrgb" || name === "lut") {
       const gray = name === "lut";
       if (gray && !["gray", "gray8", "gray16le", "gray16be"].includes(pixelFormat ?? "")) {

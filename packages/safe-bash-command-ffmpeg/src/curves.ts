@@ -30,10 +30,12 @@ const presets: Record<string, [number, number][][]> = {
 
 export async function curves(
   frames: MediaVideoFrame[], argument: string, budget: MediaBudgetTracker, signal?: AbortSignal,
-  readFilterFile?: (filename: string) => Promise<Uint8Array>
+  readFilterFile?: (filename: string) => Promise<Uint8Array>,
+  writeReport?: (file: string, text: string) => Promise<void>
 ): Promise<MediaVideoFrame[]> {
   let preset = "none", psfile: string | undefined;
   const explicit: (string | undefined)[] = [];
+  let plot: string | undefined;
   const options = argument ? argument.split(":") : [];
   if (options.at(-1) === "") options.pop();
   for (const [position, option] of options.entries()) {
@@ -45,6 +47,7 @@ export async function curves(
     if (equals < 0 && position !== 0) throw new Error(`curves: unsupported option ${option}`);
     if (key === "preset") preset = value;
     else if (key === "psfile") psfile = value;
+    else if (key === "plot" && value) plot = value;
     else if (channel >= 0) explicit[channel] = value;
     else throw new Error(`curves: unsupported option ${option}`);
   }
@@ -52,17 +55,17 @@ export async function curves(
   if (!Object.hasOwn(presets, preset)) throw new Error(`curves: unsupported preset ${preset}`);
   let channels = presets[preset]!;
   await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
-  let pointBytes = 0;
+  let pointBytes = 0, outputBytes = 0;
   try {
-    if (psfile !== undefined || explicit.length > 0) {
+    if (psfile !== undefined || explicit.length > 0 || plot !== undefined) {
       channels = [channels[0] ?? [], channels[1] ?? channels[0] ?? [], channels[2] ?? channels[0] ?? [], []];
       const addPoint = (points: [number, number][], x: number, y: number): void => {
         if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 1 || y < 0 || y > 1 ||
           points.length > 0 && Math.trunc(x * 255) <= Math.trunc(points.at(-1)![0] * 255)) {
           throw new Error("curves: invalid or unordered control points");
         }
-        budget.allocateMemory(2 * Float64Array.BYTES_PER_ELEMENT);
         pointBytes += 2 * Float64Array.BYTES_PER_ELEMENT;
+        budget.allocateMemory(2 * Float64Array.BYTES_PER_ELEMENT);
         points.push([x, y]);
       };
       if (psfile !== undefined) {
@@ -104,9 +107,9 @@ export async function curves(
     }
     if (channels.length === 0) return frames;
 
-    budget.allocateMemory(256 * channels.length);
-    const tables = new Uint8Array(256 * channels.length);
     try {
+      budget.allocateMemory(256 * channels.length);
+      const tables = new Uint8Array(256 * channels.length);
       for (const [channel, points] of channels.entries()) {
         await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
         const table = tables.subarray(channel * 256, (channel + 1) * 256);
@@ -117,8 +120,8 @@ export async function curves(
         // Solve the natural spline with zero endpoint second derivatives. Knot
         // coordinates stay normalized; FFmpeg truncates the sample interval starts.
         const scratchBytes = (3 * points.length - 1) * Float64Array.BYTES_PER_ELEMENT;
-        budget.allocateMemory(scratchBytes);
         try {
+          budget.allocateMemory(scratchBytes);
           const widths = new Float64Array(points.length - 1);
           const upper = new Float64Array(points.length);
           const second = new Float64Array(points.length);
@@ -148,6 +151,42 @@ export async function curves(
       if (channels.length === 4) {
         for (let index = 0; index < 768; index++) tables[index] = tables[768 + tables[index]!]!;
       }
+      if (plot !== undefined) {
+        if (!writeReport) throw new Error("curves: plot requires a file writer");
+        // Header scratch, followed by ASCII rows, their joined UTF-16 string and
+        // the writer's UTF-8 buffer. Reserve each before producing it.
+        try {
+          budget.allocateMemory(4096);
+          const colors = ["red", "green", "blue", "#404040"];
+          const descriptions = colors.flatMap((color, channel) => [
+            `'-' using 1:2 with lines lc '${color}' title ''`,
+            ...(channels[channel]!.length ? [`'-' using 1:2 with points pointtype 3 lc '${color}' title ''`] : [])
+          ]);
+          const header = `set xtics 0.1\nset ytics 0.1\nset size square\nset grid\nplot ${descriptions.join(", ")}\n`;
+          const records = 1024 + channels.reduce((count, points) => count + points.length, 0);
+          const ends = 4 + channels.filter(points => points.length).length;
+          const bytes = header.length + records * 18 + ends * 2;
+          budget.checkOutputBytes(bytes);
+          const memory = bytes * 5 + (records + ends + 1) * 32;
+          try {
+            budget.allocateMemory(memory);
+            const rows = [header];
+            for (const [channel, points] of channels.entries()) {
+              await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
+              for (let sample = 0; sample < 256; sample++) {
+                rows.push(`${(sample / 255).toFixed(6)} ${(tables[channel * 256 + sample]! / 255).toFixed(6)}\n`);
+              }
+              rows.push("e\n");
+              if (points.length) {
+                for (const [x, y] of points) rows.push(`${x.toFixed(6)} ${y.toFixed(6)}\n`);
+                rows.push("e\n");
+              }
+            }
+            await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
+            await writeReport(plot, rows.join(""));
+          } finally { budget.releaseMemory(memory); }
+        } finally { budget.releaseMemory(4096); }
+      }
       const green = channels.length === 1 ? 0 : 256;
       const blue = channels.length === 1 ? 0 : 512;
 
@@ -155,6 +194,7 @@ export async function curves(
       for (const frame of frames) {
         await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
         budget.recordFrame(frame.width, frame.height);
+        outputBytes += frame.data.byteLength;
         budget.allocateMemory(frame.data.byteLength);
         const data = new Uint8Array(frame.data.byteLength);
         for (let offset = 0; offset < data.length; offset += 4) {
@@ -168,7 +208,8 @@ export async function curves(
         delete filtered.native;
         output.push(filtered);
       }
+      outputBytes = 0;
       return output;
     } finally { budget.releaseMemory(256 * channels.length); }
-  } finally { budget.releaseMemory(pointBytes); }
+  } finally { budget.releaseMemory(pointBytes + outputBytes); }
 }

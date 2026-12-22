@@ -107,9 +107,8 @@ export class OdtDocxParts {
     return id;
   }
 
-  async list(list: NonNullable<OdtListElement["list"]>): Promise<number> {
+  async list(list: NonNullable<OdtListElement["list"]>, level = list.bullet?.level ?? 0): Promise<number> {
     const bullet = list.bullet, decimal = list.numbering;
-    const level = bullet?.level ?? 0;
     if (level >= 9) throw new Error("Unsupported DOCX list nesting: more than 9 levels");
     const key = BigInt(bullet ? bullet.style * 2 + 1 : decimal!.id * 2);
     let id = Number(await this.listIds.get(key) ?? 0n);
@@ -122,7 +121,7 @@ export class OdtDocxParts {
     const left = Math.round(list.indent.left * 20), first = Math.round(list.indent.firstLine * 20);
     const tabs = list.tabStops.map(tab => `<w:tab w:val="num" w:pos="${Math.round(tab.position * 20)}"/>`).join("");
     const separator = bullet ? list.label.slice(bullet.character.length) : decimal!.separator;
-    const label = bullet?.character ?? `${decimal!.prefix}%1${decimal!.suffix}`;
+    const label = bullet?.character ?? decimal!.pattern ?? `${decimal!.prefix}%1${decimal!.suffix}`;
     const font = bullet ? bullet.font ?? "Arial" : decimal?.font;
     const properties = (font ? `<w:rFonts w:ascii="${escapeHtmlText(font)}" w:hAnsi="${escapeHtmlText(font)}" w:cs="${escapeHtmlText(font)}"/>` : "") +
       (decimal?.size !== undefined ? `<w:sz w:val="${Math.max(1, Math.round(decimal.size * 2))}"/>` : "");

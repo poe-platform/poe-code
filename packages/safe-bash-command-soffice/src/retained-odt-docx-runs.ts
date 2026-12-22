@@ -90,6 +90,8 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
         format = (size << 23n) | (resolved.relief === undefined ? 0n : resolved.relief === "embossed" ? 2097152n : resolved.relief === "engraved" ? 6291456n : 4194304n) | (resolved.shadow === undefined ? 0n : resolved.shadow ? 524288n : 1048576n) | (resolved.outline === undefined ? 0n : resolved.outline ? 131072n : 262144n) | (resolved.autoKerning ? 65536n : 0n) | (resolved.textTransform === undefined ? 0n : resolved.textTransform === "uppercase" ? 16384n : resolved.textTransform === "capitalize" ? 49152n : 32768n) | (resolved.smallCaps === undefined ? 0n : resolved.smallCaps ? 4096n : 8192n) | (resolved.strike === "double" ? 3072n : resolved.strike === true ? 1024n : resolved.strike === false ? 2048n : 0n) | (resolved.underline === undefined ? 0n : BigInt(Number(resolved.underline) + 1) << 5n) | (resolved.bold ? 1n : 0n) | (resolved.italic === undefined ? 0n : resolved.italic ? 2n : 4n) |
           (resolved.textPosition?.offset === -101 && resolved.textPosition.scale === 58 ? 24n : resolved.textPosition?.offset === 101 && resolved.textPosition.scale === 58 ? 8n : resolved.textPosition?.offset === 0 ? 16n : 0n);
         if (name === "p" || name === "h") {
+          const color = await paint.get(BigInt(first));
+          if (color) { await colors.set(BigInt(token.range.start), color); hasRuns = true; }
           if (face) {
             await families.set(BigInt(token.range.start * 2), BigInt(face.position));
             await families.set(BigInt(token.range.start * 2 + 1), BigInt(face.size));

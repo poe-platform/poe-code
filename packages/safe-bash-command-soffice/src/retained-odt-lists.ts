@@ -7,7 +7,7 @@ import type { DocxIndent } from "./docx-indent.js";
 import { formatCounter } from "./retained-docx-numbering.js";
 import type { DocxTabStop } from "./docx-tab-stops.js";
 
-export type OdtListElement = OfficeElement & {list?: {label: string; relativeSize?: number; indent: DocxIndent; tabStops: DocxTabStop[]; unlabeledBulletLevel?: number; bullet?: {style: number; level: number; character: string; font?: string}; numbering?: {format: "decimal" | "upperRoman" | "lowerLetter"; id: number; level: number; start: number; prefix: string; suffix: string; separator: string; font?: string; size?: number}}};
+export type OdtListElement = OfficeElement & {list?: {label: string; relativeSize?: number; indent: DocxIndent; tabStops: DocxTabStop[]; unlabeledBulletLevel?: number; bullet?: {style: number; level: number; character: string; font?: string}; numbering?: {format: "decimal" | "upperRoman" | "lowerLetter"; id: number; level: number; start: number; prefix: string; suffix: string; separator: string; pattern?: string; font?: string; size?: number}}};
 
 /** Named rules stay in caller storage; only the active, bounded list ancestry is live. */
 export async function retainOdtLists(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal) {

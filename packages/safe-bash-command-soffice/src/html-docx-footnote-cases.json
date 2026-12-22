@@ -1,0 +1,87 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2; recorded HTML-to-DOCX outputs",
+  "cases": [
+    {
+      "name": "footnote-plain",
+      "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head><body><p>Before <a class=\"sdfootnoteanc\" name=\"sdfootnote1anc\" href=\"#sdfootnote1sym\"><sup>1</sup></a>after.</p><p>Second body paragraph.</p><div id=\"sdfootnote1\"><p><a class=\"sdfootnotesym\" name=\"sdfootnote1sym\" href=\"#sdfootnote1anc\">1</a>Before Base after</p></div></body></html>",
+      "body": [
+        "Before [NOTE]after.",
+        "Second body paragraph."
+      ],
+      "notes": [
+        [
+          "Before Base after"
+        ]
+      ],
+      "referenceSha256": "4461c4976e35d39ae435b8c6755f870b7dedeccecf393fee7bdf97778287f62b"
+    },
+    {
+      "name": "footnote-pair",
+      "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head><body><p>Before <a class=\"sdfootnoteanc\" name=\"sdfootnote1anc\" href=\"#sdfootnote1sym\"><sup>1</sup></a>after.</p><p>Second body paragraph.</p><p>Second reference <a class=\"sdfootnoteanc\" name=\"sdfootnote2anc\" href=\"#sdfootnote2sym\"><sup>2</sup></a>.</p><div id=\"sdfootnote1\"><p><a class=\"sdfootnotesym\" name=\"sdfootnote1sym\" href=\"#sdfootnote1anc\">1</a>Before Base after</p></div><div id=\"sdfootnote2\"><p><a class=\"sdfootnotesym\" name=\"sdfootnote2sym\" href=\"#sdfootnote2anc\">2</a>Second note.</p></div></body></html>",
+      "body": [
+        "Before [NOTE]after.",
+        "Second body paragraph.",
+        "Second reference [NOTE]."
+      ],
+      "notes": [
+        [
+          "Before Base after"
+        ],
+        [
+          "Second note."
+        ]
+      ],
+      "referenceSha256": "9530f2d27c4b5016d92b227f64cc07e4c96dfda3b076b9754241a6960ba7fbb8"
+    },
+    {
+      "name": "none-plain",
+      "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head><body><p>Before after.</p><p>Second body paragraph.</p></body></html>",
+      "body": [
+        "Before after.",
+        "Second body paragraph."
+      ],
+      "notes": [],
+      "referenceSha256": "7a486f1b2631d5cea479efe08b302d58965f139be82b8b7d3b2d22895f4eaf1f"
+    },
+    {
+      "name": "footnote-uppercase-class",
+      "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head><body><p>Before <a class=\"SDFOOTNOTEANC\" name=\"sdfootnote1anc\" href=\"#sdfootnote1sym\"><sup>1</sup></a>after.</p><p>Second body paragraph.</p><div id=\"sdfootnote1\"><p><a class=\"SDFOOTNOTESYM\" name=\"sdfootnote1sym\" href=\"#sdfootnote1anc\">1</a>Before Base after</p></div></body></html>",
+      "body": [
+        "Before [NOTE]after.",
+        "Second body paragraph."
+      ],
+      "notes": [
+        [
+          "Before Base after"
+        ]
+      ],
+      "referenceSha256": "9c7506e9096e484ffafc428ed2462a60c87d069d7d8837b6f2eeb460b3b4a6ae"
+    },
+    {
+      "name": "footnote-ordinary-links",
+      "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head><body><p>Before <a name=\"sdfootnote1anc\" href=\"#sdfootnote1sym\"><sup>1</sup></a>after.</p><p>Second body paragraph.</p><div id=\"sdfootnote1\"><p><a name=\"sdfootnote1sym\" href=\"#sdfootnote1anc\">1</a>Before Base after</p></div></body></html>",
+      "body": [
+        "Before 1after.",
+        "Second body paragraph.",
+        "",
+        "1Before Base after"
+      ],
+      "notes": [],
+      "referenceSha256": "b3d19f9d53a23d0fc626e2be9c008e21196768e72cac01354200b8f109a16c75"
+    },
+    {
+      "name": "footnote-numbered-ids",
+      "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head><body><p>Before <a class=\"sdfootnoteanc\" name=\"sdfootnote42anc\" href=\"#sdfootnote42sym\"><sup>1</sup></a>after.</p><p>Second body paragraph.</p><div id=\"sdfootnote42\"><p><a class=\"sdfootnotesym\" name=\"sdfootnote42sym\" href=\"#sdfootnote42anc\">1</a>Before Base after</p></div></body></html>",
+      "body": [
+        "Before [NOTE]after.",
+        "Second body paragraph."
+      ],
+      "notes": [
+        [
+          "Before Base after"
+        ]
+      ],
+      "referenceSha256": "a1f1f4e20dc6f319f1fb33068246a38684cf6fac6e259239bbf24397af6bc50a"
+    }
+  ]
+}

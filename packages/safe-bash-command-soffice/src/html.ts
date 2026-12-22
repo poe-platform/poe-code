@@ -1,3 +1,4 @@
+import {htmlFootnoteElements} from "./html-note-import.js";
 export { escapeHtmlText } from "./html-escape.js";
 import type {drawDocxBidiLine} from "./docx-bidi-pdf.js";
 import type { DocxRunBorder } from "./docx-run-border.js";
@@ -119,7 +120,7 @@ const headings = new Map([
   ["h6", {size: 7, before: 3, after: 3}],
 ]);
 
-type InlineStyle = Pick<NonNullable<DocBlock["styles"]>[number], "color" | "highlight" | "size" | "fontFamily" | "verticalAlign" | "uri" | "strike" | "underline"> & Partial<Pick<NonNullable<DocBlock["styles"]>[number], "bold" | "italic">> & Pick<DocBlock, "alignment" | "lineSpacing"> & { firstLine?: number };
+type InlineStyle = Pick<NonNullable<DocBlock["styles"]>[number], "noteId" | "noteKind" | "color" | "highlight" | "size" | "fontFamily" | "verticalAlign" | "uri" | "strike" | "underline"> & Partial<Pick<NonNullable<DocBlock["styles"]>[number], "bold" | "italic">> & Pick<DocBlock, "alignment" | "lineSpacing"> & { firstLine?: number };
 
 function cssColor(value: CssNode | undefined): string | undefined {
   if (value?.type === "Function" && ident.decode(value.name).toLowerCase() === "rgb") {
@@ -352,8 +353,9 @@ function htmlClassColors(document: Node): {classes: Map<string, string>; element
 }
 
 /** HTML5 parsing repairs optional closing tags and decodes named/numeric entities. */
-export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
-  const document = parse(source), classColors = htmlClassColors(document);
+export function parseHtmlBlocks(source: string | Node, images = false, footnotes?: Map<number, string[]>): DocBlock[] {
+  const document = typeof source === "string" ? parse(source) : source, classColors = htmlClassColors(document);
+  const notes = footnotes ? htmlFootnoteElements(document) : undefined;
   const blocks: DocBlock[] = [];
   let text = "";
   let kind: "heading" | "paragraph" = "paragraph";
@@ -386,7 +388,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
       while (table.styles[styleIndex] && table.styles[styleIndex]!.end <= index) styleIndex++;
       const active = table.styles[styleIndex], previous = styles.at(-1);
       if (active && active.start <= index) {
-        if (!active.image && !previous?.image && previous?.end === text.length && previous.uri === active.uri && previous.color === active.color && previous.bold === active.bold && previous.italic === active.italic && previous.fontFamily === active.fontFamily && previous.size === active.size && previous.underline === active.underline && previous.strike === active.strike) previous.end++;
+        if (!active.noteId && !previous?.noteId && !active.image && !previous?.image && previous?.end === text.length && previous.uri === active.uri && previous.color === active.color && previous.bold === active.bold && previous.italic === active.italic && previous.fontFamily === active.fontFamily && previous.size === active.size && previous.underline === active.underline && previous.strike === active.strike) previous.end++;
         else styles.push({...active, start: text.length, end: text.length + 1});
       }
       text += space ? " " : character;
@@ -430,7 +432,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
           const active = styles[styleIndex];
           const previous = normalized.at(-1);
           if (active && active.start <= offset) {
-            if (!active.image && !previous?.image && previous?.bold === active.bold && previous?.italic === active.italic && previous?.fontFamily === active.fontFamily && previous?.color === active.color && previous?.highlight === active.highlight && previous?.size === active.size && previous?.baselineRise === active.baselineRise && previous?.uri === active.uri && previous?.strike === active.strike && previous?.underline === active.underline && previous?.end === outputOffset) previous.end++;
+            if (!active.noteId && !previous?.noteId && !active.image && !previous?.image && previous?.bold === active.bold && previous?.italic === active.italic && previous?.fontFamily === active.fontFamily && previous?.color === active.color && previous?.highlight === active.highlight && previous?.size === active.size && previous?.baselineRise === active.baselineRise && previous?.uri === active.uri && previous?.strike === active.strike && previous?.underline === active.underline && previous?.end === outputOffset) previous.end++;
             else normalized.push({ ...active, start: outputOffset, end: outputOffset + 1 });
           }
           outputOffset++;
@@ -468,7 +470,7 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
         // Writer's HTML default is 12pt serif in cells as well as body paragraphs.
         if (value)
           table.styles.push({start: table.cell.length, end: table.cell.length + value.length,
-            bold: style.bold ?? false, italic: style.italic ?? false, fontFamily: style.fontFamily ?? "Times-Roman", size: style.size ?? 12, color: style.color, uri: style.uri,
+            noteId: style.noteId, noteKind: style.noteKind, bold: style.bold ?? false, italic: style.italic ?? false, fontFamily: style.fontFamily ?? "Times-Roman", size: style.size ?? 12, color: style.color, uri: style.uri,
             underline: style.underline ?? 0,
             ...(style.strike ? {strike: style.strike} : {})});
         table.cell += value;
@@ -490,6 +492,13 @@ export function parseHtmlBlocks(source: string, images = false): DocBlock[] {
   const stack: { node: Node; exit?: boolean; style: InlineStyle; left: number }[] = [{ node: document, style: {}, left: 0 }];
   while (stack.length) {
     const { node, exit, style: inherited, left } = stack.pop()!;
+    if (notes?.bodies.has(node)) continue;
+    const note = notes?.references.get(node);
+    if (note) {
+      footnotes!.set(note.id, parseHtmlBlocks(note.body).map(block => block.text ?? block.rows?.map(row => row.join("\t")).join("\n") ?? ""));
+      append("\ufffc", {...inherited, noteId: note.id, noteKind: "footnote"});
+      continue;
+    }
     if ("value" in node && node.nodeName === "#text") {
       append(preformatted ? node.value : node.value.replace(/[\t\n\r\f ]+/g, " "), inherited);
       continue;

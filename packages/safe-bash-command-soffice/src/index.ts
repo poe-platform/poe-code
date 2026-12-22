@@ -6339,7 +6339,8 @@ function* runSofficeSteps(
         const lines = rawText.split(/\r?\n/);
         if (preserveEmptyLines && lines.at(-1) === "") lines.pop();
         const isHtml = lowerIn.endsWith(".html") || lowerIn.endsWith(".htm");
-        const blocks: DocBlock[] = isHtml ? parseHtmlBlocks(rawText, targetExt === "pdf") : lines.filter(l => preserveEmptyLines || l.trim().length > 0).map((l) =>
+        const htmlFootnotes = isHtml && targetExt === "docx" ? new Map<number, string[]>() : undefined;
+        const blocks: DocBlock[] = isHtml ? parseHtmlBlocks(rawText, targetExt === "pdf", htmlFootnotes) : lines.filter(l => preserveEmptyLines || l.trim().length > 0).map((l) =>
           preserveEmptyLines
             ? { kind: "paragraph", text: l, spaceBefore: 0, spaceAfter: 0, styles: [{start: 0, end: l.length, bold: false, italic: false, fontFamily: "Courier", size: 10}] }
             : lowerIn.endsWith(".md") && l.startsWith("# ")
@@ -6363,7 +6364,19 @@ function* runSofficeSteps(
         }
         else if (targetExt === "doc") outBytes = writeWord97(blocks, signal);
         else if (targetExt === "odt") outBytes = renderBlocksToHtml(blocks, stem);
-        else if (targetExt === "docx") outBytes = buildDocxFromBlocks(blocks);
+        else if (targetExt === "docx") {
+          let footnote = "";
+          for (const [id, paragraphs] of htmlFootnotes ?? []) {
+            footnote += rtfDocxNote({kind: "footnote-start", id, noteKind: "footnote"}, "footnote");
+            for (const [index, value] of paragraphs.entries()) {
+              if (index) footnote += rtfDocxNote({kind: "footnote-paragraph"}, "footnote");
+              footnote += rtfDocxNote({kind: "footnote-text", value}, "footnote");
+            }
+            footnote += rtfDocxNote({kind: "footnote-end"}, "footnote");
+          }
+          outBytes = buildDocxFromBlocks(blocks, !!htmlFootnotes?.size, undefined,
+            footnote ? {footnote: docxNotesPrefix("footnote") + footnote + "</w:footnotes>", endnote: ""} : undefined);
+        }
         else if (targetExt === "html") outBytes = renderBlocksToHtml(blocks, stem);
         else if (targetExt === "xlsx" || targetExt === "csv") {
           const tableRows = isHtml

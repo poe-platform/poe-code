@@ -1290,9 +1290,8 @@ You need to disable such option with '-no${option}'`);
   showLibraryVersions ||= includesEntries(entryFilter, "library_versions");
   if (bitexact && (showProgramVersion || showLibraryVersions))
     throw new Error("-bitexact and -show_program_version or -show_library_versions options are incompatible");
-  if (!inputTarget && !listSinks && !showSections && !showProgramVersion && !showLibraryVersions && !showPixelFormats && !includesEntries(entryFilter, "pixel_formats"))
-    throw new Error("must specify an input file");
-  return { maxAlloc, advancedEditList, ignoreEditList, findStreamInfo, ignoreLoop, bitexact, showSections, showProgramVersion, showLibraryVersions, showPixelFormats, showStreamGroups, showLog, printFormat, printFilename, showError, showPrivateData, showOptionalFields, sexagesimal, prefix, byteBinaryPrefix, unit, showFormat, showStreams, showData, showDataHash, showPackets, showFrames, showChapters, showPrograms,
+  const missingInput = !inputTarget && !listSinks && !showSections && !showProgramVersion && !showLibraryVersions && !showPixelFormats && !includesEntries(entryFilter, "pixel_formats");
+  return { missingInput, maxAlloc, advancedEditList, ignoreEditList, findStreamInfo, ignoreLoop, bitexact, showSections, showProgramVersion, showLibraryVersions, showPixelFormats, showStreamGroups, showLog, printFormat, printFilename, showError, showPrivateData, showOptionalFields, sexagesimal, prefix, byteBinaryPrefix, unit, showFormat, showStreams, showData, showDataHash, showPackets, showFrames, showChapters, showPrograms,
     listSinks, selectStreams, showEntries, countFrames, countPackets, webvttKind, useTfdt, exportXmp, ignoreLength, maxSize, explicitFormat, outputTarget, inputTarget: inputTarget ?? "", readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, startNumber, startNumberRange, patternType, loop, exportPathMetadata, segmentTimeMetadata, safe };
 }
 
@@ -1652,12 +1651,13 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         }
 
         parsed = parseProbeArguments(args);
+        maxAlloc = parsed.maxAlloc;
+        if (parsed.missingInput) throw new Error("must specify an input file");
         if (parsed.listSinks) {
           context.signal.throwIfAborted();
           budget.checkCpu();
           return { exitCode: 0 };
         }
-        maxAlloc = parsed.maxAlloc;
         if (parsed.showSections) {
           await writeProbeOutput(context, formatProbeSections(), checkOutput, async () => { publishing = true; }, parsed.outputTarget, budget);
           options.onMetrics?.(budget.getStats());
@@ -1901,10 +1901,12 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         if (parentFailed) throw parentFailure;
         rethrowRuntimeError(context, err);
         let failure = err;
-        if (parsed && (parsed.showError || detectionFailed) && !publishing && !(err instanceof MediaLimitExceededError)) {
+        if (parsed && (parsed.showError && !parsed.missingInput || detectionFailed ||
+            parseWriterOptions(parsed.printFormat).format === "ini" && (parsed.missingInput || isFsError(err, "ENOENT"))) &&
+            !publishing && !(err instanceof MediaLimitExceededError)) {
           try {
             await writeProbeOutput(context, formatFfprobeSourceChunks({
-              streams: [], chapters: [], ...(parsed.showError ? { error: isFsError(err, "ENOENT")
+              streams: [], chapters: [], ...(parsed.showError && !parsed.missingInput ? { error: isFsError(err, "ENOENT")
                 ? { code: -2, string: "No such file or directory" }
                 : { code: -1094995529, string: "Invalid data found when processing input" } } : {})
             }, { ...parsed, showFormat: false, showStreams: false, showPackets: false, showFrames: false,
@@ -1966,6 +1968,7 @@ export function evalSyncFfprobe(
     }
 
     const parsed = parseProbeArguments(args);
+    if (parsed.missingInput) return undefined;
     if (parsed.listSinks) return "";
     if (parsed.outputTarget !== undefined || !parsed.ignoreLoop || parsed.loop || parsed.maxAlloc !== undefined) return undefined;
     if (parsed.showSections) return Array.from(formatProbeSections()).join("");

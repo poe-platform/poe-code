@@ -69,6 +69,7 @@ pub fn validate_definition(definition: &str, value: &Value) -> bool {
             value,
             ValidationOptions {
                 formats: Some(&mut ProtocolFormats),
+                ..Default::default()
             },
         )
         .is_ok_and(|issues| issues.is_empty())

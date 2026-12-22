@@ -26,7 +26,7 @@ const isLatinMark = (cp: number) => cp >= 0x300 && cp <= 0x304 || cp >= 0x306 &&
 const control = (cp: number) => cp === 0x61c || cp === 0x200e || cp === 0x200f || cp >= 0x202a && cp <= 0x202e || cp >= 0x2066 && cp <= 0x2069;
 export interface DocxShapedGlyph<T = Style> {
   font: ParsedTrueTypeFont; primaryFont?: ParsedTrueTypeFont | undefined; id: number; unicode: string; x: number; y: number; advance: number; size: number;
-  bidiOriginOffset?: number; notePaintOffset?: number; bodyPaintOffset?: number; spaceExpansion?: number; style: T | undefined; skew: number; index: number; paintIndex?: number; actualText?: string; cluster?: {text: string}; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; rubyMetrics?: {ascent: number; descent: number}; combineMetrics?: {ascent: number; descent: number};
+  bidiOriginOffset?: number; notePaintOffset?: number; bodyPaintOffset?: number; spaceExpansion?: number; style: T | undefined; skew: number; index: number; paintIndex?: number; actualText?: string; cluster?: {text: string}; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; rubyMetrics?: {ascent: number; descent: number; textHeight: number}; combineMetrics?: {ascent: number; descent: number};
 }
 
 export type DocxShapedTab<T = Style> = Pick<DocxShapedGlyph<T>, "font" | "style" | "size" | "x" | "advance">;
@@ -85,7 +85,7 @@ export function docxBidiText<T extends Pick<Style, "checkbox" | "documentField" 
   if (styles.length > 65536) throw new RangeError("Word PDF bidi style working limit exceeded");
   const byteOffsets: number[] = [], indices = new Map<number, number>();
   let rendered = "";
-  const selected: {font?: ParsedTrueTypeFont; primaryFont?: ParsedTrueTypeFont | undefined; style: T | undefined; size: number; skew: number; complexScript: boolean; attached?: boolean; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; rubyMetrics?: {ascent: number; descent: number}; combineMetrics?: {ascent: number; descent: number}}[] = [];
+  const selected: {font?: ParsedTrueTypeFont; primaryFont?: ParsedTrueTypeFont | undefined; style: T | undefined; size: number; skew: number; complexScript: boolean; attached?: boolean; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; rubyMetrics?: {ascent: number; descent: number; textHeight: number}; combineMetrics?: {ascent: number; descent: number}}[] = [];
   let byte = 0, styleIndex = 0;
   let previousHebrew = false, previousStyle: T | undefined;
   for (let i = 0; i < text.length;) {
@@ -764,7 +764,8 @@ export function docxBidiText<T extends Pick<Style, "checkbox" | "documentField" 
       // Writer stacks the complete font bands. hpsRaise is an interchange hint,
       // not a superscript offset: the annotation descender clears the base ascent.
       const rise = base.ascent + annotation.descent;
-      const rubyMetrics = {ascent: base.ascent + annotation.ascent + annotation.descent, descent: base.descent};
+      // Proportional leading scales the base font band, leaving annotation reserve intact.
+      const rubyMetrics = {ascent: base.ascent + annotation.ascent + annotation.descent, descent: base.descent, textHeight: base.ascent + base.descent};
       const width = Math.max(annotation.width, base.width);
       for (const [index, row] of rows.entries()) {
         const difference = Math.max(0, width - row.width);

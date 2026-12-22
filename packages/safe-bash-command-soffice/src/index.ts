@@ -2743,7 +2743,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (portion) {
                 ascent = Math.max(ascent, portion.ascent + ascentOffset);
                 descent = Math.max(descent, portion.descent);
-                natural = Math.max(natural, portion.ascent + portion.descent);
+                natural = Math.max(natural, glyph.rubyMetrics?.textHeight ?? portion.ascent + portion.descent);
                 continue;
               }
               // Note blanks supply proportional leading without moving the

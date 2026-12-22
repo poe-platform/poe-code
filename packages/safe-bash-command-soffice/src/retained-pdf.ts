@@ -2095,7 +2095,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             } else if (bidiFont?.rubyMetrics) {
               ascent = Math.max(ascent, bidiFont.rubyMetrics.ascent + ascentOffset);
               descent = Math.max(descent, bidiFont.rubyMetrics.descent);
-              natural = Math.max(natural, bidiFont.rubyMetrics.ascent + bidiFont.rubyMetrics.descent);
+              natural = Math.max(natural, bidiFont.rubyMetrics.textHeight);
             } else if (bidiFont?.combineMetrics) {
               ascent = Math.max(ascent, bidiFont.combineMetrics.ascent + ascentOffset);
               descent = Math.max(descent, bidiFont.combineMetrics.descent);

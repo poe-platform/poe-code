@@ -298,6 +298,10 @@ async function evaluatePaths(query: Query, tree: Awaited<ReturnType<typeof index
           }
         }
       }
+      if (selected.size <= 1 && budget.limits.maxSteps === Infinity) {
+        contexts = [...selected];
+        continue;
+      }
       contexts = [];
       for (const node of order) {
         { const _p = budget.tick(); if (_p) await _p; }
@@ -310,6 +314,7 @@ async function evaluatePaths(query: Query, tree: Awaited<ReturnType<typeof index
       union.add(node);
     }
   }
+  if (union.size <= 1 && budget.limits.maxSteps === Infinity) return [...union];
   const result: Node[] = [];
   for (const node of order) {
     { const _p = budget.tick(); if (_p) await _p; }

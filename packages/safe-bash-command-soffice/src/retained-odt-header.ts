@@ -15,9 +15,11 @@ import { retainOdtFamilies } from "./retained-odt-families.js";
 import { retainOdtColors } from "./retained-odt-colors.js";
 import { docxFontFamilies } from "./docx-run-font.js";
 import { retainXmlText } from "./retained-xml-text.js";
+import type { retainOdtDocxTableWidths } from "./retained-odt-docx-table-widths.js";
+import { DocxStoryTable } from "./docx-story-table.js";
 
 /** Resolve the initial Writer master page, its dimensions, margins and page-bounded header and footer. */
-export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: Pick<RetainedOfficeBlocks, "pageSize" | "odtPageDimensions" | "stories" | "pageBackground" | "pageBorders">): Promise<DocxStories["margins"] | undefined> {
+export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: Pick<RetainedOfficeBlocks, "pageSize" | "odtPageDimensions" | "stories" | "pageBackground" | "pageBorders">, tables?: Awaited<ReturnType<typeof retainOdtDocxTableWidths>>): Promise<DocxStories["margins"] | undefined> {
   const content = new OfficeXml(contentXml, storage, signal), styles = new OfficeXml(stylesXml, storage, signal);
   await content.retain();
   for await (const ignoredPresentation of content.elements(0, content.count, ["presentation"], true)) return;
@@ -188,8 +190,9 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
     }
     // An active ODT header starts at the selected page's print-area top.
     if (kind === "header") margins.header = margins.top;
-    const story = new DocxStoryContent<SofficeSnapshot>(blocks.pageSize.width - margins.left - margins.right, blocks.pageSize.height);
-    for await (const paragraph of styles.elements(element.open + 1, element.end, ["p", "h"], true)) {
+    const width = blocks.pageSize.width - margins.left - margins.right;
+    const story = new DocxStoryContent<SofficeSnapshot>(width, blocks.pageSize.height);
+    const readParagraph = async (paragraph: OfficeElement, story: DocxStoryContent<SofficeSnapshot>) => {
       const {alignment, indent} = await paragraphProperties(paragraph, styles);
       const {lineSpacing} = await spacing(paragraph, styles);
       const resolved = await font(paragraph, "paragraph", undefined, styles);
@@ -300,6 +303,48 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
         }
       }
       story.endLine();
+    };
+    for await (const block of styles.elements(element.open + 1, element.end, tables ? ["p", "h", "table"] : ["p", "h"], true)) {
+      if (await styles.name(block.name) !== "table") { await readParagraph(block, story); continue; }
+      const table = new DocxStoryTable(story, width, blocks.pageSize.height);
+      table.open("tbl");
+      let first = true;
+      for await (const row of styles.elements(block.open + 1, block.end, ["table-row"], true)) {
+        // The shared story grid owns ordinary cells; nested and merged tables
+        // remain outside this bounded representation.
+        const cells: {element: OfficeElement; width: number}[] = [];
+        for await (const cell of styles.elements(row.open + 1, row.end, ["table-cell", "covered-table-cell"], true)) {
+          const key = BigInt(cell.name.start);
+          if (await styles.name(cell.name) === "covered-table-cell" || await tables!.spans.get(key) || await tables!.merges.get(key))
+            throw new Error("Unsupported merged ODT header/footer table");
+          const repeat = Number(await tables!.repeats.get(key) ?? 1n);
+          if (cells.length + repeat > 63) throw new Error("Unsupported ODT header/footer table grid");
+          for (let occurrence = 0; occurrence < repeat; occurrence++)
+            cells.push({element: cell, width: Number(await tables!.cells.get(BigInt(cell.name.start * 64 + occurrence)) ?? 0n)});
+        }
+        for (const [index, cell] of cells.entries())
+          cell.width ||= Math.round(width * 20 * (index + 1) / cells.length) - Math.round(width * 20 * index / cells.length);
+        if (first) {
+          table.open("tblW", String(cells.reduce((sum, cell) => sum + cell.width, 0)), "dxa");
+          table.open("tblGrid");
+          for (const cell of cells) table.open("gridCol", String(cell.width));
+          table.close("tblGrid");
+          first = false;
+        }
+        table.open("tr");
+        for (const cell of cells) {
+          table.open("tc");
+          table.open("tcW", String(cell.width), "dxa");
+          for await (const paragraph of styles.elements(cell.element.open + 1, cell.element.end, ["p", "h", "table"], true)) {
+            if (await styles.name(paragraph.name) === "table") throw new Error("Unsupported nested ODT header/footer table");
+            await readParagraph(paragraph, table.cell!);
+          }
+          if (!table.cell!.parts.length) table.cell!.endLine();
+          table.close("tc");
+        }
+        table.close("tr");
+      }
+      table.close("tbl");
     }
     blocks.stories ??= {header: [], footer: [], margins};
     blocks.stories[kind] = story.parts;

@@ -180,7 +180,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       const styleXml = styles ? await open(styles) : undefined;
       const page: Pick<RetainedOfficeBlocks, "pageSize" | "stories" | "pageBorders" | "pageBackground"> = {pageSize: {width: 612, height: 792}};
       try {
-        if (styleXml) page.pageSize.margins = await retainOdtHeader(xml, styleXml, storage, signal, page);
+        if (styleXml) page.pageSize.margins = await retainOdtHeader(xml, styleXml, storage, signal, page, await retainOdtDocxTableWidths(styleXml, xml, storage, signal));
         if (page.pageBackground) documentPrefix = docxDocumentPrefix.replace("<w:body>", `<w:background w:color="${page.pageBackground.toUpperCase()}"/><w:body>`);
         lists = await retainOdtDocxLists(xml, styleXml, storage, signal, options.docx);
         paragraphs = await retainOdtDocxParagraphProperties(xml, styleXml, storage, signal);
@@ -198,55 +198,71 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       } finally { await styleXml?.close(); }
       const storyLevels = new Set<number>();
       for (const kind of ["header", "footer"] as const)
-        for (const part of page.stories?.[kind] ?? []) if ("text" in part && part.chapterLevel) storyLevels.add(part.chapterLevel);
+        for (const part of (page.stories?.[kind] ?? []).flatMap(part => "row" in part ? part.row.flatMap(cell => cell.parts) : [part])) if ("text" in part && part.chapterLevel) storyLevels.add(part.chapterLevel);
       chapters = await retainOdtChapters(xml, storage, signal, options.docx, storyLevels);
       for (const kind of ["header", "footer"] as const) {
         const story = page.stories?.[kind];
         if (!story?.length) continue;
-        let body = "", paragraph = "";
-        for (const part of story) {
-          signal.throwIfAborted();
-          if ("alignment" in part) {
-            const firstLine = Math.round((part.firstLineIndent ?? 0) * 20);
-            const line = odtExportLineSpacing(part.lineSpacing, part.paragraphFont);
-            const font = part.paragraphFont;
-            const family = escapeHtmlText(font?.sourceFontFamily ?? "Times New Roman");
-            const mark = font ? `<w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:b w:val="${Number(!!font.bold)}"/><w:i w:val="${Number(!!font.italic)}"/><w:sz w:val="${Math.max(1, Math.round((font.size ?? 12) * 2))}"/></w:rPr>` : "";
-            paragraph += `<w:pPr><w:ind w:left="${Math.round((part.leftIndent ?? 0) * 20)}" w:right="${Math.round((part.rightIndent ?? 0) * 20)}" w:${firstLine < 0 ? "hanging" : "firstLine"}="${Math.abs(firstLine)}"/><w:jc w:val="${part.alignment}"/>${line ? `<w:spacing w:line="${line.line}" w:lineRule="${line.rule}"/>` : ""}${mark}</w:pPr>`;
-          } else if ("text" in part && part.paragraphEnd) {
-            body += `<w:p>${paragraph}</w:p>`; paragraph = "";
-          } else if ("text" in part || "field" in part) {
-            const family = part.fontFamily === "Times-Roman" ? "Times New Roman" : part.fontFamily === "Helvetica" ? "Arial" : part.fontFamily === "Courier" ? "Courier New" : part.fontFamily;
-            const font = family ? `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/>` : "";
-            const size = part.size === undefined ? "" : `<w:sz w:val="${Math.max(1, Math.round(part.size * 2))}"/>`;
-            const bold = part.bold === undefined ? "" : `<w:b w:val="${part.bold ? 1 : 0}"/>`;
-            const italic = part.italic === undefined ? "" : `<w:i w:val="${part.italic ? 1 : 0}"/>`;
-            const color = part.color === undefined ? "" : `<w:color w:val="${part.color.toUpperCase()}"/>`;
-            const underline = part.underline === 17 ? '<w:u w:val="wavyDouble"/>' : part.underline === 16 ? '<w:u w:val="wavyHeavy"/>' : part.underline === 4 ? '<w:u w:val="wave"/>' : part.underline === 9 || part.underline === 13 ? '<w:u w:val="dashLongHeavy"/>' : part.underline === 14 ? '<w:u w:val="dashDotDotHeavy"/>' : part.underline === 8 ? '<w:u w:val="dotDotDash"/>' : part.underline === 15 ? '<w:u w:val="dashDotHeavy"/>' : part.underline === 7 ? '<w:u w:val="dotDash"/>' : part.underline === 11 ? '<w:u w:val="dashedHeavy"/>' : part.underline === 6 ? '<w:u w:val="dash"/>' : part.underline === 10 ? '<w:u w:val="thick"/>' : part.underline === 12 ? '<w:u w:val="dottedHeavy"/>' : part.underline === 5 ? '<w:u w:val="dotted"/>' : part.underline === 2 ? '<w:u w:val="double"/>' : part.underline === true || part.underline === 1 ? '<w:u w:val="single"/>' : part.underline === false ? '<w:u w:val="none"/>' : "";
-            const strike = part.strike === "double" ? '<w:dstrike/>' : part.strike === true ? '<w:strike/>' : part.strike === false ? '<w:strike w:val="0"/><w:dstrike w:val="0"/>' : "";
-            const smallCaps = part.smallCaps === undefined ? "" : `<w:smallCaps w:val="${part.smallCaps ? 1 : 0}"/>`;
-            const properties = font || size || bold || italic || color || underline || strike || smallCaps ? `<w:rPr>${font}${bold}${italic}${color}${size}${underline}${strike}${smallCaps}</w:rPr>` : "";
-            if ("field" in part) {
-              paragraph += `<w:fldSimple w:instr=" ${part.field} " w:dirty="true"><w:r>${properties}<w:t></w:t></w:r></w:fldSimple>`;
-              continue;
-            }
-            if (part.chapterLevel) {
-              const cache = chapters.headings[part.chapterLevel - 1]?.text;
-              const text = cache ? new TextDecoder().decode(await storage.read(cache.position, cache.size)) : "";
-              paragraph += `<w:r>${properties}<w:fldChar w:fldCharType="begin"/></w:r><w:r>${properties}<w:instrText xml:space="preserve"> STYLEREF  ${part.chapterLevel} \\* MERGEFORMAT </w:instrText></w:r><w:r>${properties}<w:fldChar w:fldCharType="separate"/></w:r><w:r>${properties}<w:t xml:space="preserve">${escapeHtmlText(text)}</w:t></w:r><w:r>${properties}<w:fldChar w:fldCharType="end"/></w:r>`;
-              continue;
-            }
-            const lines = part.text.split("\n");
-            for (const [index, text] of lines.entries()) {
-              if (index) paragraph += `<w:r>${properties}<w:br/></w:r>`;
-              for (const [tab, chunk] of text.split("\t").entries()) {
-                if (tab) paragraph += `<w:r>${properties}<w:tab/></w:r>`;
-                if (chunk) paragraph += `<w:r>${properties}<w:t xml:space="preserve">${escapeHtmlText(chunk)}</w:t></w:r>`;
+        const render = async (parts: typeof story): Promise<string> => {
+          let body = "", paragraph = "", table = false;
+          for (const part of parts) {
+            signal.throwIfAborted();
+            if (table && (!("row" in part) || !part.continuesTable)) { body += "</w:tbl>"; table = false; }
+            if ("row" in part) {
+              if (!table) {
+                const widths = part.row.map(cell => Math.round(cell.width * 20));
+                body += `<w:tbl><w:tblPr><w:tblW w:w="${widths.reduce((sum, width) => sum + width, 0)}" w:type="dxa"/><w:jc w:val="left"/><w:tblLayout w:type="fixed"/><w:tblCellMar>${["top", "left", "bottom", "right"].map(side => `<w:${side} w:w="0" w:type="dxa"/>`).join("")}</w:tblCellMar></w:tblPr><w:tblGrid>${widths.map(width => `<w:gridCol w:w="${width}"/>`).join("")}</w:tblGrid>`;
+                table = true;
+              }
+              body += "<w:tr>";
+              for (const cell of part.row)
+                body += `<w:tc><w:tcPr><w:tcW w:w="${Math.round(cell.width * 20)}" w:type="dxa"/></w:tcPr>${await render(cell.parts) || "<w:p/>"}</w:tc>`;
+              body += "</w:tr>";
+            } else if ("alignment" in part) {
+              const firstLine = Math.round((part.firstLineIndent ?? 0) * 20);
+              const line = odtExportLineSpacing(part.lineSpacing, part.paragraphFont);
+              const font = part.paragraphFont;
+              const family = escapeHtmlText(font?.sourceFontFamily ?? "Times New Roman");
+              const mark = font ? `<w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:b w:val="${Number(!!font.bold)}"/><w:i w:val="${Number(!!font.italic)}"/><w:sz w:val="${Math.max(1, Math.round((font.size ?? 12) * 2))}"/></w:rPr>` : "";
+              paragraph += `<w:pPr><w:ind w:left="${Math.round((part.leftIndent ?? 0) * 20)}" w:right="${Math.round((part.rightIndent ?? 0) * 20)}" w:${firstLine < 0 ? "hanging" : "firstLine"}="${Math.abs(firstLine)}"/><w:jc w:val="${part.alignment}"/>${line ? `<w:spacing w:line="${line.line}" w:lineRule="${line.rule}"/>` : ""}${mark}</w:pPr>`;
+            } else if ("text" in part && part.paragraphEnd) {
+              body += `<w:p>${paragraph}</w:p>`; paragraph = "";
+            } else if ("text" in part || "field" in part) {
+              const family = part.fontFamily === "Times-Roman" ? "Times New Roman" : part.fontFamily === "Helvetica" ? "Arial" : part.fontFamily === "Courier" ? "Courier New" : part.fontFamily;
+              const font = family ? `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/>` : "";
+              const size = part.size === undefined ? "" : `<w:sz w:val="${Math.max(1, Math.round(part.size * 2))}"/>`;
+              const bold = part.bold === undefined ? "" : `<w:b w:val="${part.bold ? 1 : 0}"/>`;
+              const italic = part.italic === undefined ? "" : `<w:i w:val="${part.italic ? 1 : 0}"/>`;
+              const color = part.color === undefined ? "" : `<w:color w:val="${part.color.toUpperCase()}"/>`;
+              const underline = part.underline === 17 ? '<w:u w:val="wavyDouble"/>' : part.underline === 16 ? '<w:u w:val="wavyHeavy"/>' : part.underline === 4 ? '<w:u w:val="wave"/>' : part.underline === 9 || part.underline === 13 ? '<w:u w:val="dashLongHeavy"/>' : part.underline === 14 ? '<w:u w:val="dashDotDotHeavy"/>' : part.underline === 8 ? '<w:u w:val="dotDotDash"/>' : part.underline === 15 ? '<w:u w:val="dashDotHeavy"/>' : part.underline === 7 ? '<w:u w:val="dotDash"/>' : part.underline === 11 ? '<w:u w:val="dashedHeavy"/>' : part.underline === 6 ? '<w:u w:val="dash"/>' : part.underline === 10 ? '<w:u w:val="thick"/>' : part.underline === 12 ? '<w:u w:val="dottedHeavy"/>' : part.underline === 5 ? '<w:u w:val="dotted"/>' : part.underline === 2 ? '<w:u w:val="double"/>' : part.underline === true || part.underline === 1 ? '<w:u w:val="single"/>' : part.underline === false ? '<w:u w:val="none"/>' : "";
+              const strike = part.strike === "double" ? '<w:dstrike/>' : part.strike === true ? '<w:strike/>' : part.strike === false ? '<w:strike w:val="0"/><w:dstrike w:val="0"/>' : "";
+              const smallCaps = part.smallCaps === undefined ? "" : `<w:smallCaps w:val="${part.smallCaps ? 1 : 0}"/>`;
+              const properties = font || size || bold || italic || color || underline || strike || smallCaps ? `<w:rPr>${font}${bold}${italic}${color}${size}${underline}${strike}${smallCaps}</w:rPr>` : "";
+              if ("field" in part) {
+                paragraph += `<w:fldSimple w:instr=" ${part.field} " w:dirty="true"><w:r>${properties}<w:t></w:t></w:r></w:fldSimple>`;
+                continue;
+              }
+              if (part.chapterLevel) {
+                const cache = chapters!.headings[part.chapterLevel - 1]?.text;
+                const text = cache ? new TextDecoder().decode(await storage.read(cache.position, cache.size)) : "";
+                paragraph += `<w:r>${properties}<w:fldChar w:fldCharType="begin"/></w:r><w:r>${properties}<w:instrText xml:space="preserve"> STYLEREF  ${part.chapterLevel} \\* MERGEFORMAT </w:instrText></w:r><w:r>${properties}<w:fldChar w:fldCharType="separate"/></w:r><w:r>${properties}<w:t xml:space="preserve">${escapeHtmlText(text)}</w:t></w:r><w:r>${properties}<w:fldChar w:fldCharType="end"/></w:r>`;
+                continue;
+              }
+              const lines = part.text.split("\n");
+              for (const [index, text] of lines.entries()) {
+                if (index) paragraph += `<w:r>${properties}<w:br/></w:r>`;
+                for (const [tab, chunk] of text.split("\t").entries()) {
+                  if (tab) paragraph += `<w:r>${properties}<w:tab/></w:r>`;
+                  if (chunk) paragraph += `<w:r>${properties}<w:t xml:space="preserve">${escapeHtmlText(chunk)}</w:t></w:r>`;
+                }
               }
             }
           }
-        }
-        if (paragraph) body += `<w:p>${paragraph}</w:p>`;
+          if (paragraph) body += `<w:p>${paragraph}</w:p>`;
+          if (table) body += "</w:tbl>";
+          return body;
+        };
+        const body = await render(story);
         const tag = kind === "header" ? "hdr" : "ftr";
         options.docx.metadata[`word/${kind}1.xml`] = `<?xml version="1.0" encoding="UTF-8"?><w:${tag} xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${body}</w:${tag}>`;
         options.docx.metadata["[Content_Types].xml"] = options.docx.metadata["[Content_Types].xml"]!.replace("</Types>", `<Override PartName="/word/${kind}1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${kind}+xml"/></Types>`);

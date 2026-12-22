@@ -1,0 +1,750 @@
+{
+  "oracle": "@matbee/libreoffice-converter@2.7.2 WASM",
+  "wrapper": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "header-arial-plain",
+      "sha256": "5e2b4a6fa131ed1321ef922324835c85f3a6a7816d57eed098ec809424567a91",
+      "story": "header",
+      "family": "Arial",
+      "order": [
+        "p",
+        "p",
+        "p",
+        "p",
+        "p",
+        "p"
+      ],
+      "paragraphs": [
+        "Before",
+        "A1",
+        "B1",
+        "A2",
+        "B2",
+        "After"
+      ],
+      "rows": [],
+      "grid": [],
+      "padding": [],
+      "margins": {
+        "left": 1080,
+        "right": 1080,
+        "header": 720,
+        "top": 3204,
+        "bottom": 1080
+      }
+    },
+    {
+      "name": "header-arial-one-row",
+      "sha256": "ca416e8942791fe642513bfef65805122ff29db530a41a3fcc7a078422a14e3a",
+      "story": "header",
+      "family": "Arial",
+      "order": [
+        "p",
+        "tbl",
+        "p"
+      ],
+      "paragraphs": [
+        "Before",
+        "After"
+      ],
+      "rows": [
+        [
+          [
+            "A1"
+          ],
+          [
+            "B1"
+          ]
+        ]
+      ],
+      "grid": [
+        3000,
+        3000
+      ],
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margins": {
+        "left": 1080,
+        "right": 1080,
+        "header": 720,
+        "top": 1962,
+        "bottom": 1080
+      }
+    },
+    {
+      "name": "header-arial-two-rows",
+      "sha256": "a5c25ddb2a0ad808380b72269dd44383b14e487681cadc04f440dc00a05344a3",
+      "story": "header",
+      "family": "Arial",
+      "order": [
+        "p",
+        "tbl",
+        "p"
+      ],
+      "paragraphs": [
+        "Before",
+        "After"
+      ],
+      "rows": [
+        [
+          [
+            "A1"
+          ],
+          [
+            "B1"
+          ]
+        ],
+        [
+          [
+            "A2"
+          ],
+          [
+            "B2"
+          ]
+        ]
+      ],
+      "grid": [
+        3000,
+        3000
+      ],
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margins": {
+        "left": 1080,
+        "right": 1080,
+        "header": 720,
+        "top": 2376,
+        "bottom": 1080
+      }
+    },
+    {
+      "name": "footer-arial-plain",
+      "sha256": "612c37769512028e7cb2c0a5ef5ef11d4de584c2b815210015ba1224bd384e38",
+      "story": "footer",
+      "family": "Arial",
+      "order": [
+        "p",
+        "p",
+        "p",
+        "p",
+        "p",
+        "p"
+      ],
+      "paragraphs": [
+        "Before",
+        "A1",
+        "B1",
+        "A2",
+        "B2",
+        "After"
+      ],
+      "rows": [],
+      "grid": [],
+      "padding": [],
+      "margins": {
+        "left": 1080,
+        "right": 1080,
+        "top": 720,
+        "footer": 1080,
+        "bottom": 3564
+      }
+    },
+    {
+      "name": "footer-arial-one-row",
+      "sha256": "f5efd8fd042dde6b17ac26cca9ad43d5837e2389c465d7a017d045e9fd58b563",
+      "story": "footer",
+      "family": "Arial",
+      "order": [
+        "p",
+        "tbl",
+        "p"
+      ],
+      "paragraphs": [
+        "Before",
+        "After"
+      ],
+      "rows": [
+        [
+          [
+            "A1"
+          ],
+          [
+            "B1"
+          ]
+        ]
+      ],
+      "grid": [
+        3000,
+        3000
+      ],
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margins": {
+        "left": 1080,
+        "right": 1080,
+        "top": 720,
+        "footer": 1080,
+        "bottom": 2322
+      }
+    },
+    {
+      "name": "footer-arial-two-rows",
+      "sha256": "1b9fadba878d3718034bd5fbb5226a6c0e60c96ea9e5c8cdcd167ce1eee1d2c1",
+      "story": "footer",
+      "family": "Arial",
+      "order": [
+        "p",
+        "tbl",
+        "p"
+      ],
+      "paragraphs": [
+        "Before",
+        "After"
+      ],
+      "rows": [
+        [
+          [
+            "A1"
+          ],
+          [
+            "B1"
+          ]
+        ],
+        [
+          [
+            "A2"
+          ],
+          [
+            "B2"
+          ]
+        ]
+      ],
+      "grid": [
+        3000,
+        3000
+      ],
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margins": {
+        "left": 1080,
+        "right": 1080,
+        "top": 720,
+        "footer": 1080,
+        "bottom": 2736
+      }
+    },
+    {
+      "name": "header-times-plain",
+      "sha256": "ef7eefd84a3a6159d328ef8cf2edf4eb8f5ae7d9e588ace404b00c87f05b5863",
+      "story": "header",
+      "family": "Times New Roman",
+      "order": [
+        "p",
+        "p",
+        "p",
+        "p",
+        "p",
+        "p"
+      ],
+      "paragraphs": [
+        "Before",
+        "A1",
+        "B1",
+        "A2",
+        "B2",
+        "After"
+      ],
+      "rows": [],
+      "grid": [],
+      "padding": [],
+      "margins": {
+        "left": 1080,
+        "right": 1080,
+        "header": 720,
+        "top": 3204,
+        "bottom": 1080
+      }
+    },
+    {
+      "name": "header-times-one-row",
+      "sha256": "e70ddbefb9ac406e7d2d252a0bd396268ffd759903ccaf4e7fa8dec7dd0c5562",
+      "story": "header",
+      "family": "Times New Roman",
+      "order": [
+        "p",
+        "tbl",
+        "p"
+      ],
+      "paragraphs": [
+        "Before",
+        "After"
+      ],
+      "rows": [
+        [
+          [
+            "A1"
+          ],
+          [
+            "B1"
+          ]
+        ]
+      ],
+      "grid": [
+        3000,
+        3000
+      ],
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margins": {
+        "left": 1080,
+        "right": 1080,
+        "header": 720,
+        "top": 1962,
+        "bottom": 1080
+      }
+    },
+    {
+      "name": "header-times-two-rows",
+      "sha256": "0bf7694a4f477e968449e423c44935c630fcf937d1705b2018b07fda52284e40",
+      "story": "header",
+      "family": "Times New Roman",
+      "order": [
+        "p",
+        "tbl",
+        "p"
+      ],
+      "paragraphs": [
+        "Before",
+        "After"
+      ],
+      "rows": [
+        [
+          [
+            "A1"
+          ],
+          [
+            "B1"
+          ]
+        ],
+        [
+          [
+            "A2"
+          ],
+          [
+            "B2"
+          ]
+        ]
+      ],
+      "grid": [
+        3000,
+        3000
+      ],
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margins": {
+        "left": 1080,
+        "right": 1080,
+        "header": 720,
+        "top": 2376,
+        "bottom": 1080
+      }
+    },
+    {
+      "name": "footer-times-plain",
+      "sha256": "3e45d7c95e25eaeb5c330d2cc7bcc59f1a50e50885e743c2e19156f554bbb95e",
+      "story": "footer",
+      "family": "Times New Roman",
+      "order": [
+        "p",
+        "p",
+        "p",
+        "p",
+        "p",
+        "p"
+      ],
+      "paragraphs": [
+        "Before",
+        "A1",
+        "B1",
+        "A2",
+        "B2",
+        "After"
+      ],
+      "rows": [],
+      "grid": [],
+      "padding": [],
+      "margins": {
+        "left": 1080,
+        "right": 1080,
+        "top": 720,
+        "footer": 1080,
+        "bottom": 3564
+      }
+    },
+    {
+      "name": "footer-times-one-row",
+      "sha256": "583a405cdcaa94ae738cb848eaeecca27dd56964e775dc5a566a1bd277b3e57e",
+      "story": "footer",
+      "family": "Times New Roman",
+      "order": [
+        "p",
+        "tbl",
+        "p"
+      ],
+      "paragraphs": [
+        "Before",
+        "After"
+      ],
+      "rows": [
+        [
+          [
+            "A1"
+          ],
+          [
+            "B1"
+          ]
+        ]
+      ],
+      "grid": [
+        3000,
+        3000
+      ],
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margins": {
+        "left": 1080,
+        "right": 1080,
+        "top": 720,
+        "footer": 1080,
+        "bottom": 2322
+      }
+    },
+    {
+      "name": "footer-times-two-rows",
+      "sha256": "a2f83491a3738e04c19e0507427e01d6ea72e60eda551d143d596f3487028b8d",
+      "story": "footer",
+      "family": "Times New Roman",
+      "order": [
+        "p",
+        "tbl",
+        "p"
+      ],
+      "paragraphs": [
+        "Before",
+        "After"
+      ],
+      "rows": [
+        [
+          [
+            "A1"
+          ],
+          [
+            "B1"
+          ]
+        ],
+        [
+          [
+            "A2"
+          ],
+          [
+            "B2"
+          ]
+        ]
+      ],
+      "grid": [
+        3000,
+        3000
+      ],
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margins": {
+        "left": 1080,
+        "right": 1080,
+        "top": 720,
+        "footer": 1080,
+        "bottom": 2736
+      }
+    },
+    {
+      "name": "header-courier-plain",
+      "sha256": "0d1176294544d0a53f43465630396ba532e8ee80a132c10f568261d4b7fe089f",
+      "story": "header",
+      "family": "Courier New",
+      "order": [
+        "p",
+        "p",
+        "p",
+        "p",
+        "p",
+        "p"
+      ],
+      "paragraphs": [
+        "Before",
+        "A1",
+        "B1",
+        "A2",
+        "B2",
+        "After"
+      ],
+      "rows": [],
+      "grid": [],
+      "padding": [],
+      "margins": {
+        "left": 1080,
+        "right": 1080,
+        "header": 720,
+        "top": 3168,
+        "bottom": 1080
+      }
+    },
+    {
+      "name": "header-courier-one-row",
+      "sha256": "5d655df97705814120a5e69dd90e0304a829328c935b6ce0645f948860a3cc9c",
+      "story": "header",
+      "family": "Courier New",
+      "order": [
+        "p",
+        "tbl",
+        "p"
+      ],
+      "paragraphs": [
+        "Before",
+        "After"
+      ],
+      "rows": [
+        [
+          [
+            "A1"
+          ],
+          [
+            "B1"
+          ]
+        ]
+      ],
+      "grid": [
+        3000,
+        3000
+      ],
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margins": {
+        "left": 1080,
+        "right": 1080,
+        "header": 720,
+        "top": 1944,
+        "bottom": 1080
+      }
+    },
+    {
+      "name": "header-courier-two-rows",
+      "sha256": "504626fc966244e3c695b04fa759f699c874d19d644e0396e62c42a4514c6890",
+      "story": "header",
+      "family": "Courier New",
+      "order": [
+        "p",
+        "tbl",
+        "p"
+      ],
+      "paragraphs": [
+        "Before",
+        "After"
+      ],
+      "rows": [
+        [
+          [
+            "A1"
+          ],
+          [
+            "B1"
+          ]
+        ],
+        [
+          [
+            "A2"
+          ],
+          [
+            "B2"
+          ]
+        ]
+      ],
+      "grid": [
+        3000,
+        3000
+      ],
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margins": {
+        "left": 1080,
+        "right": 1080,
+        "header": 720,
+        "top": 2352,
+        "bottom": 1080
+      }
+    },
+    {
+      "name": "footer-courier-plain",
+      "sha256": "18caba7bbc08297db75ce40b6a7fc35cc5e3315b9bec4fd2a2bec5b9251491b2",
+      "story": "footer",
+      "family": "Courier New",
+      "order": [
+        "p",
+        "p",
+        "p",
+        "p",
+        "p",
+        "p"
+      ],
+      "paragraphs": [
+        "Before",
+        "A1",
+        "B1",
+        "A2",
+        "B2",
+        "After"
+      ],
+      "rows": [],
+      "grid": [],
+      "padding": [],
+      "margins": {
+        "left": 1080,
+        "right": 1080,
+        "top": 720,
+        "footer": 1080,
+        "bottom": 3528
+      }
+    },
+    {
+      "name": "footer-courier-one-row",
+      "sha256": "4389910c4a909dbe186e19914ee6702e07f04a6e11d1f06ce3dd41f0d04a6779",
+      "story": "footer",
+      "family": "Courier New",
+      "order": [
+        "p",
+        "tbl",
+        "p"
+      ],
+      "paragraphs": [
+        "Before",
+        "After"
+      ],
+      "rows": [
+        [
+          [
+            "A1"
+          ],
+          [
+            "B1"
+          ]
+        ]
+      ],
+      "grid": [
+        3000,
+        3000
+      ],
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margins": {
+        "left": 1080,
+        "right": 1080,
+        "top": 720,
+        "footer": 1080,
+        "bottom": 2304
+      }
+    },
+    {
+      "name": "footer-courier-two-rows",
+      "sha256": "1b44139859eebdb7d88610d039222ce569286a2552ecb6b356a6b10603aedf13",
+      "story": "footer",
+      "family": "Courier New",
+      "order": [
+        "p",
+        "tbl",
+        "p"
+      ],
+      "paragraphs": [
+        "Before",
+        "After"
+      ],
+      "rows": [
+        [
+          [
+            "A1"
+          ],
+          [
+            "B1"
+          ]
+        ],
+        [
+          [
+            "A2"
+          ],
+          [
+            "B2"
+          ]
+        ]
+      ],
+      "grid": [
+        3000,
+        3000
+      ],
+      "padding": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "margins": {
+        "left": 1080,
+        "right": 1080,
+        "top": 720,
+        "footer": 1080,
+        "bottom": 2712
+      }
+    }
+  ]
+}

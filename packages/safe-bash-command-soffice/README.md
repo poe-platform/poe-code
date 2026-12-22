@@ -91,6 +91,7 @@ inline bold and italic text in paragraphs, headings, lists, and tables.
 RTF HTML exports preserve footnote references and their separate note bodies,
 with links in both directions that Writer reopens as editable footnotes.
 HTML PDF exports place linked footnotes at the bottom of their reference page, with numbered references and a separator.
+HTML-to-ODT preserves Writer-style endnotes as editable notes with Roman citations and their original reference positions and body paragraphs.
 DOCX PDF export retains ordinary body and table-cell paragraph comments as Text annotations at their range endpoints, including Unicode text, author and date metadata. `ExportNotes=false` suppresses comments without changing body layout. Asynchronous Writer PDF export accepts `ReduceImageResolution:true` with `MaxImageResolution` in DPI (300 when omitted). PNG and JPEG pictures are downsampled from their placed size without upscaling; placement and PNG transparency are preserved. Images with either source dimension at most 50 pixels retain their original samples. Set `ReduceImageResolution:false` to retain the original samples.
 DOCX-to-DOCX saves validate the input and preserve its original package, including
 headers, images, tables, styles, relationships, and content types.

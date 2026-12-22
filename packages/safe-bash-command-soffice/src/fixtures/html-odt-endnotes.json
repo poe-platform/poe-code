@@ -1,0 +1,125 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 (actual WASM HTML-to-ODT output)",
+  "records": [
+    {
+      "id": "endnote-plain",
+      "input": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head><body><p>Before <a class=\"sdendnoteanc\" name=\"sdendnote1anc\" href=\"#sdendnote1sym\"><sup>i</sup></a>after.</p><p>Second body paragraph.</p><div id=\"sdendnote1\"><p><a class=\"sdendnotesym\" name=\"sdendnote1sym\" href=\"#sdendnote1anc\">i</a>Before Base after</p></div></body></html>",
+      "inputSHA256": "e0e985852972f575d70b56fbb7f67caa3fe27a4c4845c445b3091b64f1982676",
+      "referenceSHA256": "af7dde50651f83936ecfff9edb1220e4a41cd40ebbedc692566f0e7e964ae490",
+      "paragraphs": [
+        "Before after.",
+        "Second body paragraph."
+      ],
+      "notes": [
+        {
+          "paragraph": 0,
+          "offset": 7,
+          "kind": "endnote",
+          "citation": "i",
+          "body": [
+            "Before Base after"
+          ]
+        }
+      ],
+      "links": []
+    },
+    {
+      "id": "endnote-pair",
+      "input": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head><body><p>Before <a class=\"sdendnoteanc\" name=\"sdendnote1anc\" href=\"#sdendnote1sym\"><sup>i</sup></a>after.</p><p>Second body paragraph.</p><p>Second reference <a class=\"sdendnoteanc\" name=\"sdendnote2anc\" href=\"#sdendnote2sym\"><sup>ii</sup></a>.</p><div id=\"sdendnote1\"><p><a class=\"sdendnotesym\" name=\"sdendnote1sym\" href=\"#sdendnote1anc\">i</a>Before Base after</p></div><div id=\"sdendnote2\"><p><a class=\"sdendnotesym\" name=\"sdendnote2sym\" href=\"#sdendnote2anc\">ii</a>Second note.</p></div></body></html>",
+      "inputSHA256": "f4c9e28b0adc30fdeec84fb3936626380cd9f5dde06bca149f5d4b644ea8436d",
+      "referenceSHA256": "8bd28892d5a4e694bcf4ff2ecc042edf959590d912b453da7982c2e76cb65ae5",
+      "paragraphs": [
+        "Before after.",
+        "Second body paragraph.",
+        "Second reference ."
+      ],
+      "notes": [
+        {
+          "paragraph": 0,
+          "offset": 7,
+          "kind": "endnote",
+          "citation": "i",
+          "body": [
+            "Before Base after"
+          ]
+        },
+        {
+          "paragraph": 2,
+          "offset": 17,
+          "kind": "endnote",
+          "citation": "ii",
+          "body": [
+            "Second note."
+          ]
+        }
+      ],
+      "links": []
+    },
+    {
+      "id": "endnote-uppercase-class",
+      "input": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head><body><p>Before <a class=\"SDENDNOTEANC\" name=\"sdendnote1anc\" href=\"#sdendnote1sym\"><sup>i</sup></a>after.</p><p>Second body paragraph.</p><div id=\"sdendnote1\"><p><a class=\"SDENDNOTESYM\" name=\"sdendnote1sym\" href=\"#sdendnote1anc\">i</a>Before Base after</p></div></body></html>",
+      "inputSHA256": "bec12fc2c0af200fd2fe7065a83144bc2822c28546f99fbfb464b0843b3abb9d",
+      "referenceSHA256": "c1f7a01f482f1baf6c6436821af33e624da386e7566cb14b0d920a58cf2bf0b0",
+      "paragraphs": [
+        "Before after.",
+        "Second body paragraph."
+      ],
+      "notes": [
+        {
+          "paragraph": 0,
+          "offset": 7,
+          "kind": "endnote",
+          "citation": "i",
+          "body": [
+            "Before Base after"
+          ]
+        }
+      ],
+      "links": []
+    },
+    {
+      "id": "endnote-numbered-ids",
+      "input": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head><body><p>Before <a class=\"sdendnoteanc\" name=\"sdendnote42anc\" href=\"#sdendnote42sym\"><sup>i</sup></a>after.</p><p>Second body paragraph.</p><div id=\"sdendnote42\"><p><a class=\"sdendnotesym\" name=\"sdendnote42sym\" href=\"#sdendnote42anc\">i</a>Before Base after</p></div></body></html>",
+      "inputSHA256": "7ca2209cb646e43afd32a55146a4dbce329964568408cba0b2fc9089e5f201b6",
+      "referenceSHA256": "709874d9d0b306ae4b247614c413616522f0604128ffefca681e8621fd555eac",
+      "paragraphs": [
+        "Before after.",
+        "Second body paragraph."
+      ],
+      "notes": [
+        {
+          "paragraph": 0,
+          "offset": 7,
+          "kind": "endnote",
+          "citation": "i",
+          "body": [
+            "Before Base after"
+          ]
+        }
+      ],
+      "links": []
+    },
+    {
+      "id": "endnote-ordinary-links",
+      "input": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head><body><p>Before <a name=\"sdendnote1anc\" href=\"#sdendnote1sym\"><sup>i</sup></a>after.</p><p>Second body paragraph.</p><div id=\"sdendnote1\"><p><a name=\"sdendnote1sym\" href=\"#sdendnote1anc\">i</a>Before Base after</p></div></body></html>",
+      "inputSHA256": "d6727f0bf0e3c0aa275fdcc136d59f32c84157a23172a6623cb9748e96000d53",
+      "referenceSHA256": "efb41d7f0a0e7b7d0c34b69d31454ca12568692b8cbcd29131adc657993882b2",
+      "paragraphs": [
+        "Before iafter.",
+        "Second body paragraph.",
+        "iBefore Base after"
+      ],
+      "notes": [],
+      "links": [
+        {
+          "text": "i",
+          "href": "#sdendnote1sym"
+        },
+        {
+          "text": "i",
+          "href": "#sdendnote1anc"
+        }
+      ]
+    }
+  ]
+}

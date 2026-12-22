@@ -117,7 +117,7 @@ import {htmlNoteElements} from "./html-note-import.js";
 import {parse as parseHtml} from "parse5";
 import { catRetainedText } from "./retained-text.js";
 import { renderHtmlSvg } from "./html-image.js";
-import {htmlOdtFootnotes} from "./html-odt-footnotes.js";
+import {htmlOdtNotes} from "./html-odt-notes.js";
 import { parseHtmlBlocks, escapeHtmlText, type DocBlock } from "./html.js";
 import { parseMarkdownTableRows } from "./text-table.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -6164,6 +6164,7 @@ function* runSofficeSteps(
       const filterName = filterNameRaw || defaultFilter;
 
       let outBytes: Uint8Array;
+      let odtHtml: ReturnType<typeof htmlOdtNotes>;
 
       if (targetExt === "csv" && starCalcCsvOptions(filterOpts).sheet !== 0 && [".xlsx", ".ods"].some(extension => lowerIn.endsWith(extension))) {
         const outputs: { name: string; chunks: Uint8Array[] }[] = [];
@@ -6356,7 +6357,7 @@ function* runSofficeSteps(
         const htmlDocument = isHtml && targetExt === "txt" ? parseHtml(rawText) : undefined;
         if (htmlDocument) for (const {body} of htmlNoteElements(htmlDocument, ["footnote", "endnote"]).references.values()) body.childNodes = [];
         const htmlNotes = isHtml && (targetExt === "docx" || targetExt === "pdf") ? new Map<number, {kind: "footnote" | "endnote"; blocks: DocBlock[]}>() : undefined;
-        const odtHtml = isHtml && targetExt === "odt" ? htmlOdtFootnotes(rawText) : undefined;
+        odtHtml = isHtml && targetExt === "odt" ? htmlOdtNotes(rawText) : undefined;
         const blocks: DocBlock[] = odtHtml ? [] : isHtml ? parseHtmlBlocks(htmlDocument ?? rawText, targetExt === "pdf", htmlNotes) : lines.filter(l => preserveEmptyLines || l.trim().length > 0).map((l) =>
           preserveEmptyLines
             ? { kind: "paragraph", text: l, spaceBefore: 0, spaceAfter: 0, styles: [{start: 0, end: l.length, bold: false, italic: false, fontFamily: "Courier", size: 10}] }
@@ -6384,7 +6385,7 @@ function* runSofficeSteps(
           outBytes = yield* renderBlocksToPdf(blocks, stem, {stories, tagged: useTaggedPdf(filterOpts), twipSpacing: isHtml});
         }
         else if (targetExt === "doc") outBytes = writeWord97(blocks, signal);
-        else if (targetExt === "odt") outBytes = odtHtml ?? renderBlocksToHtml(blocks, stem);
+        else if (targetExt === "odt") outBytes = odtHtml?.html ?? renderBlocksToHtml(blocks, stem);
         else if (targetExt === "docx") {
           const notesXml = {footnote: "", endnote: ""};
           for (const [id, {kind, blocks}] of htmlNotes ?? []) {
@@ -6423,6 +6424,7 @@ function* runSofficeSteps(
       if (targetExt === "odt" && !lowerIn.endsWith(".odt") && !lowerIn.endsWith(".rtf")) {
         const html = outBytes;
         outBytes = (yield async () => {
+          if (odtHtml?.blocks) return (await import("./rtf-odt-fonts.js")).rtfOdtFonts(html, signal, odtHtml.blocks);
           const result = await (await import("safe-bash-command-pandoc")).convert([{ bytes: html }], { from: "html", to: "odt" }, { signal });
           if (result.kind !== "binary") throw new Error("ODT writer did not return a package");
           return result.bytes;

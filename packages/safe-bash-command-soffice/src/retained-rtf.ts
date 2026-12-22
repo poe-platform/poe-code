@@ -36,6 +36,9 @@ export class RetainedRtfText {
   private readonly cells: IntegerTable;
   private readonly cellWidths: IntegerTable;
   private cellCount = 0;
+  private readonly dropdowns: IntegerTable;
+  private readonly dropdownRuns: IntegerTable;
+  private dropdownCount = 0;
   private readonly citations: IntegerTable;
   private readonly citationRuns: IntegerTable;
   private citationCount = 0;
@@ -56,6 +59,8 @@ export class RetainedRtfText {
     this.margins = new IntegerTable(storage); this.images = new IntegerTable(storage);
     this.inlineImages = new IntegerTable(storage);
     this.uris = new IntegerTable(storage);
+    this.dropdowns = new IntegerTable(storage);
+    this.dropdownRuns = new IntegerTable(storage);
     this.citations = new IntegerTable(storage);
     this.citationRuns = new IntegerTable(storage);
     this.storySections = new IntegerTable(storage);
@@ -74,7 +79,10 @@ export class RetainedRtfText {
     const fontNames = new IntegerTable(storage);
     const fonts = new IntegerTable(storage), colors = new IntegerTable(storage), links = new IntegerTable(storage);
     const citationIds = new IntegerTable(storage);
-    let runCitation = 0;
+    let runCitation = 0, runDropdown = 0;
+    const dropdownIds = new IntegerTable(storage), entries = new IntegerTable(storage);
+    const entrySpans = new RetainedSpans(storage, signal);
+    let firstEntrySpan = 0, entryCount = 0;
     const uriSpans = new RetainedSpans(storage, signal);
     let firstUriSpan = 0, runUri = 0;
     const firstPage = this.page, firstBlock = this.count;
@@ -92,6 +100,7 @@ export class RetainedRtfText {
     let runField: "PAGE" | "NUMPAGES" | undefined;
     const finishRun = async (emptyField = false) => {
       if (runStart === length && !emptyField) return;
+      if (runDropdown) await this.dropdownRuns.set(BigInt(this.runCount), BigInt(runDropdown));
       if (runCitation) await this.citationRuns.set(BigInt(this.runCount), BigInt(runCitation));
       const row = BigInt(this.runCount++ * 15);
       await runs.set(row, BigInt(runStart)); await runs.set(row + 1n, BigInt(length));
@@ -156,6 +165,42 @@ export class RetainedRtfText {
           sourcePage = selected;
         }
         next = steps.next(sourceBytes[step.position % 4096]);
+      } else if (step.kind === "dropdown-text") {
+        const bytes = encoder.encode(step.value);
+        await entrySpans.add({position: await storage.append(bytes), size: bytes.length}); next = steps.next();
+      } else if (step.kind === "dropdown-entry-end") {
+        const entry = await entrySpans.finish(firstEntrySpan);
+        await entries.set(BigInt(entryCount * 2), BigInt(entry.position));
+        await entries.set(BigInt(entryCount++ * 2 + 1), BigInt(entry.size));
+        firstEntrySpan = entrySpans.count; next = steps.next();
+      } else if (step.kind === "dropdown-end") {
+        if (step.valid) {
+          const first = entrySpans.count;
+          for (let entry = 0; entry < entryCount; entry++) {
+            signal.throwIfAborted();
+            const position = Number(await entries.get(BigInt(entry * 2))), size = Number(await entries.get(BigInt(entry * 2 + 1)));
+            const decoder = new TextDecoder();
+            const prefix = encoder.encode('<w:listEntry w:val="');
+            await entrySpans.add({position: await storage.append(prefix), size: prefix.length});
+            for (let offset = 0; offset < size; offset += 1024) {
+              signal.throwIfAborted();
+              const value = decoder.decode(await storage.read(position + offset, Math.min(1024, size - offset)), {stream: offset + 1024 < size})
+                .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;")
+                .replaceAll("\t", "&#9;").replaceAll("\n", "&#10;").replaceAll("\r", "&#13;");
+              const bytes = encoder.encode(value);
+              await entrySpans.add({position: await storage.append(bytes), size: bytes.length});
+            }
+            const suffix = encoder.encode('"/>');
+            await entrySpans.add({position: await storage.append(suffix), size: suffix.length});
+          }
+          const choices = await entrySpans.finish(first), id = ++this.dropdownCount, row = BigInt(id * 5);
+          await this.dropdowns.set(row, BigInt(step.selection));
+          await this.dropdowns.set(row + 1n, BigInt(choices.position)); await this.dropdowns.set(row + 2n, BigInt(choices.size));
+          await this.dropdowns.set(row + 3n, (await entries.get(BigInt(step.selection * 2)))!);
+          await this.dropdowns.set(row + 4n, (await entries.get(BigInt(step.selection * 2 + 1)))!);
+          await dropdownIds.set(BigInt(step.index), BigInt(id));
+        }
+        firstEntrySpan = entrySpans.count; entryCount = 0; next = steps.next();
       } else if (step.kind === "citation") {
         const bytes = encoder.encode(step.instruction), id = ++this.citationCount;
         await this.citations.set(BigInt(id * 2), BigInt(await storage.append(bytes)));
@@ -315,6 +360,7 @@ export class RetainedRtfText {
           const whitespace = step.value.trim().length === 0;
           if (step.formField || start !== undefined || !whitespace || (pdf || html || docx && !inRow) && step.value === "\n" || docx && !inRow && step.value === "\t") {
             start ??= length;
+            const dropdown = step.dropdown ? Number(await dropdownIds.get(BigInt(step.dropdown)) ?? 0n) : 0;
             const citation = step.uri ? Number(await citationIds.get(BigInt(step.uri)) ?? 0n) : 0;
             const uri = step.uri ? Number(await links.get(BigInt(step.uri)) ?? 0n) : 0;
             const font = Number(await fonts.get(BigInt(step.font)) ?? 0n);
@@ -325,8 +371,8 @@ export class RetainedRtfText {
             const expandedSpace = !!step.expandedSpace && docxFontFamilies[font] !== "Courier";
             // Multiples of three retain text fields; offsets one/two retain unchecked/checked fields.
             const formField = step.formField ? step.formField.id * 3 + (step.formField.name === "form-checkbox" ? step.formField.checked ? 2 : 1 : 0) : 0;
-            if (runFormField !== formField || runScript !== script || runCitation !== citation || runFontPosition !== fontPosition || runFontSize !== fontSize || runExpandedSpace !== expandedSpace || runAutoKerning !== step.autoKerning || runNoLigatures !== (pdf && step.nonzeroTracking) || runUri !== uri || step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runBold !== step.bold || runItalic !== step.italic || runStrike !== step.strike || runUnderline !== step.underline || runColor !== color || runHighlight !== step.highlight) {
-              await finishRun(); runFormField = formField; runScript = script; runCitation = citation; runFontPosition = fontPosition; runFontSize = fontSize; runExpandedSpace = expandedSpace; runAutoKerning = step.autoKerning; runNoLigatures = pdf && step.nonzeroTracking; runUri = uri; runField = step.pageField; runSize = size; runRise = baselineRise; runBold = step.bold; runItalic = step.italic; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = color; runHighlight = step.highlight;
+            if (runDropdown !== dropdown || runFormField !== formField || runScript !== script || runCitation !== citation || runFontPosition !== fontPosition || runFontSize !== fontSize || runExpandedSpace !== expandedSpace || runAutoKerning !== step.autoKerning || runNoLigatures !== (pdf && step.nonzeroTracking) || runUri !== uri || step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runBold !== step.bold || runItalic !== step.italic || runStrike !== step.strike || runUnderline !== step.underline || runColor !== color || runHighlight !== step.highlight) {
+              await finishRun(); runDropdown = dropdown; runFormField = formField; runScript = script; runCitation = citation; runFontPosition = fontPosition; runFontSize = fontSize; runExpandedSpace = expandedSpace; runAutoKerning = step.autoKerning; runNoLigatures = pdf && step.nonzeroTracking; runUri = uri; runField = step.pageField; runSize = size; runRise = baselineRise; runBold = step.bold; runItalic = step.italic; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = color; runHighlight = step.highlight;
             }
             const bytes = encoder.encode(step.value);
             for (const byte of bytes) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
@@ -458,6 +504,10 @@ export class RetainedRtfText {
       const color = Number(await this.runs.get(at + 6n));
       const fontSize = Number(await this.runs.get(at + 14n));
       const sourceFontFamily = fontSize ? new TextDecoder().decode(await this.storage.read(Number(await this.runs.get(at + 13n)), fontSize)) : undefined;
+      const dropdownId = Number(await this.dropdownRuns.get(BigInt(run)) ?? 0n), dropdownRow = BigInt(dropdownId * 5);
+      const dropdown = dropdownId ? {selection: Number(await this.dropdowns.get(dropdownRow)),
+        choices: {position: Number(await this.dropdowns.get(dropdownRow + 1n)), size: Number(await this.dropdowns.get(dropdownRow + 2n))},
+        value: {position: Number(await this.dropdowns.get(dropdownRow + 3n)), size: Number(await this.dropdowns.get(dropdownRow + 4n))}} : undefined;
       const citationId = Number(await this.citationRuns.get(BigInt(run)) ?? 0n);
       const field = Number(await this.runs.get(at + 10n));
       const documentField = field > 2 ? (field % 3 ? {name: "form-checkbox" as const, id: Math.floor(field / 3), fixed: false, checked: field % 3 === 2} : {name: "form-text" as const, id: field / 3, fixed: false}) : citationId ? {name: "bibliography-mark" as const, id: citationId, fixed: false,
@@ -471,7 +521,7 @@ export class RetainedRtfText {
         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         crop = [view.getFloat64(0), view.getFloat64(8), view.getFloat64(16), view.getFloat64(24)];
       }
-      if (to > from || field > 2) yield {documentField, sourceFontFamily, pageField: field === 2 ? "PAGE" as const : field === 1 ? "NUMPAGES" as const : undefined, start: from - start, length: to - from,
+      if (to > from || field > 2) yield {dropdown, documentField, sourceFontFamily, pageField: field === 2 ? "PAGE" as const : field === 1 ? "NUMPAGES" as const : undefined, start: from - start, length: to - from,
         ...(imageSize ? {image: {crop, position: Number(await this.inlineImages.get(imageAt)), size: imageSize,
           width: Number(await this.inlineImages.get(imageAt + 2n)) / 20, height: Number(await this.inlineImages.get(imageAt + 3n)) / 20}} : {}),
         ...(uriSize ? {uri: {position: Number(await this.uris.get(BigInt(uriId * 2))), size: uriSize}} : {}),

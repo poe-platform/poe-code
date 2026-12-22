@@ -1,0 +1,44 @@
+[
+  {
+    "name": "dropdown",
+    "inputSHA256": "708ce86d4622cffd3b5042f2dfc89049ca21df14618cb0d91c2493c9b7a5c402",
+    "choices": [
+      "Alex",
+      "Sam",
+      "Taylor"
+    ],
+    "selection": 1,
+    "paragraphs": [
+      "Before Sam After",
+      "Unchanged ordinary text."
+    ]
+  },
+  {
+    "name": "dropdown-last",
+    "inputSHA256": "8f02a4b8419f6a355fccb1e268edf3caf287cb95d98d1a7d0e9b6cd821e011fc",
+    "choices": [
+      "Alex",
+      "Sam",
+      "Taylor"
+    ],
+    "selection": 2,
+    "paragraphs": [
+      "Before Taylor After",
+      "Unchanged ordinary text."
+    ]
+  },
+  {
+    "name": "stale",
+    "inputSHA256": "3cd2b984d845be65eaa425c39128a4837d0ecf93461dd231493d8923f65f3091",
+    "choices": [
+      "Alex",
+      "Sam",
+      "Taylor"
+    ],
+    "selection": 1,
+    "paragraphs": [
+      "Before Sam After",
+      "Unchanged ordinary text."
+    ]
+  }
+]

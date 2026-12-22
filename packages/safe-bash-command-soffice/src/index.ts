@@ -5364,6 +5364,8 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   const paragraphStyles = new Map<number, Extract<RtfTextStep, {kind: "paragraph-style"}>>();
   const citations = new Map<number, {name: "bibliography-mark"; id: number; fixed: boolean; identifier: string}>();
   let uriText = "";
+  const dropdownFields = new Map<number, {selection: number; choices: string[]}>();
+  let choices: string[] = [], choice = "";
   const groups: number[] = [], steps = rtfTextSteps(rtfBytes.length, pdf, editable), blocks: DocBlock[] = [];
   const pageSize = {width: 612, height: 792, margins: {left: 72, right: 72, top: 72, bottom: 72, header: 36, footer: 36}};
   const stories: DocxStories = {bodyFontMetrics: true, header: [], footer: [], margins: pageSize.margins};
@@ -5459,7 +5461,13 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
     else if (step.kind === "group-read") next = steps.next(groups[step.index]);
     else if (step.kind === "color-read") next = steps.next(colors.get(step.index));
     else {
-      if (step.kind === "citation") citations.set(step.index, {name: "bibliography-mark", id: step.index, fixed: false, identifier: step.instruction});
+      if (step.kind === "dropdown-text") choice += step.value;
+      else if (step.kind === "dropdown-entry-end") { choices.push(choice); choice = ""; }
+      else if (step.kind === "dropdown-end") {
+        if (step.valid) dropdownFields.set(step.index, {selection: step.selection, choices});
+        choices = []; choice = "";
+      }
+      else if (step.kind === "citation") citations.set(step.index, {name: "bibliography-mark", id: step.index, fixed: false, identifier: step.instruction});
       else if (step.kind === "uri-text") uriText += step.value;
       else if (step.kind === "uri-end") { if (step.valid && uriText) uris.set(step.index, uriText); uriText = ""; }
       else if (step.kind === "group-write") groups[step.index] = step.value;
@@ -5546,8 +5554,9 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         const highlight = editable !== undefined && step.highlight ? (step.highlight - 1).toString(16).padStart(6, "0") : false;
         const previous = styles.at(-1), uri = uris.get(step.uri), documentField = step.formField ?? citations.get(step.uri);
         const rtfNoLigatures = pdf && !inRow ? step.nonzeroTracking : undefined;
-        if (previous?.verticalAlign === verticalAlign && previous?.documentField?.id === documentField?.id && previous?.documentField?.name === documentField?.name && previous?.rtfNoLigatures === rtfNoLigatures && previous?.autoKerning === (pdf && !inRow || editable !== undefined ? step.autoKerning : undefined) && previous?.spaceExpansion === spaceExpansion && !previous?.image && previous?.uri === uri && !step.pageField && previous?.pageField === step.pageField && previous?.baselineRise === baselineRise && previous?.bold === step.bold && previous.italic === step.italic && previous.strike === step.strike && previous.underline === step.underline && previous.size === size && previous.fontFamily === fontFamily && previous.sourceFontFamily === sourceFontFamily && previous.color === color && previous.highlight === highlight) previous.end = text.length;
-        else styles.push({highlight, verticalAlign, documentField, ...(rtfNoLigatures === undefined ? {} : {rtfNoLigatures}), ...(pdf && !inRow || editable !== undefined ? {autoKerning: step.autoKerning} : {}), spaceExpansion, preserveSpace: true, start, end: text.length, pageField: step.pageField, bold: step.bold, italic: step.italic, strike: step.strike, underline: step.underline, size, baselineRise, fontFamily, sourceFontFamily, color, ...(uri ? {uri} : {})});
+        const legacyDropdown = step.dropdown ? dropdownFields.get(step.dropdown) : undefined;
+        if (!legacyDropdown && !previous?.legacyDropdown && previous?.verticalAlign === verticalAlign && previous?.documentField?.id === documentField?.id && previous?.documentField?.name === documentField?.name && previous?.rtfNoLigatures === rtfNoLigatures && previous?.autoKerning === (pdf && !inRow || editable !== undefined ? step.autoKerning : undefined) && previous?.spaceExpansion === spaceExpansion && !previous?.image && previous?.uri === uri && !step.pageField && previous?.pageField === step.pageField && previous?.baselineRise === baselineRise && previous?.bold === step.bold && previous.italic === step.italic && previous.strike === step.strike && previous.underline === step.underline && previous.size === size && previous.fontFamily === fontFamily && previous.sourceFontFamily === sourceFontFamily && previous.color === color && previous.highlight === highlight) previous.end = text.length;
+        else styles.push({legacyDropdown, highlight, verticalAlign, documentField, ...(rtfNoLigatures === undefined ? {} : {rtfNoLigatures}), ...(pdf && !inRow || editable !== undefined ? {autoKerning: step.autoKerning} : {}), spaceExpansion, preserveSpace: true, start, end: text.length, pageField: step.pageField, bold: step.bold, italic: step.italic, strike: step.strike, underline: step.underline, size, baselineRise, fontFamily, sourceFontFamily, color, ...(uri ? {uri} : {})});
       }
       if (editable === "odt" && !story && inRow && step.kind === "text" && step.paragraphEnd) cellParagraphStart = text.length;
       next = steps.next();
@@ -5593,13 +5602,26 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
     } else {
       const text = b.text ?? "";
       let runs = "";
-      if (rtf && b.styles?.some(style => style.image || style.uri || style.pageField || style.highlight || (style.documentField?.name === "bibliography-mark" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox") || style.bold || style.italic || style.sourceFontFamily && style.sourceFontFamily !== "Calibri" || style.size !== undefined && style.size !== 11 || style.color || style.autoKerning === false || style.underline === 1 || style.underline === 2 || style.underline === 3 || style.underline === 4 || style.strike === true || style.strike === "double" || style.verticalAlign)) {
+      if (rtf && b.styles?.some(style => style.legacyDropdown || style.image || style.uri || style.pageField || style.highlight || (style.documentField?.name === "bibliography-mark" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox") || style.bold || style.italic || style.sourceFontFamily && style.sourceFontFamily !== "Calibri" || style.size !== undefined && style.size !== 11 || style.color || style.autoKerning === false || style.underline === 1 || style.underline === 2 || style.underline === 3 || style.underline === 4 || style.strike === true || style.strike === "double" || style.verticalAlign)) {
         let pageField: "PAGE" | "NUMPAGES" | false | undefined;
         let uri: string | undefined;
         let documentField: DocxDocumentField | undefined;
         let highlight: string | undefined;
         let verticalAlign: "superscript" | "subscript" | undefined, strike: boolean | "double" | undefined, underline: number | undefined, autoKerning: boolean | undefined, bold: boolean | undefined, italic: boolean | undefined, family: string | undefined, size: number | undefined, color: string | undefined;
         for (const style of b.styles) {
+          if (style.legacyDropdown) {
+            if (bold !== undefined) runs += "</w:t></w:r>";
+            if (documentField !== undefined) runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+            bold = undefined; documentField = undefined;
+            if (pageField) runs += "</w:fldSimple>";
+            if (uri) runs += "</w:hyperlink>";
+            pageField = undefined; uri = undefined;
+            const {choices, selection} = style.legacyDropdown;
+            runs += `<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:ddList><w:result w:val="${selection}"/>`;
+            for (const choice of choices) runs += `<w:listEntry w:val="${esc(choice).replaceAll('"', "&quot;").replaceAll("\t", "&#9;").replaceAll("\n", "&#10;").replaceAll("\r", "&#13;")}"/>`;
+            runs += `</w:ddList></w:ffData></w:fldChar></w:r><w:r><w:instrText xml:space="preserve"> FORMDROPDOWN </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t xml:space="preserve">${esc(choices[selection]!)}</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`;
+            continue;
+          }
           const field = (style.documentField?.name === "bibliography-mark" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox") ? style.documentField : undefined;
           const font = style.sourceFontFamily === "Calibri" ? undefined : style.sourceFontFamily;
           const fontSize = style.size === 11 ? undefined : style.size;
@@ -5647,7 +5669,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
           }
           runs += esc(text.slice(style.start, style.end)).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">').replaceAll("\t", '</w:t><w:tab/><w:t xml:space="preserve">');
         }
-        runs += "</w:t></w:r>";
+        if (bold !== undefined) runs += "</w:t></w:r>";
         if (pageField) runs += "</w:fldSimple>";
         if (uri) runs += "</w:hyperlink>";
         if (documentField !== undefined) runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>';

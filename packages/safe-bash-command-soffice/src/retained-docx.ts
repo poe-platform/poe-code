@@ -97,7 +97,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
       let hasStyle = false;
       if (text.styles) for await (const run of text.styles(snapshot, block)) {
-        if (run.image || run.uri || run.pageField || run.highlight || (run.documentField?.name === "bibliography-mark" || run.documentField?.name === "form-text" || run.documentField?.name === "form-checkbox") || run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign) { hasStyle = true; break; }
+        if (run.dropdown || run.image || run.uri || run.pageField || run.highlight || (run.documentField?.name === "bibliography-mark" || run.documentField?.name === "form-text" || run.documentField?.name === "form-checkbox") || run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign) { hasStyle = true; break; }
       }
       let pageField: "PAGE" | "NUMPAGES" | false | undefined;
       let uri: {position: number; size: number} | undefined;
@@ -106,6 +106,26 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       let verticalAlign: "superscript" | "subscript" | undefined, strike: boolean | "double" | undefined, underline: number | undefined, autoKerning: boolean | undefined, bold: boolean | undefined, italic: boolean | undefined, family: string | undefined, size: number | undefined, color: string | undefined;
       if (hasStyle) for await (const run of text.styles!(snapshot, block)) {
         signal.throwIfAborted();
+        if (run.dropdown) {
+          if (bold !== undefined) yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>");
+          if (documentField !== undefined) yield encoder.encode('<w:r><w:fldChar w:fldCharType="end"/></w:r>');
+          bold = undefined; documentField = undefined;
+          if (pageField) yield encoder.encode("</w:fldSimple>");
+          if (uri) yield encoder.encode("</w:hyperlink>");
+          pageField = undefined; uri = undefined;
+          yield encoder.encode(`<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:ddList><w:result w:val="${run.dropdown.selection}"/>`);
+          const choices = run.dropdown.choices;
+          for (let offset = 0; offset < choices.size; offset += 1024) {
+            signal.throwIfAborted(); yield await storage.read(choices.position + offset, Math.min(1024, choices.size - offset));
+          }
+          yield encoder.encode('</w:ddList></w:ffData></w:fldChar></w:r><w:r><w:instrText xml:space="preserve"> FORMDROPDOWN </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t xml:space="preserve">');
+          const value = run.dropdown.value;
+          for (let offset = 0; offset < value.size; offset += 1024) {
+            signal.throwIfAborted(); yield encoder.encode(escape(decoder.decode(await storage.read(value.position + offset, Math.min(1024, value.size - offset)), {stream: true})));
+          }
+          yield encoder.encode(escape(decoder.decode()) + '</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>');
+          continue;
+        }
         const field = (run.documentField?.name === "bibliography-mark" || run.documentField?.name === "form-text" || run.documentField?.name === "form-checkbox") ? run.documentField : undefined;
         const font = run.sourceFontFamily === "Calibri" ? undefined : run.sourceFontFamily;
         const fontSize = run.size === 11 ? undefined : run.size;
@@ -149,11 +169,11 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
         }
         for await (const bytes of text.streamBlock(snapshot, block, run)) yield encoder.encode(escape(decoder.decode(bytes, { stream: true })).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">').replaceAll("\t", text.defaultTabStop === 36 ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t"));
       }
-      if (bold === undefined) {
+      if (!hasStyle) {
         yield encoder.encode("<w:r><w:t>");
         for await (const bytes of text.streamBlock(snapshot, block)) yield encoder.encode(escape(decoder.decode(bytes, { stream: true })).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">').replaceAll("\t", text.defaultTabStop === 36 ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t"));
       }
-      yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>" + (pageField ? "</w:fldSimple>" : "") + (uri ? "</w:hyperlink>" : "") + (documentField !== undefined ? '<w:r><w:fldChar w:fldCharType="end"/></w:r>' : ""));
+      yield encoder.encode((bold !== undefined || !hasStyle ? escape(decoder.decode()) + "</w:t></w:r>" : "") + (pageField ? "</w:fldSimple>" : "") + (uri ? "</w:hyperlink>" : "") + (documentField !== undefined ? '<w:r><w:fldChar w:fldCharType="end"/></w:r>' : ""));
       // A page marker ends the preceding paragraph; consecutive markers own blank pages.
       if (block + 1 < snapshot.count && await text.pageBreak?.(snapshot, block + 1) === "always") {
         yield encoder.encode('<w:r><w:br w:type="page"/></w:r>');

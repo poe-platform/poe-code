@@ -12,6 +12,9 @@ export type RtfTextStep =
   | { readonly kind: "tab-control"; readonly control: "tx" | "tqc" | "tqr" | "tqdec" | "tldot" | "pard"; readonly value?: number }
   | { readonly kind: "paragraph-style"; readonly index: number; readonly basedOn?: number; readonly font?: number; readonly size?: number; readonly color?: number; readonly bold?: boolean; readonly italic?: boolean; readonly autoKerning?: boolean }
   | { readonly kind: "paragraph-style-select"; readonly index: number }
+  | { readonly kind: "dropdown-text"; readonly value: string }
+  | { readonly kind: "dropdown-entry-end" }
+  | { readonly kind: "dropdown-end"; readonly index: number; readonly selection: number; readonly valid: boolean }
   | { readonly kind: "citation"; readonly index: number; readonly instruction: string }
   | { readonly kind: "uri-text"; readonly value: string }
   | { readonly kind: "uri-end"; readonly index: number; readonly valid: boolean }
@@ -27,7 +30,7 @@ export type RtfTextStep =
   | { readonly kind: "font-write"; readonly index: number; readonly value: number; readonly name: string }
   | { readonly kind: "color-write"; readonly index: number; readonly value: number }
   | { readonly kind: "color-read"; readonly index: number }
-  | { readonly kind: "text"; readonly lineSpacing: DocxLineSpacing | undefined; readonly before: number; readonly after: number; readonly paragraphEnd: boolean; readonly keepLines: boolean; readonly keepNext: boolean; readonly widowControl: boolean; readonly leftIndent: number; readonly rightIndent: number; readonly firstLineIndent: number; readonly uri: number; readonly formField?: Extract<DocxDocumentField, {name: "form-text" | "form-checkbox"}> | undefined; readonly pageField?: "PAGE" | "NUMPAGES" | undefined; readonly alignment: "center" | "right" | "both" | undefined; readonly color: number; readonly autoColor: boolean; readonly highlight: number; readonly font: number; readonly value: string; readonly expandedSpace?: boolean; readonly autoKerning: boolean; readonly nonzeroTracking: boolean; readonly bold: boolean; readonly italic: boolean; readonly strike: boolean | "double"; readonly underline: number; readonly script: number; readonly size: number; readonly baselineRise: number };
+  | { readonly kind: "text"; readonly dropdown?: number; readonly lineSpacing: DocxLineSpacing | undefined; readonly before: number; readonly after: number; readonly paragraphEnd: boolean; readonly keepLines: boolean; readonly keepNext: boolean; readonly widowControl: boolean; readonly leftIndent: number; readonly rightIndent: number; readonly firstLineIndent: number; readonly uri: number; readonly formField?: Extract<DocxDocumentField, {name: "form-text" | "form-checkbox"}> | undefined; readonly pageField?: "PAGE" | "NUMPAGES" | undefined; readonly alignment: "center" | "right" | "both" | undefined; readonly color: number; readonly autoColor: boolean; readonly highlight: number; readonly font: number; readonly value: string; readonly expandedSpace?: boolean; readonly autoKerning: boolean; readonly nonzeroTracking: boolean; readonly bold: boolean; readonly italic: boolean; readonly strike: boolean | "double"; readonly underline: number; readonly script: number; readonly size: number; readonly baselineRise: number };
 const latin1 = new TextDecoder("windows-1252").decode(Uint8Array.from({ length: 256 }, (_, index) => index));
 const letter = (byte: number | undefined): boolean => byte !== undefined && (byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122);
 const digit = (byte: number | undefined): boolean => byte !== undefined && byte >= 48 && byte <= 57;
@@ -54,6 +57,10 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   let fieldCount = 0, field = 0, uri = 0, uriInstructionDepth = 0;
   let instructionState: "keyword" | "space" | "target" | "quoted" | "unquoted" | "done" | "invalid" = "keyword";
   let keywordLength = 0, escaped = false, uriText = "", citationInstruction = "";
+  let entryDepth = 0, entryText = "", entryCount = 0, dropdownField = 0;
+  function* flushEntry(): Generator<RtfTextStep, void, number | undefined> {
+    if (entryText) { yield {kind: "dropdown-text", value: entryText}; entryText = ""; }
+  }
   function* instructionText(value: string): Generator<RtfTextStep, void, number | undefined> {
     // Match the existing bounded DOCX field grammar; oversized instructions stay opaque.
     if (citationInstruction.length <= 256) citationInstruction += value;
@@ -84,6 +91,11 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     }
   }
   function* finishUri(): Generator<RtfTextStep, void, number | undefined> {
+    if (editable === "docx") {
+      const valid = citationInstruction.trim().toUpperCase() === "FORMDROPDOWN" && formFieldType === 2 && Number.isSafeInteger(formFieldResult) && formFieldResult >= 0 && formFieldResult < entryCount;
+      yield {kind: "dropdown-end", index: field, selection: formFieldResult, valid};
+      dropdownField = valid ? field : 0;
+    }
     if (docxBodyField(citationInstruction) === "CITATION")
       yield {kind: "citation", index: field, instruction: citationInstruction};
     if (uriText) yield {kind: "uri-text", value: encodeURI(uriText).replaceAll("%25", "%")};
@@ -100,8 +112,15 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   function* finishSpace(): Generator<RtfTextStep, void, number | undefined> {
     if (pendingSpace) { yield pendingSpace; pendingSpace = undefined; }
   }
-  function* text(value: string, pageField?: "PAGE" | "NUMPAGES", paragraphEnd = false): Generator<RtfTextStep, void, number | undefined> {
-    if (formFieldDepth) return;
+  function* text(value: string, pageField?: "PAGE" | "NUMPAGES", paragraphEnd = false, dropdown?: number): Generator<RtfTextStep, void, number | undefined> {
+    if (formFieldDepth) {
+      if (entryDepth) {
+        entryText += value;
+        const unit = value.charCodeAt(value.length - 1);
+        if (entryText.length >= 1024 && !(unit >= 0xd800 && unit <= 0xdbff)) yield* flushEntry();
+      }
+      return;
+    }
     if (uriInstructionDepth) { if (instructionDepth && instruction.length < 128) instruction += value; yield* instructionText(value); return; }
     if (resultDepth && resultField !== "FORMTEXT") {
       if (resultEmitted) return;
@@ -125,7 +144,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       }
       yield previous;
     }
-    const step: Extract<RtfTextStep, {kind: "text"}> = { kind: "text", lineSpacing: lineSpace ? {line: Math.abs(lineSpace), rule: lineMultiple ? "auto" : lineSpace < 0 ? "exact" : "atLeast"} : undefined, before, after, paragraphEnd, keepLines, keepNext, widowControl, leftIndent, firstLineIndent, rightIndent, pageField, formField: resultDepth && resultField === "FORMTEXT" ? {name: "form-text", id: field, fixed: false} : resultDepth && resultField === "FORMCHECKBOX" ? {name: "form-checkbox", id: field, fixed: false, checked: resultChecked} : undefined, uri, alignment, color: color ? color - 1 : 0, autoColor: color === 0, highlight, font, autoKerning, nonzeroTracking, bold, italic, strike: strikeState & 2 && (!(strikeState & 1) || strikeState & 4) ? "double" : !!(strikeState & 1), underline, script, size: fontSize / 2, baselineRise: 0, value } as const;
+    const step: Extract<RtfTextStep, {kind: "text"}> = { kind: "text", ...dropdown ? {dropdown} : {}, lineSpacing: lineSpace ? {line: Math.abs(lineSpace), rule: lineMultiple ? "auto" : lineSpace < 0 ? "exact" : "atLeast"} : undefined, before, after, paragraphEnd, keepLines, keepNext, widowControl, leftIndent, firstLineIndent, rightIndent, pageField, formField: resultDepth && resultField === "FORMTEXT" ? {name: "form-text", id: field, fixed: false} : resultDepth && resultField === "FORMCHECKBOX" ? {name: "form-checkbox", id: field, fixed: false, checked: resultChecked} : undefined, uri, alignment, color: color ? color - 1 : 0, autoColor: color === 0, highlight, font, autoKerning, nonzeroTracking, bold, italic, strike: strikeState & 2 && (!(strikeState & 1) || strikeState & 4) ? "double" : !!(strikeState & 1), underline, script, size: fontSize / 2, baselineRise: 0, value } as const;
     // Retain only one lookahead character: expansion is layout metadata, never text.
     if (pdf && longerSpaceSequence && value === " ") {
       if (pendingSpace) {
@@ -174,6 +193,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         yield paragraphStyle; paragraphStyle = undefined;
       }
       if (depth === stylesheetDepth) stylesheetDepth = 0;
+      if (depth === entryDepth) { yield* flushEntry(); yield {kind: "dropdown-entry-end"}; entryCount++; entryDepth = 0; }
       if (generatorDepth === depth) {
         if (generatorPrefix.toLowerCase() !== "microsoft") longerSpaceSequence = false;
         generatorDepth = 0;
@@ -283,6 +303,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         if (!hidden && (word === "dntblnsbdb" || word === "stshfdbch" && hasParameter && parameter !== 31505)) longerSpaceSequence = false;
         if (word === "field" && !hidden) field = ++fieldCount;
         if (word === "fldinst" && field && !uriInstructionDepth) {
+          formFieldType = -1; formFieldResult = 0; entryCount = 0;
           uriInstructionDepth = depth; instructionState = "keyword"; keywordLength = 0; escaped = false; uriText = ""; citationInstruction = ""; hidden = true;
         }
         if (word === "formfield" && fieldDepth && uriInstructionDepth && !formFieldDepth) {
@@ -292,7 +313,11 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           if (word === "fftype") formFieldType = parameter;
           if (word === "ffres") formFieldResult = parameter;
         }
-        if (word === "fldrslt" && !hidden) uri = field;
+        if (editable === "docx" && formFieldDepth && word === "ffl" && !entryDepth) { entryDepth = depth; entryText = ""; }
+        if (word === "fldrslt" && !hidden) {
+          uri = field;
+          if (editable === "docx" && field === dropdownField) { yield* text("\ufffc", undefined, false, field); hidden = true; }
+        }
         // Keep the instruction on its field group; emit one styled marker, never cached digits.
         if ((pdf || editable !== undefined && !storyDepth && !inRow) && word === "field" && !hidden) fieldDepth = depth;
         if (word === "fldinst" && fieldDepth) { instructionDepth = depth; instruction = ""; hidden = true; }

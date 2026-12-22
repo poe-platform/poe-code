@@ -60,7 +60,8 @@ export function filterBitstream(tracks: readonly MediaTrack[], chain: string | u
         if (track.type !== type) return track;
         let state = 0;
         let startpts = nopts, startdts = nopts;
-        return { ...track, samples: track.samples.flatMap((sample, n) => {
+        let mediaEnd = 0;
+        const samples = track.samples.flatMap((sample, n) => {
           budget.checkCpu();
           if (startpts === nopts) startpts = sample.pts;
           if (startdts === nopts) startdts = sample.dts;
@@ -91,8 +92,34 @@ export function filterBitstream(tracks: readonly MediaTrack[], chain: string | u
             state = (state + sample.data[i]! + 1) >>> 0;
             if (amount) data[i] = state % amount === 0 ? state & 255 : sample.data[i]!;
           }
+          mediaEnd = Math.max(mediaEnd, sample.pts + sample.duration);
           return [amount ? { ...sample, data } : sample];
-        }) };
+        });
+        if (samples.length === track.samples.length) return { ...track, samples };
+        let duration = mediaEnd;
+        let editList = track.editList;
+        if (editList?.length) {
+          let position = 0, presentationEnd = 0;
+          for (const edit of editList) {
+            budget.checkCpu();
+            if (edit.mediaTime >= 0 && mediaEnd > edit.mediaTime) {
+              presentationEnd = position + Math.min(edit.segmentDuration,
+                Math.round((mediaEnd - edit.mediaTime) * movieTimescale / track.timescale));
+            }
+            position += edit.segmentDuration;
+          }
+          duration = Math.round(presentationEnd * track.timescale / movieTimescale);
+          // Trim only the presentation tail. Earlier edits, gaps and media offsets
+          // retain their positions, including AAC priming and initial empty edits.
+          let remaining = presentationEnd;
+          editList = editList.map(edit => {
+            budget.checkCpu();
+            const segmentDuration = Math.min(edit.segmentDuration, remaining);
+            remaining -= segmentDuration;
+            return { ...edit, segmentDuration };
+          });
+        }
+        return { ...track, samples, duration, editList };
       });
       continue;
     }

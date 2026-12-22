@@ -16,6 +16,7 @@ import { renderDrawgraph } from "./drawgraph.js";
 import { renderAbitscope } from "./abitscope.js";
 import { renderShowwaves } from "./showwaves.js";
 import { assCaptions, type CaptionColor } from "./ass-captions.js";
+import { subtitleDecoder } from "./subtitle-charset.js";
 import { parseLogLevel } from "./loglevel.js";
 import { validateAudioTag } from "./audio-tags.js";
 import { createXfadeTransition } from "./xfade.js";
@@ -6932,13 +6933,27 @@ async function applyVideoFilterChain(
       const track = streamIndex === -1 ? doc.tracks.find(t => t.type === "subtitle") : doc.tracks[streamIndex];
       if (!track || track.type !== "subtitle") throw new Error("Unable to locate subtitle stream");
       const timescale = track?.timescale || 1000;
-      const cues = plugin.id === "ass" ? await assCaptions(track, fontColor, budget, signal) : track.samples.map(sample => ({
-        startSec: sample.pts / timescale,
-        endSec: (sample.pts + sample.duration) / timescale,
-        text: decodeUtf8(sample.data).trim(),
-        position: undefined,
-        colors: [] as CaptionColor[]
-      }));
+      const cues = plugin.id === "ass" ? await assCaptions(track, fontColor, budget, signal) : [];
+      if (plugin.id !== "ass") {
+        const decode = subtitleDecoder(named.charenc);
+        for (const sample of track.samples) {
+          await yieldTurn(signal);
+          signal?.throwIfAborted();
+          budget.checkCpu();
+          // Reserve decoded text and its trimmed copy before allocating either.
+          budget.allocateMemory(sample.data.byteLength * 4 + 96);
+          let text = "";
+          for (const chunk of decode(sample.data)) {
+            await yieldTurn(signal);
+            signal?.throwIfAborted();
+            budget.checkCpu();
+            text += chunk;
+          }
+          cues.push({ startSec: sample.pts / timescale,
+            endSec: (sample.pts + sample.duration) / timescale,
+            text: text.trim(), position: undefined, colors: [] });
+        }
+      }
       current = await mapWork(current, async (f) => {
 
 
@@ -9589,21 +9604,14 @@ function recodeSubtitles(doc: MediaDocument, charsetOptions: readonly [string, s
     const charset = charsets.get(track);
     const mode = modes.get(track);
     if (track.type !== "subtitle" || charset === undefined || mode === "ignore" || mode === "do_nothing") return track;
-    const name = charset.toUpperCase();
-    // WHATWG maps ASCII and ISO-8859-1 to Windows-1252; iconv does not.
-    const ascii = ["ASCII", "US-ASCII", "ANSI_X3.4-1968"].includes(name);
-    const latin1 = ["LATIN1", "LATIN-1", "ISO-8859-1", "ISO8859-1"].includes(name);
-    let decoder: InstanceType<typeof TextDecoder>;
-    try { decoder = new TextDecoder(ascii || latin1 ? "utf-8" : charset, { fatal: true, ignoreBOM: true }); }
-    catch { throw new Error(`Unable to open iconv context with input character encoding "${charset}"`); }
+    const decode = subtitleDecoder(charset);
     const decodeErrors = [...(track.decodeErrors ?? [])];
     const samples = track.samples.flatMap(sample => {
       const codec = track.codecDescriptions[sample.sampleDescriptionIndex - 1]?.codecName;
       if (codec !== "subrip" && codec !== "webvtt") return [sample];
-      let text: string;
+      let text = "";
       try {
-        if (ascii && sample.data.some(byte => byte > 0x7f)) throw new Error("Invalid ASCII");
-        text = latin1 ? Array.from(sample.data, byte => String.fromCharCode(byte)).join("") : decoder.decode(sample.data);
+        for (const chunk of decode(sample.data)) text += chunk;
       } catch {
         decodeErrors.push(`Unable to recode subtitle event "${decodeUtf8(sample.data)}" from ${charset} to UTF-8`);
         return [];

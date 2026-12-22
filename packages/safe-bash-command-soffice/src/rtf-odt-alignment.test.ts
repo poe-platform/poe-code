@@ -32,13 +32,16 @@ function unchangedProperties(actual: ReturnType<typeof inspect>, digest: string)
   for (const [name, value] of Object.entries(controls.baselineParts)) assert.equal(hash(actual.parts.get(name)!), value, name);
   const alignmentStyles = new Set([...elements(actual.root)].filter(node => node.name === "style:style" && attr(node, "style:family") === "paragraph" && node.attributes.length === 2 && node.children.length === 1 && node.children[0]!.name === "style:paragraph-properties" && node.children[0]!.attributes.every(a => ["fo:text-align", "fo:margin-left", "fo:text-indent", "fo:margin-right"].includes(a.name))).map(node => attr(node, "style:name")));
   const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+  const kerningStyles = new Set([...elements(actual.root)].filter(n => n.name === "style:style" && attr(n, "style:family") === "text" && n.children.length === 1 && n.children[0]!.name === "style:text-properties" && n.children[0]!.attributes.length === 1 && attr(n.children[0]!, "style:letter-kerning") !== undefined).map(n => attr(n, "style:name")));
   const canonical = (node: XmlElement): string => {
+    if (node.name === "style:style" && kerningStyles.has(attr(node, "style:name"))) return "";
     if (node.name === "style:style" && alignmentStyles.has(attr(node, "style:name"))) return "";
     const attributes = node.attributes.filter(a => a.name !== "text:style-name" || !alignmentStyles.has(a.value));
     const content = node.content.map(child => child.kind === "element" ? canonical(child) : child.kind === "text" ? escape(child.text) : "").join("");
+    if (node.name === "text:span" && node.attributes.length === 1 && kerningStyles.has(attr(node, "text:style-name"))) return content;
     return `<${node.name}${attributes.map(a => ` ${a.name}="${escape(a.value)}"`).sort().join("")}>${content}</${node.name}>`;
   };
-  assert.equal(hash(canonical(actual.root)), digest, "only paragraph alignment/indent style/reference may change; preserve fonts, kerning, sections, tables and package defaults");
+  assert.equal(hash(canonical(actual.root)), digest, "only independently checked kerning and paragraph alignment/indent style/reference may change; preserve fonts, sections, tables and package defaults");
 }
 const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};
 

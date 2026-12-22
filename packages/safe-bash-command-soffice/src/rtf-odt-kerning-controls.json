@@ -1,0 +1,178 @@
+[
+  {
+    "name": "paragraph-plain",
+    "baselineContentSHA256": "67d030d2cf22fdecae9ecfee218744fdcdf958914ee34274f336c0d5e8548411"
+  },
+  {
+    "name": "paragraph-align-left",
+    "baselineContentSHA256": "67d030d2cf22fdecae9ecfee218744fdcdf958914ee34274f336c0d5e8548411"
+  },
+  {
+    "name": "paragraph-align-center",
+    "baselineContentSHA256": "a8dc11f9f3ce3b975af33bb73e754220e9578ee69cf5fcfc95856db4b514e722"
+  },
+  {
+    "name": "paragraph-align-right",
+    "baselineContentSHA256": "4535c4782b56a798e5e4869533f4eb88c1e94bb790b21e4e3ebcc94cc83ec9b8"
+  },
+  {
+    "name": "paragraph-align-justify",
+    "baselineContentSHA256": "3a905f3edb94954d09d9dedf84d57983ab23848b50b99b86d762a2ba4273a7f1"
+  },
+  {
+    "name": "paragraph-indent-left",
+    "baselineContentSHA256": "e0a5b8ee6ee8af8c278b8cc4dee2fd6857cfe61b3e0763d7ac746f4c4161d1b7"
+  },
+  {
+    "name": "paragraph-indent-first",
+    "baselineContentSHA256": "0c3b186df26d3d0b37b75a2864b3590d794a17a59aadae1907ccd5986f141118"
+  },
+  {
+    "name": "paragraph-indent-hanging",
+    "baselineContentSHA256": "7a4a3ee6737826e69367bced51beb72cc366c0607e57e4c1845927f7e0e7b635"
+  },
+  {
+    "name": "paragraph-indent-right",
+    "baselineContentSHA256": "c6baf985158d1c00c1bf77698cc61dde2ca7728b953de97304de2f527ba91d33"
+  },
+  {
+    "name": "paragraph-indent-combined",
+    "baselineContentSHA256": "f5545bfb090efa7b9c22cc1ca686495b22e0b7d89f5b4fb2ce66441cd7eb7015"
+  },
+  {
+    "name": "paragraph-list-plain",
+    "baselineContentSHA256": "a6b5ba2f9908332332eb40e0ee8e62830f50aac98f4c0c3b8aa77634afd0594b"
+  },
+  {
+    "name": "paragraph-list-near",
+    "baselineContentSHA256": "a6b5ba2f9908332332eb40e0ee8e62830f50aac98f4c0c3b8aa77634afd0594b"
+  },
+  {
+    "name": "paragraph-list-far",
+    "baselineContentSHA256": "a6b5ba2f9908332332eb40e0ee8e62830f50aac98f4c0c3b8aa77634afd0594b"
+  },
+  {
+    "name": "paragraph-list-wide-hang",
+    "baselineContentSHA256": "a6b5ba2f9908332332eb40e0ee8e62830f50aac98f4c0c3b8aa77634afd0594b"
+  },
+  {
+    "name": "paragraph-list-no-hang",
+    "baselineContentSHA256": "a6b5ba2f9908332332eb40e0ee8e62830f50aac98f4c0c3b8aa77634afd0594b"
+  },
+  {
+    "name": "paragraph-list-direct-both",
+    "baselineContentSHA256": "4f306998f53493520c5f325dc1b8f59e0cab179191e774803ebd67f49ecd521a"
+  },
+  {
+    "name": "paragraph-list-direct-left",
+    "baselineContentSHA256": "07fd32633b68fc0663eddc2ed366bafda9b01a717323aaa86aead7f942c8a41e"
+  },
+  {
+    "name": "paragraph-list-direct-hang",
+    "baselineContentSHA256": "b45bbe4f3a32e50353cdb8461c5ff26a77dce5f463eade533423ebcfe909e0e8"
+  },
+  {
+    "name": "paragraph-list-direct-reset",
+    "baselineContentSHA256": "a6b5ba2f9908332332eb40e0ee8e62830f50aac98f4c0c3b8aa77634afd0594b"
+  },
+  {
+    "name": "normalized-nested-emphasis",
+    "baselineContentSHA256": "13b6a39107c819dd8b39d139a5c1f3750d14fe02fc4069bc75c0eb83378515d1"
+  },
+  {
+    "name": "normalized-unicode-escaping",
+    "baselineContentSHA256": "04b39d8626e19b84aac2c848a29f11e705a57fd58165fbac95178d2a477bfbf6"
+  },
+  {
+    "name": "normalized-whitespace",
+    "baselineContentSHA256": "eeefab10d228a2d6fcd3b4013af3b32f7cef2469e174491dd6256e800bdbaa5d"
+  },
+  {
+    "name": "normalized-nbsp",
+    "baselineContentSHA256": "a6972737555deca271d111ce62ab760e9dd31139ef99e127d65989a499d0aa4b"
+  },
+  {
+    "name": "normalized-tabs-lines",
+    "baselineContentSHA256": "140c5161fc44d9306a21f699c56298ebddca985037fd8500743e016e670eb8e7"
+  },
+  {
+    "name": "normalized-blank-paragraphs",
+    "baselineContentSHA256": "d8fe21a806242d85e5a37a2f8cfd81e7cfe66b0aba77f70d86e9489b0fd576d6"
+  },
+  {
+    "name": "normalized-blank-cell",
+    "baselineContentSHA256": "9fff223f81c3e5e3f82eb6d36332f5807464fc2b8330fa773c1fb936e504bb50"
+  },
+  {
+    "name": "normalized-nested-table",
+    "baselineContentSHA256": "8ff1abf58565312738aad271d29158b7d1f0c661fcf7523ece82c9ed1d2c5d9a"
+  },
+  {
+    "name": "normalized-object-marker",
+    "baselineContentSHA256": "2d600eb70c1a11d6778010e3147d9f58e2c13a7e9bb9679d833b6307c85c3b9d"
+  },
+  {
+    "name": "normalized-no-font-table",
+    "baselineContentSHA256": "4e9f8cc46bda13229dc1aea666b7085f94286e405bcf78d081d985f35a066614"
+  },
+  {
+    "name": "normalized-picture",
+    "baselineContentSHA256": "0e0abe4dce695775884ff48381f158e6ac9c98138dba8189050846bad53b9387"
+  },
+  {
+    "name": "normalized-mixed-font-size-color",
+    "baselineContentSHA256": "2d78f62676e4f44f131d7945886ade21f16d26a86890e3a5b998bfda4ddc76bb"
+  },
+  {
+    "name": "font-plain",
+    "baselineContentSHA256": "f76ef4832810a89435ecb1d38202947ef0ebc41f3fda15fe83e61d3c31c57acf"
+  },
+  {
+    "name": "font-family-arial",
+    "baselineContentSHA256": "89339b8fbfcbbf8e699cdade2ef30ee10fadcb1ac1d71b93d9cf7e32977a7714"
+  },
+  {
+    "name": "font-family-times",
+    "baselineContentSHA256": "52bdfda4a7c2b6be91f8e2c4ddf336fabd9ad864a5e7a5e12b0fd1d3084c5e96"
+  },
+  {
+    "name": "font-family-courier",
+    "baselineContentSHA256": "e1bc2731a095a219b4dcaa36a066d17966dd10ecd66ff7fa4f67bfbbffde0190"
+  },
+  {
+    "name": "font-family-mixed",
+    "baselineContentSHA256": "6665fdb4d3f3b5dc4bf355704a6d41ff1c404670f792ef006450921eef4d6514"
+  },
+  {
+    "name": "font-size-small",
+    "baselineContentSHA256": "2c997b795800f6d6a9677aa203dd39978722f7de112fc05cde7e96bf9b5f5d8b"
+  },
+  {
+    "name": "font-size-large",
+    "baselineContentSHA256": "0eb92ecf369a0d4ad83780d46403430286e1e788dc96f519595735ad139cb389"
+  },
+  {
+    "name": "font-size-mixed",
+    "baselineContentSHA256": "555d3291445dc49c2b50ef394731751a331b25599617370b462e5a7af94da7fb"
+  },
+  {
+    "name": "font-color-red",
+    "baselineContentSHA256": "44a02ee07e1e5101a8e8a661cb19859ab1fb028c5912b5a6887418727997e926"
+  },
+  {
+    "name": "font-color-blue",
+    "baselineContentSHA256": "93fc9f04718d7f2e529b6921536046ad5b34da40851cba248d12cbe0a795b5b0"
+  },
+  {
+    "name": "font-color-mixed",
+    "baselineContentSHA256": "b86ffa58f31fcfc369b63251ed44c5e4c3bb9ada014cf87c7a3ef96e856586b0"
+  },
+  {
+    "name": "font-color-automatic",
+    "baselineContentSHA256": "c21e05237ab029e5ae44a4333c1437e395e40b16573b5179481af581bf4e0353"
+  },
+  {
+    "name": "font-color-explicit-black",
+    "baselineContentSHA256": "958512c6b8b96e111b20983635fe990d63778d5b952c949c5c6c1ab5499df47a"
+  }
+]

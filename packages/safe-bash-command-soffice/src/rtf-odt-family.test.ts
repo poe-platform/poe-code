@@ -33,7 +33,7 @@ function unchangedProperties(actual: ReturnType<typeof inspect>, contentSHA256: 
   assert.deepEqual([...actual.parts.keys()].sort(), ["content.xml", ...Object.keys(controls.baselineParts)].sort());
   for (const [name, digest] of Object.entries(controls.baselineParts))
     assert.equal(createHash("sha256").update(actual.parts.get(name)!).digest("hex"), digest, name);
-  const fontStyles = new Set([...elements(actual.root)].filter(node => node.name === "style:style" && attr(node, "style:family") === "text" && node.children.length === 1 && node.children[0]!.name === "style:text-properties" && node.children[0]!.attributes.length === 1 && (attr(node.children[0]!, "fo:font-family") || attr(node.children[0]!, "fo:font-size") || attr(node.children[0]!, "fo:color") || attr(node.children[0]!, "style:use-window-font-color"))).map(node => attr(node, "style:name")));
+  const fontStyles = new Set([...elements(actual.root)].filter(node => node.name === "style:style" && attr(node, "style:family") === "text" && node.children.length === 1 && node.children[0]!.name === "style:text-properties" && node.children[0]!.attributes.length === 1 && (attr(node.children[0]!, "fo:font-family") || attr(node.children[0]!, "fo:font-size") || attr(node.children[0]!, "fo:color") || attr(node.children[0]!, "style:use-window-font-color") || attr(node.children[0]!, "style:letter-kerning"))).map(node => attr(node, "style:name")));
   const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
   const canonical = (node: XmlElement): string => {
     if (node.name === "style:style" && fontStyles.has(attr(node, "style:name"))) return "";
@@ -41,7 +41,7 @@ function unchangedProperties(actual: ReturnType<typeof inspect>, contentSHA256: 
     if (node.name === "text:span" && fontStyles.has(attr(node, "text:style-name"))) return content;
     return `<${node.name}${node.attributes.map(a => ` ${a.name}="${escape(a.value)}"`).sort().join("")}>${content}</${node.name}>`;
   };
-  assert.equal(createHash("sha256").update(canonical(actual.root)).digest("hex"), contentSHA256, "only family/size/color styles and their spans may change");
+  assert.equal(createHash("sha256").update(canonical(actual.root)).digest("hex"), contentSHA256, "only family/size/color/kerning styles and their spans may change");
 }
 
 for (const sample of recorded)

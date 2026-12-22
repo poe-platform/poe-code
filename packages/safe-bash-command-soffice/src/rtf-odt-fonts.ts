@@ -26,7 +26,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal): Promis
     }
   };
   collect(document.blocks);
-  const replacements = new Map<XmlElement, string>(), families = new Map<string, string>(), sizes = new Map<string, string>(), colors = new Map<string, string>();
+  const replacements = new Map<XmlElement, string>(), families = new Map<string, string>(), sizes = new Map<string, string>(), colors = new Map<string, string>(), kerning = new Map<string, string>();
   const paragraphFormats = new Map<string, string>(), paragraphStyles = new Map<XmlElement, string>();
   const elements: XmlElement[] = [], pending = [root];
   while (pending.length) {
@@ -46,23 +46,23 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal): Promis
     // Use the reader's actual whitespace and paragraph normalization. Source
     // emphasis and links may split a family across any number of output spans.
     let text = "", offset = 0, index = 0;
-    const runs: {end: number; family: string | undefined; size: string | undefined; color: string | undefined}[] = [];
-    const append = (value: string, family: string | undefined, size: string | undefined, color: string | undefined) => {
+    const runs: {end: number; family: string | undefined; size: string | undefined; color: string | undefined; autoKerning: string | undefined}[] = [];
+    const append = (value: string, family: string | undefined, size: string | undefined, color: string | undefined, autoKerning: string | undefined) => {
       if (!value) return;
       text += value;
       const previous = runs.at(-1);
-      if (previous && previous.family === family && previous.size === size && previous.color === color) previous.end = text.length;
-      else runs.push({end: text.length, family, size, color});
+      if (previous && previous.family === family && previous.size === size && previous.color === color && previous.autoKerning === autoKerning) previous.end = text.length;
+      else runs.push({end: text.length, family, size, color, autoKerning});
     };
-    const read = (inlines: readonly Inline[], family?: string, size?: string, color?: string) => {
+    const read = (inlines: readonly Inline[], family?: string, size?: string, color?: string, autoKerning?: string) => {
       for (const inline of inlines) {
-        if (inline.t === "Str") append(inline.c, family, size, color);
-        else if (inline.t === "Space" || inline.t === "SoftBreak") append(" ", family, size, color);
-        else if (inline.t === "LineBreak") append("\n", family, size, color);
-        else if (inline.t === "Span") read(inline.c[1], inline.c[0][2].find(([name]) => name === "data-rtf-font-family")?.[1] ?? family, inline.c[0][2].find(([name]) => name === "data-rtf-font-size")?.[1] ?? size, inline.c[0][2].find(([name]) => name === "data-rtf-color")?.[1] ?? color);
-        else if (inline.t === "Link" || inline.t === "Cite") read(inline.c[1], family, size, color);
-        else if (inline.t === "Strong" || inline.t === "Emph" || inline.t === "Underline" || inline.t === "Strikeout" || inline.t === "Superscript" || inline.t === "Subscript" || inline.t === "SmallCaps") read(inline.c, family, size, color);
-        else if (inline.t === "Code") append(inline.c[1], family, size, color);
+        if (inline.t === "Str") append(inline.c, family, size, color, autoKerning);
+        else if (inline.t === "Space" || inline.t === "SoftBreak") append(" ", family, size, color, autoKerning);
+        else if (inline.t === "LineBreak") append("\n", family, size, color, autoKerning);
+        else if (inline.t === "Span") read(inline.c[1], inline.c[0][2].find(([name]) => name === "data-rtf-font-family")?.[1] ?? family, inline.c[0][2].find(([name]) => name === "data-rtf-font-size")?.[1] ?? size, inline.c[0][2].find(([name]) => name === "data-rtf-color")?.[1] ?? color, inline.c[0][2].find(([name]) => name === "data-rtf-auto-kerning")?.[1] ?? autoKerning);
+        else if (inline.t === "Link" || inline.t === "Cite") read(inline.c[1], family, size, color, autoKerning);
+        else if (inline.t === "Strong" || inline.t === "Emph" || inline.t === "Underline" || inline.t === "Strikeout" || inline.t === "Superscript" || inline.t === "Subscript" || inline.t === "SmallCaps") read(inline.c, family, size, color, autoKerning);
+        else if (inline.t === "Code") append(inline.c[1], family, size, color, autoKerning);
         else if (inline.t !== "Image") throw new Error(`Unsupported RTF ODT inline: ${inline.t}`);
       }
     };
@@ -84,6 +84,15 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal): Promis
         while (runs[index] && runs[index]!.end <= offset) index++;
         const run = runs[index]!, length = Math.min(value.length - first, run.end - offset);
         let part = markup ?? escape(value.slice(first, first + length));
+        if (run.autoKerning) {
+          let name = kerning.get(run.autoKerning);
+          if (!name) {
+            let serial = kerning.size;
+            do {name = `RtfKerning${++serial}`;} while (names.has(name));
+            names.add(name); kerning.set(run.autoKerning, name);
+          }
+          part = `<text:span text:style-name="${name}">${part}</text:span>`;
+        }
         if (run.color) {
           let name = colors.get(run.color);
           if (!name) {
@@ -129,8 +138,8 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal): Promis
     if (offset !== text.length) throw new Error("RTF ODT text mismatch");
   }
   if (paragraph !== paragraphs.length) throw new Error("RTF ODT paragraph mismatch");
-  if (!families.size && !sizes.size && !colors.size && !paragraphFormats.size) return bytes;
-  replacements.set(automatic, tag(automatic, automatic.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + [...families].map(([family, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-family="${escape(family)}"/></style:style>`).join("") + [...sizes].map(([size, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-size="${escape(size)}"/></style:style>`).join("") + [...colors].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties ${color === "auto" ? 'style:use-window-font-color="true"' : `fo:color="${escape(color)}"`}/></style:style>`).join("") + [...paragraphFormats].map(([properties, name]) => `<style:style style:name="${name}" style:family="paragraph"><style:paragraph-properties${properties}/></style:style>`).join("")));
+  if (!families.size && !sizes.size && !colors.size && !kerning.size && !paragraphFormats.size) return bytes;
+  replacements.set(automatic, tag(automatic, automatic.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + [...families].map(([family, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-family="${escape(family)}"/></style:style>`).join("") + [...sizes].map(([size, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-size="${escape(size)}"/></style:style>`).join("") + [...colors].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties ${color === "auto" ? 'style:use-window-font-color="true"' : `fo:color="${escape(color)}"`}/></style:style>`).join("") + [...kerning].map(([value, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties style:letter-kerning="${escape(value)}"/></style:style>`).join("") + [...paragraphFormats].map(([properties, name]) => `<style:style style:name="${name}" style:family="paragraph"><style:paragraph-properties${properties}/></style:style>`).join("")));
   parts.set("content.xml", new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>${serialize(root)}`));
   signal.throwIfAborted();
   return createStoredZipArchive(Object.fromEntries(parts));

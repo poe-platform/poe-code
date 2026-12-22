@@ -52,15 +52,18 @@ function unchangedProperties(actual: ReturnType<typeof inspect>, digest: string)
   const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
   // Resolve generated paragraph styles so combining LI with an existing alignment
   // cannot hide a changed alignment, font span, section or other paragraph property.
+  const kerningStyles = new Set([...elements(actual.root)].filter(n => n.name === "style:style" && attr(n, "style:family") === "text" && n.children.length === 1 && n.children[0]!.name === "style:text-properties" && n.children[0]!.attributes.length === 1 && attr(n.children[0]!, "style:letter-kerning") !== undefined).map(n => attr(n, "style:name")));
   const canonical = (node: XmlElement): string => {
+    if (node.name === "style:style" && kerningStyles.has(attr(node, "style:name"))) return "";
     if (node.name === "style:style" && paragraphStyles.has(attr(node, "style:name"))) return "";
     const style = paragraphStyles.get(attr(node, "text:style-name"));
     const attributes = node.attributes.filter(a => !style || a.name !== "text:style-name").map(a => ` ${a.name}="${escape(a.value)}"`);
     if (style && attr(style, "fo:text-align")) attributes.push(` fo:text-align="${escape(attr(style, "fo:text-align")!)}"`);
     const content = node.content.map(child => child.kind === "element" ? canonical(child) : child.kind === "text" ? escape(child.text) : "").join("");
+    if (node.name === "text:span" && node.attributes.length === 1 && kerningStyles.has(attr(node, "text:style-name"))) return content;
     return `<${node.name}${attributes.sort().join("")}>${content}</${node.name}>`;
   };
-  assert.equal(hash(canonical(actual.root)), digest, "only resolved left margin and independently checked first/right indents may change; preserve alignment, fonts, kerning, sections, tables and package defaults");
+  assert.equal(hash(canonical(actual.root)), digest, "only independently checked kerning and resolved left margin and independently checked first/right indents may change; preserve alignment, fonts, sections, tables and package defaults");
 }
 
 const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};

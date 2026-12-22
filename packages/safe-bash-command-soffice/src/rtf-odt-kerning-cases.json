@@ -1,0 +1,421 @@
+[
+  {
+    "name": "absent",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "ce46db1dbb025847e769d9f02a832d557ed3b46f2dc6fb4f17367d3d7260e3c1",
+    "referenceSHA256": "4348e6edf5a0aa393197fe88d24192062196cb4cc7af6c8d9c4bb15f08435ba8",
+    "font": "Times New Roman",
+    "size": 12,
+    "paragraphs": [
+      [
+        {
+          "text": "AVATAR To WA Ta AV.",
+          "kerning": "true"
+        }
+      ]
+    ],
+    "baselineContentSHA256": "6cb44f26b89f236d3cd5f07cb013f4bde71a79038531fc9bdd4f10aedcc0d6e9"
+  },
+  {
+    "name": "false",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24 \\kerning0 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "e035c1a70398eb7308b74c93541fc9c0f2a5f89b6721ceae6321a69ffbd867a8",
+    "referenceSHA256": "63842b968f808c44c432fe7b5f2938d6a05e83dbd4e7a88706731b2cf45ed1d3",
+    "font": "Times New Roman",
+    "size": 12,
+    "paragraphs": [
+      [
+        {
+          "text": "AVATAR To WA Ta AV.",
+          "kerning": "false"
+        }
+      ]
+    ],
+    "baselineContentSHA256": "6cb44f26b89f236d3cd5f07cb013f4bde71a79038531fc9bdd4f10aedcc0d6e9"
+  },
+  {
+    "name": "mixed-false-true",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24 \\kerning0 AV {\\kerning1 AV} AV.\\par}",
+    "inputSHA256": "5c097d2839b8a86fed6ecd26b41d814021ef078ee0ecc9682ed6142eb80e4ded",
+    "referenceSHA256": "2c5fa1ea92601043a009076a97bcc6e172862d9f9dd9f6a9311cfc632c43e828",
+    "font": "Times New Roman",
+    "size": 12,
+    "paragraphs": [
+      [
+        {
+          "text": "AV ",
+          "kerning": "false"
+        },
+        {
+          "text": "AV",
+          "kerning": "true"
+        },
+        {
+          "text": " AV.",
+          "kerning": "false"
+        }
+      ]
+    ],
+    "baselineContentSHA256": "bab2150fc8a11cbc8d39910b306b1fd3adecdcef1fdf36f7a2a7f33ac7d82225"
+  },
+  {
+    "name": "mixed-true-false",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24 \\kerning1 AV {\\kerning0 AV} AV.\\par}",
+    "inputSHA256": "d3312291771dac1970d34bae261151448c2b409248119fa847caf5a37d49956d",
+    "referenceSHA256": "d779df257f3fe68b74ca61a9542b5ef6205e8f3371db76371a19637e3ec86cec",
+    "font": "Times New Roman",
+    "size": 12,
+    "paragraphs": [
+      [
+        {
+          "text": "AV ",
+          "kerning": "true"
+        },
+        {
+          "text": "AV",
+          "kerning": "false"
+        },
+        {
+          "text": " AV.",
+          "kerning": "true"
+        }
+      ]
+    ],
+    "baselineContentSHA256": "bab2150fc8a11cbc8d39910b306b1fd3adecdcef1fdf36f7a2a7f33ac7d82225"
+  },
+  {
+    "name": "true",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24 \\kerning1 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "84557ae9e43aec415d0e1595db4d83aa0463f12767ef68a25b18f0089005546a",
+    "referenceSHA256": "743f03fe49962486e9b4cb1269d094fdd5d7a148ed6394c3784d083d1c5696a6",
+    "font": "Times New Roman",
+    "size": 12,
+    "paragraphs": [
+      [
+        {
+          "text": "AVATAR To WA Ta AV.",
+          "kerning": "true"
+        }
+      ]
+    ],
+    "baselineContentSHA256": "6cb44f26b89f236d3cd5f07cb013f4bde71a79038531fc9bdd4f10aedcc0d6e9"
+  },
+  {
+    "name": "times-9-kern0",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs18\\kerning0 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "58795dbe92be49b0011c9e193c3e2cf65638ccffc96691b2879c45af73a30a03",
+    "referenceSHA256": "89fe715eb25ea26824540374bf670f1d5dcde8ad5f171e8f81f68995631fdf06",
+    "font": "Times New Roman",
+    "size": 9,
+    "paragraphs": [
+      [
+        {
+          "text": "AVATAR To WA Ta AV.",
+          "kerning": "false"
+        }
+      ]
+    ],
+    "baselineContentSHA256": "5fc3ea4f6bbabc43d382ee37d600f73059340c8542afefd8b134047d949c00ae"
+  },
+  {
+    "name": "times-9-kern1",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs18\\kerning1 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "78b4ec8a97de26dc6a37fb61b7a8ac512cc669bf51086e005d05f8f72d1e9428",
+    "referenceSHA256": "0b284354cedb5318f5e7ebc1fcea6b85f76efd931e1dcece14e4f521362b7c44",
+    "font": "Times New Roman",
+    "size": 9,
+    "paragraphs": [
+      [
+        {
+          "text": "AVATAR To WA Ta AV.",
+          "kerning": "true"
+        }
+      ]
+    ],
+    "baselineContentSHA256": "5fc3ea4f6bbabc43d382ee37d600f73059340c8542afefd8b134047d949c00ae"
+  },
+  {
+    "name": "times-9-kern1998",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs18\\kerning1998 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "048dc650ed83063d2663b4eee22a0fdbfe4adabe02965e4689340edba15b4349",
+    "referenceSHA256": "5621c852af18f6ee9db5a412ef63add49141aa4dfd78733fe675a3d36fc3b819",
+    "font": "Times New Roman",
+    "size": 9,
+    "paragraphs": [
+      [
+        {
+          "text": "AVATAR To WA Ta AV.",
+          "kerning": "true"
+        }
+      ]
+    ],
+    "baselineContentSHA256": "5fc3ea4f6bbabc43d382ee37d600f73059340c8542afefd8b134047d949c00ae"
+  },
+  {
+    "name": "times-24-kern0",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs48\\kerning0 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "aba51dfbcdce85b1ff3938d7426ed4fbc1f11b9f1e7f59dbd48a1876df36707d",
+    "referenceSHA256": "fbd606311796f05eaf88886f9e63c015ce8bfce0d0ce90a1c68d99967ba70bf1",
+    "font": "Times New Roman",
+    "size": 24,
+    "paragraphs": [
+      [
+        {
+          "text": "AVATAR To WA Ta AV.",
+          "kerning": "false"
+        }
+      ]
+    ],
+    "baselineContentSHA256": "c5ee9943a88a6623582c48d9f7225bbe093d0ba6e4251fb0f59832d8acfa615a"
+  },
+  {
+    "name": "times-24-kern1",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs48\\kerning1 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "60e14180d5dc268a071190b34bc4cd80b081114848f2b7ac235d87057fcc7de5",
+    "referenceSHA256": "ed089c5830f740d0f8028298433eb5b34de1c64a956c2cb3a1eb6bbf52c12f84",
+    "font": "Times New Roman",
+    "size": 24,
+    "paragraphs": [
+      [
+        {
+          "text": "AVATAR To WA Ta AV.",
+          "kerning": "true"
+        }
+      ]
+    ],
+    "baselineContentSHA256": "c5ee9943a88a6623582c48d9f7225bbe093d0ba6e4251fb0f59832d8acfa615a"
+  },
+  {
+    "name": "times-24-kern1998",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs48\\kerning1998 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "af3888e14adbdad1b17f73bce7f3d592b1f9261d45bb33692807c24d1c3d37a8",
+    "referenceSHA256": "a895c79d2cb88c4b2df6a0761226e1664e7fc7c91fa5e909541fe987778fc73e",
+    "font": "Times New Roman",
+    "size": 24,
+    "paragraphs": [
+      [
+        {
+          "text": "AVATAR To WA Ta AV.",
+          "kerning": "true"
+        }
+      ]
+    ],
+    "baselineContentSHA256": "c5ee9943a88a6623582c48d9f7225bbe093d0ba6e4251fb0f59832d8acfa615a"
+  },
+  {
+    "name": "times-12-kern23",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning23 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "0970edc5e82e28c152642543ef59e9af12cf52fa53361508c80a072e08b9516f",
+    "referenceSHA256": "5855f0f6a5db2ef967992ed977582c1dd0492350e0744d85578ae1c9cf3eb0df",
+    "font": "Times New Roman",
+    "size": 12,
+    "paragraphs": [
+      [
+        {
+          "text": "AVATAR To WA Ta AV.",
+          "kerning": "true"
+        }
+      ]
+    ],
+    "baselineContentSHA256": "6cb44f26b89f236d3cd5f07cb013f4bde71a79038531fc9bdd4f10aedcc0d6e9"
+  },
+  {
+    "name": "times-12-kern24",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning24 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "ba51fa772d855c3e19ac9d3413f618ff178533528d557fdd6b69792a79635742",
+    "referenceSHA256": "cf69631dce456d3761efa63e306903c8e59ace3f5cb9ec019e0eaf3c098d8a82",
+    "font": "Times New Roman",
+    "size": 12,
+    "paragraphs": [
+      [
+        {
+          "text": "AVATAR To WA Ta AV.",
+          "kerning": "true"
+        }
+      ]
+    ],
+    "baselineContentSHA256": "6cb44f26b89f236d3cd5f07cb013f4bde71a79038531fc9bdd4f10aedcc0d6e9"
+  },
+  {
+    "name": "times-12-kern25",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning25 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "e9d67d496a8421f6a4f39a7a2cb3610b6dab6166b4fd1d0aba828b3fa9ad9ce9",
+    "referenceSHA256": "8525f6d693da4bcd4ea2054bd9e365c91b7903f8328637507b19a5fa12ade047",
+    "font": "Times New Roman",
+    "size": 12,
+    "paragraphs": [
+      [
+        {
+          "text": "AVATAR To WA Ta AV.",
+          "kerning": "true"
+        }
+      ]
+    ],
+    "baselineContentSHA256": "6cb44f26b89f236d3cd5f07cb013f4bde71a79038531fc9bdd4f10aedcc0d6e9"
+  },
+  {
+    "name": "times-12-kern1998",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning1998 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "9f43915adb343743f8cd0dcfb6f6ffab9dab21c82fd193044225647a1f7f7b97",
+    "referenceSHA256": "dcae9783ca7c3a1e17b38a9ff51f307035b89446ba2fb81373fec5dbfde96a4f",
+    "font": "Times New Roman",
+    "size": 12,
+    "paragraphs": [
+      [
+        {
+          "text": "AVATAR To WA Ta AV.",
+          "kerning": "true"
+        }
+      ]
+    ],
+    "baselineContentSHA256": "6cb44f26b89f236d3cd5f07cb013f4bde71a79038531fc9bdd4f10aedcc0d6e9"
+  },
+  {
+    "name": "arial-12-kern0",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\froman Arial;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "c28b720ee738aced330dc844cba67371ca3af8cc728a517467243261dfc2b25f",
+    "referenceSHA256": "26b287b373d248afb8952b696e064c80d305373bdc8c63289ab9be12953b14d9",
+    "font": "Arial",
+    "size": 12,
+    "paragraphs": [
+      [
+        {
+          "text": "AVATAR To WA Ta AV.",
+          "kerning": "false"
+        }
+      ]
+    ],
+    "baselineContentSHA256": "a5662fd7cf0111026a45f1b8442b7dccd3124c2078cba74a14d45988c3503c22"
+  },
+  {
+    "name": "arial-12-kern1",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\froman Arial;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning1 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "20a492cc142eba06fd1dd973c210528f282e9389c801a8e590f58af8bc126146",
+    "referenceSHA256": "c161550bcfafbe42b317dbd66a4ab0aaa260a64b9ed5ae3633d4689397ab28a8",
+    "font": "Arial",
+    "size": 12,
+    "paragraphs": [
+      [
+        {
+          "text": "AVATAR To WA Ta AV.",
+          "kerning": "true"
+        }
+      ]
+    ],
+    "baselineContentSHA256": "a5662fd7cf0111026a45f1b8442b7dccd3124c2078cba74a14d45988c3503c22"
+  },
+  {
+    "name": "calibri-12-kern0",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\froman Calibri;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "3385b1829674d8776010fd2a5d8941153b3aa3b727708fe65713fa698fcc9a66",
+    "referenceSHA256": "2a81132177e5391614f1201e22d2b51f669c68875f19651e22749118f8af12fc",
+    "font": "Calibri",
+    "size": 12,
+    "paragraphs": [
+      [
+        {
+          "text": "AVATAR To WA Ta AV.",
+          "kerning": "false"
+        }
+      ]
+    ],
+    "baselineContentSHA256": "5abca02f9579e411e6c4b1cfc95101001ee805d6a106491cfe5eba6b30de6204"
+  },
+  {
+    "name": "calibri-12-kern1",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\froman Calibri;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning1 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "9ade76c7306850710521b9bbef613cc86dd0c0f4632914332086ea8fe345be95",
+    "referenceSHA256": "95620d2594ca83b17a3274f52a47a3cb99c541772916071b642fa0afd529d3cf",
+    "font": "Calibri",
+    "size": 12,
+    "paragraphs": [
+      [
+        {
+          "text": "AVATAR To WA Ta AV.",
+          "kerning": "true"
+        }
+      ]
+    ],
+    "baselineContentSHA256": "5abca02f9579e411e6c4b1cfc95101001ee805d6a106491cfe5eba6b30de6204"
+  },
+  {
+    "name": "times-bolditalic-kern0",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\b\\i AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "fe52dc2f4fe2f4d6478dca4bc9a477c09b4d780b6a04207596e82cd0e2f9ac31",
+    "referenceSHA256": "ffa03e6650752837cc463d453774c25ce42b7a7c3105d930db4d6cd3880eab24",
+    "font": "Times New Roman",
+    "size": 12,
+    "paragraphs": [
+      [
+        {
+          "text": "AVATAR To WA Ta AV.",
+          "kerning": "false"
+        }
+      ]
+    ],
+    "baselineContentSHA256": "79277800953d745b6f39ead0d5e097b755a50928c3abb3d068c6e38de58e3a2c"
+  },
+  {
+    "name": "times-bolditalic-kern1",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning1\\b\\i AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "19474e2d6b6871a17d25aa1268fdb97a2389ac12e04a4a92b97e629dc7bce311",
+    "referenceSHA256": "ec5ef856fd07e0bd00db27224b351b066765be66bde21faf2ef43f87c713ac74",
+    "font": "Times New Roman",
+    "size": 12,
+    "paragraphs": [
+      [
+        {
+          "text": "AVATAR To WA Ta AV.",
+          "kerning": "true"
+        }
+      ]
+    ],
+    "baselineContentSHA256": "79277800953d745b6f39ead0d5e097b755a50928c3abb3d068c6e38de58e3a2c"
+  },
+  {
+    "name": "times-plain-reset-kern0",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 AVATAR {\\kerning0 To WA} Ta\\plain\\f0\\fs24 AV.\\par}",
+    "inputSHA256": "0507a83a9e6bdb612470f9719abeab88de3b15ca01ba665a448d8acf791e2c08",
+    "referenceSHA256": "b14a3944d1c0909ed1a63932cf29009cc3479b5a57959016850c0617e681c046",
+    "font": "Times New Roman",
+    "size": 12,
+    "paragraphs": [
+      [
+        {
+          "text": "AVATAR To WA Ta",
+          "kerning": "false"
+        },
+        {
+          "text": "AV.",
+          "kerning": "true"
+        }
+      ]
+    ],
+    "baselineContentSHA256": "89970cfb3efa82120e787a7460686b05a1c9fb6b5404526fe7a9e2376b27a5c1"
+  },
+  {
+    "name": "times-plain-reset-kern1",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning1 AVATAR {\\kerning0 To WA} Ta\\plain\\f0\\fs24 AV.\\par}",
+    "inputSHA256": "ac34e22c0e62a56a7ca17577430ede626976e27f91b51de5145c9125e62517e7",
+    "referenceSHA256": "5cece8de936301f907ce02006c213b446861062a823b1e72572a8796a19eff52",
+    "font": "Times New Roman",
+    "size": 12,
+    "paragraphs": [
+      [
+        {
+          "text": "AVATAR ",
+          "kerning": "true"
+        },
+        {
+          "text": "To WA",
+          "kerning": "false"
+        },
+        {
+          "text": " TaAV.",
+          "kerning": "true"
+        }
+      ]
+    ],
+    "baselineContentSHA256": "89970cfb3efa82120e787a7460686b05a1c9fb6b5404526fe7a9e2376b27a5c1"
+  }
+]

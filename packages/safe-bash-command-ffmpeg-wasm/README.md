@@ -32,6 +32,11 @@ with `-map '[v]'` to compare distorted video against a reference using libvmaf 3
 The first input passes through unchanged; per-frame scores are written to the
 virtual filesystem. Add `:n_subsample=2` to score every second frame.
 
+Use `ssim360=use_tape=1:main_projection=c2x3:ref_projection=c2x3:main_stereo=mono:ref_stereo=mono:stats_file=/stats`
+to compare rotated cube maps. Set `main_pad` and `ref_pad` independently to the
+padding fraction on each input's faces. The reference determines the sampling
+resolution, and the main video passes through unchanged.
+
 Use `-init_hw_device vulkan=sw:0,linear_images=1 -filter_hw_device sw`
 with `-vf "hwupload,hwdownload,format=rgba"` for a software RGBA round trip.
 It preserves every byte including alpha without host GPU access or extra frame

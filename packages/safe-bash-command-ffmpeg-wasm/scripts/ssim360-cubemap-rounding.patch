@@ -1,0 +1,33 @@
+--- a/libavfilter/vf_ssim360.c
++++ b/libavfilter/vf_ssim360.c
+@@ -53,6 +53,7 @@
+ #include "drawutils.h"
+ #include "filters.h"
+ #include "framesync.h"
++#include "v360-asinf.h"
+ 
+ #define RIGHT   0
+ #define LEFT    1
+@@ -917,8 +918,8 @@
+     theta += M_PI_4_F;
+ 
+     // Now we are looking at the middle of an edge. So convert to axis vector & undo the pitch
+-    axis_yaw_vec_x = cosf(phi) * sinf(theta);
+-    axis_yaw_vec_y = sinf(phi);
++    axis_yaw_vec_x = cosf(phi) * (float)sin(theta);
++    axis_yaw_vec_y = (float)sin(phi);
+     axis_yaw_vec_z = cosf(phi) * cosf(theta);
+ 
+     // The pitch axis is along +x, and has value of -45 degree. So, only y and z components change
+@@ -1049,7 +1050,10 @@
+ 
+         float x = start_x + x_range * (y_index / (tape_length - 1.0f));
+         // phi will be in range [-pi/2, pi/2]
+-        float mid_phi = asinf(x / conversion_factor);
++        // Preserve native float rounding before projecting onto rotated cube faces.
++        float mid_phi = ref_sample_params->projection == PROJECTION_CUBEMAP23 ||
++                        main_sample_params->projection == PROJECTION_CUBEMAP23
++                      ? v360_asinf(x / conversion_factor) : asinf(x / conversion_factor);
+ 
+         float theta = mid_phi * M_PI_2_F / angular_resolution;
+         theta = get_radius_between_negative_and_positive_pi(theta);

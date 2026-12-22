@@ -130,6 +130,9 @@ run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
 await copyFile(new URL('./v360-asinf.h', import.meta.url), join(directory, 'libavfilter/v360-asinf.h'));
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./v360-corner-rounding.patch', import.meta.url))]);
+// Keep SSIM360 tape samples stable when either input uses rotated cube faces.
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
+  fileURLToPath(new URL('./ssim360-cubemap-rounding.patch', import.meta.url))]);
 // Compile the bounded portable GraphDef subset without a TensorFlow dependency.
 await copyFile(new URL('./derain.c', import.meta.url), join(directory, 'libavfilter/vf_derain.c'));
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',

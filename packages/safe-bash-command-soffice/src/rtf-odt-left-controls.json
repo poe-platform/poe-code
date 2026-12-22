@@ -21,7 +21,7 @@
       36,
       0
     ],
-    "baselineContentSHA256": "81e416d8ad4c356e9620fb97a71c29a0ee58f477949f63a730376d7d2d82b860"
+    "baselineContentSHA256": "6a88028e8eafa4ae51c90c71896485a62cd2804ea3e1f839cd7badb3ecb569bf"
   },
   {
     "name": "nbsp",
@@ -37,7 +37,7 @@
       36,
       36
     ],
-    "baselineContentSHA256": "114e5272c51c01c44e1a7213c33cf269f1229bf08396a0a0cad6bfe445893c00"
+    "baselineContentSHA256": "bb7d7591459480c2eabc151b3d972f6a184d51baafec2eb9b42510a76881a635"
   },
   {
     "name": "blank-paragraphs",

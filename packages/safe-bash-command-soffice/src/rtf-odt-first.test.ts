@@ -102,7 +102,7 @@ it(`preserves existing ODT normalization, alignment and fonts with first-line in
   const actual = inspect(files.get("/input.odt")!);
   firstIndent(actual, sample.first, sample.first.map((_, i) => sample.name === "mixed-font-size-color" && i < 2 ? 1.85 : 0));
   assert.deepEqual(actual.paragraphs.map(p => p.left), leftControls.find(c => c.name === sample.name)!.left);
-  unchangedProperties(actual, sample.baselineContentSHA256, controls.rtfDefaultStylesSHA256);
+  unchangedProperties(actual, sample.baselineContentSHA256, sample.name === "whitespace" || sample.name === "tabs-lines" ? controls.rtfDefaultTabStylesSHA256 : controls.rtfDefaultStylesSHA256);
   assert.deepEqual(files.get("/input.rtf"), input);
 });
 

@@ -5169,7 +5169,7 @@ function renderBlocksToText(blocks: readonly DocBlock[], separator = "\n\n"): Ui
 function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf = false, authoredFonts = false): Uint8Array {
   let html = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(title)}</title></head><body>\n`;
   for (const b of blocks) {
-    const escapeText = (value: string) => escapeHtmlText(value).replaceAll("\n", (rtf || authoredFonts && b.kind !== "table") ? "<br>" : "\n");
+    const escapeText = (value: string) => escapeHtmlText(value).replaceAll("\n", (rtf || authoredFonts && b.kind !== "table") ? "<br>" : "\n").replaceAll("\t", authoredFonts && b.kind !== "table" ? "<code>\t</code>" : "\t");
     const styledText = (value: string, styles: DocBlock["styles"]) => {
       let text = "", offset = 0, uri: string | undefined;
       for (const style of styles ?? []) {
@@ -5289,7 +5289,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   let table: DocBlock | undefined, inRow = false, edge = 0;
   let row: string[] = [], rowStyles: NonNullable<DocBlock["styles"]>[] = [], widths: number[] = [];
   const paragraph = () => {
-    const value = pdf ? text : editable && !inRow ? text.slice(0, Math.max(text.trimEnd().length, text.lastIndexOf("\n") + 1, editable === "docx" ? text.lastIndexOf("\t") + 1 : 0)) : text.trimEnd();
+    const value = pdf ? text : editable && !inRow ? text.slice(0, Math.max(text.trimEnd().length, text.lastIndexOf("\n") + 1, text.lastIndexOf("\t") + 1)) : text.trimEnd();
     const image = !html && value === "\ufffc" ? styles[0]?.image : undefined;
     if (image) {
       const previous = blocks.at(-1);
@@ -5377,7 +5377,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         if (!inline) paragraph();
       }
       else if (step.kind === "text" && step.value === "\n" && (!(pdf || html || editable) || step.paragraphEnd) && !inRow) { table = undefined; paragraph(); }
-      else if (step.kind === "text" && (text.length || step.value.trim() || (pdf || html || editable && !inRow) && step.value === "\n" || editable === "docx" && !inRow && step.value === "\t")) {
+      else if (step.kind === "text" && (text.length || step.value.trim() || (pdf || html || editable && !inRow) && step.value === "\n" || editable && !inRow && step.value === "\t")) {
         if (!inRow) table = undefined;
         const start = text.length;
         text += step.value;

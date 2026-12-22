@@ -69,7 +69,7 @@ it(`preserves existing ODT normalization and fonts with alignment: ${sample.name
   assert.equal(result.exitCode, 0, result.stderr);
   const actual = inspect(files.get("/input.odt")!);
   assert.deepEqual(actual.paragraphs.map(p => p.alignment), sample.alignments);
-  unchangedProperties(actual, sample.baselineContentSHA256, controls.rtfDefaultStylesSHA256);
+  unchangedProperties(actual, sample.baselineContentSHA256, sample.name === "whitespace" || sample.name === "tabs-lines" ? controls.rtfDefaultTabStylesSHA256 : controls.rtfDefaultStylesSHA256);
   assert.deepEqual(files.get("/input.rtf"), input);
 });
 

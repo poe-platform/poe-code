@@ -165,7 +165,10 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, pageSiz
       }
       if (element.name === "text:line-break") return styled("\n", serialize(element));
       if (element.name === "text:tab") return styled("\t", serialize(element));
-      return tag(element, element.content.map(child => child.kind === "element" ? render(child) : child.kind === "text" ? styled(child.text) : "").join(""));
+      const content = element.content.map(child => child.kind === "element" ? render(child) : child.kind === "text" ? styled(child.text) : "").join("");
+      // The HTML bridge uses Code only to carry body tabs through normalization.
+      if (element.name === "text:span" && element.attributes.some(attribute => attribute.name === "text:style-name" && attribute.value === "Source_20_Text") && element.content.length && element.content.every(child => child.kind === "element" && child.name === "text:tab")) return content;
+      return tag(element, content);
     };
     replacements.set(node, render(node));
     if (offset !== text.length) throw new Error("RTF ODT text mismatch");
@@ -177,16 +180,21 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, pageSiz
   const margins = pageSize?.margins;
   const margined = margins !== undefined && (["left", "right", "top", "bottom"] as const).some(side => Math.round(margins[side] * 2540 / 72) !== 2000);
   const formatted = families.size || sizes.size || colors.size || kerning.size || doubleUnderline || wordUnderline || waveUnderline || doubleStrike || paragraphFormats.size;
-  if (!formatted && !sized && !margined) return bytes;
-  if (formatted) {
+  const tabbed = elements.some(node => node.name === "text:tab");
+  if (!formatted && !sized && !margined && !tabbed) return bytes;
+  if (formatted || tabbed) {
     replacements.set(automatic, tag(automatic, automatic.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + [...families].map(([family, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-family="${escape(family)}"/></style:style>`).join("") + [...sizes].map(([size, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-size="${escape(size)}"/></style:style>`).join("") + [...colors].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties ${color === "auto" ? 'style:use-window-font-color="true"' : `fo:color="${escape(color)}"`}/></style:style>`).join("") + [...kerning].map(([value, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties style:letter-kerning="${escape(value)}"/></style:style>`).join("") + (doubleUnderline ? `<style:style style:name="${doubleUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-type="double"/></style:style>` : "") + (wordUnderline ? `<style:style style:name="${wordUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-mode="skip-white-space"/></style:style>` : "") + (waveUnderline ? `<style:style style:name="${waveUnderline}" style:family="text"><style:text-properties style:text-underline-style="wave"/></style:style>` : "") + (doubleStrike ? `<style:style style:name="${doubleStrike}" style:family="text"><style:text-properties style:text-line-through-style="solid" style:text-line-through-type="double"/></style:style>` : "") + [...paragraphFormats].map(([properties, name]) => `<style:style style:name="${name}" style:family="paragraph"><style:paragraph-properties${properties}/></style:style>`).join("")));
     parts.set("content.xml", new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>${serialize(root)}`));
   }
-  if (sized || margined) {
+  if (sized || margined || tabbed) {
     const styles = parseXml(new TextDecoder().decode(parts.get("styles.xml")), {retainContent: true});
+    if (tabbed) {
+      const officeStyles = styles.children.find(node => node.name === "office:styles")!;
+      replacements.set(officeStyles, tag(officeStyles, officeStyles.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + '<style:default-style style:family="paragraph"><style:paragraph-properties style:tab-stop-distance="0.5in"/></style:default-style>'));
+    }
     // Preserve the existing 2cm spelling when the parsed margins resolve to it.
     const margin = margined ? `fo:margin-left="${margins.left}pt" fo:margin-right="${margins.right}pt" fo:margin-top="${margins.top}pt" fo:margin-bottom="${margins.bottom}pt"` : 'fo:margin="2cm"';
-    const layout = `<office:automatic-styles><style:page-layout style:name="RtfPage"><style:page-layout-properties fo:page-width="${width}pt" fo:page-height="${height}pt" ${margin}/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="RtfPage"/></office:master-styles>`;
+    const layout = sized || margined ? `<office:automatic-styles><style:page-layout style:name="RtfPage"><style:page-layout-properties fo:page-width="${width}pt" fo:page-height="${height}pt" ${margin}/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="RtfPage"/></office:master-styles>` : "";
     parts.set("styles.xml", new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>${tag(styles, styles.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + layout)}`));
   }
   signal.throwIfAborted();

@@ -105,7 +105,7 @@ it(`preserves existing ODT normalization, alignment and fonts with right indent:
   const expectedFirst = firstControls.find(c => c.name === sample.name)!.first;
   assert.ok(actual.paragraphs.every((p, i) => Math.abs(p.first - expectedFirst[i]!) < 0.03));
   assert.deepEqual(actual.paragraphs.map(p => p.left), leftControls.find(c => c.name === sample.name)!.left);
-  unchangedProperties(actual, sample.baselineContentSHA256, controls.rtfDefaultStylesSHA256);
+  unchangedProperties(actual, sample.baselineContentSHA256, sample.name === "whitespace" || sample.name === "tabs-lines" ? controls.rtfDefaultTabStylesSHA256 : controls.rtfDefaultStylesSHA256);
   assert.deepEqual(files.get("/input.rtf"), input);
 });
 

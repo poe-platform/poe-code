@@ -98,7 +98,7 @@ it(`preserves existing ODT normalization, alignment and fonts with left indent: 
   assert.equal(result.exitCode, 0, result.stderr);
   const actual = inspect(files.get("/input.odt")!);
   assert.deepEqual(actual.paragraphs.map(p => p.left), sample.left);
-  unchangedProperties(actual, sample.baselineContentSHA256, controls.rtfDefaultStylesSHA256);
+  unchangedProperties(actual, sample.baselineContentSHA256, sample.name === "whitespace" || sample.name === "tabs-lines" ? controls.rtfDefaultTabStylesSHA256 : controls.rtfDefaultStylesSHA256);
   assert.deepEqual(files.get("/input.rtf"), input);
 });
 

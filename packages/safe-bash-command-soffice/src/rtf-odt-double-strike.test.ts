@@ -66,12 +66,12 @@ function check(bytes: Uint8Array, sample: typeof recorded.cases[number]) {
   const indices = reference.map(p => p.map((_c, i) => i));
   if (sample.name === "odt-double-strike-unicode-space-tab-on" || sample.name === "odt-double-strike-unicode-space-tab-off") {
     assert.deepEqual(reference.map(p => p.map(c => c.text).join("")), ["BEFORE <&éα\u00a0A\u2006 \u2006 B\tC\nD AFTER.", "SECOND."]);
-    assert.deepEqual(actual.paragraphs.map(p => p.map(c => c.text).join("")), ["BEFORE <&éα\u00a0A B C\nD AFTER.", "SECOND."]);
+    assert.deepEqual(actual.paragraphs.map(p => p.map(c => c.text).join("")), ["BEFORE <&éα\u00a0A B\tC\nD AFTER.", "SECOND."]);
     // These two immutable inputs retain their complete raw reference strings.
     indices[0] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28];
     assert.deepEqual([13, 15, 16].map(i => reference[0]![i]!.text), ["\u2006", "\u2006", " "]);
     assert.equal(reference[0]![18]!.text, "\t");
-    assert.equal(actual.paragraphs[0]![15]!.text, " ");
+    assert.equal(actual.paragraphs[0]![15]!.text, "\t");
   } else if (sample.name === "odt-double-strike-space-nbsp-gaps-on" || sample.name === "odt-double-strike-space-nbsp-gaps-off") {
     assert.deepEqual(reference.map(p => p.map(c => c.text).join("")), ["BEFORE One Two\u2006 \u2006 Three\u00a0Four AFTER.", "SECOND."]);
     assert.deepEqual(actual.paragraphs.map(p => p.map(c => c.text).join("")), ["BEFORE One Two Three\u00a0Four AFTER.", "SECOND."]);

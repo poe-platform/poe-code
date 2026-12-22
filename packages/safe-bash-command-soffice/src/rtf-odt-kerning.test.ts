@@ -85,7 +85,7 @@ it(`preserves ODT fonts, paragraph properties and normalization with kerning: ${
   const input = encode(rtf), files = new Map([["/input.rtf", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/input.rtf"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  const actual = inspect(files.get("/input.odt")!, sample.name.startsWith("paragraph-") ? fonts.baselineParts["styles.xml"] : fonts.rtfDefaultStylesSHA256);
+  const actual = inspect(files.get("/input.odt")!, sample.name === "normalized-whitespace" || sample.name === "normalized-tabs-lines" ? fonts.rtfDefaultTabStylesSHA256 : sample.name.startsWith("paragraph-") ? fonts.baselineParts["styles.xml"] : fonts.rtfDefaultStylesSHA256);
   assert.ok(actual.paragraphs.flat().every(c => c[1] === (sample.name.startsWith("paragraph-list-") ? "false" : "true")));
   unchangedProperties(actual, sample.baselineContentSHA256);
   assert.deepEqual(files.get("/input.rtf"), input);

@@ -85,7 +85,7 @@
   },
   {
     "name": "normalized-whitespace",
-    "baselineContentSHA256": "eeefab10d228a2d6fcd3b4013af3b32f7cef2469e174491dd6256e800bdbaa5d"
+    "baselineContentSHA256": "0473a7b8c9e6c13a97c0cab763247673df4b6bd38f8a953c6c41a1acf402f8dd"
   },
   {
     "name": "normalized-nbsp",
@@ -93,7 +93,7 @@
   },
   {
     "name": "normalized-tabs-lines",
-    "baselineContentSHA256": "df45b0d383ad9c2b5e39dbb637eb903e6cc8bf11935036987733e13582eed811"
+    "baselineContentSHA256": "e83a0913ebc62db35d3ffdaf8e9b2cc5936ea20dcfbf440750ef248a0c693bc4"
   },
   {
     "name": "normalized-blank-paragraphs",

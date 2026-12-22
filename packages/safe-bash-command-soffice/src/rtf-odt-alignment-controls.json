@@ -21,7 +21,7 @@
       "center",
       "left"
     ],
-    "baselineContentSHA256": "166c9e3d44013c5e81286b449e446eef31956217d9c5d8f238436f824aabbc68"
+    "baselineContentSHA256": "1ffbaf3ad8c1246984095bec86a9db09e2abb26258cb46f725a119b5ff88582d"
   },
   {
     "name": "nbsp",
@@ -37,7 +37,7 @@
       "center",
       "center"
     ],
-    "baselineContentSHA256": "c3258b4938a2fdc55ffdb21a38feaaaa1ee86506dc0405b74642d20da758d7b7"
+    "baselineContentSHA256": "1e9cc830580b89a77404ad1d74283290ef6db0c64260005431aa88cc1123cdf9"
   },
   {
     "name": "blank-paragraphs",

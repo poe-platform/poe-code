@@ -43,17 +43,11 @@ it(`preserves recorded ODT manual-line scope: ${sample.name} (${route})`, async 
     const result = route === "async" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {filesystem: fs, ...sinks});
     assert.equal(result.exitCode, 0);
     const bytes = route === "async" ? files.get(output)! : await readFuseFile(fs, output), parts = readZipArchiveEntries(bytes), actual = inspectXml(new TextDecoder().decode(parts.get("content.xml"))), before = inspectXml(sample.baselineXml);
-    if (["tab-single", "tab-repeat", "tab-leading", "tab-trailing", "table-line-exclusion", "story-line-exclusion", "empty-real-paragraph-control"].includes(sample.name)) assert.equal(hash(bytes), sample.baselineSHA256, "ordinary tabs, tables, stories and empty real paragraphs retain exact baseline bytes");
+    if (["table-line-exclusion", "story-line-exclusion", "empty-real-paragraph-control"].includes(sample.name)) assert.equal(hash(bytes), sample.baselineSHA256, "tables, stories and empty real paragraphs retain exact baseline bytes");
     else {
-      if (sample.name === "tab-line-mixed") {
-        assert.deepEqual(sample.paragraphs, ["BEFORE\tSAMPLE\nAFTER.", "SECOND."]);
-        assert.deepEqual(actual.paragraphs, ["BEFORE SAMPLE\nAFTER.", "SECOND."], "manual LF component only; existing tab normalization remains separate");
-      } else if (sample.name === "whitespace-line-component") {
+      if (sample.name === "whitespace-line-component") {
         assert.deepEqual(sample.paragraphs, ["BEFORE\u2006 \u2006 \n SAMPLE\n", "SECOND."]);
         assert.deepEqual(actual.paragraphs, ["BEFORE \n SAMPLE\n", "SECOND."], "existing HTML whitespace normalization remains separate");
-      } else if (sample.name === "tab-line-component") {
-        assert.deepEqual(sample.paragraphs, ["\t\n\tBEFORE\t\nAFTER.\n\t", "SECOND."]);
-        assert.deepEqual(actual.paragraphs, ["\n BEFORE \nAFTER.\n", "SECOND."], "mixed tab component retains only inline LF ownership");
       } else assert.deepEqual(actual.paragraphs, sample.paragraphs);
       assert.equal(actual.breaks, sample.breakElements);
       const style = (p: Record<string, string>) => [p["fo:font-family"], p["fo:font-size"], p["fo:color"] ?? "auto", p["style:letter-kerning"], p["fo:font-weight"] ?? "normal", p["fo:font-style"] ?? "normal", p["style:text-underline-style"] ?? "none", p["style:text-line-through-style"] ?? "none"];
@@ -62,10 +56,15 @@ it(`preserves recorded ODT manual-line scope: ${sample.name} (${route})`, async 
         return [p[st + "font-name"], p[fo + "font-size"], p[fo + "color"] ?? "auto", p[st + "letter-kerning"], p[fo + "font-weight"] ?? "normal", p[fo + "font-style"] ?? "normal", p[st + "text-underline-style"] ?? "none", p[st + "text-line-through-style"] ?? "none"];
       });
       assert.deepEqual(actual.breakStyles.map(style), reference);
+      const referenceTabs = sample.referenceTokens.flat().filter(t => t.kind === "tab").map(t => {
+        const p = sample.referenceStyles[t.style]! as Record<string, string>, fo = "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}", st = "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}";
+        return [p[st + "font-name"], p[fo + "font-size"], p[fo + "color"] ?? "auto", p[st + "letter-kerning"], p[fo + "font-weight"] ?? "normal", p[fo + "font-style"] ?? "normal", p[st + "text-underline-style"] ?? "none", p[st + "text-line-through-style"] ?? "none"];
+      });
+      assert.deepEqual(actual.characters.filter(c => c.text === "\t").map(c => style(c.properties)), referenceTabs);
     }
-    assert.equal(actual.tabs, before.tabs);
+    assert.equal(actual.tabs, sample.tabElements);
     assert.deepEqual(actual.characters.filter(c => c.text.trim()), before.characters.filter(c => c.text.trim()), "non-whitespace text retains every existing character property");
-    if (!sample.breakElements) assert.equal(hash(bytes), sample.baselineSHA256);
+    if (!sample.breakElements && !sample.tabElements) assert.equal(hash(bytes), sample.baselineSHA256);
     assert.deepEqual([...parts.keys()].sort(), ["content.xml", ...Object.keys(sample.baselineParts)].sort());
     for (const [name, digest] of Object.entries(sample.baselineParts)) assert.equal(hash(parts.get(name)!), digest, name);
     assert.deepEqual(route === "async" ? files.get(path) : await readFuseFile(fs, path), input);
@@ -148,8 +147,8 @@ for (const [name, controls, left, first, right, alignment] of [
   const rtf = families.controls.find(c => c.name === "tabs-lines")!.rtf.replace("\\rtf1", "\\rtf1" + controls), input = encode(rtf), files = new Map([["/input.rtf", input]]);
   assert.equal((await runSofficeCli(["--convert-to", "odt", "/input.rtf"], files)).exitCode, 0);
   const parts = readZipArchiveEntries(files.get("/input.odt")!), actual = inspectXml(new TextDecoder().decode(parts.get("content.xml")));
-  assert.deepEqual(actual.paragraphs, ["A B\nC", "D"]); assert.equal(actual.breaks, 1); assert.equal(actual.tabs, 0);
-  assert.deepEqual(actual.characters.map(c => [c.text, c.properties["fo:font-family"]]), [..."A B\n"].map(c => [c, "Arial"]).concat([["C", "Courier New"], ["D", "Calibri"]]));
+  assert.deepEqual(actual.paragraphs, ["A\tB\nC", "D"]); assert.equal(actual.breaks, 1); assert.equal(actual.tabs, 1);
+  assert.deepEqual(actual.characters.map(c => [c.text, c.properties["fo:font-family"]]), [..."A\tB\n"].map(c => [c, "Arial"]).concat([["C", "Courier New"], ["D", "Calibri"]]));
   const nodes = [...elements(actual.root)], styles = new Map(nodes.filter(n => n.name === "style:style").map(n => [attr(n, "style:name"), n]));
   for (const p of nodes.filter(n => n.name === "text:p")) {
     const properties = styles.get(attr(p, "text:style-name"))?.children.find(n => n.name === "style:paragraph-properties");

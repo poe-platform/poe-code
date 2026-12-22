@@ -72,7 +72,7 @@
     {
       "name": "whitespace",
       "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 Courier New;}{\\f3 Liberation Mono;}{\\f4 ACME & \"Sans\" <One>;}}\\f0 \\f1  BEFORE   {\\f2\\b  SAMPLE\\tab X} {\\f0\\i AFTER } .\\par\\par\\pard\\plain\\f0 SECOND\\par}",
-      "contentSHA256": "ae4be5347baea3c6b193daee1eaae3ae1d94996373f40ada2c60b1aa790ea026",
+      "contentSHA256": "c386e97051ca9e6aacdcc5fcb1ef032c02c9c196808ba8cd054bff0a59142278",
       "paragraphs": [
         [
           [
@@ -80,7 +80,7 @@
             "Arial"
           ],
           [
-            " SAMPLE X",
+            " SAMPLE\tX",
             "Courier New"
           ],
           [
@@ -134,11 +134,11 @@
     {
       "name": "tabs-lines",
       "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 Courier New;}{\\f3 Liberation Mono;}{\\f4 ACME & \"Sans\" <One>;}}\\f0 \\f1 A\\tab B\\line {\\f2 C}\\par\\plain\\f0 D}",
-      "contentSHA256": "7e0cb064743853835530b87232eb4a0159914f940c6479d2c3c2854e14a5ca9d",
+      "contentSHA256": "ac2d1e354b4154e906eb9e83045e1507cf69dab197211548e8801cd62c8df486",
       "paragraphs": [
         [
           [
-            "A B\n",
+            "A\tB\n",
             "Arial"
           ],
           [
@@ -267,5 +267,6 @@
       ]
     }
   ],
-  "rtfDefaultStylesSHA256": "7d0629c5a1a4485c6af6064054b00580e257a350248142b0bfbbffd0f8756280"
+  "rtfDefaultStylesSHA256": "7d0629c5a1a4485c6af6064054b00580e257a350248142b0bfbbffd0f8756280",
+  "rtfDefaultTabStylesSHA256": "dd560fcfcaf2b75ac9b16b6d3c5e3fa606b4a852b845122ff0f6678dcb1f4f53"
 }

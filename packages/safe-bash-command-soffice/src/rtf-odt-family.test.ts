@@ -29,10 +29,10 @@ function inspect(bytes: Uint8Array) {
   return {parts, root, paragraphs: [...elements(root)].filter(node => node.name === "text:p").map(node => read(node))};
 }
 
-function unchangedProperties(actual: ReturnType<typeof inspect>, contentSHA256: string) {
+function unchangedProperties(actual: ReturnType<typeof inspect>, contentSHA256: string, stylesSHA256 = controls.rtfDefaultStylesSHA256) {
   assert.deepEqual([...actual.parts.keys()].sort(), ["content.xml", ...Object.keys(controls.baselineParts)].sort());
   for (const [name, digest] of Object.entries(controls.baselineParts))
-    assert.equal(createHash("sha256").update(actual.parts.get(name)!).digest("hex"), name === "styles.xml" ? controls.rtfDefaultStylesSHA256 : digest, name);
+    assert.equal(createHash("sha256").update(actual.parts.get(name)!).digest("hex"), name === "styles.xml" ? stylesSHA256 : digest, name);
   const fontStyles = new Set([...elements(actual.root)].filter(node => node.name === "style:style" && attr(node, "style:family") === "text" && node.children.length === 1 && node.children[0]!.name === "style:text-properties" && node.children[0]!.attributes.length === 1 && (attr(node.children[0]!, "fo:font-family") || attr(node.children[0]!, "fo:font-size") || attr(node.children[0]!, "fo:color") || attr(node.children[0]!, "style:use-window-font-color") || attr(node.children[0]!, "style:letter-kerning"))).map(node => attr(node, "style:name")));
   const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
   const canonical = (node: XmlElement): string => {
@@ -102,7 +102,7 @@ it(`preserves ODT structure and authored families for ${sample.name}`, async () 
   const result = await runSofficeCli(["--convert-to", "odt", "/input.rtf"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const actual = inspect(files.get("/input.odt")!);
-  unchangedProperties(actual, sample.contentSHA256);
+  unchangedProperties(actual, sample.contentSHA256, sample.name === "whitespace" || sample.name === "tabs-lines" ? controls.rtfDefaultTabStylesSHA256 : controls.rtfDefaultStylesSHA256);
   assert.deepEqual(actual.paragraphs, sample.paragraphs.map(runs => runs.flatMap(([text, family]) => [...text!].map(character => [character, family ?? undefined]))));
   assert.deepEqual(files.get("/input.rtf"), input);
 });

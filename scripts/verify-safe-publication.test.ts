@@ -4,6 +4,7 @@ import { build } from "esbuild";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { constants, runInThisContext } from "node:vm";
 
 import ts from "typescript";
 import { createFsFromVolume, Volume } from "memfs";
@@ -539,7 +540,8 @@ describe("public safe-package verification", () => {
   ])("checks standalone shell removal semantics: %s", async (defect, message) => {
     const context = fixture();
     const install = context.run.getMockImplementation()!;
-    const { Shell } = await import("@poe-platform/safe-bash");
+    const loader = { filename: fileURLToPath(import.meta.url), importModuleDynamically: constants.USE_MAIN_CONTEXT_DEFAULT_LOADER };
+    const { Shell }: typeof import("@poe-platform/safe-bash") = await runInThisContext('import("@poe-platform/safe-bash")', loader);
     const exec = Shell.prototype.exec;
     const spy = vi.spyOn(Shell.prototype, "exec").mockImplementation(async function (...args) {
       if (args[0] === defect) return { exitCode: 0, stdout: "", stderr: "" };
@@ -558,7 +560,7 @@ describe("public safe-package verification", () => {
       for (const statement of ts.createSourceFile("smoke.mjs", source, ts.ScriptTarget.ESNext, true).statements) {
         if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier)) {
           const specifier = statement.moduleSpecifier.text;
-          modules.set(specifier, await import(specifier));
+          modules.set(specifier, await runInThisContext(`import(${JSON.stringify(specifier)})`, loader));
         }
       }
       const compiled = ts.transpileModule(source, { compilerOptions: {

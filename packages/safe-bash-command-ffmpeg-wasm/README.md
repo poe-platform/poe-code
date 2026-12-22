@@ -8,6 +8,11 @@ and Bun. Inputs and outputs use the shell's virtual filesystem and binary pipes.
 | `ffmpeg` | Audio/video conversion, filtering, H.264, MP3, Vorbis, Opus, PNG, WebP, text and subtitles |
 | `ffprobe` | Stream metadata, containers, JSON reports |
 
+Set `FFMPEG_DATADIR` to a virtual preset directory and use `-apre tinyA` to
+load `tinyA.ffpreset`. For example, `acodec=pcm_s16le` and `ar=16000` on separate
+lines select PCM16 output at 16 kHz. Preset `ar` preserves the sample frames,
+matching FFmpeg 7; use CLI `-ar 16000` when you want resampling.
+
 Use `-af "aresample=48000:resampler=soxr:precision=28:cheby=1"` for high-quality
 SoX resampling. `precision` accepts 15–33 bits (default 20); `cheby=1` selects
 Chebyshev passband shaping. `resampler=swr` retains FFmpeg's default resampler.

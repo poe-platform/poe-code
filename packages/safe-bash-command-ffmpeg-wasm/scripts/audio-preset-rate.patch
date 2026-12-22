@@ -1,0 +1,56 @@
+--- a/fftools/ffmpeg.h
++++ b/fftools/ffmpeg.h
+@@ -591,6 +591,9 @@
+ 
+     AVCodecContext         *enc_ctx;
+ 
++    // Preset ar is applied at encoder open, after filter negotiation.
++    int                     preset_sample_rate;
++
+     // number of frames/samples sent to the encoder
+     uint64_t                frames_encoded;
+     uint64_t                samples_encoded;
+--- a/fftools/ffmpeg_mux_init.c
++++ b/fftools/ffmpeg_mux_init.c
+@@ -1190,6 +1190,7 @@
+     AVDictionary *encoder_opts = NULL;
+     int ret = 0, keep_pix_fmt = 0, autoscale = 1;
+     int threads_manual = 0;
++    int preset_sample_rate = 0;
+     AVRational enc_tb = { 0, 0 };
+     enum VideoSyncMethod vsync_method = VSYNC_AUTO;
+     const char *bsfs = NULL, *time_base = NULL, *codec_tag = NULL;
+@@ -1410,6 +1411,8 @@
+         }
+ 
+         threads_manual = !!av_dict_get(encoder_opts, "threads", NULL, 0);
++        preset_sample_rate = type == AVMEDIA_TYPE_AUDIO &&
++                            !!av_dict_get(encoder_opts, "ar", NULL, 0);
+ 
+         ret = av_opt_set_dict2(ost->enc->enc_ctx, &encoder_opts, AV_OPT_SEARCH_CHILDREN);
+         if (ret < 0) {
+@@ -1417,6 +1420,12 @@
+                    av_err2str(ret));
+             goto fail;
+         }
++
++        // FFmpeg 7 opens the encoder with preset ar after filtering.
++        // CLI -ar below still negotiates resampling through new_stream_audio.
++        ost->enc->preset_sample_rate = preset_sample_rate ? ost->enc->enc_ctx->sample_rate : -1;
++        if (preset_sample_rate)
++            ost->enc->enc_ctx->sample_rate = 0;
+ 
+         ret = check_avoptions(encoder_opts);
+         if (ret < 0)
+--- a/fftools/ffmpeg_enc.c
++++ b/fftools/ffmpeg_enc.c
+@@ -235,7 +235,8 @@
+                    frame->sample_rate > 0 &&
+                    frame->ch_layout.nb_channels > 0);
+         enc_ctx->sample_fmt     = frame->format;
+-        enc_ctx->sample_rate    = frame->sample_rate;
++        enc_ctx->sample_rate    = e->preset_sample_rate >= 0 ?
++                                  e->preset_sample_rate : frame->sample_rate;
+         ret = av_channel_layout_copy(&enc_ctx->ch_layout, &frame->ch_layout);
+         if (ret < 0)
+             return ret;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { MediaBudgetTracker, type MediaVideoFrame } from "@poe-code/mp4-ast";
-import { scaleYuv444 } from "./scale-yuv444.js";
+import { scalePlanarYuv } from "./scale-planar-yuv.js";
 
 const data = new Uint8Array(8 * 8 * 4);
 const frame: MediaVideoFrame = {
@@ -10,21 +10,24 @@ const frame: MediaVideoFrame = {
     format: 5, colorspace: 5, fullRange: 0 }
 };
 
-for (const [format, algorithm, planeBytes, nativeFormat] of [
-  ["yuv420p", "lanczos", 384, 0], ["yuv444p", "bilinear", 768, 5]
+for (const [format, algorithm, planeBytes, nativeFormat, sourceFormat] of [
+  ["yuv420p", "lanczos", 384, 0, 5], ["yuv444p", "bilinear", 768, 5, 5],
+  ["yuv420p", "bicubic", 384, 0, 0]
 ] as const) {
+  const source = { ...frame, native: { ...frame.native!, format: sourceFormat,
+    pixels: new Uint8Array(sourceFormat === 0 ? 96 : 192).fill(128) } };
   it(`${format} admits all scale buffers before allocating and unwinds a denied reservation`, async t => {
     const budget = new MediaBudgetTracker({ maxMemoryBytes: 16 });
     budget.allocateMemory(16);
     const arrays = t.mock.method(globalThis, "Uint8Array", new Proxy(Uint8Array, {}));
-    await assert.rejects(scaleYuv444(frame, 16, 16, format, algorithm, budget), /maxMemoryBytes/);
+    await assert.rejects(scalePlanarYuv(source, 16, 16, format, algorithm, budget), /maxMemoryBytes/);
     assert.equal(arrays.mock.callCount(), 0);
     assert.equal(budget.getStats().currentMemoryBytes, 16);
   });
 
   it(`${format} releases scaling scratch and retains native planes, RGBA and frame metadata`, async () => {
     const budget = new MediaBudgetTracker();
-    const output = (await scaleYuv444(frame, 16, 16, format, algorithm, budget))!;
+    const output = (await scalePlanarYuv(source, 16, 16, format, algorithm, budget))!;
     assert.equal(budget.getStats().currentMemoryBytes, 16 * 16 * 4 + planeBytes);
     assert.equal(output.native!.rgba, output.data);
     assert.equal(output.native!.pixels.length, planeBytes);
@@ -50,7 +53,7 @@ for (const [format, algorithm, planeBytes, nativeFormat] of [
           return Reflect.construct(target, args);
         }
       }));
-      await assert.rejects(scaleYuv444(frame, 64, 64, format, algorithm, budget, controller.signal),
+      await assert.rejects(scalePlanarYuv(source, 64, 64, format, algorithm, budget, controller.signal),
         failure === "allocation" ? /allocation failed/ : failure === "cancel" ? /scale cancelled/ : /maxCpuMs/);
       assert.equal(budget.getStats().currentMemoryBytes, 16);
     });
@@ -59,6 +62,6 @@ for (const [format, algorithm, planeBytes, nativeFormat] of [
 
 it("does not use stale native planes after an RGBA edit", async () => {
   const budget = new MediaBudgetTracker({ maxMemoryBytes: 0 });
-  assert.equal(await scaleYuv444({ ...frame, data: new Uint8Array(data) }, 16, 16, "yuv420p", "area", budget), undefined);
+  assert.equal(await scalePlanarYuv({ ...frame, data: new Uint8Array(data) }, 16, 16, "yuv420p", "area", budget), undefined);
   assert.equal(budget.getStats().currentMemoryBytes, 0);
 });

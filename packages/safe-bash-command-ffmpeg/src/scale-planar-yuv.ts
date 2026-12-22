@@ -2,12 +2,12 @@ import { scaleVideoPicture, type MediaBudgetTracker, type MediaVideoFrame } from
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { scaleWeights } from "./scale.js";
 
-export async function scaleYuv444(
+export async function scalePlanarYuv(
   frame: MediaVideoFrame, width: number, height: number, format: "yuv420p" | "yuv422p" | "yuv444p",
   algorithm: "bicubic" | "area" | "bilinear" | "lanczos", budget: MediaBudgetTracker, signal?: AbortSignal
 ): Promise<MediaVideoFrame | undefined> {
   const source = frame.native;
-  if (!source || source.format !== 5 || source.rgba !== frame.data ||
+  if (!source || (source.format !== 5 && !(source.format === 0 && format === "yuv420p" && algorithm === "bicubic")) || source.rgba !== frame.data ||
       source.width !== frame.width || source.height !== frame.height) return undefined;
   signal?.throwIfAborted();
   budget.checkCpu();
@@ -26,20 +26,21 @@ export async function scaleYuv444(
   try {
     budget.allocateMemory(outputBytes + scratchBytes);
     const pixels = new Uint8Array(pixelBytes);
-    let outputOffset = 0, work = 0;
+    let inputOffset = 0, outputOffset = 0, work = 0;
     for (let plane = 0; plane < 3; plane++) {
       const outputWidth = plane === 0 ? width : chromaWidth;
       const outputHeight = plane === 0 ? height : chromaHeight;
-      const inputOffset = plane * frame.width * frame.height;
+      const inputWidth = plane === 0 || source.format === 5 ? frame.width : Math.ceil(frame.width / 2);
+      const inputHeight = plane === 0 || source.format === 5 ? frame.height : Math.ceil(frame.height / 2);
       // swscale stores the default cubic parameter with 24 fractional bits.
       const c = Math.trunc(0.6 * 2 ** 24) / 2 ** 24;
-      const horizontal = scaleWeights(frame.width, outputWidth, algorithm, 0, c);
-      const vertical = scaleWeights(frame.height, outputHeight, algorithm, 0, c);
+      const horizontal = scaleWeights(inputWidth, outputWidth, algorithm, 0, c);
+      const vertical = scaleWeights(inputHeight, outputHeight, algorithm, 0, c);
       // swscale carries coefficient rounding error across each filter row.
       for (const [weights, precision] of [[horizontal, 16384], [vertical, 4096]] as const) {
         for (const taps of weights) {
           // Edge samples share one coefficient in swscale's planar kernel.
-          if (format === "yuv444p") {
+          if (format === "yuv444p" || source.format === 0) {
             for (let i = taps.length - 1; i > 0; i--) {
               if (taps[i]!.index === taps[i - 1]!.index) {
                 taps[i - 1]!.weight += taps[i]!.weight;
@@ -60,8 +61,9 @@ export async function scaleYuv444(
       const verticalSize = verticalTaps === 1 ? 1 : Math.ceil(verticalTaps / 2) * 2;
       for (let y = 0; y < outputHeight; y++) {
         // FFmpeg's default x86 planar kernel truncates each vertical product.
-        // Its last two rows and single-tap filters use full-precision rounding.
-        const truncate = format === "yuv444p" && verticalSize > 1 && y < outputHeight - 2;
+        // Its last two luma rows and single-tap filters use full-precision rounding.
+        const tailRows = source.format === 0 && plane > 0 ? 1 : 2;
+        const truncate = (format === "yuv444p" || source.format === 0) && verticalSize > 1 && y < outputHeight - tailRows;
         for (let x = 0; x < outputWidth; x++) {
           let value = truncate ? 4 + Math.floor((verticalSize - 1) / 2) : 262144;
           for (const row of vertical[y]!) {
@@ -72,7 +74,7 @@ export async function scaleYuv444(
                 signal?.throwIfAborted();
                 budget.checkCpu();
               }
-              horizontalValue += source.pixels[inputOffset + row.index * frame.width + column.index]! * column.weight;
+              horizontalValue += source.pixels[inputOffset + row.index * inputWidth + column.index]! * column.weight;
             }
             // Keep signed 15-bit intermediates until the final 8-bit clipping.
             const product = Math.min(32767, Math.floor(horizontalValue / 128)) * row.weight;
@@ -81,6 +83,7 @@ export async function scaleYuv444(
           pixels[outputOffset + y * outputWidth + x] = Math.max(0, Math.min(255, Math.floor(value / (truncate ? 8 : 524288))));
         }
       }
+      inputOffset += inputWidth * inputHeight;
       outputOffset += outputWidth * outputHeight;
     }
     signal?.throwIfAborted();

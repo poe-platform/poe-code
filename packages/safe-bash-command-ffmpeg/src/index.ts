@@ -274,7 +274,7 @@ import { filterScheduledTempo } from "./audio-tempo-commands.js";
 import { datascopeFrame } from "./datascope.js";
 import { scaleFrame, scaleNeighborGray16 } from "./scale.js";
 import { scaleNeighborYuv } from "./scale-neighbor-yuv.js";
-import { scaleYuv444 } from "./scale-yuv444.js";
+import { scalePlanarYuv } from "./scale-planar-yuv.js";
 import { zscaleFrame } from "./zscale.js";
 import { scaleNeighborRgba } from "./scale-neighbor-rgba.js";
 import { xbrFrame } from "./xbr.js";
@@ -4192,8 +4192,14 @@ async function applyVideoFilterChain(
       }, signal);
     } else if (name === "scale") {
       for (const key of Object.keys(named)) {
-        if (!["w", "width", "h", "height", "s", "size", "flags", "param0", "param1", "eval", "force_original_aspect_ratio", "force_divisible_by"].includes(key)) {
+        if (!["w", "width", "h", "height", "s", "size", "flags", "param0", "param1", "eval", "src_format", "dst_format", "force_original_aspect_ratio", "force_divisible_by"].includes(key)) {
           throw new Error(`scale: unsupported option ${key}`);
+        }
+      }
+      // vf_scale config_props replaces child formats with negotiated link formats.
+      for (const key of ["src_format", "dst_format"]) {
+        if (named[key] !== undefined && !["gray", "rgb24"].includes(named[key])) {
+          throw new Error(`scale: unsupported ${key}`);
         }
       }
       if (positional.some((part, index) => index > 1 && !part.includes("="))) {
@@ -4312,7 +4318,7 @@ async function applyVideoFilterChain(
         if (targetW === f.width && targetH === f.height) return f;
         if (!named.flags || named.flags === "bicubic") {
           if (b === 0 && c === 0.6) {
-            const scaled = await scaleYuv444(f, targetW, targetH, "yuv444p", "bicubic", budget, signal);
+            const scaled = await scalePlanarYuv(f, targetW, targetH, f.native?.format === 0 ? "yuv420p" : "yuv444p", "bicubic", budget, signal);
             if (scaled) return scaled;
           }
           return {
@@ -4329,7 +4335,7 @@ async function applyVideoFilterChain(
             ? next.slice("format=".length).replace("pix_fmts=", "")
             : next === undefined ? output?.pixelFormat : undefined;
           if (format === "yuv420p" || format === "yuv422p" || (format === "yuv444p" && named.flags === "bilinear")) {
-            const scaled = await scaleYuv444(f, targetW, targetH, format, named.flags, budget, signal);
+            const scaled = await scalePlanarYuv(f, targetW, targetH, format, named.flags, budget, signal);
             if (scaled) return scaled;
           }
           return {

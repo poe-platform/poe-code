@@ -6,7 +6,7 @@ import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
 import { createFfmpegCommand } from "./index.js";
 
 const validScales = ["", ":", "iw:ih", "w=iw:h=ih", "width=9:height=6", "iw:ih:flags=bicubic", "iw:ih:flags=neighbor", "iw:ih:flags=lanczos", "0:0"];
-for (const scale of [...validScales, "10:10:unknown=1", "bogus:6", "iw:ih:flags=bogus", "10:10:force_divisible_by=0", "10junk:6", "iw/bogus:ih", "iw/0:ih", "9:6:extra", "9:bogus"]) {
+for (const scale of [...validScales, "10:10:unknown=1", "bogus:6", "iw:ih:flags=bogus", "10:10:force_divisible_by=0", "10junk:6", "iw/bogus:ih", "iw/0:ih", "9:6:extra", "9:bogus", "src_format=bogus", "dst_format=", "src_format=gray:dst_format=bogus"]) {
   it(`validates scale=${scale} before replacing the existing PNG`, async () => {
     const inputPixels = Uint8Array.from(Array.from({ length: 54 }, (_, i) => [(i + 1) * 4, (i + 1) * 4, (i + 1) * 4, 255]).flat());
     const png = (width: number, height: number, data: Uint8Array) => encodeImage({

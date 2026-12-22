@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { MediaBudgetTracker, type MediaVideoFrame } from "@poe-code/mp4-ast";
-import { scaleYuv444 } from "./scale-yuv444.js";
+import { scalePlanarYuv } from "./scale-planar-yuv.js";
 
 const data = new Uint8Array(8 * 8 * 4);
 const frame: MediaVideoFrame = {
@@ -15,7 +15,7 @@ it("admits bicubic native planes and weights before allocation", async t => {
   budget.allocateMemory(16);
   const arrays = t.mock.method(globalThis, "Uint8Array", new Proxy(Uint8Array, {}));
   const weights = t.mock.method(Array, "from");
-  await assert.rejects(scaleYuv444(frame, 12, 12, "yuv444p", "bicubic", budget), /maxMemoryBytes/);
+  await assert.rejects(scalePlanarYuv(frame, 12, 12, "yuv444p", "bicubic", budget), /maxMemoryBytes/);
   assert.equal(arrays.mock.callCount(), 0);
   assert.equal(weights.mock.callCount(), 0);
   assert.equal(budget.getStats().currentMemoryBytes, 16);
@@ -23,7 +23,7 @@ it("admits bicubic native planes and weights before allocation", async t => {
 
 it("retains bicubic native planes and frame metadata while releasing scratch", async () => {
   const budget = new MediaBudgetTracker();
-  const output = (await scaleYuv444(frame, 12, 12, "yuv444p", "bicubic", budget))!;
+  const output = (await scalePlanarYuv(frame, 12, 12, "yuv444p", "bicubic", budget))!;
   assert.equal(budget.getStats().currentMemoryBytes, 12 * 12 * 7);
   assert.equal(output.native!.rgba, output.data);
   assert.equal(output.native!.pixels.length, 12 * 12 * 3);
@@ -49,7 +49,7 @@ for (const failure of ["allocation", "cancel", "cpu"] as const) {
         return Reflect.construct(target, args);
       }
     }));
-    await assert.rejects(scaleYuv444(frame, 32, 32, "yuv444p", "bicubic", budget, controller.signal),
+    await assert.rejects(scalePlanarYuv(frame, 32, 32, "yuv444p", "bicubic", budget, controller.signal),
       failure === "allocation" ? /allocation failed/ : failure === "cancel" ? /scale cancelled/ : /maxCpuMs/);
     assert.equal(budget.getStats().currentMemoryBytes, 16);
   });

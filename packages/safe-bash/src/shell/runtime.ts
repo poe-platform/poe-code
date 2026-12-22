@@ -10812,6 +10812,7 @@ export class Runtime {
             throw error;
           }
         }, write: async (index, value) => {
+          if (state.readonlyVariables?.has(options.name)) throw new MapfileUsageError(`${options.name}: readonly variable`, 1);
           if (state.variableAttributes?.get(options.name)) {
             observersPrepared = false;
             value = await this.attributeValue(state, options.name, value, context);

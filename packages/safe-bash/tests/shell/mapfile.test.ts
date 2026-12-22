@@ -330,7 +330,6 @@ for (const [label, source, stdin, expected] of [
   ["callback replaces contents", 'cb() { A=(changed); }; mapfile -t -C cb -c 1 A; args "${A[@]}"', "a\nb\n", '["changed","b"]'],
   ["callback unsets target", 'cb() { unset A; }; mapfile -t -C cb -c 1 A; args "${A[@]}"', "a\nb\n", '[]'],
   ["callback recreates target", 'cb() { unset A; A=(new); }; mapfile -t -C cb -c 1 A; args "${A[@]}"', "a\nb\n", '["new"]'],
-  ["callback freezes admitted target", 'cb() { readonly A; }; mapfile -t -C cb -c 1 A; args "${A[@]}"', "a\nb\n", '["a","b"]'],
   ["callback script prefix", 'cb() { say "$1:$2"; }; mapfile -t -C "say prefix; cb" -c 1 A', "a\n", 'prefix\n0:a\n'],
   ["callback prefix comment", 'mapfile -t -C "say prefix # comment" -c 1 A; args "${A[@]}"', "a\n", 'prefix\n["a"]'],
   ["callback origin and skip", 'cb() { say "$1:$2"; }; mapfile -t -O 5 -s 1 -C cb -c 2 A; args "${A[5]}" "${A[6]}"', "skip\na\nb\n", '6:b\n["a","b"]'],
@@ -341,6 +340,22 @@ for (const [label, source, stdin, expected] of [
     assert.equal(result.stderr, "");
     assert.equal(result.exitCode, 0);
     assert.equal(result.stdout, expected);
+  } finally { await shell.dispose(); }
+});
+
+// Bash 5.3 rejects the pending row when a callback makes its destination readonly.
+for (const [command, freezeAt, stdin, expected, status] of [
+  ["mapfile", 0, "aa\n", '["1"]', 1],
+  ["mapfile", 1, "aa\nbb\ncc\n", '["1","aa"]', 1],
+  ["mapfile", -1, "aa\nbb\ncc\n", '["0","aa","bb","cc"]', 0],
+  ["readarray", 1, "aa\nbb\ncc\n", '["1","aa"]', 1],
+] as const) test(`${command}: callback freezes admitted target at ${freezeAt}`, async () => {
+  const { shell } = setup();
+  try {
+    const result = await shell.exec(`A=(old); cb() { if [[ $1 == ${freezeAt} ]]; then readonly A; fi; }; ${command} -t -C cb -c 1 A; code=$?; args "$code" "\${A[@]}"; exit "$code"`, { stdin });
+    assert.equal(result.stdout, expected);
+    assert.equal(result.exitCode, status);
+    assert.equal(result.stderr, status ? `shell: line 1: ${command}: A: readonly variable\n` : "");
   } finally { await shell.dispose(); }
 });
 

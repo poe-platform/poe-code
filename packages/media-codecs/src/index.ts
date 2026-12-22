@@ -237,15 +237,33 @@ export interface DecodedAudioFrame {
   readonly pts: number;
 }
 
-/** Decode audio packets in memory, retaining priming samples for container edits. */
-export function* decodeAudio(codec: "AAC" | "MP3" | "Vorbis" | "Opus" | "AMR-WB" | "AMR-NB", packets: Iterable<VideoPacket>, extra: Uint8Array = new Uint8Array()): Generator<DecodedAudioFrame> {
+/** Decode audio packets, retaining priming samples. The budget covers scratch through
+ * each yield; callers retaining frames must separately admit their owned PCM. */
+export function* decodeAudio(codec: "AAC" | "MP3" | "Vorbis" | "Opus" | "AMR-WB" | "AMR-NB", packets: Iterable<VideoPacket>, extra: Uint8Array = new Uint8Array(), budget?: {
+  checkCpu(): void;
+  allocateMemory(bytes: number): void;
+  releaseMemory(bytes: number): void;
+  getStats(): { currentMemoryBytes: number };
+}): Generator<DecodedAudioFrame> {
   if ((codec !== "MP3" && codec !== "AMR-WB" && codec !== "AMR-NB" && !extra.length) || (codec === "Opus" && extra.length < 19) || extra.length > 65536) throw new Error(`Invalid ${codec} decoder configuration`);
-  const module = runtime ??= createCodecRuntime({ printErr() {}, locateFile: () => "embedded-codecs" });
+  budget?.checkCpu();
+  let ownedBytes = 0;
+  // Native frame, planar conversion buffer and the yielded JS copy. The codec
+  // ABI rejects more than 8 channels or 8192 samples per decoded frame.
+  function allocate(bytes: number): void {
+    if (!budget) return;
+    const before = budget.getStats().currentMemoryBytes;
+    try { budget.allocateMemory(bytes); }
+    finally { ownedBytes += budget.getStats().currentMemoryBytes - before; }
+  }
+  let module: CodecRuntime | undefined;
   let decoded = 0;
   let sent = 0;
   let decoder = 0;
   let input = 0;
   try {
+    allocate(3 * 8 * 8192 * Float32Array.BYTES_PER_ELEMENT + 2 * Math.max(1, extra.length) + 64);
+    module = runtime ??= createCodecRuntime({ printErr() {}, locateFile: () => "embedded-codecs" });
     input = module._malloc(Math.max(1, extra.length));
     if (!input) throw new Error(`${codec} allocation failed`);
     module.HEAPU8.set(extra, input);
@@ -254,10 +272,14 @@ export function* decodeAudio(codec: "AAC" | "MP3" | "Vorbis" | "Opus" | "AMR-WB"
     input = 0;
     if (!decoder) throw new Error(`Invalid ${codec} decoder configuration`);
     for (const packet of packets) {
+      budget?.checkCpu();
       sent++;
       if (!packet.data.length || ![packet.pts, packet.dts, packet.duration].every(Number.isSafeInteger)) {
         throw new Error(`Invalid ${codec} packet`);
       }
+      // The ABI copies the input into a padded AVPacket before decoding.
+      const packetBytes = 2 * packet.data.length + 64;
+      allocate(packetBytes);
       input = module._malloc(packet.data.length);
       if (!input) throw new Error(`${codec} allocation failed`);
       module.HEAPU8.set(packet.data, input);
@@ -265,18 +287,23 @@ export function* decodeAudio(codec: "AAC" | "MP3" | "Vorbis" | "Opus" | "AMR-WB"
       module._free(input);
       input = 0;
       if (status < 0) throw new Error(`${codec} packet decode failed (${status})`);
-      yield* receive();
+      yield* receive(module);
+      budget?.releaseMemory(packetBytes);
+      ownedBytes -= budget ? packetBytes : 0;
     }
+    budget?.checkCpu();
     if (module._decoder_send(decoder, 0, 0, 0, 0, 0) < 0) throw new Error(`${codec} flush failed`);
-    yield* receive();
+    yield* receive(module);
     if (codec === "AAC" ? decoded < sent : decoded !== sent - (codec === "Vorbis" ? 1 : 0)) throw new Error(`${codec} stream did not decode every access unit`);
   } finally {
-    module._free(input);
-    module._decoder_free(decoder);
+    module?._free(input);
+    module?._decoder_free(decoder);
+    budget?.releaseMemory(ownedBytes);
   }
 
-  function* receive(): Generator<DecodedAudioFrame> {
+  function* receive(module: CodecRuntime): Generator<DecodedAudioFrame> {
     for (;;) {
+      budget?.checkCpu();
       const pointer = module._audio_decoder_receive(decoder);
       if (pointer === 0) return;
       if (pointer < 0) throw new Error(`${codec} frame decode failed (${pointer})`);

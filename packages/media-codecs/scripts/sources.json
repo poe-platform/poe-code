@@ -56,8 +56,8 @@
   "inputs": [
     {
       "path": "scripts/codec.c",
-      "bytes": 19905,
-      "sha256": "c64c3cf80f08007ab9b2242f5b9a65dedd1f98c3041291e58eda95e32c358e78"
+      "bytes": 19936,
+      "sha256": "18258e2ce1267216bf0d465c3128c17a49501137c1e30f169d95515427a4ae6b"
     },
     {
       "path": "scripts/build.mjs",
@@ -117,7 +117,7 @@
   ],
   "artifact": {
     "path": "vendor/runtime.js",
-    "bytes": 8097371,
-    "sha256": "e8d195c39f0439ed04782300b65ad5db504d1a8bd2c29cb33ebf51943a0a8ba8"
+    "bytes": 8097380,
+    "sha256": "f943bda5456e951ada3b1877f3f4cf263eff3ab4e211bbebdc30522c4dc219bf"
   }
 }

@@ -371,7 +371,7 @@ Decoder *audio_encoder_create(int codec, int sample_rate, int channels, int bitr
     encoder->packet = av_packet_alloc();
     if (!encoder->context || !encoder->frame || !encoder->packet) goto failure;
     encoder->context->sample_fmt = codec >= 2 ? AV_SAMPLE_FMT_S16 : AV_SAMPLE_FMT_FLTP;
-    if (codec >= 2) encoder->context->bit_rate = bitrate;
+    if (codec >= 2 || (codec == 1 && bitrate > 0)) encoder->context->bit_rate = bitrate;
     if (codec == 1 && isfinite(quality)) {
         encoder->context->flags |= AV_CODEC_FLAG_QSCALE;
         /* LAME clamps VBR quality to 0..9.999; bound before the integer conversion. */

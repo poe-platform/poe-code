@@ -1,34 +1,47 @@
 import type { OutputEncodeOptions, RgbaImage } from "../ast.js";
 import type { ImageByteStorage, StoredRgbaImage } from "./png-storage.js";
 import { defaultRuntime } from "@poe-code/compression";
+import { netpbmFormat } from "./netpbm-format.js";
 
-/** Version-5 PCX with 8-bit RGB(A) planes and even scanline lengths. */
+/** Version-5 PCX with packed monochrome or 8-bit RGB(A) planes and even scanline lengths. */
 function* pcxChunks(image: Pick<RgbaImage, "width" | "height" | "resolution" | "hasAlpha">, options: OutputEncodeOptions): Generator<number | Uint8Array, void, Uint8Array> {
   const { width, height, resolution } = image;
-  const channels = image.hasAlpha ? 4 : 3;
   if (!Number.isInteger(width) || width < 1 || width > 65534 || !Number.isInteger(height) || height < 1 || height > 65536) throw new RangeError("Invalid PCX dimensions");
+  let monochrome = !image.hasAlpha;
+  for (let offset = 0; monochrome && offset < width * height * 4; offset += Math.min(1024, width - offset / 4 % width) * 4) {
+    if (netpbmFormat(yield offset) !== "pbm") monochrome = false;
+  }
+  const channels = monochrome ? 1 : image.hasAlpha ? 4 : 3;
+  const rowBytes = monochrome ? Math.ceil(width / 8) : width;
   const header = new Uint8Array(128), view = new DataView(header.buffer);
-  header.set([10, 5, 1, 8]);
+  header.set([10, 5, 1, monochrome ? 1 : 8]);
+  if (monochrome) header.set([255, 255, 255], 19);
   view.setUint16(8, width - 1, true);
   view.setUint16(10, height - 1, true);
   const scale = resolution?.unit === "cm" ? 2.54 : resolution?.unit === "meter" ? 0.0254 : 1;
   view.setUint16(12, Math.min(65535, Math.max(0, Math.round(options.density ?? (resolution?.x ?? 0) * scale))), true);
   view.setUint16(14, Math.min(65535, Math.max(0, Math.round(options.density ?? (resolution?.y ?? 0) * scale))), true);
   header[65] = channels;
-  view.setUint16(66, width + width % 2, true);
+  view.setUint16(66, rowBytes + rowBytes % 2, true);
   view.setUint16(68, 1, true);
   yield header;
   for (let y = 0; y < height; y++) for (let channel = 0; channel < channels; channel++) {
     for (let x = 0; x < width; x += 1024) {
       const data = yield (y * width + x) * 4;
       const pixels = data.length / 4;
-      const count = pixels + (x + pixels === width ? width % 2 : 0);
+      const count = (monochrome ? Math.ceil(pixels / 8) : pixels) + (x + pixels === width ? rowBytes % 2 : 0);
+      const packed = monochrome ? new Uint8Array(count) : undefined;
+      if (packed) {
+        // Input chunks start on byte boundaries. Black is one, MSB first;
+        // unused bits and scanline padding remain zero.
+        for (let pixel = 0; pixel < pixels; pixel++) if (data[pixel * 4] === 0) packed[pixel >> 3]! |= 0x80 >> (pixel % 8);
+      }
       const output = new Uint8Array(count * 2);
       let size = 0;
       for (let index = 0; index < count;) {
-        const value = index < pixels ? data[index * 4 + channel]! : 0;
+        const value = packed ? packed[index]! : index < pixels ? data[index * 4 + channel]! : 0;
         let run = 1;
-        while (run < 63 && index + run < count && (index + run < pixels ? data[(index + run) * 4 + channel]! : 0) === value) run++;
+        while (run < 63 && index + run < count && (packed ? packed[index + run]! : index + run < pixels ? data[(index + run) * 4 + channel]! : 0) === value) run++;
         if (run > 1 || value >= 192) output[size++] = 192 | run;
         output[size++] = value;
         index += run;

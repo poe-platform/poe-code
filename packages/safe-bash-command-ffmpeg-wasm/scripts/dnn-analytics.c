@@ -403,7 +403,7 @@ static int filter_frame(AVFilterLink *link, AVFrame *frame)
             int best = 0;
             for (int j = 1; j < out->count; j++) if (out->values[j] > out->values[best]) best = j;
             if (out->values[best] < s->confidence) continue;
-            if (out->values[best] > INT_MAX / 10000.0f) { ret = AVERROR_INVALIDDATA; goto fail; }
+            if (out->values[best] >= INT_MAX / 10000.0f) { ret = AVERROR_INVALIDDATA; goto fail; }
             unsigned j = box->classify_count++;
             box->classify_confidences[j] = av_make_q((int)(out->values[best] * 10000), 10000);
             label(s, best, box->classify_labels[j], sizeof(box->classify_labels[j]));

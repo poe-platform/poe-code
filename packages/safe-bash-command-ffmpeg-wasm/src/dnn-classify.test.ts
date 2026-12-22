@@ -149,3 +149,11 @@ for (const stop of ['cancel', 'budget']) {
     assert.equal(reserved, 0);
   });
 }
+
+test('dnn_classify rejects confidence at the rounded integer-conversion boundary', async () => {
+  const binary = Buffer.from(fixture.models['classify.bin'], 'hex');
+  binary.writeFloatLE(Math.fround(2147483647 / 10000), 4);
+  const result = await run(undefined, undefined, binary);
+  assert.notEqual(result.exitCode, 0);
+  assert.equal(result.output.length, 0);
+});

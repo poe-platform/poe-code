@@ -9,7 +9,7 @@ export function combineAudio(
   check: (frames: number, channels: number) => void,
   charge: (samples: number) => void,
   memory = new AudioMemory()
-): PcmAudio[] {
+): { streams: PcmAudio[]; clipped: number } {
   const first = inputs[0]!;
   if (mode === "sequence" || mode === "concatenate") {
     const groups: PcmAudio[][] = [];
@@ -26,12 +26,13 @@ export function combineAudio(
       else if (group) group.push(input);
       else groups.push([input]);
     }
-    return groups.map((group) => {
+    const streams = groups.map((group) => {
       const frames = group.reduce((sum, input) => sum + input.channels[0]!.length, 0);
       check(frames, group[0]!.channels.length);
       charge(frames * group[0]!.channels.length);
       return memory.allocate(frames * group[0]!.channels.length * 8, () => concat(group));
     });
+    return { streams, clipped: 0 };
   }
   if (inputs.length < 2) throw new Error("Combining requires at least two input files");
   if (inputs.some((input) => input.sampleRate !== first.sampleRate))
@@ -44,6 +45,7 @@ export function combineAudio(
   check(frames, channels);
   charge(frames * channels * inputs.length);
   const result = Array.from({ length: channels }, () => memory.allocate(frames * 8, () => new Float64Array(frames)));
+  let clipped = 0;
   if (mode === "merge") {
     let channel = 0;
     for (const input of inputs)
@@ -55,12 +57,20 @@ export function combineAudio(
         let sample = mode === "multiply" ? 1 : 0;
         for (const input of inputs) {
           const value = input.channels[c]?.[frame] ?? 0;
-          sample = mode === "multiply" ? sample * value : sample + value;
+          if (mode === "multiply") sample *= value;
+          else {
+            sample += value;
+            // SoX clips each ordered addition, before a later input can cancel it.
+            if (sample < -1 || sample >= 1) {
+              clipped++;
+              sample = Math.max(-1, Math.min(1 - 2 ** -31, sample));
+            }
+          }
         }
         result[c]![frame] = sample;
       }
   }
-  return [{ sampleRate: first.sampleRate, channels: result }];
+  return { streams: [{ sampleRate: first.sampleRate, channels: result }], clipped };
 }
 
 export function outputFilename(name: string, number: number): string {

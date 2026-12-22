@@ -163,14 +163,19 @@ export function processAudio(
     buffers.some((input) => input.channels.length !== buffers[0]!.channels.length)
   )
     stderr += "sox WARN sox: Input files don't have the same # channels\n";
-  const streams = buffers.length
+  const { streams, clipped } = buffers.length
     ? combineAudio(buffers, mode, bound, charge, memory)
-    : [
-        {
+    : {
+        streams: [{
           sampleRate: output.rate ?? 48000,
           channels: Array.from({ length: output.channels ?? 1 }, () => new Float64Array(0))
-        }
-      ];
+        }],
+        clipped: 0
+      };
+  if (clipped) {
+    memory.reserve(512);
+    stderr += `sox WARN sox: mix-combining clipped ${clipped} samples; decrease volume?\n`;
+  }
   for (const pcm of [...buffers, ...streams]) keep.push(...pcm.channels);
   for (const stream of streams) clip(stream, "sox");
   const floating =

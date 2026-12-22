@@ -1,0 +1,43 @@
+/** Parse the option layer after the filtergraph layer has been unescaped. */
+export function parseMovie(argument: string) {
+  const options: string[] = [];
+  let option = "";
+  let quoted = false;
+  for (let i = 0; i < argument.length; i++) {
+    const char = argument[i]!;
+    if (char === "'") quoted = !quoted;
+    else if (!quoted && char === "\\" && i + 1 < argument.length) option += argument[++i]!;
+    else if (!quoted && char === ":") { options.push(option); option = ""; }
+    else option += char;
+  }
+  if (quoted) throw new Error("movie: unterminated option quote");
+  options.push(option);
+  let path = "";
+  let format: string | undefined;
+  let selector = "v:0";
+  for (const [index, option] of options.entries()) {
+    const equals = option.indexOf("=");
+    const key = equals < 0 ? ["filename", "format_name", "stream_index"][index] : option.slice(0, equals);
+    const value = equals < 0 ? option : option.slice(equals + 1);
+    if (key === "filename") path = value;
+    else if (key === "format_name" || key === "f") format = value || undefined;
+    else if (key === "stream_index" || key === "si" || key === "dec_threads") {
+      const number = Number(value);
+      if (!value.trim() || !Number.isInteger(number) || number < (key === "dec_threads" ? 0 : -1) || number > 2147483647) {
+        throw new Error(`movie: invalid ${key}`);
+      }
+      if (key !== "dec_threads") selector = number === -1 ? "v:0" : String(number);
+    } else if (key === "streams" || key === "s") {
+      const parts = value.split(":");
+      const ordinal = parts[0] === "v" ? parts[1] ?? "0" : parts[0]!;
+      if (parts.length > (parts[0] === "v" ? 2 : 1) || !ordinal.length ||
+          !Array.from(ordinal).every(char => char >= "0" && char <= "9") || !Number.isSafeInteger(Number(ordinal))) {
+        throw new Error("movie: expected one video stream specifier");
+      }
+      selector = parts[0] === "v" ? `v:${ordinal}` : ordinal;
+    } else throw new Error(`movie: unsupported option ${key}`);
+  }
+  // Movie reads only the command's virtual filesystem, never protocols or stdin.
+  if (!path || path.includes(":") || path === "-") throw new Error("movie: expected a local virtual filename");
+  return { path, format, selector };
+}

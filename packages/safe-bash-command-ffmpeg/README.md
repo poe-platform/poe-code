@@ -12,6 +12,7 @@ flowchart LR
 
 | Task                      | Use                                                     |
 | ------------------------- | ------------------------------------------------------- |
+| Select a video from a virtual file | `-filter_complex "movie=filename=/clip.nut:f=nut:si=1:dec_threads=2,showinfo[v]" -map "[v]"` selects stream index 1 without requiring `-i`. Supports `stream_index`/`si`, escaped video ordinals through `streams`/`s`, and `format_name`/`f`. |
 | Reconstruct a grayscale logo area | `-vf "delogo=x=3:y=3:w=6:h=5:show=1"` blends samples from the surrounding edges and draws a black outline inside the rectangle. Use `show=0` (the default) to hide the outline; exterior pixels and frame timing stay unchanged. Requires 8-bit grayscale and a one-pixel margin around the rectangle. |
 | Visualize quantization blocks | `-vf "qp=8+4*x,codecview=qp=1"` paints both YUV420P chroma planes from QP values in 16×16 luma blocks and preserves luma. `qp` also accepts `y`, `w`, `h`, `known`, and the incoming `qp`; without QP data, `codecview=qp=1` leaves pixels unchanged. |
 | Average two videos through the longer input | `-filter_complex "[0:v][1:v]mix=inputs=2:duration=longest[v]" -map "[v]" -fps_mode passthrough` averages matching 8-bit gray or YUV444P samples, holding the shorter input's last frame. |

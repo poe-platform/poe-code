@@ -1,3 +1,4 @@
+import { parseMovie } from "./movie.js";
 import { excludeColors } from "./noformat-colors.js";
 import { applyFramePermissions } from "./perms.js";
 import { renderLife } from "./life.js";
@@ -1122,6 +1123,18 @@ async function ensureDecodedFrames(
   const height = track.height ?? track.codecDescriptions[0]?.height ?? 64;
   const ts = track.timescale || 90000;
   const frames: MediaVideoFrame[] = [];
+  if (!track.decodedVideoFrames && track.codecDescriptions[0]?.codecName === "rawvideo") {
+    for (const sample of track.samples) {
+      await yieldTurn(signal);
+      signal?.throwIfAborted();
+      const decoded = parseRawVideo(sample.data, `${width}x${height}`, track.codecDescriptions[0].pixFmt,
+        ts / (sample.duration || 1), budget).tracks[0]!.decodedVideoFrames!;
+      for (const frame of decoded) frames.push({ ...frame, ptsSeconds: sample.pts / ts,
+        durationSeconds: sample.duration / ts, keyframe: sample.isKeyframe, offset: sample.offset });
+      if (maxFrames !== undefined && frames.length >= maxFrames) break;
+    }
+    return frames;
+  }
   const decoded = track.decodedVideoFrames ?? (function* (): Generator<MediaVideoFrame> {
     if (["png", "mjpeg"].includes(track.codecDescriptions[0]?.codecName ?? "")) {
       for (const sample of track.samples) {
@@ -12824,7 +12837,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             // no-op
           } else if (arg === "-f") {
             const val = args[++i];
-            if (inputs.length === 0 || i < lastInputIndex) {
+            if (i < lastInputIndex) {
               pendingFormat = val;
             } else {
               outputFormat = val;
@@ -13905,6 +13918,25 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
           if (mask & flagBits.iframes_only!) hlsIframesOnly = enabled;
         }
 
+        if (filterComplex?.trimStart().startsWith("movie=")) {
+          const graph = filterComplex.trimStart();
+          let end = 0;
+          let quoted = false;
+          for (; end < graph.length; end++) {
+            const char = graph[end];
+            if (char === "'") quoted = !quoted;
+            else if (!quoted && char === "\\") end++;
+            else if (!quoted && (char === "," || char === "[" || char === ";")) break;
+          }
+          const source = parseMovie(parseFilterChain(graph.slice(0, end))[0]!.slice(6));
+          const inputIndex = inputs.length;
+          inputs.push({ path: source.path, format: source.format,
+            timestampScales: [], displayTransforms: [], autorotate: true,
+            stripAudio: false, stripVideo: false, stripSubtitles: false, stripData: false });
+          const tail = graph.slice(end);
+          filterComplex = `[${inputIndex}:${source.selector}]${tail.startsWith(",") ? tail.slice(1) : `null${tail}`}`;
+        }
+
         if (inputs.length === 0) {
           await writeBytes(
             context.stderr,
@@ -14685,6 +14717,11 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               context.signal.throwIfAborted();
               concatInputSeek = false;
               let doc = await loadSingleDocument(inp.path, inp.format, inp.fps, inp);
+              if (doc.containerFormat === "nut") {
+                doc = { ...doc, tracks: doc.tracks.map(track => ({ ...track,
+                  codecDescriptions: track.codecDescriptions.map(codec => codec.formatFourCC === "Y800"
+                    ? { ...codec, codecName: "rawvideo", pixFmt: "gray" } : codec) })) };
+              }
               if (!dumpedInputs.has(inp)) {
                 if (logLevel >= 16 && doc.demuxErrors?.length) {
                   await writeBytes(context.stderr, encodeUtf8(doc.demuxErrors.join("\n") + "\n"), context.signal);
@@ -16229,8 +16266,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     : doc?.tracks[Number(selector)];
                   if (!doc || !track || track.type !== "video") throw new Error(`Invalid video filter input: ${input}`);
                   if (!expression || expression.startsWith("[")) throw new Error("Unsupported video filter graph");
-                  graphDoc = await muxMp4Cooperatively(
-                    [{ ...doc, tracks: [track] }], { stripAudio, stripVideo, stripSubtitles }, context.signal);
+                  const frames = await ensureDecodedFrames(track, doc.timescale, budget, context.signal);
+                  graphDoc = { ...doc, tracks: [{ ...track, samples: [], decodedVideoFrames: frames }] };
                   vfFilters.push(expression);
                 } else {
                   graphDoc = await muxMp4Cooperatively(loadedDocs, {}, context.signal);

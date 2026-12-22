@@ -3,6 +3,34 @@ import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
+import automaticTaps from "./fixtures/ffmpeg-sinc-round.json" with { type: "json" };
+
+// Recorded FFmpeg 7.0.2 PCM16 responses: rounding changes automatically selected taps.
+for (const { args, hex } of automaticTaps) {
+  test(`bundled sinc matches automatic tap selection for ${args[6]}`, async t => {
+    const fs = createMemoryFuseFileSystem();
+    t.after(() => fs.destroy());
+    let stderr = "", checks = 0, reserved = 0, peak = 0;
+    const result = await createFfmpegCommand().execute({
+      command: "ffmpeg", args, fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
+      stdin: (async function* () {})(),
+      stdout: { async write() { assert.fail("unexpected stdout for file output"); } },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+      checkBudget() { checks++; },
+      memoryBudget: { reserve(bytes) {
+        reserved += bytes;
+        peak = Math.max(peak, reserved);
+        return () => { reserved -= bytes; };
+      } }
+    });
+    assert.equal(result.exitCode, 0, stderr);
+    assert.equal(stderr, "");
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/out")), Buffer.from(hex, "hex"));
+    assert.ok(checks > 1);
+    assert.ok(peak > 0);
+    assert.equal(reserved, 0);
+  });
+}
 
 // Native FFmpeg 7.0.2 and an independent float32 sinc model agree byte-for-byte.
 for (const [taps, count, hash] of [

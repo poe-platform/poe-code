@@ -1,0 +1,180 @@
+{
+  "inputHex": "111e2b3845525f6c798693a1aebbc8d5e2effc091623313e4b5865727f8c99a6b3c1cedbe8f5020f1c293643515e6b7885929facb9c6d3e1eefb0815222f3c495663717e8b98a5b2bfccd9e6f3010e1b2835424f5c697683919eabb8c5d2dfecf90613212e3b4855626f7c8996a3b1becbd8e5f2ff0c192633414e5b6875828f9ca9b6c3d1deebf805121f2c394653616e7b8895a2afbcc9d6e3f1fe0b1825323f4c596673818e9ba8b5c2cfdce9f603111e2b3845525f6c798693a1aebbc8d5e2effc091623313e4b5865727f8c99a6b3c1cedbe8f5020f1c293643515e6b7885929facb9c6d3e1eefb0815222f3c495663717e8b98a5b2bfccd9e6f3010e1b2835424f5c697683919eabb8c5d2dfecf90613212e3b4855626f7c8996a3b1becbd8e5f2ff0c192633414e5b6875828f9ca9b6c3d1deebf805121f2c394653616e7b8895a2afbcc9d6e3f1fe0b1825323f4c596673818e9ba8b5c2cfdce9f603111e2b3845525f6c798693a1aebbc8d5e2effc091623313e4b5865727f8c99a6b3c1cedbe8f5020f1c293643515e6b7885929facb9c6d3e1eefb0815222f3c495663717e8b98a5b2bfccd9e6f3010e1b",
+  "cases": [
+    {
+      "name": "field-bff",
+      "args": [
+        "-v",
+        "info",
+        "-f",
+        "rawvideo",
+        "-pixel_format",
+        "yuv444p",
+        "-video_size",
+        "8x6",
+        "-framerate",
+        "4",
+        "-i",
+        "/in",
+        "-vf",
+        "setfield=bff,setparams=field_mode=bff,showinfo",
+        "-fps_mode",
+        "passthrough",
+        "-pix_fmt",
+        "yuv444p",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "showinfo": [
+        "n: 0 pts: 0 pts_time:0 duration: 1 duration_time:0.25 fmt:yuv444p cl:unspecified sar:0/1 s:8x6 i:B iskey:1 type:I checksum:98DE45CF plane_checksum:[106E15CA 6DBE199A 214F166B] mean:[116 137 120] stdev:[72.0 71.9 76.2]",
+        "color_range:unknown color_space:unknown color_primaries:unknown color_trc:unknown",
+        "n: 1 pts: 1 pts_time:0.25 duration: 1 duration_time:0.25 fmt:yuv444p cl:unspecified sar:0/1 s:8x6 i:B iskey:1 type:I checksum:C809482C plane_checksum:[72FC193E 3D5C170E 4CFF17E0] mean:[135 123 127] stdev:[69.4 78.7 68.3]",
+        "color_range:unknown color_space:unknown color_primaries:unknown color_trc:unknown",
+        "n: 2 pts: 2 pts_time:0.5 duration: 1 duration_time:0.25 fmt:yuv444p cl:unspecified sar:0/1 s:8x6 i:B iskey:1 type:I checksum:B6324889 plane_checksum:[698E18B2 43FE1782 5CB41855] mean:[132 125 130] stdev:[79.4 68.4 78.6]",
+        "color_range:unknown color_space:unknown color_primaries:unknown color_trc:unknown"
+      ]
+    },
+    {
+      "name": "field-tff",
+      "args": [
+        "-v",
+        "info",
+        "-f",
+        "rawvideo",
+        "-pixel_format",
+        "yuv444p",
+        "-video_size",
+        "8x6",
+        "-framerate",
+        "4",
+        "-i",
+        "/in",
+        "-vf",
+        "setfield=bff,setparams=field_mode=tff,showinfo",
+        "-fps_mode",
+        "passthrough",
+        "-pix_fmt",
+        "yuv444p",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "showinfo": [
+        "n: 0 pts: 0 pts_time:0 duration: 1 duration_time:0.25 fmt:yuv444p cl:unspecified sar:0/1 s:8x6 i:T iskey:1 type:I checksum:98DE45CF plane_checksum:[106E15CA 6DBE199A 214F166B] mean:[116 137 120] stdev:[72.0 71.9 76.2]",
+        "color_range:unknown color_space:unknown color_primaries:unknown color_trc:unknown",
+        "n: 1 pts: 1 pts_time:0.25 duration: 1 duration_time:0.25 fmt:yuv444p cl:unspecified sar:0/1 s:8x6 i:T iskey:1 type:I checksum:C809482C plane_checksum:[72FC193E 3D5C170E 4CFF17E0] mean:[135 123 127] stdev:[69.4 78.7 68.3]",
+        "color_range:unknown color_space:unknown color_primaries:unknown color_trc:unknown",
+        "n: 2 pts: 2 pts_time:0.5 duration: 1 duration_time:0.25 fmt:yuv444p cl:unspecified sar:0/1 s:8x6 i:T iskey:1 type:I checksum:B6324889 plane_checksum:[698E18B2 43FE1782 5CB41855] mean:[132 125 130] stdev:[79.4 68.4 78.6]",
+        "color_range:unknown color_space:unknown color_primaries:unknown color_trc:unknown"
+      ]
+    },
+    {
+      "name": "field-prog",
+      "args": [
+        "-v",
+        "info",
+        "-f",
+        "rawvideo",
+        "-pixel_format",
+        "yuv444p",
+        "-video_size",
+        "8x6",
+        "-framerate",
+        "4",
+        "-i",
+        "/in",
+        "-vf",
+        "setfield=bff,setparams=field_mode=prog,showinfo",
+        "-fps_mode",
+        "passthrough",
+        "-pix_fmt",
+        "yuv444p",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "showinfo": [
+        "n: 0 pts: 0 pts_time:0 duration: 1 duration_time:0.25 fmt:yuv444p cl:unspecified sar:0/1 s:8x6 i:P iskey:1 type:I checksum:98DE45CF plane_checksum:[106E15CA 6DBE199A 214F166B] mean:[116 137 120] stdev:[72.0 71.9 76.2]",
+        "color_range:unknown color_space:unknown color_primaries:unknown color_trc:unknown",
+        "n: 1 pts: 1 pts_time:0.25 duration: 1 duration_time:0.25 fmt:yuv444p cl:unspecified sar:0/1 s:8x6 i:P iskey:1 type:I checksum:C809482C plane_checksum:[72FC193E 3D5C170E 4CFF17E0] mean:[135 123 127] stdev:[69.4 78.7 68.3]",
+        "color_range:unknown color_space:unknown color_primaries:unknown color_trc:unknown",
+        "n: 2 pts: 2 pts_time:0.5 duration: 1 duration_time:0.25 fmt:yuv444p cl:unspecified sar:0/1 s:8x6 i:P iskey:1 type:I checksum:B6324889 plane_checksum:[698E18B2 43FE1782 5CB41855] mean:[132 125 130] stdev:[79.4 68.4 78.6]",
+        "color_range:unknown color_space:unknown color_primaries:unknown color_trc:unknown"
+      ]
+    },
+    {
+      "name": "field-auto",
+      "args": [
+        "-v",
+        "info",
+        "-f",
+        "rawvideo",
+        "-pixel_format",
+        "yuv444p",
+        "-video_size",
+        "8x6",
+        "-framerate",
+        "4",
+        "-i",
+        "/in",
+        "-vf",
+        "setfield=bff,setparams=field_mode=auto,showinfo",
+        "-fps_mode",
+        "passthrough",
+        "-pix_fmt",
+        "yuv444p",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "showinfo": [
+        "n: 0 pts: 0 pts_time:0 duration: 1 duration_time:0.25 fmt:yuv444p cl:unspecified sar:0/1 s:8x6 i:B iskey:1 type:I checksum:98DE45CF plane_checksum:[106E15CA 6DBE199A 214F166B] mean:[116 137 120] stdev:[72.0 71.9 76.2]",
+        "color_range:unknown color_space:unknown color_primaries:unknown color_trc:unknown",
+        "n: 1 pts: 1 pts_time:0.25 duration: 1 duration_time:0.25 fmt:yuv444p cl:unspecified sar:0/1 s:8x6 i:B iskey:1 type:I checksum:C809482C plane_checksum:[72FC193E 3D5C170E 4CFF17E0] mean:[135 123 127] stdev:[69.4 78.7 68.3]",
+        "color_range:unknown color_space:unknown color_primaries:unknown color_trc:unknown",
+        "n: 2 pts: 2 pts_time:0.5 duration: 1 duration_time:0.25 fmt:yuv444p cl:unspecified sar:0/1 s:8x6 i:B iskey:1 type:I checksum:B6324889 plane_checksum:[698E18B2 43FE1782 5CB41855] mean:[132 125 130] stdev:[79.4 68.4 78.6]",
+        "color_range:unknown color_space:unknown color_primaries:unknown color_trc:unknown"
+      ]
+    },
+    {
+      "name": "auto-chain",
+      "args": [
+        "-v",
+        "info",
+        "-f",
+        "rawvideo",
+        "-pixel_format",
+        "yuv444p",
+        "-video_size",
+        "8x6",
+        "-framerate",
+        "4",
+        "-i",
+        "/in",
+        "-vf",
+        "setparams=field_mode=tff:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc:range=full,setparams=field_mode=auto:color_primaries=auto:color_trc=auto:colorspace=auto:range=auto,showinfo",
+        "-fps_mode",
+        "passthrough",
+        "-pix_fmt",
+        "yuv444p",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "showinfo": [
+        "n: 0 pts: 0 pts_time:0 duration: 1 duration_time:0.25 fmt:yuv444p cl:unspecified sar:0/1 s:8x6 i:T iskey:1 type:I checksum:98DE45CF plane_checksum:[106E15CA 6DBE199A 214F166B] mean:[116 137 120] stdev:[72.0 71.9 76.2]",
+        "color_range:pc color_space:bt2020nc color_primaries:bt2020 color_trc:smpte2084",
+        "n: 1 pts: 1 pts_time:0.25 duration: 1 duration_time:0.25 fmt:yuv444p cl:unspecified sar:0/1 s:8x6 i:T iskey:1 type:I checksum:C809482C plane_checksum:[72FC193E 3D5C170E 4CFF17E0] mean:[135 123 127] stdev:[69.4 78.7 68.3]",
+        "color_range:pc color_space:bt2020nc color_primaries:bt2020 color_trc:smpte2084",
+        "n: 2 pts: 2 pts_time:0.5 duration: 1 duration_time:0.25 fmt:yuv444p cl:unspecified sar:0/1 s:8x6 i:T iskey:1 type:I checksum:B6324889 plane_checksum:[698E18B2 43FE1782 5CB41855] mean:[132 125 130] stdev:[79.4 68.4 78.6]",
+        "color_range:pc color_space:bt2020nc color_primaries:bt2020 color_trc:smpte2084"
+      ]
+    }
+  ]
+}

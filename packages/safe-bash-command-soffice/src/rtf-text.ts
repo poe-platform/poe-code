@@ -91,7 +91,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     }
   }
   function* finishUri(): Generator<RtfTextStep, void, number | undefined> {
-    if (editable === "docx") {
+    if (editable !== undefined) {
       const valid = citationInstruction.trim().toUpperCase() === "FORMDROPDOWN" && formFieldType === 2 && Number.isSafeInteger(formFieldResult) && formFieldResult >= 0 && formFieldResult < entryCount;
       yield {kind: "dropdown-end", index: field, selection: formFieldResult, valid};
       dropdownField = valid ? field : 0;
@@ -313,10 +313,10 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           if (word === "fftype") formFieldType = parameter;
           if (word === "ffres") formFieldResult = parameter;
         }
-        if (editable === "docx" && formFieldDepth && word === "ffl" && !entryDepth) { entryDepth = depth; entryText = ""; }
+        if (editable !== undefined && formFieldDepth && word === "ffl" && !entryDepth) { entryDepth = depth; entryText = ""; }
         if (word === "fldrslt" && !hidden) {
           uri = field;
-          if (editable === "docx" && field === dropdownField) { yield* text("\ufffc", undefined, false, field); hidden = true; }
+          if (editable !== undefined && field === dropdownField) { yield* text("\ufffc", undefined, false, field); hidden = true; }
         }
         // Keep the instruction on its field group; emit one styled marker, never cached digits.
         if ((pdf || editable !== undefined && !storyDepth && !inRow) && word === "field" && !hidden) fieldDepth = depth;

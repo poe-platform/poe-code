@@ -5235,11 +5235,12 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
       let paragraphIndex = 0, paragraphStart = 0, paragraphStyleIndex = 0;
       let text = "", offset = 0, uri: string | undefined, endLink = "</a>", citation: NonNullable<DocBlock["styles"]>[number]["documentField"];
       for (const [styleIndex, style] of (styles ?? []).entries()) {
-        if (authoredFonts && style.documentField?.name === "form-checkbox") {
+        if (authoredFonts && (style.legacyDropdown || style.documentField?.name === "form-checkbox")) {
           if (uri) { text += endLink; uri = undefined; citation = undefined; }
           text += escapeText(value.slice(offset, style.start), offset);
           // Carry an empty editable control through HTML normalization.
-          text += `<a href="rtf-checkbox:${blockIndex}:${styleIndex}" data-rtf-checkbox="true">\ufffc</a>`;
+          const kind = style.legacyDropdown ? "dropdown" : "checkbox";
+          text += `<a href="rtf-${kind}:${blockIndex}:${styleIndex}" data-rtf-${kind}="true">\ufffc</a>`;
           offset = style.end;
           continue;
         }

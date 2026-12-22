@@ -40,6 +40,7 @@ Use retained-source probes when you need metadata without loading the full media
 | Encode quality-based MP3 | `mp3Ast().serialize(document, { audioQuality: 2 })` |
 | Encode fixed-rate MP3 | `mp3Ast().serialize(document, { audioBitrate: 192000 })` |
 | Read other containers                         | Container plugins exported by the package           |
+| Repeat MPEG-TS service announcements | `serializeMpegTs(document, { sdtPeriod: 0.5 })`; seconds, independent of `patPeriod`, with zero repeating SDT before every media packet |
 
 The package also provides codec configuration parsers, audio and video helpers,
 subtitle readers, and adapters for containers such as Matroska, MPEG-TS, AVI,

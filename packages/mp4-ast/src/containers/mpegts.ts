@@ -494,11 +494,17 @@ export function serializeMpegTs(
   const pcrInterval = Math.max(1, muxRate * (pcrPeriod < 0 ? 20 : pcrPeriod) / (1000 * 188 * 8));
   let lastPcr90k = -Infinity;
 
-  const appendPacket = (packet: Uint8Array) => {
+  const createPacket = () => {
+  const sdtPeriod = options.sdtPeriod ?? 0.5;
+  if (!Number.isFinite(sdtPeriod) || sdtPeriod < 0) {
+    throw new Error("Invalid sdt_period: expected nonnegative seconds");
+  }
+  const sdtPeriod90k = Math.round(sdtPeriod * 90000);
+  let lastSdtDts: number | undefined;
     budget.checkCpu();
     budget.checkOutputBytes((tsPackets.length + 1) * 188);
     budget.allocateMemory(188);
-    tsPackets.push(packet);
+    return new Uint8Array(188).fill(0xff);
   };
 
   const writePcr = (packet: Uint8Array, dts90k: number) => {
@@ -521,7 +527,7 @@ export function serializeMpegTs(
   };
 
   const emitPcrPacket = () => {
-    const packet = new Uint8Array(188).fill(0xff);
+    const packet = createPacket();
     packet[0] = 0x47;
     packet[1] = (pcrPid >>> 8) & 0x1f;
     packet[2] = pcrPid & 0xff;
@@ -530,7 +536,7 @@ export function serializeMpegTs(
     packet[4] = 183;
     packet[5] = 0x10;
     writePcr(packet, 0);
-    appendPacket(packet);
+    tsPackets.push(packet);
   };
   const discontinuityPids = new Set<number>();
 
@@ -545,7 +551,7 @@ export function serializeMpegTs(
         && pcrPeriod !== 0 && tsPackets.length - lastPcrPacket >= pcrInterval) emitPcrPacket();
     for (let offset = 0; offset < section.byteLength;) {
       const first = offset === 0;
-      const pkt = new Uint8Array(188).fill(0xff);
+      const pkt = createPacket();
       pkt[0] = 0x47;
       pkt[1] = (first ? 0x40 : 0) | ((pid >>> 8) & 0x1f);
       pkt[2] = pid & 0xff;
@@ -560,7 +566,7 @@ export function serializeMpegTs(
       if (first) pkt[start++] = 0; // pointer_field
       const size = Math.min(188 - start, section.byteLength - offset);
       pkt.set(section.subarray(offset, offset + size), start);
-      appendPacket(pkt);
+      tsPackets.push(pkt);
       offset += size;
     }
   };
@@ -584,9 +590,9 @@ export function serializeMpegTs(
         if (pcrPeriod !== 0 && tsPackets.length - lastPcrPacket >= pcrInterval) {
           emitPcrPacket();
         } else {
-          const packet = new Uint8Array(188).fill(0xff);
+          const packet = createPacket();
           packet.set([0x47, 0x1f, 0xff, 0x10]);
-          appendPacket(packet);
+          tsPackets.push(packet);
         }
       }
     }
@@ -621,7 +627,13 @@ export function serializeMpegTs(
         lastPatDts = dts90k;
       }
       if (muxRate > 1 && pid !== pcrPid && pcrPeriod !== 0 && tsPackets.length - lastPcrPacket >= pcrInterval) emitPcrPacket();
-      const pkt = new Uint8Array(188).fill(0xff);
+      if (lastSdtDts === undefined) {
+        lastSdtDts = dts90k;
+      } else if (dts90k - lastSdtDts >= sdtPeriod90k) {
+        emitSectionPacket(0x0011, sdtSection);
+        lastSdtDts = dts90k;
+      }
+      const pkt = createPacket();
       pkt[0] = 0x47;
       pkt[1] = (first ? 0x40 : 0x00) | ((pid >>> 8) & 0x1f);
       pkt[2] = pid & 0xff;
@@ -663,7 +675,7 @@ export function serializeMpegTs(
         offset += 184;
       }
 
-      appendPacket(pkt);
+      tsPackets.push(pkt);
       first = false;
     }
   };

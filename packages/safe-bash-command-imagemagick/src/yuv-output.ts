@@ -23,6 +23,18 @@ function* samples(image: Image, width: number, height: number, y: number, left: 
                 for (let c = 0; c < 3; c++) pixel[c]! += values[offset + c]! * alpha * contribution.weights[tap]!;
                 pixel[3]! += alpha * contribution.weights[tap]!;
             }
+            // ResizeImage stores the horizontal pass in Q16-HDRI floats before
+            // the vertical pass when its scale is larger. Round unassociated
+            // colors and alpha separately, then reassociate for the next pass.
+            if (width / image.width > height / image.height) {
+                const alpha = pixel[3]!;
+                const storedAlpha = image.hasAlpha ? Math.fround(alpha * 65535) / 65535 : 1;
+                for (let c = 0; c < 3; c++) {
+                    const value = image.hasAlpha ? Math.abs(alpha) < 1e-12 ? 0 : pixel[c]! / alpha : pixel[c]!;
+                    pixel[c] = Math.fround(value * 257) / 257 * storedAlpha;
+                }
+                pixel[3] = storedAlpha;
+            }
             for (let c = 0; c < 4; c++) output[x * 4 + c]! += pixel[c]! * vertical.weights[row]!;
         }
     }

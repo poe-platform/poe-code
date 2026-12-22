@@ -1,0 +1,81 @@
+--- a/src/aiff.c
++++ b/src/aiff.c
+@@ -642,14 +642,15 @@
+                 8 /*SSND hdr*/ + 12 /*SSND chunk*/;
+         unsigned bits = 0;
+         unsigned i;
++        unsigned nloops = !!ft->oob.loops[0].type + !!ft->oob.loops[1].type;
+         uint64_t size;
+         size_t padded_comment_size = 0, comment_size = 0;
+         size_t comment_chunk_size = 0;
+         char * comment = lsx_cat_comments(ft->oob.comments);
+ 
+         /* MARK and INST chunks */
+-        if (ft->oob.instr.nloops) {
+-          hsize += 8 /* MARK hdr */ + 2 + 16*ft->oob.instr.nloops;
++        if (nloops) {
++          hsize += 8 /* MARK hdr */ + 2 + 16*nloops;
+           hsize += 8 /* INST hdr */ + 20; /* INST chunk */
+         }
+ 
+@@ -731,25 +732,25 @@
+         write_ieee_extended(ft, (double)ft->signal.rate);
+ 
+         /* MARK chunk -- set markers */
+-        if (ft->oob.instr.nloops) {
++        if (nloops) {
+                 lsx_writes(ft, "MARK");
+-                if (ft->oob.instr.nloops > 2)
+-                        ft->oob.instr.nloops = 2;
+-                lsx_writedw(ft, 2 + 16u*ft->oob.instr.nloops);
+-                lsx_writew(ft, ft->oob.instr.nloops);
+-
+-                for(i = 0; i < ft->oob.instr.nloops; i++) {
++                lsx_writedw(ft, 2 + 16u*nloops);
++                lsx_writew(ft, 2*nloops);
++
++                for(i = 0; i < 2; i++) {
++                        if (!ft->oob.loops[i].type)
++                                continue;
+                         unsigned start = ft->oob.loops[i].start > UINT_MAX
+                             ? UINT_MAX
+                             : ft->oob.loops[i].start;
+                         unsigned end = ft->oob.loops[i].start + ft->oob.loops[i].length > UINT_MAX
+                             ? UINT_MAX
+                             : ft->oob.loops[i].start + ft->oob.loops[i].length;
+-                        lsx_writew(ft, i + 1);
++                        lsx_writew(ft, 2*i + 1);
+                         lsx_writedw(ft, start);
+                         lsx_writeb(ft, 0);
+                         lsx_writeb(ft, 0);
+-                        lsx_writew(ft, i*2 + 1);
++                        lsx_writew(ft, 2*i + 2);
+                         lsx_writedw(ft, end);
+                         lsx_writeb(ft, 0);
+                         lsx_writeb(ft, 0);
+@@ -766,19 +767,12 @@
+                 lsx_writeb(ft, 127);                     /* hi  velocity */
+                 lsx_writew(ft, 0);                               /* gain */
+ 
+-                /* sustain loop */
+-                lsx_writew(ft, ft->oob.loops[0].type);
+-                lsx_writew(ft, 1);                               /* marker 1 */
+-                lsx_writew(ft, 3);                               /* marker 3 */
+-                /* release loop, if there */
+-                if (ft->oob.instr.nloops == 2) {
+-                        lsx_writew(ft, ft->oob.loops[1].type);
+-                        lsx_writew(ft, 2);                       /* marker 2 */
+-                        lsx_writew(ft, 4);                       /* marker 4 */
+-                } else {
+-                        lsx_writew(ft, 0);                       /* no release loop */
+-                        lsx_writew(ft, 0);
+-                        lsx_writew(ft, 0);
++                /* Sustain and release slots are independent; each active loop
++                 * references the two unique markers emitted above. */
++                for(i = 0; i < 2; i++) {
++                        lsx_writew(ft, ft->oob.loops[i].type);
++                        lsx_writew(ft, ft->oob.loops[i].type ? 2*i + 1 : 0);
++                        lsx_writew(ft, ft->oob.loops[i].type ? 2*i + 2 : 0);
+                 }
+         }
+ 

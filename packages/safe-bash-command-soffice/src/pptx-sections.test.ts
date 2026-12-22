@@ -19,6 +19,7 @@ function deck(problem = "", before = false) {
   if (problem === "missing slide") delete entries["ppt/slides/slide4.xml"];
   if (problem === "missing relationships") delete entries["ppt/_rels/presentation.xml.rels"];
   if (problem === "malformed slide") entries["ppt/slides/slide4.xml"] = encode(`<p:sld xmlns:p="${p}"><p:cSld></p:sld>`);
+  if (problem === "malformed presentation") entries["ppt/presentation.xml"] = encode(new TextDecoder().decode(entries["ppt/presentation.xml"]).replace('</p:sldIdLst>', '').replace('</s:sldIdLst>', ''));
   return createStoredZipArchive(entries);
 }
 
@@ -56,7 +57,7 @@ for (const sync of [false, true]) {
     assert.equal(pdf.pageCount, 3);
     assert.deepEqual([0, 1, 2].map(index => pdf.getPage(index).extractText().trim()), ["SLIDE 4", "SLIDE 1", "SLIDE 2"]);
   });
-  for (const problem of ["missing slide", "missing relationships", "malformed slide"]) it(`still rejects a sectioned deck with ${problem} (sync=${sync})`, async () => {
+  for (const problem of ["missing slide", "missing relationships", "malformed slide", "malformed presentation"]) it(`still rejects a sectioned deck with ${problem} (sync=${sync})`, async () => {
     await convert(deck(problem), sync, true);
   });
 }

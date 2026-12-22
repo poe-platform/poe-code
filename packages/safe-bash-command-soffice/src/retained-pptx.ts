@@ -269,7 +269,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
         if (notesSize) [notesCx,notesCy] = notesSize;
         if (![notesCx,notesCy].every(value => Number.isFinite(value) && value > 0)) throw new Error('Invalid PPTX notes size');
       }
-      for await (const ignored of index.elements(0,index.count,['sldIdLst'],true)) { hasSlideList = true; break; }
+      for await (const ignored of index.elements(0,index.count,['sldIdLst'],true,true)) { hasSlideList = true; break; }
     } finally { await index.xml.close(); }
     if (hasSlideList) {
       const document = await openRetainedXmlDocument(read(manifest), {signal, workingStorage: {fs: context.fs, directory: context.cwd}});

@@ -555,7 +555,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const deletions = new SpanMap(storage, signal);
   let revisionCount = 0;
   let bookmarkCount = 0, inNote = false, inComment = false, inTextFrame = false;
-  const docxRuns = async (end: string, deleted = false) => {
+  const docxRuns = async (end: string, deleted = false, dropdownItems?: {count: number; spans: IntegerTable}) => {
     wordStart = true;
     let formText = false, hyperlink = false, dateField = 0, pageField = false, cachedPropertyField = false, conditionalField = false, collapseSpace = false;
     let pictureLink = "";
@@ -567,7 +567,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       const next = await tokens.next();
       if (next.done) return;
       const token = next.value;
-      if (token.kind === "end-name" && await name(token) === end) {
+      if (token.kind === "end-name" && await name(token) === end && !controlDepth) {
         if (insertion) throw new Error("Unsupported paragraph-spanning ODT insertion");
         return;
       }
@@ -985,7 +985,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         await runProperties(token.range.start); await markup('<w:fldChar w:fldCharType="end"/></w:r>');
         collapseSpace = false;
       } else if (token.kind === "start-name" && await name(token) === "loext:content-control") {
-        let attribute = "", empty = false, plain = false, otherKind = false;
+        let attribute = "", empty = false, plain = false, otherKind = false, dropdown = false;
         const metadata: Partial<Record<"alias" | "tag" | "id", SofficeSnapshot>> = {};
         for (;;) {
           signal.throwIfAborted();
@@ -1001,8 +1001,41 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
             let value = "";
             if (part.range.length <= 32) for await (const bytes of xml.value(part.range, true)) value += decoder.decode(bytes);
             if (attribute === "loext:plain-text") plain = value === "true" || value === "1";
-            else otherKind ||= value === "true" || value === "1";
+            else {
+              if (attribute === "loext:dropdown") dropdown = value === "true" || value === "1";
+              otherKind ||= value === "true" || value === "1";
+            }
           }
+        }
+        if (dropdown) {
+          const first = count, bodySize = size;
+          const items = {count: 0, spans: new IntegerTable(storage)};
+          if (!empty) await docxRuns("loext:content-control", deleted, items);
+          const content = await collect(first, size - bodySize);
+          count = first; size = bodySize;
+          await markup("<w:sdt><w:sdtPr>");
+          for (const key of ["alias", "tag", "id"] as const) {
+            const value = metadata[key];
+            if (!value) continue;
+            await markup(`<w:${key} w:val="`); await add(await escaped(value, true)); await markup('"/>');
+          }
+          await markup("<w:dropDownList>");
+          // Choices and current content are independent: never synthesize a list item.
+          for (let item = 0; item < items.count; item++) {
+            await yieldTurn(signal);
+            await markup("<w:listItem");
+            for (const [index, key] of ["displayText", "value"].entries()) {
+              const offset = BigInt(item * 4 + index * 2);
+              await markup(` w:${key}="`);
+              await add(await escaped({position: Number(await items.spans.get(offset)), size: Number(await items.spans.get(offset + 1n))}, true));
+              await markup('"');
+            }
+            await markup("/>");
+          }
+          await markup("</w:dropDownList></w:sdtPr><w:sdtContent>");
+          await add(content); await markup("</w:sdtContent></w:sdt>");
+          collapseSpace = false;
+          continue;
         }
         if (!otherKind) {
           await markup("<w:sdt><w:sdtPr>");
@@ -1020,6 +1053,25 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         }
       } else if (token.kind === "end-name" && await name(token) === "loext:content-control") {
         if (controlDepth && await controls!.get(BigInt(--controlDepth))) await markup("</w:sdtContent></w:sdt>");
+      } else if (dropdownItems && token.kind === "start-name" && await name(token) === "loext:list-item") {
+        let attribute = "";
+        const item: Partial<Record<"display-text" | "value", SofficeSnapshot>> = {};
+        for (;;) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done) return;
+          const part = next.value;
+          if (part.kind === "start-end") break;
+          if (part.kind === "attribute-name") attribute = await name(part);
+          for (const key of ["display-text", "value"] as const) if (part.kind === "attribute-value" && attribute === `loext:${key}`)
+            item[key] = await retainXmlText(storage, xml.read(part.range), signal, false);
+        }
+        for (const [index, key] of (["display-text", "value"] as const).entries()) {
+          const offset = BigInt(dropdownItems.count * 4 + index * 2), value = item[key];
+          await dropdownItems.spans.set(offset, BigInt(value?.position ?? 0));
+          await dropdownItems.spans.set(offset + 1n, BigInt(value?.size ?? 0));
+        }
+        dropdownItems.count++;
       } else if (token.kind === "start-name" && await name(token) === "text:placeholder") {
         let attribute = "", empty = false, alias: SofficeSnapshot | undefined;
         for (;;) {

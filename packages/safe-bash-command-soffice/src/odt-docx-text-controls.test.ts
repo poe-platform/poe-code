@@ -95,7 +95,9 @@ it("streams escaped metadata and content, preserving empty and adjacent controls
 it("does not turn other modern control kinds into text controls", async () => {
   const kinds = ["checkbox", "combo-box", "dropdown", "date", "picture"];
   const {controls, nodes} = inspect(await convert(document(kinds.map(kind => control(kind, `loext:${kind}="true"`)).join(""))));
-  assert.equal(controls.length, 0);
+  assert.equal(controls.length, 1);
+  assert.ok([...elements(controls[0]!)].some(node => node.name === "w:dropDownList"));
+  assert.equal(nodes.some(node => node.name === "w:text"), false);
   assert.equal(text(nodes.find(n => n.name === "w:body")!), kinds.join(""));
 });
 

@@ -1,0 +1,103 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2",
+  "wrapperCommit": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "sourceArchiveSHA256": "f603b84a99e3d29c9675b87835c7eaa15e7c08e5ba6aaebd9c843be7eb8937da",
+  "cases": [
+    {
+      "name": "dropdown",
+      "sha256": "d7fa42e3bd2ca0c11fba9ca37827d6b10a6b172a1152a531b1e8607899d4d9a1",
+      "referenceDocxSHA256": "ffecfa2bc91bd35a4907072001d0a70c63521ac29b82d0612f623d86be75e66f",
+      "controls": [
+        {
+          "attributes": {
+            "alias": "Recipient dropdown",
+            "tag": "recipient-tag",
+            "id": "12345"
+          },
+          "items": [
+            {
+              "displayText": "Alex",
+              "value": "A"
+            },
+            {
+              "displayText": "Sam",
+              "value": "S"
+            },
+            {
+              "displayText": "Taylor",
+              "value": "T"
+            }
+          ],
+          "text": "Sam"
+        }
+      ],
+      "paragraphs": [
+        "Before Sam After",
+        "Unchanged ordinary text."
+      ]
+    },
+    {
+      "name": "dropdown-empty",
+      "sha256": "7ab319ecad17bef5b21b5b6bafc48775095dac587ca108fb18611e5a2f156f8d",
+      "referenceDocxSHA256": "597432d405da88b0e5ac549e58ecbf5ae9f1f98d5c5097d683f33a43deeddd55",
+      "controls": [
+        {
+          "attributes": {
+            "alias": "Recipient dropdown",
+            "tag": "recipient-tag",
+            "id": "12345"
+          },
+          "items": [],
+          "text": "Sam"
+        }
+      ],
+      "paragraphs": [
+        "Before Sam After",
+        "Unchanged ordinary text."
+      ]
+    },
+    {
+      "name": "dropdown-missing",
+      "sha256": "ccee47b37e78decf66990b1645643e48b0429ee81146633a3bf0269bbbe1a684",
+      "referenceDocxSHA256": "91438f3bcd4dab204ea0dfa56d7b95c67c5cbb92aa085ba1f4636e48d6bbe3a3",
+      "controls": [
+        {
+          "attributes": {
+            "alias": "Recipient dropdown",
+            "tag": "recipient-tag",
+            "id": "12345"
+          },
+          "items": [
+            {
+              "displayText": "Alex",
+              "value": "A"
+            },
+            {
+              "displayText": "Sam",
+              "value": "S"
+            },
+            {
+              "displayText": "Taylor",
+              "value": "T"
+            }
+          ],
+          "text": "Robin"
+        }
+      ],
+      "paragraphs": [
+        "Before Robin After",
+        "Unchanged ordinary text."
+      ]
+    },
+    {
+      "name": "plain",
+      "sha256": "be30e9fc112bf609d02062d3bdbcc39ebfc79aa7de4a5b71aea99f0aaf816af3",
+      "referenceDocxSHA256": "2dccc86da637bdae66d97a189b93013d898febdddfaf338fca3eff6e622313ca",
+      "controls": [],
+      "paragraphs": [
+        "Before Alex After",
+        "Unchanged ordinary text."
+      ]
+    }
+  ]
+}

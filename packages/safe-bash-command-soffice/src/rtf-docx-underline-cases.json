@@ -1,0 +1,662 @@
+[
+  {
+    "name": "plain",
+    "format": "docx",
+    "preserveOnly": false,
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "00ebafe79e4f67e3c390bbd5c26439e1b3e8ad79490090a0dc2ae002587b446d",
+    "referenceSHA256": "8961a5224dc8fbe56ef4a6ebba0073db0375f53919cdba63982e2711111826fe",
+    "runs": [
+      {
+        "text": "BEFORE SAMPLE AFTER.",
+        "underline": "none",
+        "underlineColor": null
+      },
+      {
+        "text": "SECOND.",
+        "underline": "none",
+        "underlineColor": null
+      }
+    ],
+    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
+    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "mixed-off",
+    "format": "docx",
+    "preserveOnly": false,
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\ul BEFORE {\\ulnone SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "631ff3260ba76239f42161859f96c847097448746d73ae0104664d83410ac59a",
+    "referenceSHA256": "d1a497572fc36005c82b90ddd0bc542f506ce0c1830112da7084280d81d3a3d7",
+    "runs": [
+      {
+        "text": "BEFORE ",
+        "underline": "single",
+        "underlineColor": null
+      },
+      {
+        "text": "SAMPLE",
+        "underline": "none",
+        "underlineColor": null
+      },
+      {
+        "text": " AFTER.",
+        "underline": "single",
+        "underlineColor": null
+      },
+      {
+        "text": "SECOND.",
+        "underline": "none",
+        "underlineColor": null
+      }
+    ],
+    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
+    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "mixed-on",
+    "format": "docx",
+    "preserveOnly": false,
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 BEFORE {\\ul SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "353edaa7e6fca5d255ea5f34005f97336ccba4a2009857ce86fc10cd7e188405",
+    "referenceSHA256": "d66d6f1a9fd6ae2afdf82d7394ffe1977f5101468ebae2b740cfc6e440e5808d",
+    "runs": [
+      {
+        "text": "BEFORE ",
+        "underline": "none",
+        "underlineColor": null
+      },
+      {
+        "text": "SAMPLE",
+        "underline": "single",
+        "underlineColor": null
+      },
+      {
+        "text": " AFTER.",
+        "underline": "none",
+        "underlineColor": null
+      },
+      {
+        "text": "SECOND.",
+        "underline": "none",
+        "underlineColor": null
+      }
+    ],
+    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
+    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "off",
+    "format": "docx",
+    "preserveOnly": false,
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\ulnone BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "24ca81d27f5736de06f54f22929304a99487e77209adaccf84a63a20e933a7a0",
+    "referenceSHA256": "39ee262b024dcfe0b6a97deaffaeb3f389f420420c53a500406048296ef44a11",
+    "runs": [
+      {
+        "text": "BEFORE SAMPLE AFTER.",
+        "underline": "none",
+        "underlineColor": null
+      },
+      {
+        "text": "SECOND.",
+        "underline": "none",
+        "underlineColor": null
+      }
+    ],
+    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
+    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "on",
+    "format": "docx",
+    "preserveOnly": false,
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\ul BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "7de25d7b4c009e6e47274be293c8432c7fe4464d57da7ff4bd6f967fb98d9ae7",
+    "referenceSHA256": "5a40226791523738caf721d43d0de519a53b3a961b0eff5b96b33bee4d2640a6",
+    "runs": [
+      {
+        "text": "BEFORE SAMPLE AFTER.",
+        "underline": "single",
+        "underlineColor": null
+      },
+      {
+        "text": "SECOND.",
+        "underline": "none",
+        "underlineColor": null
+      }
+    ],
+    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
+    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "rtf-inline-styles-odt-plain",
+    "format": "odt",
+    "preserveOnly": false,
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "8788e7d9e0d844b298aaedf0c1c32d9b96984cf3ebd3ac76624433eb437cd7ff",
+    "referenceSHA256": "fc15282e12f0cbdf1b65f5306c6e39d7c390ceca96f31b9d573064ba70fab939",
+    "runs": [],
+    "baselineSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170",
+    "baselineFileSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170",
+    "baselineXml": ""
+  },
+  {
+    "name": "rtf-inline-styles-odt-underline-mixed-off",
+    "format": "odt",
+    "preserveOnly": false,
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\ul BEFORE {\\ulnone SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "5798fd8b433eaa31f601df0d4d92d986e0819ddb79a6795a0c00cdd29081db4b",
+    "referenceSHA256": "c490c56aad61d22f56a05b9de89415c4e0b34a6be7849af242e7a98c3ec13698",
+    "runs": [],
+    "baselineSHA256": "ecf334b2cdf2fe8291df8474b4d054d0ae17fcbe955e125bc23493200f995b6a",
+    "baselineFileSHA256": "ecf334b2cdf2fe8291df8474b4d054d0ae17fcbe955e125bc23493200f995b6a",
+    "baselineXml": ""
+  },
+  {
+    "name": "rtf-inline-styles-odt-underline-mixed-on",
+    "format": "odt",
+    "preserveOnly": false,
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE {\\ul SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "159d96a4be8366a3f3c3d4195d774237ac6c09dc84ac365acab659e944acac41",
+    "referenceSHA256": "53779da03694e719d34ee20f277b4e346747e9c3754667dd365794bbea8e3539",
+    "runs": [],
+    "baselineSHA256": "d4c79d1a04f6a204e30105ecf2594456a64caed6df9427ebc399f23cb9183977",
+    "baselineFileSHA256": "d4c79d1a04f6a204e30105ecf2594456a64caed6df9427ebc399f23cb9183977",
+    "baselineXml": ""
+  },
+  {
+    "name": "rtf-inline-styles-odt-underline-off",
+    "format": "odt",
+    "preserveOnly": false,
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\ulnone BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "077461ca0f22ae8d0f3717ac3e32dd5d6a2fec78f14aae7d2bbd6810194d87d9",
+    "referenceSHA256": "9398b6d7cb289d9b5de0d8ef8ea45194309c43d1a65339d96fed368d5dde5a95",
+    "runs": [],
+    "baselineSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170",
+    "baselineFileSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170",
+    "baselineXml": ""
+  },
+  {
+    "name": "rtf-inline-styles-odt-underline-on",
+    "format": "odt",
+    "preserveOnly": false,
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\ul BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "24cb27b2d7f28fa4cd4228fa8badb0f0c2ba600a606f9f3d7eb29a24ee5aecb8",
+    "referenceSHA256": "48c6b8b54fb1049c100056fe19a20bb2ff511e7c97a24c85b033aa9851675522",
+    "runs": [],
+    "baselineSHA256": "0ac64ed644eca403ecc09dd48f6c5328567d72964c5b0d0a4f37c66b494f1b60",
+    "baselineFileSHA256": "0ac64ed644eca403ecc09dd48f6c5328567d72964c5b0d0a4f37c66b494f1b60",
+    "baselineXml": ""
+  },
+  {
+    "name": "underline-ul0",
+    "format": "docx",
+    "preserveOnly": false,
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\ul0 BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "20959dd247062f25d98742bcd9cfd9d159a5d85a84846ae6cbcbe59606f2987a",
+    "referenceSHA256": "39ee262b024dcfe0b6a97deaffaeb3f389f420420c53a500406048296ef44a11",
+    "runs": [
+      {
+        "text": "BEFORE SAMPLE AFTER.",
+        "underline": "none",
+        "underlineColor": null
+      },
+      {
+        "text": "SECOND.",
+        "underline": "none",
+        "underlineColor": null
+      }
+    ],
+    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
+    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "underline-plain-reset",
+    "format": "docx",
+    "preserveOnly": false,
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\ul BEFORE {\\plain\\f0\\fs22\\kerning1 SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "a3531401bc2ec358d3b20a9e1357d6e969e2c1737ea1596d435599c160911bec",
+    "referenceSHA256": "977495493273529906c2308b769a6cd2b043a8f050411687df948d0fbb226aa9",
+    "runs": [
+      {
+        "text": "BEFORE ",
+        "underline": "single",
+        "underlineColor": null
+      },
+      {
+        "text": "SAMPLE",
+        "underline": "none",
+        "underlineColor": null
+      },
+      {
+        "text": " AFTER.",
+        "underline": "single",
+        "underlineColor": null
+      },
+      {
+        "text": "SECOND.",
+        "underline": "none",
+        "underlineColor": null
+      }
+    ],
+    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
+    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "underline-pard-preserves",
+    "format": "docx",
+    "preserveOnly": false,
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\ul BEFORE\\par\\pard SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "e5a17965b4276f6feb0d10bacb64d144f20d5e1ed91737c82d2a8d8c547ebf98",
+    "referenceSHA256": "11ec9401caa7890e5384333e2387244431c6a594f8e462bb8be794c8c6259434",
+    "runs": [
+      {
+        "text": "BEFORE",
+        "underline": "single",
+        "underlineColor": null
+      },
+      {
+        "text": "SAMPLE AFTER.",
+        "underline": "single",
+        "underlineColor": null
+      },
+      {
+        "text": "SECOND.",
+        "underline": "none",
+        "underlineColor": null
+      }
+    ],
+    "baselineSHA256": "c4cd68d74d91cfee2aa67c47bae0f26b40a30aa4af34d6a43d577220bff0d631",
+    "baselineFileSHA256": "c811c178777b07984e31e59afc1473aef814f019255037b67aabc4d9c39026e7",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE</w:t></w:r></w:p><w:p><w:r><w:t>SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "underline-deep-groups",
+    "format": "docx",
+    "preserveOnly": false,
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\ul BEFORE {\\ulnone SAMPLE {\\ul NESTED} PLAIN} AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "481208cd24f59ece5334e68117d29e798a02b79f7cb39c95dcd27148d3516167",
+    "referenceSHA256": "bb4a5a4e4ffad67e94aafbd4059d4c5aa8ca7ece84352545e27a11c269e268e2",
+    "runs": [
+      {
+        "text": "BEFORE ",
+        "underline": "single",
+        "underlineColor": null
+      },
+      {
+        "text": "SAMPLE ",
+        "underline": "none",
+        "underlineColor": null
+      },
+      {
+        "text": "NESTED",
+        "underline": "single",
+        "underlineColor": null
+      },
+      {
+        "text": " PLAIN",
+        "underline": "none",
+        "underlineColor": null
+      },
+      {
+        "text": " AFTER.",
+        "underline": "single",
+        "underlineColor": null
+      },
+      {
+        "text": "SECOND.",
+        "underline": "none",
+        "underlineColor": null
+      }
+    ],
+    "baselineSHA256": "32d440e8dfd7e1875eef79058940231c0a11376fe12f14f7e5efc8ccf7971508",
+    "baselineFileSHA256": "af33d90f055117f38f35ea8e90ca401ce587fc4c2ada0e567b09b0a52aab8032",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE NESTED PLAIN AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "underline-bolditalic-boundary",
+    "format": "docx",
+    "preserveOnly": false,
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 BEFORE {\\b\\i\\ul SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "d2828cdcceb98d3d37ae4e552051784f43db16e88f1c075cf4cd894e49253797",
+    "referenceSHA256": "c87c0eb2e23eb872cb1cd3fbd92b4691a78dfb143bab59238a0e355f08ac8062",
+    "runs": [
+      {
+        "text": "BEFORE ",
+        "underline": "none",
+        "underlineColor": null
+      },
+      {
+        "text": "SAMPLE",
+        "underline": "single",
+        "underlineColor": null
+      },
+      {
+        "text": " AFTER.",
+        "underline": "none",
+        "underlineColor": null
+      },
+      {
+        "text": "SECOND.",
+        "underline": "none",
+        "underlineColor": null
+      }
+    ],
+    "baselineSHA256": "7f601af6a05ffd58354f298db0ae76802530a5477172e0c4824ec9aa9814234c",
+    "baselineFileSHA256": "87b8262f5207a205f4abc87f4dfeba5d335232cb34f6f2c8d02a625228789062",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t xml:space=\"preserve\">BEFORE </w:t></w:r><w:r><w:rPr><w:b/><w:i/></w:rPr><w:t xml:space=\"preserve\">SAMPLE</w:t></w:r><w:r><w:t xml:space=\"preserve\"> AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "underline-kerning-off",
+    "format": "docx",
+    "preserveOnly": false,
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\kerning0 BEFORE {\\ul SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "09b373d3aa329e85e38afe7c34f631e8a1c89f4dbc69e632607d10bdabc668f5",
+    "referenceSHA256": "a13933e9949717093047dafee296a3876e500c432231efeb0f087c589a4bef29",
+    "runs": [
+      {
+        "text": "BEFORE ",
+        "underline": "none",
+        "underlineColor": null
+      },
+      {
+        "text": "SAMPLE",
+        "underline": "single",
+        "underlineColor": null
+      },
+      {
+        "text": " AFTER.",
+        "underline": "none",
+        "underlineColor": null
+      },
+      {
+        "text": "SECOND.",
+        "underline": "none",
+        "underlineColor": null
+      }
+    ],
+    "baselineSHA256": "5eb35e6216c3e62f4c423f1ee74a02a9921d109eefe3a20c263b5d996c02b070",
+    "baselineFileSHA256": "618d24df0defb34ae87039a91ba8244248d638643b71a8d4c6d939f02fbeac5e",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:rPr><w:kern w:val=\"0\"/></w:rPr><w:t xml:space=\"preserve\">BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "underline-double-control",
+    "format": "docx",
+    "preserveOnly": true,
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 BEFORE {\\uldb SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "1ee2702f59557f38c21532df6a7a08bc6f591df400abe8d6fb707a2dc52c0d4d",
+    "referenceSHA256": "12fff8f34781743239d8e30ea0b2db964098bb8afdefd7b14290bf60527731b1",
+    "runs": [
+      {
+        "text": "BEFORE ",
+        "underline": "none",
+        "underlineColor": null
+      },
+      {
+        "text": "SAMPLE",
+        "underline": "double",
+        "underlineColor": null
+      },
+      {
+        "text": " AFTER.",
+        "underline": "none",
+        "underlineColor": null
+      },
+      {
+        "text": "SECOND.",
+        "underline": "none",
+        "underlineColor": null
+      }
+    ],
+    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
+    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "underline-word-control",
+    "format": "docx",
+    "preserveOnly": true,
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 BEFORE {\\ulw SAMPLE WORDS} AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "4f8366dbe9546f84458d6ec9066d45f74d2446defd6695c7e2b04f8e3040e87f",
+    "referenceSHA256": "7bf907feba6d19bbb33294bab962c9d0c0d999185069b0b9123ba5775139d355",
+    "runs": [
+      {
+        "text": "BEFORE ",
+        "underline": "none",
+        "underlineColor": null
+      },
+      {
+        "text": "SAMPLE WORDS",
+        "underline": "single",
+        "underlineColor": null
+      },
+      {
+        "text": " AFTER.",
+        "underline": "none",
+        "underlineColor": null
+      },
+      {
+        "text": "SECOND.",
+        "underline": "none",
+        "underlineColor": null
+      }
+    ],
+    "baselineSHA256": "aedf37ad3183fa68b44d814d1193d5cce0373404a7971c7fda7050ec572af06c",
+    "baselineFileSHA256": "d02458a7d0f80a67ac7eed0c66d4e96cdefaf99839caf0f3de72e597d30ff9e6",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE WORDS AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "underline-wave-control",
+    "format": "docx",
+    "preserveOnly": true,
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 BEFORE {\\ulwave SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "81f3301cc3f5ee4b68d1d2ddc533f4308856430280ba635ffb3ff6a22f5441b4",
+    "referenceSHA256": "a9042f8691e0436f0c738420c3257857c7f17cc4122a6249a340c266ab052aaa",
+    "runs": [
+      {
+        "text": "BEFORE ",
+        "underline": "none",
+        "underlineColor": null
+      },
+      {
+        "text": "SAMPLE",
+        "underline": "wave",
+        "underlineColor": null
+      },
+      {
+        "text": " AFTER.",
+        "underline": "none",
+        "underlineColor": null
+      },
+      {
+        "text": "SECOND.",
+        "underline": "none",
+        "underlineColor": null
+      }
+    ],
+    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
+    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "underline-color1",
+    "format": "docx",
+    "preserveOnly": false,
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}{\\colortbl;\\red255\\green0\\blue0;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 BEFORE {\\ul\\ulc1 SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "50f4dbc61007a9b56ca5ef615020571048929c90ac55dd51c676c3b2d6e1c8b1",
+    "referenceSHA256": "d66d6f1a9fd6ae2afdf82d7394ffe1977f5101468ebae2b740cfc6e440e5808d",
+    "runs": [
+      {
+        "text": "BEFORE ",
+        "underline": "none",
+        "underlineColor": null
+      },
+      {
+        "text": "SAMPLE",
+        "underline": "single",
+        "underlineColor": null
+      },
+      {
+        "text": " AFTER.",
+        "underline": "none",
+        "underlineColor": null
+      },
+      {
+        "text": "SECOND.",
+        "underline": "none",
+        "underlineColor": null
+      }
+    ],
+    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
+    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "underline-color0",
+    "format": "docx",
+    "preserveOnly": false,
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}{\\colortbl;\\red255\\green0\\blue0;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 BEFORE {\\ul\\ulc0 SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "4e148178b2e3b1ffe4fdc4aa42583d15c9a4ac5aa9c0de0488b058598743c975",
+    "referenceSHA256": "d66d6f1a9fd6ae2afdf82d7394ffe1977f5101468ebae2b740cfc6e440e5808d",
+    "runs": [
+      {
+        "text": "BEFORE ",
+        "underline": "none",
+        "underlineColor": null
+      },
+      {
+        "text": "SAMPLE",
+        "underline": "single",
+        "underlineColor": null
+      },
+      {
+        "text": " AFTER.",
+        "underline": "none",
+        "underlineColor": null
+      },
+      {
+        "text": "SECOND.",
+        "underline": "none",
+        "underlineColor": null
+      }
+    ],
+    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
+    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "underline-color-group",
+    "format": "docx",
+    "preserveOnly": false,
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}{\\colortbl;\\red255\\green0\\blue0;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\ul\\ulc1 BEFORE {\\ulc0 SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "de3f5b14e63907556fc90bbb6d8591b2d83783933ce6522ee1fad162e73df747",
+    "referenceSHA256": "5a40226791523738caf721d43d0de519a53b3a961b0eff5b96b33bee4d2640a6",
+    "runs": [
+      {
+        "text": "BEFORE SAMPLE AFTER.",
+        "underline": "single",
+        "underlineColor": null
+      },
+      {
+        "text": "SECOND.",
+        "underline": "none",
+        "underlineColor": null
+      }
+    ],
+    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
+    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "underline-color-plain",
+    "format": "docx",
+    "preserveOnly": false,
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}{\\colortbl;\\red255\\green0\\blue0;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\ul\\ulc1 BEFORE {\\plain\\f0\\fs22\\kerning1 SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "2995502c8722d33349b0f82117ee0103f51f381f33036c75be92963ff8a92131",
+    "referenceSHA256": "977495493273529906c2308b769a6cd2b043a8f050411687df948d0fbb226aa9",
+    "runs": [
+      {
+        "text": "BEFORE ",
+        "underline": "single",
+        "underlineColor": null
+      },
+      {
+        "text": "SAMPLE",
+        "underline": "none",
+        "underlineColor": null
+      },
+      {
+        "text": " AFTER.",
+        "underline": "single",
+        "underlineColor": null
+      },
+      {
+        "text": "SECOND.",
+        "underline": "none",
+        "underlineColor": null
+      }
+    ],
+    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
+    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "underline-color-none",
+    "format": "docx",
+    "preserveOnly": false,
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}{\\colortbl;\\red255\\green0\\blue0;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\ul\\ulc1 BEFORE {\\ulnone SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "bf47bd878965fdc0cc61e579086b7352da9e444a47617be61914b0a09f7c1629",
+    "referenceSHA256": "9de6070c9160a339f0d467418e357117bea74dd6e24fd34b157d3caf0f868782",
+    "runs": [
+      {
+        "text": "BEFORE ",
+        "underline": "single",
+        "underlineColor": null
+      },
+      {
+        "text": "SAMPLE",
+        "underline": "none",
+        "underlineColor": null
+      },
+      {
+        "text": " AFTER.",
+        "underline": "single",
+        "underlineColor": null
+      },
+      {
+        "text": "SECOND.",
+        "underline": "none",
+        "underlineColor": null
+      }
+    ],
+    "baselineSHA256": "f711f674a4acee8005996acb343758a5d286c098897ae1328acdd1797f1e6ff6",
+    "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "underline-empty-source",
+    "format": "docx",
+    "preserveOnly": false,
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\ul\\par}",
+    "inputSHA256": "34be90ca130ef155b94f2141b32321660effca61f68b98774f06a8de47312db3",
+    "referenceSHA256": "f59ae825d81183dc5f19e659c53198d51722c739f5343ab13b35ae5a9daf8667",
+    "runs": [
+      {
+        "text": "",
+        "underline": "single",
+        "underlineColor": null
+      }
+    ],
+    "baselineSHA256": "0d27e8bbac8b0843aff21e66af35bba92ef9f5a8e572b4bfac735ebbcfa949e7",
+    "baselineFileSHA256": "9a8144dcfd97536ac0a9e334b20a243db847fdf67643b6cca1d59aec57fdfdf4",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t></w:t></w:r></w:p></w:body></w:document>"
+  }
+]

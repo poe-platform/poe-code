@@ -204,5 +204,5 @@ fn terminal_output_failure_keeps_prior_explicit_writes() {
         .unwrap(),
         b"P6\n1 1\n255\n\0\0\xff"
     );
-    assert!(!stat_fuse_path(&fs.fuse(), b"/work/mpr:final", &Default::default()).is_ok());
+    assert!(stat_fuse_path(&fs.fuse(), b"/work/mpr:final", &Default::default()).is_err());
 }

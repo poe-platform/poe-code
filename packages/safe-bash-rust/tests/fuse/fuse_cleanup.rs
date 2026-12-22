@@ -904,7 +904,7 @@ fn cleanup_rechecks_atomic_observations_and_settles_conflicts() {
             }));
             if action == "unchanged" {
                 result.unwrap();
-                assert!(!stat_fuse_path(&storage.fuse(), b"/owned", &Default::default()).is_ok());
+                assert!(stat_fuse_path(&storage.fuse(), b"/owned", &Default::default()).is_err());
             } else {
                 assert!(
                     result

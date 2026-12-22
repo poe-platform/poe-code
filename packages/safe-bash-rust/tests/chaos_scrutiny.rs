@@ -241,7 +241,7 @@ fn chaos_syntax_errors_short_circuits_and_rm_flags_behave_per_posix() {
         .exec("false && echo should_not_write > /workspace/ghost.txt")
         .unwrap();
     assert_eq!(chain.exit_code, 1);
-    assert!(!stat_fuse_path(&vfs.fuse(), b"/workspace/ghost.txt", &Default::default()).is_ok());
+    assert!(stat_fuse_path(&vfs.fuse(), b"/workspace/ghost.txt", &Default::default()).is_err());
 
     // 3. `rm -f` on missing file succeeds with exit_code 0, while `rm` without `-f` returns 1
     let rmf = shell.exec("rm -f /workspace/missing_file.txt").unwrap();

@@ -78,7 +78,7 @@ fn sqlite_once_matches_native_script_output() {
             );
         }
         assert!(
-            !stat_fuse_path(&fs.fuse(), b"/stdout", &Default::default()).is_ok(),
+            stat_fuse_path(&fs.fuse(), b"/stdout", &Default::default()).is_err(),
             "{name}"
         );
     }

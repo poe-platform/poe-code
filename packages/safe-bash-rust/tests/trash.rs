@@ -384,8 +384,8 @@ fn ordinary_removal_is_separate_from_explicit_trash() {
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         assert!(fs.calls.lock().unwrap().is_empty());
         assert!(result.stdout.is_empty());
-        assert!(!stat_fuse_path(&fs.inner, b"/file", &Default::default()).is_ok());
-        assert!(!stat_fuse_path(&fs.inner, b"/a", &Default::default()).is_ok());
+        assert!(stat_fuse_path(&fs.inner, b"/file", &Default::default()).is_err());
+        assert!(stat_fuse_path(&fs.inner, b"/a", &Default::default()).is_err());
         assert_eq!(
             fs.inner
                 .read(held.path.entry.ino, held.fh, 0, 5, &Default::default())
@@ -440,7 +440,7 @@ fn ordinary_removal_is_separate_from_explicit_trash() {
         assert!(interactive.stderr.contains("descend into directory"));
         assert!(interactive.stderr.contains("remove regular file"));
         assert!(fs.calls.lock().unwrap().is_empty());
-        assert!(!stat_fuse_path(&fs.inner, b"/a", &Default::default()).is_ok());
+        assert!(stat_fuse_path(&fs.inner, b"/a", &Default::default()).is_err());
         run_fuse_future(mkdir_fuse_path(
             &fs.inner,
             b"/a/sub",

@@ -120,7 +120,7 @@ fn mv_rejects_colliding_operands_and_preserves_both_reports() {
                 .unwrap(),
                 b"alpha\n"
             );
-            assert!(!stat_fuse_path(&fs.fuse(), b"/teamA/report", &Default::default()).is_ok());
+            assert!(stat_fuse_path(&fs.fuse(), b"/teamA/report", &Default::default()).is_err());
             assert_eq!(
                 run_fuse_future(read_fuse_file(
                     &fs.fuse(),
@@ -186,7 +186,7 @@ fn mv_collision_continues_other_operands_and_resets_on_next_invocation() {
         .unwrap(),
         b"other\n"
     );
-    assert!(!stat_fuse_path(&fs.fuse(), b"/teamB/other", &Default::default()).is_ok());
+    assert!(stat_fuse_path(&fs.fuse(), b"/teamB/other", &Default::default()).is_err());
     let later = shell.exec("mv teamB/report dest").unwrap();
     assert_eq!(later.exit_code, 0, "{later:?}");
     assert_eq!(
@@ -198,7 +198,7 @@ fn mv_collision_continues_other_operands_and_resets_on_next_invocation() {
         .unwrap(),
         b"beta\n"
     );
-    assert!(!stat_fuse_path(&fs.fuse(), b"/teamB/report", &Default::default()).is_ok());
+    assert!(stat_fuse_path(&fs.fuse(), b"/teamB/report", &Default::default()).is_err());
 }
 
 #[test]
@@ -227,8 +227,8 @@ fn mv_numbered_backups_preserve_colliding_sources() {
         .unwrap(),
         b"alpha\n"
     );
-    assert!(!stat_fuse_path(&fs.fuse(), b"/teamA/report", &Default::default()).is_ok());
-    assert!(!stat_fuse_path(&fs.fuse(), b"/teamB/report", &Default::default()).is_ok());
+    assert!(stat_fuse_path(&fs.fuse(), b"/teamA/report", &Default::default()).is_err());
+    assert!(stat_fuse_path(&fs.fuse(), b"/teamB/report", &Default::default()).is_err());
 }
 
 #[test]
@@ -250,7 +250,7 @@ fn mv_failed_or_declined_move_does_not_reserve_destination() {
             .unwrap(),
             b"beta\n"
         );
-        assert!(!stat_fuse_path(&fs.fuse(), b"/teamB/report", &Default::default()).is_ok());
+        assert!(stat_fuse_path(&fs.fuse(), b"/teamB/report", &Default::default()).is_err());
     }
 }
 
@@ -274,7 +274,7 @@ fn mv_interactive_confirmation_cannot_overwrite_a_just_created_file() {
         .unwrap(),
         b"alpha\n"
     );
-    assert!(!stat_fuse_path(&fs.fuse(), b"/teamA/report", &Default::default()).is_ok());
+    assert!(stat_fuse_path(&fs.fuse(), b"/teamA/report", &Default::default()).is_err());
     assert_eq!(
         run_fuse_future(read_fuse_file(
             &fs.fuse(),
@@ -326,7 +326,7 @@ fn mv_no_clobber_and_update_keep_the_first_move() {
             .unwrap(),
             b"alpha\n"
         );
-        assert!(!stat_fuse_path(&fs.fuse(), b"/teamA/report", &Default::default()).is_ok());
+        assert!(stat_fuse_path(&fs.fuse(), b"/teamA/report", &Default::default()).is_err());
         assert_eq!(
             run_fuse_future(read_fuse_file(
                 &fs.fuse(),
@@ -384,8 +384,8 @@ fn mv_still_replaces_empty_directories() {
         .unwrap(),
         b"kept"
     );
-    assert!(!stat_fuse_path(&fs.fuse(), b"/teamA/folder", &Default::default()).is_ok());
-    assert!(!stat_fuse_path(&fs.fuse(), b"/teamB/folder", &Default::default()).is_ok());
+    assert!(stat_fuse_path(&fs.fuse(), b"/teamA/folder", &Default::default()).is_err());
+    assert!(stat_fuse_path(&fs.fuse(), b"/teamB/folder", &Default::default()).is_err());
 }
 
 #[test]
@@ -538,7 +538,7 @@ fn mv_cross_device_collision_preserves_second_source() {
         .unwrap(),
         b"alpha\n"
     );
-    assert!(!stat_fuse_path(&source.fuse(), b"/teamA/report", &Default::default()).is_ok());
+    assert!(stat_fuse_path(&source.fuse(), b"/teamA/report", &Default::default()).is_err());
     assert_eq!(
         run_fuse_future(read_fuse_file(
             &source.fuse(),

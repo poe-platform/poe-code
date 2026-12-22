@@ -448,7 +448,7 @@ fn revision_guarded_recursive_removal_stays_atomic_even_with_native_capability()
         },
     ))
     .unwrap();
-    assert!(!stat_fuse_path(&storage.fuse(), b"/tree", &Default::default()).is_ok());
+    assert!(stat_fuse_path(&storage.fuse(), b"/tree", &Default::default()).is_err());
     assert_eq!(*fs.native_calls.lock().unwrap(), 0);
     assert_eq!(*fs.atomic_calls.lock().unwrap(), 1);
     assert!(

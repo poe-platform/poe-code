@@ -157,7 +157,7 @@ fn invalid_audio_graph_does_not_publish_or_replace_output() {
             assert_ne!(result.exit_code, 0, "{graph} {options}: {result:?}");
             assert!(result.stdout.is_empty());
             assert!(!result.stderr.is_empty());
-            assert!(!stat_fuse_path(&fs.fuse(), b"/new.wav", &Default::default()).is_ok());
+            assert!(stat_fuse_path(&fs.fuse(), b"/new.wav", &Default::default()).is_err());
             assert_eq!(
                 run_fuse_future(read_fuse_file(
                     &fs.fuse(),

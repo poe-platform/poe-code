@@ -240,7 +240,7 @@ fn pdf_validation_distinguishes_metadata_from_page_content() {
                 );
                 assert!(result.stdout.is_empty());
                 assert!(!result.stderr.is_empty());
-                assert!(!stat_fuse_path(&fs.fuse(), b"/page-1.png", &Default::default()).is_ok());
+                assert!(stat_fuse_path(&fs.fuse(), b"/page-1.png", &Default::default()).is_err());
                 if command != "pdfinfo" {
                     run_fuse_future(write_fuse_file(
                         &fs.fuse(),
@@ -434,7 +434,7 @@ fn legacy_documents_and_password_protected_pdfs_keep_their_supported_behavior() 
                 assert_ne!(result.exit_code, 0);
                 assert!(result.stderr.contains("password"));
                 assert!(
-                    !stat_fuse_path(&fs.fuse(), b"/encrypted.png", &Default::default()).is_ok()
+                    stat_fuse_path(&fs.fuse(), b"/encrypted.png", &Default::default()).is_err()
                 );
             } else {
                 assert_eq!(result.exit_code, 0, "{command}: {}", result.stderr);

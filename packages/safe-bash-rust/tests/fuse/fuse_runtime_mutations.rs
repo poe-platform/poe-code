@@ -43,7 +43,7 @@ fn mutation_parent_retains_authority_and_enforces_raw_path_limits() {
     fs.forget(created.entry.ino, 1).unwrap();
     target.path.forget().unwrap();
     assert!(stat_fuse_path(&storage.fuse(), b"/moved/file", &Default::default()).is_ok());
-    assert!(!stat_fuse_path(&storage.fuse(), b"/dir/file", &Default::default()).is_ok());
+    assert!(stat_fuse_path(&storage.fuse(), b"/dir/file", &Default::default()).is_err());
     let options = ResolveFusePathOptions {
         path_limits: Some(FusePathLimits {
             max_path_bytes: 8,
@@ -329,7 +329,7 @@ fn ordinary_recursive_removal_and_conditional_tree_removal_keep_distinct_guards(
         },
     ))
     .unwrap();
-    assert!(!stat_fuse_path(&storage.fuse(), b"/tree", &Default::default()).is_ok());
+    assert!(stat_fuse_path(&storage.fuse(), b"/tree", &Default::default()).is_err());
     fuse_async::block_on(remove_fuse_path(
         &fs,
         b"/missing/child",
@@ -416,7 +416,7 @@ fn trailing_slashes_and_exclusive_rename_preserve_entries_on_refusal() {
         .starts_with("ENOENT:")
     );
     fuse_async::block_on(rmdir_fuse_path(&fs, b"/empty", None, &Default::default())).unwrap();
-    assert!(!stat_fuse_path(&storage.fuse(), b"/empty", &Default::default()).is_ok());
+    assert!(stat_fuse_path(&storage.fuse(), b"/empty", &Default::default()).is_err());
     assert_eq!(
         run_fuse_future(read_fuse_file(
             &storage.fuse(),
@@ -670,7 +670,7 @@ fn recursive_removal_continues_when_an_enumerated_child_directory_disappears() {
         ))
         .unwrap();
         assert_eq!(*fs.injected_faults.lock().unwrap(), [disappear_on]);
-        assert!(!stat_fuse_path(&storage.fuse(), b"/tree", &Default::default()).is_ok());
+        assert!(stat_fuse_path(&storage.fuse(), b"/tree", &Default::default()).is_err());
         assert_eq!(
             fs.lookups.load(std::sync::atomic::Ordering::Relaxed),
             fs.forgets.load(std::sync::atomic::Ordering::Relaxed)
@@ -829,7 +829,7 @@ fn recursive_removal_reopens_bounded_batches_after_namespace_changes() {
         },
     ))
     .unwrap();
-    assert!(!stat_fuse_path(&storage.fuse(), b"/tree", &Default::default()).is_ok());
+    assert!(stat_fuse_path(&storage.fuse(), b"/tree", &Default::default()).is_err());
 }
 
 #[test]
@@ -1059,6 +1059,6 @@ fn recursive_mkdir_preserves_missing_walk_cleanup_without_creating_parents() {
         assert!(error.contains("parent walk cleanup"), "{error}");
         assert_eq!(fs.lookups.load(std::sync::atomic::Ordering::Relaxed), 1);
         assert_eq!(fs.forgets.load(std::sync::atomic::Ordering::Relaxed), 1);
-        assert!(!stat_fuse_path(&storage.fuse(), b"/tree/missing", &Default::default()).is_ok());
+        assert!(stat_fuse_path(&storage.fuse(), b"/tree/missing", &Default::default()).is_err());
     }
 }

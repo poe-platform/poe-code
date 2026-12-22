@@ -1540,7 +1540,7 @@ fn unsupported_output_operation_refuses_before_create_truncate_or_source_pull() 
                 b"old"
             );
         } else {
-            assert!(!stat_fuse_path(&storage.fuse(), b"/file", &Default::default()).is_ok());
+            assert!(stat_fuse_path(&storage.fuse(), b"/file", &Default::default()).is_err());
         }
         assert!(
             fuse_async::block_on(write_fuse_file_stream(
@@ -1586,7 +1586,7 @@ fn ordinary_create_follows_retained_parent_through_ancestor_rename() {
         .unwrap(),
         b"data"
     );
-    assert!(!stat_fuse_path(&storage.fuse(), b"/dir/file", &Default::default()).is_ok());
+    assert!(stat_fuse_path(&storage.fuse(), b"/dir/file", &Default::default()).is_err());
 }
 
 #[test]
@@ -1637,7 +1637,7 @@ fn output_acquisition_failures_yield_to_concurrent_cancellation() {
                 b"old"
             );
         } else {
-            assert!(!stat_fuse_path(&storage.fuse(), b"/file", &Default::default()).is_ok());
+            assert!(stat_fuse_path(&storage.fuse(), b"/file", &Default::default()).is_err());
         }
     }
 }
@@ -1917,7 +1917,7 @@ fn mixed_mount_sync_checks_the_destination_before_effects() {
                 );
             } else {
                 assert!(
-                    !stat_fuse_path(&unsupported.fuse(), b"/file", &Default::default()).is_ok()
+                    stat_fuse_path(&unsupported.fuse(), b"/file", &Default::default()).is_err()
                 );
             }
             let pulls = Arc::new(AtomicUsize::new(0));
@@ -1951,7 +1951,7 @@ fn mixed_mount_sync_checks_the_destination_before_effects() {
                 );
             } else {
                 assert!(
-                    !stat_fuse_path(&unsupported.fuse(), b"/stream", &Default::default()).is_ok()
+                    stat_fuse_path(&unsupported.fuse(), b"/stream", &Default::default()).is_err()
                 );
             }
             assert_eq!(pulls.load(Ordering::Relaxed), 0);
@@ -2096,7 +2096,7 @@ fn overlay_payload_admission_uses_the_upper_destination_before_copy_up() {
             .unwrap_err();
         assert!(error.starts_with("ENOTSUP:"), "{error}");
         assert_eq!(*destination.payload_admissions.lock().unwrap(), [operation]);
-        assert!(!stat_fuse_path(&upper.fuse(), b"/parent", &Default::default()).is_ok());
+        assert!(stat_fuse_path(&upper.fuse(), b"/parent", &Default::default()).is_err());
         assert_eq!(
             run_fuse_future(read_fuse_file(
                 &lower.fuse(),

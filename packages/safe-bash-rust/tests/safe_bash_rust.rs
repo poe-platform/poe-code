@@ -265,7 +265,7 @@ fn plugins_invoke_literal_children_in_the_current_execution() {
             "child input"
         )
     );
-    assert!(!stat_fuse_path(&fs.fuse(), b"/injected", &Default::default()).is_ok());
+    assert!(stat_fuse_path(&fs.fuse(), b"/injected", &Default::default()).is_err());
     assert_eq!(
         shell.exec("echo $X:$HOME").unwrap().stdout,
         "parent:/parent\n"

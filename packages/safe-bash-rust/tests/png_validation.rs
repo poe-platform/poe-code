@@ -64,7 +64,7 @@ fn damaged_critical_png_checksums_do_not_publish_output() {
                     b"existing output"
                 );
             } else {
-                assert!(!stat_fuse_path(&fs.fuse(), b"/result.png", &Default::default()).is_ok());
+                assert!(stat_fuse_path(&fs.fuse(), b"/result.png", &Default::default()).is_err());
             }
         }
     }
@@ -139,7 +139,7 @@ fn incomplete_iend_checksums_do_not_publish_output() {
                     b"existing output"
                 );
             } else {
-                assert!(!stat_fuse_path(&fs.fuse(), b"/result.png", &Default::default()).is_ok());
+                assert!(stat_fuse_path(&fs.fuse(), b"/result.png", &Default::default()).is_err());
             }
         }
     }

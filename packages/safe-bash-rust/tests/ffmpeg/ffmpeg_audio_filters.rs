@@ -60,7 +60,7 @@ fn unsupported_pcm_filters_fail_without_publishing_audio() {
                 "{filter}, {output}: {result:?}"
             );
             assert!(!result.used_typescript_bridge);
-            assert!(!stat_fuse_path(&fs.fuse(), b"/new.pcm", &Default::default()).is_ok());
+            assert!(stat_fuse_path(&fs.fuse(), b"/new.pcm", &Default::default()).is_err());
             assert_eq!(
                 run_fuse_future(read_fuse_file(
                     &fs.fuse(),

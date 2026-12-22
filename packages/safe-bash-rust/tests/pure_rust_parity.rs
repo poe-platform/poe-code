@@ -655,7 +655,7 @@ fn env_and_timeout_forward_nested_writes_to_the_inherited_descriptors() {
             .unwrap_err()
             .contains("maxOutputBytes")
     );
-    assert!(!stat_fuse_path(&fs.fuse(), b"/quota", &Default::default()).is_ok());
+    assert!(stat_fuse_path(&fs.fuse(), b"/quota", &Default::default()).is_err());
     shell.set_limits(safe_bash_rust::ShellLimits {
         max_output_bytes: 54,
         ..Default::default()
@@ -720,7 +720,7 @@ fn fd_rejects_invalid_argument_bytes_before_help_or_command_effects() {
                 "fd: The encoded data was not valid for encoding utf-8\n"
             )
         );
-        assert!(!stat_fuse_path(&fs.fuse(), b"/invoked", &Default::default()).is_ok());
+        assert!(stat_fuse_path(&fs.fuse(), b"/invoked", &Default::default()).is_err());
     }
     assert_eq!(shell.exec(r"fd -F $'\xc3\xbf'").unwrap().stdout, "ÿ\n");
 }
@@ -840,7 +840,7 @@ fn find_writes_each_action_to_the_inherited_descriptors() {
             .unwrap_err()
             .contains("maxOutputBytes")
     );
-    assert!(!stat_fuse_path(&fs.fuse(), b"/ran", &Default::default()).is_ok());
+    assert!(stat_fuse_path(&fs.fuse(), b"/ran", &Default::default()).is_err());
 }
 
 #[test]
@@ -973,7 +973,7 @@ fn xargs_traces_and_forwards_each_batch_before_starting_the_next() {
         (r.exit_code, r.stdout.as_str(), r.stderr.as_str()),
         (1, "", "")
     );
-    assert!(!stat_fuse_path(&fs.fuse(), b"/ran", &Default::default()).is_ok());
+    assert!(stat_fuse_path(&fs.fuse(), b"/ran", &Default::default()).is_err());
     let script = "xargs -tn1 printf %s <<< 'a b' 2>&1";
     let expected = "printf '%s' a\naprintf '%s' b\nb";
     shell.set_limits(safe_bash_rust::ShellLimits {
@@ -997,7 +997,7 @@ fn xargs_traces_and_forwards_each_batch_before_starting_the_next() {
             .contains("maxOutputBytes")
     );
     assert!(stat_fuse_path(&fs.fuse(), b"/first", &Default::default()).is_ok());
-    assert!(!stat_fuse_path(&fs.fuse(), b"/next", &Default::default()).is_ok());
+    assert!(stat_fuse_path(&fs.fuse(), b"/next", &Default::default()).is_err());
 }
 
 #[test]

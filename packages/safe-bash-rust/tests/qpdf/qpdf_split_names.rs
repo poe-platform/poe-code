@@ -197,7 +197,7 @@ fn qpdf_zero_and_nonnumeric_split_groups_preserve_existing_split_files() {
             assert!(!expected.used_typescript_bridge);
             assert!(!actual.used_typescript_bridge);
         }
-        assert!(!stat_fuse_path(&fs.fuse(), b"/out-2.pdf", &Default::default()).is_ok());
+        assert!(stat_fuse_path(&fs.fuse(), b"/out-2.pdf", &Default::default()).is_err());
         assert!(!result.used_typescript_bridge);
     }
 }

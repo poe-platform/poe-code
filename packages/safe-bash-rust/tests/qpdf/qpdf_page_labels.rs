@@ -113,7 +113,7 @@ fn invalid_page_labels_preserve_input_and_existing_or_absent_output() {
                     b"original"
                 );
             } else {
-                assert!(!stat_fuse_path(&fs.fuse(), b"/out.pdf", &Default::default()).is_ok());
+                assert!(stat_fuse_path(&fs.fuse(), b"/out.pdf", &Default::default()).is_err());
             }
         }
     }

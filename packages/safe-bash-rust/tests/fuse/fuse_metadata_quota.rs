@@ -39,7 +39,7 @@ fn root_requires_one_metadata_unit() {
         .unwrap_err()
         .starts_with("ENOSPC:")
     );
-    assert!(!stat_fuse_path(&storage.fuse(), b"/a", &Default::default()).is_ok());
+    assert!(stat_fuse_path(&storage.fuse(), b"/a", &Default::default()).is_err());
 }
 
 #[test]
@@ -261,7 +261,7 @@ fn failed_creation_refunds_its_handle_reservation() {
             .unwrap()
             .starts_with("ENOSPC:")
     );
-    assert!(!stat_fuse_path(&storage.fuse(), b"/a", &Default::default()).is_ok());
+    assert!(stat_fuse_path(&storage.fuse(), b"/a", &Default::default()).is_err());
     let file =
         fuse_async::block_on(fs.create_anonymous(fs.root(), 0o600, &Default::default())).unwrap();
     fs.forget(file.entry.ino, 1).unwrap();

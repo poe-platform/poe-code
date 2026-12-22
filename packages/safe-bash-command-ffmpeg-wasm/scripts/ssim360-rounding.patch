@@ -1,0 +1,8 @@
+--- a/libavfilter/vf_ssim360.c
++++ b/libavfilter/vf_ssim360.c
+@@ -55,0 +56 @@
++#include "v360-asinf.h"
+@@ -1052 +1053,2 @@
+-        float mid_phi = asinf(x / conversion_factor);
++        /* Reuse the native float rounding used for v360 corner selection. */
++        float mid_phi = v360_asinf(x / conversion_factor);

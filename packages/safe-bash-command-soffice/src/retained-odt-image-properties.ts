@@ -5,12 +5,12 @@ import { odtLength } from "./odt-length.js";
 import { odfBorders, type OdpCellBorders } from "./odp-cell-borders.js";
 
 /** Body picture properties resolve graphic styles without retaining images in memory. */
-export async function retainOdtImageProperties(xml: RetainedXml, stylesXml: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal): Promise<{crops: IntegerTable; monochrome: IntegerTable; grayscale: IntegerTable; watermark: IntegerTable; behindText: IntegerTable; topAndBottom: IntegerTable; outlines: SpanMap}> {
+export async function retainOdtImageProperties(xml: RetainedXml, stylesXml: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal): Promise<{crops: IntegerTable; monochrome: IntegerTable; grayscale: IntegerTable; watermark: IntegerTable; behindText: IntegerTable; wrapping: IntegerTable; outlines: SpanMap}> {
   const content = new OfficeXml(xml, storage, signal), definitions = stylesXml ? new OfficeXml(stylesXml, storage, signal) : undefined;
   await content.retain();
   if (definitions) await definitions.retain();
   const styles = new SpanMap(storage, signal), crops = new IntegerTable(storage), monochrome = new IntegerTable(storage), grayscale = new IntegerTable(storage), watermark = new IntegerTable(storage);
-  const outlines = new SpanMap(storage, signal), behindText = new IntegerTable(storage), topAndBottom = new IntegerTable(storage);
+  const outlines = new SpanMap(storage, signal), behindText = new IntegerTable(storage), wrapping = new IntegerTable(storage);
   let defaultBorders: OdpCellBorders = {};
   let defaultMargins: Record<string, string> = {};
   let count = 0, fallback: string | undefined, defaultMode: string | undefined, defaultWrap: string | undefined, defaultRunThrough: string | undefined;
@@ -87,16 +87,18 @@ export async function retainOdtImageProperties(xml: RetainedXml, stylesXml: Reta
     if ((mode ?? defaultMode)?.trim() === "greyscale") await grayscale.set(BigInt(frame.name.start), 1n);
     if ((mode ?? defaultMode)?.trim() === "watermark") await watermark.set(BigInt(frame.name.start), 1n);
     if ((wrap ?? defaultWrap)?.trim() === "run-through" && (runThrough ?? defaultRunThrough)?.trim() === "background") await behindText.set(BigInt(frame.name.start), 1n);
-    if ((wrap ?? defaultWrap)?.trim() === "none") {
+    wrap = (wrap ?? defaultWrap)?.trim();
+    if (wrap === "none" || wrap === "parallel") {
       margins = {...defaultMargins, ...margins};
-      const bytes = new Uint8Array(32), view = new DataView(bytes.buffer);
+      const bytes = new Uint8Array(33), view = new DataView(bytes.buffer);
+      view.setUint8(32, wrap === "parallel" ? 1 : 0);
       for (const [index, side] of ["left", "top", "right", "bottom"].entries()) {
         // Writer stores frame distances in twips; DrawingML uses unsigned EMUs.
         const distance = Math.max(0, Math.round(odtLength(margins[side] ?? "0pt") * 20)) * 635;
         if (!Number.isSafeInteger(distance) || distance > 4294967295) throw new Error("Invalid ODT picture wrap distance");
         view.setFloat64(index * 8, distance);
       }
-      await topAndBottom.set(BigInt(frame.name.start), BigInt(await storage.append(bytes)));
+      await wrapping.set(BigInt(frame.name.start), BigInt(await storage.append(bytes)));
     }
     clip = (clip ?? fallback)?.trim();
     if (!clip || clip === "auto") continue;
@@ -116,5 +118,5 @@ export async function retainOdtImageProperties(xml: RetainedXml, stylesXml: Reta
     for (const [index, value] of [values[3]!, values[0]!, values[1]!, values[2]!].entries()) view.setFloat64(index * 8, value);
     await crops.set(BigInt(frame.name.start), BigInt(await storage.append(bytes)));
   }
-  return {crops, monochrome, grayscale, watermark, behindText, topAndBottom, outlines};
+  return {crops, monochrome, grayscale, watermark, behindText, wrapping, outlines};
 }

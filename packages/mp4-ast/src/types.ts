@@ -422,6 +422,8 @@ export interface MediaTrack {
   readonly timecodeTrackId?: number | undefined;
   readonly timescale: number;
   readonly duration: number; // in track timescale
+  /** MP4 media duration in track ticks, before applying the edit list. */
+  readonly mediaDuration?: number | undefined;
   /** AVI strh clock and declared length, before internal timestamp normalization. */
   readonly aviTiming?: { readonly scale: number; readonly rate: number; readonly length: number } | undefined;
   /** Matroska decoder delay and seek preroll, in nanoseconds. */

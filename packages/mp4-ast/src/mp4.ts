@@ -663,11 +663,15 @@ export function parseMp4(bytes: Uint8Array, options: ParseMediaOptions = {}): Mp
       }
     }
 
+    const sampleDuration = samples.reduce((acc, s) => type === "subtitle" ? Math.max(acc, s.pts + s.duration) : acc + s.duration, 0);
+    // Flat MOV media duration is capped by mdhd and stts; fragments establish
+    // their own duration. Keep this separate from the edit presentation interval.
+    const mediaDuration = moofBoxes.length === 0 && trackDuration > 0 && sampleDuration > 0
+      ? Math.min(trackDuration, sampleDuration)
+      : sampleDuration || trackDuration || Math.round((tkhdDuration / Math.max(1, movieTimescale)) * timescale);
     const computedDuration = editList.length > 0
       ? Math.round(editList.reduce((total, edit) => total + edit.segmentDuration, 0) * timescale / movieTimescale)
-      : samples.reduce((acc, s) => type === "subtitle" ? Math.max(acc, s.pts + s.duration) : acc + s.duration, 0) ||
-      trackDuration ||
-      Math.round((tkhdDuration / Math.max(1, movieTimescale)) * timescale);
+      : mediaDuration;
 
     let decodedVideoFrames: MediaVideoFrame[] | undefined;
     if (options.decodeFrames && type === "video" && width && height) {
@@ -712,6 +716,7 @@ export function parseMp4(bytes: Uint8Array, options: ParseMediaOptions = {}): Mp
       handlerName: handlerName || undefined,
       timescale,
       duration: computedDuration,
+      mediaDuration,
       language,
       enabled,
       width,
@@ -2700,7 +2705,8 @@ export function buildProbeResultFromDoc(
       }
       firstPts = Math.round(delay * track.timescale / Math.max(1, doc.timescale));
     }
-    const duration = Math.max(0, track.duration - (track.editList?.length ? firstPts : 0));
+    const duration = Math.max(0, Math.min(track.mediaDuration ?? Infinity,
+      track.duration - (track.editList?.length ? firstPts : 0)));
     if (doc.containerFormat === "mp4" || doc.containerFormat === "mov") {
       const start = firstPts / Math.max(1, track.timescale);
       formatStart = Math.min(formatStart, start);
@@ -2752,7 +2758,7 @@ export function buildProbeResultFromDoc(
     }
     // Keep stream duration separate from the edit interval used for frames and
     // presentation length. MOV caps the complete edit list by media duration.
-    const probeDuration = track.editList?.length ? Math.max(0, Math.min(track.duration,
+    const probeDuration = track.editList?.length ? Math.max(0, Math.min(track.duration, track.mediaDuration ?? Infinity,
       materialized.samples.reduce((total, sample) => track.type === "subtitle"
         ? Math.max(total, sample.pts + sample.duration) : total + sample.duration, 0) || track.duration)) : duration;
     let stream = buildProbeStream({ ...track, duration: probeDuration }, desc, {

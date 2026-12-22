@@ -233,8 +233,10 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
     // Raw pictures need no decoder preroll; even one edit selects a packet window.
     const replayEdits = advanced && (mediaEdits > 1 || mediaEdits === 1 && codec?.codecName === 'rawvideo')
       && !(fragmented && !declaredSampleCount);
-    const trackDuration = (advanced ? editInfo?.duration : undefined)
-      ?? (duration || declaredDuration || Math.round(headerDuration / Math.max(1, movieTimescale) * timescale));
+    const mediaDuration = !fragmented && declaredDuration > 0 && duration > 0
+      ? Math.min(declaredDuration, duration)
+      : duration || declaredDuration || Math.round(headerDuration / Math.max(1, movieTimescale) * timescale);
+    const trackDuration = (advanced ? editInfo?.duration : undefined) ?? mediaDuration;
     maxDuration = Math.max(maxDuration, trackDuration / Math.max(1, timescale)); budget.checkDuration(maxDuration);
     const timestampOffset = editInfo ? editInfo.start - editInfo.mediaStart : 0;
     const simpleAudioPadding = !advanced && editCount === (editInfo?.start ? 2 : 1) && codec?.codecName === 'aac';
@@ -243,8 +245,8 @@ async function* scanProbeRecords(source: MediaProbeSource, options: Mp4PacketSca
     // MOV caps stream duration by the original media duration and the whole edit
     // list, including empty edits. Presentation length remains independent.
     const probeDuration = Math.max(0, advanced && editInfo
-      ? Math.min(duration || declaredDuration || trackDuration, trackDuration) : trackDuration);
-    const presentationDuration = Math.max(0, trackDuration - (advanced ? editInfo?.start ?? 0 : 0));
+      ? Math.min(mediaDuration, trackDuration) : trackDuration);
+    const presentationDuration = Math.max(0, Math.min(mediaDuration, trackDuration - (advanced ? editInfo?.start ?? 0 : 0)));
     const start = startPts / Math.max(1, timescale);
     formatStart = Math.min(formatStart, start);
     formatEnd = Math.max(formatEnd, start + presentationDuration / Math.max(1, timescale));

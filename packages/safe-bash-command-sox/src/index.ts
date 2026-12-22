@@ -741,7 +741,9 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         if (error instanceof Error && "code" in error && error.code === "EPIPE") throw error;
         await writeBytes(
           context.stderr,
-          new TextEncoder().encode(`sox: ${error instanceof Error ? error.message : String(error)}\n`),
+          new TextEncoder().encode(error instanceof AggregateError
+            ? error.errors.map(message => `sox FAIL sox: ${message}\n`).join("")
+            : `sox: ${error instanceof Error ? error.message : String(error)}\n`),
           context.signal
         );
         return { exitCode: 1 };

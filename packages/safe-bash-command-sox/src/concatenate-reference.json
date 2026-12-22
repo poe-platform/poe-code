@@ -1,0 +1,130 @@
+{
+  "source": "SoX 14.4.2 recorded concatenate/sequence results",
+  "cases": [
+    {
+      "name": "sox/combine371/concatenate/1/2/8000/auto",
+      "args": [
+        "-D",
+        "--combine",
+        "concatenate",
+        "audio3710.wav",
+        "audio3711.wav",
+        "-t",
+        "raw",
+        "-L",
+        "-e",
+        "signed-integer",
+        "-b",
+        "32",
+        "out371.raw"
+      ],
+      "files": {
+        "audio3710.wav": "524946465000000057415645666d74201000000001000100401f0000007d000004002000646174612c00000000000040000000c000000060000000a0ffffff7f00000080000000001f000000e1ffffff10000000f0ffffff",
+        "audio3711.wav": "524946465c00000057415645666d74201000000001000200401f000000fa00000800200064617461380000000000004000000020000000c0000000e00000006000000030000000a0000000d0ffffff7fffffff3f00000080000000c00000000000000000"
+      },
+      "exitCode": 1,
+      "stderr": "sox FAIL sox: Input files must have the same # channels\n",
+      "hex": ""
+    },
+    {
+      "name": "sox/combine371/concatenate/1/1/11025/auto",
+      "args": [
+        "-D",
+        "--combine",
+        "concatenate",
+        "audio3710.wav",
+        "audio3711.wav",
+        "-t",
+        "raw",
+        "-L",
+        "-e",
+        "signed-integer",
+        "-b",
+        "32",
+        "out371.raw"
+      ],
+      "files": {
+        "audio3710.wav": "524946465000000057415645666d74201000000001000100401f0000007d000004002000646174612c00000000000040000000c000000060000000a0ffffff7f00000080000000001f000000e1ffffff10000000f0ffffff",
+        "audio3711.wav": "524946464000000057415645666d74201000000001000100112b000044ac000004002000646174611c00000000000040000000c000000060000000a0ffffff7f0000008000000000"
+      },
+      "exitCode": 1,
+      "stderr": "sox FAIL sox: Input files must have the same sample-rate\n",
+      "hex": ""
+    },
+    {
+      "name": "sox/combine371/concatenate/2/1/16000/auto",
+      "args": [
+        "-D",
+        "--combine",
+        "concatenate",
+        "audio3710.wav",
+        "audio3711.wav",
+        "-t",
+        "raw",
+        "-L",
+        "-e",
+        "signed-integer",
+        "-b",
+        "32",
+        "out371.raw"
+      ],
+      "files": {
+        "audio3710.wav": "524946467c00000057415645666d74201000000001000200401f000000fa00000800200064617461580000000000004000000020000000c0000000e00000006000000030000000a0000000d0ffffff7fffffff3f00000080000000c000000000000000001f0000000f000000e1fffffff1ffffff1000000008000000f0fffffff8ffffff",
+        "audio3711.wav": "524946464000000057415645666d74201000000001000100803e000000fa000004002000646174611c00000000000040000000c000000060000000a0ffffff7f0000008000000000"
+      },
+      "exitCode": 1,
+      "stderr": "sox FAIL sox: Input files must have the same sample-rate\nsox FAIL sox: Input files must have the same # channels\n",
+      "hex": ""
+    },
+    {
+      "name": "sox/combine371/concatenate/1/1/8000/auto",
+      "args": [
+        "-D",
+        "--combine",
+        "concatenate",
+        "audio3710.wav",
+        "audio3711.wav",
+        "-t",
+        "raw",
+        "-L",
+        "-e",
+        "signed-integer",
+        "-b",
+        "32",
+        "out371.raw"
+      ],
+      "files": {
+        "audio3710.wav": "524946465000000057415645666d74201000000001000100401f0000007d000004002000646174612c00000000000040000000c000000060000000a0ffffff7f00000080000000001f000000e1ffffff10000000f0ffffff",
+        "audio3711.wav": "524946464000000057415645666d74201000000001000100401f0000007d000004002000646174611c00000000000040000000c000000060000000a0ffffff7f0000008000000000"
+      },
+      "exitCode": 0,
+      "stderr": "",
+      "hex": "00000040000000c000000060000000a0ffffff7f00000080000000001f000000e1ffffff10000000f0ffffff00000040000000c000000060000000a0ffffff7f0000008000000000"
+    },
+    {
+      "name": "sox/combine371/sequence/2/1/16000/auto",
+      "args": [
+        "-D",
+        "--combine",
+        "sequence",
+        "audio3710.wav",
+        "audio3711.wav",
+        "-t",
+        "raw",
+        "-L",
+        "-e",
+        "signed-integer",
+        "-b",
+        "32",
+        "out371.raw"
+      ],
+      "files": {
+        "audio3710.wav": "524946467c00000057415645666d74201000000001000200401f000000fa00000800200064617461580000000000004000000020000000c0000000e00000006000000030000000a0000000d0ffffff7fffffff3f00000080000000c000000000000000001f0000000f000000e1fffffff1ffffff1000000008000000f0fffffff8ffffff",
+        "audio3711.wav": "524946464000000057415645666d74201000000001000100803e000000fa000004002000646174611c00000000000040000000c000000060000000a0ffffff7f0000008000000000"
+      },
+      "exitCode": 0,
+      "stderr": "",
+      "hex": "00000040000000c000000060000000a0ffffff7f0000008000000000"
+    }
+  ]
+}

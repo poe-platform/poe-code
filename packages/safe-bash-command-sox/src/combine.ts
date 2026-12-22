@@ -11,6 +11,14 @@ export function combineAudio(
   memory = new AudioMemory()
 ): { streams: PcmAudio[]; clipped: number } {
   const first = inputs[0]!;
+  if (mode === "concatenate") {
+    const errors: string[] = [];
+    if (inputs.some(input => input.sampleRate !== first.sampleRate))
+      errors.push("Input files must have the same sample-rate");
+    if (inputs.some(input => input.channels.length !== first.channels.length))
+      errors.push("Input files must have the same # channels");
+    if (errors.length) throw new AggregateError(errors, errors.join("\n"));
+  }
   if (mode === "sequence" || mode === "concatenate") {
     const groups: PcmAudio[][] = [];
     for (const input of inputs) {

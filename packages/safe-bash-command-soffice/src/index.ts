@@ -5452,7 +5452,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         paragraphTabs = currentTabs;
       }
       else if (step.kind === "picture") {
-        const inline = pdf || html || editable === "docx" && !inRow && !story && step.format === "png" || editable === "odt" && (inRow || !table) && !story && step.format === "png";
+        const inline = pdf || html || editable === "docx" && !story && step.format === "png" || editable === "odt" && (inRow || !table) && !story && step.format === "png";
         if (!inline) paragraph();
         if (step.position < 0 || !step.length) throw new Error("Empty RTF picture");
         const payload = rtfBytes.subarray(step.position, step.position + step.length);
@@ -5505,12 +5505,20 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
     }
     if (b.kind === "table" && b.rows) {
       const widths = rtf ? b.columnWidths : undefined;
-      const trs = b.rows
-        .map(
-          (r) =>
-            `<w:tr>${r.map((c, column) => `<w:tc>${widths?.[column] === undefined ? "" : `<w:tcPr><w:tcW w:w="${Math.round(widths[column]! * 20)}" w:type="dxa"/></w:tcPr>`}<w:p><w:r><w:t${rtf ? ' xml:space="preserve"' : ""}>${esc(c).replaceAll("\n", rtf ? '</w:t><w:br/><w:t xml:space="preserve">' : "\n").replaceAll("\t", rtf ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t")}</w:t></w:r></w:p></w:tc>`).join("")}</w:tr>`
-        )
-        .join("");
+      const trs = b.rows.map((row, rowIndex) => `<w:tr>${row.map((cell, column) => {
+        const text = (value: string) => esc(value).replaceAll("\n", rtf ? '</w:t><w:br/><w:t xml:space="preserve">' : "\n").replaceAll("\t", rtf ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t");
+        let content = "", offset = 0;
+        if (rtf) for (const style of b.cellStyles?.[rowIndex]?.[column] ?? []) {
+          if (!style.image) continue;
+          const id = ++imageCount;
+          content += text(cell.slice(offset, style.start)) + "</w:t>" + docxInlinePicture(id, style.image.width, style.image.height) + '<w:t xml:space="preserve">';
+          media[`word/media/image${id}.png`] = style.image.bytes;
+          relationships += `<Relationship Id="image${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image${id}.png"/>`;
+          offset = style.end;
+        }
+        content += text(cell.slice(offset));
+        return `<w:tc>${widths?.[column] === undefined ? "" : `<w:tcPr><w:tcW w:w="${Math.round(widths[column]! * 20)}" w:type="dxa"/></w:tcPr>`}<w:p><w:r><w:t${rtf ? ' xml:space="preserve"' : ""}>${content}</w:t></w:r></w:p></w:tc>`;
+      }).join("")}</w:tr>`).join("");
       const grid = widths ? `<w:tblPr><w:tblW w:w="${Math.round(widths.reduce((sum, width) => sum + width, 0) * 20)}" w:type="dxa"/><w:jc w:val="left"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${widths.map(width => `<w:gridCol w:w="${Math.round(width * 20)}"/>`).join("")}</w:tblGrid>` : "";
       bodyParts.push(`<w:tbl>${grid}${trs}</w:tbl>`);
     } else {

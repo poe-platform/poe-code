@@ -1,0 +1,28 @@
+{
+  "provenance": {
+    "converter": "@matbee/libreoffice-converter 2.7.2",
+    "wrapper": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "referenceSHA256": "1aaed924c75d3802a7bb0326f51f255345fe65d4e2c2aca5965dd43b00300745"
+  },
+  "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\trowd\\trgaph0\\trleft0\\cellx4320\\cellx8640\\pard\\plain\\f0\\fs22\\kerning1\\intbl Before {\\pict\\pngblip\\picw64\\pich40\\picwgoal960\\pichgoal600 89504e470d0a1a0a0000000d4948445200000040000000280802000000c1ac6bbe0000005049444154789cedcf4111804010c03040ca817f45e005157bfd24023ad3f35bc7a8fb7947fbd7687d0303350335033503350335033503350335033503350335033503350335033503350335033503b51fb8740272258cf9ca0000000049454e44ae426082} After.\\cell\\pard\\plain\\f0\\fs22\\kerning1\\intbl RIGHT.\\cell\\row\\pard\\plain\\f0\\fs22\\kerning1 RESET.\\par}",
+  "inputSHA256": "8fe3a9126453928f8f344891d1ac329773aff1b280318f190cd455be333ac14f",
+  "paragraphs": [
+    "RESET."
+  ],
+  "cells": [
+    [
+      "Before ",
+      "image",
+      " After."
+    ],
+    [
+      "RIGHT."
+    ]
+  ],
+  "extent": [
+    609600,
+    381000
+  ],
+  "mediaSHA256": "c9e8d76b829fc03116a285af17105c921a005858357e022d5987566ffc55f5ca",
+  "rgbSHA256": "70b9da0d94ef3057cf56671766a8f88c7bfd8853234568d0f9a18f03fb1e0427"
+}

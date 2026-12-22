@@ -1,5 +1,5 @@
 import { createZipCodec, type ZipSealedArchive } from "@poe-code/office-package";
-import type { PagedStorage } from "@poe-code/safe-fs/storage";
+import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedTextSnapshot, RetainedTextBlocks } from "./retained-blocks.js";
 import { docxMetadata, docxTabMetadata, docxDocumentPrefix, docxDocumentSuffix, docxInlinePicture } from "./docx-parts.js";
 import { docxNoteHighlightColors } from "./docx-highlight.js";
@@ -22,6 +22,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
   const relationships = metadata["word/_rels/document.xml.rels"];
   delete metadata["word/_rels/document.xml.rels"];
   let linkCount = 0, imageCount = 0;
+  const images = new IntegerTable(storage);
   return retainOfficeXml(storage, (async function* () {
     yield encoder.encode(docxDocumentPrefix);
     for (let block = 0; block < snapshot.count; block++) {
@@ -49,9 +50,31 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
             const width = table.columnWidths?.[cell];
             yield encoder.encode(`<w:tc>${width === undefined ? "" : `<w:tcPr><w:tcW w:w="${Math.round(width * 20)}" w:type="dxa"/></w:tcPr>`}<w:p><w:r><w:t xml:space="preserve">`);
             const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+            const styles = table.styles?.(row, cell)[Symbol.asyncIterator]();
+            let run = await styles?.next(), offset = 0;
             for await (const bytes of table.streamCell(row, cell)) {
               signal.throwIfAborted();
-              yield encoder.encode(escape(decoder.decode(bytes, {stream: true})).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">').replaceAll("\t", '</w:t><w:tab/><w:t xml:space="preserve">'));
+              let start = 0;
+              // Consume text and image spans together, including placeholders that
+              // cross a storage-page boundary. No cell text or media is buffered.
+              while (run && !run.done) {
+                const {image, start: from, length} = run.value;
+                if (!image) {run = await styles!.next(); continue;}
+                if (from >= offset + bytes.length) break;
+                const before = Math.max(start, from - offset);
+                yield encoder.encode(escape(decoder.decode(bytes.subarray(start, before), {stream: true})).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">').replaceAll("\t", '</w:t><w:tab/><w:t xml:space="preserve">'));
+                if (from >= offset) {
+                  const id = ++imageCount;
+                  await images.set(BigInt(id * 2), BigInt(image.position));
+                  await images.set(BigInt(id * 2 + 1), BigInt(image.size));
+                  yield encoder.encode(escape(decoder.decode()) + "</w:t>" + docxInlinePicture(id, image.width, image.height) + '<w:t xml:space="preserve">');
+                }
+                start = Math.min(bytes.length, from + length - offset);
+                if (from + length > offset + bytes.length) break;
+                run = await styles!.next();
+              }
+              yield encoder.encode(escape(decoder.decode(bytes.subarray(start), {stream: true})).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">').replaceAll("\t", '</w:t><w:tab/><w:t xml:space="preserve">'));
+              offset += bytes.length;
             }
             yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r></w:p></w:tc>");
           }
@@ -116,7 +139,10 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
           highlight = background;
         }
         if (run.image) {
-          yield encoder.encode(escape(decoder.decode()) + '</w:t>' + docxInlinePicture(++imageCount, run.image.width, run.image.height) + '<w:t xml:space="preserve">');
+          const id = ++imageCount;
+          await images.set(BigInt(id * 2), BigInt(run.image.position));
+          await images.set(BigInt(id * 2 + 1), BigInt(run.image.size));
+          yield encoder.encode(escape(decoder.decode()) + '</w:t>' + docxInlinePicture(id, run.image.width, run.image.height) + '<w:t xml:space="preserve">');
           continue;
         }
         for await (const bytes of text.streamBlock(snapshot, block, run)) yield encoder.encode(escape(decoder.decode(bytes, { stream: true })).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">').replaceAll("\t", text.defaultTabStop === 36 ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t"));
@@ -147,13 +173,12 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
     if (!relationships && !linkCount && !imageCount) return;
     yield {name: "word/_rels/document.xml.rels", source: (async function* () {
       yield encoder.encode((relationships ?? '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>').replace("</Relationships>", ""));
-      let id = 0, imageId = 0;
+      let id = 0;
       for (let block = 0; block < snapshot.count; block++) {
         signal.throwIfAborted();
         if (await text.table?.(snapshot, block) || await text.pageBreak?.(snapshot, block) === "always" || !text.styles) continue;
         let uri: {position: number; size: number} | undefined;
         for await (const run of text.styles(snapshot, block)) {
-          if (run.image) yield encoder.encode(`<Relationship Id="image${++imageId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image${imageId}.png"/>`);
           if (uri?.position === run.uri?.position && uri?.size === run.uri?.size) continue;
           uri = run.uri;
           if (!uri) continue;
@@ -166,22 +191,21 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
           yield encoder.encode(escape(decoder.decode()).replaceAll('"', "&quot;") + '"/>');
         }
       }
+      for (let id = 1; id <= imageCount; id++) {
+        signal.throwIfAborted();
+        yield encoder.encode(`<Relationship Id="image${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image${id}.png"/>`);
+      }
       yield encoder.encode("</Relationships>");
     })()};
-    let imageId = 0;
-    if (imageCount) for (let block = 0; block < snapshot.count; block++) {
+    for (let id = 1; id <= imageCount; id++) {
       signal.throwIfAborted();
-      if (await text.table?.(snapshot, block) || await text.pageBreak?.(snapshot, block) === "always" || !text.styles) continue;
-      for await (const run of text.styles(snapshot, block)) {
-        const image = run.image;
-        if (!image) continue;
-        yield {name: `word/media/image${++imageId}.png`, source: (async function* () {
-          for (let offset = 0; offset < image.size; offset += 16384) {
-            signal.throwIfAborted();
-            yield await storage.read(image.position + offset, Math.min(16384, image.size - offset));
-          }
-        })()};
-      }
+      const position = Number(await images.get(BigInt(id * 2))), size = Number(await images.get(BigInt(id * 2 + 1)));
+      yield {name: `word/media/image${id}.png`, source: (async function* () {
+        for (let offset = 0; offset < size; offset += 16384) {
+          signal.throwIfAborted();
+          yield await storage.read(position + offset, Math.min(16384, size - offset));
+        }
+      })()};
     }
   })()});
 }

@@ -1243,13 +1243,13 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
                 (paragraph.size || paragraph.sourceFontFamily ? `<style:text-properties${paragraph.size ? ` fo:font-size="${paragraph.size}pt"` : ""}${paragraph.sourceFontFamily ? ` fo:font-family="${escape(paragraph.sourceFontFamily)}"` : ""}/>` : ""));
               await append(body, `<text:p text:style-name="${name}">`);
               firstParagraph = false;
-              await styledText(body, paragraph.text, paragraph.styles, paragraph.notes, 0, pictures, paragraph.bookmarks);
+              await styledText(body, paragraph.text, paragraph.styles, paragraph.notes, 0, pictures, paragraph.bookmarks, true);
               if (pictures) pictures.paragraph++;
               await append(body, "</text:p>");
             }
             if (firstParagraph) {
               await append(body, "<text:p>");
-              await styledText(body, table.streamCell(row, column), table.styles!(row, column), [], 0, pictures);
+              await styledText(body, table.streamCell(row, column), table.styles!(row, column), [], 0, pictures, undefined, true);
               await append(body, "</text:p>");
             }
           } finally { await iterator?.return?.(); }

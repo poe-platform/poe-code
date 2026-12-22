@@ -1,0 +1,42 @@
+[
+  {
+    "name": "center",
+    "sha256": "107d8ed14dbfe0f7bfb11c0da756ccaeb9b1612f91224fe77bcbc5636ed00c75",
+    "base": "Base",
+    "annotation": "hint",
+    "alignment": "center",
+    "position": "above",
+    "annotationSize": "6pt"
+  },
+  {
+    "name": "left",
+    "sha256": "285072daed07244b5b005b2ae38198ee18272fb9a4a1977a345a42b34be591ce",
+    "base": "Base",
+    "annotation": "hint",
+    "alignment": "left",
+    "position": "above",
+    "annotationSize": "6pt"
+  },
+  {
+    "name": "right",
+    "sha256": "b38429689d7602fc4e952f424eed9c335d635835c429b9229326ee13fd1c2c4f",
+    "base": "Base",
+    "annotation": "hint",
+    "alignment": "right",
+    "position": "above",
+    "annotationSize": "6pt"
+  },
+  {
+    "name": "distributeSpace",
+    "sha256": "7aa584bf870ecd5cb14f480e9e3162d66c30adca49fb9a1991a7dbf1379a6f16",
+    "base": "Base",
+    "annotation": "hint",
+    "alignment": "distribute-space",
+    "position": "above",
+    "annotationSize": "6pt"
+  },
+  {
+    "name": "plain",
+    "sha256": "e3349a871aecd4f57f451f3503652b19008303869d8831c1b7aff90df632b74f"
+  }
+]

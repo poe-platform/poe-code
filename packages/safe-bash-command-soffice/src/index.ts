@@ -5343,7 +5343,10 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false): Uint8Arr
   if (pageSize) {
     const width = Math.round(docxPageDimension(String(Math.round(pageSize.width * 20)), 612) * 20);
     const height = Math.round(docxPageDimension(String(Math.round(pageSize.height * 20)), 792) * 20);
-    if (width !== 12240 || height !== 15840) bodyParts.push(`<w:sectPr><w:pgSz w:w="${width}" w:h="${height}"/></w:sectPr>`);
+    const size = width !== 12240 || height !== 15840 ? `<w:pgSz w:w="${width}" w:h="${height}"/>` : "";
+    const margins = pageSize.margins;
+    const margin = margins && (margins.left !== 72 || margins.right !== 72 || margins.top !== 72 || margins.bottom !== 72) ? `<w:pgMar w:left="${Math.round(margins.left * 20)}" w:right="${Math.round(margins.right * 20)}" w:top="${Math.round(margins.top * 20)}" w:bottom="${Math.round(margins.bottom * 20)}"/>` : "";
+    if (size || margin) bodyParts.push(`<w:sectPr>${size}${margin}</w:sectPr>`);
   }
   const enc = new TextEncoder();
   return createStoredZipArchive({

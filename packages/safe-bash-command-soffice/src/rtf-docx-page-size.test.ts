@@ -15,17 +15,19 @@ const encode = (value: string) => new TextEncoder().encode(value);
 const hash = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
 const attr = (node: XmlElement, name: string) => node.attributes.find(a => a.name === name)?.value;
 function* elements(node: XmlElement): Generator<XmlElement> {yield node; for (const child of node.children) yield* elements(child);}
-function inspect(bytes: Uint8Array) {
+function inspect(bytes: Uint8Array, expectedMargins = {left: 1440, right: 1440, top: 1440, bottom: 1440}) {
   const parts = readZipArchiveEntries(bytes), root = parseXml(new TextDecoder().decode(parts.get("word/document.xml")), {retainContent: true});
-  const all = [...elements(root)], sizes = all.filter(n => n.name === "w:pgSz"), sections = all.filter(n => n.name === "w:sectPr");
+  const all = [...elements(root)], sizes = all.filter(n => n.name === "w:pgSz"), sections = all.filter(n => n.name === "w:sectPr"), margins = all.filter(n => n.name === "w:pgMar");
   assert.ok(sizes.length <= 1);
-  if (sizes.length) {
+  if (sizes.length || margins.length) {
     assert.equal(sections.length, 1);
-    assert.deepEqual(sections[0]!.children, sizes);
-    assert.deepEqual(sizes[0]!.attributes.map(a => a.name).sort(), ["w:h", "w:w"]);
+    assert.deepEqual(sections[0]!.children, [...sizes, ...margins]);
+    if (sizes.length) assert.deepEqual(sizes[0]!.attributes.map(a => a.name).sort(), ["w:h", "w:w"]);
     assert.equal(all.find(n => n.name === "w:body")!.children.at(-1), sections[0]);
   }
-  assert.ok(!all.some(n => n.name === "w:pgMar"), "page margins retain their existing omission");
+  assert.equal(margins.length, Object.values(expectedMargins).some(value => value !== 1440) ? 1 : 0);
+  if (margins.length) assert.deepEqual(Object.fromEntries(margins[0]!.attributes.map(a => [a.name, Number(a.value)])),
+    Object.fromEntries(Object.entries(expectedMargins).map(([side, value]) => ["w:" + side, value])));
   assert.deepEqual([...parts.keys()].sort(), ["word/document.xml", ...Object.keys(controls.parts)].sort());
   for (const [name, digest] of Object.entries(controls.parts)) assert.equal(hash(parts.get(name)!), digest, name);
   return {root, width: sizes[0] ? Number(attr(sizes[0], "w:w")) : 12240, height: sizes[0] ? Number(attr(sizes[0], "w:h")) : 15840,
@@ -34,12 +36,12 @@ function inspect(bytes: Uint8Array) {
 function unchangedProperties(actual: ReturnType<typeof inspect>, digest: string) {
   const escape = (v: string) => v.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
   const canonical = (node: XmlElement): string => {
-    if (node.name === "w:pgSz") return "";
+    if (node.name === "w:pgSz" || node.name === "w:pgMar") return "";
     const content = node.content.map(c => c.kind === "element" ? canonical(c) : c.kind === "text" ? escape(c.text) : "").join("");
     if (node.name === "w:sectPr" && !content && !node.attributes.length) return "";
     return `<${node.name}${node.attributes.map(a => ` ${a.name}="${escape(a.value)}"`).sort().join("")}>${content}</${node.name}>`;
   };
-  assert.equal(hash(canonical(actual.root)), digest, "only page dimensions may change; preserve margins, text, fonts, paragraph properties and other XML");
+  assert.equal(hash(canonical(actual.root)), digest, "preserve text, fonts, paragraph properties and other XML; page dimensions and margins are checked separately");
 }
 const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};
 
@@ -52,11 +54,11 @@ it(`preserves recorded RTF DOCX page dimensions: ${sample.name} (${route})`, asy
     const args = ["--convert-to", "docx", "/input.rtf"];
     const result = route === "sync" ? runSofficeCliSync(args, files) : await runSofficeFileCli(args, {filesystem: fs, ...sinks});
     assert.equal(result.exitCode, 0);
-    const bytes = route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx"), actual = inspect(bytes);
+    const bytes = route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx"), actual = inspect(bytes, sample.margins);
     assert.deepEqual([actual.width, actual.height], [sample.width, sample.height]);
     assert.equal(hash(actual.text), sample.textSHA256);
     unchangedProperties(actual, sample.baselineContentSHA256);
-    if (sample.width === 12240 && sample.height === 15840) assert.equal(hash(bytes), route === "file" ? sample.baselineFileSHA256 : sample.baselineSHA256, "default/margin controls remain byte-identical");
+    if (sample.width === 12240 && sample.height === 15840 && Object.values(sample.margins).every(value => value === 1440)) assert.equal(hash(bytes), route === "file" ? sample.baselineFileSHA256 : sample.baselineSHA256, "default/margin controls remain byte-identical");
     assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), input);
   } finally {await fs.destroy();}
 });

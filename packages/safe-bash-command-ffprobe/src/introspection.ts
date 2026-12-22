@@ -9,6 +9,8 @@ import filterHelp from "./filter-help.json" with { type: "json" };
 // Recorded FFmpeg 7.0.2 AVOptions for the supported local protocols.
 import protocolHelp from "./protocol-help.json" with { type: "json" };
 
+const inputProtocols = ["file", "pipe", "concat", "data", "subfile"];
+
 export const streamDispositionNames: readonly string[] = [
   "default", "dub", "original", "comment", "lyrics", "karaoke", "forced",
   "hearing_impaired", "visual_impaired", "clean_effects", "attached_pic", "timed_thumbnails",
@@ -34,6 +36,7 @@ export function formatIntrospectionOutput(
 
   if ((flag === "-h" || flag === "-?" || flag === "-help" || flag === "--help") && target?.startsWith("protocol=")) {
     const name = target.slice("protocol=".length);
+    if (!inputProtocols.includes(name)) return `Unknown protocol '${name}'.\n`;
     if (Object.hasOwn(protocolHelp, name)) return protocolHelp[name as keyof typeof protocolHelp];
   }
 
@@ -270,7 +273,7 @@ Third-party components retain their own licenses; see the package LICENSE and de
   }
 
   if (flag === "-protocols") {
-    return ["Supported file protocols:", "Input:", "  file", "  pipe", "  concat", "  data", "  subfile", "Output:", "  file", "  pipe", ""].join("\n");
+    return ["Supported file protocols:", "Input:", ...inputProtocols.map(name => `  ${name}`), "Output:", "  file", "  pipe", ""].join("\n");
   }
 
   if (flag === "-bsfs") {

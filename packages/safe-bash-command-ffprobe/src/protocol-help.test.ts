@@ -19,11 +19,11 @@ for (const [name, expected] of Object.entries(pages)) {
   });
 }
 
-it("keeps bare and filter help and unknown protocol fallback", () => {
+it("keeps bare and filter help and reports unknown protocols", () => {
   expect(evalSyncFfprobe(undefined, ["-h"])).toBe("Multimedia stream analyzer (safe-bash pure-AST engine)\nusage: ffprobe [options] input_file\n");
   expect(evalSyncFfprobe(undefined, ["-h", "filter=atempo"])).toContain("Filter atempo\n");
   for (const name of ["unknown", "constructor", "__proto__"]) {
-    expect(evalSyncFfprobe(undefined, ["-h", `protocol=${name}`])).toBe(evalSyncFfprobe(undefined, ["-h"]));
+    expect(evalSyncFfprobe(undefined, ["-h", `protocol=${name}`])).toBe(`Unknown protocol '${name}'.\n`);
   }
 });
 

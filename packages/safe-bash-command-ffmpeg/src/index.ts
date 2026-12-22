@@ -2015,7 +2015,7 @@ function parseChannelSplit(spec: string): { input: string[]; selected: string[] 
 
 async function panAudio(
   spec: string, channels: MediaAudioData["channelData"], channelMask: number | undefined, sampleFormat: string,
-  budget: MediaBudgetTracker, signal?: AbortSignal
+  budget: MediaBudgetTracker, signal?: AbortSignal, rematrix?: { maxval: number; volume: number }
 ): Promise<{ channels: (Float32Array | Float64Array)[]; channelMask: number; channelNames: string[]; pureMapping: boolean }> {
   let expression = "";
   const options = spec.split(":");
@@ -2226,6 +2226,16 @@ async function panAudio(
         gains[0]![input] = (gains[0]![input]! + gains[1]![input]!) * gain;
       }
       gains[1]!.fill(0);
+    }
+  }
+  if (rematrix) {
+    // SWR normalizes the whole matrix against its loudest row before Q15 rounding.
+    const maximum = Math.max(...gains.map(row => row.reduce((sum, gain) => sum + Math.abs(gain), 0)));
+    const normalization = rematrix.volume < 0 ? -rematrix.volume / rematrix.maxval
+      : Math.max(1, maximum / rematrix.maxval);
+    const volume = rematrix.volume > 0 ? rematrix.volume : 1;
+    for (const row of gains) for (let input = 0; input < row.length; input++) {
+      row[input] = row[input]! / normalization * volume;
     }
   }
   // Pure channel selection must retain the source sample precision.
@@ -17517,7 +17527,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       }
                       if (filterName === "aformat" && !autoConversionFilters) throw new Error(audioConversionDisabled);
                       // Integer rematrixing normalizes the contributing speakers.
-                      const assignment = ["u8", "u8p", "s16", "s16p", "s32", "s32p", "s64", "s64p"].includes(outputSampleFormat) ? "<" : "=";
+                      const integerOutput = ["u8", "u8p", "s16", "s16p", "s32", "s32p", "s64", "s64p"].includes(outputSampleFormat);
+                      const rematrix = filterName === "aresample" && !twoPointOneMono && !sevenPointOneMono && !multichannelStereo && matrixMaxval !== undefined
+                        ? { maxval: matrixMaxval || (integerOutput ? 1 : Infinity), volume: remixVolume } : undefined;
+                      const assignment = integerOutput && !rematrix ? "<" : "=";
                       let monoGains: number[] | undefined;
                       if (twoPointOneMono || sevenPointOneMono) {
                         const surroundGain = Math.fround(surroundLevel ?? Math.SQRT1_2) * Math.SQRT1_2;
@@ -17624,7 +17637,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         !["dbl", "dblp", "s64", "s64p"].includes(inputSampleFormat) ? "flt"
                         : stretched.length === 1 && ["dbl", "dblp"].includes(inputSampleFormat) && ["flt", "fltp"].includes(panSampleFormat) ? "dbl"
                         : panSampleFormat;
-                      const mixed = await panAudio(expression, stretched, filteredChannelMask, mixSampleFormat, budget, context.signal);
+                      const mixed = await panAudio(expression, stretched, filteredChannelMask, mixSampleFormat, budget, context.signal, rematrix);
+                      if (rematrix) remixVolume = 1;
                       stretched = mixed.channels;
                       filteredChannelMask = mixed.channelMask;
                       filteredChannelNames = undefined;

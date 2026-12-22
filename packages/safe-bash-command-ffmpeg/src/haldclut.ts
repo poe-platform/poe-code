@@ -5,7 +5,7 @@ import { parseFilterBoolean } from "./filter-boolean.js";
 export async function haldclut(
   main: MediaVideoFrame[], reference: MediaVideoFrame[], argument: string, budget: MediaBudgetTracker, signal?: AbortSignal
 ): Promise<MediaVideoFrame[]> {
-  let first = false, shortest = false, repeatLast = true, eofAction = "repeat", interpolation = "tetrahedral";
+  let first = false, shortest = false, repeatLast = true, nearest = false, eofAction = "repeat", interpolation = "tetrahedral";
   for (const [index, part] of (argument ? argument.split(":") : []).entries()) {
     const separator = part.indexOf("=");
     const key = separator < 0 && index === 0 ? "interp" : part.slice(0, separator).trim();
@@ -16,6 +16,7 @@ export async function haldclut(
     else if (key === "shortest") shortest = parseFilterBoolean(value, "haldclut: invalid shortest");
     else if (key === "repeatlast") repeatLast = parseFilterBoolean(value, "haldclut: invalid repeatlast");
     else if (key === "eof_action" && ["repeat", "endall", "pass", "0", "1", "2"].includes(value)) eofAction = value;
+    else if (key === "ts_sync_mode" && ["default", "nearest", "0", "1"].includes(value)) nearest = value === "nearest" || value === "1";
     else throw new Error(`haldclut: unsupported option ${part}`);
   }
   if (!["nearest", "0"].includes(interpolation)) throw new Error("haldclut: only nearest interpolation is supported");
@@ -24,21 +25,29 @@ export async function haldclut(
   if (main.length && !reference.length) throw new Error("haldclut: requires a CLUT frame");
   const output: MediaVideoFrame[] = [];
   const lastPts = reference.at(-1)?.ptsSeconds ?? -Infinity;
-  let clutIndex = 0, retainedBytes = 0;
+  let clutIndex = -1, retainedBytes = 0;
   try {
-    for (const frame of main) {
+    for (let index = 0; index < main.length || !shortest && repeatLast && clutIndex + 1 < reference.length; index++) {
+      const frame = main[index] ?? main.at(-1);
+      if (!frame) break;
+      // Once the main input ends, remaining CLUT timestamps repeat its final picture.
+      const timing = main[index] ?? reference[clutIndex + 1]!;
       await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
-      if (shortest && frame.ptsSeconds > lastPts + 1e-9) break;
-      if (!repeatLast && frame.ptsSeconds > lastPts + 1e-9) {
+      if (shortest && timing.ptsSeconds > lastPts + 1e-9) break;
+      if (!repeatLast && timing.ptsSeconds > lastPts + 1e-9) {
         output.push(frame);
         continue;
       }
-      if (!first) while (reference[clutIndex + 1] && reference[clutIndex + 1]!.ptsSeconds <= frame.ptsSeconds + 1e-9) {
+      while (reference[clutIndex + 1]) {
+        const next = reference[clutIndex + 1]!, previous = reference[clutIndex];
+        // Midpoint ties retain the earlier CLUT, matching FFmpeg framesync.
+        if (next.ptsSeconds > timing.ptsSeconds + 1e-9 && !(nearest && previous &&
+            next.ptsSeconds - timing.ptsSeconds < timing.ptsSeconds - previous.ptsSeconds - 1e-9)) break;
         clutIndex++;
-        if (clutIndex % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+        if (clutIndex % 4096 === 4095) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
       }
-      const clut = reference[clutIndex]!;
-      if (clut.ptsSeconds > frame.ptsSeconds + 1e-9) throw new Error("haldclut: CLUT must start no later than the main input");
+      if (clutIndex < 0) throw new Error("haldclut: CLUT must start no later than the main input");
+      const clut = reference[first ? 0 : clutIndex]!;
       const level = Math.round(Math.cbrt(clut.width));
       if (level < 2 || level ** 3 !== clut.width || clut.width !== clut.height ||
           clut.data.length !== clut.width * clut.height * 4) {
@@ -47,8 +56,8 @@ export async function haldclut(
       if (frame.data.length !== frame.width * frame.height * 4) throw new Error("haldclut: invalid RGBA frame");
       const size = level * level, scale = (size - 1) / 255;
       budget.recordFrame(frame.width, frame.height);
-      retainedBytes += frame.data.length;
-      budget.allocateMemory(frame.data.length);
+      retainedBytes += frame.data.length + 136;
+      budget.allocateMemory(frame.data.length + 136);
       const data = new Uint8Array(frame.data.length);
       for (let start = 0; start < frame.width * frame.height; start += 4096) {
         await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
@@ -66,7 +75,7 @@ export async function haldclut(
           data[offset + 3] = frame.data[offset + 3]!;
         }
       }
-      const mapped = { ...frame, data };
+      const mapped = { ...frame, ptsSeconds: timing.ptsSeconds, data };
       delete mapped.native;
       output.push(mapped);
     }

@@ -36,6 +36,43 @@ it("writes native video statistics to the selected virtual file and preserves me
   assert.equal(result.volume.readFileSync("/side", "utf8"), rows.join(""));
 });
 
+for (const version of ["1", "2"]) {
+  it(`selects version ${version} video statistics without changing media bytes`, async () => {
+    const result = await run(["-vstats_version", version]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(result.volume.readFileSync("/out"), input);
+    // Version 1 of the recorded FFmpeg 7.0.2 output omits only the out/st prefix.
+    assert.equal(result.volume.readFileSync("/side", "utf8"), rows.map(row =>
+      version === "1" ? row.slice("out=  0 st=  0 ".length) : row).join(""));
+  });
+}
+
+it("accepts the global statistics version before the input without enabling statistics", async () => {
+  const result = await run([], {}, "/side", {
+    args: ["-y", "-vstats_version", "1", "-f", "rawvideo", "-video_size", "8x8",
+      "-pixel_format", "yuv420p", "-framerate", "2", "-i", "/in", "-f", "rawvideo", "/out"]
+  });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(result.volume.readFileSync("/out"), input);
+  assert.equal(result.volume.readFileSync("/side", "utf8"), "old statistics\n");
+});
+
+for (const value of ["", "one", "1.5", "2147483648", "-2147483649"]) {
+  it(`rejects invalid statistics version ${JSON.stringify(value)} before writing files`, async () => {
+    const result = await run(["-vstats_version", value]);
+    assert.notEqual(result.exitCode, 0);
+    assert.ok(result.stderr.includes("vstats_version"), result.stderr);
+    assert.equal(result.volume.existsSync("/out"), false);
+    assert.equal(result.volume.readFileSync("/side", "utf8"), "old statistics\n");
+  });
+}
+
+it("rejects a missing statistics version", async () => {
+  const result = await run([], {}, "/side", { args: ["-vstats_version"] });
+  assert.equal(result.exitCode, 234);
+  assert.ok(result.stderr.includes("vstats_version"), result.stderr);
+});
+
 it("keeps output indices and restarts frame counters across outputs", async () => {
   const result = await run(["-frames:v", "1", "-f", "rawvideo", "/first"]);
   assert.equal(result.exitCode, 0, result.stderr);
@@ -57,7 +94,7 @@ it("reports virtual statistics destination failures", async () => {
 });
 
 it("counts statistics against the configured output limit", async () => {
-  const result = await run([], { limits: { maxOutputBytes: input.length } });
+  const result = await run(["-vstats_version", "1"], { limits: { maxOutputBytes: input.length } });
   assert.notEqual(result.exitCode, 0);
   assert.ok(result.stderr.includes("maxOutputBytes"), result.stderr);
 });
@@ -74,7 +111,7 @@ it("preserves cancellation during statistics creation and releases memory reserv
   const controller = new AbortController();
   const reason = new Error("stop statistics");
   let reserved = 0;
-  await assert.rejects(run([], {}, "/side", {
+  await assert.rejects(run(["-vstats_version", "1"], {}, "/side", {
     signal: controller.signal,
     memoryBudget: { reserve(bytes) { reserved += bytes; return () => { reserved -= bytes; }; } }
   }, memory => observeFiles(memory, { create(path) { if (path === "/side") controller.abort(reason); } })),
@@ -85,7 +122,7 @@ it("preserves cancellation during statistics creation and releases memory reserv
 it("retains parent CPU budget failures and releases memory reservations", async () => {
   const reason = new Error("CPU budget exhausted");
   let writingStats = false, reserved = 0;
-  await assert.rejects(run([], {}, "/side", {
+  await assert.rejects(run(["-vstats_version", "1"], {}, "/side", {
     checkBudget() { if (writingStats) throw reason; },
     memoryBudget: { reserve(bytes) { reserved += bytes; return () => { reserved -= bytes; }; } }
   }, memory => observeFiles(memory, { create(path) { if (path === "/side") writingStats = true; } })),

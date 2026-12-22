@@ -12249,6 +12249,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       let hasEmptyOutput = false;
       let progressTarget: string | undefined;
       let videoStatsTarget: string | undefined;
+      let videoStatsVersion = 2;
       let progressSeconds = -Infinity;
       const progressStarted = performance.now();
       let progressDuplicates = 0;
@@ -12581,6 +12582,15 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             timeLimit = seconds * 1000;
           } else if (arg === "-vstats_file") {
             videoStatsTarget = args[++i];
+          } else if (arg === "-vstats_version") {
+            const value = args[++i];
+            if (value !== undefined) {
+              videoStatsVersion = value.trim() ? Number(value) : NaN;
+              if (!Number.isInteger(videoStatsVersion) || videoStatsVersion < -2147483648 || videoStatsVersion > 2147483647) {
+                await writeBytes(context.stderr, encodeUtf8("ffmpeg: -vstats_version requires a 32-bit integer\n"), context.signal);
+                return { exitCode: 234 };
+              }
+            }
           } else if (arg === "-benchmark_all" || arg === "-nobenchmark_all") {
             benchmarkAll = arg === "-benchmark_all";
           } else if (arg === "-stats_period") {
@@ -25314,7 +25324,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   const frame = progressTracks[streamIndex]!.decodedVideoFrames?.[index] ?? track.decodedVideoFrames![index]!;
                   const seconds = Math.max(0.01, frame.ptsSeconds);
                   const timeBase = encoderTimeBases.get(streamIndex) ?? frame.durationSeconds;
-                  const record = `out= ${String(progressOutputIndex).padStart(2)} st= ${String(streamIndex).padStart(2)} frame= ${String(index).padStart(5)} q= -0.0 ` +
+                  const record = (videoStatsVersion > 1 ? `out= ${String(progressOutputIndex).padStart(2)} st= ${String(streamIndex).padStart(2)} ` : "") +
+                    `frame= ${String(index).padStart(5)} q= -0.0 ` +
                     `f_size= ${String(size).padStart(6)} s_size= ${String(roundToEven(encodedSize / 1024)).padStart(8)}KiB time= ${seconds.toFixed(3)} ` +
                     `br= ${(size * 8 / timeBase / 1000).toFixed(1).padStart(7)}kbits/s avg_br= ${(encodedSize * 8 / seconds / 1000).toFixed(1).padStart(7)}kbits/s type= ?\n`;
                   videoStatsBytes += record.length;

@@ -288,6 +288,15 @@ Object.assign(assert, {
     checkException(thrown,actual,expected,message,'rejects');
   },
 });
+const regexpExec = RegExp.prototype.exec;
+for (const operator of ['match','doesNotMatch']) {
+  assert[operator] = (value,regexp,message) => {
+    if (!(regexp instanceof RegExp)) throw Object.assign(new TypeError('Expected a RegExp'), {code:'ERR_INVALID_ARG_TYPE'});
+    if (typeof value !== 'string' || (regexpExec.call(regexp,value) !== null) !== (operator === 'match')) {
+      assertFailure(message,value,regexp,operator);
+    }
+  };
+}
 const strictAssert = Object.assign((value,message)=>assert(value,message),assert,{equal:assert.strictEqual,notEqual:assert.notStrictEqual,deepEqual:assert.deepStrictEqual});
 assert.strict = strictAssert;
 strictAssert.strict = strictAssert;

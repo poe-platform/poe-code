@@ -846,6 +846,12 @@ impl PdfFont {
         for c in text.chars().chain(std::iter::once(' ')) {
             characters.entry(c).or_insert((0, 0.));
         }
+        if text
+            .chars()
+            .any(|c| unicode_bidi::bidi_class(c) == unicode_bidi::BidiClass::AN)
+        {
+            characters.entry('0').or_insert((0, 0.));
+        }
         if characters.len() >= u16::MAX as usize {
             return Err("PDF OCR character limit exceeded".into());
         }
@@ -938,15 +944,14 @@ impl PdfFont {
                 if size <= 0. || width <= 0. {
                     continue;
                 }
-                let mut encoded = String::new();
                 let mut advance = 0.;
                 let bidi = unicode_bidi::ParagraphBidiInfo::new(word.text, None);
-                for c in bidi.reorder_line(0..word.text.len()).chars() {
-                    let (cid, width) = self
+                let visual = bidi.reorder_line(0..word.text.len());
+                for c in visual.chars() {
+                    let (_, width) = self
                         .characters
                         .get(&c)
                         .ok_or("OCR text and layout disagree")?;
-                    write!(encoded, "{cid:04X}").unwrap();
                     advance += width;
                 }
                 let dx = left * scale;
@@ -958,10 +963,41 @@ impl PdfFont {
                     _ => (1., 0., 0., 1., rect[0] + dx, rect[1] + dy),
                 };
                 let stretch = width * scale * 100_000. / (advance * size);
+                writeln!(
+                    content,
+                    "/{name} {size:.5} Tf\n{stretch:.5} Tz\n{a} {b} {c} {d} {x:.5} {y:.5} Tm"
+                )
+                .unwrap();
                 // Absolute word positions preserve layout; a real space keeps simple
                 // PDF text extractors from concatenating adjacent words.
-                write!(encoded, "{:04X}", self.characters[&' '].0).unwrap();
-                writeln!(content, "/{name} {size:.5} Tf\n{stretch:.5} Tz\n{a} {b} {c} {d} {x:.5} {y:.5} Tm\n<{encoded}> Tj").unwrap();
+                let mut encoded = String::new();
+                for c in visual.chars().chain(std::iter::once(' ')) {
+                    let (cid, width) = self.characters[&c];
+                    if unicode_bidi::bidi_class(c) == unicode_bidi::BidiClass::AN {
+                        if !encoded.is_empty() {
+                            writeln!(content, "<{encoded}> Tj").unwrap();
+                            encoded.clear();
+                        }
+                        // MuPDF versions through 1.28 infer RTL for Arabic
+                        // numbers. ActualText on an LTR glyph preserves
+                        // the number and its original advance in those readers.
+                        let (zero, zero_width) = self.characters[&'0'];
+                        let mut utf16 = [0; 2];
+                        let actual = c
+                            .encode_utf16(&mut utf16)
+                            .iter()
+                            .map(|v| format!("{v:04X}"))
+                            .collect::<String>();
+                        // Match the integer advances stored in the PDF font's W array.
+                        let numeric_stretch = stretch * width.trunc() / zero_width.trunc();
+                        writeln!(content, "/Span << /ActualText <FEFF{actual}> >> BDC\n{numeric_stretch:.5} Tz\n<{zero:04X}> Tj\nEMC\n{stretch:.5} Tz").unwrap();
+                    } else {
+                        write!(encoded, "{cid:04X}").unwrap();
+                    }
+                }
+                if !encoded.is_empty() {
+                    writeln!(content, "<{encoded}> Tj").unwrap();
+                }
             }
         }
         content.push_str("ET\nQ\n");
@@ -1077,6 +1113,8 @@ mod tests {
             (3, 60, "٣٥٫٠٠"),
             (4, 60, "ZX-0011"),
             (4, 180, "٠٠٧٣١"),
+            (5, 300, "فاتورة٣٥٫٠٠"),
+            (5, 180, "AB-٠٠٧٣١"),
         ];
         let expected = [
             (1, 180., "ةيبيرجت "),
@@ -1088,6 +1126,8 @@ mod tests {
             (3, 300., "AB-0007ةروتاف "),
             (4, 60., "ZX-0011 "),
             (4, 180., "٠٠٧٣١ "),
+            (5, 180., "AB-٠٠٧٣١ "),
+            (5, 300., "٣٥٫٠٠ةروتاف "),
         ];
         let result = Recognition {
             text: words
@@ -1124,26 +1164,55 @@ mod tests {
             let operations = lopdf::content::Content::decode(&overlay)
                 .unwrap()
                 .operations;
-            let text: Vec<_> = operations
-                .iter()
-                .filter(|op| op.operator == "Tj")
-                .map(|op| {
-                    op.operands[0]
-                        .as_str()
+            let mut text = Vec::<String>::new();
+            let mut actual = None;
+            let mut numbers = String::new();
+            for op in &operations {
+                match op.operator.as_str() {
+                    "Tm" => text.push(String::new()),
+                    "BDC" => {
+                        let bytes = op.operands[1]
+                            .as_dict()
+                            .unwrap()
+                            .get(b"ActualText")
+                            .unwrap()
+                            .as_str()
+                            .unwrap();
+                        assert_eq!(&bytes[..2], &[0xfe, 0xff]);
+                        let units: Vec<_> = bytes[2..]
+                            .chunks_exact(2)
+                            .map(|b| u16::from_be_bytes([b[0], b[1]]))
+                            .collect();
+                        let value = String::from_utf16(&units).unwrap();
+                        numbers.push_str(&value);
+                        actual = Some(value);
+                    }
+                    "EMC" => actual = None,
+                    "Tj" => text
+                        .last_mut()
                         .unwrap()
-                        .chunks_exact(2)
-                        .map(|bytes| {
-                            let cid = u16::from_be_bytes([bytes[0], bytes[1]]);
-                            *font
-                                .characters
-                                .iter()
-                                .find(|(_, (id, _))| *id == cid)
+                        .push_str(&actual.clone().unwrap_or_else(|| {
+                            op.operands[0]
+                                .as_str()
                                 .unwrap()
-                                .0
-                        })
-                        .collect::<String>()
-                })
-                .collect();
+                                .chunks_exact(2)
+                                .map(|bytes| {
+                                    let cid = u16::from_be_bytes([bytes[0], bytes[1]]);
+                                    *font
+                                        .characters
+                                        .iter()
+                                        .find(|(_, (id, _))| *id == cid)
+                                        .unwrap()
+                                        .0
+                                })
+                                .collect::<String>()
+                        })),
+                    _ => {}
+                }
+            }
+            // Current MuPDF treats AN glyphs as RTL. Numeric replacements must
+            // retain their logical text independently of that glyph heuristic.
+            assert_eq!(numbers, "٣٥٫٠٠٢٠٢٦١٢١٦٠٠٧٣١٠٠٧٣١٣٥٫٠٠");
             assert_eq!(
                 text,
                 expected.map(|(_, _, text)| text),

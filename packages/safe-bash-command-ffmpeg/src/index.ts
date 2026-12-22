@@ -17580,12 +17580,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               const filteredTracks = streams.filter((stream): stream is MediaTrack => "samples" in stream);
               const attachments = streams.filter((stream): stream is MediaAttachment => !("samples" in stream));
               if (!mapped) {
-                // Ignored optional maps leave automatic video/audio selection enabled.
-                const tracks = selectAutomaticStreams(loadedDocs, outPlugin).flatMap(doc => doc.tracks);
-                for (const type of ["video", "audio"] as const) {
-                  const track = tracks.find(track => track.type === type);
-                  if (track) filteredTracks.push(track);
-                }
+                // Ignored optional maps leave automatic stream selection enabled.
+                filteredTracks.push(...selectAutomaticStreams(loadedDocs, outPlugin).flatMap(doc => doc.tracks));
               }
 
               workingDoc = await muxMp4Cooperatively(

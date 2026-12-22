@@ -2654,7 +2654,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "32bffcbffc213e6fc06db1a09c6773ee0468af5505d374adeee98513170965e4",
+          "sha256": "f795673563b1fc769201b90a168719f44c5f6768aa5f04525f9001559ea46632",
           "size": 6638,
           "previousOutputPreserved": false,
           "parts": {
@@ -2678,7 +2678,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "32bffcbffc213e6fc06db1a09c6773ee0468af5505d374adeee98513170965e4",
+          "sha256": "f795673563b1fc769201b90a168719f44c5f6768aa5f04525f9001559ea46632",
           "size": 6638,
           "previousOutputPreserved": false,
           "parts": {
@@ -2702,7 +2702,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "32bffcbffc213e6fc06db1a09c6773ee0468af5505d374adeee98513170965e4",
+          "sha256": "f795673563b1fc769201b90a168719f44c5f6768aa5f04525f9001559ea46632",
           "size": 6638,
           "previousOutputPreserved": false,
           "parts": {
@@ -2730,7 +2730,8 @@
           "size": 12,
           "previousOutputPreserved": true
         }
-      ]
+      ],
+      "baselineNote": "Own ODT baseline includes authored total table width and left alignment; recorded WASM observations are unchanged."
     },
     {
       "mixed": {},
@@ -2751,7 +2752,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "4a3d3e0d8e524bfe72c4eb6f69b9abf9e4665c028c9070d570966ed23d1d6216",
+          "sha256": "91900f2494502e41278e75f86cba8fb4f63cb8dd00d17807ee233f0c1542a9fc",
           "size": 7026,
           "previousOutputPreserved": false,
           "parts": {
@@ -2775,7 +2776,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "4a3d3e0d8e524bfe72c4eb6f69b9abf9e4665c028c9070d570966ed23d1d6216",
+          "sha256": "91900f2494502e41278e75f86cba8fb4f63cb8dd00d17807ee233f0c1542a9fc",
           "size": 7026,
           "previousOutputPreserved": false,
           "parts": {
@@ -2799,7 +2800,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "4a3d3e0d8e524bfe72c4eb6f69b9abf9e4665c028c9070d570966ed23d1d6216",
+          "sha256": "91900f2494502e41278e75f86cba8fb4f63cb8dd00d17807ee233f0c1542a9fc",
           "size": 7026,
           "previousOutputPreserved": false,
           "parts": {
@@ -2827,7 +2828,8 @@
           "size": 12,
           "previousOutputPreserved": true
         }
-      ]
+      ],
+      "baselineNote": "Own ODT baseline includes authored total table width and left alignment; recorded WASM observations are unchanged."
     },
     {
       "mixed": {},
@@ -2945,7 +2947,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "5ec2a9b8dec796efe2a900b0738cb1ec144dc88e541498c7d41008ddbb9b3ec8",
+          "sha256": "b44e9c6684609b2009d8d9637cf44732c4da2109aed9c2bf635d7273726e32a1",
           "size": 7172,
           "previousOutputPreserved": false,
           "parts": {
@@ -2969,7 +2971,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "5ec2a9b8dec796efe2a900b0738cb1ec144dc88e541498c7d41008ddbb9b3ec8",
+          "sha256": "b44e9c6684609b2009d8d9637cf44732c4da2109aed9c2bf635d7273726e32a1",
           "size": 7172,
           "previousOutputPreserved": false,
           "parts": {
@@ -2993,7 +2995,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "5ec2a9b8dec796efe2a900b0738cb1ec144dc88e541498c7d41008ddbb9b3ec8",
+          "sha256": "b44e9c6684609b2009d8d9637cf44732c4da2109aed9c2bf635d7273726e32a1",
           "size": 7172,
           "previousOutputPreserved": false,
           "parts": {
@@ -3021,7 +3023,8 @@
           "size": 12,
           "previousOutputPreserved": true
         }
-      ]
+      ],
+      "baselineNote": "Own ODT baseline includes authored total table width and left alignment; recorded WASM observations are unchanged."
     },
     {
       "mixed": {},
@@ -3042,7 +3045,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "f74ec5cddca5a83c85712e700e3063e1d9685ce898fc045fede4426bddc75164",
+          "sha256": "be98b2a5a0e0cde27da69aa4ce924fc1a40b6ff982503a26cfc2afd5e2f51649",
           "size": 6429,
           "previousOutputPreserved": false,
           "parts": {
@@ -3066,7 +3069,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "f74ec5cddca5a83c85712e700e3063e1d9685ce898fc045fede4426bddc75164",
+          "sha256": "be98b2a5a0e0cde27da69aa4ce924fc1a40b6ff982503a26cfc2afd5e2f51649",
           "size": 6429,
           "previousOutputPreserved": false,
           "parts": {
@@ -3090,7 +3093,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "f74ec5cddca5a83c85712e700e3063e1d9685ce898fc045fede4426bddc75164",
+          "sha256": "be98b2a5a0e0cde27da69aa4ce924fc1a40b6ff982503a26cfc2afd5e2f51649",
           "size": 6429,
           "previousOutputPreserved": false,
           "parts": {
@@ -3118,7 +3121,8 @@
           "size": 12,
           "previousOutputPreserved": true
         }
-      ]
+      ],
+      "baselineNote": "Own ODT baseline includes authored total table width and left alignment; recorded WASM observations are unchanged."
     },
     {
       "mixed": {},
@@ -3139,7 +3143,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "2020a1c5fa24e0db8c8d5274cfd1b1f1dabc7a809a6e5d397a71e99bfd4e1fb6",
+          "sha256": "c6ab17d4145c67bb5146119d050c97b6e30eacb2c83cac884e874a114889be47",
           "size": 6149,
           "previousOutputPreserved": false,
           "parts": {
@@ -3163,7 +3167,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "2020a1c5fa24e0db8c8d5274cfd1b1f1dabc7a809a6e5d397a71e99bfd4e1fb6",
+          "sha256": "c6ab17d4145c67bb5146119d050c97b6e30eacb2c83cac884e874a114889be47",
           "size": 6149,
           "previousOutputPreserved": false,
           "parts": {
@@ -3187,7 +3191,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "2020a1c5fa24e0db8c8d5274cfd1b1f1dabc7a809a6e5d397a71e99bfd4e1fb6",
+          "sha256": "c6ab17d4145c67bb5146119d050c97b6e30eacb2c83cac884e874a114889be47",
           "size": 6149,
           "previousOutputPreserved": false,
           "parts": {
@@ -3215,7 +3219,8 @@
           "size": 12,
           "previousOutputPreserved": true
         }
-      ]
+      ],
+      "baselineNote": "Own ODT baseline includes authored total table width and left alignment; recorded WASM observations are unchanged."
     },
     {
       "mixed": {},
@@ -3236,7 +3241,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "3210c228d7b8e5bfeda0516622e2d59e09ae4a33c198376ecbfa03e12fe5ac16",
+          "sha256": "8f0893e716d51743e476954af1a3cd5249b1c836999e534ab9036b4d3c0a574a",
           "size": 6152,
           "previousOutputPreserved": false,
           "parts": {
@@ -3260,7 +3265,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "3210c228d7b8e5bfeda0516622e2d59e09ae4a33c198376ecbfa03e12fe5ac16",
+          "sha256": "8f0893e716d51743e476954af1a3cd5249b1c836999e534ab9036b4d3c0a574a",
           "size": 6152,
           "previousOutputPreserved": false,
           "parts": {
@@ -3284,7 +3289,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "3210c228d7b8e5bfeda0516622e2d59e09ae4a33c198376ecbfa03e12fe5ac16",
+          "sha256": "8f0893e716d51743e476954af1a3cd5249b1c836999e534ab9036b4d3c0a574a",
           "size": 6152,
           "previousOutputPreserved": false,
           "parts": {
@@ -3312,7 +3317,8 @@
           "size": 12,
           "previousOutputPreserved": true
         }
-      ]
+      ],
+      "baselineNote": "Own ODT baseline includes authored total table width and left alignment; recorded WASM observations are unchanged."
     },
     {
       "mixed": {},
@@ -3333,7 +3339,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "255402e430e04e7288eb8fde36f7934ae4c525ee1d558538f0b7a046eb875056",
+          "sha256": "9533b03740d8d5b98f1de2ae1b0f8eac79651cd094e3bd2b0a39a9ba4c1f0426",
           "size": 5398,
           "previousOutputPreserved": false,
           "parts": {
@@ -3357,7 +3363,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "255402e430e04e7288eb8fde36f7934ae4c525ee1d558538f0b7a046eb875056",
+          "sha256": "9533b03740d8d5b98f1de2ae1b0f8eac79651cd094e3bd2b0a39a9ba4c1f0426",
           "size": 5398,
           "previousOutputPreserved": false,
           "parts": {
@@ -3381,7 +3387,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "255402e430e04e7288eb8fde36f7934ae4c525ee1d558538f0b7a046eb875056",
+          "sha256": "9533b03740d8d5b98f1de2ae1b0f8eac79651cd094e3bd2b0a39a9ba4c1f0426",
           "size": 5398,
           "previousOutputPreserved": false,
           "parts": {
@@ -3409,7 +3415,8 @@
           "size": 12,
           "previousOutputPreserved": true
         }
-      ]
+      ],
+      "baselineNote": "Own ODT baseline includes authored total table width and left alignment; recorded WASM observations are unchanged."
     },
     {
       "mixed": {},
@@ -3721,7 +3728,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "f74ec5cddca5a83c85712e700e3063e1d9685ce898fc045fede4426bddc75164",
+          "sha256": "be98b2a5a0e0cde27da69aa4ce924fc1a40b6ff982503a26cfc2afd5e2f51649",
           "size": 6429,
           "previousOutputPreserved": false,
           "parts": {
@@ -3745,7 +3752,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "f74ec5cddca5a83c85712e700e3063e1d9685ce898fc045fede4426bddc75164",
+          "sha256": "be98b2a5a0e0cde27da69aa4ce924fc1a40b6ff982503a26cfc2afd5e2f51649",
           "size": 6429,
           "previousOutputPreserved": false,
           "parts": {
@@ -3769,7 +3776,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "f74ec5cddca5a83c85712e700e3063e1d9685ce898fc045fede4426bddc75164",
+          "sha256": "be98b2a5a0e0cde27da69aa4ce924fc1a40b6ff982503a26cfc2afd5e2f51649",
           "size": 6429,
           "previousOutputPreserved": false,
           "parts": {
@@ -3797,7 +3804,8 @@
           "size": 12,
           "previousOutputPreserved": true
         }
-      ]
+      ],
+      "baselineNote": "Own ODT baseline includes authored total table width and left alignment; recorded WASM observations are unchanged."
     },
     {
       "mixed": {},
@@ -4014,7 +4022,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "8947b8cb25aca42f97246b681ca0435290123af69b42a9cea0c2d22669523577",
+          "sha256": "fb0e4978bf3f67cabb30af15cb6c4e1f28d398421e2cc35fbc52796388af3423",
           "size": 6725,
           "previousOutputPreserved": false,
           "parts": {
@@ -4038,7 +4046,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "8947b8cb25aca42f97246b681ca0435290123af69b42a9cea0c2d22669523577",
+          "sha256": "fb0e4978bf3f67cabb30af15cb6c4e1f28d398421e2cc35fbc52796388af3423",
           "size": 6725,
           "previousOutputPreserved": false,
           "parts": {
@@ -4062,7 +4070,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "8947b8cb25aca42f97246b681ca0435290123af69b42a9cea0c2d22669523577",
+          "sha256": "fb0e4978bf3f67cabb30af15cb6c4e1f28d398421e2cc35fbc52796388af3423",
           "size": 6725,
           "previousOutputPreserved": false,
           "parts": {
@@ -4090,7 +4098,8 @@
           "size": 12,
           "previousOutputPreserved": true
         }
-      ]
+      ],
+      "baselineNote": "Own ODT baseline includes authored total table width and left alignment; recorded WASM observations are unchanged."
     },
     {
       "mixed": {},
@@ -4436,7 +4445,7 @@
             "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
             "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
           },
-          "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Emph\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strikeout\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style><style:style style:name=\"Rule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #000000\"/></style:style><style:style style:name=\"Preformatted\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"RtfFont1\" style:family=\"text\"><style:text-properties fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"RtfSize1\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\"/></style:style><style:style style:name=\"RtfColor1\" style:family=\"text\"><style:text-properties style:use-window-font-color=\"true\"/></style:style><style:style style:name=\"RtfKerning1\" style:family=\"text\"><style:text-properties style:letter-kerning=\"false\"/></style:style></office:automatic-styles><office:body><office:text><table:table table:name=\"Table1\"><table:table-column table:number-columns-repeated=\"2\"/><table:table-row><table:table-cell office:value-type=\"string\"><text:p text:style-name=\"Table_20_Contents\"><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">After.</text:span></text:span></text:span></text:span></text:p></table:table-cell><table:table-cell office:value-type=\"string\"><text:p text:style-name=\"Table_20_Contents\"><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">RIGHT.</text:span></text:span></text:span></text:span></text:p></table:table-cell></table:table-row></table:table><text:section text:name=\"Section2\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">Before</text:span></text:span></text:span></text:span></text:p></text:section><text:section text:name=\"Section3\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">RESET.</text:span></text:span></text:span></text:span></text:p></text:section></office:text></office:body></office:document-content>",
+          "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"></style:text-properties></style:style><style:style style:name=\"Emph\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"></style:text-properties></style:style><style:style style:name=\"Strikeout\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"></style:text-properties></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"></style:text-properties></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"></style:text-properties></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"></style:text-properties></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"></style:text-properties></style:style><style:style style:name=\"Rule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #000000\"></style:paragraph-properties></style:style><style:style style:name=\"Preformatted\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"></style:text-properties></style:style><style:style style:name=\"RtfFont1\" style:family=\"text\"><style:text-properties fo:font-family=\"Times New Roman\"></style:text-properties></style:style><style:style style:name=\"RtfSize1\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\"></style:text-properties></style:style><style:style style:name=\"RtfColor1\" style:family=\"text\"><style:text-properties style:use-window-font-color=\"true\"></style:text-properties></style:style><style:style style:name=\"RtfKerning1\" style:family=\"text\"><style:text-properties style:letter-kerning=\"false\"></style:text-properties></style:style><style:style style:name=\"RtfTable1\" style:family=\"table\"><style:table-properties style:width=\"432pt\" table:align=\"left\"></style:table-properties></style:style></office:automatic-styles><office:body><office:text><table:table table:name=\"Table1\" table:style-name=\"RtfTable1\"><table:table-column table:number-columns-repeated=\"2\"></table:table-column><table:table-row><table:table-cell office:value-type=\"string\"><text:p text:style-name=\"Table_20_Contents\"><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">After.</text:span></text:span></text:span></text:span></text:p></table:table-cell><table:table-cell office:value-type=\"string\"><text:p text:style-name=\"Table_20_Contents\"><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">RIGHT.</text:span></text:span></text:span></text:span></text:p></table:table-cell></table:table-row></table:table><text:section text:name=\"Section2\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">Before</text:span></text:span></text:span></text:span></text:p></text:section><text:section text:name=\"Section3\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">RESET.</text:span></text:span></text:span></text:span></text:p></text:section></office:text></office:body></office:document-content>",
           "stylesXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-styles xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:styles><style:style style:name=\"Source_20_Text\" style:display-name=\"Source Text\" style:family=\"text\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"Standard\" style:family=\"paragraph\"/><style:style style:name=\"Quotations\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"html\"><style:paragraph-properties fo:margin-left=\"0.5in\" fo:margin-right=\"0.5in\"/></style:style><style:style style:name=\"Table_20_Contents\" style:display-name=\"Table Contents\" style:family=\"paragraph\" style:parent-style-name=\"Standard\"/><style:style style:name=\"Table_20_Heading\" style:display-name=\"Table Heading\" style:family=\"paragraph\" style:parent-style-name=\"Table_20_Contents\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:default-style style:family=\"paragraph\"><style:paragraph-properties style:tab-stop-distance=\"0.5in\"/></style:default-style></office:styles></office:document-styles>",
           "manifestXml": "<?xml version=\"1.0\"?><manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.3\"><manifest:file-entry manifest:full-path=\"/\" manifest:media-type=\"application/vnd.oasis.opendocument.text\"/><manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"meta.xml\" manifest:media-type=\"text/xml\"/></manifest:manifest>",
           "paragraphs": [
@@ -4490,7 +4499,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "32bffcbffc213e6fc06db1a09c6773ee0468af5505d374adeee98513170965e4",
+          "sha256": "91ae43d61c2447f69b1b9e3d3a18e9b4798d52f3140ca56bdaaa865df079f8ed",
           "size": 6638,
           "previousOutputPreserved": false,
           "parts": {
@@ -4514,7 +4523,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "32bffcbffc213e6fc06db1a09c6773ee0468af5505d374adeee98513170965e4",
+          "sha256": "91ae43d61c2447f69b1b9e3d3a18e9b4798d52f3140ca56bdaaa865df079f8ed",
           "size": 6638,
           "previousOutputPreserved": false,
           "parts": {
@@ -4538,7 +4547,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "32bffcbffc213e6fc06db1a09c6773ee0468af5505d374adeee98513170965e4",
+          "sha256": "91ae43d61c2447f69b1b9e3d3a18e9b4798d52f3140ca56bdaaa865df079f8ed",
           "size": 6638,
           "previousOutputPreserved": false,
           "parts": {
@@ -4566,7 +4575,8 @@
           "size": 12,
           "previousOutputPreserved": true
         }
-      ]
+      ],
+      "baselineNote": "Own ODT baseline includes authored total table width and left alignment; recorded WASM observations are unchanged."
     },
     {
       "mixed": {
@@ -4579,7 +4589,7 @@
             "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
             "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
           },
-          "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Emph\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strikeout\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style><style:style style:name=\"Rule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #000000\"/></style:style><style:style style:name=\"Preformatted\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"RtfFont1\" style:family=\"text\"><style:text-properties fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"RtfSize1\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\"/></style:style><style:style style:name=\"RtfColor1\" style:family=\"text\"><style:text-properties style:use-window-font-color=\"true\"/></style:style><style:style style:name=\"RtfKerning1\" style:family=\"text\"><style:text-properties style:letter-kerning=\"false\"/></style:style></office:automatic-styles><office:body><office:text><table:table table:name=\"Table1\"><table:table-column table:number-columns-repeated=\"2\"/><table:table-row><table:table-cell office:value-type=\"string\"><text:p text:style-name=\"Table_20_Contents\"><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">After.</text:span></text:span></text:span></text:span></text:p></table:table-cell><table:table-cell office:value-type=\"string\"><text:p text:style-name=\"Table_20_Contents\"><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">RIGHT.</text:span></text:span></text:span></text:span></text:p></table:table-cell></table:table-row></table:table><text:section text:name=\"Section2\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">Before</text:span></text:span></text:span></text:span></text:p></text:section><text:section text:name=\"Section3\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">RESET.</text:span></text:span></text:span></text:span></text:p></text:section></office:text></office:body></office:document-content>",
+          "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"></style:text-properties></style:style><style:style style:name=\"Emph\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"></style:text-properties></style:style><style:style style:name=\"Strikeout\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"></style:text-properties></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"></style:text-properties></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"></style:text-properties></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"></style:text-properties></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"></style:text-properties></style:style><style:style style:name=\"Rule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #000000\"></style:paragraph-properties></style:style><style:style style:name=\"Preformatted\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"></style:text-properties></style:style><style:style style:name=\"RtfFont1\" style:family=\"text\"><style:text-properties fo:font-family=\"Times New Roman\"></style:text-properties></style:style><style:style style:name=\"RtfSize1\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\"></style:text-properties></style:style><style:style style:name=\"RtfColor1\" style:family=\"text\"><style:text-properties style:use-window-font-color=\"true\"></style:text-properties></style:style><style:style style:name=\"RtfKerning1\" style:family=\"text\"><style:text-properties style:letter-kerning=\"false\"></style:text-properties></style:style><style:style style:name=\"RtfTable1\" style:family=\"table\"><style:table-properties style:width=\"432pt\" table:align=\"left\"></style:table-properties></style:style></office:automatic-styles><office:body><office:text><table:table table:name=\"Table1\" table:style-name=\"RtfTable1\"><table:table-column table:number-columns-repeated=\"2\"></table:table-column><table:table-row><table:table-cell office:value-type=\"string\"><text:p text:style-name=\"Table_20_Contents\"><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">After.</text:span></text:span></text:span></text:span></text:p></table:table-cell><table:table-cell office:value-type=\"string\"><text:p text:style-name=\"Table_20_Contents\"><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">RIGHT.</text:span></text:span></text:span></text:span></text:p></table:table-cell></table:table-row></table:table><text:section text:name=\"Section2\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">Before</text:span></text:span></text:span></text:span></text:p></text:section><text:section text:name=\"Section3\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">RESET.</text:span></text:span></text:span></text:span></text:p></text:section></office:text></office:body></office:document-content>",
           "stylesXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-styles xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:styles><style:style style:name=\"Source_20_Text\" style:display-name=\"Source Text\" style:family=\"text\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"Standard\" style:family=\"paragraph\"/><style:style style:name=\"Quotations\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"html\"><style:paragraph-properties fo:margin-left=\"0.5in\" fo:margin-right=\"0.5in\"/></style:style><style:style style:name=\"Table_20_Contents\" style:display-name=\"Table Contents\" style:family=\"paragraph\" style:parent-style-name=\"Standard\"/><style:style style:name=\"Table_20_Heading\" style:display-name=\"Table Heading\" style:family=\"paragraph\" style:parent-style-name=\"Table_20_Contents\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:default-style style:family=\"paragraph\"><style:paragraph-properties style:tab-stop-distance=\"0.5in\"/></style:default-style></office:styles></office:document-styles>",
           "manifestXml": "<?xml version=\"1.0\"?><manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.3\"><manifest:file-entry manifest:full-path=\"/\" manifest:media-type=\"application/vnd.oasis.opendocument.text\"/><manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"meta.xml\" manifest:media-type=\"text/xml\"/></manifest:manifest>",
           "paragraphs": [
@@ -4632,7 +4642,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "32bffcbffc213e6fc06db1a09c6773ee0468af5505d374adeee98513170965e4",
+          "sha256": "3fdfaa84b7a03f443486e0ed6a77ef8632ffd7e88e7a5192dc0b33420642d230",
           "size": 6638,
           "previousOutputPreserved": false,
           "parts": {
@@ -4656,7 +4666,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "32bffcbffc213e6fc06db1a09c6773ee0468af5505d374adeee98513170965e4",
+          "sha256": "3fdfaa84b7a03f443486e0ed6a77ef8632ffd7e88e7a5192dc0b33420642d230",
           "size": 6638,
           "previousOutputPreserved": false,
           "parts": {
@@ -4680,7 +4690,7 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "32bffcbffc213e6fc06db1a09c6773ee0468af5505d374adeee98513170965e4",
+          "sha256": "3fdfaa84b7a03f443486e0ed6a77ef8632ffd7e88e7a5192dc0b33420642d230",
           "size": 6638,
           "previousOutputPreserved": false,
           "parts": {
@@ -4708,7 +4718,8 @@
           "size": 12,
           "previousOutputPreserved": true
         }
-      ]
+      ],
+      "baselineNote": "Own ODT baseline includes authored total table width and left alignment; recorded WASM observations are unchanged."
     },
     {
       "mixed": {},

@@ -101,11 +101,11 @@
   },
   {
     "name": "normalized-blank-cell",
-    "baselineContentSHA256": "9fff223f81c3e5e3f82eb6d36332f5807464fc2b8330fa773c1fb936e504bb50"
+    "baselineContentSHA256": "5c603b2dac21bdbbcf26842b8b9e698ee6a6966c684a5e8df5b020bbdb4d1f0f"
   },
   {
     "name": "normalized-nested-table",
-    "baselineContentSHA256": "8ff1abf58565312738aad271d29158b7d1f0c661fcf7523ece82c9ed1d2c5d9a"
+    "baselineContentSHA256": "70947a94d8a5086c4369fd4ae86b757486766ba5ae83da43d876fe138b978299"
   },
   {
     "name": "normalized-object-marker",

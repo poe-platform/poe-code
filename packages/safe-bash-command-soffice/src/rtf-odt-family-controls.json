@@ -170,7 +170,7 @@
     {
       "name": "blank-cell",
       "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 Courier New;}{\\f3 Liberation Mono;}{\\f4 ACME & \"Sans\" <One>;}}\\f0 \\trowd\\cellx1000\\cellx2000\\intbl\\f1 A\\cell\\cell\\row\\pard\\plain\\f0 Z}",
-      "contentSHA256": "15464622274c1b64009ce22cf9c87db2c1b2b5e31fb479a58591ffd51c9dd17c",
+      "contentSHA256": "308e67fa2470aafd604451bf57fe722bd1b47b960754953ad793cc9b615cb02d",
       "paragraphs": [
         [
           [
@@ -189,7 +189,7 @@
     {
       "name": "nested-table",
       "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 Courier New;}{\\f3 Liberation Mono;}{\\f4 ACME & \"Sans\" <One>;}}\\f0 \\trowd\\cellx1000\\intbl\\f1 A{\\trowd\\cellx1000\\intbl\\itap2\\f2 B\\nestcell{\\*\\nesttableprops\\trowd\\cellx1000\\nestrow}}\\cell\\row\\pard\\f0 Z}",
-      "contentSHA256": "deb0c6c53ed165e7aecbbde5c969dca3bb2384d1d4a271229f2482e3f9c4240c",
+      "contentSHA256": "ce6a0f878ca3dd0ce05bfe604bcf2079f047e4d2cf8a63a7840de51d90c28c8b",
       "paragraphs": [
         [
           [

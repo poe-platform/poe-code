@@ -7,7 +7,7 @@ import {yieldTurn} from "safe-bash-contracts/yield";
 import {escapeHtmlText as escape} from "./html-escape.js";
 import {readDocument, writeDocument, type Block, type Inline} from "safe-bash-command-pandoc";
 
-/** Retain authored fonts, double, word-only and wavy underline, double strike, highlight, paragraph properties and page dimensions omitted by the HTML ODT writer,
+/** Retain authored fonts, double, word-only and wavy underline, double strike, highlight, paragraph properties, table widths and page dimensions omitted by the HTML ODT writer,
  * preserving its normalized markup and other package parts. */
 export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks: readonly DocBlock[], stories?: DocxStories): Promise<Uint8Array> {
   const {pageSize, defaultTabStop} = blocks[0] ?? {};
@@ -47,6 +47,8 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   collect(document.blocks);
   const replacements = new Map<XmlElement, string>(), families = new Map<string, string>(), sizes = new Map<string, string>(), colors = new Map<string, string>(), highlights = new Map<string, string>(), kerning = new Map<string, string>();
   const paragraphFormats = new Map<string, string>(), paragraphStyles = new Map<XmlElement, string>();
+  const tableFormats = new Map<number, string>(), tableStyles = new Map<XmlElement, string>();
+  const tables = blocks.filter(block => block.kind === "table").values();
   const elements: XmlElement[] = [], pending = [root];
   while (pending.length) {
     const node = pending.pop()!;
@@ -59,7 +61,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
     ? inline.c[0][2].every(([name, value]) => name === "data-rtf-color" ? value === "auto" || value === "#000000"
       : !["data-rtf-underline", "data-rtf-strike", "data-rtf-highlight"].includes(name)) && unstyled(inline.c[1])
     : inline.t === "Str" || inline.t === "Space" || inline.t === "SoftBreak" || inline.t === "LineBreak");
-  const tag = (node: XmlElement, content: string) => `<${node.name}${node.attributes.map(attribute => ` ${attribute.name}="${escape(attribute.value)}"`).join("")}${paragraphStyles.has(node) ? ` text:style-name="${paragraphStyles.get(node)}"` : ""}${content ? `>${content}</${node.name}>` : "/>"}`;
+  const tag = (node: XmlElement, content: string) => `<${node.name}${node.attributes.map(attribute => ` ${attribute.name}="${escape(attribute.value)}"`).join("")}${paragraphStyles.has(node) ? ` text:style-name="${paragraphStyles.get(node)}"` : ""}${tableStyles.has(node) ? ` table:style-name="${tableStyles.get(node)}"` : ""}${content ? `>${content}</${node.name}>` : "/>"}`;
   const serialize = (node: XmlElement): string => replacements.get(node) ?? tag(node, node.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" || child.kind === "cdata" ? escape(child.text) : "").join(""));
   const body = elements.find(node => node.name === "office:text")!;
   const pageBreaks = new Set<XmlElement>(), bodyParts: (XmlElement | boolean)[] = [];
@@ -97,6 +99,21 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   }
   let paragraph = 0, doubleUnderline: string | undefined, wordUnderline: string | undefined, waveUnderline: string | undefined, doubleStrike: string | undefined;
   for (const node of elements) {
+    if (node.name === "table:table") {
+      await yieldTurn(signal);
+      const source = tables.next().value;
+      if (!source) throw new Error("RTF ODT table mismatch");
+      const width = source.columnWidths?.reduce((total, width) => total + width, 0);
+      if (width) {
+        let name = tableFormats.get(width);
+        if (!name) {
+          let serial = tableFormats.size;
+          do {name = `RtfTable${++serial}`;} while (names.has(name));
+          names.add(name); tableFormats.set(width, name);
+        }
+        tableStyles.set(node, name);
+      }
+    }
     if (node.name !== "text:p" && node.name !== "text:h") continue;
     await yieldTurn(signal);
     const source = paragraphs[paragraph++];
@@ -281,6 +298,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
     if (offset !== text.length) throw new Error("RTF ODT text mismatch");
   }
   if (paragraph !== paragraphs.length) throw new Error("RTF ODT paragraph mismatch");
+  if (!tables.next().done) throw new Error("RTF ODT table mismatch");
   if (bodyParts.length) replacements.set(body, tag(body, bodyParts.map(part => typeof part === "boolean"
     ? part ? `<text:p text:style-name="${blankPageStyle}"/>` : "<text:p/>"
     : serialize(part)).join("")));
@@ -289,7 +307,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   const sized = width !== undefined && height !== undefined && (width !== 612 || height !== 792);
   const margins = pageSize?.margins;
   const margined = margins !== undefined && (["left", "right", "top", "bottom"] as const).some(side => Math.round(margins[side] * 2540 / 72) !== 2000);
-  const formatted = families.size || sizes.size || colors.size || highlights.size || kerning.size || doubleUnderline || wordUnderline || waveUnderline || doubleStrike || paragraphFormats.size || plainLink;
+  const formatted = families.size || sizes.size || colors.size || highlights.size || kerning.size || doubleUnderline || wordUnderline || waveUnderline || doubleStrike || paragraphFormats.size || tableFormats.size || plainLink;
   const tabbed = elements.some(node => node.name === "text:tab");
   const tabDistance = tabbed || defaultTabStop !== undefined;
   const storyXml = {header: "", footer: ""}, storyStyles = new Map<string, string>();
@@ -309,7 +327,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   const {header, footer} = storyXml;
   if (!formatted && !sized && !margined && !tabDistance && !header && !footer) return bytes;
   if (formatted || tabbed) {
-    replacements.set(automatic, tag(automatic, automatic.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + [...families].map(([family, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-family="${escape(family)}"/></style:style>`).join("") + [...sizes].map(([size, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-size="${escape(size)}"/></style:style>`).join("") + [...colors].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties ${color === "auto" ? 'style:use-window-font-color="true"' : `fo:color="${escape(color)}"`}/></style:style>`).join("") + [...highlights].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:background-color="${escape(color)}"/></style:style>`).join("") + [...kerning].map(([value, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties style:letter-kerning="${escape(value)}"/></style:style>`).join("") + (doubleUnderline ? `<style:style style:name="${doubleUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-type="double"/></style:style>` : "") + (wordUnderline ? `<style:style style:name="${wordUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-mode="skip-white-space"/></style:style>` : "") + (waveUnderline ? `<style:style style:name="${waveUnderline}" style:family="text"><style:text-properties style:text-underline-style="wave"/></style:style>` : "") + (doubleStrike ? `<style:style style:name="${doubleStrike}" style:family="text"><style:text-properties style:text-line-through-style="solid" style:text-line-through-type="double"/></style:style>` : "") + [...paragraphFormats].map(([properties, name]) => `<style:style style:name="${name}" style:family="paragraph">${properties}</style:style>`).join("")));
+    replacements.set(automatic, tag(automatic, automatic.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + [...families].map(([family, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-family="${escape(family)}"/></style:style>`).join("") + [...sizes].map(([size, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-size="${escape(size)}"/></style:style>`).join("") + [...colors].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties ${color === "auto" ? 'style:use-window-font-color="true"' : `fo:color="${escape(color)}"`}/></style:style>`).join("") + [...highlights].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:background-color="${escape(color)}"/></style:style>`).join("") + [...kerning].map(([value, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties style:letter-kerning="${escape(value)}"/></style:style>`).join("") + (doubleUnderline ? `<style:style style:name="${doubleUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-type="double"/></style:style>` : "") + (wordUnderline ? `<style:style style:name="${wordUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-mode="skip-white-space"/></style:style>` : "") + (waveUnderline ? `<style:style style:name="${waveUnderline}" style:family="text"><style:text-properties style:text-underline-style="wave"/></style:style>` : "") + (doubleStrike ? `<style:style style:name="${doubleStrike}" style:family="text"><style:text-properties style:text-line-through-style="solid" style:text-line-through-type="double"/></style:style>` : "") + [...paragraphFormats].map(([properties, name]) => `<style:style style:name="${name}" style:family="paragraph">${properties}</style:style>`).join("") + [...tableFormats].map(([width, name]) => `<style:style style:name="${name}" style:family="table"><style:table-properties style:width="${width}pt" table:align="left"/></style:style>`).join("")));
     parts.set("content.xml", new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>${serialize(root)}`));
   }
   if (sized || margined || tabDistance || header || footer || plainLink) {

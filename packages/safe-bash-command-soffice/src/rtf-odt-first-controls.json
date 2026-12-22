@@ -52,7 +52,7 @@
       0,
       0
     ],
-    "baselineContentSHA256": "9fff223f81c3e5e3f82eb6d36332f5807464fc2b8330fa773c1fb936e504bb50"
+    "baselineContentSHA256": "5c603b2dac21bdbbcf26842b8b9e698ee6a6966c684a5e8df5b020bbdb4d1f0f"
   },
   {
     "name": "nested-table",
@@ -61,7 +61,7 @@
       18,
       0
     ],
-    "baselineContentSHA256": "e639c70f3f2df04de0919ea6eb7958f1625acb77a7f01603812ab53e570b5639"
+    "baselineContentSHA256": "66f237cbe399c617a739a40c6bdbf67b0262e5b027b7022f15bd505b6ed8e35d"
   },
   {
     "name": "object-marker",

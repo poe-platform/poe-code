@@ -374,7 +374,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
           else if (word === "qc") alignment = "center";
           else if (word === "qr") alignment = "right";
           else if (word === "keep") keepLines = true;
-          else if (word === "keepn") keepNext = !hasParameter || parameter !== 0;
+          else if (word === "keepn") keepNext = true;
           else if (word === "widctlpar") widowControl = true;
           else if (word === "nowidctlpar") widowControl = false;
           else if (word === "pard") { yield {kind: "tab-control", control: word}; keepLines = keepNext = widowControl = false; lineSpace = 0; lineMultiple = false; alignment = undefined; before = after = leftIndent = firstLineIndent = rightIndent = 0; }

@@ -4117,7 +4117,7 @@ test("native readlink resolves parent components and charges before filtering li
               ? [1, "", "readlink: EINVAL: inode is not a symlink, readlink '/t/sub'\n"]
               : [0, "file\n", ""];
           const typescript = script.includes("/locked/") && limits.maxFileSystemOperations >= 2
-            ? [1, "", "readlink: EACCES: permission denied, lookup 'f'\n"]
+            ? [1, "", "readlink: /locked/f: Permission denied\n"]
             : script === "readlink /t/link" && limits.maxFileSystemOperations >= 3
               ? [0,"file\n",""] : "maxFileSystemOperations";
           assert.deepEqual(expected, typescript, script);

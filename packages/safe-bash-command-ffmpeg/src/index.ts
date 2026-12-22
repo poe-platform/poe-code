@@ -98,6 +98,7 @@ import { createScroll } from "./scroll.js";
 import { createIl } from "./il.js";
 import { createGeq } from "./geq.js";
 import { createMaskfun } from "./maskfun.js";
+import { removelogo } from "./removelogo.js";
 import { createFillbordersFade } from "./fillborders-fade.js";
 import { createFloodfill } from "./floodfill.js";
 import { createColorkey } from "./colorkey.js";
@@ -3315,7 +3316,7 @@ async function applyVideoFilterChain(
     // A final pixel conversion preserves frame counts and timestamps, so output limits can stop replay first.
     if (pending && (name === "format" || name === "noformat") && filterIndex === filters.length - 1) {
       await materializePending(output);
-    } else if (pending && !["select", "framestep", "trim", "null", "latency", "noformat", "setrange", "setparams", "metadata", "bench", "entropy", "qp", "codecview", "freezedetect", "vfrdet", "random", "vmafmotion", "siti", "blurdetect", "idet", "blockdetect", "cover_rect", "find_rect", "cropdetect", "photosensitivity"].includes(name)) {
+    } else if (pending && !["select", "framestep", "trim", "null", "latency", "noformat", "setrange", "setparams", "metadata", "bench", "entropy", "qp", "codecview", "freezedetect", "vfrdet", "random", "vmafmotion", "siti", "blurdetect", "idet", "blockdetect", "cover_rect", "find_rect", "removelogo", "cropdetect", "photosensitivity"].includes(name)) {
       // Keep replay lazy through filters that can discard frames or stop the source.
       if (!pendingBounded) throw new Error("loop: infinite replay requires a downstream trim before buffered filters");
       await materializePending();
@@ -5813,6 +5814,9 @@ async function applyVideoFilterChain(
       current = await mapWork(current, createFloodfill(argStr, pixelFormat, budget, signal), signal);
     } else if (name === "fillborders") {
       current = await mapWork(current, createFillbordersFade(argStr, pixelFormat, budget, signal), signal);
+    } else if (name === "removelogo") {
+      if (!pending) pendingBounded = true;
+      pending = removelogo(pending ?? current, argStr, budget, readFilterFile, signal);
     } else if (name === "maskfun") {
       current = await mapWork(current, createMaskfun(argStr, pixelFormat, budget, signal), signal);
     } else if (name === "scroll") {

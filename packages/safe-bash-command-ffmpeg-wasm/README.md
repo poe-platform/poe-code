@@ -51,6 +51,10 @@ to equalize audio and render its frequency response together. Map `[a]` for audi
 and `[v]` for RGBA video; `mgain`, `fscale=lin|log`, and `colors=blue|yellow`
 control the display. Each input audio frame produces one response frame.
 
+Use `aiir=response=1:size=64x32:rate=20` to visualize the configured IIR
+frequency response. Response frames follow `rate` through the end of the audio;
+`-frames:v` limits video output independently of audio block sizes.
+
 Use `[0:a]agraphmonitor=size=128x96[v]` with `-map '[v]' -pix_fmt rgb24`
 to monitor an audio filter graph as video. Muxed output sink labels retain their
 FFmpeg 7 names so recorded graph frames remain stable.

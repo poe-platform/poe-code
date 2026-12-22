@@ -217,6 +217,12 @@ impl HybridBackend {
                 })
             },
         ));
+        let seconds_origin = crate::vfs::now_ms() - crate::commands::virtual_clock_elapsed_ms()
+            + env.get("\0seconds_origin_ms").and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
+        // Virtual sleeps can advance beyond wall time; ordinary execution must
+        // never move an existing wall-clock origin forward.
+        let seconds_origin = env.get("\0seconds_wall_origin_ms")
+            .and_then(|s| s.parse::<f64>().ok()).map_or(seconds_origin, |origin| origin.min(seconds_origin));
         stringify(&object([
             ("cwd", Value::String(jstr(cwd))),
             ("status", Value::Number(status.into())),
@@ -230,6 +236,8 @@ impl HybridBackend {
                 ),
             ),
             ("variablesComplete", Value::Bool(true)),
+            ("secondsOrigin", Value::Number(seconds_origin)),
+            ("secondsDisabled", Value::Bool(env.get("\0seconds_disabled").is_some_and(|v| v == "1"))),
             ("variables", object(variables)),
             ("aliases", Value::Object(aliases)),
             ("disabledBuiltins", Value::Array(vec![])),
@@ -392,6 +400,14 @@ impl HybridBackend {
         if let Some(Value::Number(n)) = v.get("status") {
             env.insert("\0last_exit".into(), (*n as i32).to_string());
         }
+        if let Some(Value::Number(origin)) = v.get("secondsOrigin") {
+            // The next execution starts its virtual clock at zero.
+            env.insert("\0seconds_origin_ms".into(), ((*origin - crate::vfs::now_ms()).floor() as i64).to_string());
+            env.insert("\0seconds_wall_origin_ms".into(), origin.to_string());
+        }
+        if let Some(Value::Bool(disabled)) = v.get("secondsDisabled") {
+            env.insert("\0seconds_disabled".into(), if *disabled { "1" } else { "0" }.into());
+        }
         let stack = list(v.get("directoryStack"));
         if !stack.is_empty() {
             env.insert("\0dirstack".into(), stack.join("\x1f"));
@@ -526,6 +542,24 @@ mod tests {
         let result = restored.exec("printf '%s|%s|%s\\n' \"${IFS+set}\" \"$OPTERR\" \"$custom\"").unwrap();
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         assert_eq!(result.stdout, "set|1|value\n");
+    }
+
+    #[test]
+    fn cold_session_preserves_seconds_clock_and_disabled_state() {
+        for (setup, expected) in [
+            ("sleep 2; SECONDS=1000; sleep 3", "1003\n"),
+            ("unset SECONDS", "unset\n"),
+            ("unset SECONDS; SECONDS=plain", "plain\n"),
+        ] {
+            let (mut original, fs) = Shell::with_memory_fs();
+            assert_eq!(original.exec(setup).unwrap().exit_code, 0);
+            let snapshot = original.session_snapshot(0);
+            let mut restored = Shell::new(Arc::new(fs.fuse()), ShellOptions::default());
+            restored.restore_session(snapshot.as_bytes()).unwrap();
+            let result = restored.exec("printf '%s\\n' \"${SECONDS-unset}\"").unwrap();
+            assert_eq!(result.exit_code, 0, "{}", result.stderr);
+            assert_eq!(result.stdout, expected, "{setup}");
+        }
     }
 
     #[test]

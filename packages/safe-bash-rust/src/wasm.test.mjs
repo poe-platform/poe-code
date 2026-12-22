@@ -1,4 +1,5 @@
 import "./session-options.wasm.test.mjs";
+import "./session-seconds.wasm.test.mjs";
 import "./session-variables.wasm.test.mjs";
 import "./async-stdin-fallback.wasm.test.mjs";
 import "./session-key-order.wasm.test.mjs";

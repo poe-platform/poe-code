@@ -681,6 +681,8 @@ pub fn write_dynamic_variable(name: &str, value: &str, env: &mut BTreeMap<String
         let now_ms = crate::commands::virtual_clock_elapsed_ms().floor() as i64;
         let origin = now_ms - parsed.saturating_mul(1000);
         env.insert("\0seconds_origin_ms".to_string(), origin.to_string());
+        env.insert("\0seconds_wall_origin_ms".into(),
+            (crate::vfs::now_ms() - parsed.saturating_mul(1000) as f64).to_string());
         env.insert("SECONDS".to_string(), value.to_string());
         return true;
     }

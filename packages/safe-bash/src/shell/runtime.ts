@@ -1031,6 +1031,15 @@ export interface SavedVariable {
   superseded?: boolean;
   functionPrefix?: boolean;
   evalLocalDepth?: number;
+  builtinAssignmentDepth?: number;
+}
+
+export function builtinAssignmentFrame(state: State, name: string): Map<string, SavedVariable> | undefined {
+  for (const frame of stateMonitor(state)?.overlayFrames() ?? []) {
+    const saved = frame.get(name);
+    if (saved) return saved.builtinAssignmentDepth === state.depth ? frame : undefined;
+  }
+  return undefined;
 }
 // Saved local exports remain visible to children when an inner binding is unexported.
 // Index them as locals change so child launches never walk unrelated bindings.
@@ -5816,6 +5825,7 @@ export class Runtime {
     if (pipeline.commands.length > 1 && !terminal?.deferErrexit) await this.errexit(status, state, io);
     return pipeline.negate && !terminal ? Number(status === 0) : status;
     } finally {
+      if (pipeline.commands.length > 1 && (state.evalDepth || state.sourceDepth)) await this.finishBuiltinBodyAssignments(state, io[invocationScope]);
       if (started !== undefined) {
         const elapsed = (performance.now() - started) / 1000;
         // Virtual commands have no separately attributable process CPU usage.
@@ -5954,7 +5964,11 @@ export class Runtime {
       }
       throw error;
     }
-    finally { scope.leaveWork(); }
+    finally {
+      try {
+        if (command.kind === "simple" && (state.evalDepth || state.sourceDepth)) await this.finishBuiltinBodyAssignments(state, scope);
+      } finally { scope.leaveWork(); }
+    }
     if (terminal && state.extensions?.exitStatus !== undefined && !state.extensions.exiting) state.extensions.exitStatus = status;
     if (publishes) {
       const checkError = !terminal?.completed && !terminal?.deferErrexit && status !== 0;
@@ -5976,6 +5990,18 @@ export class Runtime {
     this.directoryReferences.delete(raw);
     this.missingCwds.delete(raw);
     await held?.release();
+  }
+  private async finishBuiltinBodyAssignments(state: State, scope: InvocationScope): Promise<void> {
+    for (const frame of stateMonitor(state)?.overlayFrames() ?? []) {
+      for (const [name, saved] of frame) {
+        if (saved.builtinAssignmentDepth !== state.depth) continue;
+        frame.delete(name);
+        await scope.cleanup(async () => {
+          if (saved.superseded) await this.discardVariable(saved);
+          else await restoreVariable(state, name, saved);
+        });
+      }
+    }
   }
   private async refreshCwd(state: State): Promise<void> {
     if (this.sourceFs.getpath) {
@@ -7552,6 +7578,14 @@ export class Runtime {
         let value = fastAssigned !== undefined
           ? fastAssigned
           : concatShellValues(await this.valueWord(assignment.value, state, io, false, false, false, false, undefined, false, false, 0), io[valueScope]);
+        const builtinFrame = !words.length ? builtinAssignmentFrame(state, assignment.name) : undefined;
+        if (builtinFrame) {
+          const saved = builtinFrame.get(assignment.name)!;
+          builtinFrame.delete(assignment.name);
+          // Expand the RHS in the temporary environment, then write the caller's
+          // binding, including its attributes and append value.
+          await restoreVariable(state, assignment.name, saved);
+        }
         if (assignment.append) {
           const binding = arrayStore(state)?.get(assignment.name);
           const current = binding
@@ -7591,7 +7625,8 @@ export class Runtime {
           writableVariableAttributes(state).delete(assignment.name);
         }
         if (state.xtrace) await this.trace([shellValueText(value)], state, io, assignment.name, bufferedTrace ? traceOutput : io.stderr);
-        await this.writeVariable(state, assignment.name, value, io);
+        if (builtinFrame) await this.assignVariable(state, assignment.name, value, io);
+        else await this.writeVariable(state, assignment.name, value, io);
         if (words.length) state.exported.add(assignment.name);
       }
       } catch (error) {
@@ -7806,7 +7841,12 @@ export class Runtime {
         }
       } else if (name === ":") {
         if (state.profile === "sh" && !bypassFunctions) assignments.clear();
-        else if (state.posix && !bypassFunctions) for (const saved of assignments.values()) saved.superseded = true;
+        else if (state.posix && !bypassFunctions) {
+          for (const saved of assignments.values()) saved.superseded = true;
+          for (const frame of stateMonitor(state)?.overlayFrames() ?? []) for (const saved of frame.values()) {
+            if (saved.builtinAssignmentDepth === state.depth) saved.superseded = true;
+          }
+        }
         return 0;
       } else if (name === "true" && (forceBuiltin || !this.hasBuiltinOverride(name))) return 0; else if (name === "false" && (forceBuiltin || !this.hasBuiltinOverride(name))) return 1; else if (name === "echo" && (args.length === 0 || !args[0]!.startsWith("-"))) {
         const def = this.commands.get("echo");
@@ -8315,13 +8355,15 @@ export class Runtime {
           }
           if (context.command === "command" || context.command === "builtin" || context.command === "type") return { exitCode: await this.discoveryBuiltin(context, state, io, assignments, defaultPath) };
           if (context.command === "." || context.command === "source") {
-            persistAssignments = !!state.posix && (!bypassFunctions || forceBuiltin);
-            const exitCode = await this.sourceBuiltin(context, state, { ...io, ...context }, special || persistAssignments);
+            persistAssignments = !!state.posix && !bypassFunctions;
+            if (forceBuiltin) for (const saved of assignments.values()) saved.builtinAssignmentDepth = state.depth + 1;
+            const exitCode = await this.sourceBuiltin(context, state, { ...io, ...context }, special || (!!state.posix && (!bypassFunctions || forceBuiltin)));
             state.lastArgument = context.args.at(-1) ?? context.command;
             return { exitCode };
           }
           if (context.command === "eval") {
             for (const saved of assignments.values()) saved.evalLocalDepth = state.locals.length;
+            if (forceBuiltin) for (const saved of assignments.values()) saved.builtinAssignmentDepth = state.depth + 1;
             const exitCode = await this.evalBuiltin(context, state, { ...io, ...context }, special || (!!state.posix && (!bypassFunctions || forceBuiltin)));
             state.lastArgument = context.args.at(-1) ?? context.command;
             return { exitCode };
@@ -8452,10 +8494,14 @@ export class Runtime {
           this.budget.endPathLookupSuspension();
         }
       } finally {
+        for (const saved of assignments.values()) delete saved.builtinAssignmentDepth;
         // Merge surviving prefixes only while POSIX mode remains enabled.
         // Superseded saves retain their cleanup without restoring the old value.
         if (persistAssignments && state.posix) for (const [key, saved] of assignments) {
           if (state.variables[key] !== undefined) saved.superseded = true;
+        }
+        if (persistAssignments && state.posix) for (const frame of stateMonitor(state)?.overlayFrames() ?? []) for (const [key, saved] of frame) {
+          if (saved.builtinAssignmentDepth === state.depth && state.variables[key] !== undefined) saved.superseded = true;
         }
         if (hasMiddleware) {
         const prevMap = previous!;
@@ -11594,6 +11640,13 @@ export class Runtime {
         const name = indexed?.name ?? match![1]!;
         const valueOffset = indexed ? indexed.valueOffset : match![2] === undefined ? undefined : name.length + (arg[name.length] === "+" ? 2 : 1);
         const assignedText = valueOffset === undefined ? undefined : arg.slice(valueOffset);
+        const builtinFrame = (command === "export" || command === "readonly") && assignedText !== undefined
+          ? builtinAssignmentFrame(state, name) : undefined;
+        if (builtinFrame) {
+          const saved = builtinFrame.get(name)!;
+          builtinFrame.delete(name);
+          await restoreVariable(state, name, saved);
+        }
         // A global hidden by locals or call assignments lives in the oldest saved binding.
         // Temporarily expose it so declarations use the same attributes, array
         // ownership and assignment rules as an unshadowed global.

@@ -7,7 +7,7 @@ import { sameDescriptorFile } from "./descriptor-filesystem.js";
 import type { ConditionalExpression } from "./conditional.js";
 import { writeDiagnostic } from "../escaping.js";
 import { validateExitCode } from "../contracts/index.js";
-import { defaultCommandPath, interruptible } from "./runtime.js";
+import { builtinAssignmentFrame, defaultCommandPath, interruptible } from "./runtime.js";
 import { EreLedger } from "../commands/regex-execution/ere/limits.js";
 import { utf8Locale } from "./locale.js";
 import { setArraySelector, arrayIndexValue, type ArrayIndex } from "./arrays/syntax.js";
@@ -3767,7 +3767,7 @@ const syncExtraRuntimeMethods = {
       if (command.words.length === 1) {
         const w0 = command.words[0]!;
         const w0Plain = w0.plain;
-        if ( (w0Plain === ":" || w0Plain === "true" || w0Plain === "false") && !hasShellFunction(state, w0Plain) && !state.extensions?.builtins.has(w0Plain) && !state.externalInvocation && !this.hasBuiltinOverride(w0Plain)) {
+        if ( (w0Plain === ":" || w0Plain === "true" || w0Plain === "false") && !hasShellFunction(state, w0Plain) && !state.extensions?.builtins.has(w0Plain) && !state.externalInvocation && !this.hasBuiltinOverride(w0Plain) && !stateMonitor(state)?.hasAnyOverlays()) {
           state.substitutionStatus = 0;
           const rawState = stateMonitor(state)?.raw ?? state;
           if (rawState.variables._ !== undefined) delete rawState.variables._;
@@ -3795,7 +3795,7 @@ const syncExtraRuntimeMethods = {
           throw completedExit(0, w0Plain, 1);
         }
         const assignment = !getArrayAssignment(w0) ? this.assignment(w0) : undefined;
-        if ( assignment && !assignment.append && assignment.name !== "OPTIND" && !assignment.name.includes("[") && !assignment.value.parts.some((part: WordPart) => part.kind === "substitution") && !state.readonlyVariables?.has(assignment.name) && !state.variableAttributes?.get(assignment.name) && !arrayStore(state)?.get(assignment.name)) {
+        if ( assignment && !assignment.append && assignment.name !== "OPTIND" && !assignment.name.includes("[") && !assignment.value.parts.some((part: WordPart) => part.kind === "substitution") && !state.readonlyVariables?.has(assignment.name) && !state.variableAttributes?.get(assignment.name) && !arrayStore(state)?.get(assignment.name) && !builtinAssignmentFrame(state, assignment.name)) {
           let fastAssigned: ShellValue | undefined;
           let fastFailed = false;
           try {

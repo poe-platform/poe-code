@@ -1925,6 +1925,11 @@ except subprocess.TimeoutExpired as error:
  assert error.output == bytes([0,255]) and error.stderr == b'w'
 assert subprocess.check_output(['env-probe'], env={}) == b'clear'
 assert subprocess.check_output(['env-probe']) == b'inherited'
+from pathlib import Path
+for child_cwd in (Path.cwd(), Path('.')):
+ assert subprocess.run(['pwd'], cwd=child_cwd, capture_output=True, text=True, check=True).stdout.splitlines() == ['/work']
+ assert subprocess.check_output(['env-probe'], cwd=child_cwd, env={}) == b'clear'
+assert Path.cwd() == Path('/work')
 result = subprocess.run(['rg', 'changed', '/work/shared.txt'], capture_output=True, text=True, check=True)
 assert result.stdout == 'changed\n'
 print('host-ok')

@@ -19132,7 +19132,17 @@ async fn eval_xpath_query<'a>(
         xpath::Query::Paths(paths) => {
             let mut out = Vec::new();
             for path in paths {
-                out.extend(eval_xpath_path_ctx(doc, ctx, path).await?);
+                let contexts = if let Some(input) = path.input {
+                    let XPathVal::NodeSet(items) = doc.select(input, ctx, pos, last).await else {
+                        return Err("XPath path requires a node-set".into());
+                    };
+                    items.into_iter().map(|(id, _)| id).collect()
+                } else {
+                    vec![ctx]
+                };
+                for context in contexts {
+                    out.extend(eval_xpath_path_ctx(doc, context, path).await?);
+                }
             }
             out.sort_unstable();
             out.dedup();

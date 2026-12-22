@@ -25,6 +25,7 @@ pub(super) struct Step<'s> {
     pub predicates: Vec<Vec<Op<'s>>>,
 }
 pub(super) struct Path<'s> {
+    pub input: Option<usize>,
     pub absolute: bool,
     pub steps: Vec<Step<'s>>,
 }
@@ -186,6 +187,7 @@ fn query<'a>(
     };
     c.skip();
     let first = c.i;
+    let mut grouped_path = false;
     if let Some(end) = c.filter_group(spans) {
         c.i = end + 1;
         let predicates = c.predicates(spans, link)?;
@@ -196,11 +198,11 @@ fn query<'a>(
             });
         }
         if matches!(c.byte(), b'/' | b'|') {
-            return Err(c.error());
+            grouped_path = true;
         }
         c.i = first;
     }
-    let expr = match c.byte() {
+    let expr = !grouped_path && match c.byte() {
         b'-' | b'(' | b'"' | b'\'' | b'0'..=b'9' => true,
         b'.' => s.as_bytes().get(c.i + 1).is_some_and(u8::is_ascii_digit),
         b if start(b) => {
@@ -217,9 +219,20 @@ fn query<'a>(
     let mut paths = vec![];
     loop {
         c.skip();
-        let absolute = c.byte() == b'/';
+        let input = if let Some(end) = c.filter_group(spans) {
+            let begin = c.i;
+            c.i = end + 1;
+            c.predicates(spans, link)?;
+            Some(link(&s[begin..c.i]))
+        } else {
+            None
+        };
+        let absolute = input.is_none() && c.byte() == b'/';
         let mut steps = vec![];
         loop {
+            if input.is_some() && steps.is_empty() && matches!(c.byte(), 0 | b'|') {
+                break;
+            }
             let descendant = c.take(b'/') && c.take(b'/');
             c.skip();
             if absolute && steps.is_empty() && !descendant && matches!(c.byte(), 0 | b'|') {
@@ -326,7 +339,7 @@ fn query<'a>(
                 break;
             }
         }
-        paths.push(Path { absolute, steps });
+        paths.push(Path { input, absolute, steps });
         if !c.take(b'|') {
             break;
         }

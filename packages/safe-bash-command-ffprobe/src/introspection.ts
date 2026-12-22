@@ -183,6 +183,14 @@ Third-party components retain their own licenses; see the package LICENSE and de
     return ["Supported file protocols:", "Input:", "  file", "  pipe", "  concat", "  data", "  subfile", "Output:", "  file", "  pipe", ""].join("\n");
   }
 
+  if (flag === "-bsfs") {
+    return [
+      "Bitstream filters:", "aac_adtstoasc", "av1_metadata", "chomp", "filter_units",
+      "h264_metadata", "h264_mp4toannexb", "hevc_metadata", "mov2textsub", "noise",
+      "null", "opus_metadata", "pcm_rechunk", "setts", "text2movsub", "vp9_metadata", "", ""
+    ].join("\n");
+  }
+
   if (flag === "-filters") {
     const filters = Object.entries(mediaFilters).flatMap(([signature, names]) =>
       names.map(name => ({ name, signature })));

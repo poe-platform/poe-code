@@ -1610,7 +1610,8 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
             arg === "-decoders" ||
             arg === "-encoders" ||
             arg === "-protocols" ||
-            arg === "-filters"
+            arg === "-filters" ||
+            arg === "-bsfs"
           ) {
             const bytes = encodeUtf8(formatIntrospectionOutput(arg, astPlugins, "ffprobe"));
             checkOutput(bytes.byteLength);
@@ -1917,7 +1918,8 @@ export function evalSyncFfprobe(
         arg === "-decoders" ||
         arg === "-encoders" ||
         arg === "-protocols" ||
-        arg === "-filters"
+        arg === "-filters" ||
+        arg === "-bsfs"
       ) {
         return formatIntrospectionOutput(arg, astPlugins, "ffprobe");
       }

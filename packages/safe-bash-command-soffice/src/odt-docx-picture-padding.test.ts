@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { it } from "node:test";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSofficeCommand, readZipArchiveEntries } from "./index.js";
+import reference from "./fixtures/odt-docx-picture-padding/reference.json" with { type: "json" };
+
+function* elements(node: XmlElement): Generator<XmlElement> {
+  yield node;
+  for (const child of node.children) yield* elements(child);
+}
+const attribute = (node: XmlElement | undefined, name: string) => node?.attributes.find(a => a.localName === name)?.value;
+
+for (const expected of reference.cases) it(`retains ODT picture frame padding (${expected.file})`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-docx-picture-padding/${expected.file}`, import.meta.url)));
+  assert.equal(createHash("sha256").update(input).digest("hex"), expected.sha256);
+  const original = input.slice(), backing = createMemoryFuseFileSystem();
+  const fs = {...backing,
+    async read(...args: Parameters<typeof backing.read>) { assert.ok(args[3] <= 16384); return backing.read(...args); },
+    async write(...args: Parameters<NonNullable<typeof backing.write>>) { assert.ok(args[3].length <= 16384); return backing.write!(...args); }
+  };
+  try {
+    await writeFuseFile(backing, "/input.odt", input);
+    let stderr = "";
+    const result = await createSofficeCommand().execute({
+      command: "soffice", cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      ...createCommandArguments(["--headless", "--convert-to", "docx", "--outdir", "/output", "/input.odt"]),
+      stdin: toByteSource(""), stdout: { async write() {} },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+    });
+    assert.equal(result.exitCode, 0, stderr);
+    assert.deepEqual(await readFuseFile(backing, "/input.odt"), original);
+    const parts = readZipArchiveEntries(await readFuseFile(backing, "/output/input.docx"));
+    const nodes = [...elements(parseXml(new TextDecoder().decode(parts.get("word/document.xml"))))];
+    const border = nodes.find(node => node.localName === "ln");
+    assert.equal(attribute(border, "w"), expected.border ? "12700" : undefined);
+    if (expected.border) assert.equal(attribute(border?.children[0]?.children[0], "val"), "FF0000");
+    const crop = nodes.find(node => node.localName === "srcRect");
+    assert.deepEqual(crop ? Object.fromEntries(crop.attributes.map(a => [a.localName, a.value])) : null, expected.crop);
+    for (const [name, value] of Object.entries(expected.extent)) {
+      assert.equal(attribute(nodes.find(node => node.localName === "extent"), name), value);
+      assert.equal(attribute(nodes.find(node => node.localName === "ext"), name), value);
+    }
+    assert.deepEqual(nodes.flatMap<{text: string} | {image: number}>(node => node.localName === "t" ? [{text: node.text}] : node.localName === "drawing" ? [{image: 0}] : []), [
+      {text: "Alpha "}, {image: 0}, {text: " "}, {text: "Gamma"}, {text: "Body marker"}
+    ]);
+    const relationships = parseXml(new TextDecoder().decode(parts.get("word/_rels/document.xml.rels")));
+    const image = relationships.children.find(node => attribute(node, "Id") === attribute(nodes.find(node => node.localName === "blip"), "embed"));
+    const sourceImages = [...readZipArchiveEntries(input)].filter(([name]) => name.startsWith("Pictures/"));
+    assert.equal(sourceImages.length, 1);
+    assert.deepEqual(parts.get(`word/${attribute(image, "Target")}`), sourceImages[0]![1]);
+  } finally { await fs.destroy(); }
+});

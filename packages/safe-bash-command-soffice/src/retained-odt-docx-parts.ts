@@ -189,9 +189,18 @@ export class OdtDocxParts {
     let flipHorizontal = false;
     const margins = [0, 0, 0, 0];
     if (stylePosition !== undefined) {
-      const bytes = await this.storage.read(Number(stylePosition), 40), view = new DataView(bytes.buffer, bytes.byteOffset, 40);
+      const bytes = await this.storage.read(Number(stylePosition), 72), view = new DataView(bytes.buffer, bytes.byteOffset, 72);
       flipHorizontal = view.getFloat64(0) === 1;
-      for (let index = 0; index < 4; index++) margins[index] = view.getFloat64((index + 1) * 8);
+      for (let index = 0; index < 4; index++) {
+        margins[index] = view.getFloat64((index + 1) * 8);
+        const padding = view.getFloat64((index + 5) * 8);
+        if (padding) {
+          // Writer subtracts box distances in twips directly from hundredth-mm crops.
+          crop ??= [0, 0, 0, 0];
+          crop[index] = crop[index]! - padding;
+        }
+      }
+      if (crop?.every(value => value === 0)) crop = undefined;
     }
     let rotation = 0;
     const transform = attributes.get("draw:transform");

@@ -566,12 +566,29 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
           append(native.pixels);
           continue;
         }
+        const planar = channels === 1 && native?.rgba === frame.data &&
+          native.width === frame.width && native.height === frame.height &&
+          [0, 4, 5, 12, 13, 14, 33, 79, 62, 68, 45, 49].includes(native.format) ? native : undefined;
+        const depth = planar && [62, 68].includes(planar.format) ? 10
+          : planar && [45, 49].includes(planar.format) ? 16 : 8;
+        const source = planar && depth > 8
+          ? new DataView(planar.pixels.buffer, planar.pixels.byteOffset, planar.pixels.byteLength) : undefined;
         const bytes = new Uint8Array(length);
         const view = new DataView(bytes.buffer);
         // swscale normalizes rounded 16-bit samples with a float32 multiplier.
         const normalize = Math.fround(1 / 65535);
         for (let pixel = 0; pixel < planeSize; pixel++) {
           if (pixel % 4096 === 0) budget.checkCpu();
+          if (planar) {
+            const sample = source ? source.getUint16(pixel * 2, true) : planar.pixels[pixel]!;
+            // swscale's lumRangeFromJpeg16 converts 19-bit full-range luma
+            // to limited range, then float output rounds to 16 bits.
+            const luma = planar.fullRange === 1 || [12, 13, 14].includes(planar.format)
+              ? ((sample << (19 - depth)) * 3517 + 134247788) >> 12
+              : sample << (19 - depth);
+            view.setFloat32(pixel * 4, ((luma + 4) >> 3) * normalize, true);
+            continue;
+          }
           const r = frame.data[pixel * 4]!;
           const g = frame.data[pixel * 4 + 1]!;
           const b = frame.data[pixel * 4 + 2]!;

@@ -300,6 +300,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     let noteIndex = 0, repeatedEndnote = false, currentProperties = "";
     let run = await iterator.next(), position = 0, opened = false, current: typeof run.value;
     let documentField: typeof current.documentField;
+    let odtControl: typeof current.odtControl;
     let inputAnswer: RetainedSpans | undefined;
     let citationTitle: RetainedSpans | undefined;
     let ruby: {id: number; annotation: RetainedSpans; name: string} | undefined;
@@ -410,10 +411,30 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           current?.tooltip?.position === active?.tooltip?.position && current?.tooltip?.size === active?.tooltip?.size &&
           current?.uri?.position === active?.uri?.position && current?.uri?.size === active?.uri?.size &&
           (!bodyRuby || current?.ruby?.id === active?.ruby?.id && current?.ruby?.annotation === active?.ruby?.annotation) &&
+          current?.odtControl?.source === active?.odtControl?.source &&
           current?.documentField?.id === active?.documentField?.id &&
           !current?.image && !active?.image && !current?.pageField && !active?.pageField &&
           !current?.footnoteReference && !active?.footnoteReference && !current?.endnote && !active?.endnote;
         if (!coalesced) await close();
+        if (odtControl?.source !== active?.odtControl?.source) {
+          if (odtControl) await append(output, "</loext:content-control>");
+          odtControl = active?.odtControl;
+          if (odtControl) {
+            await append(output, `<loext:content-control${odtControl.plain ? ' loext:plain-text="true"' : ""}`);
+            for (const name of ["alias", "tag", "id"] as const) {
+              const value = odtControl[name];
+              if (!value) continue;
+              await append(output, ` loext:${name}="`);
+              const attributeDecoder = new TextDecoder("utf-8", {ignoreBOM: true});
+              for await (const bytes of read(value)) {
+                await append(output, escape(attributeDecoder.decode(bytes, {stream: true})).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;"));
+                await yieldTurn(signal);
+              }
+              await append(output, escape(attributeDecoder.decode()) + '"');
+            }
+            await append(output, ">");
+          }
+        }
         if (documentField?.id !== active?.documentField?.id) {
           if (documentField) await append(output, documentField.name === "form-text" ? "<field:fieldmark-end/>" : `</text:${documentField.name}>`);
           documentField = active?.documentField;
@@ -591,6 +612,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     };
     const advanceRuns = async () => {
       while (!run.done && run.value.start + run.value.length <= position) {
+        if (run.value.start === position && run.value.length === 0 && run.value.odtControl) {
+          await activate(run.value);
+          await activate(undefined);
+        }
         if (run.value.start === position && run.value.documentField?.name === "form-dropdown") {
           await activate({...run.value, documentField: undefined});
           const field = run.value.documentField;
@@ -691,6 +716,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       await close();
       await finishRuby();
       if (documentField) await append(output, documentField.name === "form-text" ? "<field:fieldmark-end/>" : `</text:${documentField.name}>`);
+      if (odtControl) await append(output, "</loext:content-control>");
       if (pictures) pictures.offset += position;
     } finally { try { await iterator.return?.(); } finally { await marks?.return?.(); } }
   };

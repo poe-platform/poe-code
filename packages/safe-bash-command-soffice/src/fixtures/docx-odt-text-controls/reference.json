@@ -1,0 +1,93 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; recorded ODT export and independent DOCX/PDF rereads",
+  "cases": [
+    {
+      "name": "text",
+      "sha256": "6f2f7de7571868fff71efc375a8bca98f90f961d5e3a96fc2256c824cbd62579",
+      "controls": [
+        {
+          "attributes": {
+            "plain-text": "true",
+            "alias": "Recipient text",
+            "tag": "recipient-tag",
+            "id": "12345"
+          },
+          "text": "Alex"
+        }
+      ]
+    },
+    {
+      "name": "rich",
+      "sha256": "d2a09919a9887dd5634a946c0d1ad3f419364274cc0abd0fd06bedc1fc3b5516",
+      "controls": [
+        {
+          "attributes": {
+            "alias": "Recipient rich",
+            "tag": "recipient-tag",
+            "id": "12345"
+          },
+          "text": "Alex"
+        }
+      ]
+    },
+    {
+      "name": "text-pair",
+      "sha256": "d155582ef1451ca3a4bd1a14e0889d7cc0a89c60de003c552cdcdbca6399308f",
+      "controls": [
+        {
+          "attributes": {
+            "plain-text": "true",
+            "alias": "Recipient text",
+            "tag": "recipient-tag",
+            "id": "12345"
+          },
+          "text": "Alex"
+        },
+        {
+          "attributes": {
+            "plain-text": "true",
+            "alias": "Recipient text",
+            "tag": "recipient-tag",
+            "id": "12346"
+          },
+          "text": "Sam"
+        }
+      ]
+    },
+    {
+      "name": "text-multiline",
+      "sha256": "4f7fb61001a656a785d879f14764af694123475c41b464184a0be0dbc3df57bc",
+      "controls": [
+        {
+          "attributes": {
+            "plain-text": "true",
+            "alias": "Recipient text",
+            "tag": "recipient-tag",
+            "id": "12345"
+          },
+          "text": "Alex\nSecond line"
+        }
+      ]
+    },
+    {
+      "name": "text-styled",
+      "sha256": "35b0bfd17c5f2bc9edfd9e86437c5b20cca5169c898727a8d954b4c63ec0688e",
+      "controls": [
+        {
+          "attributes": {
+            "plain-text": "true",
+            "alias": "Recipient text",
+            "tag": "recipient-tag",
+            "id": "12345"
+          },
+          "text": "Alex"
+        }
+      ]
+    },
+    {
+      "name": "plain",
+      "sha256": "aef74d7f03118a79308954ddff62447c43117dec712ee92f6b9b2f31a06c7e76",
+      "controls": []
+    }
+  ]
+}

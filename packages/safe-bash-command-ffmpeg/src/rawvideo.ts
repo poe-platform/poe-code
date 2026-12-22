@@ -202,13 +202,21 @@ export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixel
   };
 }
 
-export async function serializeRawVideo(track: MediaTrack, codec: string | undefined, pixelFormat: string | undefined, budget: MediaBudgetTracker, signal?: AbortSignal, autoscale = true): Promise<Uint8Array> {
+export async function serializeRawVideo(track: MediaTrack, codec: string | undefined, pixelFormat: string | undefined, budget: MediaBudgetTracker, signal?: AbortSignal, autoscale = true, output = true): Promise<Uint8Array> {
   if (codec !== undefined && codec !== "copy" && codec !== "rawvideo") throw new Error(`Unsupported rawvideo encoder '${codec}'`);
   const chunks: Uint8Array[] = [];
-  let size = 0;
+  let size = 0, reserved = 0;
+  const checkSize = (bytes: number) => {
+    if (output) budget.checkOutputBytes(bytes);
+    else if (bytes > reserved) {
+      // Scratch holds both the packet chunks and their concatenated bytes.
+      budget.allocateMemory((bytes - reserved) * 2);
+      reserved = bytes;
+    }
+  };
   const append = (bytes: Uint8Array) => {
     size += bytes.byteLength;
-    budget.checkOutputBytes(size);
+    checkSize(size);
     budget.checkCpu();
     chunks.push(bytes);
   };
@@ -237,9 +245,9 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
       if (format === "yuvj444p") {
         const planeSize = frame.width * frame.height;
         const length = planeSize * 3;
-        budget.checkOutputBytes(size + length);
+        checkSize(size + length);
         // Reserve the planar frame and its share of the final concatenated output.
-        budget.allocateMemory(length * 2);
+        if (output) budget.allocateMemory(length * 2);
         const bytes = new Uint8Array(length);
         for (let pixel = 0; pixel < planeSize; pixel++) {
           if (pixel % 4096 === 0) {
@@ -270,7 +278,7 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
         const shift = format === "yuv444p10le" ? 2 : format === "yuv444p16le" || format === "yuv420p16le" ? 8 : 0;
         const chromaWidth = format === "yuv422p" || format === "yuv420p16le" ? Math.ceil(frame.width / 2) : frame.width;
         const chromaSize = chromaWidth * (format === "yuv420p16le" ? Math.ceil(frame.height / 2) : frame.height);
-        budget.checkOutputBytes(size + (frame.width * frame.height + 2 * chromaSize) * (shift ? 2 : 1));
+        checkSize(size + (frame.width * frame.height + 2 * chromaSize) * (shift ? 2 : 1));
         const native = frame.native;
         if (shift && native?.format === (shift === 2 ? 68 : format === "yuv420p16le" ? 45 : 49) && native.rgba === frame.data &&
             native.width === frame.width && native.height === frame.height) {
@@ -314,7 +322,7 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
         const lumaSize = frame.width * frame.height;
         const chromaWidth = Math.ceil(frame.width / 2);
         const chromaSize = chromaWidth * frame.height;
-        budget.checkOutputBytes(size + chromaSize * 4);
+        checkSize(size + chromaSize * 4);
         const native = frame.native;
         const packet = native && packedVideoPackets.get(native);
         if (packet?.format === format && native?.rgba === frame.data &&
@@ -336,15 +344,15 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
         }
         append(bytes);
       } else if (format === "yuv420p10le") {
-        budget.checkOutputBytes(size + (frame.width * frame.height +
+        checkSize(size + (frame.width * frame.height +
           2 * Math.ceil(frame.width / 2) * Math.ceil(frame.height / 2)) * 2);
         append((await formatYuv(frame, format, signal)).native!.pixels);
       } else if (format === "yuva444p") {
-        budget.checkOutputBytes(size + frame.width * frame.height * 4);
+        checkSize(size + frame.width * frame.height * 4);
         append((await formatYuv(frame, format, signal)).native!.pixels);
       } else if (format === "yuva420p") {
         const lumaSize = frame.width * frame.height;
-        budget.checkOutputBytes(size + 2 * lumaSize + 2 * Math.ceil(frame.width / 2) * Math.ceil(frame.height / 2));
+        checkSize(size + 2 * lumaSize + 2 * Math.ceil(frame.width / 2) * Math.ceil(frame.height / 2));
         const native = frame.native;
         if (native?.format === 33 && native.rgba === frame.data && native.width === frame.width && native.height === frame.height) {
           append(native.pixels);
@@ -361,7 +369,7 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
       } else if (format === "nv12" || format === "nv21") {
         const lumaSize = frame.width * frame.height;
         const chromaSize = Math.ceil(frame.width / 2) * Math.ceil(frame.height / 2);
-        budget.checkOutputBytes(size + lumaSize + 2 * chromaSize);
+        checkSize(size + lumaSize + 2 * chromaSize);
         const pixels = (await formatYuv(frame, "yuv420p", signal)).native!.pixels;
         const bytes = new Uint8Array(lumaSize + 2 * chromaSize);
         bytes.set(pixels.subarray(0, lumaSize));
@@ -373,7 +381,7 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
         }
         append(bytes);
       } else if (format === "yuv420p") {
-        budget.checkOutputBytes(size + frame.width * frame.height + 2 * Math.ceil(frame.width / 2) * Math.ceil(frame.height / 2));
+        checkSize(size + frame.width * frame.height + 2 * Math.ceil(frame.width / 2) * Math.ceil(frame.height / 2));
         append((await formatYuv(frame, format, signal)).native!.pixels);
       } else if (format === "gray" || format === "gray8" || format === "ya8") {
         const native = frame.native;
@@ -384,7 +392,7 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
         }
         const channels = format === "ya8" ? 2 : 1;
         const length = frame.width * frame.height * channels;
-        budget.checkOutputBytes(size + length);
+        checkSize(size + length);
         const bytes = new Uint8Array(length);
         // The format filter has already converted RGB to full-range grayscale.
         for (let pixel = 0; pixel < frame.width * frame.height; pixel++) {
@@ -407,7 +415,7 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
         const yuv16 = native?.format === 49 && native.colorspace === 5 && native.fullRange === 0
           ? new DataView(native.pixels.buffer, native.pixels.byteOffset, native.pixels.byteLength) : undefined;
         const length = frame.width * frame.height * channels * 2;
-        budget.checkOutputBytes(size + length);
+        checkSize(size + length);
         const bytes = new Uint8Array(length);
         const view = new DataView(bytes.buffer);
         for (let pixel = 0; pixel < frame.width * frame.height; pixel++) {
@@ -462,7 +470,7 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
           ? frame.native : undefined;
         if (!native || ![29, 30].includes(native.format)) throw new Error("gray10le output requires 16-bit grayscale input");
         const length = frame.width * frame.height * 2;
-        budget.checkOutputBytes(size + length);
+        checkSize(size + length);
         const bytes = new Uint8Array(length);
         const source = new DataView(native.pixels.buffer, native.pixels.byteOffset, native.pixels.byteLength);
         const view = new DataView(bytes.buffer);
@@ -490,7 +498,7 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
         const packed = native && [34, 35, 104, 105].includes(native.format) ? native : undefined;
         const rgb16 = packed ? new DataView(packed.pixels.buffer, packed.pixels.byteOffset, packed.pixels.byteLength) : undefined;
         const length = frame.width * frame.height * 2;
-        budget.checkOutputBytes(size + length);
+        checkSize(size + length);
         const bytes = new Uint8Array(length);
         const view = new DataView(bytes.buffer);
         for (let pixel = 0; pixel < frame.width * frame.height; pixel++) {
@@ -527,7 +535,7 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
         const planeSize = frame.width * frame.height;
         const channels = format === "grayf32le" ? 1 : format === "gbrapf32le" ? 4 : 3;
         const length = planeSize * channels * 4;
-        budget.checkOutputBytes(size + length);
+        checkSize(size + length);
         const native = frame.native;
         if (native?.format === (channels === 1 ? 183 : channels === 3 ? 175 : 177) &&
             native.rgba === frame.data && native.width === frame.width && native.height === frame.height &&
@@ -567,7 +575,7 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
       } else if (format === "gbrp" || format === "gbrap") {
         const planeSize = frame.width * frame.height;
         const length = planeSize * (format === "gbrap" ? 4 : 3);
-        budget.checkOutputBytes(size + length);
+        checkSize(size + length);
         const bytes = new Uint8Array(length);
         for (let pixel = 0; pixel < planeSize; pixel++) {
           if (pixel % 4096 === 0) budget.checkCpu();
@@ -584,7 +592,7 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
         append(bytes);
       } else if (format === "rgb565le" || format === "rgb565be" || format === "bgr565le" || format === "bgr565be") {
         const length = frame.width * frame.height * 2;
-        budget.checkOutputBytes(size + length);
+        checkSize(size + length);
         const bytes = new Uint8Array(length);
         const view = new DataView(bytes.buffer);
         const blueFirst = format.startsWith("bgr");
@@ -601,7 +609,7 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
         const channels = format === "rgba" || format === "bgra" ? 4 : 3;
         const blueFirst = format === "bgr24" || format === "bgra";
         const length = frame.width * frame.height * channels;
-        budget.checkOutputBytes(size + length);
+        checkSize(size + length);
         const bytes = new Uint8Array(length);
         for (let pixel = 0; pixel < frame.width * frame.height; pixel++) {
           if (pixel % 4096 === 0) budget.checkCpu();

@@ -306,15 +306,21 @@ export async function serializeFrameChecksum(
         ? 2 * Math.round(ticks / 2) : Math.round(ticks);
       // Encoded video packets occupy at least one tick, including partial tile sheets.
       const duration = "frame" in packet ? Math.max(1, durationTicks) : durationTicks;
-      let bytes = "frame" in packet ? await serializeRawVideo(
-        { ...track, decodedVideoFrames: [packet.frame] }, videoCodec, pixelFormat ?? codec?.pixFmt ?? "rgba", budget, signal)
-        : track.type !== "audio" || decodedAudioPackets || encodedAudio ? packet.data : payload.subarray(offset, offset + (copy ? packet.data.length : Math.min(payload.length - offset, Math.round(sampleCount * bytesPerFrame))));
-      const frame = video && copy ? track.decodedVideoFrames?.[packetIndex] : undefined;
-      // Y4M samples expose decoded RGBA; stream copy owns the retained packet planes.
-      if (frame?.native && bytes === frame.data) bytes = frame.native.pixels;
-      const size = bytes.length;
+      const memoryBefore = budget.getStats().currentMemoryBytes;
+      let size: number, digest: string;
+      try {
+        let bytes = "frame" in packet ? await serializeRawVideo(
+          { ...track, decodedVideoFrames: [packet.frame] }, videoCodec, pixelFormat ?? codec?.pixFmt ?? "rgba", budget, signal, true, false)
+          : track.type !== "audio" || decodedAudioPackets || encodedAudio ? packet.data : payload.subarray(offset, offset + (copy ? packet.data.length : Math.min(payload.length - offset, Math.round(sampleCount * bytesPerFrame))));
+        const frame = video && copy ? track.decodedVideoFrames?.[packetIndex] : undefined;
+        // Y4M samples expose decoded RGBA; stream copy owns the retained packet planes.
+        if (frame?.native && bytes === frame.data) bytes = frame.native.pixels;
+        size = bytes.length;
+        digest = checksum(bytes);
+      } finally {
+        if ("frame" in packet) budget.releaseMemory(budget.getStats().currentMemoryBytes - memoryBefore);
+      }
       offset += size;
-      const digest = checksum(bytes);
       let annotations = "";
       if (copy && "tags" in packet && packet.tags && (format === "framecrc" || formatVersion > 1)) {
         const metadata = encodeUtf8(Object.entries(packet.tags).map(([key, value]) => `${key}\0${value}\0`).join(""));

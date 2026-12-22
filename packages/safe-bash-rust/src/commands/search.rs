@@ -1139,11 +1139,12 @@ impl ZeroRegex {
     }
 
     pub(super) fn jq(pattern: &str, flags: &str, filter: &str) -> Result<Self, String> {
-        let pattern = preprocess_ere_pattern(pattern, flags.contains('x'));
-        let branches = parse_rx_branches(&pattern, false, RxDialect::Jq(flags)).map_err(|err| {
+        let branches = parse_rx_branches(pattern, false, RxDialect::Jq(flags)).map_err(|err| {
             let message = match err.message.as_str() {
                 "unterminated bracket expression" => "premature end of char-class",
                 "unmatched '(' in regular expression" => "end pattern with unmatched parenthesis",
+                "unterminated inline regular expression flags" => "end pattern in group",
+                "unsupported jq regular expression group" => "undefined group option",
                 "quantifier without an expression" if filter != "capture" => {
                     "target of repeat operator is not specified"
                 }
@@ -2039,48 +2040,6 @@ fn normalize_bre_escapes(pat: &str) -> String {
     out
 }
 
-fn preprocess_ere_pattern(pat: &str, extended_whitespace: bool) -> String {
-    let chs: Vec<char> = pat.chars().collect();
-    let mut out = String::with_capacity(pat.len() + 8);
-    let mut k = 0usize;
-    let mut in_bracket = false;
-    while k < chs.len() {
-        if chs[k] == '\\' && k + 1 < chs.len() {
-            let nc = chs[k + 1];
-            if !in_bracket && matches!(nc, '(' | ')' | '+' | '?' | '{' | '}' | '|') {
-                out.push('[');
-                out.push(nc);
-                out.push(']');
-            } else {
-                out.push('\\');
-                out.push(nc);
-            }
-            k += 2;
-        } else if !in_bracket && extended_whitespace && chs[k] == '#' {
-            while k < chs.len() && chs[k] != '\n' {
-                k += 1;
-            }
-        } else if !in_bracket
-            && extended_whitespace
-            && (chs[k].is_ascii_whitespace() || chs[k] == '\x0b')
-        {
-            k += 1;
-        } else if chs[k] == '[' && !in_bracket {
-            in_bracket = true;
-            out.push('[');
-            k += 1;
-        } else if chs[k] == ']' && in_bracket {
-            in_bracket = false;
-            out.push(']');
-            k += 1;
-        } else {
-            out.push(chs[k]);
-            k += 1;
-        }
-    }
-    out
-}
-
 fn has_unsupported_regex_features(pat: &str) -> bool {
     let chs: Vec<char> = pat.chars().collect();
     let mut k = 0usize;
@@ -2514,6 +2473,7 @@ fn parse_rx_branches(
             icase: f.contains('i'),
             multiline: false,
             dotall: f.contains(['m', 'p']),
+            extended: f.contains('x'),
             ..Default::default()
         },
         _ => RxFlags::default(),
@@ -3236,6 +3196,7 @@ fn parse_rx_branches(
                     }
                     ['?', flag, ..]
                         if (rg || jq || yq) && "ims-".contains(*flag)
+                            || jq && *flag == 'x'
                             || yq && *flag == 'U'
                             || mdq
                                 && (flag.is_ascii_alphabetic() || *flag == '-')
@@ -3260,7 +3221,7 @@ fn parse_rx_branches(
                                 'i' => mode.icase = enabled,
                                 'm' => mode.multiline = enabled,
                                 's' => mode.dotall = enabled,
-                                'x' if mdq => mode.extended = enabled,
+                                'x' if mdq || jq => mode.extended = enabled,
                                 'U' if mdq || yq => mode.ungreedy = enabled,
                                 'u' if mdq && enabled => {}
                                 'u' if mdq => {
@@ -3285,7 +3246,7 @@ fn parse_rx_branches(
                             changed = true;
                             idx += 1;
                         }
-                        if !changed {
+                        if !changed && !jq {
                             return Err("empty inline regular expression flags".into());
                         }
                         match chars.get(idx) {

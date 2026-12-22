@@ -62,7 +62,7 @@ test("Rust yq named regex budgets and jq compatibility", async () => {
     assert.deepEqual(JSON.parse(jq.stdout), {offset: 1, length: 1, string: "😀", captures: [{offset: 1, length: 1, string: "😀", name: "x"}]});
     const invalid = await shell.exec(`jq -nc '"a" | capture("(?P<x>a)")'`);
     assert.equal(invalid.exitCode, 5);
-    assert.match(invalid.stderr, /Regex failure: unsupported jq regular expression group/u);
+    assert.match(invalid.stderr, /Regex failure: undefined group option/u);
     assert.equal(shell._companion, null);
   } finally { await shell.dispose(); }
 });

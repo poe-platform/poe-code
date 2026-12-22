@@ -9,6 +9,7 @@ mod jq_from_entries;
 mod jq_fromstream;
 mod jq_getpath_assignment;
 mod jq_implode;
+mod jq_inline_flags;
 mod jq_iso_week;
 mod jq_join_nulls;
 mod jq_labels;

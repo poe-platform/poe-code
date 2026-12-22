@@ -14847,10 +14847,15 @@ test("jq inline regex flags apply to the enclosing group and restore outer modes
       ["ΟΣος",String.raw`(ΟΣ)\1`,"i",true],
       ["a\nb","(?m:^b)","",true], ["a\nb","a(?s:.)b","",true],
       ["a\nb","a(?-s:.)b","m",false], ["b\n","b$","",true],
-      ["x","(?-:x)","","Regex failure: empty inline regular expression flags"],
-      ["x","(?ix:x)","","Regex failure: unsupported inline regular expression flag"],
-      ["x","(?i","","Regex failure: unterminated inline regular expression flags"],
-      ["x","(?P<x>x)","","Regex failure: unsupported jq regular expression group"],
+      ["x","(?-:x)","",true],
+      ["X","(?ix:x)","",true],
+      ["ab","(?x:a b)","",true], ["a b","(?x:a b)","",false],
+      ["abc d","(?x:a b)c d","",true], ["a bc","(?x:a(?-x: b)c)","",true],
+      ["a b","(?-x:a b)","x",true], ["a#b","(?x:a[ #]b)","",true],
+      ["ab","(?x)a # comment\n b","",true],
+      ["a b",String.raw`(?x:a\ b)`,"",true],
+      ["x","(?i","","Regex failure: end pattern in group"],
+      ["x","(?P<x>x)","","Regex failure: undefined group option"],
     ]) {
       const cmd = `printf '%s\\n' '${JSON.stringify(input)}' | jq -c 'try test(${JSON.stringify(pattern)};${JSON.stringify(flags)}) catch .'`;
       for (const shell of [js,rs]) {

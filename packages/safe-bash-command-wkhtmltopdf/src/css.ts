@@ -97,6 +97,14 @@ function matches(element: Element, selector: CssNode[], index = selector.length 
   for (; index >= 0; index--) {
     const part = selector[index]!;
     if (part.type === "Combinator") {
+      if (part.name === "+") {
+        const siblings = element.parentNode?.childNodes ?? [];
+        for (let previous = siblings.indexOf(element) - 1; previous >= 0; previous--) {
+          const sibling = siblings[previous]!;
+          if ("tagName" in sibling) return matches(sibling, selector, index - 1);
+        }
+        return false;
+      }
       let parent = element.parentNode;
       while (parent && "tagName" in parent) {
         if (matches(parent, selector, index - 1)) return true;
@@ -109,6 +117,7 @@ function matches(element: Element, selector: CssNode[], index = selector.length 
     if (part.type === "TypeSelector" && name !== "*" && name.toLowerCase() !== element.tagName) return false;
     if (part.type === "IdSelector" && name !== attribute(element, "id")) return false;
     if (part.type === "ClassSelector" && !attribute(element, "class").split(/\s+/).includes(name)) return false;
+    if (part.type === "PseudoClassSelector" && element.parentNode?.childNodes.find(child => "tagName" in child) !== element) return false;
   }
   return true;
 }
@@ -212,8 +221,9 @@ export function* collectCss(document: Node, signal: AbortSignal): Generator<void
           for (const part of parts) {
             if (part.type === "IdSelector") specificity[1]++;
             else if (part.type === "ClassSelector") specificity[2]++;
+            else if (part.type === "PseudoClassSelector" && ident.decode(part.name).toLowerCase() === "first-child" && part.children === null) specificity[2]++;
             else if (part.type === "TypeSelector" && !part.name.includes("|")) specificity[3] += part.name === "*" ? 0 : 1;
-            else if (part.type !== "Combinator" || (part.name !== " " && part.name !== ">")) unsupported(generate(selector));
+            else if (part.type !== "Combinator" || ![" ", ">", "+"].includes(part.name)) unsupported(generate(selector));
           }
           rules.push({ selector: parts, specificity, declarations: rule.block.children.toArray().filter((entry): entry is Declaration => entry.type === "Declaration") });
         }

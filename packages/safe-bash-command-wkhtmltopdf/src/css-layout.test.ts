@@ -108,6 +108,24 @@ test("explicit box width wraps text and height reserves flow space", async t => 
   assert.equal(calls[3]!.y, 792 - 70 - 11);
 });
 
+test("first-child ignores text and comments and has class specificity", async t => {
+  const { calls } = await render(t, `<style>
+    article > div:first-child { margin-left:30pt }
+    article > div { margin-left:10pt }
+  </style><article> <!-- before --> <div>A</div><div>B</div></article>
+  <article><span>Lead</span><div>C</div></article>`);
+  assert.deepEqual(calls.filter(call => ["A", "B", "C"].includes(call.text)).map(call => [call.text, call.x]), [["A", 30], ["B", 10], ["C", 10]]);
+});
+
+test("adjacent sibling selectors ignore non-elements but do not skip elements or cross parents", async t => {
+  const { calls } = await render(t, `<style>
+    article > div + div { margin-left:20pt }
+    article > div:first-child + div + div { margin-left:30pt }
+  </style><article><div>A</div> <!-- between --> <div>B</div><div>C</div><span>Lead</span><div>D</div></article>
+  <article><div>E</div></article>`);
+  assert.deepEqual(calls.filter(call => ["A", "B", "C", "D", "E"].includes(call.text)).map(call => [call.text, call.x]), [["A", 0], ["B", 20], ["C", 30], ["D", 0], ["E", 0]]);
+});
+
 test("stylesheets apply page breaks to positioned content", async t => {
   const doc = PdfDocument.create();
   t.mock.method(PdfDocument, "create", () => doc);

@@ -64,6 +64,7 @@ import { interpolateFrameRate } from "./framerate.js";
 import { zoompan } from "./zoompan.js";
 import { imagePipeFrameEnd } from "./image-pipe.js";
 import { createAudioSegmentTrim, parseAudioSegment } from "./audio-asegment.js";
+import { parseVideoSegmentGraph, partitionVideoSegments } from "./video-segment.js";
 import { createAudioTimestampTransform } from "./audio-clock.js";
 import { audioSpeakerMasks, parseAudioChannelCount, parseAudioChannelLayout } from "./audio-channel-layout.js";
 import { parseColorRgba } from "./ffmpeg-colors.js";
@@ -11867,6 +11868,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       let filterComplex: string | undefined;
       const mappedAudioLabels = new Set<string>();
       const audioSegmentSources = new Map<string, Promise<MediaTrack>>();
+      const videoSegmentOutputs = new Map<string, Promise<Map<string, MediaTrack>>>();
       let openedAudioSources = 0;
       const audioOutputMaps = new Set<string>();
       const initializers: (() => Promise<{ exitCode: number } | void>)[] = [];
@@ -15246,6 +15248,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             const decimateGraph = filterComplex ? parseDecimateGraph(filterComplex, maps) : undefined;
             const pairedVideoGraph = filterComplex ? parsePairedVideoGraph(filterComplex, maps) : undefined;
             const feedback = filterComplex ? parseFeedbackGraph(filterComplex, maps) : undefined;
+            const videoSegment = filterComplex ? parseVideoSegmentGraph(filterComplex, audioOutputMaps) : undefined;
             if (filterComplex) {
               if (features.filterGraph === false) {
                 throw new Error("Filtergraph processing is disabled by consumer feature configuration");
@@ -15407,7 +15410,53 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 parseFilterChain(filterComplex.slice(filterComplex.indexOf("concat=")).split("[", 1)[0]!.split(";", 1)[0]!)[0]!
               ) : undefined;
               const videoConcat = concat?.v === 1 && concat.a === 0 ? concat : undefined;
-              if (feedback) {
+              if (videoSegment) {
+                if (features.videoTranscode === false) throw new Error("Video transcoding is disabled by consumer feature configuration");
+                if (vfFilters.length) throw new Error("segment: cannot combine simple and complex video filters");
+                const doc = loadedDocs[videoSegment.input];
+                const track = doc?.tracks.filter(track => track.type === "video")[videoSegment.ordinal];
+                if (!doc || !track) throw new Error("segment: video input is unavailable");
+                let pending = videoSegmentOutputs.get(filterComplex);
+                if (!pending) {
+                  pending = (async () => {
+                    const diagnostics: Parameters<typeof applyVideoFilterChain>[3] = {
+                      frameDuration: 1 / track.timescale, timescale: track.timescale,
+                      sar: 1, sarWidth: 1, sarHeight: 1, codec: track.codecDescriptions[0],
+                      pixelFormat: track.codecDescriptions[0]?.pixFmt, chromaLocation: undefined, logLevel,
+                      write: text => writeBytes(context.stderr, encodeUtf8(text), context.signal),
+                      writeReport: async (file, text) => {
+                        if (file === "-") await writeBytes(context.stdout, encodeUtf8(text), context.signal);
+                        else await writeFileOutput(context, encodeUtf8(text), data => writeFuseFile(context.fs, resolvePath(context.cwd, file), data, { signal: context.signal }));
+                      }
+                    };
+                    const frames = await applyVideoFilterChain(
+                      await ensureDecodedFrames(track, doc.timescale, budget, context.signal),
+                      videoSegment.expression, budget, diagnostics,
+                      filename => readInput(resolvePath(context.cwd, filename)), registry, context.signal);
+                    const pads = await partitionVideoSegments(frames, videoSegment.points, budget, context.signal,
+                      videoSegment.timestamps ? diagnostics.timescale : undefined);
+                    const selected = new Map<string, MediaTrack>();
+                    for (const [index, branch] of videoSegment.branches.entries()) {
+                      context.signal?.throwIfAborted();
+                      const branchDiagnostics = { ...diagnostics };
+                      const frames = await applyVideoFilterChain(pads[index]!, branch.expression, budget, branchDiagnostics,
+                        filename => readInput(resolvePath(context.cwd, filename)), registry, context.signal);
+                      if (branch.output !== undefined) selected.set(`[${branch.output}]`, { ...track,
+                        timescale: branchDiagnostics.timescale, samples: [], decodedVideoFrames: frames,
+                        codecDescriptions: track.codecDescriptions.map(codec => ({ ...codec,
+                          pixFmt: branchDiagnostics.pixelFormat, sarWidth: branchDiagnostics.sarWidth, sarHeight: branchDiagnostics.sarHeight })) });
+                    }
+                    return selected;
+                  })();
+                  videoSegmentOutputs.set(filterComplex, pending);
+                }
+                const selected = await pending;
+                graphDoc = { ...doc, tracks: maps.map(map => {
+                  const output = selected.get(map);
+                  if (!output) throw new Error(`segment: unavailable output ${map}`);
+                  return output;
+                }) };
+              } else if (feedback) {
                 if (features.videoTranscode === false) throw new Error("Video transcoding is disabled by consumer feature configuration");
                 if (vfFilters.length) throw new Error("feedback: cannot combine simple and complex video filters");
                 const doc = loadedDocs[feedback.input];

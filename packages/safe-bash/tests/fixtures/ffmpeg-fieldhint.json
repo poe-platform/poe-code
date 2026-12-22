@@ -156,5 +156,67 @@
       "map1.txt": "eJwz0DHkMtQx4jLSMeYyBmIAFToCaA=="
     },
     "expected": "eJxdz1cOwQAAANBGRETEYezduotd211o7XlP3967wQuCfxVkUEMWDeTQQh4dFNBDESFKGKCMEaqYoI4ZmojRxhJdrNHHFhH2GOKIMVJMccYcVyxwxwpPbPDGDl8c4D+B/xP8X+D/Bv8P+H/B/wf+f8kSlRA="
+  },
+  {
+    "name": "16x16/2/fieldhint=hint=/map0.txt:mode=absolute",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "rawvideo",
+      "-pixel_format",
+      "gray",
+      "-video_size",
+      "16x16",
+      "-framerate",
+      "4",
+      "-i",
+      "/in",
+      "-vf",
+      "fieldhint=hint=/map0.txt:mode=absolute",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "gray",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "files": {
+      "in": "eJxdwbUBgwAAADDc5RdapMX/f4qZJEHwFiJCjAQpMuQoUKJCjQYtOvQY8MEXIybMWPDDHys27Dhw4sKNB3yrQQE=",
+      "map0.txt": "eJwz0DHgMgBiAAW8AS0="
+    },
+    "expected": "eJzlz1kBgCAUALCHKIcg9G/rt6vgGiziK+FAxokLBRUNHTcGJh4sbMTP/y9iNA8B"
+  },
+  {
+    "name": "16x16/2/fieldhint=hint=/map0.txt:mode=relative",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "rawvideo",
+      "-pixel_format",
+      "gray",
+      "-video_size",
+      "16x16",
+      "-framerate",
+      "4",
+      "-i",
+      "/in",
+      "-vf",
+      "fieldhint=hint=/map0.txt:mode=relative",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "gray",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "files": {
+      "in": "eJxdwbUBgwAAADDc5RdapMX/f4qZJEHwFiJCjAQpMuQoUKJCjQYtOvQY8MEXIybMWPDDHys27Dhw4sKNB3yrQQE=",
+      "map0.txt": "eJwz0DHgMgBiAAW8AS0="
+    },
+    "expected": "eJxdwbUBgwAAADDc5RdapMX/f4qZJEHwFiJCjAQpMuQoUKJCjQYtOvQY8MEXIybMWPDDHys27Dhw4sKNB3yrQQE="
   }
 ]

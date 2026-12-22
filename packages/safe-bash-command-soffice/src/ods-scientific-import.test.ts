@@ -35,7 +35,7 @@ for (const [lowercase, spaces, value, expected] of cases) it(`exports ODS scient
       assert.ok(text.includes(expected), text);
     } else if (target === "xlsx") {
       const sheet = XLSX.read(output, { type: "array", cellNF: true }).Sheets.Sheet1!;
-      assert.equal(sheet.A1!.v, value);
+      assert.equal(sheet.A1!.v, value > 0 ? Math.PI * 100000 : value);
       if (expected.includes(" ")) assert.ok(sheet.A1!.z?.includes('" "'));
       if (value > 0) assert.equal(sheet.A1!.f, "PI()*100000");
     } else if (target === "csv") assert.equal(new TextDecoder().decode(output).trim(), String(value));

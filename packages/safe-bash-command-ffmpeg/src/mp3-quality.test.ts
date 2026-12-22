@@ -55,13 +55,15 @@ for (const [sync, codec, channels] of [[false, undefined, 1], [false, "libmp3lam
   });
 }
 
-for (const value of [undefined, "", "garbage", "2junk", "NaN", "Infinity"]) {
-  it(`rejects invalid audio quality ${JSON.stringify(value)} without output`, async () => {
-    const { volume, exitCode, stderr } = await convert(["-q:a", ...(value === undefined ? [] : [value])], true);
-    assert.notEqual(exitCode, 0);
-    assert.match(stderr, /quality|value/i);
-    assert.equal(volume.existsSync("/out.mp3"), false);
-  });
+for (const option of ["-q:a", "-aq"]) {
+  for (const value of [undefined, "", "garbage", "2junk", "NaN", "Infinity"]) {
+    it(`rejects invalid audio quality ${option} ${JSON.stringify(value)} without output`, async () => {
+      const { volume, exitCode, stderr } = await convert([option, ...(value === undefined ? [] : [value])], true);
+      assert.notEqual(exitCode, 0);
+      assert.match(stderr, /quality|value/i);
+      assert.equal(volume.existsSync("/out.mp3"), false);
+    });
+  }
 }
 
 it("retains fixed bitrate MP3 conversion", async () => {
@@ -70,16 +72,29 @@ it("retains fixed bitrate MP3 conversion", async () => {
   assert.ok(mp3Ast().parse(volume.readFileSync("/out.mp3") as Buffer).tracks[0]!.samples.length);
 });
 
-it("rejects a missing quality argument before writing output", async () => {
-  const { volume, exitCode, stderr } = await convert(["-q:a"], true, 1, false);
-  assert.notEqual(exitCode, 0);
-  assert.match(stderr, /quality|value/i);
-  assert.equal(volume.existsSync("/out.mp3"), false);
-});
+for (const option of ["-q:a", "-aq"]) {
+  it(`rejects a missing ${option} argument before writing output`, async () => {
+    const { volume, exitCode, stderr } = await convert([option], true, 1, false);
+    assert.notEqual(exitCode, 0);
+    assert.match(stderr, /quality|value/i);
+    assert.equal(volume.existsSync("/out.mp3"), false);
+  });
+}
 
 it("supports the qscale audio alias", async () => {
   const quality = await convert(["-q:a", "2"]);
   const alias = await convert(["-qscale:a", "2"], true);
   assert.equal(alias.exitCode, 0, alias.stderr);
   assert.deepEqual(alias.volume.readFileSync("/out.mp3"), quality.volume.readFileSync("/out.mp3"));
+});
+
+it("keeps the legacy audio quality alias scoped to its output through sync fallback", async () => {
+  const quality = await convert(["-q:a", "2.5"]);
+  const defaultQuality = await convert([]);
+  const alias = await convert(["/before.mp3", "-aq", "2.5", "/selected.mp3"], true);
+  assert.equal(alias.exitCode, 0, alias.stderr);
+  assert.deepEqual(alias.volume.readFileSync("/selected.mp3"), quality.volume.readFileSync("/out.mp3"));
+  assert.deepEqual(alias.volume.readFileSync("/before.mp3"), defaultQuality.volume.readFileSync("/out.mp3"));
+  assert.deepEqual(alias.volume.readFileSync("/out.mp3"), defaultQuality.volume.readFileSync("/out.mp3"));
+  assert.notDeepEqual(quality.volume.readFileSync("/out.mp3"), defaultQuality.volume.readFileSync("/out.mp3"));
 });

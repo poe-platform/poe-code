@@ -10656,7 +10656,7 @@ export function evalSyncFfmpeg(
         if (!Number.isInteger(maxBFrames) || maxBFrames < -1 || maxBFrames > 2147483647) return undefined;
       }
       else if (arg === "-b:v") return undefined;
-      else if (arg === "-q:a" || arg === "-qscale:a") return undefined;
+      else if (arg === "-q:a" || arg === "-qscale:a" || arg === "-aq") return undefined;
       else if (arg === "-b:a") {
         audioBitrate = parseBitrate(args[++i]);
         if (audioBitrate === undefined) return undefined;
@@ -12294,7 +12294,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: Invalid video bitrate\n"), context.signal);
               return { exitCode: 1 };
             }
-          } else if (arg === "-q:a" || arg === "-qscale:a") {
+          } else if (arg === "-q:a" || arg === "-qscale:a" || arg === "-aq") {
             const value = args[++i];
             audioQuality = value?.trim() ? Number(value) : NaN;
             if (!Number.isFinite(audioQuality)) {

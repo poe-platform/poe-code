@@ -285,7 +285,7 @@ Video-only `concat=n=...:v=1:a=0` follows labeled inputs in pad order, including
 
 Video transitions support the 58 built-in `xfade` effects and `transition=custom:expr=...`, including progress (`P`), coordinates (`X`, `Y`, `W`, `H`), plane samples (`A`, `B`, `PLANE`), and `a0`–`a3`/`b0`–`b3` pixel lookup functions. Inputs may use named pads from earlier filter branches, for example `[0:v]crop=4:3:0:0[a];[1:v]crop=4:3:0:0[b];[a][b]xfade=duration=1:offset=0[out]` with `-map "[out]"`. Dimensions and timebases must match after those filters run.
 
-MP3 output accepts `-q:a` (or `-qscale:a`) for libmp3lame variable bitrate quality: 0 is highest quality and 9 is lowest, with fractional values supported. The option works with the default MP3 encoder or explicit `-c:a libmp3lame`.
+MP3 output accepts `-q:a` (or `-qscale:a` or `-aq`) for libmp3lame variable bitrate quality: 0 is highest quality and 9 is lowest, with fractional values supported. The option works with the default MP3 encoder or explicit `-c:a libmp3lame` and applies only to the next output.
 
 `-map 0:V` selects video without attached pictures or timed thumbnails; `-map 0:v` includes them. `-map 0:V:0` selects the first video after excluding pictures. Add `?` to ignore a map with no matching streams.
 

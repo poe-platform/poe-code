@@ -1,0 +1,83 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "archiveSha256": "f603b84a99e3d29c9675b87835c7eaa15e7c08e5ba6aaebd9c843be7eb8937da",
+  "cases": [
+    {
+      "name": "plain",
+      "sha256": "be30e9fc112bf609d02062d3bdbcc39ebfc79aa7de4a5b71aea99f0aaf816af3",
+      "controls": []
+    },
+    {
+      "name": "text",
+      "sha256": "54db15afb723d349d57275a734bd66dfc75dbc2939e22e9abaff34d0e3b540ca",
+      "controls": [
+        {
+          "plain": true,
+          "alias": "Recipient text",
+          "tag": "recipient-tag",
+          "id": "12345",
+          "text": "Alex"
+        }
+      ]
+    },
+    {
+      "name": "rich",
+      "sha256": "6e77bff060f3af83e89322db8ee6ff3e94c55e9503227972a82c2a4d59b148ba",
+      "controls": [
+        {
+          "plain": false,
+          "alias": "Recipient rich",
+          "tag": "recipient-tag",
+          "id": "12345",
+          "text": "Alex"
+        }
+      ]
+    },
+    {
+      "name": "text-pair",
+      "sha256": "4a8ba13614c334b676d2470ea39c2e1d1f91fec2a7cff25c1f7a7114e4e3d8a8",
+      "controls": [
+        {
+          "plain": true,
+          "alias": "Recipient text",
+          "tag": "recipient-tag",
+          "id": "12345",
+          "text": "Alex"
+        },
+        {
+          "plain": true,
+          "alias": "Recipient text",
+          "tag": "recipient-tag",
+          "id": "12346",
+          "text": "Sam"
+        }
+      ]
+    },
+    {
+      "name": "text-styled",
+      "sha256": "adb95475611bc184084a101d4a3430e7e8d1e95c6f20fac598ddf1c0d4452a03",
+      "controls": [
+        {
+          "plain": true,
+          "alias": "Recipient text",
+          "tag": "recipient-tag",
+          "id": "12345",
+          "text": "Alex"
+        }
+      ]
+    },
+    {
+      "name": "text-multiline",
+      "sha256": "bc90c16e08e4e04c2ec34569f495a8bbb7c220bc6e73317e1716a291d6adb4bd",
+      "controls": [
+        {
+          "plain": true,
+          "alias": "Recipient text",
+          "tag": "recipient-tag",
+          "id": "12345",
+          "text": "Alex\nSecond line"
+        }
+      ]
+    }
+  ]
+}

@@ -520,7 +520,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const insertions = docx ? await retainOdtDocxInsertions(xml, storage, signal) : undefined;
   let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
-    if (token.kind === "start-name" && ["field:fieldmark-start", "field:fieldmark", "text:bibliography-mark", "text:alphabetical-index-mark", "text:alphabetical-index-mark-start", "text:chapter", "text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:text-input", "text:drop-down", "text:placeholder", "text:variable-set", "text:variable-get", "text:word-count", "text:sequence", "text:sequence-ref", "text:bookmark-ref", "text:reference-ref", "text:reference-mark", "text:page-number", "text:page-count", "text:character-count", "text:paragraph-count", "text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator", "text:user-defined", "text:editing-cycles", "text:editing-duration", "text:time", "text:date", "text:creation-date", "text:modification-date", "text:print-date", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
+    if (token.kind === "start-name" && ["loext:content-control", "field:fieldmark-start", "field:fieldmark", "text:bibliography-mark", "text:alphabetical-index-mark", "text:alphabetical-index-mark-start", "text:chapter", "text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:text-input", "text:drop-down", "text:placeholder", "text:variable-set", "text:variable-get", "text:word-count", "text:sequence", "text:sequence-ref", "text:bookmark-ref", "text:reference-ref", "text:reference-mark", "text:page-number", "text:page-count", "text:character-count", "text:paragraph-count", "text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator", "text:user-defined", "text:editing-cycles", "text:editing-duration", "text:time", "text:date", "text:creation-date", "text:modification-date", "text:print-date", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
   }
   const indexMarks = docx ? await retainOdtIndexMarks(xml, storage, signal) : undefined;
   const referenceMarks = docx ? await retainOdtReferenceMarks(xml, storage, signal) : undefined;
@@ -561,6 +561,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     let pictureLink = "";
     let sequenceField: number | undefined, sequenceBookmark: number | undefined, inputField: number | undefined;
     let insertion: SofficeSnapshot | undefined;
+    let controls: IntegerTable | undefined, controlDepth = 0;
     for (;;) {
       signal.throwIfAborted();
       const next = await tokens.next();
@@ -983,6 +984,42 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         await runProperties(token.range.start); await markup('<w:fldChar w:fldCharType="separate"/></w:r><w:r>');
         await runProperties(token.range.start); await markup('<w:fldChar w:fldCharType="end"/></w:r>');
         collapseSpace = false;
+      } else if (token.kind === "start-name" && await name(token) === "loext:content-control") {
+        let attribute = "", empty = false, plain = false, otherKind = false;
+        const metadata: Partial<Record<"alias" | "tag" | "id", SofficeSnapshot>> = {};
+        for (;;) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done) return;
+          const part = next.value;
+          if (part.kind === "start-end") { empty = Boolean(part.empty); break; }
+          if (part.kind === "attribute-name") attribute = await name(part);
+          if (part.kind !== "attribute-value") continue;
+          if (attribute === "loext:alias" || attribute === "loext:tag" || attribute === "loext:id") {
+            metadata[attribute.slice(6) as keyof typeof metadata] = await retainXmlText(storage, xml.read(part.range), signal, false);
+          } else if (["loext:plain-text", "loext:checkbox", "loext:combo-box", "loext:dropdown", "loext:date", "loext:picture"].includes(attribute)) {
+            let value = "";
+            if (part.range.length <= 32) for await (const bytes of xml.value(part.range, true)) value += decoder.decode(bytes);
+            if (attribute === "loext:plain-text") plain = value === "true" || value === "1";
+            else otherKind ||= value === "true" || value === "1";
+          }
+        }
+        if (!otherKind) {
+          await markup("<w:sdt><w:sdtPr>");
+          for (const key of ["alias", "tag", "id"] as const) if (metadata[key]) {
+            await markup(`<w:${key} w:val="`); await add(await escaped(metadata[key], true)); await markup('"/>');
+          }
+          await markup(`${plain ? "<w:text/>" : ""}</w:sdtPr><w:sdtContent>`);
+          if (empty) await markup("</w:sdtContent></w:sdt>");
+        }
+        // Store nesting in retained storage; text, styling and whitespace keep
+        // flowing through the same run writer on either side of the wrapper.
+        if (!empty) {
+          controls ??= new IntegerTable(storage);
+          await controls.set(BigInt(controlDepth++), otherKind ? 0n : 1n);
+        }
+      } else if (token.kind === "end-name" && await name(token) === "loext:content-control") {
+        if (controlDepth && await controls!.get(BigInt(--controlDepth))) await markup("</w:sdtContent></w:sdt>");
       } else if (token.kind === "start-name" && await name(token) === "text:placeholder") {
         let attribute = "", empty = false, alias: SofficeSnapshot | undefined;
         for (;;) {

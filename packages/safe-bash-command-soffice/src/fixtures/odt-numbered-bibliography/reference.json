@@ -1,0 +1,33 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 WASM; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Recorded direct ODT PDF text.",
+  "cases": [
+    {
+      "name": "fresh",
+      "sha256": "2feef45b297aac35dd4e6efa9e869ebb044c1c4f6fedc34c7a46f5b0665b79e9",
+      "pages": [
+        "BEFORE [Ada2020] AFTER.\nBODY SECOND.\n"
+      ]
+    },
+    {
+      "name": "numbered",
+      "sha256": "71f5d16c0158243f51455579b19f61b83e5afd6c86a4637afdf23f49f804991a",
+      "pages": [
+        "BEFORE [1] / [2] AFTER.\nBODY SECOND.\n"
+      ]
+    },
+    {
+      "name": "numbered-repeat",
+      "sha256": "e68aee81d1f27144941df404af0321ea027f9dea8e773852baf5dc9a9434584f",
+      "pages": [
+        "BEFORE [1] / [2] / [1] AFTER.\nBODY SECOND.\n"
+      ]
+    },
+    {
+      "name": "plain",
+      "sha256": "538e71f0a3528b091a5ff8db4df14cf5dabaeed9efa9cfdd02de2809b1b536f4",
+      "pages": [
+        "BEFORE [Literal] AFTER.\nBODY SECOND.\n"
+      ]
+    }
+  ]
+}

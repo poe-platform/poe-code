@@ -34,6 +34,7 @@ import { retainOdtNoteDefaults } from "./retained-odt-note-defaults.js";
 import { retainOdtSpacing } from "./retained-odt-spacing.js";
 import { retainOdtLists, type OdtListElement } from "./retained-odt-lists.js";
 import { retainOdtInsertions } from "./retained-odt-insertions.js";
+import { retainOdtBibliographySequence } from "./retained-odt-bibliography-sequence.js";
 import { odfLineMarker } from "./odf-line-marker.js";
 import { odfStrokeDash } from "./odf-stroke-dash.js";
 import { odtLength } from "./odt-length.js";
@@ -81,6 +82,19 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     for await (const bytes of source.xml.value(range, true)) value += decoder.decode(bytes, {stream: true});
     return value + decoder.decode();
   };
+  let bibliographyNumbered = false;
+  let bibliographyPrefix = "[", bibliographySuffix = "]";
+  for (const source of [definitions, index]) {
+    if (!source) continue;
+    for await (const configuration of source.elements(0, source.count, ["bibliography-configuration"], true)) {
+      bibliographyNumbered = ["true", "1"].includes(await attribute(configuration, "numbered-entries", 64, source) ?? "")
+        && !["false", "0"].includes(await attribute(configuration, "sort-by-position", 64, source) ?? "");
+      if (!bibliographyNumbered) continue;
+      bibliographyPrefix = await attribute(configuration, "prefix", 4096, source) ?? "[";
+      bibliographySuffix = await attribute(configuration, "suffix", 4096, source) ?? "]";
+    }
+  }
+  const bibliographyNumbers = bibliographyNumbered ? await retainOdtBibliographySequence(index, storage, signal) : undefined;
   const pageStyles = new SpanMap(storage, signal), rowStyles = new SpanMap(storage, signal);
   const strokeDashes = new SpanMap(storage, signal), markers = new SpanMap(storage, signal);
   const graphicStyles = new SpanMap(storage, signal), cellStyles = new SpanMap(storage, signal), tableStyles = new SpanMap(storage, signal), columnStyles = new SpanMap(storage, signal);
@@ -589,6 +603,18 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
       const pageCount = token.kind === "start-name" && await index.name(token.range) === "page-count";
       let pageField = false, pageFieldFormat = 0, fieldEnd = at;
+      let bibliography: SofficeSnapshot | undefined;
+      if (bibliographyNumbers && token.kind === "start-name" && await index.name(token.range) === "bibliography-mark") {
+        for await (const mark of index.elements(at, end, ["bibliography-mark"], true)) {
+          const number = await bibliographyNumbers.get(BigInt(mark.first));
+          if (number !== undefined) {
+            const bytes = new TextEncoder().encode(`${bibliographyPrefix}${number}${bibliographySuffix}`);
+            bibliography = {position: await storage.append(bytes), size: bytes.length};
+            fieldEnd = mark.end;
+          }
+          break;
+        }
+      }
       if (token.kind === "start-name" && await index.name(token.range) === "page-number") {
         for await (const field of index.elements(at, end, ["page-number"], true)) {
           const selection = await attribute(field, "select-page");
@@ -727,15 +753,16 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         await formats.add({position: await storage.append(bytes), size: bytes.length});
         if (trim < 0) trim = length;
         last = ++length; terminalSpace = false; rawSpace = false; hasTabs = true; wordStart = true;
-      } else if (citation || pageField || token.kind === "text" || pageCount || lineBreak || token.kind === "start-name" && await index.name(token.range) === "s") {
+      } else if (bibliography || citation || pageField || token.kind === "text" || pageCount || lineBreak || token.kind === "start-name" && await index.name(token.range) === "s") {
         if (hidden) { at = Math.max(at, noteEnd, fieldEnd); continue; }
         if (documentField?.emitted) continue;
-        const counted = !documentField && token.kind === "start-name" && !citation && !lineBreak && !pageCount && !pageField;
+        const counted = !documentField && token.kind === "start-name" && !bibliography && !citation && !lineBreak && !pageCount && !pageField;
         let run;
         if (documentField) {
           run = documentField.value ?? {position: 0, size: 0};
           documentField.emitted = true;
-        } else if (citation) run = citation;
+        } else if (bibliography) run = bibliography;
+        else if (citation) run = citation;
         else if (pageField) run = {position: await storage.append(Uint8Array.of(49)), size: 1};
         else if (counted) {
           let count = 1;
@@ -757,7 +784,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         } else run = pageCount ? {position: await storage.append(Uint8Array.of(49)), size: 1}
           : lineBreak ? {position: await storage.append(Uint8Array.of(10)), size: 1}
           : await retainXmlText(storage, xml.read(token.range), signal, false);
-        if (!presentation && !documentField && !citation && !pageField && !pageCount && !lineBreak && !counted) {
+        if (!presentation && !documentField && !bibliography && !citation && !pageField && !pageCount && !lineBreak && !counted) {
           // Fold lexical TAB/LF/CR into U+0020 before recording displayed style offsets.
           // The state belongs to the paragraph, not a text span or storage chunk.
           let used = 0;
@@ -981,7 +1008,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             at = field.end; break;
           }
         }
-        if (pageField) at = fieldEnd;
+        if (pageField || bibliography) at = fieldEnd;
         if (citation) at = noteEnd;
       }
     }

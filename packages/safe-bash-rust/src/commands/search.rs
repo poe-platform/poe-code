@@ -3038,7 +3038,10 @@ fn parse_rx_branches(
                     if rg && lo > hi {
                         return Err("invalid ERE character range".into());
                     }
-                    if strict_ere && lo != hi {
+                    if jq && lo > hi {
+                        return Err("reversed character range".into());
+                    }
+                    if strict_ere && !jq && lo != hi {
                         // In UTF-16, supplementary characters sort between these two BMP segments.
                         let segments = [
                             ('\0', '\u{d7ff}'),

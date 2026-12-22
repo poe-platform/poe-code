@@ -14857,14 +14857,15 @@ test("deep jq regex groups compile and discard invalid patterns without exhausti
 });
 
 
-test("jq character classes use UTF-16 range order across the surrogate interval", async () => {
+test("jq character classes use Unicode scalar range order", async () => {
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const js = new Shell({cwd:"/",fs:createMemoryFuseFileSystem()}).use(agentCommands());
   const rs = new RustWasmBash({cwd:"/"});
   try {
     for (const [input,pattern,expected] of [
-      ["🦊","[a-\uffff]",true], ["\ue000","[a-🦊]",false], ["\ue000","[🦊-\uffff]",true],
-      ["🦊","[\ue000-🦊]","Regex failure: empty range in char class"], ["x","[^🦊-\uffff]",true],
+      ["🦊","[a-\uffff]",false], ["\ue000","[a-🦊]",true],
+      ["\ue000","[🦊-\uffff]","Regex failure: empty range in char class"],
+      ["🦊","[\ue000-🦊]",true], ["x","[^🦊-\uffff]","Regex failure: empty range in char class"],
     ]) {
       const cmd = `echo '${JSON.stringify(input)}' | jq -c 'try test(${JSON.stringify(pattern)}) catch .'`;
       for (const shell of [js,rs]) {

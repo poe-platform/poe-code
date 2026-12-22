@@ -5880,7 +5880,13 @@ export class Runtime {
     if (!publishes) return;
     const reported = terminal.publicationNegate && (command.kind === "conditional" || command.kind === "arithmetic") ? Number(status === 0) : status;
     const statuses = reported === 0 ? singleStatusZero : reported === 1 ? singleStatusOne : [reported];
-    const publishing = this.publishStatus(state, statuses, completionIO, terminal);
+    // Arithmetic and conditional ERR handlers observe the preceding pipeline.
+    const errorBeforeStatus = (command.kind === "arithmetic" || command.kind === "conditional")
+      && status !== 0 && !terminal.deferErrexit && !completionIO.execution?.ignoreErrexit
+      && (state.errexit || hasActiveExtensions(state));
+    const publishing = errorBeforeStatus
+      ? this.errexit(status, state, completionIO).then(() => this.publishStatus(state, statuses, completionIO, terminal))
+      : this.publishStatus(state, statuses, completionIO, terminal);
     if (!publishing && (terminal.deferErrexit || status === 0 || (!state.errexit && !hasActiveExtensions(state)) || completionIO.execution?.ignoreErrexit)) {
       this.signal.throwIfAborted();
       terminal.published = status;
@@ -5891,7 +5897,7 @@ export class Runtime {
       terminal.published = status;
       // Pipeline stages and standalone background jobs defer completion error handling.
       // Commands inside compound bodies still perform their own error handling.
-      if (!terminal.deferErrexit) await this.errexit(status, state, completionIO);
+      if (!terminal.deferErrexit && !errorBeforeStatus) await this.errexit(status, state, completionIO);
     })();
   }
   private beforeCommand(command: Command, state: State, io: IO): false | Promise<boolean> {
@@ -5947,13 +5953,16 @@ export class Runtime {
     finally { scope.leaveWork(); }
     if (terminal && state.extensions?.exitStatus !== undefined && !state.extensions.exiting) state.extensions.exitStatus = status;
     if (publishes) {
+      const checkError = !terminal?.completed && !terminal?.deferErrexit && status !== 0;
+      const errorBeforeStatus = command.kind === "arithmetic" || command.kind === "conditional";
+      if (checkError && errorBeforeStatus) await this.errexit(status, state, io);
       const reported = publicationNegate && (command.kind === "conditional" || command.kind === "arithmetic") ? Number(status === 0) : status;
       if (terminal?.published !== status) {
         const statuses = reported === 0 ? singleStatusZero : reported === 1 ? singleStatusOne : [reported];
         const publishing = this.publishStatus(state, statuses, io, terminal);
         if (publishing) await publishing;
       }
-      if (!terminal?.completed && !terminal?.deferErrexit && status !== 0) await this.errexit(status, state, io);
+      if (checkError && !errorBeforeStatus) await this.errexit(status, state, io);
     }
     return status;
   }

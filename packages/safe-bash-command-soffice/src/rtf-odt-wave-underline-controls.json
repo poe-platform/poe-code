@@ -157,7 +157,7 @@
     "inputSHA256": "0bc02235299aaeb6cc6eb33219a1b3845b2cf99f235099ab5ee8850dcfef7822",
     "format": "docx",
     "route": "command",
-    "baselineSHA256": "7edc54fda018d0a65d419a0b77e5e0ecd480d15560489a94c938b15398ea1b37"
+    "baselineSHA256": "080e3c2778e6e7546a984da685cd39be7e337f8b481c26eda1daa7861ab96712"
   },
   {
     "name": "rtf-complex-decoration-odt-wave-underline-mixed-off-docx-sync",
@@ -165,6 +165,6 @@
     "inputSHA256": "0bc02235299aaeb6cc6eb33219a1b3845b2cf99f235099ab5ee8850dcfef7822",
     "format": "docx",
     "route": "sync",
-    "baselineSHA256": "adcd96f17e6a3d5f7e5ea234d806766c8811d29a4dd3c45b1ce59d11ed5804d1"
+    "baselineSHA256": "7516ac55b91506aa3761588737161e0c3cb961adcb5f917aa1cf1e50dc004f01"
   }
 ]

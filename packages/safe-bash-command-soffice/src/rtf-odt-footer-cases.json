@@ -1,0 +1,58 @@
+[
+  {
+    "name": "none",
+    "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\headery720\\footery720\\pard\\plain\\f0\\fs24\\kerning0 FIRST.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "06d560866f32136e6d12ed5cfcd077d6e4a54719b5fa4e62b0cd7b9db528838b",
+    "referenceSHA256": "13889bf268ac04b1d89bb20b1575807d4b2aa3b04bffff3e2046d04b286d9d20",
+    "body": [
+      "FIRST.",
+      "SECOND."
+    ],
+    "header": [],
+    "footer": []
+  },
+  {
+    "name": "footer",
+    "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\headery720\\footery720{\\footer\\pard\\plain\\f0\\fs24\\kerning0 FOOTER.\\par}\\pard\\plain\\f0\\fs24\\kerning0 FIRST.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "ad2e8bec297e9f6b31db82519b2550ad12e652603c4993a43131cdc88a320529",
+    "referenceSHA256": "3537424e9d4b78df704f9ddc63b707a02f92bae5f23c07ef11176cd66bbce474",
+    "body": [
+      "FIRST.",
+      "SECOND."
+    ],
+    "header": [],
+    "footer": [
+      "FOOTER."
+    ]
+  },
+  {
+    "name": "header",
+    "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\headery720\\footery720{\\header\\pard\\plain\\f0\\fs24\\kerning0 HEADER.\\par}\\pard\\plain\\f0\\fs24\\kerning0 FIRST.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "73a19a05d6e11293b72e5d5502ab852785894d7873a1cc0c9fd3a73fddb3bd4f",
+    "referenceSHA256": "41f26a8ef6e489d8783a113c0ef7682b2c10151a4e1fd1454f0ff424b378829b",
+    "body": [
+      "FIRST.",
+      "SECOND."
+    ],
+    "header": [
+      "HEADER."
+    ],
+    "footer": []
+  },
+  {
+    "name": "both",
+    "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\headery720\\footery720{\\header\\pard\\plain\\f0\\fs24\\kerning0 HEADER.\\par}{\\footer\\pard\\plain\\f0\\fs24\\kerning0 FOOTER.\\par}\\pard\\plain\\f0\\fs24\\kerning0 FIRST.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "6ac3a3020a71c34b82eeb8e2e62b304e67a2bdb96a841a0039eaf43a723db0b3",
+    "referenceSHA256": "0c8ad5bf3feaf79ed5c5870a41598d28df9e8f1d12d7ded5f6d58ebbff439536",
+    "body": [
+      "FIRST.",
+      "SECOND."
+    ],
+    "header": [
+      "HEADER."
+    ],
+    "footer": [
+      "FOOTER."
+    ]
+  }
+]

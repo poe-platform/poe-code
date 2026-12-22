@@ -86,7 +86,7 @@ function check(bytes: Uint8Array, sample: typeof recorded.cases[number]) {
     for (const i of sample.inactiveTypeIndices[p]!) assert.deepEqual(reference[p]![i]!.state, ["none", "none"]);
     for (const [i, character] of paragraph.entries()) {
       const at = indices[p]![i]!, expected = reference[p]![at]!;
-      if (sample.inactiveTypeIndices[p]!.includes(at)) {
+      if (sample.inactiveTypeIndices[p]!.some(index => index === at)) {
         assert.deepEqual(state(character.properties), ["none", "single"]);
         assert.deepEqual(character.properties, before.paragraphs[p]![i]!.properties);
       } else assert.deepEqual(state(character.properties), expected.state);

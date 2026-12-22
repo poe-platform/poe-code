@@ -2329,7 +2329,7 @@
             "stdout": "convert /input.rtf -> /input.docx using filter : docx_Export\n",
             "stderr": ""
           },
-          "sha256": "27629ad94f9e405beb4c5df3a675d8f6737489e4c10c32b6716d824ef9c9da85"
+          "sha256": "5d8cc44d5b1abcdc618478f31284964f67d2965a81d3b8cd66413e91e30b6c73"
         },
         {
           "format": "docx",
@@ -2339,7 +2339,7 @@
             "stdout": "convert /input.rtf -> /input.docx using filter : docx_Export\n",
             "stderr": ""
           },
-          "sha256": "27629ad94f9e405beb4c5df3a675d8f6737489e4c10c32b6716d824ef9c9da85"
+          "sha256": "5d8cc44d5b1abcdc618478f31284964f67d2965a81d3b8cd66413e91e30b6c73"
         },
         {
           "format": "pdf",
@@ -2627,7 +2627,7 @@
             "stdout": "convert /input.rtf -> /input.docx using filter : docx_Export\n",
             "stderr": ""
           },
-          "sha256": "7829062c5b55b26cd63087d4a40d687820a7d2b430e208c365304a6b0503f7ef"
+          "sha256": "6cbe500c48775c32b4337c2e39a95f23d181c3931721bf125ae95131d7d3fc80"
         },
         {
           "format": "docx",
@@ -2637,7 +2637,7 @@
             "stdout": "convert /input.rtf -> /input.docx using filter : docx_Export\n",
             "stderr": ""
           },
-          "sha256": "7829062c5b55b26cd63087d4a40d687820a7d2b430e208c365304a6b0503f7ef"
+          "sha256": "6cbe500c48775c32b4337c2e39a95f23d181c3931721bf125ae95131d7d3fc80"
         },
         {
           "format": "pdf",

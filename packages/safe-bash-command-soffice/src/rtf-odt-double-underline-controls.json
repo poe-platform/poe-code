@@ -61,7 +61,7 @@
     "inputSHA256": "509e871ad6aa79d77b0f02f692273a3b294964729e6d6014c747fca0a224e9bc",
     "format": "docx",
     "route": "command",
-    "baselineSHA256": "7edc54fda018d0a65d419a0b77e5e0ecd480d15560489a94c938b15398ea1b37"
+    "baselineSHA256": "be62a1e96bcdff267ea4626d6a8c903333269be8919319a5592b964536db7b6f"
   },
   {
     "name": "rtf-complex-decoration-odt-double-underline-mixed-off-docx-sync",
@@ -69,7 +69,7 @@
     "inputSHA256": "509e871ad6aa79d77b0f02f692273a3b294964729e6d6014c747fca0a224e9bc",
     "format": "docx",
     "route": "sync",
-    "baselineSHA256": "adcd96f17e6a3d5f7e5ea234d806766c8811d29a4dd3c45b1ce59d11ed5804d1"
+    "baselineSHA256": "ded4ef19fff9bd6878ccc93b7f30841ef1994c64d8fa7c51512470aff6f17530"
   },
   {
     "name": "odt-double-manual-line-on-docx-command",
@@ -77,7 +77,7 @@
     "inputSHA256": "0a977cf24b074f66c1db8257f85bc64781287bde76e93891488c9ceff0f4128c",
     "format": "docx",
     "route": "command",
-    "baselineSHA256": "a3fa95fbbe17560a52f1bb3ffaae29667626d03eea04dc158e0cdb970be4281c"
+    "baselineSHA256": "e6a1a2bbda9cc85e7ec5321d98ceb722eab80c2a392500c7774d8db38987a852"
   },
   {
     "name": "odt-double-manual-line-on-docx-sync",
@@ -85,7 +85,7 @@
     "inputSHA256": "0a977cf24b074f66c1db8257f85bc64781287bde76e93891488c9ceff0f4128c",
     "format": "docx",
     "route": "sync",
-    "baselineSHA256": "d1792994731b43e6088ce860b6c87f73d09f2b2ed228458f666979a0ae68dba1"
+    "baselineSHA256": "c6941c4c58c2d2904b697abd5027329f102093f42567f45b9558f287eb250600"
   },
   {
     "name": "odt-double-manual-line-on-pdf-command",

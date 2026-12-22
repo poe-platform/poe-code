@@ -1,0 +1,26 @@
+[
+  {
+    "variant": "plain",
+    "bodyText": "Before after.Second body paragraph.",
+    "notes": [
+      {
+        "kind": "endnote",
+        "text": "Before Base after"
+      }
+    ]
+  },
+  {
+    "variant": "pair",
+    "bodyText": "Before after.Second body paragraph.Second reference .",
+    "notes": [
+      {
+        "kind": "endnote",
+        "text": "Before Base after"
+      },
+      {
+        "kind": "endnote",
+        "text": "Second note."
+      }
+    ]
+  }
+]

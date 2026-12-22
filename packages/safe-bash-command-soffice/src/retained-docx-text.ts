@@ -1,6 +1,6 @@
 import {docxTextBox, type RetainedTextBox} from "./docx-text-box.js";
 import {retainedDocxTextFrame} from "./docx-text-frame.js";
-import {htmlFootnoteAnchor} from "./html-footnotes.js";
+import {htmlNoteAnchor} from "./html-note.js";
 import type {RetainedImage} from "./retained-blocks.js";
 import {docxWpsTextFrame} from "./docx-wps-text-frame.js";
 import {docxParagraphProperties} from "./docx-paragraphs.js";
@@ -1423,7 +1423,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     return {...joined, hiddenAssignment, variableReference, formText, indexMark, ...(preserveStyles ? {styles: await styles.finish(), comments: await points.finish(), bookmarks: await marks.finish()} : {})};
   };
   const htmlNoteBodies = new RetainedSpans(storage, signal);
-  let htmlFootnote: ((reference: OfficeElement) => Promise<SofficeSnapshot>) | undefined;
+  const htmlNotes = new Map<string, (reference: OfficeElement) => Promise<SofficeSnapshot>>();
   const inlineHtml = async (element: OfficeElement, heading = false): Promise<SofficeSnapshot> => {
     const runs = new RetainedSpans(storage, signal);
     // HTML destinations belong to the paragraph, not the DOCX character range.
@@ -1492,11 +1492,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       await runs.add(await literal((style ? `<span style="${style}">` : "") + (verticalAlign === "superscript" ? "<sup>" : verticalAlign === "subscript" ? "<sub>" : "") + (bold ? "<b>" : "") + (italic ? "<i>" : "") + (underline === 1 ? "<u>" : "") + (strike === true ? "<s>" : "")));
       // Split text at drawings and wrapping breaks to retain their authored order.
       let open = run.open;
-      for await (const content of xml.elements(run.open + 1, run.end, ["br", "cr", "drawing", ...(htmlFootnote ? ["footnoteReference"] : [])], true)) {
+      for await (const content of xml.elements(run.open + 1, run.end, ["br", "cr", "drawing", ...htmlNotes.keys()], true)) {
         const name = await xml.name(content.name);
-        if (name === "footnoteReference") {
+        if (htmlNotes.has(name)) {
           await runs.add(await escaped(await text({...run, open, end: content.first})));
-          await runs.add(await htmlFootnote!(content));
+          await runs.add(await htmlNotes.get(name)!(content));
         } else if (name === "br" || name === "cr") {
           const type = name === "br" ? await fieldValue(await xml.attribute(content, "type")) : undefined;
           if (type && type !== "textWrapping") continue;
@@ -1838,15 +1838,16 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       if (!part) throw new Error(`Missing referenced DOCX ${kind}s part`);
       return {part, path: path!};
     };
-    if (html && !(await xml.elements(0, xml.count, ["footnoteReference"], true).next()).done) {
-      const {part} = await notePart("footnote"), owner = await open(part);
+    if (html) for (const kind of ["footnote", "endnote"] as const) {
+      if ((await xml.elements(0, xml.count, [`${kind}Reference`], true).next()).done) continue;
+      const {part} = await notePart(kind), owner = await open(part);
       const notes = new SpanMap(storage, signal), used = new SpanMap(storage, signal);
       try {
-        if ((await owner.elements(0, owner.count, ["footnotes"], true).next()).done) throw new Error("Invalid DOCX footnotes part");
-        for await (const note of owner.elements(0, owner.count, ["footnote"], true)) {
+        if ((await owner.elements(0, owner.count, [`${kind}s`], true).next()).done) throw new Error(`Invalid DOCX ${kind}s part`);
+        for await (const note of owner.elements(0, owner.count, [kind], true)) {
           if (["separator", "continuationSeparator", "continuationNotice"].includes(await value(owner, note, "type") ?? "")) continue;
           const id = await value(owner, note, "id"), key = await literal(id ?? "");
-          if (!id || await notes.get(key)) throw new Error("Invalid duplicate DOCX footnote id");
+          if (!id || await notes.get(key)) throw new Error(`Invalid duplicate DOCX ${kind} id`);
           const paragraphs = new RetainedSpans(storage, signal);
           for await (const paragraph of owner.elements(note.open + 1, note.end, ["p"], true)) {
             await paragraphs.add(await literal("<p>"));
@@ -1861,17 +1862,18 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
       } finally {await owner.xml.close();}
       let count = 0;
-      htmlFootnote = async reference => {
+      htmlNotes.set(`${kind}Reference`, async reference => {
         const id = await value(xml, reference, "id"), key = await literal(id ?? ""), body = await notes.get(key);
-        if (!id || !body) throw new Error("Missing referenced DOCX footnote");
-        if (await used.get(key)) throw new Error("Unsupported DOCX footnote reference");
-        const number = ++count, anchor = await literal(htmlFootnoteAnchor(number));
+        if (!id || !body) throw new Error(`Missing referenced DOCX ${kind}`);
+        if (await used.get(key)) throw new Error(`Unsupported DOCX ${kind} reference`);
+        const number = ++count, label = formatNoteCounter(number, kind === "endnote" ? "lowerRoman" : "decimal");
+        const anchor = await literal(htmlNoteAnchor(kind, number, label));
         await used.set(key, anchor);
-        await htmlNoteBodies.add(await literal(`<div id="sdfootnote${number}"><p>${htmlFootnoteAnchor(number, true)}`));
+        await htmlNoteBodies.add(await literal(`<div id="sd${kind}${number}"><p>${htmlNoteAnchor(kind, number, label, true)}`));
         await htmlNoteBodies.add({position: body.position + 3, size: body.size - 3});
         await htmlNoteBodies.add(await literal("</div>\n"));
         return anchor;
-      };
+      });
     }
     if (documentBlocks) {
       currentSection = await sections.next();
@@ -3952,7 +3954,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               }
             }
             if (value.size || element.first !== block.first || value.formText || value.indexMark || documentBlocks?.preserveTextCase && (value.hiddenAssignment || value.variableReference) || emptyEndnote || value.comments?.size || value.bookmarks?.size || list || plainText ||
-              html && !(await xml.elements(block.open + 1, block.end, ["bookmarkStart", "inline"], true).next()).done) {
+              html && !(await xml.elements(block.open + 1, block.end, ["bookmarkStart", "inline", ...htmlNotes.keys()], true).next()).done) {
               const inherited = await runProperties?.runs.get(BigInt(block.name.start)) ?? 0n;
               const marker = documentBlocks && list?.marker && (list.caps ?? Boolean(inherited & 1n))
                 ? docxDisplayUppercase(list.marker, list.turkishCase ?? Boolean(await runProperties?.turkishCase.get(BigInt(block.name.start)))) : list?.marker;

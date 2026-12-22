@@ -5,7 +5,6 @@ import {docxTextFrame} from "./docx-text-frame.js";
 import {paintOdtPictureGlow} from "./odt-picture-glow.js";
 import {paintOdtPictureDrawShadow} from "./odt-picture-draw-shadow.js";
 import {paintOdtPictureFrame} from "./odt-picture-borders.js";
-import {htmlFootnoteAnchor} from "./html-footnotes.js";
 import {docxWord97Deletions} from "./docx-word97-deletions.js";
 import {docxTableAboveSync} from "./docx-table-above-sync.js";
 import {docxWord97Comment} from "./docx-word97-comment.js";
@@ -110,6 +109,7 @@ import { docxFontFamilies } from "./docx-run-font.js";
 import { rtfPictureHex, rtfPictureSize } from "./rtf-picture.js";
 import { rtfTextSteps, type RtfTextStep } from "./rtf-text.js";
 import {docxNotesMetadata, docxNotesPrefix, rtfDocxNote} from "./rtf-docx-notes.js";
+import {htmlNoteAnchor} from "./html-note.js";
 import { catRetainedText } from "./retained-text.js";
 import { renderHtmlSvg } from "./html-image.js";
 import { parseHtmlBlocks, escapeHtmlText, type DocBlock } from "./html.js";
@@ -373,7 +373,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
   let sectionIndex = 0;
   const endnotePosition = (owner: XmlElement | undefined) => owner?.children.find(child => child.localName === "endnotePr")?.children.find(child => child.localName === "pos");
   const defaultEndnotePosition = settingsRoot && endnotePosition(settingsRoot);
-  const htmlFootnotes = new Map<string, string[]>();
+  const htmlNotes = new Map<string, NonNullable<NonNullable<DocBlock["styles"]>[number]["htmlNote"]>>();
   const resolveNotes = new Map<string, (reference: XmlElement, customMark?: DocxNoteLabel) => string>();
   let renumberFootnotes: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined;
   let remainingNotes = 0, pendingFootnotes: FootnoteLine[] = [];
@@ -402,7 +402,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
         return label;
       });
     }
-    const references = pdf || outputFormat === "html" && kind === "footnote" ? [...pptxElements(root, `${kind}Reference`)] : [];
+    const references = pdf || outputFormat === "html" ? [...pptxElements(root, `${kind}Reference`)] : [];
     if (!references.length) continue;
     if (pdf) {
       const defaultNoteFont = styleFonts(root, root);
@@ -433,11 +433,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
       notes.set(id, note);
     }
     if (outputFormat === "html") {
-      resolveNotes.set("footnoteReference", reference => {
+      resolveNotes.set(`${kind}Reference`, reference => {
         const id = attribute(reference, "id"), note = id ? notes.get(id) : undefined;
-        if (!id || !note) throw new Error("Missing referenced DOCX footnote");
-        if (usedNotes.has(id)) throw new Error("Unsupported DOCX footnote reference");
-        const label = String(usedNotes.size + 1);
+        if (!id || !note) throw new Error(`Missing referenced DOCX ${kind}`);
+        if (usedNotes.has(id)) throw new Error(`Unsupported DOCX ${kind} reference`);
+        const number = usedNotes.size + 1, label = formatNoteCounter(number, kind === "endnote" ? "lowerRoman" : "decimal");
         usedNotes.set(id, label);
         const paragraphs = [...pptxElements(note, "p")].map(paragraph => {
           let text = "";
@@ -452,7 +452,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           visit(paragraph);
           return text;
         });
-        htmlFootnotes.set(label, paragraphs.length ? paragraphs : [""]);
+        htmlNotes.set(`${kind}Reference:${label}`, {kind, number, paragraphs: paragraphs.length ? paragraphs : [""]});
         return label;
       });
       continue;
@@ -744,7 +744,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
               if (part.localName === "pPr" || part.localName === "rPr" || outputFormat === "txt" && part.localName === "rt") return;
               if (outputFormat === "html" && resolveNotes.has(part.localName)) {
                 const label = resolveNotes.get(part.localName)!(part);
-                spans.push({start: text.length, end: text.length + label.length, bold: false, italic: false, htmlFootnote: {number: Number(label), paragraphs: htmlFootnotes.get(label)!}});
+                spans.push({start: text.length, end: text.length + label.length, bold: false, italic: false, htmlNote: htmlNotes.get(`${part.localName}:${label}`)!});
                 text += label;
                 return;
               }
@@ -1292,7 +1292,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
         else if (outputFormat === "txt" && resolveNotes.has(run.localName)) text += resolveNotes.get(run.localName)!(run);
         else if (outputFormat === "html" && resolveNotes.has(run.localName)) {
           const label = resolveNotes.get(run.localName)!(run);
-          styles.push({start: text.length, end: text.length + label.length, bold: false, italic: false, htmlFootnote: {number: Number(label), paragraphs: htmlFootnotes.get(label)!}});
+          styles.push({start: text.length, end: text.length + label.length, bold: false, italic: false, htmlNote: htmlNotes.get(`${run.localName}:${label}`)!});
           text += label;
         }
         else if (pdf && resolveNotes.has(run.localName)) {
@@ -5337,11 +5337,11 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
       let rubyEnd = 0;
       for (const [styleIndex, style] of (styles ?? []).entries()) {
         if (styleIndex < rubyEnd) continue;
-        if (style.htmlFootnote) {
+        if (style.htmlNote) {
           if (uri) {text += endLink; uri = undefined; citation = undefined;}
-          const {number, paragraphs} = style.htmlFootnote;
-          text += escapeText(value.slice(offset, style.start), offset) + htmlFootnoteAnchor(number);
-          footnotes += `<div id="sdfootnote${number}">` + paragraphs.map((paragraph, index) => `<p>${index ? "" : htmlFootnoteAnchor(number, true)}${escapeHtmlText(paragraph).replaceAll("\n", "<br>")}</p>`).join("") + "</div>\n";
+          const {kind, number, paragraphs} = style.htmlNote, label = value.slice(style.start, style.end);
+          text += escapeText(value.slice(offset, style.start), offset) + htmlNoteAnchor(kind, number, label);
+          footnotes += `<div id="sd${kind}${number}">` + paragraphs.map((paragraph, index) => `<p>${index ? "" : htmlNoteAnchor(kind, number, label, true)}${escapeHtmlText(paragraph).replaceAll("\n", "<br>")}</p>`).join("") + "</div>\n";
           offset = style.end;
           continue;
         }

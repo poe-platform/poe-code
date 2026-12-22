@@ -1,0 +1,102 @@
+{
+  "provenance": "Recorded @matbee/libreoffice-converter 2.7.2 WASM; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; LibreOffice d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1. EQ instructions and base font context from RTF exports of odt-ruby-pdf inputs. Eight reference RTF rereads match direct reference ODT pixels at 72/144/288 DPI; widebase and mixed fonts are semantic controls only. No live oracle or cross-renderer pixel assertion.",
+  "cases": [
+    {
+      "name": "literal",
+      "inputSHA256": "7ee33e9c2de3c0fc9cf23e7f1c3911fddd9694338e984afbe0a0e26faa9fb6a8",
+      "rtfSHA256": "720f7a764bf1284174baa74166b85b5a5d8aa13fb0b6a148392e91d0c6fa999d",
+      "instructions": [],
+      "baseSize": 12,
+      "baseFont": "Arial"
+    },
+    {
+      "name": "pair",
+      "inputSHA256": "c268314c9cacab24ac71c7b87079db421c900ecf3f88d8d1b4362bbaa67fc6fb",
+      "rtfSHA256": "900dea8f6ee711103c3c2530c8e5ba4384a3c41b87d962fb268ffb60e486cfa4",
+      "instructions": [
+        "EQ \\* jc0 \\* \"Font:Arial\" \\* hps12 \\o(\\s\\up 11(hint),Base)",
+        "EQ \\* jc0 \\* \"Font:Arial\" \\* hps12 \\o(\\s\\up 11(note),Other)"
+      ],
+      "baseSize": 12,
+      "baseFont": "Arial"
+    },
+    {
+      "name": "font-next-mixed-center",
+      "inputSHA256": "566d9a1649bf6ecbb4771dcdafdef63570e01455410c890078bf1650934d506e",
+      "rtfSHA256": "ee95f6402d49d4f51dbb26c6d0b72d361061646fb4d95cd39ee2215f8a0bdd52",
+      "instructions": [
+        "EQ \\* jc0 \\* \"Font:Courier New\" \\* hps18 \\o(\\s\\up 23(Ruby),Base)"
+      ],
+      "baseSize": 24,
+      "baseFont": "Times New Roman"
+    },
+    {
+      "name": "font-next-widebase-center",
+      "inputSHA256": "d71a64cd17ea03a2e6ce4947de86d347b15e4d3e94c9e1325dc7ed21126c7a22",
+      "rtfSHA256": "558bb84bb8592adb1461d1d53c7d4f8eab485f4c9b4494a261dcfc3bdc50a5c6",
+      "instructions": [
+        "EQ \\* jc0 \\* \"Font:Arial\" \\* hps12 \\o(\\s\\up 17(i),Ab12CD)"
+      ],
+      "baseSize": 18,
+      "baseFont": "Times New Roman"
+    },
+    {
+      "name": "font-next-widehint-center",
+      "inputSHA256": "1b2312de0182d2d6ada26fe17bfcfcc9d6b63facf9f8a9b52d6d0b04f2f70430",
+      "rtfSHA256": "41575aa196e8c946f51b066403d8137d99ab81120c31b36594aa2d2121dae5f4",
+      "instructions": [
+        "EQ \\* jc0 \\* \"Font:Arial\" \\* hps24 \\o(\\s\\up 11(Long annotation),A)"
+      ],
+      "baseSize": 12,
+      "baseFont": "Arial"
+    },
+    {
+      "name": "next-body-center",
+      "inputSHA256": "6d2c0105dfcdd0413436dac0afb2fdb2e06b388c16f4b7bd2c6a115f675a1b44",
+      "rtfSHA256": "3716298e622e590f01912454ac435507ad400f8fe94b07af5648b0c99481fe44",
+      "instructions": [
+        "EQ \\* jc0 \\* \"Font:Arial\" \\* hps12 \\o(\\s\\up 11(hint),Base)"
+      ],
+      "baseSize": 12,
+      "baseFont": "Arial"
+    },
+    {
+      "name": "next-body-distributeSpace",
+      "inputSHA256": "13f3e0d69b048e193c5cf8d9399c7085cb177385280862ca6ced296777cdd11d",
+      "rtfSHA256": "cc65a97d9c7da0bbb4327fa7ec03a2ebe43943bc65eae34405c64d1e6c0d6173",
+      "instructions": [
+        "EQ \\* jc2 \\* \"Font:Arial\" \\* hps12 \\o\\ad(\\s\\up 11(hint),Base)"
+      ],
+      "baseSize": 12,
+      "baseFont": "Arial"
+    },
+    {
+      "name": "next-body-left",
+      "inputSHA256": "c177b02167b5ef4e4742b0e8336aa355391ac3699cff7fbc17f65cac81c07b46",
+      "rtfSHA256": "7ecc966c23dd0c2a9e47c481be4dfcb6af00a00acfd94a7bd3dd0ce4a6ca8b2c",
+      "instructions": [
+        "EQ \\* jc3 \\* \"Font:Arial\" \\* hps12 \\o\\al(\\s\\up 11(hint),Base)"
+      ],
+      "baseSize": 12,
+      "baseFont": "Arial"
+    },
+    {
+      "name": "next-body-plain",
+      "inputSHA256": "4b712fef6d85807d83d26a2b03b8cbd3223929eac3ec7cd1a57edaeb1b80b7aa",
+      "rtfSHA256": "5b964f51237c6c4cfcb7a2ca94bdd2036877215bcdcf88b5fe96b1a310f5c874",
+      "instructions": [],
+      "baseSize": 12,
+      "baseFont": "Arial"
+    },
+    {
+      "name": "next-body-right",
+      "inputSHA256": "f5dd94149c9f0caad58ce7d18437825ec78d189f08216eeaa5f7c5ffb40a1db5",
+      "rtfSHA256": "a613b3cfc6ffcd3aedd2f9d9dd11f2d98384fb2bc9f7ef8ae5051210aafe6be9",
+      "instructions": [
+        "EQ \\* jc4 \\* \"Font:Arial\" \\* hps12 \\o\\ar(\\s\\up 11(hint),Base)"
+      ],
+      "baseSize": 12,
+      "baseFont": "Arial"
+    }
+  ]
+}

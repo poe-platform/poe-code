@@ -24,22 +24,22 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
   document.authoredOdtTabStops = true;
   await retainOdtText(storage, source, context, {blocks: document, bodyFontSize: 12});
   const output = new RetainedSpans(storage, signal), encoder = new TextEncoder(), snapshot = document.snapshot();
-  const append = async (value: string) => {
+  const append = async (value: string, target = output) => {
     const bytes = encoder.encode(value);
     for (let offset = 0; offset < bytes.length; offset += 16384) {
       signal.throwIfAborted();
       const part = bytes.subarray(offset, offset + 16384);
-      await output.add({position: await storage.append(part), size: part.length});
+      await target.add({position: await storage.append(part), size: part.length});
     }
   };
-  const escaped = async (value: string, instruction = false) => {
+  const escaped = async (value: string, instruction = false, target = output) => {
     let text = "";
     for (let at = 0; at < value.length; at++) {
       const code = value.charCodeAt(at), char = value[at]!;
       // A literal quote must not terminate the field operand; preserve it as a URI escape.
       text += instruction && char === '"' ? "%22" : "\\{}".includes(char) ? "\\" + char : char === "\n" ? "\\line " : char === "\t" ? "\\tab " : code >= 32 && code < 127 ? char : `\\u${code > 32767 ? code - 65536 : code}?`;
     }
-    await append(text);
+    await append(text, target);
   };
   const picture = async (image: Pick<RetainedImage, "position" | "size" | "width" | "height" | "pagePosition">) => {
     if (image.pagePosition) throw new Error("Unsupported ODT-to-RTF positioned image");
@@ -73,7 +73,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     let nextPicture = await pictures?.next();
     const chunks = bytes[Symbol.asyncIterator](), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
     let chunk: Uint8Array = new Uint8Array(0), offset = 0, position = 0;
-    const text = async (end: number) => {
+    const text = async (end: number, target = output) => {
       while (position < end) {
         while (nextPicture && !nextPicture.done && nextPicture.value.textOffset <= position) {
           await escaped(decoder.decode());
@@ -88,15 +88,29 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
         }
         const count = Math.min(chunk.length - offset, end - position, nextPicture && !nextPicture.done ? nextPicture.value.textOffset - position : Infinity);
         const omitted = Math.min(count, Math.max(0, skip - position));
-        await escaped(decoder.decode(chunk.subarray(offset + omitted, offset + count), {stream: true}));
+        await escaped(decoder.decode(chunk.subarray(offset + omitted, offset + count), {stream: true}), false, target);
         offset += count; position += count;
       }
-      await escaped(decoder.decode());
+      await escaped(decoder.decode(), false, target);
+    };
+    type Run = typeof styles extends AsyncIterable<infer Run> ? Run : never;
+    let ruby: {id: number; annotation: RetainedSpans; style: Run; base: boolean} | undefined;
+    const properties = async (run: Run) => {
+      await append(`{\\b${Number(run.bold)}\\i${Number(run.italic)}\\fs${Math.round((run.size ?? 12) * 2)}\\f${Math.max(0, bodyFonts.findIndex(font => font.family === (run.fontFamily ?? "Times-Roman")))} `);
+      if (run.color) await append(`\\cf${await colors.get(BigInt(parseInt(run.color, 16)))} `);
+      if (run.autoKerning !== undefined) await append(`\\kerning${Number(run.autoKerning)} `);
+    };
+    const finishRuby = async () => {
+      if (!ruby) return;
+      if (!ruby.base) throw new Error("Invalid ODT ruby: missing base text");
+      await append(")}}{\\fldrslt {}}}}");
+      ruby = undefined;
     };
     let uri: SofficeSnapshot | undefined;
     let formText = false;
     for await (const run of styles) {
       const start = Math.max(position, run.start), end = run.start + run.length;
+      if (ruby && (ruby.id !== run.ruby?.id || start > position)) await finishRuby();
       if (run.formTextBoundary) {
         await text(start);
         if (uri) { await append("}}"); uri = undefined; }
@@ -113,6 +127,30 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
         await append("}}"); uri = undefined;
       }
       await text(start);
+      if (run.ruby?.annotation) {
+        ruby ??= {id: run.ruby.id, annotation: new RetainedSpans(storage, signal), style: run, base: false};
+        // ODT import yields annotation first. Retain it in paged storage until
+        // the base run supplies the field's insertion font and vertical offset.
+        await text(end, ruby.annotation);
+        continue;
+      }
+      if (run.ruby) {
+        if (!ruby) throw new Error("Invalid ODT ruby: missing annotation text");
+        if (!ruby.base) {
+          ruby.base = true;
+          await properties(run);
+          await append("{\\field{\\*\\fldinst { ");
+          const align = run.ruby.alignment;
+          const jc = align === "center" ? 0 : align === "distributeLetter" ? 1 : align === "distributeSpace" ? 2 : align === "left" ? 3 : 4;
+          const directive = align === "center" ? "" : align === "left" ? "\\al" : align === "right" ? "\\ar" : "\\ad";
+          const font = ruby.style.sourceFontFamily ?? bodyFonts.find(font => font.family === ruby!.style.fontFamily)?.name ?? "Times New Roman";
+          await escaped(`EQ \\* jc${jc} \\* "Font:${font}" \\* hps${Math.round((ruby.style.size ?? 6) * 2)} \\o${directive}(\\s\\up ${Math.round(run.size ?? 12) - 1}(`);
+          await output.add(await ruby.annotation.finish());
+          await append("),");
+        }
+        await text(end);
+        continue;
+      }
       if (dropdown) {
         await append("{\\field{\\*\\fldinst { FORMDROPDOWN {\\*\\formfield{\\fftype2\\ffhaslistbox1");
         if (dropdown.selected < dropdown.entries.size / 16) await append(`\\ffres${dropdown.selected}`);
@@ -150,9 +188,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       }
 
       if (run.pageField === "NUMPAGES") await append("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt ");
-      await append(`{\\b${Number(run.bold)}\\i${Number(run.italic)}\\fs${Math.round((run.size ?? 12) * 2)}\\f${Math.max(0, bodyFonts.findIndex(font => font.family === (run.fontFamily ?? "Times-Roman")))} `);
-      if (run.color) await append(`\\cf${await colors.get(BigInt(parseInt(run.color, 16)))} `);
-      if (run.autoKerning !== undefined) await append(`\\kerning${Number(run.autoKerning)} `);
+      await properties(run);
       if (run.pageField === "PAGE") await append("{\\field{\\*\\fldinst PAGE}{\\fldrslt ");
       if (run.bibliographyIdentifier) {
         await append('{\\field{\\*\\fldinst CITATION "');
@@ -175,6 +211,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       await append("}");
       if (run.pageField === "NUMPAGES") await append("}}");
     }
+    await finishRuby();
     if (uri) await append("}}");
     if (formText) await append("}}");
     await text(Infinity);

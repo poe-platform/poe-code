@@ -91,7 +91,7 @@ export function portableTrapExtension(configuration: TrapExtensionOptions = {}):
     let running: Set<number> | undefined;
     let signalScope: object | undefined;
     let pending: Set<number> | undefined;
-    let functions: { actions: Map<number, Action>; errorTrace: boolean; functionTrace: boolean }[] | undefined;
+    let functions: Map<number, Action>[] | undefined;
     let sources: { action: Action | undefined; functionTrace: boolean }[] | undefined;
     const run = async (number: number, context: ShellExtensionContext): Promise<number | undefined> => {
       context.signal.throwIfAborted();
@@ -212,15 +212,20 @@ export function portableTrapExtension(configuration: TrapExtensionOptions = {}):
       async event(event, context) {
         if (event === "function-enter") {
           functions ??= [];
-          functions.push({ actions: new Map(actions), errorTrace: options[0]!.enabled, functionTrace: options[1]!.enabled });
+          // Freeze hidden actions at entry; option changes affect later calls only.
+          const hidden = new Map<number, Action>();
+          for (const [number, action] of actions ?? []) {
+            const name = names.get(number);
+            if (name === "ERR" && !options[0]!.enabled || (name === "DEBUG" || name === "RETURN") && !options[1]!.enabled || functions.at(-1)?.get(number) === action) hidden.set(number, action);
+          }
+          functions.push(hidden);
           return;
         }
         if (event === "function-leave") {
           const previous = functions?.pop();
-          if (previous) for (const [number, action] of previous.actions) {
+          if (previous) for (const [number, action] of previous) {
             const name = names.get(number);
-            const hidden = name === "ERR" && !previous.errorTrace || (name === "DEBUG" || name === "RETURN") && !previous.functionTrace;
-            if (!hidden || actions?.has(number)) continue;
+            if (actions?.has(number)) continue;
             actions ??= new Map<number, Action>();
             actions.set(number, action);
             if (name === "ERR" && session) sessionErrorActions.set(session, action);
@@ -240,8 +245,7 @@ export function portableTrapExtension(configuration: TrapExtensionOptions = {}):
         }
         const name = event === "exit" ? "EXIT" : event === "error" ? "ERR" : event === "command" ? "DEBUG" : "RETURN";
         if (name === "DEBUG" && context.sourceDepth > 0 && sources?.at(-1)?.action === actions?.get(aliases.get(name)!) && !options[1]!.enabled) return;
-        const inherited = functions?.at(-1)?.actions.get(aliases.get(name)!) === actions?.get(aliases.get(name)!);
-        if (context.functionDepth > 0 && inherited && (name === "ERR" && !options[0]!.enabled || (name === "DEBUG" || name === "RETURN") && !options[1]!.enabled)) return;
+        if (context.functionDepth > 0 && functions?.at(-1)?.get(aliases.get(name)!) === actions?.get(aliases.get(name)!)) return;
         const status = await run(aliases.get(name)!, context);
         if (name === "DEBUG" && extendedDebug && status) return status === 2 && (context.functionDepth > 0 || context.sourceDepth > 0) ? { action: "return", status } : { action: "skip" };
       },

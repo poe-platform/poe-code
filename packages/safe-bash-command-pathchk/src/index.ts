@@ -138,8 +138,7 @@ export function createPathchkCommand(options: PathchkCommandsOptions = {}): Comm
           continue;
         }
 
-        const components = name.split("/").filter(Boolean);
-        if (checkExtraPosix && components.some(component => component.startsWith("-"))) {
+        if (checkExtraPosix && (name.startsWith("-") || name.includes("/-"))) {
           await writeText(context.stderr, `pathchk: leading '-' in a component of file name ${quoteShellOperand(name)}\n`);
           exitCode = 1;
           continue;
@@ -175,7 +174,7 @@ export function createPathchkCommand(options: PathchkCommandsOptions = {}): Comm
         let componentFailed = false;
         const bytes = shellValueBytes(value);
         let byteOffset = 0;
-        for (const comp of components) {
+        for (const comp of checkBasicPosix ? name.split("/").filter(Boolean) : []) {
           while (bytes[byteOffset] === 47) byteOffset++;
           const componentStart = byteOffset;
           while (byteOffset < bytes.length && bytes[byteOffset] !== 47) byteOffset++;

@@ -2,19 +2,21 @@ import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { createBytePipe, createCommandArguments } from "safe-bash-contracts";
+import { createBytePipe, createCommandArguments, shellValueFromBytes, type ShellValue } from "safe-bash-contracts";
 import { createPathchkCommand } from "./index.js";
 
-async function runPathchk(args: string[], files: Record<string, string> = {}) {
+async function runPathchk(args: ShellValue[], files: Record<string, string> = {}) {
   const fs = createMemoryFuseFileSystem();
   for (const [p, c] of Object.entries(files)) {
     await writeFuseFile(fs, p, new TextEncoder().encode(c));
   }
   const cmd = createPathchkCommand();
+  const argumentValues = createCommandArguments(args);
   const stderr = createBytePipe();
   const res = await cmd.execute({
     command: "pathchk",
-    args: createCommandArguments(args).args,
+    args: argumentValues.args,
+    argumentValues,
     cwd: "/",
     env: {},
     fs: fs,
@@ -53,7 +55,7 @@ test("pathchk checks directory components before parent traversal and trailing s
 // Recorded GNU coreutils 9.7 diagnostics in the C locale.
 const portable255 = "a/".repeat(127) + "a";
 const portable256 = portable255 + "/";
-const diagnosticCases: [string[], string][] = [
+const diagnosticCases: [ShellValue[], string][] = [
   [["-p", portable255], ""],
   [["-p", portable256], `pathchk: limit 255 exceeded by length 256 of file name '${portable256}'\n`],
   [["-p", ""], "pathchk: empty file name\n"],
@@ -64,6 +66,13 @@ const diagnosticCases: [string[], string][] = [
   [["-P", "dir/-it's"], 'pathchk: leading \'-\' in a component of file name "dir/-it\'s"\n'],
   [["-P", "dir/-a\nb"], "pathchk: leading '-' in a component of file name 'dir/-a'$'\\n''b'\n"],
   [["-p", "a".repeat(15)], "pathchk: limit 14 exceeded by length 15 of file name component 'aaaaaaaaaaaaaaa'\n"],
+  [["-p", "///" + "a".repeat(14) + "//b///"], ""],
+  [["-p", "///b//" + "a".repeat(15) + "///"], "pathchk: limit 14 exceeded by length 15 of file name component 'aaaaaaaaaaaaaaa'\n"],
+  [["--portability", "///a-b//c///"], ""],
+  [["--portability", "--", "-x"], "pathchk: leading '-' in a component of file name '-x'\n"],
+  [["--portability", "bad$///-x///"], "pathchk: leading '-' in a component of file name 'bad$///-x///'\n"],
+  [["--portability", shellValueFromBytes(Uint8Array.of(255, 47, 47, 45, 120))], "pathchk: leading '-' in a component of file name ''$'\\357\\277\\275''//-x'\n"],
+  [["-p", shellValueFromBytes(Uint8Array.of(97, 47, 47, 255))], "pathchk: non-portable character '\\357' in file name 'a//'$'\\357\\277\\275'\n"],
   [["--portability", "bad$/-x"], "pathchk: leading '-' in a component of file name 'bad$/-x'\n"],
   [["-p", "a".repeat(15) + "/$"], "pathchk: non-portable character '$' in file name 'aaaaaaaaaaaaaaa/$'\n"],
   [["--portability", portable256 + "-x"], `pathchk: leading '-' in a component of file name '${portable256}-x'\n`],
@@ -77,3 +86,16 @@ for (const [args, stderr] of diagnosticCases) {
     assert.deepEqual(await runPathchk(args), { exitCode: stderr ? 1 : 0, stderr });
   });
 }
+
+test("pathchk rejects an oversized portable operand before allocating its components", async (t) => {
+  const name = "a/".repeat(2048);
+  const split = String.prototype.split;
+  t.mock.method(String.prototype, "split", function (this: string, separator: string | RegExp, limit?: number) {
+    assert.notEqual(this, name, "an oversized operand must not allocate a component array");
+    return Reflect.apply(split, this, [separator, limit]);
+  });
+  assert.deepEqual(await runPathchk(["-p", name]), {
+    exitCode: 1,
+    stderr: `pathchk: limit 255 exceeded by length 4096 of file name '${name}'\n`,
+  });
+});

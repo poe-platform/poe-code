@@ -32,6 +32,21 @@ test("pathchk validates byte argument identity", async () => {
   await assert.rejects(async () => createPathchkCommand().execute({ ...run.context, argumentValues: values }));
 });
 
+test("pathchk enforces the raw argument quota before portability diagnostics", async () => {
+  const carrier = createCommandArguments(["-p", shellValueFromBytes(Uint8Array.of(255, 47, 97))]);
+  for (const maxArgumentBytes of [4, 5]) {
+    const run = fixture();
+    try {
+      assert.equal((await createPathchkCommand({ limits: { maxArgumentBytes } }).execute({
+        ...run.context, args: carrier.args, argumentValues: carrier,
+      })).exitCode, 1);
+      assert.equal(run.diagnostic(), maxArgumentBytes === 4
+        ? "pathchk: argument budget exceeded\n"
+        : "pathchk: non-portable character '\\357' in file name ''$'\\357\\277\\275''/a'\n");
+    } finally { await run.context.fs.destroy(); }
+  }
+});
+
 test("pathchk allows timer cancellation with a frozen clock and no setImmediate", async () => {
   const run = fixture(Array.from({ length: 2048 }, () => "name"), "x\n".repeat(4096));
   const controller = new AbortController();

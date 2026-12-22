@@ -586,9 +586,21 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const token = await xml.token(index);
                 if (token.kind !== "start-name") continue;
                 const name = await xml.name(token.range);
-                if (!["alias", "tag", "id", "comboBox", "text", "richText", "rPr", "lock", "placeholder", "showingPlcHdr", "dataBinding", "temporary", "color", "appearance", "tabIndex"].includes(name)) supported = false;
+                if (!["alias", "tag", "id", "checkbox", "comboBox", "text", "richText", "rPr", "lock", "placeholder", "showingPlcHdr", "dataBinding", "temporary", "color", "appearance", "tabIndex"].includes(name)) supported = false;
                 for await (const property of xml.elements(index, properties.end, [name], true)) {
                   if (name === "text") control.plain = true;
+                  if (name === "checkbox") {
+                    control.checkbox = {checked: false};
+                    for await (const state of xml.elements(property.open + 1, property.end, ["checked", "checkedState", "uncheckedState"], true)) {
+                      const name = await xml.name(state.name), value = await fieldValue(await xml.attribute(state, "val"));
+                      if (name === "checked") control.checkbox.checked = ["1", "true", "on"].includes(value);
+                      else {
+                        const point = Number(`0x${value}`);
+                        if (Number.isInteger(point) && (point === 9 || point === 10 || point === 13 || point >= 32 && point <= 0x10ffff && !(point >= 0xd800 && point <= 0xdfff)))
+                          control.checkbox[name === "checkedState" ? "checkedState" : "uncheckedState"] = String.fromCodePoint(point);
+                      }
+                    }
+                  }
                   if (name === "comboBox") {
                     const entries = new RetainedSpans(storage, signal);
                     for await (const item of xml.elements(property.open + 1, property.end, ["listItem"], true)) {

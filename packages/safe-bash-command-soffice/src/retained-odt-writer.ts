@@ -421,6 +421,12 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           odtControl = active?.odtControl;
           if (odtControl) {
             await append(output, `<loext:content-control${odtControl.plain ? ' loext:plain-text="true"' : ""}`);
+            if (odtControl.checkbox) {
+              await append(output, ` loext:checkbox="true"${odtControl.checkbox.checked ? ' loext:checked="true"' : ""}`);
+              for (const [name, value] of [["checked-state", odtControl.checkbox.checkedState], ["unchecked-state", odtControl.checkbox.uncheckedState]]) {
+                if (value !== undefined) await append(output, ` loext:${name}="${escape(value).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;").replaceAll("\r", "&#13;")}"`);
+              }
+            }
             if (odtControl.combo) await append(output, ' loext:combobox="true" loext:dropdown="true"');
             const attribute = async (name: string, value: SofficeSnapshot) => {
               await append(output, ` loext:${name}="`);

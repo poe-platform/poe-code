@@ -1,0 +1,48 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Recorded DOCX to ODT exports; checkbox-edited.docx is the independent reread of checkbox-edited.odt with checked=false and cached unchecked glyph. State font names are not retained by the oracle.",
+  "cases": [
+    {
+      "name": "checkbox-on",
+      "sha256": "2499a46c947dcd3e482285858678f3f0bad5e83bddc535a3cb690a29ff49dc6b",
+      "odtSha256": "f5b87ce37b37391002ea698ab9847992a1e87ff99ad7ca671cfe50dcad3a5575",
+      "attributes": {
+        "checkbox": "true",
+        "checked": "true",
+        "checked-state": "☒",
+        "unchecked-state": "☐",
+        "alias": "Recipient checkbox-on",
+        "tag": "recipient-tag",
+        "id": "12345"
+      },
+      "text": "☒"
+    },
+    {
+      "name": "checkbox-off",
+      "sha256": "fb2f8dbacef4a42f98e5aee122a178decb0e03daf59331f336d420f30224b7d6",
+      "odtSha256": "ffec8edc4c2880b7f508325dc32adbe5fd01e446540afec7f561c33118a6473e",
+      "attributes": {
+        "checkbox": "true",
+        "checked-state": "☒",
+        "unchecked-state": "☐",
+        "alias": "Recipient checkbox-off",
+        "tag": "recipient-tag",
+        "id": "12345"
+      },
+      "text": "☐"
+    },
+    {
+      "name": "checkbox-edited",
+      "sha256": "41099fcea079c4138a7f24ff21e04dca460b5abf5196fd36ded940569fc42377",
+      "odtSha256": "12e19d8856d118436998f762b1186bfa1dc5324dd37285519e27de98a62d25e5",
+      "attributes": {
+        "checkbox": "true",
+        "checked-state": "☒",
+        "unchecked-state": "☐",
+        "alias": "Recipient checkbox-on",
+        "tag": "recipient-tag",
+        "id": "12345"
+      },
+      "text": "☐"
+    }
+  ]
+}

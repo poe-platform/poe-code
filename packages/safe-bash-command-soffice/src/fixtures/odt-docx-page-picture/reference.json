@@ -2,7 +2,7 @@
   "oracle": "@matbee/libreoffice-converter 2.7.2 WASM",
   "wrapperRevision": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
   "sourceArchiveSha256": "ca2b8fca92b4232b1feb1cd432bd1e4528f4f1da465642ce310579e1aa986d89",
-  "scope": "Saved DOCX geometry for page-one floating pictures, inline and no-picture controls. All documents retain two pages. Page assignment and paragraph/character-relative anchors are separate behaviors.",
+  "scope": "Saved DOCX geometry and authored page assignment for page-relative pictures, with inline and no-picture controls. All documents retain two pages. Paragraph/character-relative anchors are separate behaviors.",
   "cases": [
     {
       "file": "png-inline.odt",
@@ -290,6 +290,78 @@
           "position": [
             "2743200",
             "2286000"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "png-page2.odt",
+      "sha256": "da1d50473b9d7c2010b2621b6833948ee6b854d5472ff3055e691f927ed93bb3",
+      "paragraphs": [
+        "Alpha  Gamma",
+        "Body marker",
+        "Second page marker"
+      ],
+      "pictures": [
+        {
+          "holder": "anchor",
+          "attrs": {
+            "behindDoc": "0",
+            "distT": "0",
+            "distB": "0",
+            "distL": "0",
+            "distR": "0",
+            "simplePos": "0",
+            "locked": "0",
+            "layoutInCell": "0",
+            "allowOverlap": "1",
+            "relativeHeight": "2"
+          },
+          "extent": {
+            "cx": "914400",
+            "cy": "457200"
+          },
+          "mediaSHA256": "195dfc822b3e5ee9dcd7c3b32c55b5bd7d0b50ec2a6dd82b78e69714dc599ea3",
+          "paragraph": 2,
+          "position": [
+            "1828800",
+            "1371600"
+          ]
+        }
+      ]
+    },
+    {
+      "file": "jpeg-page2.odt",
+      "sha256": "8645c25beb787c8ab9ee86af35b77b9758b243e0b85d0c35079876dd52aeab87",
+      "paragraphs": [
+        "Alpha  Gamma",
+        "Body marker",
+        "Second page marker"
+      ],
+      "pictures": [
+        {
+          "holder": "anchor",
+          "attrs": {
+            "behindDoc": "0",
+            "distT": "0",
+            "distB": "0",
+            "distL": "0",
+            "distR": "0",
+            "simplePos": "0",
+            "locked": "0",
+            "layoutInCell": "0",
+            "allowOverlap": "1",
+            "relativeHeight": "2"
+          },
+          "extent": {
+            "cx": "914400",
+            "cy": "457200"
+          },
+          "mediaSHA256": "483c50c0c285dad4818e2b91c6a4faf4707cf9e0a5823c234b1b8eeea3d44ac4",
+          "paragraph": 2,
+          "position": [
+            "1828800",
+            "1371600"
           ]
         }
       ]

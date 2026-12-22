@@ -369,7 +369,10 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   let tokens = xml.tokens();
   const html = options.htmlTitle !== undefined, docx = options.docx !== undefined, structured = html || docx, encoder = new TextEncoder();
   const cellProperties = docx ? await retainOdtDocxCellProperties(xml, storage, signal) : undefined;
-  if (options.docx) options.docx.imageStyles = await retainOdtDocxPictureStyles(xml, storage, signal);
+  const pictureStyles = docx ? await retainOdtDocxPictureStyles(xml, storage, signal) : undefined;
+  if (options.docx) options.docx.imageStyles = pictureStyles!.frames;
+  const pageParagraphs = new IntegerTable(storage), pagePictures = new IntegerTable(storage);
+  let page = 1n, pageStarted = false, pagePictureCount = 0;
   let count = 0, size = 0, blocks = 0, terminalTable = false, wordStart = true;
   const newline = { position: await storage.append(Uint8Array.of(10)), size: 1 };
   const separatorBytes = encoder.encode(options.paragraphSeparator ?? "\n");
@@ -380,11 +383,11 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     await spans.set(BigInt(count * 2 + 1), BigInt(span.size));
     count++; size += span.size;
   };
-  const collect = async (first: number, length: number): Promise<SofficeSnapshot> => {
+  const collect = async (first: number, length: number, order?: IntegerTable): Promise<SofficeSnapshot> => {
     // Span metadata shares this store. Reserve the complete output before reading it.
     const position = storage.allocate(length);
     let written = 0;
-    for (let index = first; index < count; index++) {
+    for (let index = first; index < count; index = order ? Number(await order.get(BigInt(index)) ?? BigInt(index + 1)) : index + 1) {
       const start = Number(await spans.get(BigInt(index * 2))), length = Number(await spans.get(BigInt(index * 2 + 1)));
       for (let offset = 0; offset < length; offset += 16384) {
         signal.throwIfAborted();
@@ -1273,6 +1276,12 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       } else if (token.kind === "end-name" && await name(token) === "draw:a") {
         pictureLink = "";
       } else if (token.kind === "start-name" && await name(token) === "draw:frame") {
+        const target = await pictureStyles?.pages.get(BigInt(token.range.start));
+        if (target !== undefined && !inNote && !inComment && !deleted) {
+          await pagePictures.set(BigInt(pagePictureCount * 2), target);
+          await pagePictures.set(BigInt(pagePictureCount * 2 + 1), BigInt(count));
+          pagePictureCount++;
+        }
         await markup(await options.docx!.frame(xml, tokens, resources, token.range.start, pictureLink));
       } else if (token.kind === "start-name" && await name(token) === "text:tab") {
         await markup("<w:r>");
@@ -1382,6 +1391,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     const widowControl = await paragraphs?.widowControl.get(BigInt(token.range.start));
     const background = await paragraphs?.backgrounds.get(BigInt(token.range.start));
     const breakBefore = await paragraphs?.breaks.get(BigInt(token.range.start));
+    if (breakBefore && breakBefore & 1n && pageStarted) page++;
+    pageStarted = true;
     const list = await lists?.get(BigInt(token.range.start));
     const encodedLeft = await paragraphs?.left.get(BigInt(token.range.start));
     const left = encodedLeft === undefined ? undefined : encodedLeft % 2n ? -(encodedLeft + 1n) / 2n : encodedLeft / 2n;
@@ -1417,9 +1428,13 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       }
     }
     await markup("</w:pPr>");
+    if (await pageParagraphs.get(page) === undefined) await pageParagraphs.set(page, BigInt(count - 1));
   };
   const paragraphEnd = async (token: XmlLexicalToken) => {
-    if ((await paragraphs?.breaks.get(BigInt(token.range.start)) ?? 0n) & 2n) await markup('<w:r><w:br w:type="page"/></w:r>');
+    if ((await paragraphs?.breaks.get(BigInt(token.range.start)) ?? 0n) & 2n) {
+      await markup('<w:r><w:br w:type="page"/></w:r>');
+      page++; pageStarted = false;
+    }
     await markup("</w:p>");
   };
   const table = async (offset: number): Promise<void> => {
@@ -1644,5 +1659,26 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   }
   if (html) await markup("</body></html>\n");
   if (docx) await markup(section + docxDocumentSuffix);
-  return collect(0, size);
+  if (!pagePictureCount) return collect(0, size);
+  // DOCX anchors belong to a paragraph on the assigned page. Relink the retained
+  // drawing spans after all pages are known, including targets before the frame.
+  // Sparse links leave text/media untouched and avoid an in-memory document list.
+  const next = new IntegerTable(storage), previous = new IntegerTable(storage);
+  for (let index = 0; index < pagePictureCount; index++) {
+    signal.throwIfAborted();
+    const target = (await pagePictures.get(BigInt(index * 2)))!;
+    const source = (await pagePictures.get(BigInt(index * 2 + 1)))!;
+    const destination = await pageParagraphs.get(target);
+    if (destination === undefined) continue;
+    const before = await previous.get(source) ?? source - 1n;
+    if (before !== destination) {
+      const after = await next.get(source) ?? source + 1n;
+      await next.set(before, after); await previous.set(after, before);
+      const following = await next.get(destination) ?? destination + 1n;
+      await next.set(destination, source); await previous.set(source, destination);
+      await next.set(source, following); await previous.set(following, source);
+    }
+    await pageParagraphs.set(target, source);
+  }
+  return collect(0, size, next);
 }

@@ -8,7 +8,7 @@ import { retainXmlText } from "./retained-xml-text.js";
 export async function retainOdtDocxPictureStyles(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal) {
   const content = new OfficeXml(xml, storage, signal);
   await content.retain();
-  const styles = new SpanMap(storage, signal), frames = new IntegerTable(storage);
+  const styles = new SpanMap(storage, signal), frames = new IntegerTable(storage), pages = new IntegerTable(storage);
   const attribute = async (element: OfficeElement, name: string) => {
     let range;
     if (name.includes(":")) {
@@ -131,9 +131,18 @@ export async function retainOdtDocxPictureStyles(xml: RetainedXml, storage: Page
     }
   }
   for await (const frame of content.elements(0, content.count, ["frame"], true)) {
+    const anchor = await attribute(frame, "anchor-type");
+    if (anchor && new TextDecoder().decode(await storage.read(anchor.position, anchor.size)) === "page") {
+      const target = await attribute(frame, "anchor-page-number");
+      if (target) {
+        const page = Number(new TextDecoder().decode(await storage.read(target.position, target.size)));
+        if (!Number.isSafeInteger(page) || page < 1) throw new Error("Invalid ODT image anchor page number");
+        await pages.set(BigInt(frame.name.start), BigInt(page));
+      }
+    }
     const name = await attribute(frame, "style-name");
     const style = name && await styles.get(name);
     if (style) await frames.set(BigInt(frame.name.start), BigInt(style.position));
   }
-  return frames;
+  return {frames, pages};
 }

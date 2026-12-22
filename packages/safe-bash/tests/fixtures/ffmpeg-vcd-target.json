@@ -1,0 +1,24 @@
+{
+  "reference": "FFmpeg 7.0.2-static and independent FFprobe metadata",
+  "input": "eJxNlmdbFFYQhf8JvSNVFGOLpphiYq8oooAKUYiABWMgihEMYCihd1h678vKsogU6Sz/KFPvc7/u3t2Z8865c25S8t20B5mxBw9/dfzrb77/8WxK6v2MR9mHjhw7efq7H37+9UL6w9+ynuQdPXHq2zM//XL+0tXMx7/nPsuno+cuXrmelJ3z9MUfBXT08rWbt1Pynr/8868iOnrj1p176fmvCt/8XUJHqVLB67fF/5TTUapU9O592b9VdJQqlZR+qPyvjo5SpfKK6tqGZjpKlapq6ptaO+goVaprbGnv6qGjVKm5rbO7b5COUqUOR+/A8BgdpUo9/UOjE9N0lCrxF+cv8QdXruNvKqpv3sazNfV37uGZxpa0B9hFW2fGI6zu6M16glX7h3KfNVDB7JxWKpT3vIsK5L/qGxwZn5oteD08NjkzN1/0bmLa+XHhU0nprMu9+Hm1vGLes7TyZbOqhnQq/HMXK0mnwr98rZZ0Kvwbt5pIp8JPvttOOhV+6v1ukXNViA6IrCQhOiryUoTolMhMF6JzIjdTiC6I7Gwh+lnk5wnRL4IhX4hud6NwhV9RvT+AABR+TX3AKIJQ+I0tofQFdEsfQJc0b+iO5gxd0XyhG8H8VDC/FMyFOO0R6A2nPAk94XSd0AvAd7mhB4DvWYISAH95DUoA/PUtKAHwd7xQAnUeN3aua0Sdp42dm9tQ5xlj5w4H6jxr7NzTjzovGDsPjogcITo2KbKE6LRT5AlRl1tkClHPksgVostrIluIrm+JfCG64xUMQtTHn13H8GsbAkPYfQy/qTUskl3I8Nu7omLxC+wWP8Aucd7YHc4Zu8L5YjeCuUAwFwnmErQ59oY2x57Q5tgL2hx7QJtj7eW1jW2sub61u4+W2vH6BqCVQKfZJcnQEfyX2SWpoB3+0+ySh6Ad/tvsksegHWqYXZID2kUOEwXtIouJgnaRx0TBDCKTiYIpRC4T3djeE9lMdHffT+QzUd+AYMHARINCI9h1vLXawg/EsPt4azmi4xLYhby1+mHrwhfULXxAXcK8qTuYM3UF86VuBHOxYC4TzJVgc+oNbE49gc2pF7A59QA2p9rbez5Uc98vkDZkQHAYbcbCN2aXpOFVfltsdkkGXuX3ZWaXZOFV/lBpdkkuXuXqWrNLXuBuEznUO+44kUUaQPuGyCMtcBN3RSZpghvpK3JJ256Pf5DIJqJ+gSHhIp+IBodFRgsGIhoRFXuQXUdbqzsm/tARdh9trYGExKMn2IW0tUZx62qWaIZodmhmaFYI5grBXCOYG92L3NvSCve0tsG9bO1yD15fru0fxDVDwmlDTkVG02acs6KRksmKRrzKLisa8Sp7rGjEq7xsRSMGy7oVjRgwO1Y0wg3c87GiEW6iX6AVjXAjg8OsaPQHO0e5zC5pDgE7x3vMLumIBDsnLptd0kOPiHWF3zdIj4gdhT88Ro8IH4U/MU1bV7NEM0SzQzNDs0IwNwjmVsHctSrT3pQp78l0/biHkWCuPRnBNZ0xlMsudwLlsmfJikaKaCsaKaqtaKTItqIR7bxtRSPaed+KRrRzgBWNaOdQKxrRzgesaEQ7x1nRiHY+bHZJ5wG08zGzS3rj0M6nzC4Z4keEwh8Z50eEwp+c4UeEwnd+5K2r3WqX2p12pd1oF1pdq+q0dco6Xe5hapZrz81zzYVP44x1dYZxblrRiHYutaIR7VxhRSPaucaKRrRzoxWNaOc2KxrRzg4rGtHO/VY0op1HrGhEO09a0Yh2dho7x5Od3cbOiWTnJWNnfkSstalwfkRsORQAPyK8/QqCt66/zl/nrvPWOet8da46T52jTlunrNMVmy+KzVcY79oGY93aZZxe3/8BEQNC1w==",
+  "cases": [
+    {
+      "target": "pal-vcd",
+      "video": {
+        "codec_name": "mpeg1video",
+        "width": 352,
+        "height": 288,
+        "avg_frame_rate": "25/1"
+      }
+    },
+    {
+      "target": "ntsc-vcd",
+      "video": {
+        "codec_name": "mpeg1video",
+        "width": 352,
+        "height": 240,
+        "avg_frame_rate": "30000/1001"
+      }
+    }
+  ]
+}

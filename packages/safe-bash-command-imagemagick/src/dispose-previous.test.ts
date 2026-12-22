@@ -4,14 +4,14 @@ import { expect, it, onTestFinished } from "vitest";
 
 import { runConvertCli } from "./index.js";
 
-// ImageMagick 7.1.2-35 DisposeImages repeats the first frame and its timing.
+// ImageMagick 7.1.2-37 emits each frame's post-disposal canvas.
 for (const retained of [false, true])
 for (const output of ["rgba:-", "out.gif"])
 it.each([
-    { disposal: "Previous", pixel: "ffffff00", alpha: 0 },
-    { disposal: "None", pixel: "ff0000ff", alpha: 255 },
-    { disposal: "Background", pixel: "ff000000", alpha: 0 },
-])(`Dispose $disposal preserves both canvases (${output}, retained=${retained})`, async ({ disposal, pixel, alpha }) => {
+    { disposal: "Previous", pixel: "ffffff00", nextPixel: "ffffff00", alpha: 0 },
+    { disposal: "None", pixel: "ff0000ff", nextPixel: "0000ffff", alpha: 255 },
+    { disposal: "Background", pixel: "ff000000", nextPixel: "0000ff00", alpha: 0 },
+])(`Dispose $disposal preserves both canvases (${output}, retained=${retained})`, async ({ disposal, pixel, nextPixel, alpha }) => {
     const files = new Map<string, Uint8Array>();
     const fs = createMemoryFuseFileSystem();
     onTestFinished(() => fs.destroy());
@@ -21,13 +21,13 @@ it.each([
     ], retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     if (output === "rgba:-") {
-        expect(Buffer.from(result.stdoutBytes!).toString("hex")).toBe(pixel.repeat(4));
+        expect(Buffer.from(result.stdoutBytes!).toString("hex")).toBe(pixel.repeat(2) + nextPixel.repeat(2));
     } else {
         const bytes = retained ? await readFuseFile(fs, "/out.gif") : files.get(output)!;
         const image = decodeImage(bytes, { animated: true });
-        expect(image).toMatchObject({ width: 2, pageHeight: 1, delay: [70, 70] });
+        expect(image).toMatchObject({ width: 2, pageHeight: 1, delay: [70, 130] });
         expect(Array.from(image.data.filter((_, index) => index % 4 === 3))).toEqual([alpha, alpha, alpha, alpha]);
-        if (alpha) expect(Buffer.from(image.data).toString("hex")).toBe(pixel.repeat(4));
+        if (alpha) expect(Buffer.from(image.data).toString("hex")).toBe(pixel.repeat(2) + nextPixel.repeat(2));
     }
 });
 
@@ -49,5 +49,6 @@ it.each([
         retained ? { filesystem: fs, cwd: "/" } : files);
     expect(result).toMatchObject({ exitCode: 0, stderr: "" });
     expect(result.stdoutBytes).toHaveLength(16);
-    expect(Array.from(result.stdoutBytes!.filter((_, index) => index % 4 === 3))).toEqual([0, 0, 0, 0]);
+    expect(Array.from(result.stdoutBytes!.filter((_, index) => index % 4 === 3))).toEqual([0, 0, 255, 255]);
+    expect(Buffer.from(result.stdoutBytes!.slice(8)).toString("hex")).toBe("0000ffff0000ffff");
 });

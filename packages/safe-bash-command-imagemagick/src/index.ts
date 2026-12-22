@@ -24733,8 +24733,7 @@ function* coalesceImagesSteps(stack: RgbaImage[], dispose: boolean, signal?: Abo
     let canvas: RgbaImage = { ...metadata, width, height, data: (yield* createSolidRgbaImageSteps(width, height, background)).data, hasAlpha: dispose || first.hasAlpha, virtualCanvas: { width, height, x: 0, y: 0 } };
     const frames: RgbaImage[] = [];
     for (const inputFrame of stack) {
-        // Native DisposeImages repeats the first input, including its timing.
-        const frame = dispose ? first : frames.length === 0 ? inputFrame : yield* prepareInactiveAlphaOutput(inputFrame);
+        const frame = frames.length === 0 ? first : yield* prepareInactiveAlphaOutput(inputFrame);
         const previous = canvas, x = frame.virtualCanvas?.x ?? 0, y = frame.virtualCanvas?.y ?? 0;
         // Discrete alpha updates hidden samples; deactivated alpha keeps the transparent canvas sample.
         const compositeCanvas = { ...canvas, hasAlpha: canvas.hasAlpha || canvas.alphaSeparate === true };
@@ -24767,10 +24766,10 @@ function* coalesceImagesSteps(stack: RgbaImage[], dispose: boolean, signal?: Abo
             canvas = yield* applyMagickRasterSteps(canvas, composite16PixelSteps(canvas, clear, x, y, "copyalpha", undefined, false, 0, true), signal, canvas, [canvas, clear]);
         }
         if (dispose) {
-            const { hueSamples: ignoredHueSamples, ...metadata } = first;
+            const { hueSamples: ignoredHueSamples, ...metadata } = inputFrame;
             // Previous reuses the disposal canvas; later frame transforms may detach their input.
             const data = frame.disposal === 3 ? canvas.data.slice() : canvas.data;
-            frames.push({ ...metadata, ...(canvas.hueSamples === undefined ? {} : { hueSamples: canvas.hueSamples }), region: undefined, width, height, data, ...(canvas.data16 ? { data16: canvas.data16 } : {}), ...(canvas.evaluateSamples ? { evaluateSamples: canvas.evaluateSamples } : {}), hasAlpha: canvas.hasAlpha, virtualCanvas: { width, height, x: 0, y: 0 } });
+            frames.push({ ...metadata, ...(canvas.hueSamples === undefined ? {} : { hueSamples: canvas.hueSamples }), region: undefined, width, height, data, ...(canvas.data16 ? { data16: canvas.data16 } : {}), ...(canvas.evaluateSamples ? { evaluateSamples: canvas.evaluateSamples } : {}), hasAlpha: canvas.hasAlpha, inactiveAlpha: canvas.inactiveAlpha, alphaBlend: canvas.alphaBlend, alphaSeparate: canvas.alphaSeparate, virtualCanvas: { width, height, x: 0, y: 0 } });
         }
     }
     return frames;
@@ -24787,7 +24786,7 @@ async function coalesceStoredImages(stack: StoredImageStack, dispose: boolean, b
     let canvas: StoredRgbaImage = { ...await createStoredCanvas(width, height, background, backend, signal), space: first.space, ...(first.magickColorspace ? { magickColorspace: first.magickColorspace } : {}), channels: first.channels, ...(first.gamma === undefined ? {} : { gamma: first.gamma }), hasAlpha: dispose || first.hasAlpha, inactiveAlpha: first.inactiveAlpha, alphaBlend: first.alphaBlend, alphaSeparate: first.alphaSeparate };
     const frames = new StoredImageStack(backend.storage, signal);
     for (let index = 0; index < stack.length; index++) {
-        let frame = dispose ? first : (await stack.get(index))!;
+        let frame = index === 0 ? first : (await stack.get(index))!;
         if (index > 0 && !frame.hasAlpha) frame = await transformStoredMagickPixels(frame, backend,
             { end: 0, highDepth: true, evaluate: true, apply: prepareInactiveAlphaOutput }, signal);
         const previous = canvas, x = frame.virtualCanvas?.x ?? 0, y = frame.virtualCanvas?.y ?? 0;
@@ -24824,8 +24823,9 @@ async function coalesceStoredImages(stack: StoredImageStack, dispose: boolean, b
             canvas = await transformStoredMagickRaster(canvas, backend, composite16PixelSteps(canvas, clear, x, y, "copyalpha", undefined, false, 0, true), signal, canvas, [canvas, clear]);
         }
         if (dispose) {
-            const { storedHueSamples: ignoredHueSamples, ...metadata } = first;
-            await frames.push({ ...metadata, ...(canvas.storedHueSamples === undefined ? {} : { storedHueSamples: canvas.storedHueSamples }), region: undefined, width, height, position: canvas.position, ...(canvas.storedData16 ? { storedData16: canvas.storedData16 } : {}), ...(canvas.storedEvaluateSamples === undefined ? {} : { storedEvaluateSamples: canvas.storedEvaluateSamples }), hasAlpha: canvas.hasAlpha, virtualCanvas: { width, height, x: 0, y: 0 } } as StoredRgbaImage);
+            const inputFrame = (await stack.get(index))!;
+            const { storedHueSamples: ignoredHueSamples, ...metadata } = inputFrame;
+            await frames.push({ ...metadata, ...(canvas.storedHueSamples === undefined ? {} : { storedHueSamples: canvas.storedHueSamples }), region: undefined, width, height, position: canvas.position, ...(canvas.storedData16 ? { storedData16: canvas.storedData16 } : {}), ...(canvas.storedEvaluateSamples === undefined ? {} : { storedEvaluateSamples: canvas.storedEvaluateSamples }), hasAlpha: canvas.hasAlpha, inactiveAlpha: canvas.inactiveAlpha, alphaBlend: canvas.alphaBlend, alphaSeparate: canvas.alphaSeparate, virtualCanvas: { width, height, x: 0, y: 0 } } as StoredRgbaImage);
         }
     }
     return frames;

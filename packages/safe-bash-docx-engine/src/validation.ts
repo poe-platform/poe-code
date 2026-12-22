@@ -9,6 +9,7 @@ import { documentDialects, validatePackageDialect } from "./dialect.js";
 import { MarkupCompatibility, documentCompatibilityProfile, type CompatibilityElement, type CompatibilityContent } from "./compatibility.js";
 import { tableRows } from "./table-rows.js";
 import { UnsupportedEditError } from "./xml-write.js";
+import { sectionPropertyOrder } from "./section-properties.js";
 
 export interface ValidationOptions {
   readonly profile?: "core-v1";
@@ -404,6 +405,22 @@ export function validateDocumentArchive(archive: DocumentArchive, options: Valid
     }
     if (namespace === wp && name === "docPr" && !claim("drawing", integer(attr(node, "id", ""), 0, 4294967295))) issue(node, "drawing-id", "Invalid or duplicate document drawing ID.");
     if (namespace !== w) continue;
+    if (name === "sectPr") {
+      let previous = -1;
+      for (const child of node.element.content) {
+        budget.charge("work", 1);
+        if (!("source" in child) || child.disposition !== "understood" || child.source.namespace !== w) continue;
+        const local = child.source.localName;
+        // Header/footer references are a repeated choice, in either order.
+        const position = sectionPropertyOrder.indexOf(local === "footerReference" ? "headerReference" : local);
+        if (position < 0) continue;
+        if (position < previous) {
+          add("section-order", node.part, node.location, `Section properties are out of order: ${local} must precede ${sectionPropertyOrder[previous]}.`, "structure");
+          break;
+        }
+        previous = position;
+      }
+    }
     if (name === "tc") {
       if (terminalCellBlock(node.element.content) !== "p")
         add("cell-terminal-paragraph", node.part, node.location, "A table cell requires a terminal paragraph.", "structure");

@@ -95,6 +95,44 @@ function withPart(archive: DocumentArchive, kind: string, body: string, root = k
   return { ...archive, members };
 }
 
+for (const owner of ["body", "paragraph"]) {
+  const section = (properties: string) => owner === "body" ? `<w:p/><w:sectPr>${properties}</w:sectPr>` :
+    `<w:p><w:pPr><w:sectPr>${properties}</w:sectPr></w:pPr></w:p>`;
+  const header = '<w:headerReference w:type="default" r:id="rheader"/>';
+  const footer = '<w:footerReference w:type="default" r:id="rfooter"/>';
+  const archive = (properties: string) => withPart(withPart(document(section(properties)), "header", "<w:p/>", "hdr"), "footer", "<w:p/>", "ftr");
+
+  it.each([
+    header + footer + '<w:footnotePr/><w:endnotePr/><w:type/><w:pgSz/>',
+    footer + header + footer + '<w:type/><w:pgSz/>',
+    '<w:pgSz/><w:pgMar/><w:cols/><w:docGrid/>',
+    '<w:pgSz/><x:type xmlns:x="http://schemas.openxmlformats.org/drawingml/2006/main"/>',
+    '<w:pgSz/><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="w"><w:pgMar/></mc:Choice><mc:Fallback><w:type/></mc:Fallback></mc:AlternateContent>'
+  ])(`preserves valid ${owner} section ordering: %s`, properties => {
+    const input = archive(properties);
+    const before = input.members.map(member => member.bytes.slice());
+    expect(validateDocumentArchive(input)).toMatchObject({ valid: true, diagnostics: [] });
+    expect(input.members.map(member => member.bytes)).toEqual(before);
+  });
+
+  it.each([
+    '<w:type/>' + header + footer,
+    '<w:type/><w:footnotePr/>',
+    '<w:type/><w:endnotePr/>',
+    '<w:endnotePr/><w:footnotePr/>',
+    '<w:pgSz/><w:type/>',
+    '<w:pgMar/><w:pgSz/>',
+    '<w:sectPrChange w:id="1"/><w:docGrid/>',
+    '<w:pgSz/><x:type xmlns:x="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>',
+    '<w:pgSz/><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="w"><w:type/></mc:Choice><mc:Fallback><w:pgMar/></mc:Fallback></mc:AlternateContent>'
+  ])(`rejects invalid ${owner} section ordering: %s`, properties => {
+    expect(validateDocumentArchive(archive(properties))).toMatchObject({ valid: false,
+      checks: expect.arrayContaining([{ id: "structure", status: "failed" }]),
+      diagnostics: expect.arrayContaining([expect.objectContaining({ code: "section-order", part: "/word/document.xml", location: expect.stringContaining("sectPr"), message: expect.stringContaining("order") })])
+    });
+  });
+}
+
 it.each([
   ["styles", '<w:style w:styleId="A"><w:basedOn w:val="B"/></w:style><w:style w:styleId="B"><w:basedOn w:val="A"/></w:style>', "style-cycle"],
   ["numbering", '<w:abstractNum w:abstractNumId="2"><w:lvl w:ilvl="9"/></w:abstractNum>', "numbering-level"],

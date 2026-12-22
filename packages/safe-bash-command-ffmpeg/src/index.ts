@@ -100,6 +100,7 @@ import { deessAudio } from "./audio-deesser.js";
 import { declickAudio, parseDeclick } from "./audio-adeclick.js";
 import { deflicker } from "./deflicker.js";
 import { tmix } from "./tmix.js";
+import { tlut2 } from "./tlut2.js";
 import { bwdif } from "./bwdif.js";
 import { dejudder } from "./dejudder.js";
 import { detelecine } from "./detelecine.js";
@@ -7811,6 +7812,8 @@ async function applyVideoFilterChain(
       videoCommands = videoCommands.filter(command => command.target !== name && command.target !== instance);
       commands.sort((a, b) => a.time - b.time);
       current = await tmix(current, argStr, budget, signal, commands);
+    } else if (name === "tlut2") {
+      current = await tlut2(current, argStr, budget, signal);
     } else if (name === "tblend") {
       for (const key of Object.keys(named)) {
         if (!["c0_mode", "c1_mode", "c2_mode", "c3_mode", "all_mode",

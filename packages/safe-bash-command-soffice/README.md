@@ -143,7 +143,7 @@ PAGE and NUMPAGES fields reflect the resulting pagination.
 Ordinary ODT PDF export aligns solid paragraph background edges to Writer’s PDF paint grid.
 Wrapped and multiline paragraphs use a continuous fill within each page and column,
 without internal seams; borders, padding, highlights, images, and text keep their layering.
-ODT-to-DOCX preserves direct solid table-cell backgrounds, including black and white, while leaving transparent and unfilled neighbors unchanged.
+ODT-to-DOCX preserves direct solid table-cell backgrounds, including black and white, while leaving transparent and unfilled neighbors unchanged. Floating ODT pictures retain editable left-side wrapping and authored wrap distances in DOCX, including inherited graphic styles.
 ODT-to-DOCX preserves solid paragraph background colors, including black, white, named styles,
 and paragraph defaults. Legacy transparent backgrounds inherit the parent color; explicit
 white overrides it, and uncolored styles remain unshaded.

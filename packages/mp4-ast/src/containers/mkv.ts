@@ -606,36 +606,6 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
       }
     }
     const rawSamples = samplesByTrack.get(trkNum) ?? [];
-    const codecDelayTicks = Math.round((info.codecDelayNs ?? 0) / timecodeScale);
-    for (let i = 0; i < rawSamples.length; i++) {
-      const cur = rawSamples[i]!;
-      const next = rawSamples[i + 1];
-      const defaultTicks = (info.defaultDurationNs ?? 0) / timecodeScale;
-      const previous = rawSamples[i - 1];
-      const inferred = next && next.dts > cur.dts ? next.dts - cur.dts
-        : defaultTicks || previous?.duration || Math.max(1, timescale / (info.trackType === 1 ? 30 : 44100 / 1024));
-      const pcmTicks = (info.codecId.startsWith("A_PCM/") || waveTag !== undefined) &&
-        (info.sampleRate ?? 0) > 0 && (info.channels ?? 0) > 0 && (info.bitDepth ?? 0) > 0
-        ? Math.floor(Math.floor(cur.size / (info.channels! * (waveTag === 0x45 ? info.bitDepth! / 8 : Math.ceil(info.bitDepth! / 8)))) * timescale / info.sampleRate!)
-        : undefined;
-      // Encoded Opus duration is independent of rounded timestamps and end trimming.
-      const dur = info.codecId === "A_OPUS" ? opusPacketDuration(cur.data) * timescale / 48000
-        : cur.duration > 0 ? cur.duration : pcmTicks ?? (defaultTicks || inferred);
-      rawSamples[i] = { ...cur, dts: cur.dts - codecDelayTicks, pts: cur.pts - codecDelayTicks, duration: dur };
-      if (webvttKind) {
-        const identifierEnd = cur.data.indexOf(10);
-        const settingsEnd = cur.data.indexOf(10, identifierEnd + 1);
-        if (identifierEnd < 0 || settingsEnd < 0) throw new Error("Invalid Matroska WebVTT packet");
-        const data = cur.data.subarray(settingsEnd + 1);
-        rawSamples[i] = {
-          ...rawSamples[i]!, data, size: data.byteLength,
-          webvtt: {
-            identifier: decodeUtf8(cur.data.subarray(0, identifierEnd)),
-            settings: decodeUtf8(cur.data.subarray(identifierEnd + 1, settingsEnd))
-          }
-        };
-      }
-    }
 
     const type: MediaTrackType =
       webvttKind ? "subtitle" : info.trackType === 1 ? "video" : info.trackType === 2 ? "audio" : "subtitle";
@@ -644,6 +614,7 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
     let formatFourCC = "avc1";
     let avcC: ReturnType<typeof parseAvcC> | undefined;
     let profile: string | undefined;
+    let fps: number | undefined;
     let width = info.width;
     let height = info.height;
     let sarWidth: number | undefined;
@@ -659,6 +630,7 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
         if (avcC.sps[0]) {
           const sps = parseH264Sps(avcC.sps[0]);
           profile = sps.profileName;
+          fps = sps.fps;
           width = width ?? sps.width;
           height = height ?? sps.height;
           sarWidth = sps.sarWidth;
@@ -724,6 +696,38 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
     } else if (webvttKind || info.trackType === 17 || info.codecId.startsWith("S_TEXT")) {
       codecName = info.codecId === "S_TEXT/ASS" ? "ass" : info.codecId.includes("WEBVTT") ? "webvtt" : "subrip";
       formatFourCC = codecName === "ass" ? "ass " : codecName === "webvtt" ? "wvtt" : "tx3g";
+    }
+
+    const codecDelayTicks = Math.round((info.codecDelayNs ?? 0) / timecodeScale);
+    const defaultTicks = (info.defaultDurationNs ?? 0) / timecodeScale || (fps ? timescale / fps : 0);
+    for (let i = 0; i < rawSamples.length; i++) {
+      budget.checkCpu();
+      const cur = rawSamples[i]!;
+      const next = rawSamples[i + 1];
+      const previous = rawSamples[i - 1];
+      const inferred = next && next.dts > cur.dts ? next.dts - cur.dts
+        : defaultTicks || previous?.duration || Math.max(1, timescale / (info.trackType === 1 ? 30 : 44100 / 1024));
+      const pcmTicks = (info.codecId.startsWith("A_PCM/") || waveTag !== undefined) &&
+        (info.sampleRate ?? 0) > 0 && (info.channels ?? 0) > 0 && (info.bitDepth ?? 0) > 0
+        ? Math.floor(Math.floor(cur.size / (info.channels! * (waveTag === 0x45 ? info.bitDepth! / 8 : Math.ceil(info.bitDepth! / 8)))) * timescale / info.sampleRate!)
+        : undefined;
+      // Encoded Opus duration is independent of rounded timestamps and end trimming.
+      const dur = info.codecId === "A_OPUS" ? opusPacketDuration(cur.data) * timescale / 48000
+        : cur.duration > 0 ? cur.duration : pcmTicks ?? (defaultTicks || inferred);
+      rawSamples[i] = { ...cur, dts: cur.dts - codecDelayTicks, pts: cur.pts - codecDelayTicks, duration: dur };
+      if (webvttKind) {
+        const identifierEnd = cur.data.indexOf(10);
+        const settingsEnd = cur.data.indexOf(10, identifierEnd + 1);
+        if (identifierEnd < 0 || settingsEnd < 0) throw new Error("Invalid Matroska WebVTT packet");
+        const data = cur.data.subarray(settingsEnd + 1);
+        rawSamples[i] = {
+          ...rawSamples[i]!, data, size: data.byteLength,
+          webvtt: {
+            identifier: decodeUtf8(cur.data.subarray(0, identifierEnd)),
+            settings: decodeUtf8(cur.data.subarray(identifierEnd + 1, settingsEnd))
+          }
+        };
+      }
     }
 
     const totalTrackDur =

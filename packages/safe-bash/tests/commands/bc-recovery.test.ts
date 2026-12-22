@@ -37,3 +37,14 @@ test("bundled bc rejects negative array subscripts and continues after setting w
   assert.equal(result.stdout, "7\n0\n4\n");
   assert.equal(result.stderr, "bc: Runtime error (func=(main)): Array a subscript out of bounds.\nbc: Runtime warning (func=(main)): negative scale, set to 0\n");
 });
+
+test("bundled bc distinguishes modulo and division errors while recovering", async t => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(bcCommands());
+  t.after(() => shell.dispose());
+  const result = await shell.exec("bc", {
+    stdin: "x=2\nx%=0;9\n7\n1/0;9\n8\n",
+  });
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stdout, "7\n8\n");
+  assert.equal(result.stderr, "bc: Runtime error (func=(main)): Modulo by zero\nbc: Runtime error (func=(main)): Divide by zero\n");
+});

@@ -1,7 +1,7 @@
 import { docxJustifiedSpaces } from "./docx-justified-spaces.js";
 import type {SofficeSnapshot} from "./retained-input.js";
 import {docxAskInstruction, docxReferenceInstruction, docxSetInstruction, docxArithmeticInstruction, docxFillinInstruction, docxConditionalInstruction, docxMergefieldInstruction, docxSequenceInstruction, docxSequenceFormulaInstruction, docxAutoNumInstruction, docxPropertyInstruction, type DocxDocumentField, type DocxConditionalInstruction, docxPageInstruction, docxFieldWords} from "./docx-body-fields.js";
-import type { DocxRuby } from "./docx-ruby.js";
+import { docxRubyAlignment, type DocxRuby } from "./docx-ruby.js";
 import { docxRotationAdvance, docxRotationMetrics, sameRotatedRun } from "./docx-character-rotation.js";
 import {docxBidiText} from "./docx-bidi.js";
 import {DocxCellLines} from "./docx-cell-lines.js";
@@ -41,7 +41,7 @@ export interface DocxStoryStyle { contentControl?: import("./retained-blocks.js"
 
 /** Use the paint run boundary for both tracking and tab lookahead. */
 function sameStoryRunProperties(left: DocxStoryStyle, right: DocxStoryStyle): boolean {
-  return left === right || left.characterStyle === right.characterStyle && left.odtPaintPortion === right.odtPaintPortion && sameRunBorder(left.border, right.border) && left.emphasis === right.emphasis && left.emboss === right.emboss && left.imprint === right.imprint
+  return left === right || left.characterStyle === right.characterStyle && left.odtPaintPortion === right.odtPaintPortion && sameRunBorder(left.border, right.border) && left.ruby === right.ruby && left.emphasis === right.emphasis && left.emboss === right.emboss && left.imprint === right.imprint
     && left.shadow === right.shadow && left.outline === right.outline && left.horizontalScale === right.horizontalScale && left.characterSpacing === right.characterSpacing
     && left.position === right.position && left.escapementSize === right.escapementSize && left.sourceFontFamily === right.sourceFontFamily && left.spaceExpansion === right.spaceExpansion
     && left.autoKerning === right.autoKerning && left.layoutSize === right.layoutSize && left.size === right.size && left.baselineRise === right.baselineRise
@@ -166,7 +166,7 @@ export class DocxStoryContent<Image = never> {
     if (!text) return;
     this.bounds.add(text, style);
     const last = this.parts.at(-1);
-    if (last && "text" in last && last.chapterLevel === style.chapterLevel && !last.input && !last.assignment && !last.reference && !last.custom && !last.conditional && !last.mergefield && last.fillin === undefined && !last.sequence && last.formula === undefined && !last.paragraphEnd && !last.bookmarks && last.characterStyle === style.characterStyle && last.odtPaintPortion === style.odtPaintPortion && last.storyHref === style.storyHref && last.inheritedFamily === style.inheritedFamily && last.inheritedSize === style.inheritedSize && last.baselineReset === style.baselineReset && last.hidden === style.hidden && last.combineBrackets === style.combineBrackets && last.combine === style.combine && last.rotation === style.rotation && last.fontFamilyCs === style.fontFamilyCs && last.sizeCs === style.sizeCs && last.boldCs === style.boldCs && last.italicCs === style.italicCs && last.turkishCase === style.turkishCase && last.caps === style.caps && last.smallCaps === style.smallCaps && sameRunBorder(last.border, style.border) && last.borderNone === style.borderNone && last.emphasis === style.emphasis && last.emboss === style.emboss && last.imprint === style.imprint && last.shadow === style.shadow && last.outline === style.outline && last.horizontalScale === style.horizontalScale && last.characterSpacing === style.characterSpacing && last.position === style.position && last.escapementSize === style.escapementSize && last.spaceExpansion === style.spaceExpansion && last.layoutSize === style.layoutSize && last.size === style.size && last.baselineRise === style.baselineRise && last.autoKerning === style.autoKerning && last.ligatureKerning === style.ligatureKerning && last.bold === style.bold && last.italic === style.italic && last.underline === style.underline && last.underlineColor === style.underlineColor && last.strike === style.strike && last.color === style.color && last.highlight === style.highlight && last.fontFamily === style.fontFamily && last.sourceFontFamily === style.sourceFontFamily) last.text += text;
+    if (last && "text" in last && last.chapterLevel === style.chapterLevel && !last.input && !last.assignment && !last.reference && !last.custom && !last.conditional && !last.mergefield && last.fillin === undefined && !last.sequence && last.formula === undefined && !last.paragraphEnd && !last.bookmarks && last.characterStyle === style.characterStyle && last.odtPaintPortion === style.odtPaintPortion && last.ruby === style.ruby && last.storyHref === style.storyHref && last.inheritedFamily === style.inheritedFamily && last.inheritedSize === style.inheritedSize && last.baselineReset === style.baselineReset && last.hidden === style.hidden && last.combineBrackets === style.combineBrackets && last.combine === style.combine && last.rotation === style.rotation && last.fontFamilyCs === style.fontFamilyCs && last.sizeCs === style.sizeCs && last.boldCs === style.boldCs && last.italicCs === style.italicCs && last.turkishCase === style.turkishCase && last.caps === style.caps && last.smallCaps === style.smallCaps && sameRunBorder(last.border, style.border) && last.borderNone === style.borderNone && last.emphasis === style.emphasis && last.emboss === style.emboss && last.imprint === style.imprint && last.shadow === style.shadow && last.outline === style.outline && last.horizontalScale === style.horizontalScale && last.characterSpacing === style.characterSpacing && last.position === style.position && last.escapementSize === style.escapementSize && last.spaceExpansion === style.spaceExpansion && last.layoutSize === style.layoutSize && last.size === style.size && last.baselineRise === style.baselineRise && last.autoKerning === style.autoKerning && last.ligatureKerning === style.ligatureKerning && last.bold === style.bold && last.italic === style.italic && last.underline === style.underline && last.underlineColor === style.underlineColor && last.strike === style.strike && last.color === style.color && last.highlight === style.highlight && last.fontFamily === style.fontFamily && last.sourceFontFamily === style.sourceFontFamily) last.text += text;
     else this.parts.push({text, ...style});
   }
   simple(instruction: string, style: DocxStoryStyle = {}): void {
@@ -1224,6 +1224,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
       const properties = docxParagraphProperties(styleRoot, story, true);
       const lines = new DocxStoryContent<Uint8Array>(width - stories.margins.left - stories.margins.right, height);
       const table = new DocxStoryTable(lines, width - stories.margins.left - stories.margins.right, height);
+      let rubyId = 0;
       const visit = (element: XmlElement, style: DocxStoryStyle = {}, paragraph = story) => {
         if (kind === "header" && element.localName === "sdt") {
           const properties = element.children.filter(child => child.localName === "sdtPr");
@@ -1255,19 +1256,31 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
         if (element.localName === "r") {
           const inherited = styleFonts(paragraph, element);
           const fontFamily = fonts.resolve(paragraph, element).fontFamily;
-          style = {ligatureKerning: inherited.autoKerning, characterStyle: inherited.characterStyle, combineBrackets: inherited.combineBrackets, combine: inherited.combine, fontFamilyCs: inherited.fontFamilyCs, sizeCs: inherited.sizeCs, boldCs: inherited.boldCs, italicCs: inherited.italicCs, turkishCase: inherited.turkishCase, caps: inherited.caps, smallCaps: inherited.smallCaps, border: inherited.border?.style === "thick" || inherited.border?.style === "dotDotDash" || inherited.border?.style === "dotDash" ? undefined : inherited.border, underline: inherited.underline, underlineColor: inherited.underlineColor, strike: inherited.strike, emphasis: inherited.emphasis, highlight: inherited.highlight || inherited.shading, emboss: inherited.emboss, imprint: inherited.imprint, shadow: inherited.shadow, outline: inherited.outline, horizontalScale: inherited.horizontalScale, characterSpacing: inherited.characterSpacing, fontFamily, sourceFontFamily: fontFamily, bold: inherited.bold, italic: inherited.italic, ...(inherited.size === undefined ? {} : {size: inherited.size})};
+          style = {ruby: style.ruby, ligatureKerning: inherited.autoKerning, characterStyle: inherited.characterStyle, combineBrackets: inherited.combineBrackets, combine: inherited.combine, fontFamilyCs: inherited.fontFamilyCs, sizeCs: inherited.sizeCs, boldCs: inherited.boldCs, italicCs: inherited.italicCs, turkishCase: inherited.turkishCase, caps: inherited.caps, smallCaps: inherited.smallCaps, border: inherited.border?.style === "thick" || inherited.border?.style === "dotDotDash" || inherited.border?.style === "dotDash" ? undefined : inherited.border, underline: inherited.underline, underlineColor: inherited.underlineColor, strike: inherited.strike, emphasis: inherited.emphasis, highlight: inherited.highlight || inherited.shading, emboss: inherited.emboss, imprint: inherited.imprint, shadow: inherited.shadow, outline: inherited.outline, horizontalScale: inherited.horizontalScale, characterSpacing: inherited.characterSpacing, fontFamily, sourceFontFamily: fontFamily, bold: inherited.bold, italic: inherited.italic, ...(inherited.size === undefined ? {} : {size: inherited.size})};
           for (const property of element.children.find(child => child.localName === "rPr")?.children ?? []) {
             if (property.localName === "position") style.position = docxRunPosition(attribute(property, "val") ?? "");
             if (property.localName === "sz") style.size = docxRunSize(attribute(property, "val") ?? "");
             if (property.localName === "b") style.bold = !["0", "false", "off"].includes(attribute(property, "val") ?? "");
             if (property.localName === "color") style.color = docxRunColor(attribute(property, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(property, name) !== undefined));
           }
+          if (style.ruby?.size !== undefined) style.size = style.ruby.size;
           if (style.position !== undefined) {
             style.baselineRise = docxPosition(style.position, style.size ?? 11, style.bold, style.italic, style.fontFamily).baselineRise;
           } else if (inherited.verticalAlign) {
             style.escapementSize = style.size ?? 11;
             Object.assign(style, docxScript(style.size ?? 11, inherited.verticalAlign, style.bold, style.italic, style.fontFamily, style.emphasis));
           }
+        }
+        if (element.localName === "ruby") {
+          if (style.ruby) throw new Error("Unsupported nested DOCX ruby");
+          const settings = element.children.find(child => child.localName === "rubyPr");
+          const value = (name: string) => settings?.children.find(child => child.localName === name)?.attributes.find(attr => attr.localName === "val")?.value;
+          const alignment = docxRubyAlignment(value("rubyAlign")), id = rubyId++;
+          for (const part of element.children) if (part.localName === "rt" || part.localName === "rubyBase") {
+            const annotation = part.localName === "rt", size = value(annotation ? "hps" : "hpsBaseText");
+            for (const child of part.children) visit(child, {...style, ruby: {id, annotation, alignment, size: size === undefined ? undefined : docxRunSize(size)}}, paragraph);
+          }
+          return;
         }
         if (element.localName === "drawing") {
           const drawing = [...elements(element)];

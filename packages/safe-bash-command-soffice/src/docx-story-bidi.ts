@@ -16,7 +16,7 @@ export type DocxStoryShapedLine = ReturnType<NonNullable<ReturnType<typeof docxB
 export function shapeDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], width: number, height: number, signal = new AbortController().signal, latinLigatures = false): DocxStoryLine<Image>[] | undefined {
   const paragraph = parts[0];
   if (!paragraph || !("alignment" in paragraph) || parts.slice(1).some(part => !("text" in part) || part.text.includes("\t"))) return;
-  const western = paragraph.direction !== "rtl" && parts.slice(1).every(part => "text" in part && !part.combine && [...part.text].every(char => char.codePointAt(0)! < 0x300 || char === "\u200b" || char === "\u2060" || char === "\ufeff"));
+  const western = paragraph.direction !== "rtl" && parts.slice(1).every(part => "text" in part && !part.combine && !part.ruby && [...part.text].every(char => char.codePointAt(0)! < 0x300 || char === "\u200b" || char === "\u2060" || char === "\ufeff"));
   // Only qualified Word text moves off the plain story painter. Fields,
   // linked runs and positioned portions retain their existing story semantics.
   if (western && (!latinLigatures || paragraph.firstLineIndent || paragraph.rightIndent
@@ -63,9 +63,10 @@ export function shapeDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], wi
     let ascent = 0, descent = 0;
     for (const glyph of shaped.glyphs) {
       if (!glyph.unicode.trim()) continue;
-      const above = glyph.combineMetrics?.ascent ?? docxParagraphAscent(glyph.size, false, false, undefined, glyph.font);
+      const portion = glyph.rubyMetrics ?? glyph.combineMetrics;
+      const above = portion?.ascent ?? docxParagraphAscent(glyph.size, false, false, undefined, glyph.font);
       ascent = Math.max(ascent, above);
-      descent = Math.max(descent, glyph.combineMetrics?.descent ?? docxFontHeight(glyph.size, false, false, undefined, glyph.font) - above);
+      descent = Math.max(descent, portion?.descent ?? docxFontHeight(glyph.size, false, false, undefined, glyph.font) - above);
     }
     if (!shaped.glyphs.length) {ascent = docxParagraphAscent(11); descent = docxFontHeight(11) - ascent;}
     const natural = ascent + descent, advance = docxLineAdvance(natural, paragraph.lineSpacing);
@@ -123,7 +124,9 @@ export function shapeDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], wi
       if (breakEnd !== byte) breakStart = byte;
       breakEnd = byte + length;
     }
-    for (const span of breaker.add(char === " " && bidi.fontAt(byte)?.style?.combine ? "\u00a0" : char, length, bidi.widthAt(byte))) append(span);
+    const style = bidi.fontAt(byte)?.style, advance = bidi.widthAt(byte);
+    if (style?.ruby && advance > width) throw new Error("Unsupported DOCX ruby: wider than the text column");
+    for (const span of breaker.add(char === " " && (style?.ruby || style?.combine) ? "\u00a0" : char, length, advance)) append(span);
     byte += length;
   }
   if (!text.endsWith("\n")) append(breaker.finish());

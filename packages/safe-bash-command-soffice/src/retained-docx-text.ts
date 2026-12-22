@@ -1984,6 +1984,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               let hyperlinkEnd = -1;
               let style: DocxStoryStyle = {};
               let fontFamily: DocxFontFamily | undefined;
+              let ruby: DocxRuby | undefined, annotationSize: number | undefined, baseSize: number | undefined;
+              let rubyRun: {style: DocxStoryStyle; fontFamily: DocxFontFamily | undefined} | undefined;
               const marker = async (content: DocxStoryContent<SofficeSnapshot>, type: string | undefined, style?: DocxStoryStyle, fixed = false) => {
                 const property = type === "separate" ? content.customProperty : undefined;
                 const custom = property && await customField(property.property, 0, property.fixed);
@@ -2032,6 +2034,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 if (token.kind === "end-name") {
                   const name = await story.name(token.range);
                   if (name === "r") style = {};
+                  if (name === "ruby") {
+                    ruby = undefined;
+                    if (rubyRun) ({style, fontFamily} = rubyRun);
+                    rubyRun = undefined;
+                  }
                   if (name === "fldSimple") await marker(content, "end");
                   if (name === "p") content.endLine();
                   table.close(name);
@@ -2041,7 +2048,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const name = await story.name(token.range);
                 if (name === "r") {
                   fontFamily = docxFontFamilies[Number(await storyFonts?.runs.get(BigInt(index * 3))) - 1];
-                  style = {storyHref, fontFamily, inheritedFamily: Boolean(await storyFonts?.inheritedFamilies.get(BigInt(index))), inheritedSize: Boolean(await storyRuns?.storyInheritedSizes.get(BigInt(token.range.start)))};
+                  style = {ruby, storyHref, fontFamily, inheritedFamily: Boolean(await storyFonts?.inheritedFamilies.get(BigInt(index))), inheritedSize: Boolean(await storyRuns?.storyInheritedSizes.get(BigInt(token.range.start)))};
                   const csPosition = Number(await storyFonts?.runsCs.get(BigInt(index * 2)) ?? 0n);
                   const csLength = Number(await storyFonts?.runsCs.get(BigInt(index * 2 + 1)) ?? 0n);
                   if (csLength) style.fontFamilyCs = new TextDecoder().decode(await storage.read(csPosition, csLength));
@@ -2049,6 +2056,24 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   const size = await storyFonts?.runs.get(BigInt(index * 3 + 2));
                   if (position !== undefined && size !== undefined)
                     style.sourceFontFamily = new TextDecoder().decode(await storage.read(Number(position), Number(size)));
+                }
+                if (name === "ruby") {
+                  if (ruby) throw new Error("Unsupported nested DOCX ruby");
+                  ruby = {id: index, annotation: false, alignment: "center"};
+                  rubyRun = {style, fontFamily};
+                  annotationSize = undefined; baseSize = undefined;
+                }
+                if (ruby && ["ruby", "rubyPr", "rubyAlign", "hps", "hpsBaseText", "hpsRaise", "lid", "rt", "rubyBase"].includes(name)) {
+                  for await (const element of story.elements(index, story.count, [name], true)) {
+                    const setting = await value(story, element, "val");
+                    if (name === "rubyAlign") ruby.alignment = docxRubyAlignment(setting);
+                    if (name === "hps" && setting !== undefined) annotationSize = docxRunSize(setting);
+                    if (name === "hpsBaseText" && setting !== undefined) baseSize = docxRunSize(setting);
+                    if (name === "rt" || name === "rubyBase") ruby = {...ruby, annotation: name === "rt", size: name === "rt" ? annotationSize : baseSize};
+                    if ((await story.token(element.open)).empty && name === "ruby") {ruby = undefined; rubyRun = undefined;}
+                    break;
+                  }
+                  continue;
                 }
                 if (name === "p") {
                   const key = BigInt(index), spacingKey = key * 4n;
@@ -2236,6 +2261,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                           ?? (shading ? Number(shading - 1n).toString(16).padStart(6, "0") : undefined);
                         const size = Number(((inherited ?? 0n) >> 5n) & 2047n) / 2;
                         if (size) style.size = size;
+                        if (ruby?.size !== undefined) style.size = ruby.size;
                         style.autoKerning = Boolean((inherited ?? 0n) & 65536n);
                         const combineLayout = await storyRuns?.combineBrackets.get(BigInt(element.name.start));
                         style.combineBrackets = Object.keys(docxCombineBrackets)[Number(combineLayout ?? 1n) - 1];

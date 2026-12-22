@@ -31,6 +31,7 @@ export function filterBitstream(tracks: readonly MediaTrack[], chain: string | u
     }
     if (filter.startsWith("noise=")) {
       let expression: string | undefined;
+      let amountExpression: string | undefined;
       let dropamount = 0;
       for (const option of filter.slice("noise=".length).split(":")) {
         const separator = option.indexOf("=");
@@ -38,6 +39,7 @@ export function filterBitstream(tracks: readonly MediaTrack[], chain: string | u
         const value = option.slice(separator + 1);
         if (separator < 0 || !value.trim()) throw new Error(`Invalid noise bitstream filter option: ${option}`);
         if (name === "drop") expression = value;
+        else if (name === "amount") amountExpression = value;
         else if (name === "dropamount") {
           dropamount = Number(value);
           if (!Number.isInteger(dropamount) || dropamount < 0 || dropamount > 2147483647) {
@@ -49,33 +51,47 @@ export function filterBitstream(tracks: readonly MediaTrack[], chain: string | u
         warnings?.push(`Both drop '${expression}' and dropamount=${dropamount} set. Ignoring dropamount.\n`);
       }
       // A zero interval without drop enables FFmpeg's default packet corruption.
-      if (expression === undefined && dropamount === 0) throw new Error("noise bitstream filter: packet corruption is unsupported");
+      if (amountExpression === undefined && expression === undefined && dropamount === 0) throw new Error("noise bitstream filter: packet corruption is unsupported");
       const nopts = -(2 ** 63); // FFmpeg AV_NOPTS_VALUE, represented as an expression double.
-      if (expression !== undefined) parseFilterExpression(expression, "noise bitstream filter", { state: 0, key: 0, size: 0, duration: 0, d: 0, n: 0, pos: -1, pts: nopts, dts: nopts, tb: 1, nopts, startpts: nopts, startdts: nopts });
+      for (const value of [expression, amountExpression]) {
+        if (value !== undefined) parseFilterExpression(value, "noise bitstream filter", { state: 0, key: 0, size: 0, duration: 0, d: 0, n: 0, pos: -1, pts: nopts, dts: nopts, tb: 1, nopts, startpts: nopts, startdts: nopts });
+      }
       tracks = tracks.map(track => {
         if (track.type !== type) return track;
         let state = 0;
         let startpts = nopts, startdts = nopts;
-        return { ...track, samples: track.samples.filter((sample, n) => {
+        return { ...track, samples: track.samples.flatMap((sample, n) => {
           budget.checkCpu();
           if (startpts === nopts) startpts = sample.pts;
           if (startdts === nopts) startdts = sample.dts;
-          const drop = expression === undefined ? -dropamount : parseFilterExpression(expression, "noise bitstream filter", { state, key: sample.isKeyframe ? 1 : 0, size: sample.data.length, duration: sample.duration, d: sample.duration, n, pos: sample.offset ?? -1, pts: sample.pts, dts: sample.dts, tb: 1 / track.timescale, nopts, startpts, startdts });
+          const variables = { state, key: sample.isKeyframe ? 1 : 0, size: sample.data.length, duration: sample.duration, d: sample.duration, n, pos: sample.offset ?? -1, pts: sample.pts, dts: sample.dts, tb: 1 / track.timescale, nopts, startpts, startdts };
+          const value = amountExpression === undefined ? 0 : parseFilterExpression(amountExpression, "noise bitstream filter", variables);
+          const amount = value < 0 ? state % 10001 + 1 : Math.trunc(value);
+          if (!Number.isInteger(amount) || amount > 2147483647) {
+            throw new Error("noise bitstream filter: amount must truncate to a signed 32-bit integer");
+          }
+          const drop = expression === undefined ? -dropamount : parseFilterExpression(expression, "noise bitstream filter", variables);
           const interval = Math.trunc(drop);
           if (drop < 0 && (interval === 0 || interval < -2147483648)) {
             throw new Error("noise bitstream filter: negative drop must truncate to a nonzero signed 32-bit integer");
           }
           if (drop > 0 || (drop < 0 && state % Math.abs(interval) === 0)) {
             state = (state + 1) >>> 0;
-            return false;
+            return [];
           }
+          if (amount) {
+            budget.checkOutputBytes(sample.data.length);
+            budget.allocateMemory(sample.data.length);
+          }
+          const data = amount ? new Uint8Array(sample.data.length) : sample.data;
           // FFmpeg's repeatable probability depends on retained payloads, even
           // when this packet's expression is zero. Each filter owns its state.
           for (let i = 0; i < sample.data.length; i++) {
             if ((i & 4095) === 0) budget.checkCpu();
             state = (state + sample.data[i]! + 1) >>> 0;
+            if (amount) data[i] = state % amount === 0 ? state & 255 : sample.data[i]!;
           }
-          return true;
+          return [amount ? { ...sample, data } : sample];
         }) };
       });
       continue;

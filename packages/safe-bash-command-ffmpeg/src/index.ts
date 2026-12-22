@@ -11012,7 +11012,11 @@ export function evalSyncFfmpeg(
         videoBitstreamFilter = args[++i];
         filterBitstream([], videoBitstreamFilter ?? "", budget);
       }
-      else if (arg === "-bsf" || arg.startsWith("-bsf:")) {
+      else if (arg === "-bsf") {
+        videoBitstreamFilter = audioBitstreamFilter = subtitleBitstreamFilter = args[++i];
+        filterBitstream([], videoBitstreamFilter ?? "", budget);
+      }
+      else if (arg.startsWith("-bsf:")) {
         validateBitstreamFilters(args[++i]);
       }
       else if (arg === "-vsync" || arg === "-fps_mode" || arg.startsWith("-fps_mode:")) return undefined;
@@ -12704,7 +12708,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             if (videoTag === undefined) throw new Error("Missing value for -tag:v");
           } else if (arg === "-bsf" || arg.startsWith("-bsf:")) {
             try {
-              if (arg === "-bsf:a") {
+              if (arg === "-bsf") {
+                videoBitstreamFilter = audioBitstreamFilter = subtitleBitstreamFilter = args[++i];
+                filterBitstream([], videoBitstreamFilter ?? "", budget);
+              } else if (arg === "-bsf:a") {
                 audioBitstreamFilter = args[++i];
                 filterBitstream([], audioBitstreamFilter ?? "", budget, "audio");
               } else if (arg === "-bsf:v") {

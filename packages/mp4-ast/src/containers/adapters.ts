@@ -1765,6 +1765,8 @@ export function mp3Ast(): MediaAstPlugin {
       if (options.audioCodec && !["mp3", "libmp3lame", "copy"].includes(options.audioCodec)) {
         throw new Error(`Codec ${options.audioCodec} not supported in MP3 format`);
       }
+      const budget = options.budget ?? new MediaBudgetTracker(options.limits);
+      budget.checkCpu();
       const audioTracks = doc.tracks.filter(track => track.type === "audio");
       const track = audioTracks[0];
       if (audioTracks.length !== 1 || !track) throw new Error("MP3 requires exactly one audio track");
@@ -1799,13 +1801,17 @@ export function mp3Ast(): MediaAstPlugin {
       }
       if (options.audioCodec === "copy") {
         if (codec !== "mp3") throw new Error(`Cannot copy ${codec} to MP3`);
-        return concatBytes([header, writeMp3Frames(track.samples, options.writeXing), trailer]);
+        const bytes = concatBytes([header, writeMp3Frames(track.samples, options.writeXing), trailer]);
+        budget.checkCpu();
+        return bytes;
       }
       const audio = track.decodedAudio ?? (codec === "mp3" ? decodeMp3Track(track)
         : codec === "aac" ? decodeAacTrack(doc, track)
           : codec === "vorbis" ? decodeVorbisTrack(track) : undefined);
       if (!audio) throw new Error(`Cannot decode ${codec} for MP3 encoding`);
-      return concatBytes([header, encodeMp3(audio, options.writeXing, options.audioQuality), trailer]);
+      const bytes = concatBytes([header, encodeMp3(audio, options.writeXing, options.audioQuality, budget), trailer]);
+      budget.checkCpu();
+      return bytes;
     },
     probe(bytes, options = {}) {
       const budget = options.budget ?? new MediaBudgetTracker(options.limits);

@@ -1,6 +1,6 @@
 import { decodeAudio, encodeAudio } from "@poe-code/media-codecs";
 import { writeMp3Frames } from "./containers/mp3-frames.js";
-import type { MediaAudioData, MediaTrack } from "./types.js";
+import type { MediaAudioData, MediaBudgetTracker, MediaTrack } from "./types.js";
 
 export function decodeMp3Track(track: MediaTrack): MediaAudioData {
   const { sampleRate, channels } = track.codecDescriptions[0]!;
@@ -38,8 +38,8 @@ export function decodeMp3Track(track: MediaTrack): MediaAudioData {
 }
 
 /** Include the encoder delay and end padding so readers recover the PCM duration. */
-export function encodeMp3(audio: MediaAudioData, writeXing = true, quality?: number): Uint8Array {
-  const { packets, frameSize, delay } = encodeAudio("mp3", audio.sampleRate, audio.channelData, undefined, quality);
+export function encodeMp3(audio: MediaAudioData, writeXing = true, quality?: number, budget?: MediaBudgetTracker): Uint8Array {
+  const { packets, frameSize, delay } = encodeAudio("mp3", audio.sampleRate, audio.channelData, undefined, quality, budget);
   return writeMp3Frames(packets.map((data, index) => ({
     data,
     skipSamples: index === 0 ? delay : 0,

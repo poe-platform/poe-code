@@ -4,9 +4,11 @@ import type {OfficeXml} from "./retained-office-xml.js";
 /** Retain supported index instructions without evaluating their saved entries. */
 function sourceSettings(instruction: string):
   {kind: "contents"; level: number; marks: boolean} |
+  {kind: "bibliography"} |
   {kind: "alphabetical"; separators: boolean; runIn: boolean} | undefined {
   const words = docxFieldWords(instruction);
   const kind = words.shift()?.toUpperCase();
+  if (kind === "BIBLIOGRAPHY") return words.length ? undefined : {kind: "bibliography"};
   if (kind === "INDEX") {
     let separators = false, runIn = false;
     for (let index = 0; index < words.length; index++) {
@@ -79,7 +81,7 @@ export async function* docxIndexes(xml: OfficeXml) {
           } else if (!separated) instruction = " ".repeat(257);
         } else if (type === "separate" && depth === 1 && !separated) {
           separated = true; settings = sourceSettings(instruction);
-          if (settings?.kind === "alphabetical") first = cache = paragraph.first;
+          if (settings && settings.kind !== "contents") first = cache = paragraph.first;
         } else if (type === "end" && depth && --depth === 0) {
           if (settings && paragraph.end < wrapperEnd)
             yield {first, cache, end: paragraph.first, ...settings};

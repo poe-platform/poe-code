@@ -3698,10 +3698,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (documentBlocks && bottomBorder) await documentBlocks.setBottomBorder(lastParagraphBlock, bottomBorder);
         if (documentBlocks && content && !content.done && block.first === content.value.end) {
           const settings = content.value;
-          const records = settings.kind === "alphabetical"
+          const records = settings.kind === "bibliography"
+            ? documentBlocks.bibliographies ??= new IntegerTable(storage)
+            : settings.kind === "alphabetical"
             ? documentBlocks.alphabeticalIndexes ??= new IntegerTable(storage)
             : documentBlocks.tablesOfContents ??= new IntegerTable(storage);
-          const values = settings.kind === "alphabetical"
+          const values = settings.kind === "bibliography"
+            ? [documentBlocks.snapshot().count]
+            : settings.kind === "alphabetical"
             ? [documentBlocks.snapshot().count, Number(settings.separators), Number(settings.runIn)]
             : [documentBlocks.snapshot().count, contentTitleEnd, settings.level, Number(settings.marks)];
           for (const [index, value] of values.entries())

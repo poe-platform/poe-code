@@ -1,0 +1,85 @@
+{
+  "provenance": {
+    "package": "@matbee/libreoffice-converter",
+    "version": "2.7.2",
+    "wrapperGitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "archiveSHA256": "c294ecb6be4515719d608fb34ded5c9819e52f403f7576f3dc90cc32811726fa"
+  },
+  "sourceTemplate": "<text:bibliography-source xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\"><text:index-title-template text:style-name=\"Bibliography_20_Heading\"/><text:bibliography-entry-template text:bibliography-type=\"article\" text:style-name=\"Bibliography_20_1\"><text:index-entry-bibliography text:bibliography-data-field=\"identifier\"/><text:index-entry-span>: </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"author\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"title\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"year\"/></text:bibliography-entry-template><text:bibliography-entry-template text:bibliography-type=\"book\" text:style-name=\"Bibliography_20_1\"><text:index-entry-bibliography text:bibliography-data-field=\"identifier\"/><text:index-entry-span>: </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"author\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"title\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"year\"/></text:bibliography-entry-template><text:bibliography-entry-template text:bibliography-type=\"booklet\" text:style-name=\"Bibliography_20_1\"><text:index-entry-bibliography text:bibliography-data-field=\"identifier\"/><text:index-entry-span>: </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"author\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"title\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"year\"/></text:bibliography-entry-template><text:bibliography-entry-template text:bibliography-type=\"conference\" text:style-name=\"Bibliography_20_1\"><text:index-entry-bibliography text:bibliography-data-field=\"identifier\"/><text:index-entry-span>: </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"author\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"title\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"year\"/></text:bibliography-entry-template><text:bibliography-entry-template text:bibliography-type=\"custom1\" text:style-name=\"Bibliography_20_1\"><text:index-entry-bibliography text:bibliography-data-field=\"identifier\"/><text:index-entry-span>: </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"author\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"title\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"year\"/></text:bibliography-entry-template><text:bibliography-entry-template text:bibliography-type=\"custom2\" text:style-name=\"Bibliography_20_1\"><text:index-entry-bibliography text:bibliography-data-field=\"identifier\"/><text:index-entry-span>: </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"author\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"title\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"year\"/></text:bibliography-entry-template><text:bibliography-entry-template text:bibliography-type=\"custom3\" text:style-name=\"Bibliography_20_1\"><text:index-entry-bibliography text:bibliography-data-field=\"identifier\"/><text:index-entry-span>: </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"author\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"title\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"year\"/></text:bibliography-entry-template><text:bibliography-entry-template text:bibliography-type=\"custom4\" text:style-name=\"Bibliography_20_1\"><text:index-entry-bibliography text:bibliography-data-field=\"identifier\"/><text:index-entry-span>: </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"author\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"title\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"year\"/></text:bibliography-entry-template><text:bibliography-entry-template text:bibliography-type=\"custom5\" text:style-name=\"Bibliography_20_1\"><text:index-entry-bibliography text:bibliography-data-field=\"identifier\"/><text:index-entry-span>: </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"author\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"title\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"year\"/></text:bibliography-entry-template><text:bibliography-entry-template text:bibliography-type=\"email\" text:style-name=\"Bibliography_20_1\"><text:index-entry-bibliography text:bibliography-data-field=\"identifier\"/><text:index-entry-span>: </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"author\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"title\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"year\"/></text:bibliography-entry-template><text:bibliography-entry-template text:bibliography-type=\"inbook\" text:style-name=\"Bibliography_20_1\"><text:index-entry-bibliography text:bibliography-data-field=\"identifier\"/><text:index-entry-span>: </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"author\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"title\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"year\"/></text:bibliography-entry-template><text:bibliography-entry-template text:bibliography-type=\"incollection\" text:style-name=\"Bibliography_20_1\"><text:index-entry-bibliography text:bibliography-data-field=\"identifier\"/><text:index-entry-span>: </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"author\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"title\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"year\"/></text:bibliography-entry-template><text:bibliography-entry-template text:bibliography-type=\"inproceedings\" text:style-name=\"Bibliography_20_1\"><text:index-entry-bibliography text:bibliography-data-field=\"identifier\"/><text:index-entry-span>: </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"author\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"title\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"year\"/></text:bibliography-entry-template><text:bibliography-entry-template text:bibliography-type=\"journal\" text:style-name=\"Bibliography_20_1\"><text:index-entry-bibliography text:bibliography-data-field=\"identifier\"/><text:index-entry-span>: </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"author\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"title\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"year\"/></text:bibliography-entry-template><text:bibliography-entry-template text:bibliography-type=\"manual\" text:style-name=\"Bibliography_20_1\"><text:index-entry-bibliography text:bibliography-data-field=\"identifier\"/><text:index-entry-span>: </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"author\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"title\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"year\"/></text:bibliography-entry-template><text:bibliography-entry-template text:bibliography-type=\"mastersthesis\" text:style-name=\"Bibliography_20_1\"><text:index-entry-bibliography text:bibliography-data-field=\"identifier\"/><text:index-entry-span>: </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"author\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"title\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"year\"/></text:bibliography-entry-template><text:bibliography-entry-template text:bibliography-type=\"misc\" text:style-name=\"Bibliography_20_1\"><text:index-entry-bibliography text:bibliography-data-field=\"identifier\"/><text:index-entry-span>: </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"author\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"title\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"year\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"url\"/></text:bibliography-entry-template><text:bibliography-entry-template text:bibliography-type=\"phdthesis\" text:style-name=\"Bibliography_20_1\"><text:index-entry-bibliography text:bibliography-data-field=\"identifier\"/><text:index-entry-span>: </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"author\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"title\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"year\"/></text:bibliography-entry-template><text:bibliography-entry-template text:bibliography-type=\"proceedings\" text:style-name=\"Bibliography_20_1\"><text:index-entry-bibliography text:bibliography-data-field=\"identifier\"/><text:index-entry-span>: </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"author\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"title\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"year\"/></text:bibliography-entry-template><text:bibliography-entry-template text:bibliography-type=\"techreport\" text:style-name=\"Bibliography_20_1\"><text:index-entry-bibliography text:bibliography-data-field=\"identifier\"/><text:index-entry-span>: </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"author\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"title\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"year\"/></text:bibliography-entry-template><text:bibliography-entry-template text:bibliography-type=\"unpublished\" text:style-name=\"Bibliography_20_1\"><text:index-entry-bibliography text:bibliography-data-field=\"identifier\"/><text:index-entry-span>: </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"author\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"title\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"year\"/></text:bibliography-entry-template><text:bibliography-entry-template text:bibliography-type=\"www\" text:style-name=\"Bibliography_20_1\"><text:index-entry-bibliography text:bibliography-data-field=\"identifier\"/><text:index-entry-span>: </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"author\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"title\"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field=\"year\"/></text:bibliography-entry-template></text:bibliography-source>",
+  "cases": [
+    {
+      "name": "generated-bibliography-basic",
+      "inputSHA256": "2498bf7ee109cfc59911c44af6ba308d26aec88bc86dc3122b4d3ee351314ea8",
+      "paragraphs": [
+        "BEFORE bibliography.",
+        "References",
+        "Ada Example. Analytical Notes. 2020",
+        "Grace Example. Compiler Notes. 2021",
+        "AFTER bibliography.",
+        "BODY SECOND."
+      ],
+      "indexes": [
+        {
+          "paragraphs": [
+            "Ada Example. Analytical Notes. 2020",
+            "Grace Example. Compiler Notes. 2021"
+          ],
+          "protected": "true"
+        }
+      ],
+      "resaveInstructions": [
+        "BIBLIOGRAPHY"
+      ]
+    },
+    {
+      "name": "generated-bibliography-stale-cache",
+      "inputSHA256": "3b95cfca02104abf00ee29754a04252d2491a09978f39b29119bbf381a5ef608",
+      "paragraphs": [
+        "BEFORE bibliography.",
+        "References",
+        "Old Author. Old Title. 1999",
+        "Old Editor. Old Report. 1998",
+        "AFTER bibliography.",
+        "BODY SECOND."
+      ],
+      "indexes": [
+        {
+          "paragraphs": [
+            "Old Author. Old Title. 1999",
+            "Old Editor. Old Report. 1998"
+          ],
+          "protected": "true"
+        }
+      ],
+      "resaveInstructions": [
+        "BIBLIOGRAPHY"
+      ]
+    },
+    {
+      "name": "generated-bibliography-plain-cache",
+      "inputSHA256": "eb45fa8cef6f15638573d7791895c141d8337277e6b81fe5baa9d5e98d5644a6",
+      "paragraphs": [
+        "BEFORE bibliography.",
+        "References",
+        "Ada Example. Analytical Notes. 2020",
+        "Grace Example. Compiler Notes. 2021",
+        "AFTER bibliography.",
+        "BODY SECOND."
+      ],
+      "indexes": [],
+      "resaveInstructions": []
+    },
+    {
+      "name": "generated-bibliography-empty-cache",
+      "inputSHA256": "84cb1ef725f1e859bf5cf17546190cda1ecdd4a3e953be73fa4ed8c64a959d8e",
+      "paragraphs": [
+        "BEFORE bibliography.",
+        "References",
+        "AFTER bibliography.",
+        "BODY SECOND."
+      ],
+      "indexes": [],
+      "resaveInstructions": []
+    }
+  ]
+}

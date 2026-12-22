@@ -868,6 +868,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   let pageNumberFormat = "decimal";
   let contentEnd = -1, contentTitleEnd = -1, contentStyles = false;
   let alphabeticalEnd = -1, alphabeticalStyles = false;
+  let bibliographyEnd = -1, bibliographyStyles = false;
   for (let block = 0; block < snapshot.count; block++) {
     signal.throwIfAborted();
     if (await document.endnoteSeparator(snapshot, block) !== undefined) continue;
@@ -946,6 +947,24 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         }
       }
       await append(masters, "</style:master-page>");
+    }
+    const bibliography = await document.bibliographies?.get(BigInt(block));
+    if (bibliography !== undefined) {
+      await closeLists(0);
+      bibliographyEnd = Number(bibliography);
+      if (!bibliographyStyles) {
+        for (const name of ["Heading", "1"])
+          await append(labelStyles, `<style:style style:name="Bibliography_20_${name}" style:family="paragraph"/>`);
+        bibliographyStyles = true;
+      }
+      await append(body, `<text:bibliography text:name="Bibliography${block}" text:protected="true"><text:bibliography-source><text:index-title-template text:style-name="Bibliography_20_Heading"/>`);
+      // Writer imports default templates; the saved entry paragraphs stay untouched.
+      for (const type of ["article", "book", "booklet", "conference", "custom1", "custom2", "custom3", "custom4", "custom5", "email", "inbook", "incollection", "inproceedings", "journal", "manual", "mastersthesis", "misc", "phdthesis", "proceedings", "techreport", "unpublished", "www"]) {
+        await append(body, `<text:bibliography-entry-template text:bibliography-type="${type}" text:style-name="Bibliography_20_1"><text:index-entry-bibliography text:bibliography-data-field="identifier"/><text:index-entry-span>: </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field="author"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field="title"/><text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field="year"/>`);
+        if (type === "misc") await append(body, '<text:index-entry-span>, </text:index-entry-span><text:index-entry-bibliography text:bibliography-data-field="url"/>');
+        await append(body, "</text:bibliography-entry-template>");
+      }
+      await append(body, "</text:bibliography-source><text:index-body>");
     }
     const alphabetical = await document.alphabeticalIndexes?.get(BigInt(block * 3));
     if (alphabetical !== undefined) {
@@ -1131,6 +1150,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       if (image) await picture(body, image);
       else await styledText(body, document.streamBlock(snapshot, block), document.styles(snapshot, block), await document.footnotes(snapshot, block), list?.prefixBytes, undefined, document.bookmarkRanges?.(snapshot, block), true);
       await append(body, `</${tag}>`);
+    }
+    if (block + 1 === bibliographyEnd) {
+      await closeLists(0);
+      await append(body, "</text:index-body></text:bibliography>");
     }
     if (block + 1 === alphabeticalEnd) {
       await closeLists(0);

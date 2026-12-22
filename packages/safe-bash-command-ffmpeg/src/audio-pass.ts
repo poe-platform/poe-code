@@ -3,6 +3,7 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { parseFilterExpression } from "./filter-expression.js";
 import { parseFilterBoolean } from "./filter-boolean.js";
 import { audioSpeakerMasks, parseAudioChannelLayout } from "./audio-channel-layout.js";
+import { audioExp2 } from "./audio-gate-math.js";
 
 export function parsePassOptions(filter: string) {
   const name = filter.split("=", 1)[0]!.split("@", 1)[0]!;
@@ -188,7 +189,8 @@ export async function passAudio(
     const angle = 2 * Math.PI * options.frequency / sampleRate;
     const sine = Math.sin(angle);
     const gainDb = options.gain * (tilt ? 2 : 1);
-    const amplitude = Math.pow(10, gainDb / 40);
+    // FFmpeg's ff_exp10 rounds the base-2 exponent before evaluating exp2.
+    const amplitude = audioExp2(Math.log2(10) * (gainDb / 40));
     let alpha = sine / (2 * options.width);
     switch (options.width_type) {
       case 1: alpha = sine * options.width / (2 * options.frequency); break;

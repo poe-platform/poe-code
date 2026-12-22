@@ -112,6 +112,7 @@ import { deflicker } from "./deflicker.js";
 import { tmix } from "./tmix.js";
 import { tlut2 } from "./tlut2.js";
 import { bwdif } from "./bwdif.js";
+import { yadif } from "./yadif.js";
 import { w3fdif } from "./w3fdif.js";
 import { dejudder } from "./dejudder.js";
 import { detelecine } from "./detelecine.js";
@@ -7848,6 +7849,12 @@ async function applyVideoFilterChain(
       timescale = result.timescale;
     } else if (name === "w3fdif") {
       current = await w3fdif(current, argStr, pixelFormat, budget, signal);
+      timescale *= 2;
+    } else if (name === "yadif") {
+      const result = await yadif(current, argStr, pixelFormat, budget, signal);
+      current = result.frames;
+      diagnostics.preserveFrameDurations = true;
+      frameRateScale *= frameDuration / ((current[0]?.durationSeconds || frameDuration) * result.rateMultiplier);
       timescale *= 2;
     } else if (name === "bwdif") {
       const result = await bwdif(current, argStr, pixelFormat, budget, signal);

@@ -79,8 +79,8 @@ impl<'a> Graph<'a> {
                 }
                 "normalize" if !merge => {
                     normalize = match value.trim() {
-                        "0" | "false" => false,
-                        "1" | "true" => true,
+                        "0" | "false" | "off" => false,
+                        "1" | "true" | "on" => true,
                         _ => return Err("Invalid amix normalization".into()),
                     }
                 }

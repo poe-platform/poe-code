@@ -574,9 +574,10 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
         }
         const planar = channels === 1 && native?.rgba === frame.data &&
           native.width === frame.width && native.height === frame.height &&
-          [0, 4, 5, 12, 13, 14, 33, 79, 62, 68, 45, 49].includes(native.format) ? native : undefined;
+          [0, 4, 5, 8, 12, 13, 14, 29, 30, 33, 79, 62, 68, 45, 49].includes(native.format) ? native : undefined;
         const depth = planar && [62, 68].includes(planar.format) ? 10
-          : planar && [45, 49].includes(planar.format) ? 16 : 8;
+          : planar && [29, 30, 45, 49].includes(planar.format) ? 16 : 8;
+        const expandedGray10 = planar?.format === 30 && track.codecDescriptions[0]?.pixFmt === "gray10le";
         const source = planar && depth > 8
           ? new DataView(planar.pixels.buffer, planar.pixels.byteOffset, planar.pixels.byteLength) : undefined;
         const bytes = new Uint8Array(length);
@@ -586,7 +587,15 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
         for (let pixel = 0; pixel < planeSize; pixel++) {
           if (pixel % 4096 === 0) budget.checkCpu();
           if (planar) {
-            const sample = source ? source.getUint16(pixel * 2, true) : planar.pixels[pixel]!;
+            let sample = source ? source.getUint16(pixel * 2, planar.format !== 29) : planar.pixels[pixel]!;
+            if (planar.format === 8) {
+              // swscale's unscaled gray8 path normalizes directly, including black.
+              view.setFloat32(pixel * 4, sample * Math.fround(1 / 255), true);
+              continue;
+            }
+            // The decoder repeats gray10's high bits for gray16 output; float
+            // conversion instead widens the original sample with zero low bits.
+            if (expandedGray10) sample = (sample >> 6) << 6;
             // swscale's lumRangeFromJpeg16 converts 19-bit full-range luma
             // to limited range, then float output rounds to 16 bits.
             const luma = planar.fullRange === 1 || [12, 13, 14].includes(planar.format)

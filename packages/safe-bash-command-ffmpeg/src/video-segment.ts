@@ -34,7 +34,21 @@ export function parseVideoSegmentGraph(graph: string, maps: Set<string>) {
   const filterStart = source.expression.lastIndexOf(",") + 1;
   const filter = source.expression.slice(filterStart).trim();
   if (filter.split("=", 1)[0]!.split("@", 1)[0] !== "segment") return undefined;
-  const argument = filter.slice(filter.indexOf("=") + 1);
+  let argument = filter.slice(filter.indexOf("=") + 1);
+  // Decode the graph layer first, leaving quoted backslashes for the option
+  // layer. Escaped clock colons are values, not option separators.
+  for (const layer of ["graph", "option"]) {
+    let decoded = "";
+    let quoted = false;
+    for (let i = 0; i < argument.length; i++) {
+      const char = argument[i]!;
+      if (char === "'") quoted = !quoted;
+      else if (!quoted && char === "\\" && i + 1 < argument.length) decoded += argument[++i]!;
+      else if (layer === "option" && !quoted && char === ":") throw new Error("segment: unexpected option separator");
+      else decoded += char;
+    }
+    argument = decoded;
+  }
   const timestamps = argument.startsWith("timestamps=");
   if (!timestamps && !argument.startsWith("frames=")) throw new Error("segment: expected frames or timestamps split points");
   const points = argument.slice(timestamps ? 11 : 7).split("|").map(value => {

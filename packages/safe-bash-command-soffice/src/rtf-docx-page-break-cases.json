@@ -1,0 +1,122 @@
+[
+  {
+    "name": "leading",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\page FIRST. MIDDLE.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "ef305ca197c11b2a3bd66d284aaaf9f87f2ca6eac52a59584a6a7fe34b5e491b",
+    "oracleSHA256": "14d44ebf63bd0f26f9f13f574140ce17221ee56f86dd0716d16256966bbddf34",
+    "paragraphs": [
+      {
+        "text": "",
+        "pageBreak": true
+      },
+      {
+        "text": "FIRST. MIDDLE.",
+        "pageBreak": false
+      },
+      {
+        "text": "SECOND.",
+        "pageBreak": false
+      }
+    ]
+  },
+  {
+    "name": "middle",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 FIRST.\\page MIDDLE.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "ec8600e16e80d1b4f1f15deaa612cad8af56dd762f0a94f664b047a63fe6f301",
+    "oracleSHA256": "9758cb5b10c9338df356068cd716e387bb0627b59a491be036e9644423dc797a",
+    "paragraphs": [
+      {
+        "text": "FIRST.",
+        "pageBreak": true
+      },
+      {
+        "text": "MIDDLE.",
+        "pageBreak": false
+      },
+      {
+        "text": "SECOND.",
+        "pageBreak": false
+      }
+    ]
+  },
+  {
+    "name": "paragraph",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 FIRST.\\par\\page MIDDLE.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "837590cfba7ce67ff46ee367ab13e53f2b8ebaea896ab6f864fd26c7f8c0a171",
+    "oracleSHA256": "9e2fe9ebabf198fca75ed303aaa2d95da71e91b5cf91ba7d3caa9b2e1e04b52d",
+    "paragraphs": [
+      {
+        "text": "FIRST.",
+        "pageBreak": true
+      },
+      {
+        "text": "MIDDLE.",
+        "pageBreak": false
+      },
+      {
+        "text": "SECOND.",
+        "pageBreak": false
+      }
+    ]
+  },
+  {
+    "name": "plain",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 FIRST. MIDDLE.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "921e3e90af18ec31f1d3a15f8b9fc5644b9d7e6c435bee708645001376ca6f80",
+    "oracleSHA256": "4f4363316699861021d82806a86852732431cf4ecc9e4dbb356b468812b39703",
+    "paragraphs": [
+      {
+        "text": "FIRST. MIDDLE.",
+        "pageBreak": false
+      },
+      {
+        "text": "SECOND.",
+        "pageBreak": false
+      }
+    ]
+  },
+  {
+    "name": "repeat",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 FIRST.\\page\\page MIDDLE.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "e91e58dd4b1af71a01de3471c22987f3620e7c6c36823cfebf23028f8ed0f065",
+    "oracleSHA256": "f1865a6e3699d7a7fbb0a1e343cddecffa1e42943fb41ba41ddace88110a7318",
+    "paragraphs": [
+      {
+        "text": "FIRST.",
+        "pageBreak": true
+      },
+      {
+        "text": "",
+        "pageBreak": true
+      },
+      {
+        "text": "MIDDLE.",
+        "pageBreak": false
+      },
+      {
+        "text": "SECOND.",
+        "pageBreak": false
+      }
+    ]
+  },
+  {
+    "name": "trailing",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 FIRST. MIDDLE.\\page\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "a19653f449f8099b579be6de24ae5b7868d67468c913eb6404d42ac155ed4359",
+    "oracleSHA256": "5d03cea559d1466d62e6059622a87cae194fbbe0dd6729f8d6c0bff0277644af",
+    "paragraphs": [
+      {
+        "text": "FIRST. MIDDLE.",
+        "pageBreak": true
+      },
+      {
+        "text": "",
+        "pageBreak": false
+      },
+      {
+        "text": "SECOND.",
+        "pageBreak": false
+      }
+    ]
+  }
+]

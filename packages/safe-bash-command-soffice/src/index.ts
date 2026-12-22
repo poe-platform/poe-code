@@ -5341,7 +5341,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   let paragraphTabs: DocxTabStop[] | undefined, emptyParagraphTabs: DocxTabStop[] | undefined;
   let table: DocBlock | undefined, inRow = false, edge = 0;
   let row: string[] = [], rowStyles: NonNullable<DocBlock["styles"]>[] = [], widths: number[] = [];
-  const paragraph = () => {
+  const paragraph = (empty = false) => {
     const value = pdf ? text : editable && !inRow ? text.slice(0, Math.max(text.trimEnd().length, text.lastIndexOf("\n") + 1, text.lastIndexOf("\t") + 1)) : text.trimEnd();
     const image = !html && value === "\ufffc" ? styles[0]?.image : undefined;
     if (image && !(editable === "odt" && !inRow && !table && !story && image.bytes[0] === 137)) {
@@ -5349,7 +5349,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       if (previous?.kind === "paragraph") previous.spaceAfter = 0;
       blocks.push({kind: "image", pageSize, imageBytes: image.bytes, width: image.width, height: image.height, crop: image.crop,
         imageMargins: {left: 0, right: 0, top: -11, bottom: 11}, spaceAfter: 0});
-    } else if (value) blocks.push({kind: "paragraph", text: value, ...(paragraphTabs?.length ? {tabStops: paragraphTabs} : {}), pageSize, lineSpacing, keepLines, keepNext, widowControl, indent: pdf || html || editable === "docx" || editable === "odt" ? {left: leftIndent / 20, firstLine: firstLineIndent / 20, right: rightIndent / 20} : undefined, alignment, spaceBefore, spaceAfter,
+    } else if (value || empty) blocks.push({kind: "paragraph", text: value, ...(paragraphTabs?.length ? {tabStops: paragraphTabs} : {}), pageSize, lineSpacing, keepLines, keepNext, widowControl, indent: pdf || html || editable === "docx" || editable === "odt" ? {left: leftIndent / 20, firstLine: firstLineIndent / 20, right: rightIndent / 20} : undefined, alignment, spaceBefore, spaceAfter,
       // RTF hyperlink ownership ends a Writer layout portion even when its
       // font properties are unchanged. Reuse the PDF painter's portion cursor.
       ...(pdf ? {bodyGlyphOriginOffset: 0.1, portionBoundaries: styles.filter((style, index) => index > 0 && styles[index - 1]!.uri !== style.uri).map(style => style.start)} : {}),
@@ -5461,7 +5461,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         text += "\ufffc";
         if (!inline) paragraph();
       }
-      else if (step.kind === "text" && step.value === "\n" && (!(pdf || html || editable) || step.paragraphEnd) && !inRow) { table = undefined; paragraph(); }
+      else if (step.kind === "text" && step.value === "\n" && (!(pdf || html || editable) || step.paragraphEnd) && !inRow) { table = undefined; paragraph(editable === "docx" && blocks.at(-1)?.kind === "pageBreak"); }
       else if (step.kind === "text" && (text.length || step.value.trim() || (pdf || html || editable && !inRow) && step.value === "\n" || editable && !inRow && step.value === "\t" || editable === "odt" && !inRow && step.value === " ")) {
         if (!inRow) table = undefined;
         const start = text.length;
@@ -5489,7 +5489,12 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false): Uint8Arr
   const esc = (s: string) =>
     s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const bodyParts: string[] = [];
-  for (const b of blocks) {
+  for (let block = 0; block < blocks.length; block++) {
+    const b = blocks[block]!;
+    if (rtf && b.kind === "pageBreak") {
+      bodyParts.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
+      continue;
+    }
     if (b.kind === "table" && b.rows) {
       const trs = b.rows
         .map(
@@ -5532,6 +5537,10 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false): Uint8Arr
         runs += "</w:t></w:r>";
         if (citation !== undefined) runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
       } else runs = `<w:r><w:t>${esc(text).replaceAll("\n", rtf ? '</w:t><w:br/><w:t xml:space="preserve">' : "\n").replaceAll("\t", rtf ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t")}</w:t></w:r>`;
+      if (rtf && blocks[block + 1]?.kind === "pageBreak") {
+        runs += '<w:r><w:br w:type="page"/></w:r>';
+        block++;
+      }
       const alignment = rtf ? b.alignment : undefined, leftIndent = rtf ? b.indent?.left : undefined, firstLineIndent = rtf ? b.indent?.firstLine : undefined, rightIndent = rtf ? b.indent?.right : undefined;
       const before = rtf ? b.spaceBefore : undefined, after = rtf ? b.spaceAfter : undefined;
       const line = rtf ? b.lineSpacing : undefined;

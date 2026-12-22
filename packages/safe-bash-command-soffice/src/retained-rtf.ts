@@ -301,7 +301,11 @@ export class RetainedRtfText {
         lineSpacing = step.lineSpacing; keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl;
         alignment = step.alignment; before = step.before; after = step.after; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent;
         if (!inRow) tableBlock = undefined;
-        if (step.value === "\n" && !inRow && (!(pdf || html || docx) || step.paragraphEnd)) await paragraph();
+        if (step.value === "\n" && !inRow && (!(pdf || html || docx) || step.paragraphEnd)) {
+          // DOCX retains the empty next-page paragraph in \page\par.
+          if (docx && start === undefined && this.count > firstBlock && await blocks.get(BigInt((this.count - 1) * 6 + 4)) === 1n) start = end = length;
+          await paragraph();
+        }
         else {
           const whitespace = step.value.trim().length === 0;
           if (start !== undefined || !whitespace || (pdf || html || docx && !inRow) && step.value === "\n" || docx && !inRow && step.value === "\t") {

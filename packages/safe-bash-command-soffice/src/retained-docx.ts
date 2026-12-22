@@ -18,6 +18,10 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
     yield encoder.encode(docxDocumentPrefix);
     for (let block = 0; block < snapshot.count; block++) {
       signal.throwIfAborted();
+      if (await text.pageBreak?.(snapshot, block) === "always") {
+        yield encoder.encode('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
+        continue;
+      }
       const heading = await text.isHeading(snapshot, block), table = await text.table?.(snapshot, block);
       const alignment = table ? undefined : await text.alignment?.(snapshot, block);
       const indent = table ? undefined : await text.indent?.(snapshot, block);
@@ -64,7 +68,13 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
         yield encoder.encode("<w:r><w:t>");
         for await (const bytes of text.streamBlock(snapshot, block)) yield encoder.encode(escape(decoder.decode(bytes, { stream: true })).replaceAll("\n", !table ? '</w:t><w:br/><w:t xml:space="preserve">' : "\n").replaceAll("\t", text.defaultTabStop === 36 && !table ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t"));
       }
-      yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>" + (citation !== undefined ? '<w:r><w:fldChar w:fldCharType="end"/></w:r>' : "") + "</w:p>");
+      yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>" + (citation !== undefined ? '<w:r><w:fldChar w:fldCharType="end"/></w:r>' : ""));
+      // A page marker ends the preceding paragraph; consecutive markers own blank pages.
+      if (!table && block + 1 < snapshot.count && await text.pageBreak?.(snapshot, block + 1) === "always") {
+        yield encoder.encode('<w:r><w:br w:type="page"/></w:r>');
+        block++;
+      }
+      yield encoder.encode("</w:p>");
     }
     const pageSize = await text.pageSizeAt?.(snapshot, 0);
     if (pageSize) {

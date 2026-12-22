@@ -7803,6 +7803,8 @@ async function applyVideoFilterChain(
         }
       }
       current = await separateFields(current, budget, endTimeSeconds, signal);
+      // Keep the encoder fallback on the field clock when setpts cleared durations.
+      frameDuration /= 2;
       // The final field timestamp is also the EOF forwarded to downstream filters.
       endTimeSeconds = current.at(-1)?.ptsSeconds;
       timescale *= 2;

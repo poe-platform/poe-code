@@ -1602,6 +1602,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
             arg === "-help" ||
             arg === "--help" ||
             arg === "-formats" ||
+            arg === "-devices" ||
             arg === "-layouts" ||
             arg === "-demuxers" ||
             arg === "-muxers" ||
@@ -1908,6 +1909,7 @@ export function evalSyncFfprobe(
         arg === "-help" ||
         arg === "--help" ||
         arg === "-formats" ||
+        arg === "-devices" ||
         arg === "-layouts" ||
         arg === "-demuxers" ||
         arg === "-muxers" ||

@@ -51,6 +51,10 @@ Third-party components retain their own licenses; see the package LICENSE and de
     ].join("\n");
   }
 
+  if (flag === "-devices") {
+    return "Devices:\n D. = Demuxing supported\n .E = Muxing supported\n --\n";
+  }
+
   if (flag === "-formats" || flag === "-demuxers" || flag === "-muxers") {
     const lines = [
       "File formats:",

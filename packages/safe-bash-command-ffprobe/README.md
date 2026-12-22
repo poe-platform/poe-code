@@ -14,6 +14,7 @@ flowchart LR
 | -------------- | ----------------------------------------------------------- |
 | Show the portable package license | `ffprobe -hide_banner -L` |
 | List audio layouts | `ffprobe -layouts` |
+| List portable devices | `ffprobe -hide_banner -devices` (empty inventory; no host device access) |
 | Discover sections | `ffprobe -sections` |
 | Report streams | `ffprobe -show_streams -of json /input.wav`                 |
 | Report format  | `ffprobe -show_format -of json /input.wav`                  |

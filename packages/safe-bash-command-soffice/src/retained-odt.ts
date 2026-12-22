@@ -903,6 +903,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         collapseSpace = false;
       } else if (token.kind === "start-name" && await name(token) === "field:fieldmark") {
         let attribute = "", tag = "field:fieldmark", type = "", parameter = "", checked = false;
+        const first = count, bodySize = size;
+        let selectedIndex = 0;
         let value: SofficeSnapshot | undefined;
         const form: Partial<Record<"name" | "Help" | "Hint", SofficeSnapshot>> = {};
         for (;;) {
@@ -928,21 +930,35 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
             if (tag === "field:param" && value) {
               if (parameter === "Help" || parameter === "Hint") form[parameter] = value;
               else if (parameter === "Checkbox_Checked") checked = value.size === 4 && decoder.decode(await storage.read(value.position, value.size)) === "true";
+              else if (parameter === "Dropdown_Selected" && value.size <= 10) {
+                const index = Number(decoder.decode(await storage.read(value.position, value.size)));
+                if (Number.isSafeInteger(index) && index >= 0) selectedIndex = index;
+              } else if (parameter === "Dropdown_ListEntry") {
+                await markup('<w:listEntry w:val="'); await add(await escaped(value, true)); await markup('"/>');
+              }
             }
           }
         }
-        if (type !== "vnd.oasis.opendocument.field.FORMCHECKBOX") continue;
+        // Keep ordered choices in caller storage, including duplicate and empty labels.
+        const list = await collect(first, size - bodySize);
+        count = first; size = bodySize;
+        const dropdown = type === "vnd.oasis.opendocument.field.FORMDROPDOWN";
+        if (!dropdown && type !== "vnd.oasis.opendocument.field.FORMCHECKBOX") continue;
         await markup("<w:r>"); await runProperties(token.range.start);
         await markup('<w:fldChar w:fldCharType="begin"><w:ffData>');
         for (const key of ["name", "Help", "Hint"] as const) {
+          if (dropdown && key !== "name") continue;
           const value = form[key];
           if (!value) continue;
           await markup(`<w:${key === "name" ? "name" : key === "Help" ? "helpText" : "statusText"}${key === "name" ? "" : ' w:type="text"'} w:val="`);
           await add(await escaped(value, true)); await markup('"/>');
         }
-        await markup(`<w:checkBox><w:sizeAuto/><w:default w:val="0"/>${checked ? '<w:checked/>' : ""}</w:checkBox></w:ffData></w:fldChar></w:r><w:r>`);
+        if (dropdown) {
+          await markup(`<w:enabled/><w:ddList><w:result w:val="${selectedIndex}"/>`); await add(list); await markup('</w:ddList>');
+        } else await markup(`<w:checkBox><w:sizeAuto/><w:default w:val="0"/>${checked ? '<w:checked/>' : ""}</w:checkBox>`);
+        await markup('</w:ffData></w:fldChar></w:r><w:r>');
         await runProperties(token.range.start);
-        await markup('<w:instrText xml:space="preserve"> FORMCHECKBOX </w:instrText></w:r><w:r>');
+        await markup(`<w:instrText xml:space="preserve"> ${dropdown ? "FORMDROPDOWN" : "FORMCHECKBOX"} </w:instrText></w:r><w:r>`);
         await runProperties(token.range.start); await markup('<w:fldChar w:fldCharType="separate"/></w:r><w:r>');
         await runProperties(token.range.start); await markup('<w:fldChar w:fldCharType="end"/></w:r>');
         collapseSpace = false;

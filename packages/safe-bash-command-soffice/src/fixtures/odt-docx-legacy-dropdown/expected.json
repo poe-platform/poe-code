@@ -1,0 +1,59 @@
+[
+  {
+    "name": "dropdown",
+    "inputSHA256": "7fb0dd7cd3725ca06b7dceba9e715860e639974bb6c0c069873c78052323d468",
+    "referenceSHA256": "7fa4d304402780538ccaee5a6e803412ef2c544571bab153e70800050fcdbebf",
+    "fields": [
+      {
+        "name": "Recipient",
+        "choices": [
+          "Alex",
+          "Sam",
+          "Taylor"
+        ],
+        "selection": 1
+      }
+    ]
+  },
+  {
+    "name": "dropdown-last",
+    "inputSHA256": "8024a22d397eba585808f0e4e51e591bf972f4970a2ffaf14d1c463834dd9fa5",
+    "referenceSHA256": "76cd19fcfc95d1f45519045d4d8a02183ab6028224e3930f1d7eefb3b33d991c",
+    "fields": [
+      {
+        "name": "Recipient",
+        "choices": [
+          "Alex",
+          "Sam",
+          "Taylor"
+        ],
+        "selection": 2
+      }
+    ]
+  },
+  {
+    "name": "paired",
+    "inputSHA256": "e4f6782cae09caded8a94d196699e549f278ec62b5ed7e82794ae99bfa6ae242",
+    "referenceSHA256": "5324028c57729bed33559200ad611cd958e982c7de3a8091c51d539d04af51d1",
+    "fields": [
+      {
+        "name": "First",
+        "choices": [
+          "A&B",
+          "C<2",
+          "Café"
+        ],
+        "selection": 0
+      },
+      {
+        "name": "Second",
+        "choices": [
+          "A&B",
+          "C<2",
+          "Café"
+        ],
+        "selection": 2
+      }
+    ]
+  }
+]

@@ -63,6 +63,18 @@ function runtime(program: string, limits: TextProgramOptions = {}) {
   return { ...host, retention, budget, instance };
 }
 
+for (const maxArrayEntries of [20, 21]) test(`SYMTAB default variables respect entry limit ${maxArrayEntries}`, async () => {
+  // 17 default scalars, ENVIRON, ARGV, ARGC and the ARGV[0] entry.
+  const host = runtime('BEGIN { print length(SYMTAB) }', { maxArrayEntries });
+  if (maxArrayEntries === 20) {
+    await assert.rejects(async () => await host.instance.runSyncOrAsync(), /array entry limit exceeded/);
+  } else {
+    assert.equal(await host.instance.runSyncOrAsync(), 0);
+    assert.equal(host.stdout(), "20\n");
+  }
+  assert.equal(host.retention.retainedBytes, 0);
+});
+
 for (const [limits, message] of [
   [{ maxArrayEntries: 4 }, "array entry limit exceeded"],
   [{ maxSteps: 15 }, "step limit exceeded"],

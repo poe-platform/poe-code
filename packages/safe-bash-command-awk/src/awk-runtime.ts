@@ -84,6 +84,7 @@ const DEFAULT_VARIABLES: readonly (readonly [string, Scalar])[] = [
   ["OFMT", Object.freeze({ kind: "string", text: "%.6g" })],
   ["CONVFMT", Object.freeze({ kind: "string", text: "%.6g" })],
   ["SUBSEP", Object.freeze({ kind: "string", text: "\x1c" })],
+  ["IGNORECASE", SCALAR_ZERO],
   ["NR", numeric(0)],
   ["FNR", numeric(0)],
   ["NF", numeric(0)],

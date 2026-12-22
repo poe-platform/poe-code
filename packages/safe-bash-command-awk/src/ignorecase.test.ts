@@ -25,6 +25,22 @@ for (const entry of cases) test(`IGNORECASE: ${entry.name}`, async () => {
   assert.deepEqual(await run([entry.program], entry.stdin), { exitCode: 0, stdout: entry.stdout, stderr: "" });
 });
 
+// Recorded GNU awk 5.2.1 startup values, LC_ALL=C.
+for (const [program, stdout] of [
+  ['BEGIN { print typeof(IGNORECASE),typeof(SYMTAB["IGNORECASE"]),IGNORECASE }', "number number 0\n"],
+  ['BEGIN { print ("IGNORECASE" in SYMTAB),typeof(SYMTAB["IGNORECASE"]),SYMTAB["IGNORECASE"] }', "1 number 0\n"],
+  ['BEGIN { print ("A"~/a/); IGNORECASE=1; print typeof(SYMTAB["IGNORECASE"]),SYMTAB["IGNORECASE"],("A"~/a/); SYMTAB["IGNORECASE"]=0; print typeof(IGNORECASE),IGNORECASE,("A"~/a/) }', "0\nnumber 1 1\nnumber 0 0\n"],
+] as const) test(`IGNORECASE initialization: ${program}`, async () => {
+  assert.deepEqual(await run([program]), { exitCode: 0, stdout, stderr: "" });
+});
+
+for (const mode of ["--posix", "--traditional"]) test(`IGNORECASE starts at zero in ${mode}`, async () => {
+  const result = await run([mode, 'BEGIN { print "[" IGNORECASE "]"; IGNORECASE=1; print ("A"~/a/) }']);
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stdout, "[0]\n0\n");
+  assert.match(result.stderr, /IGNORECASE.*extension/);
+});
+
 for (const args of [
   ["-v", "IGNORECASE=1", 'BEGIN { print ("A"~/a/) }'],
   ['{ print ("A"~/a/) }', "IGNORECASE=1"],

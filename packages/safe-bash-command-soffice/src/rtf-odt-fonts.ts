@@ -23,9 +23,12 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   });
   const result = await writeDocument(blocks.some(block => block.keepLines || block.keepNext) ? {...document, blocks: flow(document.blocks)} : document, {to: "odt"}, {signal, resources: {async resolve(source, _base, resourceSignal) {
     (resourceSignal ?? signal).throwIfAborted();
-    const [prefix, blockIndex, styleIndex] = source.split(":");
-    const block = blocks[Number(blockIndex)], image = block?.styles?.[Number(styleIndex)]?.image;
-    if (prefix !== "rtf-image" || source !== `rtf-image:${Number(blockIndex)}:${Number(styleIndex)}` || block?.kind !== "paragraph" || image?.bytes[0] !== 137) throw new Error("Unsupported RTF ODT image resource");
+    const [, blockIndex, styleIndex, rowIndex, columnIndex] = source.split(":");
+    const block = blocks[Number(blockIndex)];
+    const styles = block?.kind === "paragraph" ? block.styles : block?.kind === "table" ? block.cellStyles?.[Number(rowIndex)]?.[Number(columnIndex)] : undefined;
+    const image = styles?.[Number(styleIndex)]?.image;
+    const identity = `rtf-image:${Number(blockIndex)}:${Number(styleIndex)}${block?.kind === "table" ? `:${Number(rowIndex)}:${Number(columnIndex)}` : ""}`;
+    if (source !== identity || image?.bytes[0] !== 137) throw new Error("Unsupported RTF ODT image resource");
     return image.bytes;
   }}});
   if (result.kind !== "binary") throw new Error("ODT writer did not return a package");

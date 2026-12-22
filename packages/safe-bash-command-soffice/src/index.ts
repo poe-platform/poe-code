@@ -5214,7 +5214,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
       const leading = Math.min(value.length, Math.max(0, leadingSpaces - start));
       return (leading ? `<code>${value.slice(0, leading)}</code>` : "") + escapeHtmlText(value.slice(leading)).replaceAll("\n", (rtf || authoredFonts && b.kind !== "table") ? "<br>" : "\n").replaceAll("\t", authoredFonts && b.kind !== "table" ? "<code>\t</code>" : "\t");
     };
-    const styledText = (value: string, styles: DocBlock["styles"]) => {
+    const styledText = (value: string, styles: DocBlock["styles"], cellPath?: string) => {
       let text = "", offset = 0, uri: string | undefined;
       let citation: number | undefined;
       for (const [styleIndex, style] of (styles ?? []).entries()) {
@@ -5227,7 +5227,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
         if (!field && style.uri && !uri) { uri = style.uri; text += `<a href="${escapeHtmlText(uri)}">`; }
         if (style.image) {
           const {bytes, width, height} = style.image;
-          if (authoredFonts && b.kind === "paragraph" && bytes[0] === 137) text += `<img src="rtf-image:${blockIndex}:${styleIndex}`;
+          if (authoredFonts && (b.kind === "paragraph" || b.kind === "table") && bytes[0] === 137) text += `<img src="rtf-image:${blockIndex}:${styleIndex}${cellPath === undefined ? "" : `:${cellPath}`}`;
           else {
             text += `<img src="data:image/${bytes[0] === 255 ? "jpeg" : "png"};base64,`;
             for (let at = 0; at < bytes.length; at += 12288) text += btoa(String.fromCharCode(...bytes.subarray(at, at + 12288)));
@@ -5272,7 +5272,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
     } else if (b.kind === "table" && b.rows) {
       html += "<table>\n";
       for (const [row, cells] of b.rows.entries()) {
-        html += `  <tr>${cells.map((cell, column) => `<td>${styledText(cell, b.cellStyles?.[row]?.[column])}</td>`).join("")}</tr>\n`;
+        html += `  <tr>${cells.map((cell, column) => `<td>${styledText(cell, b.cellStyles?.[row]?.[column], `${row}:${column}`)}</td>`).join("")}</tr>\n`;
       }
       html += "</table>\n";
     }
@@ -5452,7 +5452,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         paragraphTabs = currentTabs;
       }
       else if (step.kind === "picture") {
-        const inline = pdf || html || editable === "docx" && !inRow && !story && step.format === "png" || editable === "odt" && !inRow && !table && !story && step.format === "png";
+        const inline = pdf || html || editable === "docx" && !inRow && !story && step.format === "png" || editable === "odt" && (inRow || !table) && !story && step.format === "png";
         if (!inline) paragraph();
         if (step.position < 0 || !step.length) throw new Error("Empty RTF picture");
         const payload = rtfBytes.subarray(step.position, step.position + step.length);

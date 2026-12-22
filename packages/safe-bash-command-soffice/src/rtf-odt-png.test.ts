@@ -81,6 +81,16 @@ for (const sample of recorded.records) it(`preserves recorded body PNG ownership
   assert.equal(hash(files.get("/input.rtf")!), sample.inputSHA256);
 });
 
+const cellParagraphs: Record<string, string[]> = {
+  "rtf-editable-pictures-odt-cell": ["Before \ufffc After.", "RIGHT.", "RESET."],
+  "rtf-editable-pictures-docx-cell": ["Before \ufffc After.", "RIGHT.", "RESET."],
+  "rtf-picture-png-html-cell": ["Before \ufffc After"],
+  "rtf-picture-png-cell-before": ["Before \ufffc"],
+  "rtf-picture-png-cell-after": ["\ufffc After"],
+  "rtf-picture-png-cell-only": ["\ufffc"],
+  "png-body-before-table-png": ["\ufffc", "Before \ufffc After.", "RIGHT.", "RESET."],
+  "png-body-after-table-png": ["Before \ufffc After.", "RIGHT.", "RESET.\ufffc"]
+};
 for (const sample of recorded.controls) for (const route of ["async", "file", "command", "sync"] as const)
 it(`preserves PNG exclusions and atomic route status: ${sample.name} ${route}`, async () => {
   const input = encode(sample.rtf), saved = encode("previous ODT"), args = ["--convert-to", "odt", "/input.rtf"], before = sample.before.find(r => r.route === route)!;
@@ -93,7 +103,19 @@ it(`preserves PNG exclusions and atomic route status: ${sample.name} ${route}`, 
     assert.deepEqual(result, before.result);
     if (route === "file" || route === "command") {assert.equal(stderr, before.stderr); assert.equal(stdout, before.stdout);}
     const output = route === "async" || route === "sync" ? files.get("/input.odt")! : await readFuseFile(fs, "/input.odt");
-    if (!["png-body-plus-jpeg", "png-body-before-table-png", "png-body-after-table-png"].includes(sample.name) || result.exitCode !== 0) assert.equal(hash(output), before.sha256, "no-target outputs and rejected destinations are byte-exact");
+    if (cellParagraphs[sample.name] && result.exitCode === 0) {
+      const parts = readZipArchiveEntries(output), actual = inspect(decode(parts.get("content.xml")!), decode(parts.get("styles.xml")!));
+      assert.deepEqual(actual.paragraphs.map(p => p.map(c => c.text).join("")), cellParagraphs[sample.name]);
+      const cells = actual.nodes.filter(n => n.name === "table:table-cell");
+      assert.equal([...elements(cells[0]!)].filter(n => n.name === "draw:frame").length, 1);
+      for (const cell of cells.slice(1)) assert.equal([...elements(cell)].filter(n => n.name === "draw:frame").length, 0);
+      assert.equal(actual.frames.length, sample.name.startsWith("png-body-") ? 2 : 1);
+      for (const frame of actual.frames) {
+        assert.equal(attr(frame, "text:anchor-type"), "as-char");
+        const image = frame.children.find(n => n.name === "draw:image")!, bytes = parts.get(attr(image, "xlink:href")!)!;
+        assert.ok(sample.rtf.includes(Buffer.from(bytes).toString("hex")), "exact authored PNG resource");
+      }
+    } else if (sample.name !== "png-body-plus-jpeg" || result.exitCode !== 0) assert.equal(hash(output), before.sha256, "no-target outputs and rejected destinations are byte-exact");
     else {
       const parts = readZipArchiveEntries(output), actual = inspect(decode(parts.get("content.xml")!), decode(parts.get("styles.xml")!));
       assert.equal(actual.frames.length, 1, "only eligible ordinary body PNG admitted in mixed input");
@@ -113,14 +135,6 @@ it(`preserves PNG exclusions and atomic route status: ${sample.name} ${route}`, 
         assert.deepEqual(chars[index]!.properties, old.paragraphs[0]!.at(-1)!.properties, "restored SP keeps its exact donor run properties");
       }
       assert.deepEqual(chars.filter((_, i) => !mixed.restoredSpaceIndices!.some(index => index === i)), old.paragraphs.flat());
-      const tables = actual.nodes.filter(n => n.name === "table:table"), oldTables = old.nodes.filter(n => n.name === "table:table");
-      assert.equal(tables.length, oldTables.length);
-      for (const [i, table] of tables.entries()) {
-        // Adding a preceding section renumbers the one table, without changing its content.
-        assert.equal(attr(table, "table:name"), sample.name === "png-body-before-table-png" ? "Table3" : "Table1");
-        assert.equal(attr(oldTables[i], "table:name"), "Table1");
-        assert.deepEqual(table.children, oldTables[i]!.children);
-      }
       for (const [name, digest] of Object.entries(mixed.baseline.parts)) if (name !== "content.xml" && name !== "META-INF/manifest.xml") assert.equal(hash(parts.get(name)!), digest, name);
     }
     assert.deepEqual(files.get("/input.rtf"), input); assert.deepEqual(await readFuseFile(fs, "/input.rtf"), input);

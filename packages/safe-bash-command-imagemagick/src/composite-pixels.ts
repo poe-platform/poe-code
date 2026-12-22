@@ -600,8 +600,8 @@ export function* compositePixelsSteps(dst: CompositeRaster, src: CompositeRaster
                     const sc = sChan[c]!;
                     const dc = dChan[c]!;
                     if (norm === "darken") {
-                        const comp = Math.min(sc * sa, dc * da) + sc * sa * (1 - da) + dc * da * (1 - sa);
-                        out[dIdx + c] = clampByteVal(comp * 255);
+                        const comp = Math.min(sc, dc) * sa * da + sc * sa * (1 - da) + dc * da * (1 - sa);
+                        out[dIdx + c] = clampByteVal((gamma > 0 ? comp / gamma : 0) * 255);
                     }
                     else if (norm === "lighten") {
                         const comp = Math.max(sc, dc) * sa * da + sc * sa * (1 - da) + dc * da * (1 - sa);

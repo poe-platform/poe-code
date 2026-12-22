@@ -12,7 +12,8 @@ const cases = [
     ["Over", [59, 82, 125, 255]],
     ["Multiply", [42, 71, 116, 255]],
     ["Screen", [68, 98, 150, 255]],
-    ["Darken", [59, 82, 125, 255]],
+    // 7.1.2-37 Darken blends min(S,D) across the overlapping alpha.
+    ["Darken", [51, 82, 125, 255]],
     ["Lighten", [59, 87, 141, 255]],
     ["Overlay", [47, 76, 129, 255]],
   ].map(([compose, expected]) => ({ compose: compose as string, base: [51, 87, 141], overlay: [84, 66, 76, 64], expected })),

@@ -7,7 +7,8 @@ import { runMagickCliSync } from "./index.js";
 const blends = [
     { compose: "Multiply", expected: "134529ff" },
     { compose: "Screen", expected: "358378ff" },
-    { compose: "Darken", expected: "286848ff" },
+    // 7.1.2-37 Darken keeps the darker opaque background in every channel.
+    { compose: "Darken", expected: "206030ff" },
     { compose: "Lighten", expected: "286870ff" },
     { compose: "HardLight", expected: "165a58ff" },
     { compose: "ColorDodge", expected: "248666ff" },

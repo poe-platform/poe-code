@@ -1,0 +1,152 @@
+[
+  {
+    "name": "docx-book",
+    "inputSHA256": "0c157c68d35cef1060bcd2de1d527b03e6b361ad72adb38dd3346d140ebda89c",
+    "referenceSHA256": "8f08ee71a60a929ba307fa0ecf9bc68990a96661b555c448bfc0df59be738a34",
+    "fields": [
+      {
+        "attributes": {
+          "identifier": " CITATION  \"Ada2020\"",
+          "bibliography-type": "article",
+          "title": "Analytical Notes"
+        },
+        "cache": "Analytical Notes"
+      }
+    ],
+    "paragraphs": [
+      "BEFORE Analytical Notes AFTER.",
+      "BODY SECOND."
+    ]
+  },
+  {
+    "name": "docx-plain",
+    "inputSHA256": "9962fd24a0933742d7840d0e06bb1b56f488f24e09c61cbefa6fc1706a9d4906",
+    "referenceSHA256": "755d747050c31a52d52d81ef2309a4891c4f269b40d652f95c3991bac4a3c540",
+    "fields": [],
+    "paragraphs": [
+      "BEFORE [Ada2020] AFTER.",
+      "BODY SECOND."
+    ]
+  },
+  {
+    "name": "docx-stale-cache",
+    "inputSHA256": "0c157c68d35cef1060bcd2de1d527b03e6b361ad72adb38dd3346d140ebda89c",
+    "referenceSHA256": "4f2d85ec9320804a4284c314e1fec0a1650a7633037a1e4d0fd4dade08529301",
+    "fields": [
+      {
+        "attributes": {
+          "identifier": " CITATION  \"Ada2020\"",
+          "bibliography-type": "article",
+          "title": "Analytical Notes"
+        },
+        "cache": "Analytical Notes"
+      }
+    ],
+    "paragraphs": [
+      "BEFORE Analytical Notes AFTER.",
+      "BODY SECOND."
+    ]
+  },
+  {
+    "name": "docx-two-citations",
+    "inputSHA256": "94670c947df365941d951f90ab77fdd79de441cb63f2af467887cc8fc2fe84e1",
+    "referenceSHA256": "5a20eb913dc531ba27877705bea5e90dce37ccca47fbceea6457c0f9b092e177",
+    "fields": [
+      {
+        "attributes": {
+          "identifier": " CITATION  \"Ada2020\"",
+          "bibliography-type": "article",
+          "title": "Analytical Notes"
+        },
+        "cache": "Analytical Notes"
+      },
+      {
+        "attributes": {
+          "identifier": " CITATION  \"Grace2021\"",
+          "bibliography-type": "article",
+          "title": "Compiler Notes"
+        },
+        "cache": "Compiler Notes"
+      }
+    ],
+    "paragraphs": [
+      "BEFORE Analytical Notes and Compiler Notes AFTER.",
+      "BODY SECOND."
+    ]
+  },
+  {
+    "name": "odt-book",
+    "inputSHA256": "db926c40d71b7235547cfe870aaf12ab025f354621c6de1745eb9423e455cfae",
+    "referenceSHA256": "fd834768be596e7fb13cfe4e69c96efe0fce169679a6bd77615a3781a339cd7a",
+    "fields": [
+      {
+        "attributes": {
+          "identifier": " CITATION  \"Ada2020\"",
+          "bibliography-type": "article",
+          "title": "[Ada2020]"
+        },
+        "cache": "[Ada2020]"
+      }
+    ],
+    "paragraphs": [
+      "BEFORE [Ada2020] AFTER.",
+      "BODY SECOND."
+    ]
+  },
+  {
+    "name": "odt-plain",
+    "inputSHA256": "3d2512efd1e46a8fe037eeb54ed39e71635e408ff4330d4a7149017eba8eb5c9",
+    "referenceSHA256": "a19850e427e14839c3de85a8e3ddc4fc15ababb07d6d2eca799c79280f15fa3d",
+    "fields": [],
+    "paragraphs": [
+      "BEFORE [Ada2020] AFTER.",
+      "BODY SECOND."
+    ]
+  },
+  {
+    "name": "odt-stale-cache",
+    "inputSHA256": "db926c40d71b7235547cfe870aaf12ab025f354621c6de1745eb9423e455cfae",
+    "referenceSHA256": "b73d12618496065c99230072dd27a20ef00edd98b78e609962b9fc6b300c1cb2",
+    "fields": [
+      {
+        "attributes": {
+          "identifier": " CITATION  \"Ada2020\"",
+          "bibliography-type": "article",
+          "title": "[Ada2020]"
+        },
+        "cache": "[Ada2020]"
+      }
+    ],
+    "paragraphs": [
+      "BEFORE [Ada2020] AFTER.",
+      "BODY SECOND."
+    ]
+  },
+  {
+    "name": "odt-two-citations",
+    "inputSHA256": "7ee2e74f9732a941017e4c50db1f0266048abc947148284307fe4517b7df93a7",
+    "referenceSHA256": "011befc99329cdd0555975cc649975cc45a984e72e6b260c7f831a920e7827c0",
+    "fields": [
+      {
+        "attributes": {
+          "identifier": " CITATION  \"Ada2020\"",
+          "bibliography-type": "article",
+          "title": "[Ada2020]"
+        },
+        "cache": "[Ada2020]"
+      },
+      {
+        "attributes": {
+          "identifier": " CITATION  \"Grace2021\"",
+          "bibliography-type": "article",
+          "title": "[Grace2021]"
+        },
+        "cache": "[Grace2021]"
+      }
+    ],
+    "paragraphs": [
+      "BEFORE [Ada2020] and [Grace2021] AFTER.",
+      "BODY SECOND."
+    ]
+  }
+]

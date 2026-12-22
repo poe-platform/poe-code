@@ -36,7 +36,7 @@ export async function deflate(
     const native = retained?.rgba === frame.data && retained.width === frame.width && retained.height === frame.height
       ? retained : undefined;
     const gray = native ? native.format === 8 : pixelFormat === "gray" || pixelFormat === "gray8";
-    if (native ? ![0, 4, 5, 8, 12, 13, 14].includes(native.format) : !gray) {
+    if (native ? ![0, 4, 5, 8, 12, 13, 14, 33].includes(native.format) : !gray) {
       throw new Error("deflate: only 8-bit grayscale or planar YUV input is supported");
     }
     if (enable !== undefined) {
@@ -51,13 +51,15 @@ export async function deflate(
     const length = source?.length ?? frame.width * frame.height;
     budget.allocateMemory(length + frame.width * frame.height * 4);
     const pixels = new Uint8Array(length);
-    const hsub = native && [0, 4, 12, 13].includes(native.format) ? 2 : 1;
-    const vsub = native && [0, 12].includes(native.format) ? 2 : 1;
+    const hsub = native && [0, 4, 12, 13, 33].includes(native.format) ? 2 : 1;
+    const vsub = native && [0, 12, 33].includes(native.format) ? 2 : 1;
+    const planeCount = gray ? 1 : native?.format === 33 ? 4 : 3;
     let offset = 0;
     for (const [plane, threshold] of Object.values(thresholds).entries()) {
-      if (plane >= (gray ? 1 : 3)) break;
-      const width = Math.ceil(frame.width / (plane ? hsub : 1));
-      const height = Math.ceil(frame.height / (plane ? vsub : 1));
+      if (plane >= planeCount) break;
+      const chroma = plane === 1 || plane === 2;
+      const width = Math.ceil(frame.width / (chroma ? hsub : 1));
+      const height = Math.ceil(frame.height / (chroma ? vsub : 1));
       await morphologyPlane(source ?? frame.data, pixels, { width, height, offset,
         format: source ? 0 : 2, operation: "deflate", threshold }, budget, signal);
       offset += width * height;

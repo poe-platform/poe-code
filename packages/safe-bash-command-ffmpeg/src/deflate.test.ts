@@ -76,6 +76,53 @@ for (const [format, height, expected] of [
   });
 }
 
+// FFmpeg 7.0.2 recordings: +80 center impulses disappear; -40 impulses remain
+// and lower their eight neighbors by 5. Thresholds cap each sample's decrease.
+function yuva420Frame(width: number, height: number, impulse: number, thresholds: number[]) {
+  return Buffer.concat(thresholds.map((threshold, plane) => {
+    const chroma = plane === 1 || plane === 2;
+    const w = chroma ? Math.ceil(width / 2) : width;
+    const h = chroma ? Math.ceil(height / 2) : height;
+    const base = 56 + plane * 27;
+    const pixels = Buffer.alloc(w * h, base);
+    const center = Math.floor(h / 2) * w + Math.floor(w / 2);
+    pixels[center] = base + impulse - (impulse > 0 ? Math.min(impulse, threshold) : 0);
+    if (impulse < 0) {
+      for (const dy of [-1, 0, 1]) for (const dx of [-1, 0, 1]) {
+        if (dx || dy) pixels[center + dy * w + dx] = base - Math.min(5, threshold);
+      }
+    }
+    return pixels;
+  }));
+}
+
+for (const [width, height] of [[16, 12], [9, 9]] as const) {
+  const input = Buffer.concat([80, -40].map(impulse => yuva420Frame(width, height, impulse, [0, 0, 0, 0])));
+  it(`preserves the ${width}x${height} YUVA420P control`, async () => {
+    const result = await run("null", input, "yuva420p", `${width}x${height}`);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(result.output, input);
+  });
+  for (const filter of ["deflate", ...[0, 1, 2, 3].flatMap(plane =>
+    [0, 7].map(threshold => `deflate=threshold${plane}=${threshold}`))]) {
+    it(`matches all ${width}x${height} YUVA420P planes for ${filter}`, async () => {
+      const thresholds = [65535, 65535, 65535, 65535];
+      if (filter !== "deflate") thresholds[Number(filter.charAt("deflate=threshold".length))] = Number(filter.split("=")[2]);
+      const expected = Buffer.concat([80, -40].map(impulse => yuva420Frame(width, height, impulse, thresholds)));
+      const result = await run(filter, input, "yuva420p", `${width}x${height}`);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.deepEqual(result.output, expected);
+    });
+  }
+  it(`preserves disabled ${width}x${height} YUVA420P planes and frames`, async () => {
+    for (const filter of ["deflate=0:0:0:0", "deflate=enable=0"]) {
+      const result = await run(filter, input, "yuva420p", `${width}x${height}`);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.deepEqual(result.output, input);
+    }
+  });
+}
+
 it("preserves disabled planes and frames", async () => {
   for (const filter of ["deflate=0:0:0:0", "deflate=enable=0"]) {
     const result = await run(filter, yuv, "yuv444p");
@@ -117,6 +164,35 @@ it("preserves input and timing metadata while enforcing budgets and cancellation
   await assert.rejects(deflate([frame], "", "gray", new MediaBudgetTracker({ maxCpuMs: -1 })), /maxCpuMs/);
   const controller = new AbortController();
   const pending = deflate([frame], "", "gray", new MediaBudgetTracker(), controller.signal);
+  controller.abort();
+  await assert.rejects(pending, { name: "AbortError" });
+});
+
+it("charges YUVA420P output, RGBA and scratch buffers while preserving input and timing", async () => {
+  const pixels = yuva420Frame(16, 12, 80, [0, 0, 0, 0]);
+  const data = new Uint8Array(16 * 12 * 4);
+  const frame = { data, width: 16, height: 12, ptsSeconds: 1.25, durationSeconds: 0.25,
+    keyframe: true, offset: 1024,
+    native: { pixels, rgba: data, width: 16, height: 12, format: 33, colorspace: 5, fullRange: 0 } };
+  const outputBytes = pixels.length + data.length;
+  const scratchBytes = 16 * 4;
+  for (const maxMemoryBytes of [outputBytes - 1, outputBytes + scratchBytes - 1]) {
+    await assert.rejects(deflate([frame], "threshold3=7", "yuva420p",
+      new MediaBudgetTracker({ maxMemoryBytes })), /maxMemoryBytes/);
+  }
+  const [filtered] = await deflate([frame], "threshold3=7", "yuva420p",
+    new MediaBudgetTracker({ maxMemoryBytes: outputBytes + scratchBytes }));
+  assert.deepEqual(filtered!.native!.pixels, new Uint8Array(yuva420Frame(16, 12, 80, [65535, 65535, 65535, 7])));
+  assert.equal(filtered!.native!.rgba, filtered!.data);
+  assert.equal(filtered!.ptsSeconds, frame.ptsSeconds);
+  assert.equal(filtered!.durationSeconds, frame.durationSeconds);
+  assert.equal(filtered!.offset, frame.offset);
+  assert.equal(filtered!.keyframe, frame.keyframe);
+  assert.deepEqual(pixels, yuva420Frame(16, 12, 80, [0, 0, 0, 0]));
+  assert.deepEqual(data, new Uint8Array(data.length));
+  await assert.rejects(deflate([frame], "", "yuva420p", new MediaBudgetTracker({ maxCpuMs: -1 })), /maxCpuMs/);
+  const controller = new AbortController();
+  const pending = deflate([frame], "", "yuva420p", new MediaBudgetTracker(), controller.signal);
   controller.abort();
   await assert.rejects(pending, { name: "AbortError" });
 });

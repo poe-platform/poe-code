@@ -18,7 +18,10 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} stdbuf mode white
         const script = "stdbuf " + args.map(arg => `'${arg}'`).join(" ") + " printf child";
         const result = await shell.exec(script);
         assert.deepEqual([result.exitCode, result.stdout], [item.exitCode, item.stdout], script);
-        assert.equal(result.stderr.includes("line buffering stdin is meaningless"), item.lineBufferError, script);
+        const diagnostic = runtime === "Rust"
+          ? "line buffering stdin is meaningless"
+          : "line buffering standard input is meaningless";
+        assert.equal(result.stderr.includes(diagnostic), item.lineBufferError, script);
         if (item.exitCode === 0) assert.equal(result.stderr, "", script);
       }
     }

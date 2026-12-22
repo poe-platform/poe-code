@@ -17,21 +17,22 @@ export function readPcxHeader(bytes: Uint8Array, size = bytes.length) {
   const stride = view.getUint16(66, true), encoding = bytes[2]!, planes = bytes[65]!;
   const bilevel = bytes[3] === 1 && planes === 1;
   const indexed = bytes[3] === 8 && planes === 1;
-  if (width <= 0 || height <= 0 || stride < (bilevel ? Math.ceil(width / 8) : width)) throw new Error("Invalid PCX dimensions or scanline size");
-  if (encoding > 1 || (!bilevel && (bytes[3] !== 8 || (planes !== 1 && planes !== 3 && planes !== 4)))) throw new Error("Unsupported PCX pixel layout");
+  const planarIndexed = bytes[3] === 1 && planes === 4;
+  if (width <= 0 || height <= 0 || stride < (bilevel || planarIndexed ? Math.ceil(width / 8) : width)) throw new Error("Invalid PCX dimensions or scanline size");
+  if (encoding > 1 || (!bilevel && !planarIndexed && (bytes[3] !== 8 || (planes !== 1 && planes !== 3 && planes !== 4)))) throw new Error("Unsupported PCX pixel layout");
   const x = view.getUint16(12, true), y = view.getUint16(14, true);
-  const metadata: ImageMetadata = { format: "pcx", width, height, channels: indexed ? 3 : planes, space: "srgb", depth: "uchar",
+  const metadata: ImageMetadata = { format: "pcx", width, height, channels: indexed || planarIndexed ? 3 : planes, space: "srgb", depth: "uchar",
     ...(left || top ? { virtualCanvas: { width, height, x: left, y: top } } : {}),
-    density: x || 72, resolution: { x, y, unit: "inch" }, hasAlpha: planes === 4, size };
-  return { metadata, stride, encoding, size, planes, bilevel, indexed };
+    density: x || 72, resolution: { x, y, unit: "inch" }, hasAlpha: !planarIndexed && planes === 4, size };
+  return { metadata, stride, encoding, size, planes, bilevel, indexed, headerPalette: planarIndexed ? new Uint8Array(bytes.subarray(16, 64)) : undefined };
 }
 
 // PCX stores padded monochrome, palette-indexed or RGB(A) rows. Share RLE validation between input paths.
 function* pcxPixels(header: ReturnType<typeof readPcxHeader>): Generator<number | Uint8Array, void, number | undefined> {
-  const { metadata: { width, height }, stride, encoding, size, planes, bilevel, indexed } = header;
+  const { metadata: { width, height, hasAlpha }, stride, encoding, size, planes, bilevel, indexed, headerPalette } = header;
   const pixelEnd = indexed ? size - 769 : size;
-  const palette = indexed ? new Uint8Array(768) : undefined;
-  if (palette) {
+  const palette = indexed ? new Uint8Array(768) : headerPalette;
+  if (indexed && palette) {
     if (pixelEnd < 128 || (yield pixelEnd) !== 12) throw new Error("Invalid PCX palette");
     for (let i = 0; i < palette.length; i++) {
       const value = yield pixelEnd + 1 + i;
@@ -39,7 +40,6 @@ function* pcxPixels(header: ReturnType<typeof readPcxHeader>): Generator<number 
       palette[i] = value;
     }
   }
-    ...(left || top ? { virtualCanvas: { width, height, x: left, y: top } } : {}),
   let offset = 128;
   function* byte(): Generator<number, number, number | undefined> {
     if (offset >= pixelEnd) throw new Error("Truncated PCX pixels");
@@ -61,15 +61,15 @@ function* pcxPixels(header: ReturnType<typeof readPcxHeader>): Generator<number 
     for (let x = 0; x < width; x += 1024) {
       const count = Math.min(1024, width - x), pixels = new Uint8Array(count * 4);
       for (let i = 0; i < count; i++) {
-        if (palette) {
+        if (headerPalette) {
           const position = (x + i) >> 3, mask = 128 >> ((x + i) & 7);
           let index = 0;
           for (let plane = 0; plane < planes; plane++) {
             if (row[plane * stride + position]! & mask) index |= 1 << plane;
           }
-          pixels[i * 4] = palette[index * 3]!;
-          pixels[i * 4 + 1] = palette[index * 3 + 1]!;
-          pixels[i * 4 + 2] = palette[index * 3 + 2]!;
+          pixels[i * 4] = headerPalette[index * 3]!;
+          pixels[i * 4 + 1] = headerPalette[index * 3 + 1]!;
+          pixels[i * 4 + 2] = headerPalette[index * 3 + 2]!;
         } else if (bilevel) {
           // ImageMagick's bilevel PCX convention is MSB first, with set bits black.
           const value = row[(x + i) >> 3]! & (128 >> ((x + i) & 7)) ? 0 : 255;

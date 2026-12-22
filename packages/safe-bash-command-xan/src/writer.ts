@@ -2,6 +2,12 @@ import { Budget } from "./budget.js";
 import type { Cell } from "./csv.js";
 
 interface Field { readonly bytes: Uint8Array; readonly raw?: Uint8Array }
+function view(short: Uint8Array[] | undefined, value: Cell["decoded"]): Uint8Array {
+  if (!short || value.length > 1) return value.view();
+  const key = value.length ? value.at(0)! : 256;
+  return short[key] ??= value.view();
+}
+
 export class Writer {
   private atStart = true;
   constructor(readonly delimiter: number, readonly budget: Budget) {}
@@ -9,10 +15,12 @@ export class Writer {
     const count = positions?.length ?? cells.length;
     this.budget.hold(count * 32);
     const fields: Field[] = [];
+    // At most 257 read-only views, covered by the wide row's per-column reservation.
+    const short: Uint8Array[] | undefined = count >= 256 ? [] : undefined;
     try {
       for (let index = 0; index < count; index++) {
         const cell = cells[positions ? positions[index]! : index]!;
-        fields.push({ bytes: cell.decoded.view(), ...(preserveRaw && cell.faithful ? { raw: cell.raw.view() } : {}) });
+        fields.push({ bytes: view(short, cell.decoded), ...(preserveRaw && cell.faithful ? { raw: view(short, cell.raw) } : {}) });
       }
       return await this.fields(fields);
     } finally { this.budget.release(count * 32); }

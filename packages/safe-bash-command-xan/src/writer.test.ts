@@ -1,0 +1,116 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { Budget, Bytes, LimitError } from "./budget.js";
+import type { Cell } from "./csv.js";
+import { defaultLimits } from "./options.js";
+import { Writer } from "./writer.js";
+
+function cell(decoded: readonly number[], raw = decoded, faithful = true): Cell {
+  const budget = new Budget(defaultLimits, new AbortController().signal);
+  const result = { decoded: new Bytes(budget), raw: new Bytes(budget), faithful };
+  for (const byte of decoded) result.decoded.push(byte);
+  for (const byte of raw) result.raw.push(byte);
+  return result;
+}
+
+for (const width of [255, 256, 257]) {
+  test(`short views are reused only within a wide ${width}-column row`, async t => {
+    const cells = Array.from({ length: width }, () => cell([120]));
+    const budget = new Budget(defaultLimits, new AbortController().signal);
+    const writer = new Writer(44, budget);
+    const view = t.mock.method(Bytes.prototype, "view");
+    const first = await writer.row(cells, undefined, true);
+    assert.equal(Buffer.from(first).toString(), Array(width).fill("x").join(",") + "\n");
+    assert.equal(view.mock.callCount(), width < 256 ? width * 2 : 1);
+    budget.release(first.length);
+    // Mutating a sink's output must not change the input or a later write.
+    first.fill(0);
+    cells[0]!.decoded.view()[0] = 121;
+    cells[0]!.raw.view()[0] = 121;
+    const before = view.mock.callCount();
+    const second = await writer.row(cells, undefined, true);
+    assert.equal(Buffer.from(second).toString(), "y," + Array(width - 1).fill("x").join(",") + "\n");
+    assert.equal(view.mock.callCount() - before, width < 256 ? width * 2 : 2);
+    budget.release(second.length);
+    assert.equal(budget.retained, 0);
+  });
+}
+
+test("all byte values and empty cells have distinct views, including repeated selections", async t => {
+  const cells = Array.from({ length: 257 }, (_, byte) => cell(byte === 256 ? [] : [byte]));
+  const positions = Array.from({ length: 514 }, (_, index) => 256 - index % 257);
+  const budget = new Budget(defaultLimits, new AbortController().signal);
+  const view = t.mock.method(Bytes.prototype, "view");
+  const output = await new Writer(44, budget).row(cells, positions);
+  assert.equal(view.mock.callCount(), 257);
+  const expected: number[] = [];
+  for (const [index, byte] of positions.entries()) {
+    if (index) expected.push(44);
+    if ([10, 13, 34, 44].includes(byte)) expected.push(34);
+    if (byte !== 256) expected.push(byte);
+    if (byte === 34) expected.push(34);
+    if ([10, 13, 34, 44].includes(byte)) expected.push(34);
+  }
+  expected.push(10);
+  assert.deepEqual(output, Uint8Array.from(expected));
+  budget.release(output.length);
+  assert.equal(budget.retained, 0);
+});
+
+test("raw and decoded output keep quoting, CR normalization and BOM handling", async () => {
+  const cells = [cell([120], [34, 120, 34]), cell([], [34, 34]), cell([13], [34, 13, 34]), cell([34], [34, 34, 34, 34]), cell([120], [121], false)];
+  const positions = Array.from({ length: 260 }, (_, index) => index % cells.length);
+  for (const raw of [false, true]) {
+    const budget = new Budget(defaultLimits, new AbortController().signal);
+    const writer = new Writer(44, budget);
+    const output = await writer.row(cells, positions, raw);
+    const row = raw ? ['"x"', '""', '"\r"', '""""', 'x'] : ['x', '', '"\r"', '""""', 'x'];
+    assert.equal(Buffer.from(output).toString(), positions.map(index => row[index]).join(",") + "\n");
+    budget.release(output.length);
+    const bom = cell([239, 187, 191]);
+    const bomWriter = new Writer(44, budget);
+    for (const prefix of ['"\ufeff",', '\ufeff,']) {
+      const result = await bomWriter.row([bom, cell([])], [0, ...Array<number>(255).fill(1)], true);
+      assert.equal(Buffer.from(result).toString(), prefix + ",".repeat(254) + "\n");
+      budget.release(result.length);
+    }
+    assert.equal(budget.retained, 0);
+  }
+});
+
+test("wide row reservations and work limits retain their exact boundaries", async () => {
+  const cells = [cell([120])];
+  const positions = Array<number>(256).fill(0);
+  for (const limits of [
+    { maxRetainedBytes: 8191 }, { maxRetainedBytes: 16383 }, { maxRetainedBytes: 16895 },
+    { maxOutputBytes: 511 }, { maxWork: 767 },
+    { maxRetainedBytes: 16896, maxOutputBytes: 512, maxWork: 768 },
+  ]) {
+    const budget = new Budget({ ...defaultLimits, ...limits }, new AbortController().signal);
+    const result = new Writer(44, budget).row(cells, positions, true);
+    if (limits.maxWork === 768) {
+      const output = await result;
+      assert.equal(output.length, 512);
+      assert.equal(budget.retained, 512);
+      budget.release(output.length);
+    } else {
+      await assert.rejects(result, (error: unknown) => error instanceof LimitError && error.limit === Object.keys(limits)[0]);
+    }
+    assert.equal(budget.retained, 0);
+  }
+});
+
+test("cancellation during a wide row yield releases both plans and output", async t => {
+  const controller = new AbortController();
+  const reason = new Error("cancel wide row");
+  const budget = new Budget(defaultLimits, controller.signal);
+  const checkpoint = budget.checkpoint.bind(budget);
+  t.mock.method(budget, "checkpoint", () => {
+    const pending = checkpoint();
+    if (pending) controller.abort(reason);
+    return pending;
+  });
+  await assert.rejects(new Writer(44, budget).row([cell([120])], Array<number>(33000).fill(0), true), error => error === reason);
+  assert.equal(controller.signal.aborted, true);
+  assert.equal(budget.retained, 0);
+});

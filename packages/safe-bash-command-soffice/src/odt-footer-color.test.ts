@@ -49,7 +49,8 @@ async function convert(input: Uint8Array, route: "command" | "file") {
       style("Parent", "paragraph", 'fo:color="#ff0000"') + style("Parent", "text", 'fo:color="#ffffff"') + style("Blue", "text", 'fo:color="#0000ff"'),
       style("Child", "paragraph", "", "Parent") + style("BlueChild", "text", "", "Blue") + style("Black", "text", 'fo:color="#000000"'));
     const {footer} = await convert(input, "command");
-    const expected = [["Red", [255, 0, 0]], ["Blue", [0, 0, 255]], ["Black", [0, 0, 0]], ["Nested Space Tab", [0, 0, 255]], ["Red", [255, 0, 0]], ["DefaultMissing", [0, 255, 0]]] as const;
+    // Tabs have no painted glyph; text:s still contributes its literal space.
+    const expected = [["Red", [255, 0, 0]], ["Blue", [0, 0, 255]], ["Black", [0, 0, 0]], ["Nested SpaceTab", [0, 0, 255]], ["Red", [255, 0, 0]], ["DefaultMissing", [0, 255, 0]]] as const;
     assert.deepEqual(footer.map(g => [g.unicode, [g.color.r, g.color.g, g.color.b].map(c => Math.round(c * 255))]), expected.flatMap(([text, color]) => Array.from(text, c => [c, color])));
   });
 }

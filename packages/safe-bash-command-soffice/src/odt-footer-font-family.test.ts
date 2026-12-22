@@ -78,7 +78,8 @@ async function convert(input: Uint8Array, route: "command" | "file") {
       style("Parent", "paragraph", 'style:font-name="Serif" fo:font-size="11pt"') + style("Parent", "text", 'fo:font-family="Arial"') + style("Mono", "text", 'fo:font-family="Courier New"'),
       style("Child", "paragraph", "", "Parent") + style("MonoChild", "text", "", "Mono") + style("Sans", "text", 'fo:font-family="Arial"'));
     const {footer, body} = await convert(input, "command");
-    const expected = [["Ré&", "LiberationSerif"], ["Mono", "LiberationMono"], ["Sans", "LiberationSans"], ["Nested Space Tab", "LiberationMono"], ["Serif", "LiberationSerif"], ["Default", "LiberationSerif"]];
+    // Inspect painted glyphs: tabs do not contribute a synthetic space.
+    const expected = [["Ré&", "LiberationSerif"], ["Mono", "LiberationMono"], ["Sans", "LiberationSans"], ["Nested SpaceTab", "LiberationMono"], ["Serif", "LiberationSerif"], ["Default", "LiberationSerif"]];
     assert.deepEqual(footer.map(g => [g.unicode, g.fontName]), expected.flatMap(([text, font]) => Array.from(text!, c => [c, font])));
     assert.deepEqual(footer.map(g => g.fontSize), expected.flatMap(([text]) => Array.from(text!, () => text === "Default" ? 12 : 11)));
     assert.equal(body.map(g => g.unicode).join(""), "BODY marker");

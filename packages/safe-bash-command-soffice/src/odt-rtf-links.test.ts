@@ -7,7 +7,7 @@ import { readDocument } from "safe-bash-command-pandoc";
 import { renderRtf } from "safe-bash-command-unrtf";
 import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from "./index.js";
 
-const span = (family: string, size: number, ...children: unknown[]) => ({t: "Span", c: [["", [], [["font-family", family], ["font-size", `${size}pt`]]], children]});
+const span = (family: string, size: number, ...children: unknown[]) => ({t: "Span", c: [["", [], [["font-family", family], ["color", "#000080"], ["font-size", `${size}pt`]]], children]});
 const encode = (value: string) => new TextEncoder().encode(value);
 function document(body: string) {
   return createStoredZipArchive({"content.xml": encode(`<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:automatic-styles><style:style style:name="Bold" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style></office:automatic-styles><office:body><office:text>${body}</office:text></office:body></office:document-content>`)});

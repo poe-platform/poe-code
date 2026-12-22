@@ -96,8 +96,9 @@ for (const route of ["command", "file"] as const) {
     const body = glyphs.filter(glyph => glyph.baselineY >= 150), footer = glyphs.filter(glyph => glyph.baselineY < 150);
     assert.equal(body.map(glyph => glyph.unicode).join(""), "BODY");
     assert.ok(body.every(glyph => glyph.fontName === (defaultBold ? "Helvetica-Bold" : "Helvetica")));
-    assert.equal(footer.map(glyph => glyph.unicode).join(""), "ABCDEFGHI J KLMNOP");
-    assert.deepEqual(footer.map(glyph => glyph.fontName), [true, true, false, true, false, true, true, false, true, true, true, true, true, true, false, defaultBold, false, defaultBold].map(bold => bold ? "LiberationSerif-Bold" : "LiberationSerif"));
+    // The authored tab is not a painted space; text:s remains visible.
+    assert.equal(footer.map(glyph => glyph.unicode).join(""), "ABCDEFGHIJ KLMNOP");
+    assert.deepEqual(footer.map(glyph => glyph.fontName), [true, true, false, true, false, true, true, false, true, true, true, true, true, false, defaultBold, false, defaultBold].map(bold => bold ? "LiberationSerif-Bold" : "LiberationSerif"));
     assert.ok(footer.find(glyph => glyph.unicode === "L")!.baselineY < footer.find(glyph => glyph.unicode === "K")!.baselineY);
   });
 

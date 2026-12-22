@@ -16,20 +16,55 @@ export function readSunHeader(bytes: Uint8Array, size = bytes.length) {
   const mono = type === 1 && depth === 1;
   const mapType = view.getUint32(24), mapLength = view.getUint32(28);
   const indexed = type === 1 && pixelBytes === 1 && mapType === 1;
-  const bgr = type === 1 && pixelBytes === 3;
+  const bgr = type === 1 && pixelBytes === 3, rle = type === 2 && pixelBytes === 1;
   if (indexed ? !mapLength || mapLength > 768 || mapLength % 3 !== 0
-    : !(type === 1 ? mono || pixelBytes === 1 || pixelBytes === 3 : type === 3 && (pixelBytes === 3 || pixelBytes === 4)) || mapType !== 0 || mapLength !== 0)
+    : (!rle && !(type === 1 ? mono || pixelBytes === 1 || pixelBytes === 3 : type === 3 && (pixelBytes === 3 || pixelBytes === 4))) || mapType !== 0 || mapLength !== 0)
     throw new Error("Unsupported SUN pixel layout");
   const stride = Math.ceil(width * depth / 16) * 2, offset = 32 + mapLength;
-  if (size - offset < stride * height) throw new Error("Truncated SUN pixels or palette");
+  const length = rle ? view.getUint32(16) : stride * height;
+  if (!length || size - offset < length) throw new Error("Truncated SUN pixels or palette");
   const channels = !indexed && (mono || pixelBytes === 1) ? 1 : pixelBytes === 4 ? 4 : 3;
   const metadata: ImageMetadata = { format: "sun", width, height, channels, space: channels === 1 ? "b-w" : "srgb", depth: "uchar", bitsPerSample: mono ? 1 : 8, density: 72, hasAlpha: channels === 4, size, ...(indexed ? { isPalette: true } : {}) };
-  return { metadata, stride, bgr, mono, pixelBytes, offset, mapLength };
+  return { metadata, stride, bgr, mono, pixelBytes, offset, mapLength, rle, length };
 }
 
 // Type 1 stores monochrome, grayscale, indices or BGR; type 3 stores RGB or ARGB. Rows are top-first and word-aligned.
 function* sunPixels(header: ReturnType<typeof readSunHeader>): Generator<{ position: number; length: number } | Uint8Array, void, Uint8Array> {
   const { metadata: { width, height, channels }, stride, bgr, mono, pixelBytes, offset, mapLength } = header;
+  if (header.rle) {
+    let offset = 32, bytes: Uint8Array = new Uint8Array(0), index = 0, remaining = 0, value = 0;
+    function* byte(): Generator<{ position: number; length: number }, number, Uint8Array> {
+      if (index === bytes.length) {
+        if (offset === 32 + header.length) throw new Error("Truncated SUN pixels");
+        bytes = yield { position: offset, length: Math.min(4096, 32 + header.length - offset) };
+        offset += bytes.length; index = 0;
+      }
+      return bytes[index++]!;
+    }
+    // Type 2 uses 0x80, count, value runs (count + 1 samples), or 0x80, 0
+    // for a literal 0x80. Runs include padding and may cross row boundaries.
+    for (let y = 0; y < height; y++) for (let x = 0; x < stride; x += 1024) {
+      const count = Math.min(1024, stride - x), pixels = Math.min(count, Math.max(0, width - x));
+      const data = new Uint8Array(pixels * 4);
+      for (let i = 0; i < count; i++) {
+        if (!remaining) {
+          value = yield* byte(); remaining = 1;
+          if (value === 128) {
+            const count = yield* byte();
+            if (count) { remaining = count + 1; value = yield* byte(); }
+          }
+          if (remaining > stride * height - (y * stride + x + i)) throw new Error("Invalid SUN run length");
+        }
+        remaining--;
+        if (i < pixels) {
+          data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = value;
+          data[i * 4 + 3] = 255;
+        }
+      }
+      if (data.length) yield data;
+    }
+    return;
+  }
   // Copy the component planes: retained sources may reuse their read buffer.
   const palette = mapLength ? new Uint8Array(yield { position: 32, length: mapLength }) : undefined;
   const colors = mapLength / 3;

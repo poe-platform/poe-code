@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {it} from "node:test";
+import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
@@ -9,6 +10,8 @@ import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, run
 import {rtfTextSteps, type RtfTextStep} from "./rtf-text.js";
 import references from "./fixtures/docx-rtf-formtext/expected.json" with {type: "json"};
 import fillinReferences from "./fixtures/docx-odt-fillin-field/expected.json" with {type: "json"};
+
+import checkboxReferences from "./fixtures/docx-rtf-checkbox/expected.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
@@ -72,7 +75,7 @@ for (const reference of references) it(`retains only legacy FORMTEXT in RTF: ${r
   assert.deepEqual(files.get("/source.docx"), input);
 });
 
-for (const [name, answer] of [["docx-rtf-formtext/legacy-text", "Alex"], ["docx-odt-fillin-field/default-body-simple", "Grace Hopper"]])
+for (const [name, answer] of [["docx-rtf-formtext/legacy-text", "Alex"], ["docx-odt-fillin-field/default-body-simple", "Grace Hopper"], ["docx-rtf-checkbox/legacy-checkbox-on", ""]])
 it(`exposes the same form field through the command route: ${name}`, async () => {
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/${name}.docx`, import.meta.url)));
   const fs = createMemoryFuseFileSystem();
@@ -124,7 +127,7 @@ it("preserves an entirely empty form paragraph", async () => {
 });
 
 it("keeps unsupported form instructions as cached text", async () => {
-  const instructions = ['FORMCHECKBOX', 'FORMDROPDOWN', 'FORMTEXT extra', 'FORMTEXT'.padEnd(257)];
+  const instructions = ['FORMCHECKBOX extra', 'FORMCHECKBOX'.padEnd(257), 'FORMDROPDOWN', 'FORMTEXT extra', 'FORMTEXT'.padEnd(257)];
   const output = await convert(instructions.map(instruction => field(instruction, run("Cache"))).join(""));
   assert.equal(fieldGroups(decode(output)).length, 0);
   assert.equal(inspect(output).text, "Cache".repeat(instructions.length) + "\n");
@@ -142,7 +145,7 @@ it("keeps the legacy form result in ODT without using a FILLIN element", async (
   assert.ok(!content.includes("text:text-input"));
 });
 
-for (const inputName of ["docx-rtf-formtext/legacy-text", "docx-odt-fillin-field/default-body-complex"])
+for (const inputName of ["docx-rtf-formtext/legacy-text", "docx-odt-fillin-field/default-body-complex", "docx-rtf-checkbox/legacy-checkbox-off"])
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
 it(`keeps RTF form export atomic and releases scratch storage (${inputName}, ${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
@@ -157,7 +160,7 @@ it(`keeps RTF form export atomic and releases scratch storage (${inputName}, ${m
   t.mock.method(PagedStorage.prototype, "write", async function(this: InstanceType<typeof PagedStorage>, position: number, bytes: Uint8Array) {
     assert.ok(bytes.length <= 16384);
     await this.prepare();
-    if (decode(bytes).includes("FORMTEXT")) {
+    if (decode(bytes).includes(inputName.includes("checkbox") ? "FORMCHECKBOX" : "FORMTEXT")) {
       reached = true;
       if (mode === "storage failure") throw failure;
       if (mode === "cancel storage") controller.abort(failure);
@@ -250,4 +253,55 @@ it("retains empty FILLIN answers and prompts, including an entirely empty paragr
   const rtf = decode(await convert(field('FILLIN ""', run("Current"))));
   assert.deepEqual(inputMetadata(rtf, "ffname"), []);
   assert.deepEqual(inputMetadata(rtf, "ffdeftext"), ["Current"]);
+});
+
+// Recorded @matbee/libreoffice-converter 2.7.2 (wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0).
+// All three legacy states reread as an unchecked Bookmark checkbox; enhanced
+// name/default/help metadata is not implemented by RtfExport::WriteFormData.
+// Modern controls remain static glyphs. The reference never runs in CI.
+function* xmlElements(node: XmlElement): Generator<XmlElement> {
+  yield node;
+  for (const child of node.children) yield* xmlElements(child);
+}
+for (const reference of checkboxReferences) it(`retains recorded RTF checkbox structure: ${reference.name}`, async () => {
+  const fixture = (suffix: string) => new Uint8Array(readFileSync(new URL(`./fixtures/docx-rtf-checkbox/${reference.name}${suffix}`, import.meta.url)));
+  const input = fixture(".docx"), recordedRtf = fixture(".rtf"), reread = fixture("-reread.docx");
+  for (const [bytes, hash] of [[input, reference.inputSHA256], [recordedRtf, reference.rtfSHA256], [reread, reference.rereadSHA256]] as const)
+    assert.equal(createHash("sha256").update(bytes).digest("hex"), hash);
+  const files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "rtf", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(createHash("sha256").update(files.get("/source.docx")!).digest("hex"), reference.inputSHA256);
+  const output = files.get("/source.rtf")!, groups = fieldGroups(decode(output));
+  assert.equal(groups.length, reference.fields);
+  assert.deepEqual(groups.map(decode), Array<string>(reference.fields).fill("{\\field{\\*\\fldinst FORMCHECKBOX}{\\fldrslt }}"));
+  assert.equal(inspect(output).text.split("\n").join(""), reference.text);
+  assert.deepEqual(files.get("/source.docx"), input);
+  // Independently recorded RTF export and DOCX reread establish field type,
+  // result, and reference state limits, beyond raw token counts or visible text.
+  const recordedGroups = fieldGroups(decode(recordedRtf));
+  assert.equal(recordedGroups.length, reference.fields);
+  for (const group of recordedGroups) {
+    assert.ok(decode(group).includes("{ FORMCHECKBOX }"));
+    assert.equal(inspect(group).text, "");
+  }
+  const nodes = [...xmlElements(parseXml(decode(readZipArchiveEntries(reread).get("word/document.xml")), {retainContent: true}))];
+  assert.equal(nodes.filter(node => node.localName === "checkBox").length, reference.fields);
+  assert.equal(nodes.filter(node => node.localName === "ffData").length, reference.fields);
+  assert.deepEqual(nodes.filter(node => node.localName === "instrText").map(node => node.content.map(part => part.kind === "text" ? part.text : "").join("").trim()), Array<string>(reference.fields).fill("FORMCHECKBOX"));
+  for (const data of nodes.filter(node => node.localName === "ffData")) {
+    assert.equal(data.children.find(node => node.localName === "name")?.attributes.find(attribute => attribute.localName === "val")?.value, "Bookmark");
+    assert.ok(![...xmlElements(data)].some(node => node.localName === "checked" || node.localName === "default"));
+  }
+  assert.equal(nodes.filter(node => node.localName === "t").map(node => node.content.map(part => part.kind === "text" ? part.text : "").join("")).join(""), reference.text);
+});
+
+it("keeps split, adjacent and empty checkbox anchors without leaking cached glyphs", async () => {
+  const checkbox = field(" formcheckbox ".padEnd(256), run("stale glyph"));
+  const output = await convert(checkbox + run("Before ") + checkbox + field("FORMTEXT", run("Current")) + checkbox + run(" After") + checkbox);
+  assert.deepEqual(fieldGroups(decode(output)).map(group => inspect(group).text), ["", "", "Current", "", ""]);
+  assert.equal(inspect(output).text, "Before Current After\n");
+  const empty = await convert(field("FORMCHECKBOX", ""));
+  assert.equal(fieldGroups(decode(empty)).length, 1);
+  assert.equal(inspect(empty).text, "\n");
 });

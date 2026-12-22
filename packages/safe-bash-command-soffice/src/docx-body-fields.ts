@@ -5,6 +5,7 @@ export interface DocxConditionalInstruction {
 }
 
 export type DocxDocumentField = {id: number; fixed: boolean} & (
+  {name: "form-checkbox"} |
   {name: "form-dropdown"; entries: import("./retained-input.js").SofficeSnapshot; selected: number; form: Partial<Record<"name" | "Help" | "Hint", import("./retained-input.js").SofficeSnapshot>>} |
   {name: "title" | "keywords" | "subject" | "editing-cycles" | "description" | "initial-creator" | "creator"} |
   {name: "form-text"; form?: Partial<Record<"name" | "Content" | "Help" | "Hint" | "Type", import("./retained-input.js").SofficeSnapshot>>} |
@@ -455,7 +456,7 @@ export class DocxBodyFields {
   }
 
   get legacyCheckbox(): number | undefined {
-    return this.depth === 1 && this.result && this.instruction.trim().toUpperCase() === "FORMCHECKBOX" ? this.id : undefined;
+    return this.depth === 1 && this.result && this.instruction.length <= 256 && this.instruction.trim().toUpperCase() === "FORMCHECKBOX" ? this.id : undefined;
   }
 
   get customProperty(): {property: string; id: number; fixed: boolean} | undefined {

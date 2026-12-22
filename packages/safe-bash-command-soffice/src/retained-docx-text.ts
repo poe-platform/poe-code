@@ -994,6 +994,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const key = await literal(stringVariableKey(previous.variable));
           await stringVariables.set(key, key);
         }
+        // RTF keeps the legacy type with an empty result, regardless of state.
+        if (type === "separate" && documentBlocks && !documentBlocks.preserveTextCase && !pdf && fields.legacyCheckbox !== undefined) {
+          fieldEnd = {name: "form-checkbox", id: fields.legacyCheckbox, fixed: false};
+          fields.suppress = true;
+          formText = true;
+        }
         if (type === "separate" && (plainText || documentBlocks && !documentBlocks.preserveTextCase) && fields.stringInput) fields.suppress = true;
         if (type === "separate" && (stringVariables || pdf) && fields.stringInput) fields.document = fields.stringInput;
         const reference = type === "separate" && (stringVariables || pdfStringReferences) ? fields.stringReference : undefined;

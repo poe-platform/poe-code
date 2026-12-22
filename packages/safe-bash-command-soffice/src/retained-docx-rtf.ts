@@ -228,6 +228,8 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
           }
           await append("}}}}{\\fldrslt {}}}");
         }
+        if (next.value.start === position && next.value.length === 0 && next.value.documentField?.name === "form-checkbox")
+          await append("{\\field{\\*\\fldinst FORMCHECKBOX}{\\fldrslt }}");
         // Empty results retain a field boundary without placeholder text.
         if (next.value.start === position && next.value.length === 0 && (next.value.documentField?.name === "form-text" || next.value.documentField?.name === "text-input") && field === undefined) {
           field = next.value.documentField.id;

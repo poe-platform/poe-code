@@ -1,0 +1,42 @@
+[
+  {
+    "name": "legacy-checkbox-off",
+    "fields": 1,
+    "text": "Before  AfterUnchanged ordinary text.",
+    "inputSHA256": "ce4c370301989ba454bbe63926fe8685608b60acf0c84eb015b264cdffe741ff",
+    "rtfSHA256": "f16e69297a0297b3521f73692de8ea0505d232a11ccb30fbbd2674113ef7ab95",
+    "rereadSHA256": "19e0a6f512aee6f4ea26724f963e42678f7c7d8266e42a704f53116c1d9c50e1"
+  },
+  {
+    "name": "legacy-checkbox-on",
+    "fields": 1,
+    "text": "Before  AfterUnchanged ordinary text.",
+    "inputSHA256": "cf992b702ee9b200bcbb4386360253ad7f1f2e345eb0a81c85e2dddd1505edbf",
+    "rtfSHA256": "f16e69297a0297b3521f73692de8ea0505d232a11ccb30fbbd2674113ef7ab95",
+    "rereadSHA256": "19e0a6f512aee6f4ea26724f963e42678f7c7d8266e42a704f53116c1d9c50e1"
+  },
+  {
+    "name": "legacy-checkbox-default",
+    "fields": 1,
+    "text": "Before  AfterUnchanged ordinary text.",
+    "inputSHA256": "7cb95691ebbc0deff40d8095f4967f7b997d75f28d0e82442fcfa91913978214",
+    "rtfSHA256": "f16e69297a0297b3521f73692de8ea0505d232a11ccb30fbbd2674113ef7ab95",
+    "rereadSHA256": "19e0a6f512aee6f4ea26724f963e42678f7c7d8266e42a704f53116c1d9c50e1"
+  },
+  {
+    "name": "modern-checkbox-off",
+    "fields": 0,
+    "text": "Before \u2610 AfterUnchanged ordinary text.",
+    "inputSHA256": "fb2f8dbacef4a42f98e5aee122a178decb0e03daf59331f336d420f30224b7d6",
+    "rtfSHA256": "5c6b047f71ff9416c01fdef68eb30e9dc56b647e65505d6191f65fdf8f00b161",
+    "rereadSHA256": "e523678c463b0a63580bb9ecacc806abf405025207f36733d1163f4bcedf411a"
+  },
+  {
+    "name": "modern-checkbox-on",
+    "fields": 0,
+    "text": "Before \u2612 AfterUnchanged ordinary text.",
+    "inputSHA256": "2499a46c947dcd3e482285858678f3f0bad5e83bddc535a3cb690a29ff49dc6b",
+    "rtfSHA256": "959657626e50d009e55fa4873c3c20929fd6323cd6c9ddb9ab7b0c68ad76a6a7",
+    "rereadSHA256": "6752657ca382e6c7ec6a58db28ffff38ac251ae3cbede99fe423774760cd4b65"
+  }
+]

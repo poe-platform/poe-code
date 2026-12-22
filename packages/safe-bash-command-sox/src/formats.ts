@@ -152,7 +152,9 @@ export function writeFormat(
   tags: MediaDocument["metadata"],
   bits: number,
   floating: boolean,
-  memory = new AudioMemory()
+  memory: AudioMemory,
+  maxOutputBytes: number,
+  charge: (samples: number) => void
 ): Uint8Array {
   const type = options.type ?? "wav";
   const id = formatId({
@@ -183,6 +185,30 @@ export function writeFormat(
             bits +
             (bits === 8 ? "" : type === "wav" ? "le" : "be"));
   const duration = pcm.channels[0]!.length;
+  const samples = duration * pcm.channels.length;
+  const narrow = (type === "raw" || id === "aiff") &&
+    ["pcm_s8", "pcm_s16le", "pcm_s16be"].includes(codec);
+  let narrowBytes = 0;
+  if (narrow) {
+    narrowBytes = samples * bits / 8;
+    if (id === "aiff") {
+      narrowBytes += 54 + narrowBytes % 2;
+      for (const value of [tags.title, tags.custom?.author, tags.copyright, tags.comment]) {
+        if (!value) continue;
+        charge(value.length);
+        let bytes = 0;
+        for (const character of value) {
+          const point = character.codePointAt(0)!;
+          bytes += point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
+        }
+        narrowBytes += 8 + bytes + bytes % 2;
+      }
+    }
+    // Include AIFF chunks and padding before the serializer allocates any buffers.
+    if (!Number.isSafeInteger(narrowBytes) || narrowBytes > maxOutputBytes)
+      throw new Error("Output byte limit exceeded");
+    charge(samples);
+  }
   const doc: MediaDocument = {
     containerFormat: type,
     timescale: pcm.sampleRate,
@@ -218,13 +244,25 @@ export function writeFormat(
   };
   // The external serializers retain packet arrays and codec scratch. Admit
   // their existing codec ceiling plus linear PCM/packet storage before entry.
-  const samples = duration * pcm.channels.length;
   const compressed = ["flac", "mp3", "ogg", "vorbis"].includes(type);
-  const maximum = 65536 + samples * 16;
+  const maximum = Math.max(65536 + samples * 16, narrowBytes);
   const releaseEncoding = memory.reserve(maximum * 4 + (compressed ? 64 * 65536 * 8 : 0));
-  const bytes = memory.allocate(maximum, () => format.serialize(doc, {
-    audioCodec: codec, sampleFormat: bits > 16 ? "s32" : "s16"
-  }));
+  const bytes = memory.allocate(maximum, () => {
+    if (narrow) {
+      // Effects are finished. Narrow their owned channels in place so the shared
+      // FFmpeg serializer sees exact integers without another full signal copy.
+      const scale = 2 ** (bits - 1);
+      for (const channel of pcm.channels) {
+        for (let frame = 0; frame < channel.length; frame++) {
+          if (frame % 4096 === 0) charge(0);
+          channel[frame] = Math.max(-scale, Math.min(scale - 1, Math.round(channel[frame]! * scale))) / scale;
+        }
+      }
+    }
+    return format.serialize(doc, {
+      audioCodec: codec, sampleFormat: bits > 16 ? "s32" : "s16"
+    });
+  });
   releaseEncoding();
   return bytes;
 }

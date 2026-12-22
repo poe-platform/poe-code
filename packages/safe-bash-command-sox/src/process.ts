@@ -880,7 +880,8 @@ export function processAudio(
     if (output.reverseNibbles || output.reverseBits) charge(payloadBytes);
     const bytes =
       !wav
-        ? writeFormat(pcm, output, tags, bits, floating, memory)
+        ? writeFormat(pcm, output, tags, bits, floating, memory,
+          (limits.maxOutputBytes ?? 32 * 1024 * 1024) - outputBytes, charge)
         : memory.allocate(wavSize!, () => encodeWav(pcm, {
             bitsPerSample: bits as WavOptions["bitsPerSample"] & number,
             float: floating,

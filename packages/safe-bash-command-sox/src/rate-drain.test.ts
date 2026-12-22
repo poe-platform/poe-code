@@ -82,8 +82,9 @@ it.each([1, 2])("charges quick interpolation for 220 frames across %s channels",
 
 it.each([1, 2])("preserves exact work and byte limits for %s channels", async channels => {
   // Decode, combine, input clipping and effect admission: 4 * 60 samples.
-  // Interpolation, output clipping and concatenation: 6 * 220, plus chain admission.
-  const limits = { maxSamples: 220 * channels, maxWorkSamples: 1560 * channels + 1,
+  // Interpolation, output clipping, concatenation and PCM16 narrowing: 7 * 220,
+  // plus chain admission.
+  const limits = { maxSamples: 220 * channels, maxWorkSamples: 1780 * channels + 1,
     maxInputBytes: 120 * channels, maxOutputBytes: 440 * channels };
   const result = await run(channels, limits);
   expect(result.exitCode, result.stderr).toBe(0);

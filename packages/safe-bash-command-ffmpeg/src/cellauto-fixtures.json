@@ -493,5 +493,215 @@
       37,
       54
     ]
+  },
+  {
+    "name": "16/cellauto/scroll/active",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "cellauto=s=16x8:r=4:seed=42:ratio=0.5:full=1:scroll=1",
+      "-t",
+      "1",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "limits": {
+      "maxFrames": 8,
+      "maxPixelsPerFrame": 512,
+      "maxOutputBytes": 8192,
+      "maxCpuMs": 2000,
+      "maxMemoryBytes": 8388608
+    },
+    "sha256": "392e17e72dc9832ba82930fd9ae1122b55367f80dc70537e5648490f72e737b1",
+    "lit": [
+      67,
+      66,
+      68,
+      69
+    ]
+  },
+  {
+    "name": "16/cellauto/scroll/baseline",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "cellauto=s=16x8:r=4:seed=42:ratio=0.5:full=1:scroll=0",
+      "-t",
+      "1",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "limits": {
+      "maxFrames": 8,
+      "maxPixelsPerFrame": 512,
+      "maxOutputBytes": 8192,
+      "maxCpuMs": 2000,
+      "maxMemoryBytes": 8388608
+    },
+    "sha256": "3c64e0e16450bb54292da6e3ff66935fef91459a32da936791778aee33b25544",
+    "lit": [
+      67,
+      66,
+      68,
+      69
+    ]
+  },
+  {
+    "name": "24/cellauto/scroll/active",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "cellauto=s=24x12:r=4:seed=42:ratio=0.5:full=1:scroll=1",
+      "-t",
+      "1",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "limits": {
+      "maxFrames": 8,
+      "maxPixelsPerFrame": 512,
+      "maxOutputBytes": 8192,
+      "maxCpuMs": 2000,
+      "maxMemoryBytes": 8388608
+    },
+    "sha256": "f11613ea17f6b9a12ce5182b03270848a0313e6ac6dc5f051011c69132e71b7c",
+    "lit": [
+      147,
+      150,
+      155,
+      152
+    ]
+  },
+  {
+    "name": "24/cellauto/scroll/baseline",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "cellauto=s=24x12:r=4:seed=42:ratio=0.5:full=1:scroll=0",
+      "-t",
+      "1",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "limits": {
+      "maxFrames": 8,
+      "maxPixelsPerFrame": 512,
+      "maxOutputBytes": 8192,
+      "maxCpuMs": 2000,
+      "maxMemoryBytes": 8388608
+    },
+    "sha256": "4711812813fc3e7bd94e76b62c983f4e2d50efe5604b95b3a75431b014ed2ceb",
+    "lit": [
+      147,
+      150,
+      155,
+      152
+    ]
+  },
+  {
+    "name": "32/cellauto/scroll/active",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "cellauto=s=32x16:r=4:seed=42:ratio=0.5:full=1:scroll=1",
+      "-t",
+      "1",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "limits": {
+      "maxFrames": 8,
+      "maxPixelsPerFrame": 512,
+      "maxOutputBytes": 8192,
+      "maxCpuMs": 2000,
+      "maxMemoryBytes": 8388608
+    },
+    "sha256": "f483a232682f151fbdb8c7a93e3ac8d193dec22c3d145ba282a699b660fbfbe3",
+    "lit": [
+      256,
+      259,
+      268,
+      273
+    ]
+  },
+  {
+    "name": "32/cellauto/scroll/baseline",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "cellauto=s=32x16:r=4:seed=42:ratio=0.5:full=1:scroll=0",
+      "-t",
+      "1",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "limits": {
+      "maxFrames": 8,
+      "maxPixelsPerFrame": 512,
+      "maxOutputBytes": 8192,
+      "maxCpuMs": 2000,
+      "maxMemoryBytes": 8388608
+    },
+    "sha256": "7a1e4bf161b921a58d99cbe8d2dc054dedffad12bd66fbef8e74d5e119fd6c9b",
+    "lit": [
+      256,
+      259,
+      268,
+      273
+    ]
   }
 ]

@@ -5,6 +5,35 @@ import { Volume } from "memfs";
 import { createFfmpegCommand } from "./index.js";
 import { executeWithVolume } from "./test-filesystem.test.js";
 import fixtures from "./cellauto-fixtures.json" with { type: "json" };
+import { MediaBudgetTracker } from "@poe-code/mp4-ast";
+import { renderCellauto } from "./cellauto.js";
+
+it("rejects invalid cellauto scroll options", () => {
+  for (const scroll of ["-1", "2", "0.5", "invalid"]) {
+    const render = renderCellauto(16, 8, 4, 4, { scroll }, new MediaBudgetTracker());
+    assert.throws(() => render.next(), /cellauto: invalid scroll/);
+  }
+});
+
+it("keeps one history buffer while scrolling across multiple wraps", () => {
+  const budget = new MediaBudgetTracker();
+  const render = renderCellauto(16, 8, 20, 4, { seed: "42", scroll: "1" }, budget);
+  let result = render.next();
+  while (!result.done) result = render.next();
+  assert.equal(result.value.length, 20);
+  assert.equal(budget.getStats().currentMemoryBytes, 20 * 16 * 8 * 4);
+  assert.equal(budget.getStats().peakMemoryBytes, 20 * 16 * 8 * 4 + 16 * 8 + 16 + 288);
+});
+
+it("checks CPU during cellauto prefill and releases its history on failure", () => {
+  const budget = new MediaBudgetTracker();
+  const reason = new Error("generation CPU limit");
+  let checks = 0;
+  budget.checkCpu = () => { if (++checks === 4) throw reason; };
+  const render = renderCellauto(16, 8, 4, 4, { seed: "42", scroll: "1" }, budget);
+  assert.throws(() => { while (!render.next().done) { /* drain cooperative work */ } }, error => error === reason);
+  assert.equal(budget.getStats().currentMemoryBytes, 0);
+});
 
 // Recorded FFmpeg 7.0.2 RGB24 output, independently checked against rule 110.
 for (const fixture of fixtures) {

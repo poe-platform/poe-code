@@ -11,10 +11,12 @@ export function* renderCellauto(
   const rule = Number(options.rule ?? 110);
   const full = Number(options.start_full ?? options.full ?? 1);
   const stitch = Number(options.stitch ?? 1);
+  const scroll = Number(options.scroll ?? 1);
   if (!Number.isFinite(ratio) || ratio < 0 || ratio > 1) throw new Error("cellauto: invalid random_fill_ratio");
   if (!Number.isInteger(seed) || seed < -1 || seed > 0xffffffff) throw new Error("cellauto: invalid random_seed");
   if (!Number.isInteger(rule) || rule < 0 || rule > 255) throw new Error("cellauto: invalid rule");
   if (![0, 1].includes(full) || ![0, 1].includes(stitch)) throw new Error("cellauto: invalid full or stitch");
+  if (![0, 1].includes(scroll)) throw new Error("cellauto: invalid scroll");
   const inline = options.pattern ?? options.p;
   if (inline !== undefined && pattern !== undefined) throw new Error("cellauto: Only one of the filename or pattern options can be used");
   const frames: MediaVideoFrame[] = [];
@@ -76,7 +78,7 @@ export function* renderCellauto(
       }
       budget.allocateMemory(count * 4);
       const data = new Uint8Array(count * 4);
-      const first = filled === height ? (row + 1) % height : 0;
+      const first = scroll && filled === height ? (row + 1) % height : 0;
       for (let pixel = 0; pixel < count; pixel++) {
         if (pixel % 1024 === 0) { budget.checkCpu(); yield; }
         const value = grid[(first * width + pixel) % count]! * 255;

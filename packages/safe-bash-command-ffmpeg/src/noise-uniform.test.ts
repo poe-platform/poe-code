@@ -43,7 +43,7 @@ for (const size of Object.keys(reference.inputs)) {
   }
 }
 
-for (const option of ["c0s=-1", "c3s=101", "all_seed=-2", "c0_seed=2147483648", "c0s=NaN", "c4s=12", "alls=12:allf=a", "alls=12:allf=p"]) {
+for (const option of ["c0s=-1", "c3s=101", "all_seed=-2", "c0_seed=2147483648", "c0s=NaN", "c4s=12", "alls=12:allf=u+p", "alls=12:allf=4"]) {
   it(`rejects unsupported noise ${option} before replacing output`, async () => {
     const result = await run("8x8", `noise=${option}`);
     assert.notEqual(result.exitCode, 0);

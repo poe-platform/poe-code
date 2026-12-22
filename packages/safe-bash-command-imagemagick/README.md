@@ -126,6 +126,8 @@ The separate raw-pixel `stream` and XML/MSL `conjure` entrypoints are not implem
 
 Read DPX with `magick input.dpx output.png` or `magick dpx:input.dpx output.png`; `identify` accepts both forms. Both byte orders support one uncompressed unsigned grayscale, RGB, RGBA, or ABGR element with 8-bit or 16-bit samples, or 10-bit and 12-bit filled samples.
 
+Use `magick input.png PNG00:output.png` to retain the source PNG color type and storage depth, including opaque RGBA and 16-bit storage after `-depth 8` quantization. Indexed PNG00 output follows ImageMagick by omitting palette transparency; use ordinary PNG, PNG32, or PNG64 output to retain transparency.
+
 Read VIPS with `magick input.vips output.png` or `magick vips:input.vips output.png`. Both byte orders support uncoded unsigned 8-bit and 16-bit grayscale, grayscale/alpha, sRGB, and RGBA input; `identify` reads dimensions without decoding the raster.
 
 Read WPG level-1 bitmaps with `magick input.wpg output.png` or `magick wpg:input.wpg output.png`; `identify` accepts both forms. Indexed and RGB bitmaps and page selectors are supported. Encrypted, level-2, and rotated bitmaps are unsupported.

@@ -5,7 +5,7 @@ import { isMpc, mpcCachePath, mpcHeader, mpcStoredPixels, mpcSource } from "./mp
 import { rawPartitionPaths } from "./raw-rgb.js";
 import { decodeMagickImage as decodeImage } from "./image-raster.js";
 import { magickInput, type StoredMagickImage } from "./stored-stack.js";
-import { encodeStoredImage, heifOutputOptions, heifOutputProperties, isRawCoder, type OutputEncodeOptions, type StoredRawImage } from "./raw-output.js";
+import { encodeStoredImage, heifOutputOptions, heifOutputProperties, isRawCoder, pngSourceOptions, type OutputEncodeOptions, type StoredRawImage } from "./raw-output.js";
 import { EncodedSnapshots } from "./encoded-snapshots.js";
 import { decodeFileImage } from "./image-raster.js";
 import { readImageMetadataFromSource, tryPdfMetadata, readImageMetadata, tryImageFile, UnsupportedStoredResource, UnsupportedImageFormat, type ImageMetadata, type SharpInputOptions, type StoredRgbaImage, type RgbaImage, type ImageByteSource } from "@poe-code/image-ast/portable";
@@ -75,6 +75,7 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
                 runYieldCheckpoint(signal);
                 if (encoding.format === "mpc" && path === "-") throw new Error("MPC output requires a filename for its pixel cache");
                 encoding = { ...encoding, outputFilename: path };
+                if (encoding.format === "png" && encoding.pngCoder === "png00") encoding = pngSourceOptions(image, encoding);
                 if (encoding.format === "pnm" && encoding.inputType === "truecolor") encoding = { ...encoding, format: "ppm", netpbmAscii: false };
                 if (encoding.format === "pnm" && !image.storedNetpbmPages?.length && (image as StoredMagickImage)[magickInput]?.imageType?.startsWith("Grayscale")) encoding = { ...encoding, format: "pgm" };
                 if (["heic", "heif", "avif"].includes(encoding.format)) {

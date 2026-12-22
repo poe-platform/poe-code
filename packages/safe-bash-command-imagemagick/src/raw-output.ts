@@ -29,6 +29,16 @@ export type RawCoder = "rgb" | "rgba" | "rgbo" | "bgr" | "bgra" | "bgro" | "gray
 export type ImageFormat = "cip" | "mat" | "rgf" | "pict" | "avs" | "aai" | "pcd" | "dpx" | "pgx" | "vicar" | "sgi" | "isobrl" | "isobrl6" | RasterFormat | RawCoder | "map" | "farbfeld" | "mono" | "pal" | "mpc" | "h" | "yuv" | "brf" | "dds" | "dcx";
 export type OutputEncodeOptions = Omit<RasterOptions, "format"> & { format: ImageFormat; inputType?: string | undefined; rawInterlace?: "line" | "plane" | "partition" | undefined; rawDefines?: Readonly<Record<string, string>> | undefined; jpegExtent?: number | undefined; webpTargetSize?: number | undefined; webpPass?: number | undefined };
 
+export function pngSourceOptions(image: Pick<RgbaImage, "properties">, options: OutputEncodeOptions): OutputEncodeOptions {
+    // PNG00 uses the source coder's storage layout, independently of pixel depth
+    // and automatic PNG optimization. Explicit indexed output also omits tRNS.
+    const color = Number(image.properties?.["png:IHDR.color-type-orig"]);
+    const depth = Number(image.properties?.["png:IHDR.bit-depth-orig"]);
+    return { ...options,
+        ...(options.pngColorType === undefined && (color === 0 || color === 2 || color === 3 || color === 4 || color === 6) ? { pngColorType: color } : {}),
+        ...(options.pngBitDepth === undefined && (depth === 1 || depth === 2 || depth === 4 || depth === 8 || depth === 16) ? { pngBitDepth: depth } : {}) };
+}
+
 export function heifOutputOptions(defines: OutputEncodeOptions["rawDefines"]): Pick<RasterOptions, "chromaSubsampling" | "heifSpeed" | "chromaDownsampling"> {
     const chroma = defines?.["heic:chroma"], speed = defines?.["heic:speed"];
     if (chroma !== undefined && chroma !== "420" && chroma !== "444") throw new Error("heic:chroma must be 420 or 444");
@@ -156,6 +166,7 @@ export function encodeImage(image: RawImage, options: OutputEncodeOptions): Retu
         options = { ...options, lossless: (options.quality ?? 0) >= 100 };
     if (options.format === "jpeg" && image.quality) options = { ...options, quality: image.quality, chromaSubsampling: image.quality < 90 ? "4:2:0" : "4:4:4" };
     if (options.format === "png" && (image.resolution?.x === 0 || image.resolution?.y === 0)) options = { ...options, omitPngResolution: true };
+    if (options.format === "png" && options.pngCoder === "png00") options = pngSourceOptions(image, options);
     if (options.format === "pam") options = { ...options, netpbmDepth: options.netpbmDepth ?? image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8) };
     if (options.format === "h") {
         const encoded = encodeRaster(image, { ...options, format: "pnm" });
@@ -434,6 +445,7 @@ export async function* encodeStoredImage(image: StoredRawImage, storage: ImageBy
         options = { ...options, lossless: (options.quality ?? 0) >= 100 };
     if (options.format === "jpeg" && image.quality) options = { ...options, quality: image.quality, chromaSubsampling: image.quality < 90 ? "4:2:0" : "4:4:4" };
     if (options.format === "png" && (image.resolution?.x === 0 || image.resolution?.y === 0)) options = { ...options, omitPngResolution: true };
+    if (options.format === "png" && options.pngCoder === "png00") options = pngSourceOptions(image, options);
     if (options.format === "pam") options = { ...options, netpbmDepth: options.netpbmDepth ?? image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8) };
     if (options.format === "farbfeld") {
         yield farbfeldHeader(image);

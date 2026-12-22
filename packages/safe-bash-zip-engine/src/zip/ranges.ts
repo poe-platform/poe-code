@@ -54,6 +54,13 @@ export class ZipRanges {
     if (offset < 0 || offset + width > this.length) fail("ZIP truncated numeric field");
     return new DataView(cached.bytes.buffer, cached.bytes.byteOffset + offset - cached.start, width);
   }
+  /** Copy resident header bytes; callers retain a storage read for each entry. */
+  async metadata(start: number, end: number): Promise<Uint8Array> {
+    this.signal.throwIfAborted();
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start || end > this.length) fail("ZIP truncated range");
+    const cached = this.cachedWindow(start, end - start);
+    return cached ? cached.bytes.slice(start - cached.start, end - cached.start) : this.subarray(start, end);
+  }
   /** A resident little-endian field, with the same window ordering as view. */
   cachedUint32(offset: number): number | undefined {
     this.signal.throwIfAborted();

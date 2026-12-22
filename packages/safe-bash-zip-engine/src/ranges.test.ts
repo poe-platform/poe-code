@@ -91,3 +91,34 @@ test("ZIP cached little-endian fields reject cancellation without another read",
   assert.throws(() => ranges.cachedUint32(0), reason => reason === false);
   assert.equal(reads, 1);
 });
+
+test("ZIP header bytes reuse owned windows while payloads still read retained storage", async () => {
+  const bytes = Uint8Array.from({ length: 20000 }, (_, index) => index % 251);
+  const controller = new AbortController();
+  let reads = 0;
+  const ranges = new ZipRanges({ size: bytes.length, async read(offset, length) {
+    reads++;
+    return bytes.subarray(offset, offset + Math.min(length, 113));
+  } }, controller.signal, 512);
+  await ranges.getUint32(512, true);
+  const before = reads;
+  const header = await ranges.metadata(542, 600);
+  assert.deepEqual(header, bytes.slice(542, 600));
+  assert.equal(header.buffer.byteLength, header.length);
+  assert.notEqual(header.buffer, bytes.buffer);
+  header.fill(0);
+  assert.deepEqual(await ranges.metadata(542, 600), bytes.slice(542, 600));
+  assert.equal(reads, before);
+  const openedHeader = bytes.slice(542, 600);
+  bytes.fill(255, 542, 600);
+  assert.deepEqual(await ranges.metadata(542, 600), openedHeader);
+  for await (const payload of ranges.stream(542, 58)) assert.deepEqual(payload, bytes.slice(542, 600));
+  assert.ok(reads > before, "payloads must use retained-storage checks");
+  const afterPayload = reads;
+  assert.deepEqual(await ranges.metadata(1020, 1060), bytes.slice(1020, 1060));
+  assert.ok(reads > afterPayload, "a partially cached span must read storage");
+  for (const [start, end] of [[-1, 4], [2, 1], [0.5, 4], [0, 20001]])
+    await assert.rejects(ranges.metadata(start!, end!), /truncated range/);
+  controller.abort(false);
+  await assert.rejects(ranges.metadata(542, 600), reason => reason === false);
+});

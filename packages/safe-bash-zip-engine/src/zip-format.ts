@@ -413,7 +413,7 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
     if (next > centralEnd) fail("ZIP truncated central metadata");
     zipDiskRecord(profile.disks, offset, next);
     number(commentLength, limits.maxTextBytes, "entry comment");
-    const centralBytes = await bytes.subarray(offset + 46, next);
+    const centralBytes = await bytes.metadata(offset + 46, next);
     const rawName = centralBytes.subarray(0, nameLength);
     const centralExtra = centralBytes.subarray(nameLength, nameLength + extraLength);
     const comment = centralBytes.subarray(nameLength + extraLength);
@@ -441,6 +441,7 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
     zipDiskRecord(profile.disks, local, payloadStart);
     let payloadEnd = payloadStart + compressedSize;
     if (payloadEnd > centralStart) fail("ZIP truncated or overlapping local payload");
+    // Keep a retained read per entry so cached metadata cannot hide archive changes.
     const localBytes = await bytes.subarray(local + 30, payloadStart);
     const localName = localBytes.subarray(0, localNameLength);
     if (!equal(rawName, localName)) fail("ZIP central/local filename mismatch");

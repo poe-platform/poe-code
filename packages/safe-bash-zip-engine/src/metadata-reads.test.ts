@@ -42,15 +42,15 @@ test("small XLSX listing reuses metadata windows and preserves every extracted m
         assert.deepEqual(names, expected.map(([name]) => name));
         t.diagnostic(JSON.stringify({ reads, stats, tailReads }));
         assert.ok(tailReads <= 3, `repeated tail-window reads: ${tailReads}`);
-        assert.ok(reads < 125, `filesystem reads: ${reads}`);
-        assert.ok(stats < 250, `filesystem getattr calls: ${stats}`);
+        assert.ok(reads < 75, `filesystem reads: ${reads}`);
+        assert.ok(stats < 155, `filesystem getattr calls: ${stats}`);
         for (let index = 0; index < expected.length; index++) {
           const entry = await archive.entries.get(index);
           const bytes = await collectBytes(decodeZipEntry(entry, limits, signal), { signal });
           assert.equal(createHash("sha256").update(bytes).digest("hex"), expected[index]![1], entry.name);
         }
         await writeFuseFile(memory, "/input.xlsx", new Uint8Array(input.source.size));
-        await assert.rejects(archive.entries.get(0), /archive changed/);
+        for (const index of [expected.length - 1, 0]) await assert.rejects(archive.entries.get(index), /archive changed/);
       } finally { await archive.close(); }
     } finally { await input.close(); }
   } finally { await scratch.close(); await scope.close(); await memory.destroy(); }

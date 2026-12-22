@@ -88,10 +88,10 @@ export async function retainOdtImageProperties(xml: RetainedXml, stylesXml: Reta
     if ((mode ?? defaultMode)?.trim() === "watermark") await watermark.set(BigInt(frame.name.start), 1n);
     if ((wrap ?? defaultWrap)?.trim() === "run-through" && (runThrough ?? defaultRunThrough)?.trim() === "background") await behindText.set(BigInt(frame.name.start), 1n);
     wrap = (wrap ?? defaultWrap)?.trim();
-    if (wrap === "none" || wrap === "parallel" || wrap === "left") {
+    if (wrap === "none" || wrap === "parallel" || wrap === "left" || wrap === "right") {
       margins = {...defaultMargins, ...margins};
       const bytes = new Uint8Array(33), view = new DataView(bytes.buffer);
-      view.setUint8(32, wrap === "parallel" ? 1 : wrap === "left" ? 2 : 0);
+      view.setUint8(32, ["none", "parallel", "left", "right"].indexOf(wrap));
       for (const [index, side] of ["left", "top", "right", "bottom"].entries()) {
         // Writer stores frame distances in twips; DrawingML uses unsigned EMUs.
         const distance = Math.max(0, Math.round(odtLength(margins[side] ?? "0pt") * 20)) * 635;

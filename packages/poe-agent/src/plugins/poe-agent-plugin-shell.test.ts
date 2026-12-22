@@ -1,3 +1,8 @@
+vi.mock("#agent-platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("#agent-platform")>()),
+  openRealFuseFileSystem: async () =>
+    (await import("@poe-platform/safe-fs/fs/memory")).createMemoryFuseFileSystem()
+}));
 import { describe, expect, it, vi } from "vitest";
 import { createFs } from "../../../../tests/helpers/config-filesystem.js";
 import { mkdirFusePath, symlinkFusePath } from "@poe-platform/safe-fs/runtime-core";

@@ -1,3 +1,8 @@
+vi.mock("#agent-platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("#agent-platform")>()),
+  openRealFuseFileSystem: async () =>
+    (await import("@poe-platform/safe-fs/fs/memory")).createMemoryFuseFileSystem()
+}));
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createServer, defineSchema, type Server } from "tiny-stdio-mcp-server";
 import { createInMemoryTransportPair, type McpTransport } from "tiny-mcp-client";

@@ -1,3 +1,8 @@
+vi.mock("#agent-platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("#agent-platform")>()),
+  openRealFuseFileSystem: async () =>
+    (await import("@poe-platform/safe-fs/fs/memory")).createMemoryFuseFileSystem()
+}));
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AcpModel, AcpModelResponse } from "./runtime/acp-core.js";
 import { toAcpModelResponse, type LegacyAcpModelResponse } from "./testing/model-response.js";

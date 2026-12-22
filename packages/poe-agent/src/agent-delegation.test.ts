@@ -1,4 +1,9 @@
-import { describe, expect, it } from "vitest";
+vi.mock("#agent-platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("#agent-platform")>()),
+  openRealFuseFileSystem: async () =>
+    (await import("@poe-platform/safe-fs/fs/memory")).createMemoryFuseFileSystem()
+}));
+import { describe, expect, it, vi } from "vitest";
 import { agent } from "./agent.js";
 import { createAgentSession } from "./agent-session.js";
 import spawnPlugin from "./plugins/poe-agent-plugin-spawn.js";

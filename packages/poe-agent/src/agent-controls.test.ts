@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
 import { agent } from "./agent.js";
 import { describe, expect, it } from "vitest";
 import { createAgentSession } from "./agent-session.js";
@@ -22,6 +23,7 @@ function response(events: ProviderStreamEvent[]) {
 }
 function session(complete: AcpModel["complete"]) {
   return createAgentSession({
+    fs: createMemoryFuseFileSystem(),
     model: "test",
     plugins: [
       {
@@ -195,6 +197,7 @@ describe("session input controls", () => {
       completions = 0;
     const requests: AcpModelRequestMessage[][] = [];
     const s = await createAgentSession({
+      fs: createMemoryFuseFileSystem(),
       model: "test",
       plugins: [
         {
@@ -255,6 +258,7 @@ describe("session input controls", () => {
     let completions = 0;
     const requests: AcpModelRequestMessage[][] = [];
     const s = await createAgentSession({
+      fs: createMemoryFuseFileSystem(),
       model: "test",
       plugins: [
         {
@@ -310,6 +314,7 @@ describe("session input controls", () => {
     let disposals = 0,
       calls = 0;
     const s = await createAgentSession({
+      fs: createMemoryFuseFileSystem(),
       model: "test",
       plugins: [
         {
@@ -353,6 +358,7 @@ describe("session input controls", () => {
     let models = 0,
       calls = 0;
     const s = await createAgentSession({
+      fs: createMemoryFuseFileSystem(),
       model: "test",
       plugins: [
         {
@@ -419,7 +425,7 @@ describe("session input controls", () => {
     const started = deferred<void>(),
       finish = deferred<void>();
     let calls = 0;
-    const acp = await agent()
+    const acp = await agent({ fs: createMemoryFuseFileSystem() })
       .model("test")
       .acp("first", {
         acpModel: {
@@ -456,7 +462,7 @@ describe("session input controls", () => {
   });
   it("closes tool activity when interrupted during a partial provider stream", async () => {
     const started = deferred<void>();
-    const acp = await agent()
+    const acp = await agent({ fs: createMemoryFuseFileSystem() })
       .model("test")
       .acp("first", {
         acpModel: {

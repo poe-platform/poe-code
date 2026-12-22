@@ -1,3 +1,8 @@
+vi.mock("#agent-platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("#agent-platform")>()),
+  openRealFuseFileSystem: async () =>
+    (await import("@poe-platform/safe-fs/fs/memory")).createMemoryFuseFileSystem()
+}));
 import { createFs, readText } from "../../../../tests/helpers/config-filesystem.js";
 import { mkdirFusePath, writeFuseFile, symlinkFusePath, setattrFusePath } from "@poe-platform/safe-fs/runtime-core";
 const bytes = (value: string | Uint8Array) => typeof value === "string" ? new TextEncoder().encode(value) : value;

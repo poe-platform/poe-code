@@ -13,8 +13,9 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       signal.throwIfAborted();
       const heading = await text.isHeading(snapshot, block), table = await text.table?.(snapshot, block);
       const alignment = table ? undefined : await text.alignment?.(snapshot, block);
-      const leftIndent = table ? undefined : (await text.indent?.(snapshot, block))?.left;
-      yield encoder.encode(`<w:p>${heading || alignment || leftIndent ? `<w:pPr>${heading ? '<w:pStyle w:val="Heading1"/>' : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${leftIndent ? `<w:ind w:left="${Math.round(leftIndent * 20)}"/>` : ""}</w:pPr>` : ""}`);
+      const indent = table ? undefined : await text.indent?.(snapshot, block);
+      const leftIndent = indent?.left, firstLineIndent = indent?.firstLine;
+      yield encoder.encode(`<w:p>${heading || alignment || leftIndent || firstLineIndent ? `<w:pPr>${heading ? '<w:pStyle w:val="Heading1"/>' : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${leftIndent || firstLineIndent ? `<w:ind${leftIndent ? ` w:left="${Math.round(leftIndent * 20)}"` : ""}${firstLineIndent ? ` w:${firstLineIndent < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent) * 20)}"` : ""}/>` : ""}</w:pPr>` : ""}`);
       const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
       // Table blocks retain their existing flattened text route; their styles use cell offsets.
       let hasStyle = false;

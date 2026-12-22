@@ -31,12 +31,12 @@ function unchangedProperties(actual: ReturnType<typeof inspect>, digest: string)
   for (const [name, value] of Object.entries(controls.parts)) assert.equal(hash(actual.parts.get(name)!), value, name);
   const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
   const canonical = (node: XmlElement): string => {
-    if (node.name === "w:ind" && node.attributes.length === 1 && attr(node, "w:left") !== undefined) return "";
+    if (node.name === "w:ind" && node.attributes.every(a => ["w:left", "w:firstLine", "w:hanging"].includes(a.name))) return "";
     const content = node.content.map(child => child.kind === "element" ? canonical(child) : child.kind === "text" ? escape(child.text) : "").join("");
     if (node.name === "w:pPr" && !content) return "";
     return `<${node.name}${node.attributes.map(a => ` ${a.name}="${escape(a.value)}"`).sort().join("")}>${content}</${node.name}>`;
   };
-  assert.equal(hash(canonical(actual.root)), digest, "only left indent may change; preserve alignment, FI/RI, numbering limitations, geometry and character properties");
+  assert.equal(hash(canonical(actual.root)), digest, "only left/first-line indents may change; preserve alignment, RI, numbering limitations, geometry and character properties");
 }
 const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};
 
@@ -74,7 +74,12 @@ it(`preserves left-indent ${name} (${route})`, async () => {
     assert.equal(result.exitCode, 0);
     const actual = inspect(route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx"));
     assert.deepEqual(actual.values.map(value => value.left), expected);
-    for (const node of elements(actual.root)) if (node.name === "w:ind") assert.deepEqual(node.attributes.map(a => a.name), ["w:left"]);
+    const firstLines = [...elements(actual.root)].filter(node => node.name === "w:p").map(node => {
+      const indent = node.children.find(node => node.name === "w:pPr")?.children.find(node => node.name === "w:ind");
+      assert.equal(indent && attr(indent, "w:right"), undefined);
+      return indent ? Number(attr(indent, "w:firstLine") ?? 0) - Number(attr(indent, "w:hanging") ?? 0) : 0;
+    });
+    assert.deepEqual(firstLines, name === "independent FI and RI" ? [-360, 180, 180, 0] : expected.map(() => 0));
     assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), input);
   } finally {await fs.destroy();}
 });

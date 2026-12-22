@@ -5240,8 +5240,8 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false): Uint8Arr
         }
         runs += "</w:t></w:r>";
       } else runs = `<w:r><w:t>${esc(text)}</w:t></w:r>`;
-      const alignment = rtf ? b.alignment : undefined, leftIndent = rtf ? b.indent?.left : undefined;
-      bodyParts.push(`<w:p>${b.kind === "heading" || alignment || leftIndent ? `<w:pPr>${b.kind === "heading" ? '<w:pStyle w:val="Heading1"/>' : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${leftIndent ? `<w:ind w:left="${Math.round(leftIndent * 20)}"/>` : ""}</w:pPr>` : ""}${runs}</w:p>`);
+      const alignment = rtf ? b.alignment : undefined, leftIndent = rtf ? b.indent?.left : undefined, firstLineIndent = rtf ? b.indent?.firstLine : undefined;
+      bodyParts.push(`<w:p>${b.kind === "heading" || alignment || leftIndent || firstLineIndent ? `<w:pPr>${b.kind === "heading" ? '<w:pStyle w:val="Heading1"/>' : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${leftIndent || firstLineIndent ? `<w:ind${leftIndent ? ` w:left="${Math.round(leftIndent * 20)}"` : ""}${firstLineIndent ? ` w:${firstLineIndent < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent) * 20)}"` : ""}/>` : ""}</w:pPr>` : ""}${runs}</w:p>`);
     }
   }
   const enc = new TextEncoder();

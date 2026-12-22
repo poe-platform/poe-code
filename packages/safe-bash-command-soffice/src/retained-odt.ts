@@ -1,4 +1,4 @@
-import { retainOdtImageCrops } from "./retained-odt-image-crops.js";
+import { retainOdtImageProperties } from "./retained-odt-image-properties.js";
 import {retainOdtChapters} from "./retained-odt-chapters.js";
 import { retainOdtDocxSettings } from "./retained-odt-docx-settings.js";
 import { odtDocumentStatistics } from "./retained-odt-statistics.js";
@@ -184,7 +184,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       try {
         if (styleXml) page.pageSize.margins = await retainOdtHeader(xml, styleXml, storage, signal, page, resources, await retainOdtDocxTableWidths(styleXml, xml, storage, signal));
         if (page.pageBackground) documentPrefix = docxDocumentPrefix.replace("<w:body>", `<w:background w:color="${page.pageBackground.toUpperCase()}"/><w:body>`);
-        options.docx.imageCrops = await retainOdtImageCrops(xml, styleXml, storage, signal);
+        options.docx.imageProperties = await retainOdtImageProperties(xml, styleXml, storage, signal);
         lists = await retainOdtDocxLists(xml, styleXml, storage, signal, options.docx);
         paragraphs = await retainOdtDocxParagraphProperties(xml, styleXml, storage, signal);
         options.docx.documentSettings = await retainOdtDocxSettings(xml, storage, context, `${page.pageBackground ? "<w:displayBackgroundShape/>" : ""}<w:defaultTabStop w:val="${Math.round(paragraphs.defaultTabDistance * 20)}"/>`, options.docx.userVariables);

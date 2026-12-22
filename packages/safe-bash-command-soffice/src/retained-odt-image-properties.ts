@@ -3,13 +3,13 @@ import type { RetainedXml } from "@poe-code/office-xml";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
 import { odtLength } from "./odt-length.js";
 
-/** Body picture crops resolve graphic styles without retaining images in memory. */
-export async function retainOdtImageCrops(xml: RetainedXml, stylesXml: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal): Promise<IntegerTable> {
+/** Body picture properties resolve graphic styles without retaining images in memory. */
+export async function retainOdtImageProperties(xml: RetainedXml, stylesXml: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal): Promise<{crops: IntegerTable; monochrome: IntegerTable}> {
   const content = new OfficeXml(xml, storage, signal), definitions = stylesXml ? new OfficeXml(stylesXml, storage, signal) : undefined;
   await content.retain();
   if (definitions) await definitions.retain();
-  const styles = new SpanMap(storage, signal), crops = new IntegerTable(storage);
-  let count = 0, fallback: string | undefined;
+  const styles = new SpanMap(storage, signal), crops = new IntegerTable(storage), monochrome = new IntegerTable(storage);
+  let count = 0, fallback: string | undefined, defaultMode: string | undefined;
   const attribute = async (source: OfficeXml, element: OfficeElement, name: string, maximum = 4096) => {
     const range = await source.attribute(element, name);
     if (!range) return undefined;
@@ -28,31 +28,34 @@ export async function retainOdtImageCrops(xml: RetainedXml, stylesXml: RetainedX
     for await (const scope of source.elements(0, source.count, source === content ? ["automatic-styles"] : ["styles"])) {
       for await (const style of source.elements(scope.open + 1, scope.end, ["style", "default-style"], true)) {
         if (await attribute(source, style, "family", 64) !== "graphic") continue;
-        let clip: string | undefined;
+        let clip: string | undefined, mode: string | undefined;
         for await (const properties of source.elements(style.open + 1, style.end, ["graphic-properties"], true)) {
           clip = await attribute(source, properties, "clip", 512) ?? clip;
+          mode = await attribute(source, properties, "color-mode", 64) ?? mode;
         }
-        if (await source.name(style.name) === "default-style") { fallback = clip ?? fallback; continue; }
+        if (await source.name(style.name) === "default-style") { fallback = clip ?? fallback; defaultMode = mode ?? defaultMode; continue; }
         const name = await attribute(source, style, "name");
         if (name === undefined) continue;
         const parent = await attribute(source, style, "parent-style-name");
-        await styles.set(await retain(name), await retain(JSON.stringify({clip, parent})));
+        await styles.set(await retain(name), await retain(JSON.stringify({clip, mode, parent})));
         count++;
       }
     }
   }
   for await (const frame of content.elements(0, content.count, ["frame"], true)) {
-    let name = await attribute(content, frame, "style-name"), clip: string | undefined, remaining = count;
+    let name = await attribute(content, frame, "style-name"), clip: string | undefined, mode: string | undefined, remaining = count;
     while (name !== undefined) {
       signal.throwIfAborted();
       const span = await styles.get(await retain(name));
       if (!span) break;
       if (!remaining--) throw new Error("Cyclic ODT picture crop style inheritance");
-      const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {clip?: string; parent?: string};
-      clip = style.clip;
-      if (clip !== undefined) break;
+      const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {clip?: string; mode?: string; parent?: string};
+      clip ??= style.clip;
+      mode ??= style.mode;
+      if (clip !== undefined && mode !== undefined) break;
       name = style.parent;
     }
+    if ((mode ?? defaultMode) === "mono") await monochrome.set(BigInt(frame.name.start), 1n);
     clip = (clip ?? fallback)?.trim();
     if (!clip || clip === "auto") continue;
     if (!clip.startsWith("rect(") || !clip.endsWith(")")) throw new Error("Invalid ODT picture crop");
@@ -71,5 +74,5 @@ export async function retainOdtImageCrops(xml: RetainedXml, stylesXml: RetainedX
     for (const [index, value] of [values[3]!, values[0]!, values[1]!, values[2]!].entries()) view.setFloat64(index * 8, value);
     await crops.set(BigInt(frame.name.start), BigInt(await storage.append(bytes)));
   }
-  return crops;
+  return {crops, monochrome};
 }

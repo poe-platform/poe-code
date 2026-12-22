@@ -1,0 +1,56 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 WASM",
+  "wrapperRevision": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "file": "png-standard.odt",
+      "sha256": "2100c75f34948b3997e1ddf42ab09170155b751001671d8dc5a0355ecc4e8b83",
+      "effects": [],
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "file": "png-mono.odt",
+      "sha256": "e3cacfd6ba7294fcf0c2b773198edec626d9db770c062a4b2a36872e32766935",
+      "effects": [
+        {
+          "tag": "biLevel",
+          "attrs": {
+            "thresh": "50000"
+          }
+        }
+      ],
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "file": "jpeg-standard.odt",
+      "sha256": "1004edc887545a07b4bfb72a79f7187e0ee0d885dcdd9b651ced69e00742b56d",
+      "effects": [],
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "file": "jpeg-mono.odt",
+      "sha256": "b2827c7a93ca13eb09471c7ea0a38ec42c9a9bce881c9110b33e979f51cc1bc6",
+      "effects": [
+        {
+          "tag": "biLevel",
+          "attrs": {
+            "thresh": "50000"
+          }
+        }
+      ],
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    }
+  ]
+}

@@ -3259,7 +3259,7 @@
             "stdout": "convert /input.rtf -> /input.docx using filter : docx_Export\n",
             "stderr": ""
           },
-          "sha256": "9e8aac2489e0c25f3fe5b7ed4cae880e7bd52b3d653cc7cee4fc01c948c71d77"
+          "sha256": "178988a1b810e8629ce27898f06fb8eb4ab90cfc07bf1c6f355a9c6be095434a"
         },
         {
           "route": "sync",
@@ -3269,7 +3269,7 @@
             "stdout": "convert /input.rtf -> /input.docx using filter : docx_Export\n",
             "stderr": ""
           },
-          "sha256": "9e8aac2489e0c25f3fe5b7ed4cae880e7bd52b3d653cc7cee4fc01c948c71d77"
+          "sha256": "178988a1b810e8629ce27898f06fb8eb4ab90cfc07bf1c6f355a9c6be095434a"
         }
       ],
       "expectedStops": [

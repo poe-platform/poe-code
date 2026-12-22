@@ -12737,7 +12737,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: -hwaccel supports only 'none' before an input\n"), context.signal);
               return { exitCode: 1 };
             }
-          } else if (arg === "-threads" || arg === "-filter_threads" || arg === "-filter_complex_threads") {
+          } else if (arg === "-hwaccel_device" || arg === "-threads" || arg === "-filter_threads" || arg === "-filter_complex_threads") {
             i++;
           } else if (arg === "-max_muxing_queue_size" || arg.startsWith("-max_muxing_queue_size:")) {
             const value = args[++i];

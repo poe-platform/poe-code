@@ -407,6 +407,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDe
   for (const {image, x: offset} of line.images) {
     const {bytes, width, height, margins, crop} = image;
     const left = x + offset + (margins?.left ?? 0), bottom = y + (margins?.bottom ?? 0);
+    if (image.textFrame) {image.textFrame.x = left; image.textFrame.y = bottom + height; continue;}
     const embedded = bytes[0] === 0x89 && bytes[1] === 0x50 ? doc.embedPng(bytes) : doc.embedJpg(bytes);
     const imageWidth = (crop ? width * 100000 / (100000 - crop[0] - crop[2]) : width) * (image.flipHorizontal ? -1 : 1);
     const imageHeight = crop ? height * 100000 / (100000 - crop[1] - crop[3]) : height;

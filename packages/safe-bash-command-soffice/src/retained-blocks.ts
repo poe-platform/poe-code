@@ -171,6 +171,7 @@ export interface RetainedTable {
 }
 
 export interface RetainedImage {
+  readonly textFrame?: number | undefined;
   readonly frameShadow?: import("./odt-picture-shadow.js").OdtPictureShadow | undefined;
   readonly drawGlow?: import("./odt-picture-glow.js").OdtPictureGlow | undefined;
   readonly drawShadow?: import("./odt-picture-draw-shadow.js").OdtPictureDrawShadow | undefined;

@@ -27,7 +27,7 @@ async function shortValue(source: AsyncIterable<Uint8Array>): Promise<string> {
   return result + decoder.decode();
 }
 
-async function understands(document: RetainedXmlDocument, choice: RetainedXmlNode, storage: PagedStorage, signal: AbortSignal, textBoxes: boolean): Promise<boolean> {
+async function understands(document: RetainedXmlDocument, choice: RetainedXmlNode, storage: PagedStorage, signal: AbortSignal, textFrames: boolean | "editable"): Promise<boolean> {
   let requires: RetainedXmlNode | undefined;
   for await (const attribute of document.attributes(choice))
     if (await shortValue(document.raw(attribute.name)) === "Requires") requires = attribute;
@@ -45,7 +45,19 @@ async function understands(document: RetainedXmlDocument, choice: RetainedXmlNod
     const namespace = await document.resolveNamespace(choice, prefix);
     if (!namespace) throw new Error("Unbound DOCX AlternateContent Requires");
     const uri = await shortValue(namespace);
-    accepted = (supported.has(uri) || textBoxes && uri === "http://schemas.microsoft.com/office/word/2010/wordprocessingShape") && accepted;
+    let frame = false;
+    if (textFrames && uri === "http://schemas.microsoft.com/office/word/2010/wordprocessingShape") {
+      let content = false, extent = false, properties = false, unsupported = false;
+      for await (const node of document.elements(choice)) {
+        const name = await shortValue(document.raw(node.localName));
+        content ||= name === "txbxContent"; extent ||= name === "extent"; properties ||= name === "bodyPr";
+        unsupported ||= name === "align";
+        if (name === "positionH" || name === "positionV") for await (const attr of document.attributes(node))
+          if (await shortValue(document.raw(attr.localName)) === "relativeFrom" && await shortValue(document.text(attr)) !== "page") unsupported = true;
+      }
+      frame = textFrames === "editable" || content && extent && properties && !unsupported;
+    }
+    accepted = (supported.has(uri) || frame) && accepted;
     count++; position = storage.allocate(0); size = 0;
   };
   // Requires can contain arbitrarily long prefixes. Keep them in caller storage,
@@ -67,7 +79,7 @@ async function understands(document: RetainedXmlDocument, choice: RetainedXmlNod
 }
 
 /** Remove discarded subtrees before indexing, including raw image attributes. */
-export async function* docxCompatibilityTokens(xml: RetainedXml, storage: PagedStorage, context: RetainedSofficeContext, textBoxes = false): AsyncGenerator<XmlLexicalToken> {
+export async function* docxCompatibilityTokens(xml: RetainedXml, storage: PagedStorage, context: RetainedSofficeContext, textFrames: boolean | "editable" = false): AsyncGenerator<XmlLexicalToken> {
   let alternatives = false, work = 0;
   const checkpoint = async () => {
     context.signal.throwIfAborted();
@@ -100,7 +112,7 @@ export async function* docxCompatibilityTokens(xml: RetainedXml, storage: PagedS
         let keep: boolean;
         if (name === "Choice") {
           choices++;
-          keep = await understands(document, branch, storage, context.signal, textBoxes) && !selected;
+          keep = await understands(document, branch, storage, context.signal, textFrames) && !selected;
         } else { fallback = true; keep = !selected; }
         if (keep) selected = true;
         else await discarded.set(BigInt(branch.name.start), 1n);

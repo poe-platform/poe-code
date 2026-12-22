@@ -1,4 +1,5 @@
 import {docxTextBox, type RetainedTextBox} from "./docx-text-box.js";
+import {retainedDocxTextFrame} from "./docx-text-frame.js";
 import type {RetainedImage} from "./retained-blocks.js";
 import {docxWpsTextFrame} from "./docx-wps-text-frame.js";
 import {docxParagraphProperties} from "./docx-paragraphs.js";
@@ -93,7 +94,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const xml = await openRetainedXml(read(span), { signal, workingStorage: { fs: context.fs, directory: context.cwd } });
     const indexed = new OfficeXml(xml, storage, signal);
     try {
-      const tokens = documentBlocks ? docxCompatibilityTokens(xml, storage, context, paragraphPictures === "all") : xml.tokens();
+      const tokens = documentBlocks ? docxCompatibilityTokens(xml, storage, context, pdf ? true : paragraphPictures === "all" ? "editable" : false) : xml.tokens();
       await indexed.retain(documentBlocks && visible && !(documentBlocks.preserveHiddenText && span === document) ? docxVisibleTokens(xml, tokens, styles, await names.get(await literal("word/settings.xml")), storage, context) : tokens);
       if (documentBlocks && (!pdf || span !== document))
         for await (const ignored of indexed.elements(0, indexed.count, ["chart"], true))
@@ -559,7 +560,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let customPdfStyles: {id: number; positions: IntegerTable; count: number} | undefined;
     let ruby: DocxRuby | undefined;
     async function* content(parent: OfficeElement): AsyncGenerator<OfficeElement> {
-      for await (const run of xml.elements(parent.open + 1, parent.end, ["pPr", "t", "sym", "tab", "br", "cr", "noBreakHyphen", "softHyphen", ...(paragraphPictures ? ["drawing", ...(paragraphPictures === "all" ? ["pict"] : [])] : []), ...(documentBlocks ? ["ruby", "oMath", "oMathPara", "commentRangeEnd", "commentReference", "bookmarkStart", "bookmarkEnd"] : []), ...(documentBlocks || plainText ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
+      for await (const run of xml.elements(parent.open + 1, parent.end, ["pPr", "t", "sym", "tab", "br", "cr", "noBreakHyphen", "softHyphen", ...(paragraphPictures ? ["drawing", ...(paragraphPictures === "all" || pdf ? ["pict"] : [])] : []), ...(documentBlocks ? ["ruby", "oMath", "oMathPara", "commentRangeEnd", "commentReference", "bookmarkStart", "bookmarkEnd"] : []), ...(documentBlocks || plainText ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
         if (await xml.name(run.name) === "ruby") {
           if (ruby) throw new Error("Unsupported nested DOCX ruby");
           let alignment: DocxRuby["alignment"] = "center", annotationSize: number | undefined, baseSize: number | undefined;
@@ -783,7 +784,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       if (documentField?.name === "variable-get") variableReference = true;
       if (documentField?.name === "variable-input") hiddenAssignment = true;
       let textBox: RetainedTextBox | undefined;
-      if (paragraphPictures === "all" && (name === "drawing" || name === "pict")) {
+      if (!pdf && paragraphPictures === "all" && (name === "drawing" || name === "pict")) {
         const box = await docxTextBox(xml, run);
         if (box) {
           const paragraphs = new RetainedSpans(storage, signal);
@@ -797,7 +798,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           textBox = {...geometry, paragraphs: await paragraphs.finish()};
         }
       }
-      const imagePosition = name === "drawing" ? await inlineImages.get(BigInt(run.first * 2)) : undefined;
+      const imagePosition = (name === "drawing" || name === "pict") ? await inlineImages.get(BigInt(run.first * 2)) : undefined;
       const image = imagePosition === undefined ? undefined : {position: Number(imagePosition), size: Number(await inlineImages.get(BigInt(run.first * 2 + 1)))};
       if ((name === "drawing" || name === "pict") && image === undefined && !textBox) continue;
       const math = name === "oMath" || name === "oMathPara" ? await retainedDocxMath(xml, run) : undefined;
@@ -2884,7 +2885,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
         }
         if (pending && (cap || await xml.name(block.name) !== "p" || !currentSection.done && block.first > currentSection.value.end)) {
-          yield {block: pending.block, dropCap: undefined};
+          yield {block: pending.block, dropCap: undefined, frame: undefined, frameId: undefined, frameFirst: false};
           pending = undefined;
           firstInSection = false;
         }
@@ -2900,23 +2901,34 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (documentBlocks && await xml.name(block.name) === "tbl" && await paragraphProperties?.breaks.get(BigInt(block.first)))
           await documentBlocks.addPageBreak(true);
         if (cap) {pending = {block, ...cap}; continue;}
-        yield {block, dropCap: pending};
+        yield {block, dropCap: pending, frame: undefined, frameId: undefined, frameFirst: false};
+        if (pdf && documentBlocks) for await (const drawing of xml.elements(block.open + 1, block.end, ["drawing", "pict"], true)) {
+          const content = await xml.elements(drawing.open + 1, drawing.end, ["txbxContent"], true).next();
+          if (content.done) continue;
+          const frame = await retainedDocxTextFrame(xml, drawing);
+          if (!frame) continue;
+          let frameFirst = true;
+          for await (const paragraph of xml.elements(content.value.open + 1, content.value.end, ["p"], true)) {
+            yield {block: paragraph, dropCap: undefined, frame, frameId: drawing.first, frameFirst};
+            frameFirst = false;
+          }
+        }
         pending = undefined;
         firstInSection = false;
       }
-      if (pending) yield {block: pending.block, dropCap: undefined};
+      if (pending) yield {block: pending.block, dropCap: undefined, frame: undefined, frameId: undefined, frameFirst: false};
     }
     async function* framedBlocks() {
       for await (const entry of blocks()) {
         const {block} = entry;
         let first = block.open;
-        if (!pdf && documentBlocks && await xml.name(block.name) === "p") {
+        if (!pdf && paragraphPictures !== "all" && documentBlocks && await xml.name(block.name) === "p") {
           for await (const drawing of xml.elements(block.open + 1, block.end, ["drawing"])) {
             const retained = await docxWpsTextFrame(xml, drawing);
             if (!retained) continue;
             if (drawing.first > first + 1) yield {...entry, block: {...block, open: first, end: drawing.first}, wpsFrame: undefined};
             for await (const paragraph of xml.elements(retained.content.open + 1, retained.content.end, ["p", "tbl"], true)) {
-              yield {block: paragraph, dropCap: undefined, wpsFrame: retained.frame};
+              yield {block: paragraph, dropCap: undefined, frame: undefined, frameId: undefined, frameFirst: false, wpsFrame: retained.frame};
               retained.frame.first = false;
             }
             first = drawing.end;
@@ -2925,7 +2937,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (first < block.end) yield {...entry, block: first === block.open ? block : {...block, open: first}, wpsFrame: undefined};
       }
     }
-    for await (const {block, dropCap, wpsFrame} of framedBlocks()) {
+    for await (const {block, dropCap, frame, frameId, frameFirst, wpsFrame} of framedBlocks()) {
+      const pdfFrame: import("./retained-blocks.js").RetainedTextFrame | undefined = frame ? {
+        x: frame.x, y: frame.y, width: frame.width, height: frame.height, first: frameFirst, rotation: 0,
+        word: {id: frameId!, anchor: frame.inline ? "inline" : "floating", horizontalRelativeFrom: "page", verticalRelativeFrom: "page",
+          insets: {left: frame.insets[0], top: frame.insets[1], right: frame.insets[2], bottom: frame.insets[3]}}
+      } : undefined;
       if (await xml.name(block.name) === "tbl") {
         await closeLists();
         const table = new RetainedSpans(storage, signal); let rows = 0;
@@ -3422,7 +3439,21 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               pending = undefined;
             }
             if (name !== "drawing" && name !== "pict" && name !== "oMathPara") continue;
-            if (paragraphPictures === "all" && name === "pict" && await docxTextBox(xml, item)) continue;
+            if (pdf && name !== "oMathPara") {
+              const content = await xml.elements(item.open + 1, item.end, ["txbxContent"], true).next();
+              if (!content.done) {
+                const geometry = await retainedDocxTextFrame(xml, item);
+                if (geometry) {
+                  if (geometry.inline) {
+                    const image = await literal(JSON.stringify({position: 0, size: 0, width: geometry.width, height: geometry.height, margins: {left: 0, right: 0}, textFrame: item.first}));
+                    await inlineImages.set(BigInt(item.first * 2), BigInt(image.position));
+                    await inlineImages.set(BigInt(item.first * 2 + 1), BigInt(image.size));
+                  }
+                  continue;
+                }
+              }
+            }
+            if (!pdf && paragraphPictures === "all" && name === "pict" && await docxTextBox(xml, item)) continue;
             if (paragraphPictures && name === "drawing") {
               let inline = false;
               for await (const ignored of xml.elements(item.open + 1, item.end, ["inline"])) { inline = true; break; }
@@ -3601,6 +3632,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   await documentBlocks.setParagraphSpacing(index, index, undefined, spaceAfter ?? 0);
                 }
                 if (wpsFrame) await documentBlocks.setTextFrame(wpsFrame);
+                if (pdfFrame) await documentBlocks.setTextFrame(pdfFrame);
                 await documentBlocks.paragraph(marked, paragraphHeading, value.styles, prefix.length, alignment, indent, tabStops);
                 if (wpsFrame) wpsFrame.first = false;
                 if (indent) indent = {...indent, firstLine: 0};
@@ -3612,6 +3644,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (documentBlocks && documentBlocks.snapshot().count === firstBlock) {
           if (wpsFrame) await documentBlocks.setTextFrame(wpsFrame);
+          if (pdfFrame) await documentBlocks.setTextFrame(pdfFrame);
           await documentBlocks.paragraph({position: 0, size: 0}, paragraphHeading, undefined, 0, alignment, indent, tabStops);
         }
         if (documentBlocks && dropCap && dropCap.lines >= 2) await documentBlocks.setDropCap(firstBlock!, dropCap);

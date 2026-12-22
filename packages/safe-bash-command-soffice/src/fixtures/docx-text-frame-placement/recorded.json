@@ -1,0 +1,521 @@
+{
+  "reference": "@matbee/libreoffice-converter@2.7.2; saved DOCX to PDF",
+  "cases": [
+    {
+      "input": "odt-text-frames-no-frame.docx",
+      "sha256": "570772285c7f7ee9cbbc73d6339a384ade308d9389acdefd7a90e20d84fc8c8c",
+      "spans": [
+        {
+          "text": "BEFORE AFTER",
+          "x": 54.1,
+          "y": 70.9,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": "BODY SECOND",
+          "x": 54.1,
+          "y": 91.6,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        }
+      ]
+    },
+    {
+      "input": "odt-text-frames-body-text.docx",
+      "sha256": "07d025f70f8a0365bef888da469906c6d7065fef74855da48e9e35d17a0db926",
+      "spans": [
+        {
+          "text": "BEFORE AFTER",
+          "x": 54.1,
+          "y": 70.9,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": "BODY SECOND",
+          "x": 54.1,
+          "y": 91.6,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": "BOX FIRST",
+          "x": 54.1,
+          "y": 106.65,
+          "size": 12.0,
+          "font": "LiberationSans",
+          "color": 26316
+        },
+        {
+          "text": "BOX SECOND",
+          "x": 54.1,
+          "y": 120.45,
+          "size": 12.0,
+          "font": "LiberationSans",
+          "color": 26316
+        }
+      ]
+    },
+    {
+      "input": "odt-text-frames-page-single.docx",
+      "sha256": "5c7159842de2f9960d310e8902a6f3e59c06e84465638dfd1f5ac8da9bd1cb33",
+      "spans": [
+        {
+          "text": "BEFORE  AFTER",
+          "x": 54.1,
+          "y": 70.9,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": "BODY SECOND",
+          "x": 54.1,
+          "y": 91.6,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": "BOX FIRST",
+          "x": 180.1,
+          "y": 155.25,
+          "size": 12.0,
+          "font": "LiberationSans",
+          "color": 26316
+        }
+      ]
+    },
+    {
+      "input": "odt-text-frames-page-double.docx",
+      "sha256": "00b1b7690032432237b2daa4336cff3dd69079a888a76721814684774e083c46",
+      "spans": [
+        {
+          "text": "BEFORE  AFTER",
+          "x": 54.1,
+          "y": 70.9,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": "BODY SECOND",
+          "x": 54.1,
+          "y": 91.6,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": "BOX FIRST",
+          "x": 180.1,
+          "y": 155.25,
+          "size": 12.0,
+          "font": "LiberationSans",
+          "color": 26316
+        },
+        {
+          "text": "BOX SECOND",
+          "x": 180.1,
+          "y": 169.05,
+          "size": 12.0,
+          "font": "LiberationSans",
+          "color": 26316
+        }
+      ]
+    },
+    {
+      "input": "odt-text-frames-paragraph-single.docx",
+      "sha256": "5c7159842de2f9960d310e8902a6f3e59c06e84465638dfd1f5ac8da9bd1cb33",
+      "spans": [
+        {
+          "text": "BEFORE  AFTER",
+          "x": 54.1,
+          "y": 70.9,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": "BODY SECOND",
+          "x": 54.1,
+          "y": 91.6,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": "BOX FIRST",
+          "x": 180.1,
+          "y": 155.25,
+          "size": 12.0,
+          "font": "LiberationSans",
+          "color": 26316
+        }
+      ]
+    },
+    {
+      "input": "odt-text-frames-paragraph-double.docx",
+      "sha256": "00b1b7690032432237b2daa4336cff3dd69079a888a76721814684774e083c46",
+      "spans": [
+        {
+          "text": "BEFORE  AFTER",
+          "x": 54.1,
+          "y": 70.9,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": "BODY SECOND",
+          "x": 54.1,
+          "y": 91.6,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": "BOX FIRST",
+          "x": 180.1,
+          "y": 155.25,
+          "size": 12.0,
+          "font": "LiberationSans",
+          "color": 26316
+        },
+        {
+          "text": "BOX SECOND",
+          "x": 180.1,
+          "y": 169.05,
+          "size": 12.0,
+          "font": "LiberationSans",
+          "color": 26316
+        }
+      ]
+    },
+    {
+      "input": "odt-text-frames-inline-single.docx",
+      "sha256": "bebac5eb7dd222befa9d8f5b6641ccf4b5a29312a0bb6444e8d2698c5162f3b3",
+      "spans": [
+        {
+          "text": "BEFORE ",
+          "x": 54.1,
+          "y": 144.05,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": " AFTER",
+          "x": 349.15,
+          "y": 144.05,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": "BODY SECOND",
+          "x": 54.1,
+          "y": 164.75,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": "BOX FIRST",
+          "x": 133.1,
+          "y": 65.25,
+          "size": 12.0,
+          "font": "LiberationSans",
+          "color": 26316
+        }
+      ]
+    },
+    {
+      "input": "odt-text-frames-inline-double.docx",
+      "sha256": "ea757e6bcd94759719f2345da6bb45002c8e01da83ca99388643181f2cd2e6ba",
+      "spans": [
+        {
+          "text": "BEFORE ",
+          "x": 54.1,
+          "y": 144.05,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": " AFTER",
+          "x": 349.15,
+          "y": 144.05,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": "BODY SECOND",
+          "x": 54.1,
+          "y": 164.75,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": "BOX FIRST",
+          "x": 133.1,
+          "y": 65.25,
+          "size": 12.0,
+          "font": "LiberationSans",
+          "color": 26316
+        },
+        {
+          "text": "BOX SECOND",
+          "x": 133.1,
+          "y": 79.05,
+          "size": 12.0,
+          "font": "LiberationSans",
+          "color": 26316
+        }
+      ]
+    },
+    {
+      "input": "text-frame-paragraph-controls-page-double-softbreak.docx",
+      "sha256": "f0ec1681cf6d0cc8fcbca7f84aa366a1e3edd4202dbd1f57a64b1a1f4d52b377",
+      "spans": [
+        {
+          "text": "BEFORE  AFTER",
+          "x": 54.1,
+          "y": 70.9,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": "BODY SECOND",
+          "x": 54.1,
+          "y": 91.6,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": "BOX FIRST",
+          "x": 180.1,
+          "y": 155.25,
+          "size": 12.0,
+          "font": "LiberationSans",
+          "color": 26316
+        },
+        {
+          "text": "BOX SECOND",
+          "x": 180.1,
+          "y": 169.05,
+          "size": 12.0,
+          "font": "LiberationSans",
+          "color": 26316
+        }
+      ]
+    },
+    {
+      "input": "text-frame-paragraph-controls-page-double-fallback-only.docx",
+      "sha256": "0699ccfc512b6d7ec30fa678b5ca1a78542af9385a741602487ad343247fb180",
+      "spans": [
+        {
+          "text": "BEFORE  AFTER",
+          "x": 54.1,
+          "y": 70.9,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": "BODY SECOND",
+          "x": 54.1,
+          "y": 91.6,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": "BOX FIRST",
+          "x": 187.3,
+          "y": 158.85,
+          "size": 12.0,
+          "font": "LiberationSans",
+          "color": 26316
+        },
+        {
+          "text": "BOX SECOND",
+          "x": 187.3,
+          "y": 172.65,
+          "size": 12.0,
+          "font": "LiberationSans",
+          "color": 26316
+        }
+      ]
+    },
+    {
+      "input": "text-frame-paragraph-controls-paragraph-double-softbreak.docx",
+      "sha256": "f0ec1681cf6d0cc8fcbca7f84aa366a1e3edd4202dbd1f57a64b1a1f4d52b377",
+      "spans": [
+        {
+          "text": "BEFORE  AFTER",
+          "x": 54.1,
+          "y": 70.9,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": "BODY SECOND",
+          "x": 54.1,
+          "y": 91.6,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": "BOX FIRST",
+          "x": 180.1,
+          "y": 155.25,
+          "size": 12.0,
+          "font": "LiberationSans",
+          "color": 26316
+        },
+        {
+          "text": "BOX SECOND",
+          "x": 180.1,
+          "y": 169.05,
+          "size": 12.0,
+          "font": "LiberationSans",
+          "color": 26316
+        }
+      ]
+    },
+    {
+      "input": "text-frame-paragraph-controls-paragraph-double-fallback-only.docx",
+      "sha256": "0699ccfc512b6d7ec30fa678b5ca1a78542af9385a741602487ad343247fb180",
+      "spans": [
+        {
+          "text": "BEFORE  AFTER",
+          "x": 54.1,
+          "y": 70.9,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": "BODY SECOND",
+          "x": 54.1,
+          "y": 91.6,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": "BOX FIRST",
+          "x": 187.3,
+          "y": 158.85,
+          "size": 12.0,
+          "font": "LiberationSans",
+          "color": 26316
+        },
+        {
+          "text": "BOX SECOND",
+          "x": 187.3,
+          "y": 172.65,
+          "size": 12.0,
+          "font": "LiberationSans",
+          "color": 26316
+        }
+      ]
+    },
+    {
+      "input": "text-frame-paragraph-controls-inline-double-softbreak.docx",
+      "sha256": "cfe09f0f18e84f4c154ff695e1fac181bee434df775e545bd386209e4399b69e",
+      "spans": [
+        {
+          "text": "BEFORE ",
+          "x": 54.1,
+          "y": 144.05,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": " AFTER",
+          "x": 349.15,
+          "y": 144.05,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": "BODY SECOND",
+          "x": 54.1,
+          "y": 164.75,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": "BOX FIRST",
+          "x": 133.1,
+          "y": 65.25,
+          "size": 12.0,
+          "font": "LiberationSans",
+          "color": 26316
+        },
+        {
+          "text": "BOX SECOND",
+          "x": 133.1,
+          "y": 79.05,
+          "size": 12.0,
+          "font": "LiberationSans",
+          "color": 26316
+        }
+      ]
+    },
+    {
+      "input": "text-frame-paragraph-controls-inline-double-fallback-only.docx",
+      "sha256": "861477565b3184eee422b1d7578970c3e74577b54eb317ced91c8ad77947bbaa",
+      "spans": [
+        {
+          "text": "BEFORE  AFTER",
+          "x": 54.1,
+          "y": 70.9,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": "BODY SECOND",
+          "x": 54.1,
+          "y": 91.6,
+          "size": 18.0,
+          "font": "LiberationSans",
+          "color": 2236962
+        },
+        {
+          "text": "BOX FIRST",
+          "x": 7.35,
+          "y": 14.85,
+          "size": 12.0,
+          "font": "LiberationSans",
+          "color": 26316
+        },
+        {
+          "text": "BOX SECOND",
+          "x": 7.35,
+          "y": 28.65,
+          "size": 12.0,
+          "font": "LiberationSans",
+          "color": 26316
+        }
+      ]
+    }
+  ]
+}

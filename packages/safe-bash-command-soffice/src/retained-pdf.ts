@@ -1497,7 +1497,17 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
     if (frame) {
       left = frame.x; contentWidth = frame.width;
-      y = frame.first ? height - frame.y : frameY;
+      let top = height - frame.y;
+      if (frame.word?.anchor === "inline") {
+        left += Number(await frameAnchors.get(BigInt(frame.word.id * 2)) ?? 0n) / 1_000_000;
+        top = Number(await frameAnchors.get(BigInt(frame.word.id * 2 + 1)) ?? 0n) / 1_000_000 - frame.y;
+      }
+      if (frame.word) {
+        left += frame.word.insets.left;
+        top -= frame.word.insets.top;
+        contentWidth -= frame.word.insets.left + frame.word.insets.right;
+      }
+      y = frame.first ? top : frameY;
       if (!measuring && frame.first && alignedFrame) {
         const free = Math.max(0, frame.height - Number(await frameHeights.get(BigInt(block))) / 1_000_000);
         y -= frame.verticalAlign === "middle" ? free / 2 : free;
@@ -1505,7 +1515,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
     const heading = await text.isHeading(snapshot, block), columns = stories?.columnGap !== undefined;
     const paragraphFont = await text.paragraphFont?.(snapshot, block);
-    const bodyFit = !frame && endnoteSeparator === undefined;
+    const bodyFit = (!frame || !!frame.word) && endnoteSeparator === undefined;
     const dropCap = bodyFit ? await text.dropCap?.(snapshot, block) : undefined;
     let drop: Awaited<ReturnType<typeof retainDropCap>>, dropLine = 0, dropBytes = 0;
     if (dropCap) for await (const part of dropCapCharacters(text, snapshot, block, dropCap, signal)) dropBytes += part.length;
@@ -1520,7 +1530,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
     }
     const bidi = dropCap ? undefined : await docxBidiParagraph(() => text.streamBlock(snapshot, block), text.styles ? () => text.styles!(snapshot, block) : undefined, heading, signal, await text.direction?.(snapshot, block), {...paragraphFont, fontFamily: docxRunFont(paragraphFont?.sourceFontFamily)}, bodyFit && !!text.bodyTextOriginOffset)
-      ?? (!frame && text instanceof RetainedOfficeBlocks && !!text.bodyTextOriginOffset && text.bodyGlyphOriginOffset === undefined || rtfLigatures
+      ?? ((!frame || !!frame.word) && text instanceof RetainedOfficeBlocks && !!text.bodyTextOriginOffset && text.bodyGlyphOriginOffset === undefined || rtfLigatures
         ? await docxLigatureParagraph(range => text.streamBlock(snapshot, block, range), rtfLigatures ? () => (text as RetainedRtfText).styles(snapshot, block, true) : text.styles ? () => text.styles!(snapshot, block) : undefined, heading, signal, {...paragraphFont, fontFamily: docxRunFont(paragraphFont?.sourceFontFamily)}) : undefined);
     const outline = await text.outline?.(snapshot, block);
     const bodyPaint = bodyFit && !bidi;
@@ -1645,7 +1655,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const indent = await text.indent?.(snapshot, block);
     const rtl = await text.direction?.(snapshot, block) === "rtl";
     // Apply the PDF device's glyph origin separately from layout and decoration.
-    const bodyTextOriginOffset = !frame && !rtl ? text.bodyTextOriginOffset ?? 0 : 0;
+    const bodyTextOriginOffset = (!frame || !!frame.word) && !rtl ? text.bodyTextOriginOffset ?? 0 : 0;
     const bodyGlyphOriginOffset = bodyTextOriginOffset + (!rtl && (text instanceof RetainedRtfText
       ? bodyFit && !alignment && (!bidi || rtfLigatures) : bodyPaint) ? text.bodyGlyphOriginOffset ?? 0 : 0);
     const paragraphFill = await text.paragraphFill?.(snapshot, block);
@@ -1839,7 +1849,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const metricFont = (!frame ? bidiFont?.primaryFont : undefined) ?? bidiFont?.font;
         const runSize = active?.math ? docxMathSize : bidiFont?.size ?? active?.size ?? size;
         const lineSize = bidiFont?.citationSize ?? active?.citationSize ?? runSize;
-        const frameMetrics = frame && !frame.writer ? odpFontMetrics(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) : undefined;
+        const frameMetrics = frame && !frame.word && !frame.writer ? odpFontMetrics(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) : undefined;
         // Impress line boxes exclude external font leading.
         const runHeight = frameMetrics
           ? frameMetrics.height
@@ -2402,7 +2412,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           ascent = docxParagraphAscent(paragraphFont.size ?? size, paragraphFont.bold, paragraphFont.italic, family, undefined, addExternalLeading) + ascentOffset;
         }
       }
-      if (frame) {
+      if (frame && !frame.word && !frame.writer) {
         if (!ascent) {
           const fallback = odpFontMetrics(paragraphStyle?.size ?? size, paragraphStyle?.bold ?? heading, !!paragraphStyle?.italic, paragraphStyle?.fontFamily);
           ascent = fallback.ascent; descent = fallback.descent; natural = Math.max(natural, fallback.height);
@@ -3309,6 +3319,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               await retainFloatingPicture(image, shapedLeft + x + image.characterPosition.x, y + ascent - ascentOffset - lineNatural + image.characterPosition.y);
               continue;
             }
+            if (image.textFrame !== undefined) {
+              await frameAnchors.set(BigInt(image.textFrame * 2), BigInt(Math.round((shapedLeft + x) * 1_000_000)));
+              await frameAnchors.set(BigInt(image.textFrame * 2 + 1), BigInt(Math.round((y + image.height) * 1_000_000)));
+              continue;
+            }
             const retained = await retainPdfImage(storage, image, signal, losslessImages, imageQuality, maxImageResolution);
             if (!retained) throw new Error("Invalid referenced DOCX image");
             if (retained.jpeg && retained.position === image.position) await decodeJpegToStorage({size: retained.size, read: (offset, length) => storage.read(retained.position + offset, length)}, storage, signal);
@@ -3822,6 +3837,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             else if (active?.image?.characterPosition) {
               const image = active.image;
               await retainFloatingPicture(image, x + image.characterPosition!.x, y + ascent - ascentOffset - lineNatural + image.characterPosition!.y);
+            }
+            else if (active?.image?.textFrame !== undefined) {
+              await frameAnchors.set(BigInt(active.image.textFrame * 2), BigInt(Math.round(x * 1_000_000)));
+              await frameAnchors.set(BigInt(active.image.textFrame * 2 + 1), BigInt(Math.round((y + active.image.height) * 1_000_000)));
+              x += active.image.width;
             }
             else if (active?.textFrame) {
               const frame = active.textFrame;

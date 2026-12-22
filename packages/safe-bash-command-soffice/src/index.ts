@@ -1,3 +1,4 @@
+import {docxTextFrame} from "./docx-text-frame.js";
 import {paintOdtPictureGlow} from "./odt-picture-glow.js";
 import {paintOdtPictureDrawShadow} from "./odt-picture-draw-shadow.js";
 import {paintOdtPictureFrame} from "./odt-picture-borders.js";
@@ -578,6 +579,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
     for (const [index, note] of notes.entries()) blocks.push({...note, ...(index === 0 ? {endnoteSeparator: noteSeparatorHeight} : {}), ...(previousPageSize ? {pageSize: previousPageSize} : {})});
     notes.length = 0;
   };
+  const textFrames = new Map<XmlElement, NonNullable<DocBlock["textFrame"]>>();
   const pending = [...root.children].reverse().map(element => ({element, body: true}));
   while (pending.length) {
     const {element, body} = pending.pop()!;
@@ -1275,6 +1277,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           if (pdf && uri) styles.push({start: text.length, end: text.length + 1, bold: false, italic: false, uri});
           text += "\n";
         }
+        else if (pdf && run.localName === "AlternateContent" && [...pptxElements(run, "Choice")].some(choice =>
+          [...pptxElements(choice, "txbxContent")].length && [...pptxElements(choice, "bodyPr")].length && [...pptxElements(choice, "extent")].length && docxTextFrame(choice))) {
+          const choice = [...pptxElements(run, "Choice")].find(choice => [...pptxElements(choice, "txbxContent")].length && [...pptxElements(choice, "bodyPr")].length && [...pptxElements(choice, "extent")].length && docxTextFrame(choice))!;
+          runs.push({...current, run: choice});
+        }
         else if (run.localName === "drawing" || run.localName === "pict") {
           const previousImage = !text && blocks.length > firstBlock ? blocks.at(-1) : undefined;
           const blip = [...pptxElements(run, "blip")][0];
@@ -1291,14 +1298,24 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
               throw new Error("DOC export does not support transformed pictures");
           }
           if (!id) {
-            if (pdf && run.localName === "pict") for (const shape of run.children)
-              for (const box of shape.children) if (box.localName === "textbox" && box.namespace === "urn:schemas-microsoft-com:vml")
-                for (const content of box.children) if (content.localName === "txbxContent" && content.namespace === run.namespace) {
-                  // Parse the original nested paragraphs with their own pPr/rPr,
-                  // rather than treating a text-only VML shape as a missing image.
-                  textBoxes.push(content);
-                  if (pageSize) for (const paragraph of pptxElements(content, "p", "tbl")) pageSizes.set(paragraph, pageSize);
-                }
+            if (pdf) for (const content of pptxElements(run, "txbxContent")) {
+              const geometry = docxTextFrame(run);
+              if (!geometry && run.localName === "drawing") continue;
+              const position = geometry?.inline ? {x: 0, y: 0} : undefined;
+              const frame = geometry ? {...geometry, first: true, ...(position ? {position} : {})} : undefined;
+              textBoxes.push(content);
+              if (position && geometry) {
+                styles.push({start: text.length, end: text.length + 1, bold, italic, size, fontFamily,
+                  image: {bytes: new Uint8Array(), width: geometry.width, height: geometry.height, margins: {left: 0, right: 0}, textFrame: position}});
+                text += "\ufffc";
+              }
+              let first = true;
+              for (const paragraph of pptxElements(content, "p", "tbl")) {
+                if (pageSize) pageSizes.set(paragraph, pageSize);
+                if (frame) textFrames.set(paragraph, {...frame, first});
+                first = false;
+              }
+            }
             continue;
           }
           const path = relTargets.get(id), imageBytes = path ? entries.get(path) : undefined;
@@ -1375,6 +1392,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
       }
       pending.push(...textBoxes.reverse().map(element => ({element, body: false})));
     } else pending.push(...[...element.children].reverse().map(child => ({element: child, body: body && element.localName !== "tbl"})));
+    const textFrame = textFrames.get(element);
+    if (textFrame) for (let index = first; index < blocks.length; index++) blocks[index]!.textFrame = {...textFrame, first: textFrame.first && index === first};
     if (pageSize) for (let index = first; index < blocks.length; index++) blocks[index]!.pageSize = pageSize;
     if (pageSize && blocks.length > first) {
       if (pageSize !== previousPageSize) {
@@ -1782,8 +1801,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   let changedFootnotes = false, pageFootnoteCount = 0;
   let y = layout.top, column = 0, previousAfter = 0, previousLeading = 0, pageNotes: FootnoteLine[] = [];
   const physicalColumn = () => stories?.columnRtl ? (stories.columnCount ?? 1) - 1 - column : column;
-  const contentWidth = () => layout.columns?.[physicalColumn()]?.width ?? layout.contentWidth;
-  const left = (index = physicalColumn()) => layout.left + (layout.columns?.[index]?.left
+  let textFrameArea: {left: number; width: number} | undefined, textFrameY = 0;
+  const contentWidth = () => textFrameArea?.width ?? layout.columns?.[physicalColumn()]?.width ?? layout.contentWidth;
+  const left = (index = physicalColumn()) => textFrameArea?.left ?? layout.left + (layout.columns?.[index]?.left
     ?? index * (contentWidth() + (stories?.columnGap ?? 0)));
   // Each section owns a column region; retain its lowest cursor when columns advance.
   const finishColumnSeparators = () => {
@@ -2133,6 +2153,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     }
     if (!measuring && block.endnoteSeparator) {
       y += previousAfter + previousLeading - block.endnoteSeparator;
+      previousAfter = 0;
+    }
+    const flowY = y, flowAfter = previousAfter, flowLeading = previousLeading;
+    if (block.textFrame) {
+      const frame = block.textFrame;
+      textFrameArea = {left: (frame.position?.x ?? frame.x) + frame.insets[0], width: frame.width - frame.insets[0] - frame.insets[2]};
+      y = frame.first ? (frame.position?.y ?? height - frame.y) - frame.insets[1] - 11 : textFrameY;
       previousAfter = 0;
     }
     previousLeading = 0;
@@ -3726,7 +3753,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (active?.image) {
                 const {bytes, width, height, margins} = active.image;
                 const imageLeft = x + (margins?.left ?? 0), imageBottom = y + (margins?.bottom ?? 0);
-                if (active.image.opacity !== 0) {
+                if (active.image.textFrame) {active.image.textFrame.x = imageLeft; active.image.textFrame.y = imageBottom + height;}
+                else if (active.image.opacity !== 0) {
                   const png = bytes[0] === 0x89 && bytes[1] === 0x50;
                   if (!png) decodeJpegImage(bytes);
                   const embedded = png ? doc.embedPng(bytes) : doc.embedJpg(bytes);
@@ -4148,6 +4176,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       }
       previousAfter = spacing.after ?? (heading ? 4 : 5);
       y -= previousAfter;
+      if (block.textFrame) {
+        textFrameY = y;
+        y = flowY; previousAfter = flowAfter; previousLeading = flowLeading; textFrameArea = undefined;
+      }
       // The following paragraph's top margin adds to the graphic paragraph gap.
       if (graphicOnly) previousAfter = 0;
     } else if (block.kind === "table" && block.rows) {

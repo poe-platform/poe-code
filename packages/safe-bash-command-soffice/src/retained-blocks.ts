@@ -151,7 +151,7 @@ export interface RetainedImage {
   readonly contrast?: number | undefined;
   /** DrawingML brightness in thousandths of a percent. */
   readonly brightness?: number | undefined;
-  readonly colorMode?: "greyscale" | "mono" | undefined;
+  readonly colorMode?: "greyscale" | "mono" | "watermark" | undefined;
   readonly chart?: {readonly theme?: SofficeSnapshot | undefined} | undefined;
   /** Editable Draw stroke width in millimeters and opacity in percent. */
   readonly stroke?: {readonly width: number; readonly color: number; readonly opacity: number; readonly preset?: keyof typeof import("./docx-image-effects.js").docxPictureDashes | undefined} | undefined;

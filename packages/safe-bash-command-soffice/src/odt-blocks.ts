@@ -8,7 +8,7 @@ import type { OdtTextTransform } from "./retained-odt-fonts.js";
 import { docxDisplayUppercase } from "./docx-small-caps.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import type { DocBlock } from "./html.js";
-import { grayscalePicturePixels, odtImagePath, odtImagePlacement, odtGraphicMargins, odtImageCrop, type OdtImageMargins } from "./odt-image.js";
+import { grayscalePicturePixels, watermarkPicturePixels, odtImagePath, odtImagePlacement, odtGraphicMargins, odtImageCrop, type OdtImageMargins } from "./odt-image.js";
 import { readImageMetadata, decodePngImage, decodeJpegImage, encodePngImage } from "@poe-code/image-ast";
 
 export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string, Uint8Array>): DocBlock[] {
@@ -295,9 +295,10 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     if (!imageBytes?.length) throw new Error("Missing referenced ODT image");
     const {clip, colorMode, ...properties} = graphic(attribute(element, "style-name"));
     const crop = clip === undefined ? undefined : odtImageCrop(clip, readImageMetadata(imageBytes));
-    if (colorMode === "greyscale") {
+    if (colorMode === "greyscale" || colorMode === "watermark") {
       const decoded = imageBytes[0] === 137 ? decodePngImage(imageBytes) : decodeJpegImage(imageBytes);
-      grayscalePicturePixels(decoded.data);
+      if (colorMode === "watermark") watermarkPicturePixels(decoded.data);
+      else grayscalePicturePixels(decoded.data);
       imageBytes = encodePngImage(decoded);
     }
     const placement = odtImagePlacement(attribute(element, "width"), attribute(element, "height"), attribute(element, "anchor-type"), attribute(element, "x"), attribute(element, "y"));

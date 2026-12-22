@@ -57,3 +57,11 @@ export function grayscalePicturePixels(bytes: Uint8Array): void {
     bytes[pixel] = bytes[pixel + 1] = bytes[pixel + 2] = gray;
   }
 }
+
+/** Writer's watermark picture mode: +50% brightness and -70% contrast. */
+export function watermarkPicturePixels(bytes: Uint8Array): void {
+  const slope = (128 - 1.27 * 70) / 128;
+  for (let pixel = 0; pixel < bytes.length; pixel += 4)
+    for (let channel = 0; channel < 3; channel++)
+      bytes[pixel + channel] = Math.min(255, Math.round((bytes[pixel + channel]! - 128) * slope + 128 + 2.55 * 50));
+}

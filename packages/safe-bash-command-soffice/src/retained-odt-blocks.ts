@@ -1063,7 +1063,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         if (mirror !== undefined && clip !== undefined && mode !== undefined) break;
         name = style.parent;
       }
-      const colorMode = (mode ?? defaultColorMode) === "greyscale" ? "greyscale" : undefined;
+      mode ??= defaultColorMode;
+      const colorMode = mode === "greyscale" || mode === "watermark" ? mode : undefined;
       const flipHorizontal = (mirror ?? defaultMirror) === "horizontal";
       clip ??= defaultClip;
       const crop = clip === undefined ? undefined : odtImageCrop(clip, await readImageMetadataFromSource({size: resource.size,

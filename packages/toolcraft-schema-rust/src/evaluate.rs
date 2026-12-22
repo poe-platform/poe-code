@@ -34,12 +34,20 @@ impl Evaluation {
 pub(super) struct Evaluator<'a, 'formats> {
     pub graph: &'a CompiledSchema,
     pub active: HashSet<(usize, usize)>,
-    pub calls: usize,
+    pub remaining: &'a mut u64,
     pub dynamic_scope: Vec<usize>,
     pub formats: Option<&'formats mut dyn FormatValidator>,
 }
 
 impl Evaluator<'_, '_> {
+    pub fn consume(&mut self) -> Result<(), String> {
+        if *self.remaining == 0 {
+            return Err("JSON Schema evaluation limit exceeded".into());
+        }
+        *self.remaining -= 1;
+        Ok(())
+    }
+
     pub fn evaluate(
         &mut self,
         id: usize,
@@ -47,8 +55,8 @@ impl Evaluator<'_, '_> {
         path: &[Vec<u16>],
         depth: usize,
     ) -> Result<Evaluation, String> {
-        self.calls += 1;
-        if depth > 512 || self.calls > 262_144 {
+        self.consume()?;
+        if depth > 512 {
             return Err("Schema evaluation resource limit exceeded".into());
         }
         let pair = (id, std::ptr::from_ref(value) as usize);

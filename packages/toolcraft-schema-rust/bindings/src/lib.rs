@@ -1,7 +1,9 @@
 use mcp_protocol_rust::json::Value;
 use napi::{Env, Error, bindgen_prelude::*};
 use napi_derive::napi;
-use toolcraft_schema_rust::{CompileOptions, CompiledSchema, FormatValidator, ValidationOptions};
+use toolcraft_schema_rust::{
+    CompileOptions, CompiledSchema, DEFAULT_MAX_EVALUATIONS, FormatValidator, ValidationOptions,
+};
 
 pub mod dsl;
 pub mod host_values;
@@ -30,6 +32,7 @@ pub fn normalize_legacy_nullability(env: Env, schema: Unknown<'_>) -> Result<Nat
 pub struct NativeCompiledSchema {
     schema: CompiledSchema,
     apply_defaults: bool,
+    max_evaluations: u64,
 }
 
 type FormatCallback<'env> = Function<'env, FnArgs<(Utf16String, Utf16String)>, Option<bool>>;
@@ -77,6 +80,22 @@ impl NativeCompiledSchema {
             None => Vec::new(),
             _ => return Err(Error::from_reason("registry must be an object.")),
         };
+        let max_evaluations = match options
+            .as_ref()
+            .and_then(|options| options.get("maxEvaluations"))
+        {
+            None | Some(Value::Null) => DEFAULT_MAX_EVALUATIONS,
+            Some(Value::Number(value))
+                if value.fract() == 0.0 && (1.0..=9_007_199_254_740_991.0).contains(value) =>
+            {
+                *value as u64
+            }
+            _ => {
+                return Err(Error::from_reason(
+                    "maxEvaluations must be a positive safe integer",
+                ));
+            }
+        };
         let schema =
             CompiledSchema::compile(value, CompileOptions { registry }).map_err(|error| {
                 if let (Some(source), Some(diagnose)) = (error.pattern, diagnose_pattern)
@@ -93,6 +112,7 @@ impl NativeCompiledSchema {
         Ok(Self {
             schema,
             apply_defaults,
+            max_evaluations,
         })
     }
 
@@ -113,10 +133,12 @@ impl NativeCompiledSchema {
             error: None,
         });
         let apply_defaults = self.apply_defaults && sources.is_none();
+        let mut remaining = self.max_evaluations;
         if apply_defaults {
             let populated = self.schema.apply_defaults(
                 value,
                 ValidationOptions {
+                    remaining_evaluations: Some(&mut remaining),
                     formats: formats
                         .as_mut()
                         .map(|formats| formats as &mut dyn FormatValidator),
@@ -131,6 +153,7 @@ impl NativeCompiledSchema {
             Error::from_reason("Schema validation currently requires a JSON value")
         })?;
         let options = ValidationOptions {
+            remaining_evaluations: Some(&mut remaining),
             formats: formats
                 .as_mut()
                 .map(|formats| formats as &mut dyn FormatValidator),

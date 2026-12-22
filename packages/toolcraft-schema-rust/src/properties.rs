@@ -239,11 +239,13 @@ impl CompiledSchema {
         }
         let mut valid = false;
         let mut issues = Vec::new();
+        let mut remaining = DEFAULT_MAX_EVALUATIONS;
+        let remaining = options.remaining_evaluations.unwrap_or(&mut remaining);
         for source in sources {
             let evaluation = evaluate::Evaluator {
                 graph: self,
                 active: HashSet::new(),
-                calls: 0,
+                remaining,
                 dynamic_scope: Vec::new(),
                 formats: options
                     .formats

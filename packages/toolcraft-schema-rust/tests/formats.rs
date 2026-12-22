@@ -22,7 +22,8 @@ fn injected_formats_receive_lossless_names_and_only_string_instances() {
             .validate(
                 &Value::Null,
                 ValidationOptions {
-                    formats: Some(&mut formats)
+                    formats: Some(&mut formats),
+                    ..Default::default()
                 }
             )
             .unwrap()
@@ -34,6 +35,7 @@ fn injected_formats_receive_lossless_names_and_only_string_instances() {
             &Value::String("invalid".encode_utf16().collect()),
             ValidationOptions {
                 formats: Some(&mut formats),
+                ..Default::default()
             },
         )
         .unwrap();
@@ -68,7 +70,8 @@ fn callback_errors_propagate_without_retaining_evaluation_state() {
             .validate(
                 &value,
                 ValidationOptions {
-                    formats: Some(&mut Failing)
+                    formats: Some(&mut Failing),
+                    ..Default::default()
                 }
             )
             .unwrap_err(),

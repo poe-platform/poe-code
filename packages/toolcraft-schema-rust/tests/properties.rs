@@ -84,6 +84,7 @@ fn candidate_acceptance_does_not_skip_later_format_callbacks() {
             &Value::String(vec![120]),
             ValidationOptions {
                 formats: Some(&mut formats),
+                ..Default::default()
             },
         )
         .unwrap();

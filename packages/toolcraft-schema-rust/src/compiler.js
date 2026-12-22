@@ -16,6 +16,10 @@ function createCompiler(schema, options) {
       throw new Error("JSON properties must be data properties");
   }
   const formats = new Map();
+  const maxEvaluations = descriptors.maxEvaluations?.value;
+  if (maxEvaluations != null && (!Number.isSafeInteger(maxEvaluations) || maxEvaluations < 1)) {
+    throw new RangeError("maxEvaluations must be a positive safe integer");
+  }
   const registrations = descriptors.formats?.value;
   if (registrations !== undefined && registrations !== null) {
     for (const [name, descriptor] of Object.entries(
@@ -65,6 +69,7 @@ export function compileJsonSchema(schema, options = {}) {
         return result.ok && !Object.hasOwn(result, "value") ? { ok: true, value } : result;
       } catch (error) {
         if (thrownValues.has(error)) throw thrownValues.get(error);
+        if (error.message === "JSON Schema evaluation limit exceeded") throw new RangeError(error.message);
         throw error;
       }
     }
@@ -84,6 +89,7 @@ export function projectJsonSchemaProperties(schema, options = {}) {
         return result.ok ? { ok: true, value } : result;
       } catch (error) {
         if (thrownValues.has(error)) throw thrownValues.get(error);
+        if (error.message === "JSON Schema evaluation limit exceeded") throw new RangeError(error.message);
         throw error;
       }
     }

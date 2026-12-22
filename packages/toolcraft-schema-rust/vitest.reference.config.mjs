@@ -17,6 +17,7 @@ export default defineConfig({
           return path("dist/host-values.js");
         if (name === "./clone-default.js") return path("dist/host-values.js");
         if (name === "./json.js") return path("dist/host-values.js");
+        if (name === "./properties.js") return path("dist/compiler.js");
         if (name === "./normalize-nullability.js") return path("dist/compiler.js");
       }
     }

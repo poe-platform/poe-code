@@ -6,12 +6,13 @@ impl CompiledSchema {
         value: Option<Value>,
         options: ValidationOptions<'_>,
     ) -> Result<Option<Value>, String> {
+        let mut remaining = DEFAULT_MAX_EVALUATIONS;
         Defaults {
             graph: self,
             evaluator: evaluate::Evaluator {
                 graph: self,
                 active: HashSet::new(),
-                calls: 0,
+                remaining: options.remaining_evaluations.unwrap_or(&mut remaining),
                 dynamic_scope: Vec::new(),
                 formats: options.formats,
             },
@@ -38,6 +39,7 @@ impl Defaults<'_, '_> {
         mut value: Option<Value>,
         path: &[Vec<u16>],
     ) -> Result<Option<Value>, String> {
+        self.evaluator.consume()?;
         let node = &self.graph.nodes[id];
         if !matches!(node.schema, Value::Object(_)) {
             return Ok(value);

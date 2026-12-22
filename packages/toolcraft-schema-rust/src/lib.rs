@@ -54,7 +54,10 @@ pub trait FormatValidator {
 #[derive(Default)]
 pub struct ValidationOptions<'a> {
     pub formats: Option<&'a mut dyn FormatValidator>,
+    pub remaining_evaluations: Option<&'a mut u64>,
 }
+
+pub const DEFAULT_MAX_EVALUATIONS: u64 = 1_000_000;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ValidationIssue {
@@ -139,10 +142,11 @@ impl CompiledSchema {
         value: &Value,
         options: ValidationOptions<'_>,
     ) -> Result<Vec<ValidationIssue>, String> {
+        let mut remaining = DEFAULT_MAX_EVALUATIONS;
         evaluate::Evaluator {
             graph: self,
             active: HashSet::new(),
-            calls: 0,
+            remaining: options.remaining_evaluations.unwrap_or(&mut remaining),
             dynamic_scope: Vec::new(),
             formats: options.formats,
         }

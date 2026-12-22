@@ -142,16 +142,19 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, pageSiz
   const width = pageSize && docxPageDimension(String(Math.round(pageSize.width * 20)), 612);
   const height = pageSize && docxPageDimension(String(Math.round(pageSize.height * 20)), 792);
   const sized = width !== undefined && height !== undefined && (width !== 612 || height !== 792);
+  const margins = pageSize?.margins;
+  const margined = margins !== undefined && (["left", "right", "top", "bottom"] as const).some(side => Math.round(margins[side] * 2540 / 72) !== 2000);
   const formatted = families.size || sizes.size || colors.size || kerning.size || paragraphFormats.size;
-  if (!formatted && !sized) return bytes;
+  if (!formatted && !sized && !margined) return bytes;
   if (formatted) {
     replacements.set(automatic, tag(automatic, automatic.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + [...families].map(([family, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-family="${escape(family)}"/></style:style>`).join("") + [...sizes].map(([size, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-size="${escape(size)}"/></style:style>`).join("") + [...colors].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties ${color === "auto" ? 'style:use-window-font-color="true"' : `fo:color="${escape(color)}"`}/></style:style>`).join("") + [...kerning].map(([value, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties style:letter-kerning="${escape(value)}"/></style:style>`).join("") + [...paragraphFormats].map(([properties, name]) => `<style:style style:name="${name}" style:family="paragraph"><style:paragraph-properties${properties}/></style:style>`).join("")));
     parts.set("content.xml", new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>${serialize(root)}`));
   }
-  if (sized) {
+  if (sized || margined) {
     const styles = parseXml(new TextDecoder().decode(parts.get("styles.xml")), {retainContent: true});
-    // The generated package has no page layout; retain its 2cm default margins.
-    const layout = `<office:automatic-styles><style:page-layout style:name="RtfPage"><style:page-layout-properties fo:page-width="${width}pt" fo:page-height="${height}pt" fo:margin="2cm"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="RtfPage"/></office:master-styles>`;
+    // Preserve the existing 2cm spelling when the parsed margins resolve to it.
+    const margin = margined ? `fo:margin-left="${margins.left}pt" fo:margin-right="${margins.right}pt" fo:margin-top="${margins.top}pt" fo:margin-bottom="${margins.bottom}pt"` : 'fo:margin="2cm"';
+    const layout = `<office:automatic-styles><style:page-layout style:name="RtfPage"><style:page-layout-properties fo:page-width="${width}pt" fo:page-height="${height}pt" ${margin}/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="RtfPage"/></office:master-styles>`;
     parts.set("styles.xml", new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>${tag(styles, styles.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + layout)}`));
   }
   signal.throwIfAborted();

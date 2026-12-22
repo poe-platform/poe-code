@@ -27,9 +27,9 @@ function inspect(bytes: Uint8Array) {
   });
   return {parts, root, paragraphs};
 }
-function unchangedProperties(actual: ReturnType<typeof inspect>, digest: string) {
+function unchangedProperties(actual: ReturnType<typeof inspect>, digest: string, stylesSHA256 = controls.baselineParts["styles.xml"]) {
   assert.deepEqual([...actual.parts.keys()].sort(), ["content.xml", ...Object.keys(controls.baselineParts)].sort());
-  for (const [name, value] of Object.entries(controls.baselineParts)) assert.equal(hash(actual.parts.get(name)!), value, name);
+  for (const [name, value] of Object.entries(controls.baselineParts)) assert.equal(hash(actual.parts.get(name)!), name === "styles.xml" ? stylesSHA256 : value, name);
   const alignmentStyles = new Set([...elements(actual.root)].filter(node => node.name === "style:style" && attr(node, "style:family") === "paragraph" && node.attributes.length === 2 && node.children.length === 1 && node.children[0]!.name === "style:paragraph-properties" && node.children[0]!.attributes.every(a => ["fo:text-align", "fo:margin-left", "fo:text-indent", "fo:margin-right"].includes(a.name))).map(node => attr(node, "style:name")));
   const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
   const kerningStyles = new Set([...elements(actual.root)].filter(n => n.name === "style:style" && attr(n, "style:family") === "text" && n.children.length === 1 && n.children[0]!.name === "style:text-properties" && n.children[0]!.attributes.length === 1 && attr(n.children[0]!, "style:letter-kerning") !== undefined).map(n => attr(n, "style:name")));
@@ -69,7 +69,7 @@ it(`preserves existing ODT normalization and fonts with alignment: ${sample.name
   assert.equal(result.exitCode, 0, result.stderr);
   const actual = inspect(files.get("/input.odt")!);
   assert.deepEqual(actual.paragraphs.map(p => p.alignment), sample.alignments);
-  unchangedProperties(actual, sample.baselineContentSHA256);
+  unchangedProperties(actual, sample.baselineContentSHA256, controls.rtfDefaultStylesSHA256);
   assert.deepEqual(files.get("/input.rtf"), input);
 });
 

@@ -46,9 +46,9 @@ function inspect(bytes: Uint8Array) {
   assert.ok(!all.some(node => node.name === "text:list" || node.name === "text:list-style"), "existing list-numbering omission is unchanged");
   return {parts, root, paragraphs};
 }
-function unchangedProperties(actual: ReturnType<typeof inspect>, digest: string) {
+function unchangedProperties(actual: ReturnType<typeof inspect>, digest: string, stylesSHA256 = controls.baselineParts["styles.xml"]) {
   assert.deepEqual([...actual.parts.keys()].sort(), ["content.xml", ...Object.keys(controls.baselineParts)].sort());
-  for (const [name, value] of Object.entries(controls.baselineParts)) assert.equal(hash(actual.parts.get(name)!), value, name);
+  for (const [name, value] of Object.entries(controls.baselineParts)) assert.equal(hash(actual.parts.get(name)!), name === "styles.xml" ? stylesSHA256 : value, name);
   const paragraphStyles = new Map([...elements(actual.root)].filter(node => node.name === "style:style" && attr(node, "style:family") === "paragraph" && node.attributes.length === 2 && node.children.length === 1 && node.children[0]!.name === "style:paragraph-properties" && node.children[0]!.attributes.every(a => ["fo:text-align", "fo:margin-left", "fo:text-indent", "fo:margin-right"].includes(a.name))).map(node => [attr(node, "style:name"), node.children[0]!]));
   const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
   // Resolve generated styles while retaining accepted alignment and left margins.
@@ -102,7 +102,7 @@ it(`preserves existing ODT normalization, alignment and fonts with first-line in
   const actual = inspect(files.get("/input.odt")!);
   firstIndent(actual, sample.first, sample.first.map((_, i) => sample.name === "mixed-font-size-color" && i < 2 ? 1.85 : 0));
   assert.deepEqual(actual.paragraphs.map(p => p.left), leftControls.find(c => c.name === sample.name)!.left);
-  unchangedProperties(actual, sample.baselineContentSHA256);
+  unchangedProperties(actual, sample.baselineContentSHA256, controls.rtfDefaultStylesSHA256);
   assert.deepEqual(files.get("/input.rtf"), input);
 });
 

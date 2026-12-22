@@ -18,7 +18,7 @@ const encode = (value: string) => new TextEncoder().encode(value);
 const hash = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
 const attr = (node: XmlElement, name: string) => node.attributes.find(a => a.name === name)?.value;
 function* elements(node: XmlElement): Generator<XmlElement> {yield node; for (const child of node.children) yield* elements(child);}
-function inspect(bytes: Uint8Array) {
+function inspect(bytes: Uint8Array, stylesSHA256 = fonts.rtfDefaultStylesSHA256) {
   const parts = readZipArchiveEntries(bytes), root = parseXml(new TextDecoder().decode(parts.get("content.xml")), {retainContent: true});
   const styles = new Map([...elements(root)].filter(n => n.name === "style:style").map(n => [attr(n, "style:name"), n]));
   const read = (node: XmlElement, properties: Record<string, string> = {}): string[][] => {
@@ -33,7 +33,7 @@ function inspect(bytes: Uint8Array) {
     return node.content.flatMap(child => child.kind === "element" ? read(child, current) : child.kind === "text" ? [...child.text].map(character) : []);
   };
   assert.deepEqual([...parts.keys()].sort(), ["content.xml", ...Object.keys(fonts.baselineParts)].sort());
-  for (const [name, digest] of Object.entries(fonts.baselineParts)) assert.equal(hash(parts.get(name)!), digest, name);
+  for (const [name, digest] of Object.entries(fonts.baselineParts)) assert.equal(hash(parts.get(name)!), name === "styles.xml" ? stylesSHA256 : digest, name);
   return {root, paragraphs: [...elements(root)].filter(n => n.name === "text:p").map(n => read(n))};
 }
 function unchangedProperties(actual: ReturnType<typeof inspect>, digest: string) {
@@ -69,7 +69,7 @@ it(`preserves recorded ODT automatic kerning: ${sample.name} (${route})`, async 
     const args = ["--convert-to", "odt", "/input.rtf"];
     const result = route === "async" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {filesystem: fs, ...sinks});
     assert.equal(result.exitCode, 0);
-    const actual = inspect(route === "async" ? files.get("/input.odt")! : await readFuseFile(fs, "/input.odt"));
+    const actual = inspect(route === "async" ? files.get("/input.odt")! : await readFuseFile(fs, "/input.odt"), fonts.baselineParts["styles.xml"]);
     assert.deepEqual(actual.paragraphs, sample.paragraphs.map(runs => runs.flatMap(run => [...run.text].map(c => [c, run.kerning, sample.font, `${sample.size}pt`, "auto"]))));
     assert.ok([...elements(actual.root)].filter(n => n.name === "text:p").every(n => n.attributes.length === 0));
     unchangedProperties(actual, sample.baselineContentSHA256);
@@ -85,7 +85,7 @@ it(`preserves ODT fonts, paragraph properties and normalization with kerning: ${
   const input = encode(rtf), files = new Map([["/input.rtf", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/input.rtf"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  const actual = inspect(files.get("/input.odt")!);
+  const actual = inspect(files.get("/input.odt")!, sample.name.startsWith("paragraph-") ? fonts.baselineParts["styles.xml"] : fonts.rtfDefaultStylesSHA256);
   assert.ok(actual.paragraphs.flat().every(c => c[1] === (sample.name.startsWith("paragraph-list-") ? "false" : "true")));
   unchangedProperties(actual, sample.baselineContentSHA256);
   assert.deepEqual(files.get("/input.rtf"), input);
@@ -114,7 +114,7 @@ it(`exposes scoped ODT kerning through the command: ${name}`, async () => {
     await writeFuseFile(fs, "/input.rtf", input);
     const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, signal: new AbortController().signal, ...createCommandArguments(["--convert-to", "odt", "/input.rtf"]), stdin: toByteSource(""), ...sinks});
     assert.equal(result.exitCode, 0);
-    assert.deepEqual(inspect(await readFuseFile(fs, "/input.odt")).paragraphs.map(p => p.map(c => c.slice(0, 2))), sample.paragraphs.map(runs => runs.flatMap(run => [...run.text].map(c => [c, run.kerning]))));
+    assert.deepEqual(inspect(await readFuseFile(fs, "/input.odt"), fonts.baselineParts["styles.xml"]).paragraphs.map(p => p.map(c => c.slice(0, 2))), sample.paragraphs.map(runs => runs.flatMap(run => [...run.text].map(c => [c, run.kerning]))));
   } finally {await fs.destroy();}
 });
 
@@ -146,7 +146,7 @@ it(`bounds kerned ODT I/O and preserves destination on ${mode} (${name})`, async
     });
     if (mode === "success") {
       assert.equal((await operation).exitCode, 0);
-      assert.deepEqual(inspect(await readFuseFile(backing, "/input.odt")).paragraphs.map(p => p.map(c => c.slice(0, 2))), cases.find(c => c.name === name)!.paragraphs.map(runs => runs.flatMap(run => [...run.text].map(c => [c, run.kerning]))));
+      assert.deepEqual(inspect(await readFuseFile(backing, "/input.odt"), fonts.baselineParts["styles.xml"]).paragraphs.map(p => p.map(c => c.slice(0, 2))), cases.find(c => c.name === name)!.paragraphs.map(runs => runs.flatMap(run => [...run.text].map(c => [c, run.kerning]))));
     } else {
       await assert.rejects(operation, error => mode.endsWith("limit") ? error instanceof RangeError : error === failure);
       assert.deepEqual(await readFuseFile(backing, "/input.odt"), saved);

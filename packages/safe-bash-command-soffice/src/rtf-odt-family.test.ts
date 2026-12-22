@@ -32,7 +32,7 @@ function inspect(bytes: Uint8Array) {
 function unchangedProperties(actual: ReturnType<typeof inspect>, contentSHA256: string) {
   assert.deepEqual([...actual.parts.keys()].sort(), ["content.xml", ...Object.keys(controls.baselineParts)].sort());
   for (const [name, digest] of Object.entries(controls.baselineParts))
-    assert.equal(createHash("sha256").update(actual.parts.get(name)!).digest("hex"), digest, name);
+    assert.equal(createHash("sha256").update(actual.parts.get(name)!).digest("hex"), name === "styles.xml" ? controls.rtfDefaultStylesSHA256 : digest, name);
   const fontStyles = new Set([...elements(actual.root)].filter(node => node.name === "style:style" && attr(node, "style:family") === "text" && node.children.length === 1 && node.children[0]!.name === "style:text-properties" && node.children[0]!.attributes.length === 1 && (attr(node.children[0]!, "fo:font-family") || attr(node.children[0]!, "fo:font-size") || attr(node.children[0]!, "fo:color") || attr(node.children[0]!, "style:use-window-font-color") || attr(node.children[0]!, "style:letter-kerning"))).map(node => attr(node, "style:name")));
   const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
   const canonical = (node: XmlElement): string => {

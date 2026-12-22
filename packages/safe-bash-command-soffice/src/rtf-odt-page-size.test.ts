@@ -15,7 +15,7 @@ const encode = (value: string) => new TextEncoder().encode(value);
 const hash = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
 const attr = (node: XmlElement, name: string) => node.attributes.find(a => a.name === name)?.value;
 function* elements(node: XmlElement): Generator<XmlElement> {yield node; for (const child of node.children) yield* elements(child);}
-function inspect(bytes: Uint8Array) {
+function inspect(bytes: Uint8Array, expectedMargins = {left: 2540, right: 2540, top: 2540, bottom: 2540}) {
   const parts = readZipArchiveEntries(bytes), styles = parseXml(new TextDecoder().decode(parts.get("styles.xml")), {retainContent: true});
   const all = [...elements(styles)], layouts = all.filter(n => n.name === "style:page-layout"), masters = all.filter(n => n.name === "style:master-page");
   assert.ok(layouts.length <= 1);
@@ -30,9 +30,11 @@ function inspect(bytes: Uint8Array) {
   }
   const properties = layouts[0]?.children[0];
   if (properties) {
-    assert.deepEqual(properties.attributes.map(a => a.name).sort(), ["fo:margin", "fo:page-height", "fo:page-width"]);
-    assert.equal(odtLength(attr(properties, "fo:margin")), odtLength("2cm"), "retain generated ODT default margins independently of authored RTF margins");
+    assert.deepEqual(properties.attributes.map(a => a.name).sort(), attr(properties, "fo:margin") ? ["fo:margin", "fo:page-height", "fo:page-width"] :
+      ["fo:margin-bottom", "fo:margin-left", "fo:margin-right", "fo:margin-top", "fo:page-height", "fo:page-width"]);
   }
+  assert.deepEqual(Object.fromEntries(["left", "right", "top", "bottom"].map(side => [side,
+    properties ? Math.round(odtLength(attr(properties, "fo:margin-" + side) ?? attr(properties, "fo:margin")) * 2540 / 72) : 2000])), expectedMargins);
   const escape = (v: string) => v.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
   const canonical = (node: XmlElement): string => {
     if (node.name === "office:automatic-styles" || node.name === "office:master-styles") return "";
@@ -53,11 +55,11 @@ it(`preserves recorded RTF ODT page dimensions: ${sample.name} (${route})`, asyn
     const args = ["--convert-to", "odt", "/input.rtf"];
     const result = route === "async" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {filesystem: fs, ...sinks});
     assert.equal(result.exitCode, 0);
-    const bytes = route === "async" ? files.get("/input.odt")! : await readFuseFile(fs, "/input.odt"), actual = inspect(bytes);
+    const bytes = route === "async" ? files.get("/input.odt")! : await readFuseFile(fs, "/input.odt"), actual = inspect(bytes, sample.margins);
     assert.deepEqual([actual.width, actual.height], [sample.width, sample.height]);
     assert.equal(actual.styles, sample.baselineStylesSHA256);
     assert.deepEqual(actual.parts, sample.baselineParts, "preserve content.xml fonts, paragraphs, normalized markup and every other ZIP entry");
-    if (sample.width === 21590 && sample.height === 27940) assert.equal(hash(bytes), sample.baselineSHA256, "default and margin controls retain their original bytes");
+    if (sample.width === 21590 && sample.height === 27940 && Object.values(sample.margins).every(value => value === 2000)) assert.equal(hash(bytes), sample.baselineSHA256, "default dimensions with explicit 2cm margins retain their original bytes");
     assert.deepEqual(route === "async" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), input);
   } finally {await fs.destroy();}
 });
@@ -70,7 +72,7 @@ it(`exposes RTF ODT page dimensions through the command: ${name}`, async () => {
     const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, signal: new AbortController().signal,
       ...createCommandArguments(["--convert-to", "odt", "/input.rtf"]), stdin: toByteSource(""), ...sinks});
     assert.equal(result.exitCode, 0);
-    const actual = inspect(await readFuseFile(fs, "/input.odt"));
+    const actual = inspect(await readFuseFile(fs, "/input.odt"), sample.margins);
     assert.deepEqual([actual.width, actual.height], [sample.width, sample.height]);
     assert.equal(actual.styles, sample.baselineStylesSHA256);
     assert.deepEqual(actual.parts, sample.baselineParts);
@@ -114,7 +116,7 @@ it(`bounds page-sized ODT I/O and preserves destination on ${mode} (${name})`, a
     });
     if (mode === "success") {
       assert.equal((await operation).exitCode, 0);
-      const actual = inspect(await readFuseFile(backing, "/input.odt"));
+      const actual = inspect(await readFuseFile(backing, "/input.odt"), sample.margins);
       assert.deepEqual([actual.width, actual.height], [sample.width, sample.height]);
     } else {
       await assert.rejects(operation, error => mode.endsWith("limit") ? error instanceof RangeError : error === failure);
@@ -142,7 +144,7 @@ it("keeps ODT dimensions separate across inputs and repeated empty sources", asy
       ...createCommandArguments(["--convert-to", "odt", ...[...names, "dimensions-empty"].map(name => `/${name}.rtf`)]), signal: new AbortController().signal, stdin: toByteSource(""), ...sinks});
     assert.equal(result.exitCode, 0);
     for (const name of names) {
-      const sample = cases.find(c => c.name === name)!, actual = inspect(await readFuseFile(fs, `/${name}.odt`));
+      const sample = cases.find(c => c.name === name)!, actual = inspect(await readFuseFile(fs, `/${name}.odt`), sample.margins);
       assert.deepEqual([actual.width, actual.height], [sample.width, sample.height]);
       assert.equal(actual.styles, sample.baselineStylesSHA256);
       assert.deepEqual(actual.parts, sample.baselineParts);

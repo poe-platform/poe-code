@@ -20,3 +20,22 @@ for (const [source, input, offsets] of [
     assert.deepEqual(match.captureOffsets, offsets);
   }
 });
+
+for (const [dialect, subgroup, offsets] of [
+  ["awk", "b", [0, 3, 2, 3, 1, 2]],
+  ["sed", undefined, [0, 3, 2, 3, undefined, undefined]],
+] as const) test(`${dialect} repeated inner capture reporting`, async () => {
+  const budget = new Budget({ signal: new AbortController().signal, env: {} } as unknown as CommandContext, {});
+  const pattern = new BytePattern("(a(b)?)+", true, false, dialect);
+  await pattern.prepare(budget);
+  const match = await pattern.find("aba", budget);
+  assert.deepEqual(match?.groups, ["aba", "a", subgroup]);
+  assert.deepEqual(Array.from(match!.captureOffsets!), offsets);
+});
+
+test("sed backreferences cannot reuse a capture from an earlier iteration", async () => {
+  const budget = new Budget({ signal: new AbortController().signal, env: {} } as unknown as CommandContext, {});
+  const pattern = new BytePattern(String.raw`^((a)?b)+\2$`, true, false, "sed");
+  assert.equal(await pattern.find("abba", budget), undefined);
+  assert.deepEqual((await pattern.find("aba", budget))?.groups, ["aba", "ab", "a"]);
+});

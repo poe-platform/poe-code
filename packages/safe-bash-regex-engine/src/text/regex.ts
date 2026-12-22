@@ -89,7 +89,7 @@ function instructionCounts(root: Node): Map<Node, number> {
   return counts;
 }
 
-function* compileProgram(root: Node, counts: Map<Node, number>, ignoreCase: boolean): Generator<void, Instruction[]> {
+function* compileProgram(root: Node, counts: Map<Node, number>, ignoreCase: boolean, retainNestedCaptures: boolean): Generator<void, Instruction[]> {
   const code: Instruction[] = [];
   const emit = (instruction: Instruction): number => code.push(instruction) - 1;
   interface Frame { node: Node; index: number; start?: number | undefined; awaiting?: boolean; jumps?: number[]; jump?: number }
@@ -104,8 +104,10 @@ function* compileProgram(root: Node, counts: Map<Node, number>, ignoreCase: bool
       else pending.pop();
     } else if (node.type === "group") {
       if (frame.index++ === 0) {
+        // Awk has no backreferences: retain the last participating subgroup for reporting.
+        // Other dialects must clear inner captures before they can affect matching.
         emit({ kind: "save", slot: node.index * 2,
-          ...(node.lastCapture > node.index ? { clearUntil: (node.lastCapture + 1) * 2 } : {}) });
+          ...(!retainNestedCaptures && node.lastCapture > node.index ? { clearUntil: (node.lastCapture + 1) * 2 } : {}) });
         pending.push({ node: node.node, index: 0 });
       } else { emit({ kind: "save", slot: node.index * 2 + 1 }); pending.pop(); }
     } else if (node.type === "conditional") {
@@ -877,7 +879,7 @@ export class Pattern {
     if (!this.parsed) return;
     const { root, counts } = this.parsed;
     this.compiledSteps = counts.get(root)! + 1;
-    const compilation = compileProgram(root, counts, this.ignoreCase);
+    const compilation = compileProgram(root, counts, this.ignoreCase, this.dialect === "awk");
     let result = compilation.next();
     while (!result.done) result = compilation.next();
     this.finalizeCompiledCode(result.value, root);
@@ -899,7 +901,7 @@ export class Pattern {
     await (budget.checkpointSync ? budget.checkpointSync() : budget.checkpoint());
     // Each preparation owns its program until every branch is patched and the
     // final checkpoint succeeds. Cancellation leaves the parsed tree reusable.
-    const compilation = compileProgram(root, counts, this.ignoreCase);
+    const compilation = compileProgram(root, counts, this.ignoreCase, this.dialect === "awk");
     let result = compilation.next();
     let work = 0;
     while (!result.done) {

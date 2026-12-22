@@ -1,0 +1,4296 @@
+[
+  {
+    "id": "Calibri-implicit-bold-plain",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before Alpha ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Beta",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            " After",
+            "Carlito-Regular",
+            12
+          ]
+        ],
+        "uris": [],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Calibri-implicit-bold-linked",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Alpha Beta",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            " After",
+            "Carlito-Regular",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Calibri-normal-bold-plain",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before Alpha ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Beta",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            " After",
+            "Carlito-Regular",
+            12
+          ]
+        ],
+        "uris": [],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Calibri-normal-bold-linked",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before Alpha ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Beta",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            " After",
+            "Carlito-Regular",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Calibri-bold-implicit-plain",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Alpha ",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            "Beta After",
+            "Carlito-Regular",
+            12
+          ]
+        ],
+        "uris": [],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Calibri-bold-implicit-linked",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Alpha ",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            "Beta After",
+            "Carlito-Regular",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Calibri-bold-normal-plain",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Alpha ",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            "Beta After",
+            "Carlito-Regular",
+            12
+          ]
+        ],
+        "uris": [],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Calibri-bold-normal-linked",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Alpha ",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            "Beta After",
+            "Carlito-Regular",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Arial-implicit-bold-plain",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before Alpha ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Beta",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            " After",
+            "LiberationSans",
+            12
+          ]
+        ],
+        "uris": [],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Arial-implicit-bold-linked",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Alpha Beta",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            " After",
+            "LiberationSans",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Arial-normal-bold-plain",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before Alpha ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Beta",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            " After",
+            "LiberationSans",
+            12
+          ]
+        ],
+        "uris": [],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Arial-normal-bold-linked",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before Alpha ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Beta",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            " After",
+            "LiberationSans",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Arial-bold-implicit-plain",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Alpha ",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            "Beta After",
+            "LiberationSans",
+            12
+          ]
+        ],
+        "uris": [],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Arial-bold-implicit-linked",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Alpha ",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            "Beta After",
+            "LiberationSans",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Arial-bold-normal-plain",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Alpha ",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            "Beta After",
+            "LiberationSans",
+            12
+          ]
+        ],
+        "uris": [],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Arial-bold-normal-linked",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Alpha ",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            "Beta After",
+            "LiberationSans",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Calibri-three-implicit-implicit-bold",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Alpha Mid Beta",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            " After",
+            "Carlito-Regular",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Calibri-three-implicit-bold-implicit",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before Alpha ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Mid ",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            "Beta After",
+            "Carlito-Regular",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Calibri-three-false-implicit-bold",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before Alpha ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Mid Beta",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            " After",
+            "Carlito-Regular",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Calibri-three-implicit-false-bold",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Alpha ",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            "Mid ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Beta",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            " After",
+            "Carlito-Regular",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Calibri-two-same-uri-gap",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Alpha Beta",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            " Gap Gamma Delta After",
+            "Carlito-Regular",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Calibri-two-changed-uri-gap",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Alpha Beta",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            " Gap Gamma Delta After",
+            "Carlito-Regular",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2",
+          "https://example.test/other"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.test/other",
+          "https://example.test/other",
+          "https://example.test/other",
+          "https://example.test/other",
+          "https://example.test/other",
+          "https://example.test/other",
+          "https://example.test/other",
+          "https://example.test/other",
+          "https://example.test/other",
+          "https://example.test/other",
+          "https://example.test/other",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Calibri-two-same-uri-seam",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Alpha Beta ",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            "Gamma Delta After",
+            "Carlito-Regular",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "baselineUris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": []
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Calibri-two-reverse-order",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Alpha ",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            "Beta Gap ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Gamma Delta",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            " After",
+            "Carlito-Regular",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Calibri-wrapped-implicit-bold",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Alpha Beta Gamma Delta Epsilon Zeta Eta Theta Iota Kappa Lambda",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            " After",
+            "Carlito-Regular",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [
+          17,
+          29,
+          46,
+          63
+        ],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Calibri-wrapped-false-bold",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before Alpha Beta Gamma Delta Epsilon Zeta ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Eta Theta Iota Kappa Lambda",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            " After",
+            "Carlito-Regular",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [
+          17,
+          29,
+          46,
+          63
+        ],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Arial-three-implicit-implicit-bold",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Alpha Mid Beta",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            " After",
+            "LiberationSans",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Arial-three-implicit-bold-implicit",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before Alpha ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Mid ",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            "Beta After",
+            "LiberationSans",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Arial-three-false-implicit-bold",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before Alpha ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Mid Beta",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            " After",
+            "LiberationSans",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Arial-three-implicit-false-bold",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Alpha ",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            "Mid ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Beta",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            " After",
+            "LiberationSans",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Arial-two-same-uri-gap",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Alpha Beta",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            " Gap Gamma Delta After",
+            "LiberationSans",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Arial-two-changed-uri-gap",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Alpha Beta",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            " Gap Gamma Delta After",
+            "LiberationSans",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2",
+          "https://example.test/other"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.test/other",
+          "https://example.test/other",
+          "https://example.test/other",
+          "https://example.test/other",
+          "https://example.test/other",
+          "https://example.test/other",
+          "https://example.test/other",
+          "https://example.test/other",
+          "https://example.test/other",
+          "https://example.test/other",
+          "https://example.test/other",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Arial-two-same-uri-seam",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Alpha Beta ",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            "Gamma Delta After",
+            "LiberationSans",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "baselineUris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": []
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Arial-two-reverse-order",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Alpha ",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            "Beta Gap ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Gamma Delta",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            " After",
+            "LiberationSans",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Arial-wrapped-implicit-bold",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Alpha Beta Gamma Delta Epsilon Zeta Eta Theta Iota Kappa Lambda",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            " After",
+            "LiberationSans",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Arial-wrapped-false-bold",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before Alpha Beta Gamma Delta Epsilon Zeta ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Eta Theta Iota Kappa Lambda",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            " After",
+            "LiberationSans",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Arial-empty-terminal-bold",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before Alpha Beta After",
+            "LiberationSans",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Arial-empty-terminal-false",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Alpha Beta",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            " After",
+            "LiberationSans",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Arial-property-only-terminal-false",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Alpha Beta",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            " After",
+            "LiberationSans",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Arial-space-terminal-false-preserved",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before Alpha ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Beta",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            "  After",
+            "LiberationSans",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Arial-space-terminal-implicit-preserved",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before Alpha ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Beta",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            "  After",
+            "LiberationSans",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Arial-space-terminal-false-trimmed",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before Alpha ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Beta",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            " After",
+            "LiberationSans",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Arial-space-terminal-bold-trimmed",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Alpha Beta After",
+            "LiberationSans-Bold",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "outsideBaselineFonts": [
+          {
+            "index": 17,
+            "font": "LiberationSans"
+          },
+          {
+            "index": 18,
+            "font": "LiberationSans"
+          },
+          {
+            "index": 19,
+            "font": "LiberationSans"
+          },
+          {
+            "index": 20,
+            "font": "LiberationSans"
+          },
+          {
+            "index": 21,
+            "font": "LiberationSans"
+          },
+          {
+            "index": 22,
+            "font": "LiberationSans"
+          }
+        ],
+        "commandOmittedSpaces": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Arial-named-normal-first",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before Alpha   ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Beta",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            "   After",
+            "LiberationSans",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": {
+      "command": {
+        "sha256": "fe7cb2d5126ee286d26ca323c1106e60f004c31f270e246dbe91a5c00b9e122a",
+        "pages": [
+          {
+            "runs": [
+              [
+                "Before Alpha ",
+                "LiberationSans",
+                12
+              ],
+              [
+                "Beta",
+                "LiberationSans-Bold",
+                12
+              ],
+              [
+                " After",
+                "LiberationSans",
+                12
+              ]
+            ],
+            "ownership": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "uris": [
+              "https://example.org/help?a=1&b=2"
+            ],
+            "commandOmittedSpaces": [],
+            "outsideBaselineFonts": [],
+            "baselineUris": null
+          }
+        ]
+      },
+      "sync": {
+        "sha256": "7b4b91a4e7a31a561f1abe5c90befcf0a67e4a3fc7b355685b960b679cb0f70c",
+        "pages": [
+          {
+            "runs": [
+              [
+                "Before Alpha ",
+                "LiberationSans",
+                12
+              ],
+              [
+                "Beta",
+                "LiberationSans-Bold",
+                12
+              ],
+              [
+                " After",
+                "LiberationSans",
+                12
+              ]
+            ],
+            "ownership": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "uris": [
+              "https://example.org/help?a=1&b=2"
+            ],
+            "commandOmittedSpaces": [],
+            "outsideBaselineFonts": [],
+            "baselineUris": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "Arial-named-bold-first",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Alpha   ",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            "Beta",
+            "LiberationSans",
+            12
+          ],
+          [
+            "  ",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            " After",
+            "LiberationSans",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": {
+      "command": {
+        "sha256": "62e06df633e4febbccd2dae3ff63702531c8e43a4dfd1fb367e358f19a7f15df",
+        "pages": [
+          {
+            "runs": [
+              [
+                "Before ",
+                "LiberationSans",
+                12
+              ],
+              [
+                "Alpha ",
+                "LiberationSans-Bold",
+                12
+              ],
+              [
+                "Beta After",
+                "LiberationSans",
+                12
+              ]
+            ],
+            "ownership": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "uris": [
+              "https://example.org/help?a=1&b=2"
+            ],
+            "commandOmittedSpaces": [],
+            "outsideBaselineFonts": [],
+            "baselineUris": null
+          }
+        ]
+      },
+      "sync": {
+        "sha256": "b7a7a06bd94bce08f2a3e330f7eaccca4228a11721abdfdfe0e6325d6970d974",
+        "pages": [
+          {
+            "runs": [
+              [
+                "Before ",
+                "LiberationSans",
+                12
+              ],
+              [
+                "Alpha ",
+                "LiberationSans-Bold",
+                12
+              ],
+              [
+                "Beta After",
+                "LiberationSans",
+                12
+              ]
+            ],
+            "ownership": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "uris": [
+              "https://example.org/help?a=1&b=2"
+            ],
+            "commandOmittedSpaces": [],
+            "outsideBaselineFonts": [],
+            "baselineUris": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "Arial-terminal-explicit-false",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before Alpha ",
+            "LiberationSans",
+            12
+          ],
+          [
+            "Mid ",
+            "LiberationSans-Bold",
+            12
+          ],
+          [
+            "Beta After",
+            "LiberationSans",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Calibri-empty-terminal-bold",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before Alpha Beta After",
+            "Carlito-Regular",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Calibri-empty-terminal-false",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Alpha Beta",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            " After",
+            "Carlito-Regular",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Calibri-property-only-terminal-false",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Alpha Beta",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            " After",
+            "Carlito-Regular",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Calibri-space-terminal-false-preserved",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before Alpha ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Beta",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            "  After",
+            "Carlito-Regular",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Calibri-space-terminal-implicit-preserved",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before Alpha ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Beta",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            "  After",
+            "Carlito-Regular",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Calibri-space-terminal-false-trimmed",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before Alpha ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Beta",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            " After",
+            "Carlito-Regular",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Calibri-space-terminal-bold-trimmed",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Alpha Beta After",
+            "Carlito-Bold",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "outsideBaselineFonts": [
+          {
+            "index": 17,
+            "font": "Carlito-Regular"
+          },
+          {
+            "index": 18,
+            "font": "Carlito-Regular"
+          },
+          {
+            "index": 19,
+            "font": "Carlito-Regular"
+          },
+          {
+            "index": 20,
+            "font": "Carlito-Regular"
+          },
+          {
+            "index": 21,
+            "font": "Carlito-Regular"
+          },
+          {
+            "index": 22,
+            "font": "Carlito-Regular"
+          }
+        ],
+        "commandOmittedSpaces": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "Calibri-named-normal-first",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before Alpha   ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Beta",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            "   After",
+            "Carlito-Regular",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": {
+      "command": {
+        "sha256": "ee9870b3c67a4ff39bdfa2d2ea92aa83ef8c96fc7fd71ead21e8911ae50b9f5b",
+        "pages": [
+          {
+            "runs": [
+              [
+                "Before Alpha ",
+                "Carlito-Regular",
+                12
+              ],
+              [
+                "Beta",
+                "Carlito-Bold",
+                12
+              ],
+              [
+                " After",
+                "Carlito-Regular",
+                12
+              ]
+            ],
+            "ownership": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "uris": [
+              "https://example.org/help?a=1&b=2"
+            ],
+            "commandOmittedSpaces": [],
+            "outsideBaselineFonts": [],
+            "baselineUris": null
+          }
+        ]
+      },
+      "sync": {
+        "sha256": "600d2970fcf55c721ac6f64c18a641fd903fa7d08be1be14dcecdc6509a18f8b",
+        "pages": [
+          {
+            "runs": [
+              [
+                "Before Alpha ",
+                "Carlito-Regular",
+                12
+              ],
+              [
+                "Beta",
+                "Carlito-Bold",
+                12
+              ],
+              [
+                " After",
+                "Carlito-Regular",
+                12
+              ]
+            ],
+            "ownership": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "uris": [
+              "https://example.org/help?a=1&b=2"
+            ],
+            "commandOmittedSpaces": [],
+            "outsideBaselineFonts": [],
+            "baselineUris": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "Calibri-named-bold-first",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Alpha   ",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            "Beta",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "  ",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            " After",
+            "Carlito-Regular",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": {
+      "command": {
+        "sha256": "aadee8ba40c770c2cfa7ec1598d435ff6792fc61bddcf5ee5e6a25ac86ad8f2d",
+        "pages": [
+          {
+            "runs": [
+              [
+                "Before ",
+                "Carlito-Regular",
+                12
+              ],
+              [
+                "Alpha ",
+                "Carlito-Bold",
+                12
+              ],
+              [
+                "Beta After",
+                "Carlito-Regular",
+                12
+              ]
+            ],
+            "ownership": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "uris": [
+              "https://example.org/help?a=1&b=2"
+            ],
+            "commandOmittedSpaces": [],
+            "outsideBaselineFonts": [],
+            "baselineUris": null
+          }
+        ]
+      },
+      "sync": {
+        "sha256": "bcfff54a845ee69ceadbe099322eeb0d84600ae55cfec48ddde04250e411ac74",
+        "pages": [
+          {
+            "runs": [
+              [
+                "Before ",
+                "Carlito-Regular",
+                12
+              ],
+              [
+                "Alpha ",
+                "Carlito-Bold",
+                12
+              ],
+              [
+                "Beta After",
+                "Carlito-Regular",
+                12
+              ]
+            ],
+            "ownership": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "uris": [
+              "https://example.org/help?a=1&b=2"
+            ],
+            "commandOmittedSpaces": [],
+            "outsideBaselineFonts": [],
+            "baselineUris": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "Calibri-terminal-explicit-false",
+    "pages": [
+      {
+        "runs": [
+          [
+            "Before Alpha ",
+            "Carlito-Regular",
+            12
+          ],
+          [
+            "Mid ",
+            "Carlito-Bold",
+            12
+          ],
+          [
+            "Beta After",
+            "Carlito-Regular",
+            12
+          ]
+        ],
+        "uris": [
+          "https://example.org/help?a=1&b=2"
+        ],
+        "ownership": [
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          "https://example.org/help?a=1&b=2",
+          null,
+          null,
+          null,
+          null,
+          null,
+          null
+        ],
+        "commandOmittedSpaces": [],
+        "outsideBaselineFonts": [],
+        "baselineUris": null
+      }
+    ],
+    "baseline": null
+  },
+  {
+    "id": "table-control",
+    "pages": [],
+    "baseline": {
+      "command": {
+        "sha256": "161261c27006af34f1e0419ecae2b54ded5c26e41a3b1c973de52391f1e4206a",
+        "pages": [
+          {
+            "runs": [
+              [
+                "Before Alpha ",
+                "LiberationSans",
+                12
+              ],
+              [
+                "Beta",
+                "LiberationSans-Bold",
+                12
+              ],
+              [
+                " After",
+                "LiberationSans",
+                12
+              ]
+            ],
+            "ownership": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "uris": [],
+            "commandOmittedSpaces": [],
+            "outsideBaselineFonts": [],
+            "baselineUris": null
+          }
+        ]
+      },
+      "sync": {
+        "sha256": "161a4db8f015cd019f56044c816bc9609b8f9c656dfc6cd6c2e75b3a7e9ddc47",
+        "pages": [
+          {
+            "runs": [
+              [
+                "Before Alpha ",
+                "LiberationSans",
+                12
+              ],
+              [
+                "Beta",
+                "LiberationSans-Bold",
+                12
+              ],
+              [
+                " After",
+                "LiberationSans",
+                12
+              ]
+            ],
+            "ownership": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "uris": [],
+            "commandOmittedSpaces": [],
+            "outsideBaselineFonts": [],
+            "baselineUris": null
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "textbox-control",
+    "pages": [],
+    "baseline": {
+      "command": {
+        "sha256": "5eb757688a0d341ce3e8398e26157a340853deeb4ab755bb62b3457744e596a7",
+        "pages": [
+          {
+            "runs": [
+              [
+                "Before Alpha ",
+                "LiberationSans",
+                12
+              ],
+              [
+                "Beta",
+                "LiberationSans-Bold",
+                12
+              ],
+              [
+                " After",
+                "LiberationSans",
+                12
+              ]
+            ],
+            "ownership": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "uris": [
+              "https://example.org/help?a=1&b=2"
+            ],
+            "commandOmittedSpaces": [],
+            "outsideBaselineFonts": [],
+            "baselineUris": null
+          }
+        ]
+      },
+      "sync": {
+        "sha256": "ed1ad715c7c351119c2ca46f6ddbd61b5531f1a37cefda978822601063d4117e",
+        "pages": [
+          {
+            "runs": [
+              [
+                "Before Alpha ",
+                "LiberationSans",
+                12
+              ],
+              [
+                "Beta",
+                "LiberationSans-Bold",
+                12
+              ],
+              [
+                " After",
+                "LiberationSans",
+                12
+              ]
+            ],
+            "ownership": [
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              null,
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              "https://example.org/help?a=1&b=2",
+              null,
+              null,
+              null,
+              null,
+              null,
+              null
+            ],
+            "uris": [
+              "https://example.org/help?a=1&b=2"
+            ],
+            "commandOmittedSpaces": [],
+            "outsideBaselineFonts": [],
+            "baselineUris": null
+          }
+        ]
+      }
+    }
+  }
+]

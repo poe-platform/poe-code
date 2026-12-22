@@ -575,9 +575,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
     for (const [index, note] of notes.entries()) blocks.push({...note, ...(index === 0 ? {endnoteSeparator: noteSeparatorHeight} : {}), ...(previousPageSize ? {pageSize: previousPageSize} : {})});
     notes.length = 0;
   };
-  const pending = [...root.children].reverse();
+  const pending = [...root.children].reverse().map(element => ({element, body: true}));
   while (pending.length) {
-    const element = pending.pop()!;
+    const {element, body} = pending.pop()!;
     const pageSize = pageSizes.get(element);
     const firstInSection = pageSize !== undefined && pageSize !== previousPageSize;
     if (pageSize && (pageSize.sectionIndex ?? 0) !== sectionIndex) {
@@ -988,11 +988,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
       const word97Complex: {instruction: string; field?: NonNullable<DocBlock["word97Fields"]>[number]}[] = [];
       let evaluatedConditional: ReturnType<typeof docxConditionalInstruction>;
       let fieldId = 0;
-      const runs = [...element.children].reverse().map(run => ({run, word97Insertion: undefined as NonNullable<DocBlock["styles"]>[number]["word97Insertion"], word97Field: undefined as NonNullable<DocBlock["word97Fields"]>[number] | undefined, characterStyle: undefined as number | undefined, hidden: undefined as false | undefined, documentField: undefined as typeof fields.document, owner: undefined as XmlElement | undefined, ruby: undefined as DocxRuby | undefined, combineBrackets: undefined as string | undefined, combine: false, rotation: false, autoKerning: false, bold: false, italic: false, caps: false, smallCaps: false, imprint: false, shadow: false, emboss: false, outline: false, border: undefined as DocxRunBorder | undefined, emphasis: undefined as number | undefined, horizontalScale: undefined as number | undefined, characterSpacing: undefined as number | undefined, fontFamily: undefined as DocxFontFamily | undefined, sourceFontFamily: undefined as string | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false as boolean | string, position: undefined as number | undefined, italicCs: false, fontFamilyCs: undefined as string | undefined, boldCs: false, sizeCs: undefined as number | undefined, size: undefined as number | undefined, baselineRise: undefined as number | undefined, baselineReset: undefined as boolean | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined, linkSource: undefined as number | undefined}));
+      const runs = [...element.children].reverse().map(run => ({run, word97Insertion: undefined as NonNullable<DocBlock["styles"]>[number]["word97Insertion"], word97Field: undefined as NonNullable<DocBlock["word97Fields"]>[number] | undefined, characterStyle: undefined as number | undefined, hidden: undefined as false | undefined, documentField: undefined as typeof fields.document, owner: undefined as XmlElement | undefined, ruby: undefined as DocxRuby | undefined, combineBrackets: undefined as string | undefined, combine: false, rotation: false, autoKerning: false, bold: false, italic: false, caps: false, smallCaps: false, imprint: false, shadow: false, emboss: false, outline: false, border: undefined as DocxRunBorder | undefined, emphasis: undefined as number | undefined, horizontalScale: undefined as number | undefined, characterSpacing: undefined as number | undefined, fontFamily: undefined as DocxFontFamily | undefined, sourceFontFamily: undefined as string | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false as boolean | string, position: undefined as number | undefined, italicCs: false, fontFamilyCs: undefined as string | undefined, boldCs: false, sizeCs: undefined as number | undefined, size: undefined as number | undefined, baselineRise: undefined as number | undefined, baselineReset: undefined as boolean | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined, linkSource: undefined as number | undefined, linkBold: false}));
       while (runs.length) {
         const current = runs.pop()!;
         const textStart = text.length;
-        let {linkSource} = current;
+        let {linkSource, linkBold} = current;
         let {run} = current;
         const {ruby} = current;
         let {word97Field, word97Insertion} = current;
@@ -1100,6 +1100,16 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
         if (run.localName === "hyperlink") {
           if (pdf) linkSource = ++hyperlinkSource;
           uri = hyperlinks.get(attribute(run, "id") ?? "");
+          linkBold = false;
+          if (pdf && body && uri) {
+            // Writer saves the final nonempty text portion's hyperlink style.
+            // Whitespace still supplies that style even when import trims it.
+            let last: XmlElement | undefined;
+            for (const candidate of pptxElements(run, "r"))
+              for (const part of pptxElements(candidate, "t")) if (part.text.length) {last = candidate; break;}
+            const property = last?.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "b");
+            linkBold = !!property && [undefined, "1", "true", "on"].includes(attribute(property, "val"));
+          }
           if (outputFormat === "doc" && uri) {
             if (uri.length > 8192) throw new Error("DOCX hyperlink URL exceeds supported size");
             word97Field = {start: text.length, end: text.length, instruction: ' HYPERLINK "' + uri.replaceAll("\\", "\\\\").replaceAll('"', '\\"') + '"', uri};
@@ -1113,6 +1123,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           const inherited = styleFonts(element, run);
           if (inherited.hidden) continue;
           ({characterStyle, combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, size, sizeCs, fontFamilyCs, boldCs, italicCs, color, baselineRise, verticalAlign, underline, underlineColor, strike} = inherited);
+          // Direct properties below, including explicit false, remain stronger.
+          // Authored character styles keep their existing resolved font state.
+          if (linkBold && !characterStyle && !activeField) bold = true;
           highlight = inherited.highlight || inherited.shading || false;
           if (pdf && inherited.autoColor && inherited.shading) color = docxRunTextColor(parseInt(inherited.shading, 16));
           for (const property of run.children.find(child => child.localName === "rPr")?.children ?? []) {
@@ -1329,7 +1342,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           flush();
           if (imageMargins && previousImage?.imageMargins) previousImage.imageContinues = true;
           blocks.push({kind: "image", imageBytes, width, height, rotation, flipHorizontal, flipVertical, crop, pagePosition, imageMargins, alt, alignment: inline ? alignment : undefined, ...(inline ? {paragraphFont, lineSpacing} : {})});
-        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(child => ({run: child, word97Insertion, word97Field, characterStyle, hidden, documentField, owner: run.localName === "r" ? run : current.owner, ruby, combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, sourceFontFamily, strike, underline, underlineColor, color, highlight, baselineRise, baselineReset, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri, linkSource})));
+        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(child => ({run: child, word97Insertion, word97Field, characterStyle, hidden, documentField, owner: run.localName === "r" ? run : current.owner, ruby, combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, sourceFontFamily, strike, underline, underlineColor, color, highlight, baselineRise, baselineReset, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri, linkSource, linkBold})));
         if (pdf && uri && linkSource !== undefined && text.length > textStart) {
           const previous = hyperlinkRanges.at(-1);
           if (previous?.source === linkSource && previous.end === textStart) previous.end = text.length;
@@ -1355,8 +1368,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
         if (spaceAfter !== undefined) lastParagraphBlock.spaceAfter = spaceAfter;
         if (bottomBorder) lastParagraphBlock.bottomBorder = bottomBorder;
       }
-      pending.push(...textBoxes.reverse());
-    } else pending.push(...[...element.children].reverse());
+      pending.push(...textBoxes.reverse().map(element => ({element, body: false})));
+    } else pending.push(...[...element.children].reverse().map(child => ({element: child, body: body && element.localName !== "tbl"})));
     if (pageSize) for (let index = first; index < blocks.length; index++) blocks[index]!.pageSize = pageSize;
     if (pageSize && blocks.length > first) {
       if (pageSize !== previousPageSize) {

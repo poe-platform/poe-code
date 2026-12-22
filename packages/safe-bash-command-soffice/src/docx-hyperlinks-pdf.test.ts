@@ -8,10 +8,10 @@ import { createSofficeCommand, createLibreofficeCommand, createStoredZipArchive,
 
 const target = "https://example.org/help?a=1&b=2";
 const email = "mailto:support@example.org";
-function document(linked: boolean, invalid = false) {
+function document(linked: boolean, invalid = false, boldSupport = false) {
   const run = (text: string, style = "") => `<w:r><w:rPr>${style}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
   const link = (id: string, text: string) => linked ? `<w:hyperlink r:id="${id}">${text}</w:hyperlink>` : text;
-  const body = `<w:p>${run("Contact ")}${link("help", run("sup") + run("port", "<w:b/>"))}${run(" and ")}${link("email", run("email"))}${run(" today")}</w:p>`
+  const body = `<w:p>${run("Contact ")}${link("help", run("sup", boldSupport ? "<w:b/>" : "") + run("port", "<w:b/>"))}${run(" and ")}${link("email", run("email"))}${run(" today")}</w:p>`
     + `<w:p>${run("Préface ")}${link("help", run("wrapped ".repeat(11) + "label", "<w:i/>"))}${run(" after")}</w:p>`;
   return createStoredZipArchive({
     "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${body}<w:sectPr><w:pgSz w:w="${invalid ? "0" : "12240"}"/></w:sectPr></w:body></w:document>`),
@@ -22,8 +22,8 @@ function document(linked: boolean, invalid = false) {
 for (const route of ["sync", "bytes", "file", "soffice", "libreoffice"] as const) it(`preserves DOCX PDF link targets and per-line geometry (${route})`, async t => {
   const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("Must not fetch destinations"); });
   let control: Uint8Array | undefined;
-  for (const linked of [false, true]) {
-    const source = document(linked), original = source.slice(), fs = createMemoryFuseFileSystem();
+  for (const [linked, boldSupport] of [[false, false], [false, true], [true, false]] as const) {
+    const source = document(linked, false, boldSupport), original = source.slice(), fs = createMemoryFuseFileSystem();
     const previous = Uint8Array.of(1, 2, 3), files = new Map([["/input.docx", source], ["/out/input.pdf", previous]]);
     await mkdirFusePath(fs, "/out");
     await writeFuseFile(fs, "/input.docx", source);
@@ -68,14 +68,11 @@ for (const route of ["sync", "bytes", "file", "soffice", "libreoffice"] as const
           assert.ok(display.annotations.some(a => a.uri === uri && x >= a.rect[0] - 0.01 && x <= a.rect[2] + 0.01 && y >= a.rect[1] - 0.01 && y <= a.rect[3] + 0.01), `uncovered ${glyph.unicode}`);
         }
       }
-      // Actual Matbee 2.7.2 / LibreOffice WASM 24.8.8 gives the 706.55..720 band
-      // and 108.993 left edge. Preserve this renderer's mixed sup/port fonts:
-      // physical cursor portions are 37, 15.85, 19.55, 21.8 and 24.6 pt.
-      // The reference imports all of support as bold, adding 0.35 pt; that
-      // separate font difference must not be hidden by moving glyphs or edges.
+      // Actual Matbee 2.7.2 / LibreOffice WASM 24.8.8 imports implicit sup
+      // using the native link's final bold run. These are recorded bounds.
       const firstLine = display.annotations.filter(a => Math.abs(a.rect[3] - 720) < 0.01).sort((a, b) => a.rect[0] - b.rect[0]);
       assert.equal(firstLine.length, 2);
-      for (const [index, rect] of [[108.993, 706.55, 144.457, 720], [166.193, 706.55, 190.857, 720]].entries())
+      for (const [index, rect] of [[108.993, 706.55, 144.807, 720], [166.543, 706.55, 191.207, 720]].entries())
         for (const [edge, value] of rect.entries()) assert.ok(Math.abs(firstLine[index]!.rect[edge]! - value) < 0.01,
           `first-line link ${index}, edge ${edge}: ${firstLine[index]!.rect[edge]} vs ${value}`);
       for (const text of ["Contact", "and", "today", "Préface", "after"]) {
@@ -84,7 +81,12 @@ for (const route of ["sync", "bytes", "file", "soffice", "libreoffice"] as const
       }
     }
     const picture = pdf.renderPageToPng(0, {scale: 0.5});
-    if (control) assert.deepEqual(picture, control, "link metadata must not alter layout or paint");
+    const painted = display.glyphs.flatMap(glyph => [...glyph.unicode].map(char => ({char, bold: glyph.fontName.endsWith("-Bold")})));
+    const support = painted.map(glyph => glyph.char).join("").indexOf("support");
+    assert.ok(support >= 0);
+    assert.deepEqual(painted.slice(support, support + 7).map(glyph => glyph.bold),
+      [linked || boldSupport, linked || boldSupport, linked || boldSupport, true, true, true, true]);
+    if (linked) assert.deepEqual(picture, control, "inherited bold link matches explicitly bold plain paint");
     control = picture;
     const invalid = document(linked, true);
     files.set("/input.docx", invalid); await writeFuseFile(fs, "/input.docx", invalid);

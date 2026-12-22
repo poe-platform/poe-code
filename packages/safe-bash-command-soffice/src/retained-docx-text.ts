@@ -307,7 +307,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   const runStyle = async (run: OfficeElement) => {
     let bold = false, italic = false, strike: boolean | "double" = false, underline = 0, size: number | undefined;
     let color: string | undefined, underlineColor: string | undefined;
-    let directHidden: boolean | undefined;
+    let directHidden: boolean | undefined, directBold: boolean | undefined;
     let highlight: string | false = false;
     let verticalAlign: "superscript" | "subscript" | "baseline" | undefined;
     let position: number | undefined;
@@ -378,13 +378,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           continue;
         }
         const enabled = !value || setting === "1" || setting === "true" || setting === "on";
-        if (await xml.name(property.name) === "b") bold = enabled;
+        if (await xml.name(property.name) === "b") bold = directBold = enabled;
         else if (await xml.name(property.name) === "i") italic = enabled;
         else if (name === "vanish") directHidden = enabled;
         else verticalAlign = setting === "superscript" || setting === "subscript" || setting === "baseline" ? setting : undefined;
       }
     }
-    return {bold, italic, strike, underline, underlineColor, color, highlight, verticalAlign, size, position, directHidden};
+    return {bold, italic, strike, underline, underlineColor, color, highlight, verticalAlign, size, position, directHidden, directBold};
   };
   let outlineLevels: Awaited<ReturnType<typeof retainDocxOutline>> | undefined;
   let tableProperties: Awaited<ReturnType<typeof retainDocxTableProperties>> | undefined;
@@ -528,6 +528,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const runs = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), points = new RetainedSpans(storage, signal);
     const marks = new RetainedSpans(storage, signal), bookmarkStarts = new SpanMap(storage, signal);
     const links = xml.elements(linkScope.open + 1, linkScope.end, ["hyperlink"])[Symbol.asyncIterator]();
+    let hyperlinkBold = false;
     let link = preserveStyles ? await links.next() : undefined, linkedOwner = -1, uri: SofficeSnapshot | undefined, tooltip: SofficeSnapshot | undefined, targetFrame: SofficeSnapshot | undefined;
     const owners = docxRubyRuns(xml, linkScope)[Symbol.asyncIterator]();
     let fontFamily: DocxFontFamily | undefined, fontFamilyCs: string | undefined, fontFamilyAsian: string | undefined;
@@ -535,7 +536,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let owner = preserveStyles || resolveNotes.size ? await owners.next() : undefined, bold = false, italic = false, strike: boolean | "double" = false, underline = 0, styledOwner = -1, length = 0;
     let size: number | undefined;
     let color: string | undefined, underlineColor: string | undefined;
-    let directHidden: boolean | undefined, directBaselineReset = false;
+    let directHidden: boolean | undefined, directBold: boolean | undefined, directBaselineReset = false;
     let highlight: string | false = false;
     let verticalAlign: "superscript" | "subscript" | "baseline" | undefined;
     let position: number | undefined;
@@ -898,11 +899,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         let current = owner && !owner.done && owner.value.first < run.first ? owner.value : undefined;
         if (name === "fldSimple") for await (const cached of xml.elements(run.open + 1, run.end, ["r"], true)) { current = cached; break; }
         if (math || (current?.first ?? -1) !== styledOwner) {
-          directHidden = undefined; fontFamilyAsian = undefined; fontFamilyCs = undefined; bold = false; italic = false; strike = false; underline = 0; underlineColor = undefined; color = undefined; highlight = false; verticalAlign = undefined; size = undefined; position = undefined; styledOwner = current?.first ?? -1;
+          directHidden = undefined; directBold = undefined; fontFamilyAsian = undefined; fontFamilyCs = undefined; bold = false; italic = false; strike = false; underline = 0; underlineColor = undefined; color = undefined; highlight = false; verticalAlign = undefined; size = undefined; position = undefined; styledOwner = current?.first ?? -1;
           fontFamily = (math || current) && fonts ? docxFontFamilies[Number(await fonts.runs.get(BigInt((math ? run : current!).first * 3))) - 1] : undefined;
           sourceFontPosition = current && fonts ? Number(await fonts.runs.get(BigInt(current.first * 3 + 1)) ?? 0n) : 0;
           sourceFontSize = current && fonts ? Number(await fonts.runs.get(BigInt(current.first * 3 + 2)) ?? 0n) : 0;
-          if (current) ({bold, italic, strike, underline, underlineColor, color, highlight, verticalAlign, size, position, directHidden} = await runStyle(current));
+          if (current) ({bold, italic, strike, underline, underlineColor, color, highlight, verticalAlign, size, position, directHidden, directBold} = await runStyle(current));
           directBaselineReset = verticalAlign === "baseline";
           position ??= -Number(await runProperties?.positions.get(BigInt(run.name.start)) ?? 0n) || undefined;
           if (current && fonts) {
@@ -935,6 +936,16 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const linked = link && !link.done && link.value.first < run.first ? link.value : undefined;
         if ((linked?.first ?? -1) !== linkedOwner) {
           linkedOwner = linked?.first ?? -1; uri = undefined; tooltip = undefined; targetFrame = undefined;
+          hyperlinkBold = false;
+          if (pdf && documentBlocks && !table && linked) {
+            // Keep one native link's final text owner, including trimmed spaces.
+            // Empty/property-only runs do not replace the saved fallback.
+            let last: OfficeElement | undefined;
+            for await (const candidate of xml.elements(linked.open + 1, linked.end, ["r"]))
+              for await (const part of xml.elements(candidate.open + 1, candidate.end, ["t"]))
+                if (part.body.length) {last = candidate; break;}
+            if (last) hyperlinkBold = (await runStyle(last)).directBold === true;
+          }
           const id = linked && await xml.attribute(linked, "id");
           if (id) uri = await hyperlinks.get(await retain(xml.xml.value(id, true)));
           if (linked) {
@@ -996,6 +1007,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         // Inherited baseline styles remain equivalent to the default baseline.
         const baselineReset = (documentBlocks?.preserveTextCase ? verticalAlign === "baseline"
           : pdf && !table && position === undefined && directBaselineReset) || undefined;
+        if (pdf && !table && name === "t" && uri?.size && hyperlinkBold && directBold === undefined && !characterStyle && !documentField) bold = true;
         const namedFontPosition = characterStyle ? Number(await runProperties?.characterStyleFonts.get(BigInt(run.name.start)) ?? 0n) : 0;
         // Keep automatic formatting when mixed Latin slots resolve to a different
         // family than the named style; only remove genuinely inherited paint.

@@ -166,6 +166,8 @@ export async function convert(reader: Reader, options: Parsed, state: Conversion
   const targetShift: ShiftState = { mode: 0, bits: 0, carry: 0, high: 0 };
   budget.retain(32_768 + 256);
   const buffer = new Uint8Array(32_768);
+  const utf16 = options.to.startsWith("utf16");
+  const big = options.to === "utf16be";
   let used = 0, offset = 0, position = 0, status = 0, batchCount = 0;
   let input: Uint8Array = new Uint8Array();
   let targetSuppressed = false, started = false, firstTargetBatch = true;
@@ -247,35 +249,40 @@ export async function convert(reader: Reader, options: Parsed, state: Conversion
       }
       else if (decoded.value !== undefined) {
         batchCount++;
-        if (buffer.length - used < (options.to.startsWith("utf16") ? 2 : 1)) await flushFullOutput();
+        if (buffer.length - used < (utf16 ? 2 : 1)) await flushFullOutput();
         if (!started && options.to === "utf16") { const a = append([0xff, 0xfe]); if (a) await a; }
         if (!started && options.to === "utf32") { const a = append([0xff, 0xfe, 0, 0]); if (a) await a; }
         started = true;
-        let bytes = encode(decoded.value, options.to, targetShift);
-        const transliterated = bytes === undefined && options.transliterate !== false;
-        if (transliterated) {
-          let replacement = Object.hasOwn(cTransliterations, decoded.value) ? cTransliterations[decoded.value]! : "?";
-          if (options.transliterate !== "C") {
-            // Locale transliteration is independent of the input/output codeset.
-            let base = "";
-            for (const character of String.fromCodePoint(decoded.value).normalize("NFD")) {
-              const value = character.codePointAt(0)!;
-              if (value >= 0x300 && value <= 0x36f) continue;
-              if (value >= 128) { base = "?"; break; }
-              base += character;
+        if (utf16 && decoded.value < 0x10000 && used + 2 <= buffer.length) {
+          buffer[used++] = big ? decoded.value >> 8 : decoded.value;
+          buffer[used++] = big ? decoded.value : decoded.value >> 8;
+        } else {
+          let bytes = encode(decoded.value, options.to, targetShift);
+          const transliterated = bytes === undefined && options.transliterate !== false;
+          if (transliterated) {
+            let replacement = Object.hasOwn(cTransliterations, decoded.value) ? cTransliterations[decoded.value]! : "?";
+            if (options.transliterate !== "C") {
+              // Locale transliteration is independent of the input/output codeset.
+              let base = "";
+              for (const character of String.fromCodePoint(decoded.value).normalize("NFD")) {
+                const value = character.codePointAt(0)!;
+                if (value >= 0x300 && value <= 0x36f) continue;
+                if (value >= 128) { base = "?"; break; }
+                base += character;
+              }
+              if (base !== "?") replacement = base;
             }
-            if (base !== "?") replacement = base;
+            if (options.transliterate === "de" && Object.hasOwn(germanTransliterations, decoded.value)) {
+              replacement = germanTransliterations[decoded.value]!;
+            }
+            budget.charge(replacement.length + 1);
+            const mutableBytes: number[] = [];
+            for (const character of replacement) mutableBytes.push(...encode(character.charCodeAt(0), options.to, targetShift)!);
+            bytes = mutableBytes;
           }
-          if (options.transliterate === "de" && Object.hasOwn(germanTransliterations, decoded.value)) {
-            replacement = germanTransliterations[decoded.value]!;
-          }
-          budget.charge(replacement.length + 1);
-          const mutableBytes: number[] = [];
-          for (const character of replacement) mutableBytes.push(...encode(character.charCodeAt(0), options.to, targetShift)!);
-          bytes = mutableBytes;
+          if (bytes === undefined) { error = "illegal"; targetSuppressed = true; }
+          else { const a = append(bytes, transliterated); if (a) await a; }
         }
-        if (bytes === undefined) { error = "illegal"; targetSuppressed = true; }
-        else { const a = append(bytes, transliterated); if (a) await a; }
       }
       if (error === "illegal" && options.discard) status = 1;
       else if (error) {

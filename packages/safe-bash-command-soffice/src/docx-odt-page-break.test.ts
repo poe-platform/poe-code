@@ -42,7 +42,7 @@ const document = (body: string) => createStoredZipArchive({"word/document.xml": 
 // whose second-page baselines are 83.25pt (literal) and 82.30pt (equal sections).
 for (const [name, expected] of [
   ["literal-plain-1", [{text: "Sheet 1: 99 done", page: false}]],
-  ["literal-plain-2", [{text: "Sheet 1: 99 done", page: false}, {text: "Sheet 2: 99 done", page: true}]],
+  ["literal-plain-2", [{text: "Sheet 1: 99 done", page: false}, {text: "", page: false}, {text: "Sheet 2: 99 done", page: true}]],
   ["section-single", [{text: "First section", page: false}, {text: "", page: false}, {text: "Second section", page: false}]],
   ["section-equal", [{text: "First section", page: false}, {text: "", page: false}, {text: "Second section", page: true}]]
 ] as const) it(`exports ${name} without a blank line on the new page`, async () => {
@@ -55,8 +55,8 @@ for (const [name, expected] of [
 
 for (const [name, body, expected] of [
   ["inline text", paragraph(run("Before") + pageBreak + run("After")), [["Before", false], ["After", true]]],
-  ["blank before", paragraph(run("Before")) + "<w:p/>" + paragraph(pageBreak) + paragraph(run("After")), [["Before", false], ["", false], ["After", true]]],
-  ["blank after", paragraph(run("Before")) + paragraph(pageBreak) + "<w:p/>" + paragraph(run("After")), [["Before", false], ["", true], ["After", false]]],
+  ["blank before", paragraph(run("Before")) + "<w:p/>" + paragraph(pageBreak) + paragraph(run("After")), [["Before", false], ["", false], ["", false], ["After", true]]],
+  ["blank after", paragraph(run("Before")) + paragraph(pageBreak) + "<w:p/>" + paragraph(run("After")), [["Before", false], ["", false], ["", true], ["After", false]]],
   ["leading break", paragraph(pageBreak + run("After")), [["", false], ["After", true]]],
   ["trailing break", paragraph(run("Before") + pageBreak), [["Before", false], ["", true]]],
   ["consecutive breaks", paragraph(run("Before") + pageBreak + pageBreak + run("After")), [["Before", false], ["After", true]]],
@@ -87,7 +87,7 @@ for (const mode of ["file", "command", "input limit", "output limit", "cancel"] 
     });
     if (mode === "file" || mode === "command") {
       assert.equal((await pending).exitCode, 0);
-      assert.deepEqual(inspect(await readFuseFile(fs, "/source.odt")), [{text: "Sheet 1: 99 done", page: false}, {text: "Sheet 2: 99 done", page: true}]);
+      assert.deepEqual(inspect(await readFuseFile(fs, "/source.odt")), [{text: "Sheet 1: 99 done", page: false}, {text: "", page: false}, {text: "Sheet 2: 99 done", page: true}]);
     } else {
       await assert.rejects(async () => await pending, error => mode === "cancel" ? error === failure : error instanceof RangeError);
       assert.deepEqual(await readFuseFile(fs, "/source.odt"), saved);

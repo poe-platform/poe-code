@@ -2956,7 +2956,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             first = drawing.end;
           }
         }
-        if (first < block.end || pdf && block.open === block.end && await xml.name(block.name) === "p") yield {...entry, block: first === block.open ? block : {...block, open: first}, wpsFrame: undefined};
+        if (first < block.end || (pdf || paragraphPictures === "all") && block.open === block.end && await xml.name(block.name) === "p") yield {...entry, block: first === block.open ? block : {...block, open: first}, wpsFrame: undefined};
       }
     }
     const contents = documentBlocks?.preserveTextCase ? docxIndexes(xml) : undefined;
@@ -3502,7 +3502,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           if (pending) {
             if (pending.first > first + 1) yield {element: {...block, open: first, end: pending.first}, pageBreak: undefined};
-            yield {element: {...block, open: pending.first - 1, end: pending.end + 1}, pageBreak: pending.type};
+            yield {element: {...block, open: pending.first - 1, end: pending.end + 1}, pageBreak: pending.type, paragraphEnd: true};
             first = pending.end;
           }
           if (first < block.end) yield {element: {...block, open: first}, pageBreak: undefined};
@@ -3510,8 +3510,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         let firstSegment = true;
         for await (const segment of segments()) {
           if (segment.pageBreak) {
-            // Writer finishes the empty first section paragraph before a deferred page break.
-            if (segment.pageBreak === "page" && firstInSection && documentBlocks!.snapshot().count === firstBlock)
+            // Keep an empty source paragraph before its deferred page break in ODT.
+            if (segment.pageBreak === "page" && (firstInSection || !pdf && paragraphPictures === "all" && "paragraphEnd" in segment) && documentBlocks!.snapshot().count === firstBlock)
               await documentBlocks!.paragraph({position: 0, size: 0}, paragraphHeading, undefined, 0, alignment, indent, tabStops);
             await documentBlocks!.addParagraphBreak(firstBlock!, segment.pageBreak === "column");
             continue;

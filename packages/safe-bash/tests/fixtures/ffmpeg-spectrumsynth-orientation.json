@@ -1,0 +1,82 @@
+{
+  "inputHex": "1425364758697a8b9cadbe1b2c3d4e5f1d2e3f5061728394a5b6c72435465768263748596a7b8c9daebf1c2d3e4f60712f405162738495a6b71425364758697a38495a6b7c8d9eafc01d2e3f50617283415263748596a7b815263748596a7b8c4a5b6c7d8e9fb0c11e2f4051627384955364758697a8b9162738495a6b7c8d9e5c6d7e8fa0b1c21f30415263748596a765768798a9ba1728394a5b6c7d8e9fb06e7f90a1b2c32031425364758697a8b9778899aabb18293a4b5c6d7e8fa0b1c28091a2b3c42132435465768798a9ba17899aabbc192a3b4c5d6e7f90a1b2c32092a3b4c52233445566778899aabb18299bacbd1a2b3c4d5e6f8091a2b3c42132192a3b4c5d6e7f90a1b2c320314253642233445566778899aabb18293a4b5c6d2b3c4d5e6f8091a2b3c42132435465763445566778899aabbc192a3b4c5d6e7f3d4e5f708192a3b4c522334455667788465768798a9bacbd1a2b3c4d5e6f80914f60718293a4b5c6233445566778899a58697a8b9cadbe1b2c3d4e5f708192a361728394a5b6c72435465768798a9bac6a7b8c9daebf1c2d3e4f60718293a4b5738495a6b71425364758697a8b9cadbe7c8d9eafc01d2e3f5061728394a5b6c78596a7b815263748596a7b8c9daebf1c8e9fb0c11e2f405162738495a6b7142597a8b9162738495a6b7c8d9eafc01d2ea0b1c21f30415263748596a7b8152637",
+  "files": {
+    "/in1": "646b727980878e956a71787f868d9469676e757c838a91666d747b828990656c6a71787f868d946970777e858c93686f6d747b828990656c737a81888f646b7270777e858c93686f767d848b92676e75737a81888f646b727980878e956a7178767d848b92676e757c838a91666d747b7980878e956a71787f868d946970777e7c838a91666d747b828990656c737a817f868d946970777e858c93686f767d84828990656c737a81888f646b72798087858c93686f767d848b92676e757c838a888f646b727980878e956a71787f868d8b92676e757c838a91666d747b8289908e956a71787f868d946970777e858c9391666d747b828990656c737a81888f64656c737a81888f646b727980878e956a686f767d848b92676e757c838a91666d6b727980878e956a71787f868d9469706e757c838a91666d747b828990656c7371787f868d946970777e858c93686f76747b828990656c737a81888f646b7279777e858c93686f767d848b92676e757c7a81888f646b727980878e956a71787f7d848b92676e757c838a91666d747b8280878e956a71787f868d946970777e85838a91666d747b828990656c737a8188868d946970777e858c93686f767d848b8990656c737a81888f646b727980878e8c93686f767d848b92676e757c838a918f646b727980878e956a71787f868d9492676e757c838a91666d747b82899065"
+  },
+  "args": [
+    "-v",
+    "info",
+    "-y",
+    "-f",
+    "rawvideo",
+    "-pixel_format",
+    "gray",
+    "-video_size",
+    "16x16",
+    "-framerate",
+    "25",
+    "-i",
+    "/in",
+    "-f",
+    "rawvideo",
+    "-pixel_format",
+    "gray",
+    "-video_size",
+    "16x16",
+    "-framerate",
+    "25",
+    "-i",
+    "/in1",
+    "-filter_complex",
+    "[0:v][1:v]spectrumsynth=sample_rate=8000:channels=1:scale=lin:slide=fullframe:win_func=rect:overlap=0:orientation=vertical,ashowinfo[out]",
+    "-map",
+    "[out]",
+    "-f",
+    "s16le",
+    "/out"
+  ],
+  "expected": {
+    "vertical": {
+      "hex": "ff7fff7f0080f5cf9b9d5edc84c257e8c2d534f157e23cf8d3eb48fec4f3e50307fb83093602910fe809a516df12bf1f6a1ef92c542ff1437a4d857aff7fff7fff7fff7f008078a7008059c9d89671dee2b5acecf6c978f7fdd8820080e5bc08e1f0d51017fc6e190a085623e415e22f9c27cb4157413160946eff7fff7fff7fff7fff7f74acff7fff7fff7fff7f526892bce4d1619eab0d1d16927a85504a6183f5cee2458dc2b4f1b14616142b7267fc2a5dfb008000800080008016b6ff7fff7fff7fff7fff7f644c1abb0080a4c73ff63066c5ba9297008077c740d9ca248e9200800080aac5d6d9150d008000800080f4cad803a510008000800080ff7fff7fff7f6e7db0d300800080370cff7fdec08535857eff7f5bf742e47fca5a47768600800080515ffd09c00b5df8ff7fff7f9d230080254140f8008000803cd0ff7fff7f00800080fb2bff7fcee12a7e12f50080fc85ff7fc4ceff7f9b4709c80080da386886d669ff7f772bcb911c3a008022feff7fff7faffaff7f00800080ff7fcc3d0080e2e1ff7fcb8adf80b2da31b5ff7f0f84e9de1abc371a8875c00200808e47a6b1ff7ff49b47c49bec183c367af1330080ff7fe7aeff7f00800080ff7f68da0080ff7f0080008036424a41d5e60080847fcd0911cb20bf2448f54000806a526eedff7f0080ff7f07c3ff7f0080ff7f7c0cd2040080ff7fff7f0080ff7f00801892ff7f0080ff7f8a8d0cbfb0bcff7f0080457707d766e32ed3a3790080a5574d0dfce188eeff7f7e8ba842ba6acdbdf324ff7fc2aa3c21ff7f0080ff7f5d8bff7f621bf808ff7f0080ff7f12a9ff7fe8f504e5a5cac9060080ff7f0080ff7fc4e5674317527303a2f2b1290080173b008059a6e7000080ff7f62d7ff7f2d71ff7fff7fff7fa7180080ff7f0080ff7f0080ff7f0080884f9b0cd442d007b8de1fa4f54eceb1ff7f0080df640080fa60222ffde6e6440080376dc20aff7fff7fff7fff7fe38e3febed5445677fd0cbdda81d9a5003ea4cd9a9ff7c4683fba7d6eee6d73f930c8bd48fcab93afe23aad2789ab83a52599bd50080ff7fff7fff7fff7f07c1da94ff7f6de409c4041f243ddaac09164b267df359ccd94835f1a7e1640bbe3c70bafa115a2eebfc8fbbbc698c0173c0322bff7f0080ff7fff7fff7f1cda0080d64c1c97def4bf16559eb94923b07d18c7fa1de5f8122dff6be185413bb81c4ff2db94189420a4f814207e3d31caff7f0398ff7fa830ff7fff7fff7f00800080008000800080008035e0a1bed12975080a5031477252d3715e34ff7f73fd2c770bb9945200807a1b00807edc00806ca40080758ef1e0bb50ff7f060400808b8e0080ff7fe741ff7f66f0e81a0080aac40080fc1618fee57a73305c5684d8ccdfcc8952cc80d45e491d6cff7f9f72d91a3ea6008000804096",
+      "frames": [
+        "n:0 pts:0 pts_time:0 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:1 pts:32 pts_time:0.004 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:2 pts:64 pts_time:0.008 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:3 pts:96 pts_time:0.012 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:4 pts:128 pts_time:0.016 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:5 pts:160 pts_time:0.02 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:6 pts:192 pts_time:0.024 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:7 pts:224 pts_time:0.028 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:8 pts:256 pts_time:0.032 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:9 pts:288 pts_time:0.036 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:10 pts:320 pts_time:0.04 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:11 pts:352 pts_time:0.044 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:12 pts:384 pts_time:0.048 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:13 pts:416 pts_time:0.052 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:14 pts:448 pts_time:0.056 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:15 pts:480 pts_time:0.06 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32"
+      ]
+    },
+    "horizontal": {
+      "hex": "ff7f31220080ae83ff7f95f90080ff7fdc9cff7f83ba18e6448eff7f008045b33b29074a36c7c5fcf7c409e8ff7f00800080ff7f5574008000802709008011cfff7fff7f00800080ff7fff7f0080ff7f00806655ff7f84ec0080502cccde0345982486d30080ff7f5ad4f8f429dfef8aebf3ff7fe71000806748854d00800080ff7fff7f00800080ff7fff7f00804a4f7c9bf0302109ff7f648450825a5dff7f0080df0ab7b38157e3baff7f00800080ff7fff7f00800080cd5cd8ae008052f8ff7fff7f008000800080ff7f2ae083f6abe18405f28278393643ff7f008060eccd10b06337dab917a8db8bd50080ff7fbd795c8d00800080ff7f0080c19f6ab1ff7fff7f008000800080ff7fdbd414f95bdf9cf74387e5453047ff7f008037fb250f69699bdaf31750cf4ed30080ff7f715f138900800080ff7f00801bacc9f3ff7fff7f847500800080ff7f8f2ee06e17d7c1356c07c1c50080ff7f2f23ff7f00808cc873e8c407738483613a1aff7f0080008047b1f24dff7f00809acfb8c8ff7fff7fdef300800080ff7fff7f22230fdaff7f998fd4040080dc5eff7f20740080081e00801f53158ad424ff7fff7f008000800080ff7fff7f0080874273c4ff7f637f8c7000800080891bff7fff7f82077cd10080ff7f82aead299fe8d76c58fdc66600803cdfafedff7f9d6c80040080c12582988a5e8f4d0080ff7f810cff7fff7fff7feb9c008000801949dc7ebd91cb7fc501ff7f08f6d1c8008057474efa8b7ee3db9067c7a4ff7f7c8500800080ff7f290eff7f2b0b0080ff7f0080ff7f3c61ff7f561e008000800dc5ff7fb645ff7f85a287e281c7b54c008091370080461c9843ff7f02c4b64f008000800f8aff7fdea6ff7f7ad2c592ff7fe39aff7fff7fff7f746c0080008000805660de996be59898ff2ce3d6ff7feb582e410080ae370080413dac9b2a0000808857445aff7f7733ff7f00800080ff7f0080ff7fc31bff7fff7f51a40080008080ae00807d564458737d21836d74c1eaa071b0f2ff7f00806798008054fa0080ff7fff7fff7f0080ff7f00809217ff7f0080ff7fff7fff7fff7fdc9e8c860080a3560080523225f3359e00800080e0ea0080ff7f2d46124f1a8d525dc02ab23eff7fff7fff7f0080ff7f00806709f22766b2ff7ffe5fff7fff7fff7f1c42008000dd0080008000801a32d80ce3a2ebe43aacf0ea00804e4a4c5bff7fff7fff7fff7f19b8491b0080ff7f0080ff7fcd780080ff7fff7f7836ff7f394861fd00800080a49200807ed34fc961342aaec788714200807cf72ebeff7fff7fff7fff7fff7f22580080e8e3ff7f0080ff7fcb038f14ff7fff7f74fdff7fff7fff7f8addff49813b1bf95bce0080e7f65058fce1fc6a79eaff7f7013850979deec9fe5290080ce8100801b07ca090080ff7f99a10080",
+      "frames": [
+        "n:0 pts:0 pts_time:0 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:1 pts:32 pts_time:0.004 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:2 pts:64 pts_time:0.008 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:3 pts:96 pts_time:0.012 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:4 pts:128 pts_time:0.016 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:5 pts:160 pts_time:0.02 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:6 pts:192 pts_time:0.024 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:7 pts:224 pts_time:0.028 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:8 pts:256 pts_time:0.032 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:9 pts:288 pts_time:0.036 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:10 pts:320 pts_time:0.04 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:11 pts:352 pts_time:0.044 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:12 pts:384 pts_time:0.048 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:13 pts:416 pts_time:0.052 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:14 pts:448 pts_time:0.056 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32",
+        "n:15 pts:480 pts_time:0.06 fmt:fltp channels:1 chlayout:1 channels rate:8000 nb_samples:32"
+      ]
+    }
+  }
+}

@@ -59,7 +59,12 @@ class _ProcessPipe(_process_io.RawIOBase):
         if not len(target):
             return 0
         if not self.pending:
+            if self.stream in self.process._eof:
+                return 0
             self.pending.extend(self.process._call('read', stream=self.stream))
+            if not self.pending:
+                self.process._eof.add(self.stream)
+                self.process._release_if_closed()
         count = min(len(target), len(self.pending))
         target[:count] = self.pending[:count]
         del self.pending[:count]
@@ -77,7 +82,8 @@ class _ProcessPipe(_process_io.RawIOBase):
     def close(self):
         if not self.closed:
             try:
-                self.process._call('close', stream=self.stream)
+                if not self.process._released:
+                    self.process._call('close', stream=self.stream)
             finally:
                 super().close()
                 self.process._release_if_closed()
@@ -110,6 +116,7 @@ class _Popen:
         self._output = bytearray()
         self._diagnostic = bytearray()
         self._released = False
+        self._eof = set()
         def path(value):
             return os.fsdecode(os.fspath(value))
         if shell:
@@ -190,7 +197,7 @@ class _Popen:
     def _release_if_closed(self):
         if not self._communicated and (self._output_fd is not None or self._diagnostic_fd is not None):
             return
-        if not self._released and self.returncode is not None and all(stream is None or stream.closed for stream in (self.stdin,self.stdout,self.stderr)):
+        if not self._released and self.returncode is not None and all(stream is None or stream.closed or name in self._eof for name,stream in (('stdin',self.stdin),('stdout',self.stdout),('stderr',self.stderr))):
             self._call('release')
             self._released = True
     def send_signal(self, signal):
@@ -221,7 +228,7 @@ class _Popen:
                 self.stdin.flush()
             self._communicating = True
         deadline = None if timeout is None else _process_time.monotonic() + timeout
-        while True:
+        while not self._released:
             remaining = None if deadline is None else deadline - _process_time.monotonic()
             data = self._input[self._input_offset:self._input_offset + self._chunk_size] if self._input is not None else b''
             result = self._call('exchange', input=list(data), eof=not len(data), **self._timeout(remaining))

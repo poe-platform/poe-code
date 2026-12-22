@@ -97,6 +97,10 @@ run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./derain.patch', import.meta.url))]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./dnn-processing.patch', import.meta.url))]);
+// Evaluate the bounded grayscale GraphDef profile without a native ML runtime.
+await copyFile(new URL('./sr.c', import.meta.url), join(directory, 'libavfilter/vf_sr.c'));
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
+  fileURLToPath(new URL('./sr.patch', import.meta.url))]);
 // An unused donor must not truncate the primary freezeframes input.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./freezeframes-eof.patch', import.meta.url))]);

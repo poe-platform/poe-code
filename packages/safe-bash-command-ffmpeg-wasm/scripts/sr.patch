@@ -1,0 +1,6 @@
+--- a/configure
++++ b/configure
+@@ -4042,2 +4042 @@
+-sr_filter_deps="avformat swscale"
+-sr_filter_select="dnn"
++sr_filter_deps="avformat"

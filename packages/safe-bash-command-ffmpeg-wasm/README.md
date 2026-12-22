@@ -112,6 +112,14 @@ retains the upstream FFmpeg 7.0.2 postprocessor removed in FFmpeg 8.
 Use `zscale=w=16:h=16:filter=point` to resize grayscale video with nearest-neighbor
 sampling while preserving frame count and timing.
 
+Use `sr=model=/model.pb:input=x:output=y` with grayscale video for a TensorFlow
+GraphDef containing a float `Placeholder`, int32 size `Const` tensors, and
+`ResizeNearestNeighbor` operations. The model determines output dimensions,
+without a second scaling pass. Models stay in the virtual filesystem and are
+limited to 1 MiB and 128 nodes; intermediate frames share the worker memory
+ceiling. Other graph operations and non-default resize coordinate modes are
+explicitly unsupported. No TensorFlow installation or accelerator is required.
+
 The `hue` filter processes 10-bit and 16-bit planar YUV at native depth.
 Use `hue=s=0` to neutralize chroma while preserving every luma bit.
 

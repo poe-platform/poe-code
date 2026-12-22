@@ -229,6 +229,8 @@ export class RetainedPdf {
     await this.append(`/Form${this.formCount++} Do\nQ\n`);
   }
   async shapedLine(line: {storyDecorations?: PdfContentNode[]; text: string; glyphs: DocxShapedGlyph[]; borders: DocxShapedBorder[]; tabs?: Parameters<typeof docxBidiTabPaths>[0]}, x: number, y: number, textOriginOffset = 0, bodyBidiOrigin = false, selection?: (uri: {position: number; size: number} | undefined, rect: readonly number[]) => Promise<void>, selectionBounds?: {bottom: number; top: number}): Promise<void> {
+    // Field prompts keep their shaped advances, but never enter PDF paint or text extraction.
+    if (line.glyphs.some(glyph => glyph.style?.placeholder)) line = {...line, text: "", glyphs: line.glyphs.filter(glyph => !glyph.style?.placeholder)};
     // A line form keeps PDFium from guessing vertical page flow from repeated
     // columns of individually positioned glyphs. Coordinates and fonts stay put.
     const page = this.page;

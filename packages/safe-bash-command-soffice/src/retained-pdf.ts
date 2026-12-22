@@ -3685,6 +3685,31 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await emitBookmarks(offset);
             await emitComments(offset);
             const end = Math.min(limit, portion && !portion.done ? portion.value.offset : limit, bookmark && !bookmark.done ? bookmark.value.offset : limit, comment && !comment.done ? comment.value.offset : limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);
+            if (active?.placeholder) {
+              // Writer lays out prompt text but omits the field's paint in PDF.
+              // Keep the original retained bytes and character formatting for layout.
+              await finishOverline();
+              await finishPatternUnderline();
+              await finishLink();
+              const script = docxScript(active.size ?? size, active.verticalAlign, active.bold ?? heading, active.italic, active.fontFamily, active.emphasis);
+              const decoder = new TextDecoder();
+              let previous = "";
+              for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset})) {
+                signal.throwIfAborted();
+                for (const character of decoder.decode(bytes, {stream: true})) {
+                  const display = active.smallCaps ? docxDisplayUppercase(character, active.turkishCase) : character;
+                  const fontSize = script.size * (display !== character ? 0.8 : 1);
+                  x += (docxRunWidth(display, fontSize, active.bold ?? heading, active.italic, active.fontFamily, false, active.characterSpacing, bodyPaint)
+                    + (active.autoKerning ? runKerning(previous, display, active.bold ?? heading, active.italic, active.fontFamily) * fontSize : 0)) * (active.horizontalScale ?? 100) / 100;
+                  previous = display;
+                }
+              }
+              if (range.space) x += wordSpacing * (end - offset);
+              paintedCharacter = ""; paintedStyle = undefined; trackedGlyphs = undefined;
+              await pdf.append(`1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
+              offset = end;
+              continue;
+            }
             // Set color outside the saved rotation state so Q agrees with the paint cache.
             const color = active?.color;
             const nextPaint = color ? [0, 2, 4].map(start => Number.parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : defaultPaint;

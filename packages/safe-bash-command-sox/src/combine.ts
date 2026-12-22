@@ -85,22 +85,20 @@ export function outputFilename(name: string, number: number): string {
     substituted = false;
   for (let i = 0; i < name.length; i++) {
     if (name[i] === "%") {
-      let end = i + 1;
-      while (name[end] !== undefined && name[end]! >= "0" && name[end]! <= "9") end++;
-      if (name[end] === "n") {
-        const width = end === i + 1 ? 2 : Number(name.slice(i + 1, end));
-        if (!Number.isSafeInteger(width) || width > 255)
-          throw new Error("Output filename width limit exceeded");
+      i++;
+      let width = 2;
+      if (name[i] !== undefined && name[i]! >= "1" && name[i]! <= "9")
+        width = Number(name[i++]);
+      if (name[i] === "n") {
         result += String(number).padStart(width, "0");
         substituted = true;
-        i = end;
         continue;
       }
     }
-    result += name[i];
+    result += name[i] ?? "";
   }
   if (substituted) return result;
-  const dot = name.lastIndexOf(".");
-  const position = dot > name.lastIndexOf("/") + 1 ? dot : name.length;
-  return name.slice(0, position) + String(number).padStart(3, "0") + name.slice(position);
+  const dot = result.lastIndexOf(".");
+  const position = dot > result.lastIndexOf("/") + 1 ? dot : result.length;
+  return result.slice(0, position) + String(number).padStart(3, "0") + result.slice(position);
 }

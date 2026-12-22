@@ -1,3 +1,4 @@
+import {docxParagraphs, docxParagraphProperties} from "./docx-paragraphs.js";
 import type { DocxNumbering } from "./retained-docx-numbering.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { docxHeadingBeforeSpacing, docxParagraphLineCount, docxParagraphSpacing } from "./docx-paragraph-spacing.js";
@@ -56,19 +57,19 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     return text;
   };
   const property = async (owner: OfficeXml, element: OfficeElement, name = "pageBreakBefore"): Promise<boolean | undefined> => {
-    for await (const properties of owner.elements(element.open + 1, element.end, ["pPr"]))
+    for await (const properties of docxParagraphProperties(owner, element))
       for await (const before of owner.elements(properties.open + 1, properties.end, [name], true))
         return [undefined, "1", "true", "on"].includes(await value(owner, before, "val"));
     return undefined;
   };
   const justification = async (owner: OfficeXml, element: OfficeElement): Promise<string | undefined> => {
-    for await (const properties of owner.elements(element.open + 1, element.end, ["pPr"]))
+    for await (const properties of docxParagraphProperties(owner, element))
       for await (const alignment of owner.elements(properties.open + 1, properties.end, ["jc"], true))
         return await value(owner, alignment, "val") ?? "";
     return undefined;
   };
   const background = async (owner: OfficeXml, element: OfficeElement): Promise<bigint | undefined> => {
-    for await (const properties of owner.elements(element.open + 1, element.end, ["pPr"]))
+    for await (const properties of docxParagraphProperties(owner, element))
       for await (const shading of owner.elements(properties.open + 1, properties.end, ["shd"], true)) {
         let themed = false;
         for (const name of ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"])
@@ -80,7 +81,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     return undefined;
   };
   const paragraphBorder = async (owner: OfficeXml, element: OfficeElement, edge: "bottom" | "top" | "left" | "right"): Promise<bigint | undefined> => {
-    for await (const properties of owner.elements(element.open + 1, element.end, ["pPr"], true))
+    for await (const properties of docxParagraphProperties(owner, element))
       for await (const borders of owner.elements(properties.open + 1, properties.end, ["pBdr"], true))
         for await (const entry of owner.elements(borders.open + 1, borders.end, [edge], true)) {
           const style = await value(owner, entry, "val");
@@ -97,20 +98,20 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     return undefined;
   };
   const numberingId = async (owner: OfficeXml, element: OfficeElement): Promise<string | undefined> => {
-    for await (const properties of owner.elements(element.open + 1, element.end, ["pPr"]))
+    for await (const properties of docxParagraphProperties(owner, element))
       for await (const numbering of owner.elements(properties.open + 1, properties.end, ["numPr"]))
         for await (const id of owner.elements(numbering.open + 1, numbering.end, ["numId"], true))
           return value(owner, id, "val");
     return undefined;
   };
   const indentation = async (owner: OfficeXml, element: OfficeElement): Promise<(string | undefined)[]> => {
-    for await (const properties of owner.elements(element.open + 1, element.end, ["pPr"]))
+    for await (const properties of docxParagraphProperties(owner, element))
       for await (const indent of owner.elements(properties.open + 1, properties.end, ["ind"], true))
         return [await value(owner, indent, "start") ?? await value(owner, indent, "left"), await value(owner, indent, "firstLine"), await value(owner, indent, "hanging"), await value(owner, indent, "end") ?? await value(owner, indent, "right")];
     return [undefined, undefined, undefined, undefined];
   };
   const spaces = async (owner: OfficeXml, element: OfficeElement): Promise<(string | undefined)[]> => {
-    for await (const properties of owner.elements(element.open + 1, element.end, ["pPr"], true))
+    for await (const properties of docxParagraphProperties(owner, element))
       for await (const spacing of owner.elements(properties.open + 1, properties.end, ["spacing"], true)) {
         const values = [await value(owner, spacing, "before"), await value(owner, spacing, "after"), await value(owner, spacing, "line"), await value(owner, spacing, "lineRule")];
         if (owner === xml) {
@@ -142,7 +143,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     stops.set(twips, alignment === "left" || alignment === "right" || alignment === "center" || alignment === "decimal" ? {alignment, leader: leader === "dot" || leader === "hyphen" || leader === "middleDot" ? leader : leader === "underscore" || leader === "heavy" ? "underscore" : undefined} : undefined);
   };
   const inheritTabs = async (owner: OfficeXml, element: OfficeElement, stops: Map<number, Pick<DocxTabStop, "alignment" | "leader"> | undefined>) => {
-    for await (const properties of owner.elements(element.open + 1, element.end, ["pPr"]))
+    for await (const properties of docxParagraphProperties(owner, element))
       for await (const tabs of owner.elements(properties.open + 1, properties.end, ["tabs", "pPrChange"], true)) {
         if (await owner.name(tabs.name) !== "tabs") continue;
         for await (const tab of owner.elements(tabs.open + 1, tabs.end, ["tab"], true)) await inheritTab(owner, tab, stops);
@@ -186,13 +187,14 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     }
   }
   const lookup = async (owner: OfficeXml, element: OfficeElement, name: string): Promise<OfficeElement | undefined> => {
-    for await (const selector of owner.elements(element.open + 1, element.end, [name], true)) {
+    for await (const selector of owner.elements(element.open + 1, element.end, [name, "txbxContent"], true)) {
+      if (await owner.name(selector.name) === "txbxContent") continue;
       const id = await key(owner, selector, "val"), span = id && await names.get(id);
       if (span && styles) for await (const style of styles.elements(span.position, span.position + span.size, ["style"])) return style;
     }
     return undefined;
   };
-  for await (const paragraph of xml.elements(0, xml.count, ["p"], true)) {
+  for await (const paragraph of docxParagraphs(xml)) {
     const stops = new Map<number, Pick<DocxTabStop, "alignment" | "leader"> | undefined>();
     await inheritTabs(xml, paragraph, stops);
     let enabled = await property(xml, paragraph);

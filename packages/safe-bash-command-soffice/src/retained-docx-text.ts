@@ -1,5 +1,7 @@
 import {docxTextBox, type RetainedTextBox} from "./docx-text-box.js";
 import type {RetainedImage} from "./retained-blocks.js";
+import {docxWpsTextFrame} from "./docx-wps-text-frame.js";
+import {docxParagraphProperties} from "./docx-paragraphs.js";
 import {docxPageNumberFormats} from "./docx-page-size.js";
 import { docxCombineBrackets } from "./docx-combine-brackets.js";
 import { docxCellDirection } from "./docx-cell-direction.js";
@@ -2864,7 +2866,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       for await (const block of xml.elements(0, xml.count, ["p", "tbl"], !!documentBlocks || plainText)) {
         let cap: {lines: number; length: number; distance: number} | undefined;
         if (documentBlocks && (documentBlocks.preserveTextCase || pdf) && await xml.name(block.name) === "p") {
-          for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"], true))
+          for await (const properties of docxParagraphProperties(xml, block))
             for await (const frame of xml.elements(properties.open + 1, properties.end, ["framePr"], true)) {
               const kind = await fieldValue(await xml.attribute(frame, "dropCap"));
               if (kind !== "drop" && kind !== "margin") continue;
@@ -2904,7 +2906,26 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       }
       if (pending) yield {block: pending.block, dropCap: undefined};
     }
-    for await (const {block, dropCap} of blocks()) {
+    async function* framedBlocks() {
+      for await (const entry of blocks()) {
+        const {block} = entry;
+        let first = block.open;
+        if (!pdf && documentBlocks && await xml.name(block.name) === "p") {
+          for await (const drawing of xml.elements(block.open + 1, block.end, ["drawing"])) {
+            const retained = await docxWpsTextFrame(xml, drawing);
+            if (!retained) continue;
+            if (drawing.first > first + 1) yield {...entry, block: {...block, open: first, end: drawing.first}, wpsFrame: undefined};
+            for await (const paragraph of xml.elements(retained.content.open + 1, retained.content.end, ["p", "tbl"], true)) {
+              yield {block: paragraph, dropCap: undefined, wpsFrame: retained.frame};
+              retained.frame.first = false;
+            }
+            first = drawing.end;
+          }
+        }
+        if (first < block.end) yield {...entry, block: first === block.open ? block : {...block, open: first}, wpsFrame: undefined};
+      }
+    }
+    for await (const {block, dropCap, wpsFrame} of framedBlocks()) {
       if (await xml.name(block.name) === "tbl") {
         await closeLists();
         const table = new RetainedSpans(storage, signal); let rows = 0;
@@ -3303,7 +3324,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const spaceBefore = before ? Number(before - 1n) / 20 : undefined, spaceAfter = after ? Number(after - 1n) / 20 : undefined;
         const lineSpacing: DocxLineSpacing | undefined = line ? {line: Number(line), rule: rule === 2n ? "atLeast" : rule === 1n ? "exact" : "auto"} : undefined;
         if (documentBlocks) {
-          for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"], true)) {
+          for await (const properties of docxParagraphProperties(xml, block)) {
             for await (const borders of xml.elements(properties.open + 1, properties.end, ["pBdr"], true)) {
               for await (const bottom of xml.elements(borders.open + 1, borders.end, ["bottom"], true)) {
                 const values: (string | undefined)[] = [];
@@ -3330,7 +3351,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         let paragraphFill: string | undefined;
         let keepLines = false;
-        if (documentBlocks) for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"], true)) {
+        if (documentBlocks) for await (const properties of docxParagraphProperties(xml, block)) {
           for await (const shading of xml.elements(properties.open + 1, properties.end, ["shd"], true)) {
             const attribute = async (name: string) => {
               const range = await xml.attribute(shading, name);
@@ -3579,7 +3600,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   const index = documentBlocks.snapshot().count;
                   await documentBlocks.setParagraphSpacing(index, index, undefined, spaceAfter ?? 0);
                 }
+                if (wpsFrame) await documentBlocks.setTextFrame(wpsFrame);
                 await documentBlocks.paragraph(marked, paragraphHeading, value.styles, prefix.length, alignment, indent, tabStops);
+                if (wpsFrame) wpsFrame.first = false;
                 if (indent) indent = {...indent, firstLine: 0};
               }
               else await addBlock(marked, await heading(block), false, block);
@@ -3587,8 +3610,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           if (!mixedPictures) await addImages(element, false, 0, block.end);
         }
-        if (documentBlocks && documentBlocks.snapshot().count === firstBlock)
+        if (documentBlocks && documentBlocks.snapshot().count === firstBlock) {
+          if (wpsFrame) await documentBlocks.setTextFrame(wpsFrame);
           await documentBlocks.paragraph({position: 0, size: 0}, paragraphHeading, undefined, 0, alignment, indent, tabStops);
+        }
         if (documentBlocks && dropCap && dropCap.lines >= 2) await documentBlocks.setDropCap(firstBlock!, dropCap);
         if (bodyEnds) for (let index = firstBlock!; index < documentBlocks!.snapshot().count; index++)
           await bodyEnds.set(BigInt(index), BigInt(block.end + 1));

@@ -20,6 +20,19 @@ type CellShapedLine = ReturnType<NonNullable<Awaited<ReturnType<typeof docxBidiP
 /** Scalar handles into a shared bounded collection of retained text blocks. */
 export interface RetainedTextSnapshot { readonly firstPage: number; readonly firstBlock: number; readonly count: number }
 
+export interface RetainedTextFrame {
+  writer?: boolean | undefined;
+  anchor?: number | undefined;
+  x: number; y: number; width: number; height: number; first: boolean; rotation: number; verticalAlign?: string | undefined;
+  word?: {
+    id: number;
+    anchor: "inline" | "floating";
+    horizontalRelativeFrom: "page" | "margin";
+    verticalRelativeFrom: "page" | "paragraph";
+    insets: {left: number; right: number; top: number; bottom: number};
+  };
+}
+
 export interface RetainedParagraphBox {
   borders: import("./odp-cell-borders.js").OdpCellBorders;
   padding: Partial<Record<"top" | "right" | "bottom" | "left", number>>;
@@ -87,7 +100,7 @@ export interface RetainedTextBlocks {
   readonly hasAlignedTextFrames?: boolean;
   readonly hasKeepNext?: boolean;
   keepNext?(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;
-  textFrame?(snapshot: RetainedTextSnapshot, index: number): Promise<{x: number; y: number; width: number; height: number; first: boolean; rotation: number; writer?: boolean | undefined; anchor?: number | undefined; verticalAlign?: string | undefined} | undefined>;
+  textFrame?(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedTextFrame | undefined>;
   paragraphBox?(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedParagraphBox | undefined>;
   dropCap?(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedDropCap | undefined>;
   paragraphFill?(snapshot: RetainedTextSnapshot, index: number): Promise<string | undefined>;

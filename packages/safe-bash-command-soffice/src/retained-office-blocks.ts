@@ -3,7 +3,7 @@ import {readDocxCommentPoints} from "./retained-docx-comments.js";
 import {readBookmarkRanges, type RetainedBookmark} from "./retained-docx-bookmarks.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
 import type { OdpCellBorders } from "./odp-cell-borders.js";
-import type { RetainedEllipse, RetainedLine } from "./retained-blocks.js";
+import type { RetainedEllipse, RetainedLine, RetainedTextFrame } from "./retained-blocks.js";
 import type { DocxPageSize } from "./docx-page-size.js";
 import type {DocxCellVertical} from "./docx-cell-vertical.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
@@ -371,21 +371,33 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const corners = dashOffset > 96 ? Array.from({length: (dashOffset - 96) / 16}, (_, index) => ({x: view.getFloat64(96 + index * 16), y: view.getFloat64(104 + index * 16)})) : undefined;
     return {x: view.getFloat64(0), y: view.getFloat64(8), width: view.getFloat64(16), height: view.getFloat64(24), corners, cornerRadius: view.getFloat64(72), lineJoin: view.getFloat64(80), cap: view.getFloat64(88), dash, color: view.getFloat64(32), opacity: view.getFloat64(40), stroke: view.getFloat64(48), strokeWidth: view.getFloat64(56), strokeOpacity: view.getFloat64(64)};
   }
-  async setTextFrame(frame: {x: number; y: number; width: number; height: number; first: boolean; rotation: number; writer?: boolean | undefined; anchor?: number | undefined; verticalAlign?: string | undefined}): Promise<void> {
-    const bytes = new Uint8Array(72), view = new DataView(bytes.buffer);
+  async setTextFrame(frame: RetainedTextFrame): Promise<void> {
+    const bytes = new Uint8Array(128), view = new DataView(bytes.buffer);
     [frame.x, frame.y, frame.width, frame.height, Number(frame.first)].forEach((value, index) => view.setFloat64(index * 8, value));
     view.setFloat64(40, frame.verticalAlign === "middle" ? 1 : frame.verticalAlign === "bottom" ? 2 : 0);
     view.setFloat64(48, frame.rotation);
-    view.setFloat64(56, Number(frame.writer ?? false)); view.setFloat64(64, frame.anchor === undefined ? -1 : frame.anchor);
+    if (frame.word) {
+      view.setFloat64(56, frame.word.id + 1);
+      view.setFloat64(64, frame.word.anchor === "inline" ? 1 : 2);
+      view.setFloat64(72, Number(frame.word.horizontalRelativeFrom === "margin") + Number(frame.word.verticalRelativeFrom === "paragraph") * 2);
+      [frame.word.insets.left, frame.word.insets.right, frame.word.insets.top, frame.word.insets.bottom].forEach((value, index) => view.setFloat64(80 + index * 8, value));
+    }
+    view.setFloat64(112, Number(frame.writer ?? false)); view.setFloat64(120, frame.anchor === undefined ? -1 : frame.anchor);
     this.hasAlignedTextFrames ||= !!view.getFloat64(40);
     const position = await this.storage.append(bytes);
     await this.textFrames.set(BigInt(this.count), BigInt(position) + 1n);
   }
-  async textFrame(snapshot: RetainedTextSnapshot, index: number) {
+  async textFrame(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedTextFrame | undefined> {
     const pointer = await this.textFrames.get(BigInt(snapshot.firstBlock + index));
     if (!pointer) return undefined;
-    const bytes = await this.storage.read(Number(pointer - 1n), 72), view = new DataView(bytes.buffer, bytes.byteOffset, 72);
-    return {writer: !!view.getFloat64(56), anchor: view.getFloat64(64) < 0 ? undefined : view.getFloat64(64), x: view.getFloat64(0), y: view.getFloat64(8), width: view.getFloat64(16), height: view.getFloat64(24), first: !!view.getFloat64(32), rotation: view.getFloat64(48), verticalAlign: view.getFloat64(40) === 1 ? "middle" : view.getFloat64(40) === 2 ? "bottom" : undefined};
+    const bytes = await this.storage.read(Number(pointer - 1n), 128), view = new DataView(bytes.buffer, bytes.byteOffset, 128);
+    const frame: RetainedTextFrame = {writer: !!view.getFloat64(112), anchor: view.getFloat64(120) < 0 ? undefined : view.getFloat64(120), x: view.getFloat64(0), y: view.getFloat64(8), width: view.getFloat64(16), height: view.getFloat64(24), first: !!view.getFloat64(32), rotation: view.getFloat64(48), verticalAlign: view.getFloat64(40) === 1 ? "middle" : view.getFloat64(40) === 2 ? "bottom" : undefined};
+    if (view.getFloat64(56)) frame.word = {
+      id: view.getFloat64(56) - 1, anchor: view.getFloat64(64) === 1 ? "inline" : "floating",
+      horizontalRelativeFrom: view.getFloat64(72) & 1 ? "margin" : "page", verticalRelativeFrom: view.getFloat64(72) & 2 ? "paragraph" : "page",
+      insets: {left: view.getFloat64(80), right: view.getFloat64(88), top: view.getFloat64(96), bottom: view.getFloat64(104)}
+    };
+    return frame;
   }
   async setDocxList(list: RetainedDocxList): Promise<void> {
     const bytes = new TextEncoder().encode(JSON.stringify(list));

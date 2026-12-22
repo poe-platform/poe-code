@@ -1,3 +1,4 @@
+import {docxParagraphs, docxParagraphProperties} from "./docx-paragraphs.js";
 import { docxNoteAnchorKind } from "./docx-note-style.js";
 import { docxRubyRuns } from "./docx-ruby.js";
 import type { DocxNumbering } from "./retained-docx-numbering.js";
@@ -67,8 +68,9 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
   };
   const properties = async (owner: OfficeXml, element: OfficeElement): Promise<Properties> => {
     const result: Properties = {};
-    for await (const property of owner.elements(element.open + 1, element.end, ["rPr", "ruby"])) {
+    for await (const property of owner.elements(element.open + 1, element.end, ["rPr", "ruby", "txbxContent"])) {
       if (await owner.name(property.name) === "ruby") break;
+      if (await owner.name(property.name) === "txbxContent") continue;
       for await (const font of owner.elements(property.open + 1, property.end, ["rFonts"], true)) {
         // Retain the selection; validate only after style and direct overrides.
         for (const name of ["ascii", "hAnsi"] as const) {
@@ -137,8 +139,9 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
     }
   }
   const lookup = async (owner: OfficeXml, element: OfficeElement, name: string): Promise<OfficeElement | undefined> => {
-    for await (const selector of owner.elements(element.open + 1, element.end, [name, "ruby"], true)) {
+    for await (const selector of owner.elements(element.open + 1, element.end, [name, "ruby", "txbxContent"], true)) {
       if (await owner.name(selector.name) === "ruby") break;
+      if (await owner.name(selector.name) === "txbxContent") continue;
       const id = await value(owner, selector, "val"), span = id === undefined ? undefined : await names.get(await key(id));
       if (span && styles) for await (const style of styles.elements(span.position, span.position + span.size, ["style"])) return style;
     }
@@ -188,13 +191,7 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
     return true;
   };
   let fallbackCs: {position: number; size: number} | undefined;
-  // Text-box paragraphs have their own paragraph styles, even inside a body run.
-  async function* paragraphs() {
-    for await (const start of xml.elements(0, xml.count, ["p"], true, true)) {
-      for await (const paragraph of xml.elements(start.first, xml.count, ["p"], true)) {yield paragraph; break;}
-    }
-  }
-  for await (const paragraph of paragraphs()) {
+  for await (const paragraph of docxParagraphs(xml)) {
     const inherited = await inherit(await lookup(xml, paragraph, "pStyle") ?? paragraphStyle);
     const paragraphProperties = {...defaults, ...inherited};
     if (tableFonts && styles) {
@@ -226,7 +223,7 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
       await runsCs.set(BigInt(paragraph.first * 2 + 1), BigInt(paragraphCs.size));
     }
     let markSelection = paragraphSelection;
-    for await (const propertiesElement of xml.elements(paragraph.open + 1, paragraph.end, ["pPr"]))
+    for await (const propertiesElement of docxParagraphProperties(xml, paragraph))
       markSelection = (await properties(xml, propertiesElement)).western ?? paragraphSelection;
     const markFont = markSelection === paragraphSelection ? paragraphFont : await westernFont(markSelection, asciiOnly);
     if (markFont) {

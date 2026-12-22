@@ -287,9 +287,6 @@ impl PageSource<'_> {
                 }
             }
         }
-        if let Some(a) = table.field(&self.catalog, b"AcroForm") {
-            table.resources(a.get(b"DR"), 0)?;
-        }
         if table.objects.resource_error().is_some() { return None; }
         Some(table.rows)
     }

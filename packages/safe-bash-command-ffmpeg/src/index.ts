@@ -1777,6 +1777,88 @@ function serializeFilterChain(filters: string[]): string {
   return filters.map(filter => filter.replaceAll("\\", "\\\\").replaceAll("'", "\\'").replaceAll(",", "\\,").replaceAll(";", "\\;")).join(",");
 }
 
+function routeVideoSplitSink(graph: string, maps: string[]): string | undefined {
+  if (!graph.includes("split") || !graph.includes("nullsink")) return undefined;
+  const chains: { input: string; outputs: string[]; filters: string[] }[] = [];
+  let start = 0;
+  let quoted = false;
+  for (let i = 0; i <= graph.length; i++) {
+    const char = graph[i];
+    if (char === "'") quoted = !quoted;
+    else if (!quoted && char === "\\") i++;
+    else if (i === graph.length || (!quoted && char === ";")) {
+      let expression = graph.slice(start, i).trim();
+      start = i + 1;
+      let input = "0:v";
+      if (expression.startsWith("[")) {
+        const end = expression.indexOf("]");
+        if (end < 0) return undefined;
+        input = expression.slice(1, end);
+        expression = expression.slice(end + 1).trim();
+      }
+      const outputs: string[] = [];
+      while (expression.endsWith("]")) {
+        const begin = expression.lastIndexOf("[");
+        if (begin < 0) return undefined;
+        outputs.unshift(expression.slice(begin + 1, -1));
+        expression = expression.slice(0, begin).trim();
+      }
+      chains.push({ input, outputs, filters: parseFilterChain(expression) });
+    }
+  }
+  const sources = chains.filter(chain => chain.filters.at(-1)?.split("=", 1)[0]!.split("@", 1)[0] === "split");
+  if (!sources.length) return undefined;
+  if (sources.length !== 1 || maps.length !== 1) throw new Error("split: expected one split and one mapped output");
+  const source = sources[0]!;
+  const split = source.filters.at(-1)!;
+  const equals = split.indexOf("=");
+  const argument = equals < 0 ? "" : split.slice(equals + 1).trim();
+  const count = Number((argument.startsWith("outputs=") ? argument.slice(8) : argument) || 2);
+  if (count !== 2 || source.outputs.length !== count) throw new Error("split: expected two output labels");
+  const labels = new Set<string>();
+  const consumers = new Map<string, typeof source>();
+  for (const chain of chains) {
+    for (const output of chain.outputs) {
+      if (!output || labels.has(output)) throw new Error("split: duplicate or empty output label");
+      labels.add(output);
+    }
+    if (chain !== source) {
+      if (consumers.has(chain.input) || maps[0] === `[${chain.input}]`) throw new Error("split: output used more than once");
+      consumers.set(chain.input, chain);
+    }
+  }
+  if (labels.has(source.input)) throw new Error("split: cyclic input label");
+  const visited = new Set([source]);
+  let selected: string[] | undefined;
+  for (let output of source.outputs) {
+    const filters: string[] = [];
+    for (;;) {
+      const chain = consumers.get(output);
+      if (!chain) {
+        if (maps[0] !== `[${output}]` || selected) throw new Error("split: unconnected output");
+        selected = filters;
+        break;
+      }
+      if (visited.has(chain)) throw new Error("split: cyclic output label");
+      visited.add(chain);
+      const last = chain.filters.at(-1) ?? "";
+      if (last.split("=", 1)[0]!.split("@", 1)[0] === "nullsink") {
+        if (chain.outputs.length || (last.includes("=") && last.indexOf("=") !== last.length - 1)) throw new Error("nullsink: expected no options or outputs");
+        if (filters.length || chain.filters.length !== 1) throw new Error("split: unsupported filters before nullsink");
+        break;
+      }
+      if (chain.outputs.length !== 1 || !chain.filters.length) throw new Error("split: expected one output per filter chain");
+      filters.push(...chain.filters);
+      output = chain.outputs[0]!;
+    }
+  }
+  if (!selected || visited.size !== chains.length) throw new Error("split: unconnected filter chain");
+  // A direct nullsink releases its split reference immediately. Route only the
+  // selected branch, preserving normal decoding, filtering and budget checks.
+  const expression = serializeFilterChain([...source.filters.slice(0, -1), ...selected]) || "null";
+  return `[${source.input}]${expression}${maps[0]}`;
+}
+
 async function renderShowwavespic(
   audio: MediaAudioData, spec: string, budget: MediaBudgetTracker, signal?: AbortSignal
 ): Promise<MediaTrack> {
@@ -15246,6 +15328,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             let audioSinks: { track: MediaTrack; expression: string }[] = [];
             const graphCommands: { time: number; target: string; action: string; expression: string }[] = [];
             let decimateSource: { doc: MediaDocument; track: MediaTrack } | undefined;
+            if (filterComplex) filterComplex = routeVideoSplitSink(filterComplex, maps) ?? filterComplex;
             const alphaInputs = filterComplex ? parseAlphamergeGraph(filterComplex, maps) : undefined;
             const decimateGraph = filterComplex ? parseDecimateGraph(filterComplex, maps) : undefined;
             const pairedVideoGraph = filterComplex ? parsePairedVideoGraph(filterComplex, maps) : undefined;

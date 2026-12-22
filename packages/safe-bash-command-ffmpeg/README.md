@@ -282,6 +282,8 @@ The portable implementation supports defined container, codec, stream-copy, imag
 
 Video-only `concat=n=...:v=1:a=0` follows labeled inputs in pad order, including repeated split branches. Filters before concat apply to their branch; filters after concat apply to the joined frames.
 
+For a single video output, `[0:v]split[keep][side];[side]nullsink;[keep]hflip[out]` with `-map "[out]"` discards the direct sink branch and flips the retained frames without buffering a second stream. Either split pad can feed the sink; duplicate, missing, or unconnected labels are rejected.
+
 `framepack=format=frameseq` alternates left and right input frames at twice the input frame rate, preserving each view's dimensions and native samples. `sbs` and `tab` pack the views side by side or vertically, preserving matching native YUV samples without an RGB roundtrip.
 
 Video transitions support the 58 built-in `xfade` effects and `transition=custom:expr=...`, including progress (`P`), coordinates (`X`, `Y`, `W`, `H`), plane samples (`A`, `B`, `PLANE`), and `a0`–`a3`/`b0`–`b3` pixel lookup functions. Inputs may use named pads from earlier filter branches, for example `[0:v]crop=4:3:0:0[a];[1:v]crop=4:3:0:0[b];[a][b]xfade=duration=1:offset=0[out]` with `-map "[out]"`. Dimensions and timebases must match after those filters run.

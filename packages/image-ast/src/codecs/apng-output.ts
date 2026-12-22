@@ -15,12 +15,27 @@ function animationLayout(image: Pick<RgbaImage, "width" | "height" | "pageHeight
 function frameControl(sequence: number, width: number, height: number, delay: number): Uint8Array {
   const bytes = new Uint8Array(26), view = new DataView(bytes.buffer);
   view.setUint32(0, sequence); view.setUint32(4, width); view.setUint32(8, height);
-  // Image delays use milliseconds. Reduce before fitting the APNG fraction.
-  let numerator = Math.max(0, Math.round(delay)), denominator = 1000;
-  let a = numerator, b = denominator;
-  while (b) { const remainder = a % b; a = b; b = remainder; }
-  numerator /= a; denominator /= a;
-  if (numerator > 65535) { denominator = Math.max(1, Math.floor(65535 * denominator / numerator)); numerator = Math.min(65535, Math.round(delay * denominator / 1000)); }
+  // Continued fractions preserve sub-millisecond timing without scanning all
+  // 16-bit denominators. Convergents grow at least as fast as Fibonacci numbers.
+  const seconds = Math.max(0, Math.min(65535, delay / 1000)) || 0;
+  let remainder = seconds, numerator = 1, denominator = 0, previousNumerator = 0, previousDenominator = 1;
+  while (true) {
+    const whole = Math.floor(remainder);
+    const limit = Math.min(numerator ? Math.floor((65535 - previousNumerator) / numerator) : Infinity,
+      denominator ? Math.floor((65535 - previousDenominator) / denominator) : Infinity);
+    const coefficient = Math.min(whole, limit);
+    const nextNumerator = coefficient * numerator + previousNumerator, nextDenominator = coefficient * denominator + previousDenominator;
+    if (whole > limit) {
+      if (Math.abs(seconds - nextNumerator / nextDenominator) < Math.abs(seconds - numerator / denominator)) {
+        numerator = nextNumerator; denominator = nextDenominator;
+      }
+      break;
+    }
+    previousNumerator = numerator; previousDenominator = denominator;
+    numerator = nextNumerator; denominator = nextDenominator;
+    if (Math.abs(seconds - numerator / denominator) <= Number.EPSILON * seconds) break;
+    remainder = 1 / (remainder - whole);
+  }
   view.setUint16(20, numerator); view.setUint16(22, denominator);
   // Full canvas frames replace the preceding frame without disposal.
   return makeChunk("fcTL", bytes);

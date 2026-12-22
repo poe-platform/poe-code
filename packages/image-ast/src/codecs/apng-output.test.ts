@@ -4,6 +4,25 @@ import type { RgbaImage } from "../ast.js";
 import { apngSteps } from "./apng-input.js";
 import { decodePngImage } from "./png.js";
 
+it("preserves fractional milliseconds and bounds both APNG delay fields", async () => {
+  const fractions = [[1, 24], [1, 60], [1001, 30000], [1, 65535], [65535, 65534], [65534, 65535], [1, 25], [1, 8], [0, 1], [65535, 1]];
+  const delay = fractions.map(([numerator, denominator]) => numerator! * 1000 / denominator!);
+  const data = new Uint8Array(delay.length * 4);
+  const image: RgbaImage = { width: 1, height: delay.length, pageHeight: 1, data, delay, loop: 2, format: "png", space: "srgb", channels: 4, depth: "uchar", hasAlpha: true };
+  const storage = { allocate() { throw new Error("unexpected allocation"); }, async write() { throw new Error("unexpected write"); }, async read(offset: number, length: number) { return data.slice(offset, offset + length); } };
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of encodeApngFromStorage({ ...image, position: 0 }, storage, new AbortController().signal, { format: "apng" })) chunks.push(chunk);
+  for (const bytes of [Buffer.from(encodeApngImage(image, { format: "apng" })), Buffer.concat(chunks)]) {
+    const actual: number[][] = [];
+    for (let offset = 8; offset < bytes.length;) {
+      const length = bytes.readUInt32BE(offset);
+      if (bytes.toString("ascii", offset + 4, offset + 8) === "fcTL") actual.push([bytes.readUInt16BE(offset + 28), bytes.readUInt16BE(offset + 30)]);
+      offset += length + 12;
+    }
+    expect(actual).toEqual(fractions);
+  }
+});
+
 it.each([8, 16] as const)("preserves frame sample offsets at depth %s in both encoders", async pngBitDepth => {
   const size = 2051 * 4;
   const data16 = Uint16Array.from({ length: size * 3 }, (_, i) => (i * 1237 + 1234) % 65536);

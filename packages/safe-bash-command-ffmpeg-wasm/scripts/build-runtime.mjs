@@ -91,6 +91,9 @@ await mkdir(join(assets, 'fonts'), { recursive: true });
 await writeFile(join(assets, 'fonts/fallback.otf'), defaultCaptionFont);
 await writeFile(join(assets, 'fonts.conf'), '<fontconfig><dir>/.media-runtime/fonts</dir><cachedir>/.media-runtime/cache</cachedir></fontconfig>\n');
 const directory = join(root, 'ffmpeg-8.0.1');
+// An unused donor must not truncate the primary freezeframes input.
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
+  fileURLToPath(new URL('./freezeframes-eof.patch', import.meta.url))]);
 // Bundle the onecol0r source without loading host frei0r plugins.
 await copyFile(new URL('./onecol0r.c', import.meta.url), join(directory, 'libavfilter/vsrc_onecol0r.c'));
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',

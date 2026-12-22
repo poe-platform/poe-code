@@ -1,0 +1,10 @@
+--- a/libavfilter/vf_freezeframes.c
++++ b/libavfilter/vf_freezeframes.c
+@@ -122 +122,3 @@
+-    FF_FILTER_FORWARD_STATUS(ctx->inputs[1], outlink);
++    /* Donor EOF matters only while waiting for a replacement frame. */
++    if (drop && !s->replace_frame)
++        FF_FILTER_FORWARD_STATUS(ctx->inputs[1], outlink);
+@@ -126 +128 @@
+-    if (!s->replace_frame)
++    if (drop && !s->replace_frame)

@@ -5553,9 +5553,11 @@ async function applyVideoFilterChain(
                 bins[channel * 256 + value]!++;
               }
             } else {
+              // Preserve packed storage order: summing squared errors is order-sensitive.
+              const bgr = pixelFormat === "bgra";
               for (let i = 0; i < frame.data.length; i += 4) {
                 if (i % 16384 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
-                for (let channel = 0; channel < 3; channel++) bins[channel * 256 + frame.data[i + channel]!]!++;
+                for (let channel = 0; channel < 3; channel++) bins[channel * 256 + frame.data[i + (bgr ? 2 - channel : channel)]!]!++;
               }
             }
             for (let i = 0; i < bins.length; i++) average[i]! += bins[i]!;

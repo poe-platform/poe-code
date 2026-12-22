@@ -42,13 +42,13 @@ export async function inflate(
     }
     const source = frame.native;
     const native = source?.rgba === frame.data && source.width === frame.width && source.height === frame.height &&
-      [0, 4, 5, 8, 12, 13, 14, 79].includes(source.format) ? source : undefined;
+      [0, 4, 5, 8, 12, 13, 14, 33, 79].includes(source.format) ? source : undefined;
     const gray = native ? native.format === 8 : pixelFormat === "gray" || pixelFormat === "gray8";
     if (!native && !gray) throw new Error("inflate: requires 8-bit grayscale or retained planar YUV input");
-    const planeCount = gray ? 1 : native?.format === 79 ? 4 : 3;
+    const planeCount = gray ? 1 : native?.format === 33 || native?.format === 79 ? 4 : 3;
     if (thresholds.slice(0, planeCount).every(value => value === 0)) { output.push(frame); continue; }
-    const hsub = native && [0, 4, 12, 13].includes(native.format) ? 2 : 1;
-    const vsub = native && [0, 12].includes(native.format) ? 2 : 1;
+    const hsub = native && [0, 4, 12, 13, 33].includes(native.format) ? 2 : 1;
+    const vsub = native && [0, 12, 33].includes(native.format) ? 2 : 1;
     const input = native?.pixels ?? frame.data;
     budget.allocateMemory(input.length + (native ? frame.data.length : 0));
     const pixels = new Uint8Array(input.length);
@@ -58,8 +58,9 @@ export async function inflate(
     }
     let offset = 0;
     for (let plane = 0; plane < planeCount; plane++) {
-      const width = Math.ceil(frame.width / (plane > 0 ? hsub : 1));
-      const height = Math.ceil(frame.height / (plane > 0 ? vsub : 1));
+      const chroma = plane === 1 || plane === 2;
+      const width = Math.ceil(frame.width / (chroma ? hsub : 1));
+      const height = Math.ceil(frame.height / (chroma ? vsub : 1));
       const start = offset;
       offset += width * height;
       const threshold = thresholds[plane]!;

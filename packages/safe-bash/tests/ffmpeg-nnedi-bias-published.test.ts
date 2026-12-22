@@ -11,7 +11,7 @@ import recorded from "./fixtures/ffmpeg-nnedi-bias.json" with { type: "json" };
 const input = Buffer.from(Array.from({ length: 64 * 32 }, (_, i) =>
   30 + (7 * (i % 64) + 11 * Math.floor(i / 64)) % 190));
 
-test("bundled nnedi evaluates nonzero weights and selects the requested error bank", async t => {
+test("bundled nnedi selects the requested error bank and averages both slow quality passes", async t => {
   const fs = createMemoryFuseFileSystem();
   t.after(() => fs.destroy());
   await writeFuseFile(fs, "/in", input);
@@ -23,18 +23,20 @@ test("bundled nnedi evaluates nonzero weights and selects the requested error ba
     await writeFuseFile(fs, path, weights);
   }
   const outputs: Buffer[] = [];
-  for (const [path, etype, expected] of [
+  for (const [path, options, expected] of [
     ["/weights.bin", "", recorded.positive],
     ["/alt.bin", "", recorded.negative],
     ["/weights.bin", ":etype=a", recorded.positive],
-    ["/weights.bin", ":etype=s", recorded.negative]
+    ["/weights.bin", ":etype=s", recorded.negative],
+    ["/weights.bin", ":qual=fast", recorded.positive],
+    ["/weights.bin", ":qual=slow", recorded.slow]
   ] as const) {
     const chunks: Buffer[] = [];
     let stderr = "", reserved = 0;
     const result = await createFfmpegCommand().execute({
       command: "ffmpeg", args: ["-v", "error", "-f", "rawvideo", "-pixel_format", "gray",
         "-video_size", "64x32", "-framerate", "1", "-i", "/in", "-vf",
-        `nnedi=weights=${path}:field=t:pscrn=none:nns=n16:nsize=s8x4${etype}`,
+        `nnedi=weights=${path}:field=t:pscrn=none:nns=n16:nsize=s8x4${options}`,
         "-fps_mode", "passthrough", "-pix_fmt", "gray", "-bitexact", "-f", "rawvideo", "pipe:1"],
       fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
       stdin: (async function* () {})(),
@@ -55,5 +57,18 @@ test("bundled nnedi evaluates nonzero weights and selects the requested error ba
   assert.equal(outputs[0]!.reduce((count, value, i) => count + Number(value !== outputs[1]![i]), 0), 1024);
   assert.deepEqual(outputs[0], outputs[2]);
   assert.deepEqual(outputs[1], outputs[3]);
+  assert.deepEqual(outputs[0], outputs[4]);
+  assert.equal(outputs[4]!.reduce((count, value, i) => count + Number(value !== outputs[5]![i]), 0), 1024);
+  // Opposite Elliott biases cancel before byte truncation, leaving the local
+  // field-window mean. Check interior pixels independently of the recording.
+  for (let y = 9; y < 21; y += 2) {
+    for (let x = 20; x < 44; x++) {
+      let sum = 0;
+      for (let dy = -3; dy <= 3; dy += 2) {
+        for (let dx = -3; dx <= 4; dx++) sum += input[(y + dy) * 64 + x + dx]!;
+      }
+      assert.equal(outputs[5]![y * 64 + x], Math.trunc(sum / 32), `slow mean at ${x},${y}`);
+    }
+  }
   assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in")), input);
 });

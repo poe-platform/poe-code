@@ -12,6 +12,7 @@ flowchart LR
 
 | Task                     | Use                                                                   |
 | ------------------------ | --------------------------------------------------------------------- |
+| Replace a name throughout a package | `docx text replace input.docx --scope package --find "Mira Vale" --with "Reviewer 7" --all -o reviewed.docx` |
 | List bookmarks           | `docx bookmarks list input.docx`                                      |
 | Accept tracked changes   | `docx revisions accept input.docx --all -o accepted.docx`             |
 | Select a text range      | `docx text range input.docx --paragraph 1 --start 2 --end 7`          |
@@ -33,6 +34,8 @@ console.log(result.exitCode, result.stdout);
 ## Behavior and limits
 
 `batch` can mix utility edits such as `text.replace` with typed model operations in one ordered operation list. Later operations see earlier edits, and the document publishes once after every operation succeeds. Reacquire paragraph/run handles after a utility replaces their XML part; handles into unchanged parts remain valid.
+
+`text replace --scope package` searches decoded XML text and attributes, including names split across ordinary or deleted runs, revision and comment authors, properties, headers, footers, descriptions and custom XML. Formatting, revision containers, unrelated parts, binary content and relationship targets remain intact. Matches do not cross paragraph or revision/container boundaries. Package scope rejects story selectors, review views, formatting overrides and tracking options; protected or unsupported edits fail before output.
 
 Text ranges use zero-based Unicode scalar offsets. Bookmarks and comments use paragraph ranges; comments require whole-run boundaries. Recreate selection tokens after edits. Accepting or rejecting tracked moves requires complete, non-overlapping pairs within one story.
 

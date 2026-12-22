@@ -1,3 +1,4 @@
+import {retainOdtSectionColumns} from "./retained-odt-section-columns.js";
 import { retainOdtDocxTextFrames } from "./retained-odt-docx-text-frames.js";
 import { retainOdtImageProperties } from "./retained-odt-image-properties.js";
 import {retainOdtChapters} from "./retained-odt-chapters.js";
@@ -123,7 +124,8 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       const styleXml = styles ? await open(styles) : undefined;
       try {
         if (styleXml) options.blocks.pageSize.margins = await retainOdtHeader(xml, styleXml, storage, signal, options.blocks, resources);
-        await retainOdtBlocks(xml, storage, signal, options.blocks, resources, styleXml, options.bodyFontSize, options.filterOptions);
+        const sections = await retainOdtSectionColumns(xml, styleXml, storage, context, options.blocks);
+        await retainOdtBlocks(xml, storage, signal, options.blocks, resources, styleXml, options.bodyFontSize, options.filterOptions, sections);
       } finally { await styleXml?.close(); }
       failed = false;
       return {position: storage.allocate(0), size: 0};

@@ -1,0 +1,932 @@
+[
+  {
+    "name": "odt-section-columns-plain",
+    "lines": [
+      {
+        "text": "BEFORE section.",
+        "x": 54.1,
+        "y": 65.25
+      },
+      {
+        "text": "LINE 01 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 79.05
+      },
+      {
+        "text": "LINE 02 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 92.85
+      },
+      {
+        "text": "LINE 03 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 106.65
+      },
+      {
+        "text": "LINE 04 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 120.45
+      },
+      {
+        "text": "LINE 05 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 134.25
+      },
+      {
+        "text": "LINE 06 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 148.05
+      },
+      {
+        "text": "LINE 07 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 161.85
+      },
+      {
+        "text": "LINE 08 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 175.65
+      },
+      {
+        "text": "LINE 09 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 189.45
+      },
+      {
+        "text": "LINE 10 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 203.25
+      },
+      {
+        "text": "LINE 11 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 217.05
+      },
+      {
+        "text": "LINE 12 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 230.85
+      },
+      {
+        "text": "LINE 13 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 244.65
+      },
+      {
+        "text": "LINE 14 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 258.45
+      },
+      {
+        "text": "LINE 15 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 272.25
+      },
+      {
+        "text": "LINE 16 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 286.05
+      },
+      {
+        "text": "LINE 17 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 299.85
+      },
+      {
+        "text": "LINE 18 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 313.65
+      },
+      {
+        "text": "AFTER section.",
+        "x": 54.1,
+        "y": 327.45
+      }
+    ]
+  },
+  {
+    "name": "odt-section-columns-one",
+    "lines": [
+      {
+        "text": "BEFORE section.",
+        "x": 54.1,
+        "y": 65.25
+      },
+      {
+        "text": "LINE 01 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 79.05
+      },
+      {
+        "text": "LINE 02 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 92.85
+      },
+      {
+        "text": "LINE 03 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 106.65
+      },
+      {
+        "text": "LINE 04 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 120.45
+      },
+      {
+        "text": "LINE 05 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 134.25
+      },
+      {
+        "text": "LINE 06 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 148.05
+      },
+      {
+        "text": "LINE 07 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 161.85
+      },
+      {
+        "text": "LINE 08 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 175.65
+      },
+      {
+        "text": "LINE 09 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 189.45
+      },
+      {
+        "text": "LINE 10 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 203.25
+      },
+      {
+        "text": "LINE 11 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 217.05
+      },
+      {
+        "text": "LINE 12 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 230.85
+      },
+      {
+        "text": "LINE 13 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 244.65
+      },
+      {
+        "text": "LINE 14 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 258.45
+      },
+      {
+        "text": "LINE 15 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 272.25
+      },
+      {
+        "text": "LINE 16 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 286.05
+      },
+      {
+        "text": "LINE 17 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 299.85
+      },
+      {
+        "text": "LINE 18 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 313.65
+      },
+      {
+        "text": "AFTER section.",
+        "x": 54.1,
+        "y": 327.45
+      }
+    ]
+  },
+  {
+    "name": "odt-section-columns-two-gap12",
+    "lines": [
+      {
+        "text": "BEFORE section.",
+        "x": 54.1,
+        "y": 65.25
+      },
+      {
+        "text": "LINE 01 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 79.05
+      },
+      {
+        "text": "LINE 02 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 92.85
+      },
+      {
+        "text": "LINE 03 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 106.65
+      },
+      {
+        "text": "LINE 04 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 120.45
+      },
+      {
+        "text": "LINE 05 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 134.25
+      },
+      {
+        "text": "LINE 06 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 148.05
+      },
+      {
+        "text": "LINE 07 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 161.85
+      },
+      {
+        "text": "LINE 08 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 175.65
+      },
+      {
+        "text": "LINE 09 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 189.45
+      },
+      {
+        "text": "LINE 10 alpha beta gamma delta.",
+        "x": 312.1,
+        "y": 79.05
+      },
+      {
+        "text": "LINE 11 alpha beta gamma delta.",
+        "x": 312.1,
+        "y": 92.85
+      },
+      {
+        "text": "LINE 12 alpha beta gamma delta.",
+        "x": 312.1,
+        "y": 106.65
+      },
+      {
+        "text": "LINE 13 alpha beta gamma delta.",
+        "x": 312.1,
+        "y": 120.45
+      },
+      {
+        "text": "LINE 14 alpha beta gamma delta.",
+        "x": 312.1,
+        "y": 134.25
+      },
+      {
+        "text": "LINE 15 alpha beta gamma delta.",
+        "x": 312.1,
+        "y": 148.05
+      },
+      {
+        "text": "LINE 16 alpha beta gamma delta.",
+        "x": 312.1,
+        "y": 161.85
+      },
+      {
+        "text": "LINE 17 alpha beta gamma delta.",
+        "x": 312.1,
+        "y": 175.65
+      },
+      {
+        "text": "LINE 18 alpha beta gamma delta.",
+        "x": 312.1,
+        "y": 189.45
+      },
+      {
+        "text": "AFTER section.",
+        "x": 54.1,
+        "y": 203.25
+      }
+    ]
+  },
+  {
+    "name": "odt-section-columns-two-gap36",
+    "lines": [
+      {
+        "text": "BEFORE section.",
+        "x": 54.1,
+        "y": 65.25
+      },
+      {
+        "text": "LINE 01 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 79.05
+      },
+      {
+        "text": "LINE 02 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 92.85
+      },
+      {
+        "text": "LINE 03 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 106.65
+      },
+      {
+        "text": "LINE 04 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 120.45
+      },
+      {
+        "text": "LINE 05 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 134.25
+      },
+      {
+        "text": "LINE 06 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 148.05
+      },
+      {
+        "text": "LINE 07 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 161.85
+      },
+      {
+        "text": "LINE 08 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 175.65
+      },
+      {
+        "text": "LINE 09 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 189.45
+      },
+      {
+        "text": "LINE 10 alpha beta gamma delta.",
+        "x": 324.1,
+        "y": 79.05
+      },
+      {
+        "text": "LINE 11 alpha beta gamma delta.",
+        "x": 324.1,
+        "y": 92.85
+      },
+      {
+        "text": "LINE 12 alpha beta gamma delta.",
+        "x": 324.1,
+        "y": 106.65
+      },
+      {
+        "text": "LINE 13 alpha beta gamma delta.",
+        "x": 324.1,
+        "y": 120.45
+      },
+      {
+        "text": "LINE 14 alpha beta gamma delta.",
+        "x": 324.1,
+        "y": 134.25
+      },
+      {
+        "text": "LINE 15 alpha beta gamma delta.",
+        "x": 324.1,
+        "y": 148.05
+      },
+      {
+        "text": "LINE 16 alpha beta gamma delta.",
+        "x": 324.1,
+        "y": 161.85
+      },
+      {
+        "text": "LINE 17 alpha beta gamma delta.",
+        "x": 324.1,
+        "y": 175.65
+      },
+      {
+        "text": "LINE 18 alpha beta gamma delta.",
+        "x": 324.1,
+        "y": 189.45
+      },
+      {
+        "text": "AFTER section.",
+        "x": 54.1,
+        "y": 203.25
+      }
+    ]
+  },
+  {
+    "name": "odt-section-columns-three-gap12",
+    "lines": [
+      {
+        "text": "BEFORE section.",
+        "x": 54.1,
+        "y": 65.25
+      },
+      {
+        "text": "LINE 01 alpha beta gamma ",
+        "x": 54.1,
+        "y": 79.05
+      },
+      {
+        "text": "delta.",
+        "x": 54.1,
+        "y": 92.85
+      },
+      {
+        "text": "LINE 02 alpha beta gamma ",
+        "x": 54.1,
+        "y": 106.65
+      },
+      {
+        "text": "delta.",
+        "x": 54.1,
+        "y": 120.45
+      },
+      {
+        "text": "LINE 03 alpha beta gamma ",
+        "x": 54.1,
+        "y": 134.25
+      },
+      {
+        "text": "delta.",
+        "x": 54.1,
+        "y": 148.05
+      },
+      {
+        "text": "LINE 04 alpha beta gamma ",
+        "x": 54.1,
+        "y": 161.85
+      },
+      {
+        "text": "delta.",
+        "x": 54.1,
+        "y": 175.65
+      },
+      {
+        "text": "LINE 05 alpha beta gamma ",
+        "x": 54.1,
+        "y": 189.45
+      },
+      {
+        "text": "delta.",
+        "x": 54.1,
+        "y": 203.25
+      },
+      {
+        "text": "LINE 06 alpha beta gamma ",
+        "x": 54.1,
+        "y": 217.05
+      },
+      {
+        "text": "delta.",
+        "x": 54.1,
+        "y": 230.85
+      },
+      {
+        "text": "LINE 07 alpha beta gamma ",
+        "x": 226.1,
+        "y": 79.05
+      },
+      {
+        "text": "delta.",
+        "x": 226.1,
+        "y": 92.85
+      },
+      {
+        "text": "LINE 08 alpha beta gamma ",
+        "x": 226.1,
+        "y": 106.65
+      },
+      {
+        "text": "delta.",
+        "x": 226.1,
+        "y": 120.45
+      },
+      {
+        "text": "LINE 09 alpha beta gamma ",
+        "x": 226.1,
+        "y": 134.25
+      },
+      {
+        "text": "delta.",
+        "x": 226.1,
+        "y": 148.05
+      },
+      {
+        "text": "LINE 10 alpha beta gamma ",
+        "x": 226.1,
+        "y": 161.85
+      },
+      {
+        "text": "delta.",
+        "x": 226.1,
+        "y": 175.65
+      },
+      {
+        "text": "LINE 11 alpha beta gamma ",
+        "x": 226.1,
+        "y": 189.45
+      },
+      {
+        "text": "delta.",
+        "x": 226.1,
+        "y": 203.25
+      },
+      {
+        "text": "LINE 12 alpha beta gamma ",
+        "x": 226.1,
+        "y": 217.05
+      },
+      {
+        "text": "delta.",
+        "x": 226.1,
+        "y": 230.85
+      },
+      {
+        "text": "LINE 13 alpha beta gamma ",
+        "x": 398.1,
+        "y": 79.05
+      },
+      {
+        "text": "delta.",
+        "x": 398.1,
+        "y": 92.85
+      },
+      {
+        "text": "LINE 14 alpha beta gamma ",
+        "x": 398.1,
+        "y": 106.65
+      },
+      {
+        "text": "delta.",
+        "x": 398.1,
+        "y": 120.45
+      },
+      {
+        "text": "LINE 15 alpha beta gamma ",
+        "x": 398.1,
+        "y": 134.25
+      },
+      {
+        "text": "delta.",
+        "x": 398.1,
+        "y": 148.05
+      },
+      {
+        "text": "LINE 16 alpha beta gamma ",
+        "x": 398.1,
+        "y": 161.85
+      },
+      {
+        "text": "delta.",
+        "x": 398.1,
+        "y": 175.65
+      },
+      {
+        "text": "LINE 17 alpha beta gamma ",
+        "x": 398.1,
+        "y": 189.45
+      },
+      {
+        "text": "delta.",
+        "x": 398.1,
+        "y": 203.25
+      },
+      {
+        "text": "LINE 18 alpha beta gamma ",
+        "x": 398.1,
+        "y": 217.05
+      },
+      {
+        "text": "delta.",
+        "x": 398.1,
+        "y": 230.85
+      },
+      {
+        "text": "AFTER section.",
+        "x": 54.1,
+        "y": 244.65
+      }
+    ]
+  },
+  {
+    "name": "odt-section-columns-two-unbalanced",
+    "lines": [
+      {
+        "text": "BEFORE section.",
+        "x": 54.1,
+        "y": 65.25
+      },
+      {
+        "text": "LINE 01 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 79.05
+      },
+      {
+        "text": "LINE 02 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 92.85
+      },
+      {
+        "text": "LINE 03 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 106.65
+      },
+      {
+        "text": "LINE 04 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 120.45
+      },
+      {
+        "text": "LINE 05 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 134.25
+      },
+      {
+        "text": "LINE 06 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 148.05
+      },
+      {
+        "text": "LINE 07 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 161.85
+      },
+      {
+        "text": "LINE 08 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 175.65
+      },
+      {
+        "text": "LINE 09 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 189.45
+      },
+      {
+        "text": "LINE 10 alpha beta gamma delta.",
+        "x": 312.1,
+        "y": 79.05
+      },
+      {
+        "text": "LINE 11 alpha beta gamma delta.",
+        "x": 312.1,
+        "y": 92.85
+      },
+      {
+        "text": "LINE 12 alpha beta gamma delta.",
+        "x": 312.1,
+        "y": 106.65
+      },
+      {
+        "text": "LINE 13 alpha beta gamma delta.",
+        "x": 312.1,
+        "y": 120.45
+      },
+      {
+        "text": "LINE 14 alpha beta gamma delta.",
+        "x": 312.1,
+        "y": 134.25
+      },
+      {
+        "text": "LINE 15 alpha beta gamma delta.",
+        "x": 312.1,
+        "y": 148.05
+      },
+      {
+        "text": "LINE 16 alpha beta gamma delta.",
+        "x": 312.1,
+        "y": 161.85
+      },
+      {
+        "text": "LINE 17 alpha beta gamma delta.",
+        "x": 312.1,
+        "y": 175.65
+      },
+      {
+        "text": "LINE 18 alpha beta gamma delta.",
+        "x": 312.1,
+        "y": 189.45
+      },
+      {
+        "text": "AFTER section.",
+        "x": 54.1,
+        "y": 203.25
+      }
+    ]
+  },
+  {
+    "name": "odt-section-balance-balanced",
+    "lines": [
+      {
+        "text": "BEFORE section.",
+        "x": 54.1,
+        "y": 65.25
+      },
+      {
+        "text": "LINE 01 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 79.05
+      },
+      {
+        "text": "LINE 02 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 92.85
+      },
+      {
+        "text": "LINE 03 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 106.65
+      },
+      {
+        "text": "LINE 04 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 120.45
+      },
+      {
+        "text": "LINE 05 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 134.25
+      },
+      {
+        "text": "LINE 06 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 148.05
+      },
+      {
+        "text": "LINE 07 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 161.85
+      },
+      {
+        "text": "LINE 08 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 175.65
+      },
+      {
+        "text": "LINE 09 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 189.45
+      },
+      {
+        "text": "LINE 10 alpha beta gamma delta.",
+        "x": 312.1,
+        "y": 79.05
+      },
+      {
+        "text": "LINE 11 alpha beta gamma delta.",
+        "x": 312.1,
+        "y": 92.85
+      },
+      {
+        "text": "LINE 12 alpha beta gamma delta.",
+        "x": 312.1,
+        "y": 106.65
+      },
+      {
+        "text": "LINE 13 alpha beta gamma delta.",
+        "x": 312.1,
+        "y": 120.45
+      },
+      {
+        "text": "LINE 14 alpha beta gamma delta.",
+        "x": 312.1,
+        "y": 134.25
+      },
+      {
+        "text": "LINE 15 alpha beta gamma delta.",
+        "x": 312.1,
+        "y": 148.05
+      },
+      {
+        "text": "LINE 16 alpha beta gamma delta.",
+        "x": 312.1,
+        "y": 161.85
+      },
+      {
+        "text": "LINE 17 alpha beta gamma delta.",
+        "x": 312.1,
+        "y": 175.65
+      },
+      {
+        "text": "LINE 18 alpha beta gamma delta.",
+        "x": 312.1,
+        "y": 189.45
+      },
+      {
+        "text": "AFTER section.",
+        "x": 54.1,
+        "y": 203.25
+      }
+    ]
+  },
+  {
+    "name": "odt-section-balance-unbalanced",
+    "lines": [
+      {
+        "text": "BEFORE section.",
+        "x": 54.1,
+        "y": 65.25
+      },
+      {
+        "text": "LINE 01 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 79.05
+      },
+      {
+        "text": "LINE 02 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 92.85
+      },
+      {
+        "text": "LINE 03 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 106.65
+      },
+      {
+        "text": "LINE 04 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 120.45
+      },
+      {
+        "text": "LINE 05 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 134.25
+      },
+      {
+        "text": "LINE 06 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 148.05
+      },
+      {
+        "text": "LINE 07 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 161.85
+      },
+      {
+        "text": "LINE 08 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 175.65
+      },
+      {
+        "text": "LINE 09 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 189.45
+      },
+      {
+        "text": "LINE 10 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 203.25
+      },
+      {
+        "text": "LINE 11 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 217.05
+      },
+      {
+        "text": "LINE 12 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 230.85
+      },
+      {
+        "text": "LINE 13 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 244.65
+      },
+      {
+        "text": "LINE 14 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 258.45
+      },
+      {
+        "text": "LINE 15 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 272.25
+      },
+      {
+        "text": "LINE 16 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 286.05
+      },
+      {
+        "text": "LINE 17 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 299.85
+      },
+      {
+        "text": "LINE 18 alpha beta gamma delta.",
+        "x": 54.1,
+        "y": 313.65
+      },
+      {
+        "text": "AFTER section.",
+        "x": 54.1,
+        "y": 327.45
+      }
+    ]
+  }
+]

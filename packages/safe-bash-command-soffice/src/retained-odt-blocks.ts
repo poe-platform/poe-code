@@ -43,7 +43,7 @@ import { odtPictureOpacity, odtImageGamma, odtImageBlue, odtImagePath, odtImageP
 import { readImageMetadataFromSource } from "@poe-code/image-ast";
 
 /** ODT PDF blocks retain text, frame order and packaged media in caller storage. */
-export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: RetainedOfficeBlocks, resources: SpanMap, stylesXml?: RetainedXml, bodyFontSize = 11, filterOptions?: string): Promise<void> {
+export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: RetainedOfficeBlocks, resources: SpanMap, stylesXml?: RetainedXml, bodyFontSize = 11, filterOptions?: string, sections?: IntegerTable): Promise<void> {
   const bookmarkBlocks = new IntegerTable(storage);
   blocks.bookmarks = async function* (snapshot, index) {
     const position = Number(await bookmarkBlocks.get(BigInt((snapshot.firstBlock + index) * 2)));
@@ -1349,6 +1349,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     }
     blocks.addParagraphSpacing = true;
     yield* lists(0, index.count);
+    if (sections) blocks.pageSize.sectionIndex = Number(await sections.get(0n));
     // Endnotes are a separate story, paginated after the complete document body.
     // Walk the retained XML again instead of keeping an unbounded note queue.
     for await (const note of index.elements(0, index.count, ["note"], true)) {
@@ -1381,6 +1382,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     }
   }
   for await (const element of elements()) {
+    const section = await sections?.get(BigInt(element.name.start));
+    if (section !== undefined) blocks.pageSize.sectionIndex = Number(section);
     const tag = await index.name(element.name);
     if (tag === "frame") { await frame(element); continue; }
     if (tag === "table") {

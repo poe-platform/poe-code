@@ -13,7 +13,8 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       signal.throwIfAborted();
       const heading = await text.isHeading(snapshot, block), table = await text.table?.(snapshot, block);
       const alignment = table ? undefined : await text.alignment?.(snapshot, block);
-      yield encoder.encode(`<w:p>${heading || alignment ? `<w:pPr>${heading ? '<w:pStyle w:val="Heading1"/>' : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}</w:pPr>` : ""}`);
+      const leftIndent = table ? undefined : (await text.indent?.(snapshot, block))?.left;
+      yield encoder.encode(`<w:p>${heading || alignment || leftIndent ? `<w:pPr>${heading ? '<w:pStyle w:val="Heading1"/>' : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${leftIndent ? `<w:ind w:left="${Math.round(leftIndent * 20)}"/>` : ""}</w:pPr>` : ""}`);
       const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
       // Table blocks retain their existing flattened text route; their styles use cell offsets.
       let hasStyle = false;

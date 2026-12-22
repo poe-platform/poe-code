@@ -49,11 +49,14 @@ export class Budget {
   check(value: number, maximum: number, label: string): void {
     if (!Number.isSafeInteger(value) || value < 0 || value > maximum) throw new GetoptError(`${label} limit exceeded`);
   }
-  async step(amount = 1, diagnostic = false): Promise<void> {
+  step(amount = 1, diagnostic = false): void | Promise<void> {
     this.signal.throwIfAborted();
     if (!diagnostic) { this.check(this.work + amount, this.limits.maxWork, "work"); this.work += amount; }
     this.quantum += amount;
-    if (this.quantum >= 1024) { this.quantum = 0; await yieldTurn(this.signal); }
+    if (this.quantum >= 1024) {
+      this.quantum = 0;
+      return yieldTurn(this.signal);
+    }
   }
   retain(amount: number, diagnostic = false): void {
     if (diagnostic) {
@@ -87,7 +90,8 @@ export class Budget {
       total += argument.length;
       this.check(total, this.limits.maxInputBytes, "input bytes");
       for (let offset = 0; offset < argument.length; offset++) {
-        await this.step();
+        const pending = this.step();
+        if (pending) await pending;
         const unit = argument.charCodeAt(offset);
         if (unit >= 0xd800 && unit <= 0xdbff) {
           const next = argument.charCodeAt(++offset);
@@ -98,7 +102,8 @@ export class Budget {
     const values = this.context.argumentValues === undefined ? args : getCommandArguments(this.context).values;
     total = 0;
     for (const argument of values) {
-      await this.step();
+      const pending = this.step();
+      if (pending) await pending;
       const size = shellValueByteLength(argument);
       this.check(size, this.limits.maxArgumentBytes, "argument bytes");
       total += size;
@@ -109,16 +114,18 @@ export class Budget {
     const owned = getCommandArguments(this.context).values;
     const result: string[] = [];
     for (const argument of owned) {
-      await this.step();
+      const pending = this.step();
+      if (pending) await pending;
       const value = shellValueBytes(argument);
       let text = "";
       for (let offset = 0; offset < value.length; offset += 256) {
         const end = Math.min(offset + 256, value.length);
         for (let index = offset; index < end; index++) {
-          await this.step();
+          const pending = this.step();
+          if (pending) await pending;
           if (value[index] === 0) throw new GetoptError("NUL is not supported in arguments", 2);
         }
-        text += String.fromCharCode(...value.subarray(offset, end));
+        text += Reflect.apply(String.fromCharCode, undefined, value.subarray(offset, end));
       }
       result.push(text);
     }

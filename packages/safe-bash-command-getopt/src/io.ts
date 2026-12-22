@@ -37,11 +37,17 @@ export class Writer {
   }
   async send(parts: readonly string[], diagnostic = false): Promise<void> {
     let length = 0;
-    for (const part of parts) { await this.budget.step(1, diagnostic); length += part.length; this.budget.room(length, diagnostic); }
+    for (const part of parts) {
+      const pending = this.budget.step(1, diagnostic);
+      if (pending) await pending;
+      length += part.length;
+      this.budget.room(length, diagnostic);
+    }
     await this.publish(length, diagnostic, async buffer => {
       let offset = 0;
       for (const part of parts) for (let index = 0; index < part.length; index++) {
-        await this.budget.step(1, diagnostic);
+        const pending = this.budget.step(1, diagnostic);
+        if (pending) await pending;
         buffer[offset++] = part.charCodeAt(index);
       }
     });
@@ -50,7 +56,8 @@ export class Writer {
     if (!quote) { await this.send([" ", value]); return; }
     let length = 3;
     for (let offset = 0; offset < value.length; offset++) {
-      await this.budget.step();
+      const pending = this.budget.step();
+      if (pending) await pending;
       const code = value.charCodeAt(offset);
       length += code === 39 || (tcsh && (code === 33 || code === 9 || code === 11 || code === 12 || code === 13 || code === 32)) ? 4
         : tcsh && (code === 92 || code === 10) ? 2 : 1;
@@ -62,7 +69,8 @@ export class Writer {
       buffer[offset++] = 39;
       for (let index = 0; index < value.length; index++) {
         const code = value.charCodeAt(index);
-        await this.budget.step();
+        const pending = this.budget.step();
+        if (pending) await pending;
         if (code === 39 || (tcsh && (code === 33 || code === 9 || code === 11 || code === 12 || code === 13 || code === 32))) {
           buffer[offset++] = 39; buffer[offset++] = 92; buffer[offset++] = code; buffer[offset++] = 39;
         } else if (tcsh && (code === 92 || code === 10)) {

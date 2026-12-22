@@ -579,6 +579,18 @@ export function serializeMpegTs(
     }
   };
 
+  const repeatSdt = (dts90k: number) => {
+    const clock90k = muxRate > 1
+      ? clockOrigin90k + Math.floor(tsPackets.length * 188 * 8 * 90000 / muxRate)
+      : dts90k - delay90k;
+    if (lastSdt90k === undefined) {
+      lastSdt90k = clockOrigin90k;
+    } else if (clock90k - lastSdt90k >= sdtPeriod90k) {
+      emitSectionPacket(0x0011, sdtSection);
+      lastSdt90k = clock90k;
+    }
+  };
+
   const emitPesPackets = (
     pid: number,
     streamId: number,
@@ -595,6 +607,8 @@ export function serializeMpegTs(
       const targetPackets = Math.ceil((dts90k - delay90k - clockOrigin90k) * muxRate / (90000 * 188 * 8));
       budget.checkOutputBytes(targetPackets * 188);
       while (tsPackets.length < targetPackets) {
+        repeatSdt(dts90k);
+        if (tsPackets.length >= targetPackets) break;
         if (pcrPeriod !== 0 && tsPackets.length - lastPcrPacket >= pcrInterval) {
           emitPcrPacket();
         } else {
@@ -627,12 +641,7 @@ export function serializeMpegTs(
     let first = true;
 
     while (offset < fullPes.byteLength) {
-      if (lastSdtDts === undefined) {
-        lastSdtDts = dts90k;
-      } else if (dts90k - lastSdtDts >= sdtPeriod90k) {
-        emitSectionPacket(0x0011, sdtSection);
-        lastSdtDts = dts90k;
-      }
+      repeatSdt(dts90k);
       if (lastPatDts === undefined) {
         lastPatDts = dts90k;
       } else if ((first && streamId === 0xe0 && options.patPmtAtFrames) || dts90k - lastPatDts >= patPeriod90k) {

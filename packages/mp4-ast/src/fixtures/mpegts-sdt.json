@@ -1,0 +1,19 @@
+[
+  {
+    "kind": "audio",
+    "positions": [
+      0,
+      37
+    ],
+    "unchangedSha256": "15e8dfcbf13cd2d93e23843dd5863c9c93f6c89ef01a2802413132e7314c7d7f"
+  },
+  {
+    "kind": "video",
+    "positions": [
+      0,
+      21,
+      38
+    ],
+    "unchangedSha256": "7173ff64a2dfc688922acc213455109fadf5f4682feeebd382b39d0c512c0f51"
+  }
+]

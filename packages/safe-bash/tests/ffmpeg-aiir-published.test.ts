@@ -96,9 +96,17 @@ test("bundled aiir preserves output when its memory reservation is denied", asyn
   assert.deepEqual(await readFuseFile(fs, "/out"), existing);
 });
 
-// Recorded FFmpeg 7.0.2 stereo PCM16; unnormalized TF applies each gain twice.
-for (const option of ["gains=.5|.75", "k=.5|.75", ""]) {
-  test(`bundled aiir matches channel gains for ${option || "unity control"}`, async t => {
+// Recorded FFmpeg 7.0.2 stereo PCM16. Channel gains apply twice in unnormalized
+// TF; dry/wet scale the signal, while mix blends original and filtered samples.
+for (const [option, expectedHex, firstSamples] of [
+  ["gains=.5|.75", gains.gainsHex, [-688, -1549]],
+  ["k=.5|.75", gains.gainsHex, [-688, -1549]],
+  ["", gains.controlHex, [-2754, -2754]],
+  ["dry=0.5", gains.dryHex, [-1377, -1377]],
+  ["wet=0.5", gains.dryHex, [-1377, -1377]],
+  ["mix=0.25", gains.mixHex, [-4820, -4820]]
+] as const) {
+  test(`bundled aiir matches gains and mixing for ${option || "unity control"}`, async t => {
     const fs = createMemoryFuseFileSystem();
     t.after(() => fs.destroy());
     const input = Buffer.from(gains.inputHex, "hex");
@@ -120,9 +128,9 @@ for (const option of ["gains=.5|.75", "k=.5|.75", ""]) {
     });
     assert.equal(result.exitCode, 0, stderr);
     const output = Buffer.from(await readFuseFile(fs, "/out"));
-    assert.deepEqual(output, Buffer.from(option ? gains.gainsHex : gains.controlHex, "hex"));
+    assert.deepEqual(output, Buffer.from(expectedHex, "hex"));
     assert.equal(output.length, 2052);
-    assert.deepEqual([output.readInt16LE(0), output.readInt16LE(2)], option ? [-688, -1549] : [-2754, -2754]);
+    assert.deepEqual([output.readInt16LE(0), output.readInt16LE(2)], firstSamples);
     assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in")), input);
     assert.ok(checks > 1);
     assert.ok(peak > 0);

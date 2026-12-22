@@ -12118,6 +12118,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       const process = (globalThis as { process?: { cpuUsage?: () => { user: number } } }).process;
       let videoStatsFile: Awaited<ReturnType<typeof openFileOutput>> | undefined;
       let videoStatsBytes = 0;
+      const encoderStatsPaths = new Set<string>();
       const budget = new class extends MediaBudgetTracker {
         override checkOutputBytes(bytes: number): void {
           super.checkOutputBytes(bytes + videoStatsBytes);
@@ -12279,6 +12280,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       };
       let i = 0;
       while (i < args.length) {
+        let encoderStatsTarget: string | undefined;
         let gifLoop = 0;
         let gifFlags = 3;
         let outputStartNumber: number | undefined;
@@ -12571,6 +12573,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             overwrite = arg === "-y";
           } else if (arg === "-progress") {
             progressTarget = args[++i];
+          } else if (arg === "-stats_enc_pre") {
+            encoderStatsTarget = args[++i];
           } else if (arg === "-timelimit") {
             const value = args[++i];
             const seconds = Number(value);
@@ -24392,6 +24396,35 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   ...(track.timecodeTrackId === undefined ? {} : { timecodeTrackId: ids.get(track.timecodeTrackId)! })
                 })) };
               }
+            }
+
+            if (encoderStatsTarget !== undefined && videoCodec !== "copy" && workingDoc.tracks.some(track => track.type === "video")) {
+              if (features.videoTranscode === false) throw new Error("Video transcoding is disabled by consumer feature configuration");
+              const path = resolvePath(context.cwd, encoderStatsTarget);
+              const file = await openFileOutput(context, path, { flag: encoderStatsPaths.has(path) ? "a" : "w" });
+              encoderStatsPaths.add(path);
+              const tracks = [...workingDoc.tracks];
+              try {
+                for (const [streamIndex, track] of tracks.entries()) {
+                  if (track.type !== "video") continue;
+                  const frames = await ensureDecodedFrames(track, workingDoc.timescale, budget, context.signal, streamFrameLimits[streamIndex]);
+                  tracks[streamIndex] = { ...track, decodedVideoFrames: frames };
+                  for (const [index, frame] of frames.entries()) {
+                    await yieldTurn(context.signal);
+                    context.signal?.throwIfAborted();
+                    budget.checkCpu();
+                    // Encoder input timing precedes muxer timestamp offsets.
+                    const record = `${progressOutputIndex} ${streamIndex} ${index} ${Number(frame.ptsSeconds.toPrecision(6))}\n`;
+                    videoStatsBytes += record.length;
+                    budget.checkOutputBytes(0);
+                    budget.allocateMemory(record.length * 3);
+                    try { await writeBytes(file.sink, encodeUtf8(record), context.signal); }
+                    finally { budget.releaseMemory(record.length * 3); }
+                  }
+                }
+                await file.finish();
+              } finally { await file.abort(context.signal.reason); }
+              workingDoc = { ...workingDoc, tracks };
             }
 
             if (h264Encoding && (videoLevel !== undefined || videoPreset !== undefined || videoQp !== undefined || videoBitrate || crf !== undefined || videoTune !== undefined || rawPixelFormat !== undefined)) {

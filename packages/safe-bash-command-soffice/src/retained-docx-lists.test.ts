@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
+import { parse } from "parse5";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { docxMetadata, docxDocumentPrefix, docxDocumentSuffix } from "./docx-parts.js";
@@ -52,8 +53,15 @@ for (const format of ["txt", "html", "pdf"]) it(`preserves DOCX starts, nesting,
   const text = format === "pdf" ? PdfDocument.load(output).extractText().split("\n").filter(Boolean).join(" ") : new TextDecoder().decode(output);
   if (format === "html") {
     assert.ok(text.includes('<ol start="4">\n<li value="4">First<ol start="1">'), text);
-    assert.ok(text.includes('</ol>\n<p style="margin-bottom:0pt">Break</p>\n<ol start="6">'), text);
-    assert.ok(text.includes('<ol start="1">\n<li value="1">Restart</li>\n</ol>\n<p style="margin-bottom:0pt">Plain</p>'), text);
+    const html = parse(text).childNodes.find(node => node.nodeName === "html")!;
+    assert.ok("childNodes" in html);
+    const body = html.childNodes.find(node => node.nodeName === "body")!;
+    assert.ok("childNodes" in body);
+    const blocks = body.childNodes.filter(node => "tagName" in node);
+    assert.deepEqual(blocks.map(node => [node.tagName, node.attrs.find(attr => attr.name === "start")?.value]),
+      [["ol", "4"], ["p", undefined], ["ol", "6"], ["ol", "1"], ["p", undefined]]);
+    assert.deepEqual(blocks.filter(node => node.tagName === "p").map(node => node.childNodes.map(child => "value" in child ? child.value : "").join("")), ["Break", "Plain"]);
+    assert.ok(text.includes('<li value="1">Restart</li>'), text);
   } else for (const item of ["4. First", "4.1. Child", "5. Second", "5.1. Another child", "6. Continued", "1. Restart"]) assert.ok(text.includes(item), text);
 });
 

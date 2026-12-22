@@ -10773,7 +10773,6 @@ export class Runtime {
       releaseHolding = () => holding.release();
       if (!options.preserve || !store.get(options.name)) await this.arrayAssignment({ kind: "compound", name: options.name, append: options.preserve, entries: [] }, state, context);
       let entry = store.bindings.get(options.name)!;
-      let identity = entry.identity;
       allocation.reserve(128 + shellValueByteLength(options.name) * 2, 0);
       pinned = entry.binding.retain();
       const input = source instanceof ShellInput ? source : new ShellInput(source, this.budget, this.signal);
@@ -10910,13 +10909,11 @@ export class Runtime {
             }
             const destination = this.referenceName(state, destinationName);
             const restored = store.bindings.get(destination);
-            if (destination !== options.name && restored && !restored.binding.associative) {
+            // Callbacks can recreate the destination or restore a shadowed local.
+            if (restored && !restored.binding.associative) {
               options.name = destination;
-              identity = restored.identity;
+              entry = restored;
             }
-            // Local scope restoration can replace the entry while preserving the
-            // caller's identity. Unset/recreated arrays have a different identity.
-            if (restored?.identity === identity) entry = restored;
             if (pinned !== entry.binding) {
               const previous = pinned!;
               pinned = entry.binding.retain();

@@ -1,3 +1,4 @@
+import { fixSubtitleHeartbeats } from "./subtitle-heartbeat.js";
 import { openAmovie } from "./amovie.js";
 import { StageBenchmark } from "./benchmark-all.js";
 import { paceAudioInput } from "./input-pacing.js";
@@ -12396,6 +12397,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         const audioQualityOptions: [string, number][] = [];
         let videoBitrate: number | undefined;
         let subtitleCodec: string | undefined;
+        const subtitleHeartbeatSpecifiers: string[] = [];
         let kaiserBeta = 9;
         let filterType: "cubic" | "kaiser" | "blackman_nuttall" = "kaiser";
         let audioRateOptions: [string, number | undefined][] = [];
@@ -13825,6 +13827,14 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             const value = args[++i];
             if (i < lastInputIndex) pendingVideoSize = value;
             else outputSize = value;
+          } else if (arg === "-fix_sub_duration_heartbeat" || arg.startsWith("-fix_sub_duration_heartbeat:")) {
+            if (i < lastInputIndex) {
+              await writeBytes(context.stderr, encodeUtf8("ffmpeg: -fix_sub_duration_heartbeat requires an output stream\n"), context.signal);
+              return { exitCode: 1 };
+            }
+            const specifier = arg.slice("-fix_sub_duration_heartbeat:".length);
+            metadataMapTracks([], specifier);
+            subtitleHeartbeatSpecifiers.push(specifier);
           } else if (arg === "-fix_sub_duration") {
             if (i >= lastInputIndex) {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: -fix_sub_duration must precede an input\n"), context.signal);
@@ -15800,7 +15810,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 return { exitCode: 234 };
               }
               if (inp.subtitleCharsets?.length && subtitleCodec !== "copy") doc = recodeSubtitles(doc, inp.subtitleCharsets, inp.subtitleCharencModes);
-              if (inp.fixSubDuration && subtitleCodec !== "copy") doc = fixSubtitleDurations(doc);
+              if (inp.fixSubDuration && subtitleCodec !== "copy" && !subtitleHeartbeatSpecifiers.length) doc = fixSubtitleDurations(doc);
               // Standalone text subtitles have cue bounds, but no demuxer duration for -sseof.
               const durationUnknown = doc.containerFormat === "srt" || doc.containerFormat === "webvtt";
               if (durationUnknown && inp.endRelativeSeconds !== undefined && inp.startSeconds === undefined && logLevel >= 24) {
@@ -17387,6 +17397,18 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 stripVideo,
                 stripSubtitles
               }, context.signal);
+            }
+
+            if (subtitleHeartbeatSpecifiers.length && subtitleCodec !== "copy") {
+              // Muxing changes stream IDs but preserves sample arrays, including
+              // duplicate maps. Keep -fix_sub_duration scoped to its input.
+              const fixedSamples = new Set(loadedDocs.flatMap((doc, index) => inputs[index]!.fixSubDuration
+                ? doc.tracks.filter(track => track.type === "subtitle").map(track => track.samples) : []));
+              const heartbeatTracks = [...new Set(subtitleHeartbeatSpecifiers.flatMap(specifier =>
+                metadataMapTracks(workingDoc.tracks, specifier)))];
+              workingDoc = await fixSubtitleHeartbeats(workingDoc, fixedSamples, heartbeatTracks,
+                outputDuration === undefined ? outputTo ?? Infinity : (outputSs ?? 0) + outputDuration,
+                budget, context.signal);
             }
 
             if (attachmentFiles.length) {

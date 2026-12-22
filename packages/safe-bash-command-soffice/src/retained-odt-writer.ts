@@ -274,7 +274,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           yield {...mark.value, offset: Math.max(0, mark.value.offset - start)};
           mark = await marks.next();
         }
-      })());
+      })(), true);
       await append(output, "</text:p>");
       if (paragraphEnd) paragraph++;
       start = end + 1; pageBreak = false;

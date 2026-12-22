@@ -1,0 +1,172 @@
+[
+  {
+    "name": "footnote-center",
+    "inputSHA256": "45bf666773dc4f7b7eec50cafc6185992b43807c704c960d94ac268f8e055aed",
+    "referenceSHA256": "2e859296c6837b6b75ee25ef5930d90af072a5aaf1f3612cb76c70d885bf12d5",
+    "kind": "footnote",
+    "citation": "1",
+    "text": "Before Basehint after",
+    "rubies": [
+      {
+        "base": "Base",
+        "annotation": "hint",
+        "alignment": "center",
+        "position": "above",
+        "baseSize": "12pt",
+        "annotationSize": "6pt",
+        "fontFamily": "Arial"
+      }
+    ]
+  },
+  {
+    "name": "footnote-left",
+    "inputSHA256": "2fcc26715803565e7f1402175aa52365fffb69d72996900626241fb37dad42cc",
+    "referenceSHA256": "45d3ff27a5f9b8c366bf3a048d6e4707b198a7d84d076c0760d2e16b547f7573",
+    "kind": "footnote",
+    "citation": "1",
+    "text": "Before Basehint after",
+    "rubies": [
+      {
+        "base": "Base",
+        "annotation": "hint",
+        "alignment": "left",
+        "position": "above",
+        "baseSize": "12pt",
+        "annotationSize": "6pt",
+        "fontFamily": "Arial"
+      }
+    ]
+  },
+  {
+    "name": "footnote-right",
+    "inputSHA256": "ac80d51931cf97ef4f6e16525e4cb7520d69a4be6300f0c9d5998e5a13520fb4",
+    "referenceSHA256": "fbf5acb18a94492d08d4931216fe705fa6c781f3f234c7378b9b4f9b45e36fa6",
+    "kind": "footnote",
+    "citation": "1",
+    "text": "Before Basehint after",
+    "rubies": [
+      {
+        "base": "Base",
+        "annotation": "hint",
+        "alignment": "right",
+        "position": "above",
+        "baseSize": "12pt",
+        "annotationSize": "6pt",
+        "fontFamily": "Arial"
+      }
+    ]
+  },
+  {
+    "name": "footnote-distributeSpace",
+    "inputSHA256": "4aa8186b63a4e824eb6041d760bddf4a1740b04a0f3710ab284570a3fd2f834e",
+    "referenceSHA256": "a6d59d03c4db0cdd6963dff166ed4d081a445c62a8f20042f00ca35187094df5",
+    "kind": "footnote",
+    "citation": "1",
+    "text": "Before Basehint after",
+    "rubies": [
+      {
+        "base": "Base",
+        "annotation": "hint",
+        "alignment": "distribute-space",
+        "position": "above",
+        "baseSize": "12pt",
+        "annotationSize": "6pt",
+        "fontFamily": "Arial"
+      }
+    ]
+  },
+  {
+    "name": "footnote-plain",
+    "inputSHA256": "3734103957618096ed8b6d4bad4425c262138da662031168803b266927bef49c",
+    "referenceSHA256": "2e37ad71408f6a3ada90690c6fea993c846bc25a359018ce909ccb201091f0b6",
+    "kind": "footnote",
+    "citation": "1",
+    "text": "Before Base after",
+    "rubies": []
+  },
+  {
+    "name": "endnote-center",
+    "inputSHA256": "1f81fd9a466f41dd1d55a83ee44e1cd411ca98e92fb1ad946c1f195818388381",
+    "referenceSHA256": "41b2828dfe02b5e970c7b930d380f83b6324e8956c681278d90dc60fd70f3e1d",
+    "kind": "endnote",
+    "citation": "i",
+    "text": "Before Basehint after",
+    "rubies": [
+      {
+        "base": "Base",
+        "annotation": "hint",
+        "alignment": "center",
+        "position": "above",
+        "baseSize": "12pt",
+        "annotationSize": "6pt",
+        "fontFamily": "Arial"
+      }
+    ]
+  },
+  {
+    "name": "endnote-left",
+    "inputSHA256": "c1c03c50423f83ed426494a0d7b9985efdc0ddf831f9c1a50e3f7d048650bd0f",
+    "referenceSHA256": "10c16b613be5947f73da18f7687450140491fcd1838e366a7debf050c4647e7c",
+    "kind": "endnote",
+    "citation": "i",
+    "text": "Before Basehint after",
+    "rubies": [
+      {
+        "base": "Base",
+        "annotation": "hint",
+        "alignment": "left",
+        "position": "above",
+        "baseSize": "12pt",
+        "annotationSize": "6pt",
+        "fontFamily": "Arial"
+      }
+    ]
+  },
+  {
+    "name": "endnote-right",
+    "inputSHA256": "c00e9c184951a6ca19639acdbe5dde8cb369ad13b29f749b809b0c916c0f69b5",
+    "referenceSHA256": "cd6598550ba1f086f8a43c9dc49801647b70c3c1d0635373ab152353248d73b7",
+    "kind": "endnote",
+    "citation": "i",
+    "text": "Before Basehint after",
+    "rubies": [
+      {
+        "base": "Base",
+        "annotation": "hint",
+        "alignment": "right",
+        "position": "above",
+        "baseSize": "12pt",
+        "annotationSize": "6pt",
+        "fontFamily": "Arial"
+      }
+    ]
+  },
+  {
+    "name": "endnote-distributeSpace",
+    "inputSHA256": "4672c8aa9c360374bbea410ea1b926fd3cf3a968e4a15693ca910ca3c32d9e32",
+    "referenceSHA256": "21a5a043dc0255059e826dfa277b1c67a19d2243c4101c338f75f464cd30d33c",
+    "kind": "endnote",
+    "citation": "i",
+    "text": "Before Basehint after",
+    "rubies": [
+      {
+        "base": "Base",
+        "annotation": "hint",
+        "alignment": "distribute-space",
+        "position": "above",
+        "baseSize": "12pt",
+        "annotationSize": "6pt",
+        "fontFamily": "Arial"
+      }
+    ]
+  },
+  {
+    "name": "endnote-plain",
+    "inputSHA256": "c30cce555a5d310a06c5e2147d32e703ff9dea81434e542122d5327df0351029",
+    "referenceSHA256": "5d90ffe6930c804083ad0b9f27de62f6f312e9cedf0593d67921a368d36762c7",
+    "kind": "endnote",
+    "citation": "i",
+    "text": "Before Base after",
+    "rubies": []
+  }
+]

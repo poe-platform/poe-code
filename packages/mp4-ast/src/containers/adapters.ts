@@ -2439,10 +2439,23 @@ function rewriteGifLoop(bytes: Uint8Array, loop: number, finalDelay?: number): U
 
 function parseGif(bytes: Uint8Array, options?: ParseMediaOptions, packetInfo = gifPackets(bytes)): MediaDocument {
   const { packets, delays, loop } = packetInfo;
-  const image = options?.decodeFrames === false ? undefined : decodeImage(bytes, { animated: true });
   const width = bytes[6]! | (bytes[7]! << 8), height = bytes[8]! | (bytes[9]! << 8);
   if (!width || !height) throw new Error("Invalid GIF dimensions");
   const frameSize = width * height * 4;
+  let image: ReturnType<typeof decodeImage> | undefined;
+  if (options?.decodeFrames !== false) {
+    const budget = options?.budget ?? new MediaBudgetTracker(options?.limits);
+    const retained = budget.getStats().currentMemoryBytes;
+    try {
+      // Retain the stacked RGBA output; also admit the decoder's canvas and
+      // disposal backup before allocating pixels. Single-frame output is the canvas.
+      budget.allocateMemory(frameSize * (packetInfo.frameCount + (packetInfo.frameCount > 1 ? 2 : 1)));
+      for (let index = 0; index < packetInfo.frameCount; index++) budget.recordFrame(width, height);
+      image = decodeImage(bytes, { animated: true });
+    } finally {
+      budget.releaseMemory(budget.getStats().currentMemoryBytes - retained - (image?.data.byteLength ?? 0));
+    }
+  }
   const frames: MediaVideoFrame[] | undefined = image ? [] : undefined;
   const samples: MediaSample[] = [];
   const aspect = bytes[12]!;

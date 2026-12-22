@@ -78,16 +78,17 @@ it("combines independently clipped black and neutral corrections from the origin
 
 it("charges retained black frames before allocation and preserves source and timing", async t => {
   const input = frame(new Uint8Array([64, 64, 64, 7]));
+  const scratchBytes = 9 * 4 * Float32Array.BYTES_PER_ELEMENT;
   const arrays = t.mock.method(globalThis, "Uint8Array", new Proxy(Uint8Array, {}));
-  await assert.rejects(selectivecolor([input], "blacks=1", new MediaBudgetTracker({ maxMemoryBytes: 3 })),
+  await assert.rejects(selectivecolor([input], "blacks=1", new MediaBudgetTracker({ maxMemoryBytes: scratchBytes + 3 })),
     { limitName: "maxMemoryBytes" });
   assert.equal(arrays.mock.callCount(), 0);
   arrays.mock.restore();
-  await assert.rejects(selectivecolor([input, input], "blacks=1", new MediaBudgetTracker({ maxMemoryBytes: 7 })),
+  await assert.rejects(selectivecolor([input, input], "blacks=1", new MediaBudgetTracker({ maxMemoryBytes: scratchBytes + 7 })),
     { limitName: "maxMemoryBytes" });
-  const budget = new MediaBudgetTracker({ maxMemoryBytes: 8 });
+  const budget = new MediaBudgetTracker({ maxMemoryBytes: scratchBytes + 8 });
   const outputs = await selectivecolor([input, input], "blacks=1", budget);
-  assert.equal(budget.getStats().peakMemoryBytes, 8);
+  assert.equal(budget.getStats().peakMemoryBytes, scratchBytes + 8);
   for (const output of outputs) {
     assert.equal(output.ptsSeconds, input.ptsSeconds);
     assert.equal(output.durationSeconds, input.durationSeconds);

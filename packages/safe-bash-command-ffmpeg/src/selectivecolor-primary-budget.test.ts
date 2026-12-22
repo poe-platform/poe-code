@@ -15,9 +15,11 @@ it("charges every retained frame against the memory limit", async () => {
   input.data[0] = 255;
   await assert.rejects(selectivecolor([input], "reds=0.5", budget), { limitName: "maxMemoryBytes" });
   assert.equal(input.data[0], 255);
-  const admitted = new MediaBudgetTracker({ maxMemoryBytes: 2 * input.data.byteLength });
+  const scratchBytes = 9 * 4 * Float32Array.BYTES_PER_ELEMENT;
+  const admitted = new MediaBudgetTracker({ maxMemoryBytes: 2 * input.data.byteLength + scratchBytes });
   const output = await selectivecolor([input, input], "reds=0.5", admitted);
-  assert.equal(admitted.getStats().peakMemoryBytes, 2 * input.data.byteLength);
+  assert.equal(admitted.getStats().peakMemoryBytes, 2 * input.data.byteLength + scratchBytes);
+  assert.equal(admitted.getStats().currentMemoryBytes, 2 * input.data.byteLength);
   assert.notEqual(output[0]!.data, input.data);
   assert.notEqual(output[0]!.data, output[1]!.data);
   assert.equal(output[0]!.ptsSeconds, input.ptsSeconds);

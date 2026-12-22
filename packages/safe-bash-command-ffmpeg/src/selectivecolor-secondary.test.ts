@@ -54,7 +54,7 @@ function frame(width = 256, height = 256) {
 
 it("charges retained output before allocating and preserves timing and source bytes", async t => {
   const input = frame(8, 8);
-  const bytes = input.data.byteLength;
+  const bytes = input.data.byteLength + 9 * 4 * Float32Array.BYTES_PER_ELEMENT;
   const arrays = t.mock.method(globalThis, "Uint8Array", new Proxy(Uint8Array, {}));
   await assert.rejects(selectivecolor([input], "cyans=1", new MediaBudgetTracker({ maxMemoryBytes: bytes - 1 })),
     { limitName: "maxMemoryBytes" });

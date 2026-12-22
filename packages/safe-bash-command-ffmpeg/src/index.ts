@@ -5953,7 +5953,7 @@ async function applyVideoFilterChain(
       }, signal);
       pixelFormat = diagnostics.pixelFormat = "gray";
     } else if (name === "selectivecolor") {
-      current = await selectivecolor(current, argStr, budget, signal);
+      current = await selectivecolor(current, argStr, budget, signal, readFilterFile);
     } else if (name === "colorbalance") {
       current = await colorbalance(current, argStr, budget, signal);
     } else if (name === "huesaturation") {

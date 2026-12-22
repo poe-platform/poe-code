@@ -261,9 +261,9 @@ run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
 // Match native SAB prefilter per-tap fixed-point truncation.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./sab-rounding.patch', import.meta.url))]);
-// Match native SPP forward-DCT fixed-point rounding on 8-bit video.
+// Share native forward-DCT rounding across 8-bit codecs and SPP.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
-  fileURLToPath(new URL('./spp-rounding.patch', import.meta.url))]);
+  fileURLToPath(new URL('./fdct-rounding.patch', import.meta.url))]);
 // Keep greyedge illumination reductions separate from derivative samples.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./greyedge-reduction.patch', import.meta.url))]);

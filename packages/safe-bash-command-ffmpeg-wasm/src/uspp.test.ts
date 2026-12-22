@@ -7,7 +7,7 @@ import fixtures from "./fixtures/uspp.json" with { type: "json" };
 
 before(() => preloadFfmpegWasm(new URL("../dist/runtime/", import.meta.url)));
 
-// Recorded FFmpeg 7.0.2 output for moving rectangles and textured gray frames.
+// Recorded FFmpeg 7.0.2 output for gray frames and both USPP codecs on YUV420P.
 for (const fixture of fixtures) {
   test(`uspp matches every native byte through EOF: ${fixture.name}`, async t => {
     const fs = createMemoryFuseFileSystem();
@@ -75,34 +75,35 @@ test("uspp admits memory before allocating worker buffers", async t => {
   assert.equal(allocations, 0);
 });
 
-for (const stop of ["cancel", "budget"]) {
-  test(`uspp stops active processing on ${stop} and releases memory`, async t => {
-    const fs = createMemoryFuseFileSystem();
-    t.after(() => fs.destroy());
-    const fixture = fixtures[0]!;
-    await writeFuseFile(fs, "/in", inflateSync(Buffer.from(fixture.input, "base64")));
-    const controller = new AbortController();
-    const reason = new Error(`stop uspp: ${stop}`);
-    let reserved = 0;
-    let writes = 0;
-    await assert.rejects(Promise.resolve(createFfmpegCommand().execute({
-      command: "ffmpeg", args: ["-stream_loop", "-1", ...fixture.args.slice(0, -1), "pipe:1"],
-      fs, cwd: "/", env: {},
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
-      stdin: (async function* () {})(),
-      stdout: { async write(bytes) {
-        assert.ok(bytes.length > 0);
-        assert.ok(reserved > 0);
-        writes++;
-        if (stop === "cancel") controller.abort(reason);
-      } },
-      stderr: { async write() {} },
-      checkBudget() { if (stop === "budget" && writes > 0) throw reason; },
-      memoryBudget: { reserve(bytes) { reserved += bytes; return () => { reserved -= bytes; }; } }
-    })), error => error === reason);
-    assert.equal(writes, 1);
-    assert.equal(reserved, 0);
-  });
+for (const fixture of fixtures.slice(-2)) {
+  for (const stop of ["cancel", "budget"]) {
+    test(`${fixture.name} stops active processing on ${stop} and releases memory`, async t => {
+      const fs = createMemoryFuseFileSystem();
+      t.after(() => fs.destroy());
+      await writeFuseFile(fs, "/in", inflateSync(Buffer.from(fixture.input, "base64")));
+      const controller = new AbortController();
+      const reason = new Error(`stop uspp: ${stop}`);
+      let reserved = 0;
+      let writes = 0;
+      await assert.rejects(Promise.resolve(createFfmpegCommand().execute({
+        command: "ffmpeg", args: ["-stream_loop", "-1", ...fixture.args.slice(0, -1), "pipe:1"],
+        fs, cwd: "/", env: {},
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
+        stdin: (async function* () {})(),
+        stdout: { async write(bytes) {
+          assert.ok(bytes.length > 0);
+          assert.ok(reserved > 0);
+          writes++;
+          if (stop === "cancel") controller.abort(reason);
+        } },
+        stderr: { async write() {} },
+        checkBudget() { if (stop === "budget" && writes > 0) throw reason; },
+        memoryBudget: { reserve(bytes) { reserved += bytes; return () => { reserved -= bytes; }; } }
+      })), error => error === reason);
+      assert.equal(writes, 1);
+      assert.equal(reserved, 0);
+    });
+  }
 }
 
 test("uspp preserves all five textured frames at 4 fps", async t => {

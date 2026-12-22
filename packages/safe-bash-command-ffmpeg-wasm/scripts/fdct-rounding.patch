@@ -1,26 +1,19 @@
---- a/libavfilter/vf_spp.c
-+++ b/libavfilter/vf_spp.c
-@@ -31,6 +31,7 @@
-  * ported by Clément Bœsch for FFmpeg.
-  */
+--- a/libavcodec/fdctdsp.c
++++ b/libavcodec/fdctdsp.c
+@@ -22,6 +22,66 @@
+ #include "fdctdsp.h"
+ #include "config.h"
  
-+#include "libavcodec/avcodec.h"
- #include "libavutil/emms.h"
- #include "libavutil/imgutils.h"
- #include "libavutil/mem.h"
-@@ -331,6 +332,63 @@
-     AV_PIX_FMT_NONE
- };
- 
++#if defined(__EMSCRIPTEN__)
 +/* Scalar form of libavcodec/x86/fdct.c's SSE2 forward DCT (AP-922).
 + * Preserve each multiply-high truncation and low-bit correction before the
-+ * row transform: the generic JPEG DCT crosses SPP's quantization boundaries.
-+ * This is only selected for unsigned 8-bit samples, whose column intermediates
-+ * fit signed 16-bit lanes without saturation. Explicit DCT choices are retained.
++ * row transform: the generic JPEG DCT crosses quantization boundaries.
++ * This is selected for 8-bit samples and signed prediction residuals, whose
++ * column intermediates fit signed 16-bit lanes. Explicit DCT choices are retained.
 + * Original SIMD implementation: Fabrice Bellard (2001), Michael Niedermayer
 + * (2002-2004), and Denes Balatoni (2004), LGPL-2.1-or-later.
 + */
-+static void spp_fdct(int16_t *block)
++static void fdct_native(int16_t *block)
 +{
 +    static const int16_t coefficients[8][7] = {
 +        {22725, 21407, 19266, 16384, 12873, 8867, 4520},
@@ -69,15 +62,20 @@
 +    }
 +}
 +
- static int config_input(AVFilterLink *inlink)
++#endif
++
+ av_cold void ff_fdctdsp_init(FDCTDSPContext *c, AVCodecContext *avctx)
  {
-     SPPContext *s = inlink->dst->priv;
-@@ -346,6 +404,8 @@
+     av_unused const unsigned high_bit_depth = avctx->bits_per_raw_sample > 8;
+@@ -42,6 +102,11 @@
+         c->fdct248 = ff_fdct248_islow_8;
+     }
  
-     av_opt_set_int(s->dct, "bits_per_sample", bps, 0);
-     avcodec_dct_init(s->dct);
-+    if (bps == 8 && s->dct->dct_algo == FF_DCT_AUTO)
-+        s->dct->fdct = spp_fdct;
- 
- #if ARCH_X86
-     ff_spp_init_x86(s);
++#if defined(__EMSCRIPTEN__)
++    if (!high_bit_depth && avctx->dct_algo == FF_DCT_AUTO)
++        c->fdct = fdct_native;
++#endif
++
+ #if ARCH_AARCH64
+     ff_fdctdsp_init_aarch64(c, avctx, high_bit_depth);
+ #elif ARCH_PPC

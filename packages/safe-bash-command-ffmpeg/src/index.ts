@@ -10827,6 +10827,7 @@ export function evalSyncFfmpeg(
     let pendingSubtitleFrameRate: number | undefined;
     let pendingSubtitleCharencModes: [string, string][] = [];
     let pendingSubtitleCharsets: [string, string][] = [];
+    let pendingSubtitleCanvasSizes: [string, string][] = [];
     let pendingWebvttKind: string | undefined;
     let pendingFixSubDuration = false;
     let pendingSkipInitialBytes = 0;
@@ -11167,6 +11168,10 @@ export function evalSyncFfmpeg(
         mode = subtitleCharencModeNames.get(mode ?? "") ?? mode;
         if (!["ignore", "do_nothing", "auto", "pre_decoder"].includes(mode ?? "") || i >= lastInputIndex) return undefined;
         pendingSubtitleCharencModes.push([arg.slice("-sub_charenc_mode:".length), mode!]);
+      } else if (arg === "-canvas_size" || arg.startsWith("-canvas_size:")) {
+        const size = args[++i];
+        if (size === undefined || i >= lastInputIndex) return undefined;
+        pendingSubtitleCanvasSizes.push([arg.slice("-canvas_size:".length), size]);
       } else if (arg === "-subfps") {
         pendingSubtitleFrameRate = parseFrameRate(args[++i] ?? "");
         if (pendingSubtitleFrameRate === undefined || i >= lastInputIndex) return undefined;
@@ -11221,6 +11226,7 @@ export function evalSyncFfmpeg(
           subtitleFrameRate: pendingSubtitleFrameRate,
           subtitleCharencModes: pendingSubtitleCharencModes,
           subtitleCharsets: pendingSubtitleCharsets,
+          subtitleCanvasSizes: pendingSubtitleCanvasSizes,
           webvttKind: pendingWebvttKind,
           fixSubDuration: pendingFixSubDuration,
           syncReference: pendingSyncReference,
@@ -11249,6 +11255,7 @@ export function evalSyncFfmpeg(
         pendingSubtitleFrameRate = undefined;
         pendingSubtitleCharencModes = [];
         pendingSubtitleCharsets = [];
+        pendingSubtitleCanvasSizes = [];
         pendingWebvttKind = undefined;
         pendingFixSubDuration = false;
         pendingSkipInitialBytes = 0;
@@ -11690,6 +11697,10 @@ export function evalSyncFfmpeg(
       doc = applyInputDisplayTransforms(doc, inp.displayTransforms);
       if (inp.autorotate && videoCodec !== "copy" && doc.tracks.some(track => inputDisplayFilter(track))) return undefined;
       if (subtitleCodec !== "copy") validateSubtitleDecoder(doc, inp.subtitleDecoder);
+      // Text subtitle decoding accepts a canvas without changing cue coordinates.
+      for (const [track, size] of subtitleOptionValues(doc, inp.subtitleCanvasSizes)) {
+        if (track.type === "subtitle" && !parseImageSize(size)) return undefined;
+      }
       if (inp.subtitleCharsets?.length && subtitleCodec !== "copy") doc = recodeSubtitles(doc, inp.subtitleCharsets, inp.subtitleCharencModes);
       if (inp.fixSubDuration && subtitleCodec !== "copy") doc = fixSubtitleDurations(doc);
       // Standalone text subtitles have cue bounds, but no demuxer duration for -sseof.
@@ -12110,6 +12121,7 @@ interface InputSpec {
   readonly subtitleFrameRate?: number | undefined;
   readonly subtitleCharencModes?: readonly [string, string][] | undefined;
   readonly subtitleCharsets?: readonly [string, string][] | undefined;
+  readonly subtitleCanvasSizes?: readonly [string, string][] | undefined;
   readonly webvttKind?: string | undefined;
   readonly fixSubDuration?: boolean | undefined;
   readonly skipInitialBytes?: number | undefined;
@@ -12246,6 +12258,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       let pendingSubtitleFrameRate: number | undefined;
       let pendingSubtitleCharencModes: [string, string][] = [];
       let pendingSubtitleCharsets: [string, string][] = [];
+      let pendingSubtitleCanvasSizes: [string, string][] = [];
       let pendingWebvttKind: string | undefined;
       let pendingFixSubDuration = false;
       let pendingSkipInitialBytes = 0;
@@ -13712,6 +13725,17 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               return { exitCode: 1 };
             }
             pendingSubtitleCharencModes.push([arg.slice("-sub_charenc_mode:".length), mode!]);
+          } else if (arg === "-canvas_size" || arg.startsWith("-canvas_size:")) {
+            const size = args[++i];
+            if (size === undefined) {
+              await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${arg} requires a size\n`), context.signal);
+              return { exitCode: 1 };
+            }
+            if (i >= lastInputIndex) {
+              await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Option ${arg.slice(1)} cannot be applied to an output file.\n`), context.signal);
+              return { exitCode: 234 };
+            }
+            pendingSubtitleCanvasSizes.push([arg.slice("-canvas_size:".length), size]);
           } else if (arg === "-subfps") {
             pendingSubtitleFrameRate = parseFrameRate(args[++i] ?? "");
             if (pendingSubtitleFrameRate === undefined || i >= lastInputIndex) {
@@ -13845,6 +13869,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               subtitleFrameRate: pendingSubtitleFrameRate,
               subtitleCharencModes: pendingSubtitleCharencModes,
               subtitleCharsets: pendingSubtitleCharsets,
+              subtitleCanvasSizes: pendingSubtitleCanvasSizes,
               webvttKind: pendingWebvttKind,
               fixSubDuration: pendingFixSubDuration,
               safe: pendingSafe,
@@ -13901,6 +13926,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             pendingSubtitleFrameRate = undefined;
             pendingSubtitleCharencModes = [];
             pendingSubtitleCharsets = [];
+            pendingSubtitleCanvasSizes = [];
             pendingWebvttKind = undefined;
             pendingFixSubDuration = false;
             pendingSkipInitialBytes = 0;
@@ -15668,6 +15694,15 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 if (track.type !== "subtitle" || ["ignore", "do_nothing", "auto", "pre_decoder"].includes(mode)) continue;
                 await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Invalid sub_charenc_mode: ${mode}\n`), context.signal);
                 if (subtitleCodec !== "copy") return { exitCode: 234 };
+              }
+              try {
+                // Text subtitle decoding accepts a canvas without changing cue coordinates.
+                for (const [track, size] of subtitleOptionValues(doc, inp.subtitleCanvasSizes)) {
+                  if (track.type === "subtitle" && !parseImageSize(size)) throw new Error(`Invalid canvas size: ${size}`);
+                }
+              } catch (error) {
+                await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${(error as Error).message}\n`), context.signal);
+                return { exitCode: 234 };
               }
               if (inp.subtitleCharsets?.length && subtitleCodec !== "copy") doc = recodeSubtitles(doc, inp.subtitleCharsets, inp.subtitleCharencModes);
               if (inp.fixSubDuration && subtitleCodec !== "copy") doc = fixSubtitleDurations(doc);

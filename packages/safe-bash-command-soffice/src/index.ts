@@ -6210,7 +6210,7 @@ export async function runSofficeCli(
   if (!("exitCode" in parsed) && parsed.inputs.length && parsed.inputs.some(input => isWordPackage(input) ||
       !input.toLowerCase().endsWith(".xls") && ["txt", "pdf", "docx", "html", "rtf", "odt"].includes(parsed.convertSpec?.split(":")[0]?.toLowerCase() ?? "") &&
         isBinaryWordInput(files.get(input) ?? files.get(resolvePath(cwd, input)) ?? new Uint8Array()) ||
-      input.toLowerCase().endsWith(".odt") && ["docx", "pdf", "txt"].includes(parsed.convertSpec?.split(":")[0]?.toLowerCase() ?? "") ||
+      input.toLowerCase().endsWith(".odt") && ["docx", "pdf", "txt", "rtf"].includes(parsed.convertSpec?.split(":")[0]?.toLowerCase() ?? "") ||
       input.toLowerCase().endsWith(".pptx") && parsed.convertSpec?.split(":")[0]?.toLowerCase() === "pdf") &&
       !(parsed.convertSpec?.startsWith("csv:") && starCalcCsvOptions(parsed.convertSpec.split(":").slice(2).join(":")).sheet !== 0) &&
       (parsed.convertSpec || parsed.inputs.every(isWordPackage))) {

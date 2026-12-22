@@ -96,11 +96,30 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     let uri: SofficeSnapshot | undefined;
     for await (const run of styles) {
       const start = Math.max(position, run.start), end = run.start + run.length;
-      if (end <= start) continue;
+      const dropdown = run.documentField?.name === "form-dropdown" ? run.documentField : undefined;
+      if (end <= start && !dropdown) continue;
       if (uri && (start > position || uri.position !== run.uri?.position || uri.size !== run.uri.size)) {
         await append("}}"); uri = undefined;
       }
       await text(start);
+      if (dropdown) {
+        await append("{\\field{\\*\\fldinst { FORMDROPDOWN {\\*\\formfield{\\fftype2\\ffhaslistbox1");
+        if (dropdown.selected < dropdown.entries.size / 16) await append(`\\ffres${dropdown.selected}`);
+        for (let offset = 0; offset < dropdown.entries.size; offset += 16) {
+          await yieldTurn(signal);
+          const bytes = await storage.read(dropdown.entries.position + offset, 16), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+          const position = view.getFloat64(0), size = view.getFloat64(8), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+          await append("{\\*\\ffl ");
+          for (let at = 0; at < size; at += 16384) {
+            await yieldTurn(signal);
+            await escaped(decoder.decode(await storage.read(position + at, Math.min(16384, size - at)), {stream: true}));
+          }
+          await escaped(decoder.decode());
+          await append("}");
+        }
+        await append("}}}}{\\fldrslt {}}}");
+        continue;
+      }
       if (run.image) {
         await picture(run.image);
         const previousSkip = skip;

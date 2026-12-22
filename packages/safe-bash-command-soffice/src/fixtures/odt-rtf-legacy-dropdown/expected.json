@@ -1,0 +1,62 @@
+[
+  {
+    "name": "dropdown",
+    "inputSHA256": "7fb0dd7cd3725ca06b7dceba9e715860e639974bb6c0c069873c78052323d468",
+    "rtfFields": [
+      "{\\field{\\*\\fldinst { FORMDROPDOWN {\\*\\formfield{\\fftype2\\ffhaslistbox1\\ffres1{\\*\\ffl Alex}{\\*\\ffl Sam}{\\*\\ffl Taylor}}}}}{\\fldrslt {}}}"
+    ],
+    "rereadFields": [
+      {
+        "selected": 1,
+        "entries": [
+          "Alex",
+          "Sam",
+          "Taylor"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "dropdown-last",
+    "inputSHA256": "8024a22d397eba585808f0e4e51e591bf972f4970a2ffaf14d1c463834dd9fa5",
+    "rtfFields": [
+      "{\\field{\\*\\fldinst { FORMDROPDOWN {\\*\\formfield{\\fftype2\\ffhaslistbox1\\ffres2{\\*\\ffl Alex}{\\*\\ffl Sam}{\\*\\ffl Taylor}}}}}{\\fldrslt {}}}"
+    ],
+    "rereadFields": [
+      {
+        "selected": 2,
+        "entries": [
+          "Alex",
+          "Sam",
+          "Taylor"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "paired",
+    "inputSHA256": "e4f6782cae09caded8a94d196699e549f278ec62b5ed7e82794ae99bfa6ae242",
+    "rtfFields": [
+      "{\\field{\\*\\fldinst { FORMDROPDOWN {\\*\\formfield{\\fftype2\\ffhaslistbox1\\ffres0{\\*\\ffl A&B}{\\*\\ffl C<2}{\\*\\ffl Caf\\u233\\'e9}}}}}{\\fldrslt {}}}",
+      "{\\field{\\*\\fldinst { FORMDROPDOWN {\\*\\formfield{\\fftype2\\ffhaslistbox1\\ffres2{\\*\\ffl A&B}{\\*\\ffl C<2}{\\*\\ffl Caf\\u233\\'e9}}}}}{\\fldrslt {}}}"
+    ],
+    "rereadFields": [
+      {
+        "selected": 0,
+        "entries": [
+          "A&B",
+          "C<2",
+          "Café"
+        ]
+      },
+      {
+        "selected": 2,
+        "entries": [
+          "A&B",
+          "C<2",
+          "Café"
+        ]
+      }
+    ]
+  }
+]

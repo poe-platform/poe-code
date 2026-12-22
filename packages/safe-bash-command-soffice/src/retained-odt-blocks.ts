@@ -463,6 +463,37 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       let checkbox: boolean | undefined, checkboxEnd = at;
       if (token.kind === "start-name" && await index.name(token.range) === "fieldmark") {
         for await (const field of index.elements(at, end, ["fieldmark"], true)) {
+          if (blocks.authoredOdtTabStops && await attribute(field, "type") === "vnd.oasis.opendocument.field.FORMDROPDOWN") {
+            const entries = new RetainedSpans(storage, signal);
+            let selected = 0;
+            for await (const parameter of index.elements(field.open + 1, field.end, ["param"], true)) {
+              const name = await attribute(parameter, "name"), value = await index.attribute(parameter, "value");
+              if (name === "Dropdown_Selected" && value && value.length <= 10) {
+                const result = Number(await attribute(parameter, "value"));
+                if (Number.isSafeInteger(result) && result >= 0) selected = result;
+              } else if (name === "Dropdown_ListEntry") {
+                const span = value ? await retainXmlText(storage, xml.read(value), signal, false) : {position: 0, size: 0};
+                const bytes = new Uint8Array(16), view = new DataView(bytes.buffer);
+                view.setFloat64(0, span.position); view.setFloat64(8, span.size);
+                await entries.add({position: await storage.append(bytes), size: bytes.length});
+              }
+            }
+            // Point fields own a zero-length style at their original text offset.
+            // Labels stay in caller storage rather than growing an in-memory list.
+            const payload = new TextEncoder().encode(JSON.stringify({documentField: {
+              name: "form-dropdown", id: field.first, fixed: false, form: {}, selected, entries: await entries.finish()
+            }}));
+            const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
+            view.setFloat64(0, length);
+            view.setFloat64(48, await storage.append(payload)); view.setFloat64(56, payload.length);
+            bytes[118] = 2;
+            await formats.add({position: await storage.append(bytes), size: bytes.length});
+            normalRun = undefined;
+            rawSpace = terminalSpace = false;
+            if (trim < 0) trim = length;
+            last = length;
+            at = field.end;
+          }
           if (await attribute(field, "type") === "vnd.oasis.opendocument.field.FORMCHECKBOX") {
             checkbox = false; checkboxEnd = field.end;
             for await (const parameter of index.elements(field.open + 1, field.end, ["param"], true))

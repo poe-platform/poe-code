@@ -9374,12 +9374,12 @@ describe("ebur128 dual mono", () => {
         assert.equal(Number(measurements.at(-1)!.split(field)[1]!.trim().split(" ")[0]), level);
       }
       const summary = result.stderr.slice(result.stderr.indexOf("Summary:"));
-      assert.ok(summary.includes(`I:         ${level.toFixed(1)} LUFS`), summary);
-      assert.ok(summary.includes(`Threshold: ${(level - 10).toFixed(1)} LUFS`), summary);
-      assert.ok(summary.includes(`Threshold: ${(level - 20).toFixed(1)} LUFS`), summary);
-      assert.ok(summary.includes(`LRA low:   ${level.toFixed(1)} LUFS`), summary);
-      assert.ok(summary.includes(`LRA high:  ${level.toFixed(1)} LUFS`), summary);
-      assert.match(summary, /LRA:\s+0.0 LU/);
+      assert.ok(summary.includes(`I:         ${level.toFixed(1).padStart(5)} LUFS`), summary);
+      assert.ok(summary.includes(`Threshold: ${(level - 10).toFixed(1).padStart(5)} LUFS`), summary);
+      assert.ok(summary.includes(`Threshold: ${(level - 20).toFixed(1).padStart(5)} LUFS`), summary);
+      assert.ok(summary.includes(`LRA low:   ${level.toFixed(1).padStart(5)} LUFS`), summary);
+      assert.ok(summary.includes(`LRA high:  ${level.toFixed(1).padStart(5)} LUFS`), summary);
+      assert.ok(summary.includes("    LRA:         0.0 LU\n"), summary);
       assert.match(summary, /Peak:\s+-0.8 dBFS/);
       assert.deepEqual(parseWav(vfs.store.get("/out.wav")!).tracks[0]!.decodedAudio!.channelData,
         parseWav(input).tracks[0]!.decodedAudio!.channelData);

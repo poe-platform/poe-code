@@ -16408,7 +16408,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     overlayIndex++;
                     if (overlayIndex % 4096 === 0) { await yieldTurn(context.signal); context.signal.throwIfAborted(); budget.checkCpu(); }
                   }
-                  const b = !repeatLast && timing.ptsSeconds > lastOverlayPts + 1e-9 ? undefined : f1[overlayIndex];
+                  // The secondary has no picture before its first timestamp, even when repeating at EOF.
+                  const b = timing.ptsSeconds + 1e-9 < (f1[0]?.ptsSeconds ?? Infinity) ||
+                    !repeatLast && timing.ptsSeconds > lastOverlayPts + 1e-9 ? undefined : f1[overlayIndex];
                   await yieldTurn(context.signal);
                   context.signal.throwIfAborted();
                   budget.checkCpu();

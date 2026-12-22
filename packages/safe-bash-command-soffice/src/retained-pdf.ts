@@ -331,12 +331,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   // Index explicit page anchors before pagination, including pictures authored
   // after their target page. Keep only block links in caller-owned storage.
   let pageImages: IntegerTable | undefined, nextPageImage: IntegerTable | undefined;
-  let hasTopAndBottomPictures = false, hasBothSidePictures = false;
+  let hasTopAndBottomPictures = false, hasSideWrappingPictures = false;
   for (let block = snapshot.count - 1; text.image && block >= 0; block--) {
     await yieldTurn(signal);
     const position = (await text.image(snapshot, block))?.pagePosition;
     hasTopAndBottomPictures ||= !!position?.wrapTopAndBottom;
-    hasBothSidePictures ||= !!position?.wrapBothSides;
+    hasSideWrappingPictures ||= !!(position?.wrapBothSides || position?.wrapLeft);
     const pageNumber = position?.pageNumber;
     if (pageNumber === undefined) continue;
     pageImages ??= new IntegerTable(storage);
@@ -683,7 +683,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // every inline picture above the same measured line baseline.
       const imageLeft = image.pagePosition?.x ?? columnLeft() + imageLineOffset + imageAdvance + (margins?.left ?? 0), imageTop = image.pagePosition ? height - image.pagePosition.y : y + (layout.baselineInset || docxParagraphAscent(11)) - (margins?.top ?? 0) + naturalHeight - imageLineAscent;
       if (image.pagePosition) {
-        if (image.pagePosition.wrapTopAndBottom || image.pagePosition.wrapBothSides) {
+        if (image.pagePosition.wrapTopAndBottom || image.pagePosition.wrapBothSides || image.pagePosition.wrapLeft) {
           pageImages ??= new IntegerTable(storage);
           nextPageImage ??= new IntegerTable(storage);
           await nextPageImage.set(BigInt(block), await pageImages.get(BigInt(page)) ?? 0n);
@@ -2477,13 +2477,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               await yieldTurn(signal);
               const picture = (await text.image!(snapshot, Number(entry - 1n)))!;
               const position = picture.pagePosition!, margins = picture.margins;
-              if (!position.wrapBothSides && !position.wrapTopAndBottom) continue;
+              if (!position.wrapBothSides && !position.wrapTopAndBottom && !position.wrapLeft) continue;
               const top = height - position.y + (margins?.top ?? 0);
               const bottom = height - position.y - picture.height - (margins?.bottom ?? 0);
               if (y + baselineInset <= bottom || y + baselineInset - band >= top) continue;
               const from = position.x - (margins?.left ?? 0) - columnLeft();
-              const to = position.x + picture.width + (margins?.right ?? 0) - columnLeft();
-              if (from >= right || to <= left) continue;
+              const pictureRight = position.x + picture.width + (margins?.right ?? 0) - columnLeft();
+              if (from >= right || pictureRight <= left) continue;
+              // Left-only wrapping excludes the rest of the row beyond the picture.
+              const to = position.wrapLeft ? right : pictureRight;
               touched = true; below = Math.max(below, bottom);
               if (position.wrapTopAndBottom) {start = right; break;}
               if (from <= start && to > start) start = to;
@@ -2522,7 +2524,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     };
     let currentLine: Awaited<ReturnType<typeof measureLine>> | undefined = await measureLine(first, firstLine);
     while (currentLine) {
-      if (hasBothSidePictures && !frame && !measuring && !wrappedRow) {
+      if (hasSideWrappingPictures && !frame && !measuring && !wrappedRow) {
         wrappedRow = await measureWrappedRow(currentLine);
         if (wrappedRow) {
           lineSpan = await readWrapSpan(0);
@@ -2606,7 +2608,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await nextColumn();
         if (!hasTopAndBottomPictures || contentWidth !== previousWidth) break;
       }
-      if (contentWidth !== previousWidth || hasBothSidePictures && !frame && (page !== previousPage || column !== previousColumn || y !== previousY)) {
+      if (contentWidth !== previousWidth || hasSideWrappingPictures && !frame && (page !== previousPage || column !== previousColumn || y !== previousY)) {
         if (page === previousPage && column === previousColumn) y += leadingChange;
         wrappedRow = undefined; lineSpan = undefined;
         currentLine = await measureLine(first, firstLine);

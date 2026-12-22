@@ -79,5 +79,6 @@ it("preserves wrapping, spans, paragraph margins and inline pictures around mult
   const [control, actual] = displays;
   assert.deepEqual(actual!.glyphs.map(g => [g.unicode, g.matrix, g.baselineY]), control!.glyphs.map(g => [g.unicode, g.matrix, g.baselineY]));
   assert.equal(actual!.images.length, 3);
-  assert.deepEqual(actual!.images[2]!.matrix, control!.images[0]!.matrix, "inline picture keeps its text position");
+  assert.deepEqual(actual!.images[0]!.matrix, control!.images[0]!.matrix, "inline picture keeps its text position");
+  assert.deepEqual(actual!.images.slice(1).map(image => image.matrix), [[24, 0, 0, 12, 144, 600], [24, 0, 0, 12, 144, 600]], "foreground pictures paint after the inline picture");
 });

@@ -248,6 +248,35 @@
       ],
       "input": "eJzt1LERwCAMBMEvDAwFUJQ7IIZyHItynOMqhMZzkYINdNH3503LLM8xrmWtfLdIqtJdO4b93iI2YZibRWzCMBc7/R/D2H8MO7X/8ZowzMs2Usn48w==",
       "expected": "eJyLLau00Xczt/2d+8u2vbPXbtbMmXYMDAz2DAwN9rGjcqNyw1xu8SN/2yUlnHZ/Pi+z8/K7AlfTf+ir9ajcqNxwl/v9UtpO3227HTAv2L14bQBXc/bMGZtRuVG54S43GOukUblROXrJDcY6aVRuVI5ecoOxThqVG5WjlxwAfOqv9Q=="
+    },
+    {
+      "name": "16x12 mobius",
+      "args": [
+        "-v",
+        "error",
+        "-f",
+        "rawvideo",
+        "-pixel_format",
+        "gbrpf32le",
+        "-video_size",
+        "16x12",
+        "-framerate",
+        "2",
+        "-i",
+        "/in",
+        "-vf",
+        "tonemap=peak=4:desat=0:tonemap=mobius",
+        "-fps_mode",
+        "passthrough",
+        "-pix_fmt",
+        "gbrpf32le",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "input": "eJzt1LERwCAMBMEvDAwFUJQ7IIZyHItynOMqhMZzkYINdNH3503LLM8xrmWtfLdIqtJdO4b93iI2YZibRWzCMBc7/R/D2H8MO7X/8ZowzMs2Usn48w==",
+      "expected": "eJzrP/TVxvj2XNsjs2zt4jdvsps5c6bdv///gbjevn9UblRumMudPXPG9uyJHLuoc3/s2tnY7GFqeg99tR6VG5Ub7nKzgPnC+LasPTAv2JslxNvD1Jw+c8ZmVG5UbrjLDcY6aVRuVI5ecoOxThqVG5Wjl9xgrJNG5Ubl6CUHACjMFVM="
     }
   ]
 }

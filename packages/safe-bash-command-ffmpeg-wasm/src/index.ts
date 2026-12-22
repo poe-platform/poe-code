@@ -22,8 +22,12 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       context.signal.throwIfAborted();
       const [runtime] = await preloadFfmpegWasm();
       const result = await runMediaWasm({ ...context, env: { ...context.env, FONTCONFIG_FILE: context.env.FONTCONFIG_FILE ?? '/.media-runtime/fonts.conf' } }, runtime, limits);
-      // FFmpeg returns -EINVAL: Emscripten uses 28, native Linux uses 22.
-      return { ...result, exitCode: result.exitCode === 228 ? 234 : result.exitCode };
+      // FFmpeg returns negative errno: Emscripten and Linux use different numbers.
+      switch (result.exitCode) {
+        case 228: return { ...result, exitCode: 234 }; // EINVAL: 28 → 22.
+        case 204: return { ...result, exitCode: 218 }; // ENOSYS: 52 → 38.
+        default: return result;
+      }
     } };
 }
 

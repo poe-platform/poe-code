@@ -137,6 +137,8 @@ fn invalid_audio_graph_does_not_publish_or_replace_output() {
         ("[0:a][2:a]amerge=inputs=2[out]", "-map '[out]'"),
         ("[0:a][1:a]amerge=inputs=3[out]", "-map '[out]'"),
         ("[0:a][1:a]amix=inputs=2:unknown=1[out]", "-map '[out]'"),
+        ("[0:a][1:a]amix=2:invalid[out]", "-map '[out]'"),
+        ("[0:a][1:a]amerge=2:shortest[out]", "-map '[out]'"),
         ("[0:a][1:a]amerge=inputs=2,anull[out]", "-map '[out]'"),
         ("[0:a][1:a]amerge=inputs=2[out]", "-map '[out]' -c:a copy"),
         (
@@ -179,6 +181,9 @@ fn audio_graph_honors_input_and_output_duration() {
         ("amix=inputs=2", "", 1, 8000),
         ("amix=inputs=2:normalize=0:duration=shortest", "", 1, 4000),
         ("amix=inputs=2:normalize=0:duration=first", "", 1, 8000),
+        ("amix=2:shortest:normalize=0", "", 1, 4000),
+        ("amix=2:first:normalize=0", "", 1, 8000),
+        ("amix=2:longest:normalize=0", "", 1, 8000),
         ("amerge=inputs=2", "-ss 0.1 -t 0.2", 2, 1600),
     ] {
         let (mut shell, fs) = fixture();

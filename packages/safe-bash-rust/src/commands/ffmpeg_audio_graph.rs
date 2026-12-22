@@ -65,9 +65,14 @@ impl<'a> Graph<'a> {
         let (mut count, mut normalize, mut duration) = (2usize, true, "longest");
         let mut dropout_transition = 2.0f32;
         for (i, option) in args.split(':').filter(|s| !s.is_empty()).enumerate() {
-            let (key, value) = option
-                .split_once('=')
-                .unwrap_or((if i == 0 { "inputs" } else { "" }, option));
+            let (key, value) = option.split_once('=').unwrap_or((
+                match i {
+                    0 => "inputs",
+                    1 if !merge => "duration",
+                    _ => "",
+                },
+                option,
+            ));
             match key.trim() {
                 "inputs" => {
                     count = input_count(value).ok_or("Invalid audio graph input count")?

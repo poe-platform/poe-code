@@ -5,6 +5,83 @@ use safe_bash_rust::{
 };
 
 #[test]
+fn positional_duration_matches_recorded_shortest_mix_and_preserves_limits() {
+    // FFmpeg 7.0.2, TypeScript, and Safe Bash 1.0.364 recorded identical f32le:
+    // 1,003 samples of 0.375, SHA-256
+    // ee10c035286d840d19a8f4a0e1050fa70198af6233e7ca76a0be3dd8904d55f3.
+    let expected = 0.375f32.to_le_bytes().repeat(1003);
+    for options in ["inputs=2:duration=shortest", "2:shortest"] {
+        for (limits, error) in [
+            (ShellLimits::default(), None),
+            (
+                ShellLimits {
+                    max_input_bytes: 16,
+                    ..Default::default()
+                },
+                Some("file exceeds read byte limit"),
+            ),
+            (
+                ShellLimits {
+                    max_memory_bytes: 8192,
+                    ..Default::default()
+                },
+                Some("input byte limit exceeded"),
+            ),
+        ] {
+            let (mut shell, _) = Shell::with_memory_fs();
+            for (path, frames, sample) in [("/0.wav", 1003u32, 8192i16), ("/1.wav", 3100, 16384)] {
+                let mut wav = b"RIFF".to_vec();
+                wav.extend((36 + frames * 2).to_le_bytes());
+                wav.extend(b"WAVEfmt ");
+                wav.extend(16u32.to_le_bytes());
+                wav.extend(1u16.to_le_bytes()); // PCM
+                wav.extend(1u16.to_le_bytes()); // mono
+                wav.extend(8000u32.to_le_bytes());
+                wav.extend(16000u32.to_le_bytes());
+                wav.extend(2u16.to_le_bytes());
+                wav.extend(16u16.to_le_bytes());
+                wav.extend(b"data");
+                wav.extend((frames * 2).to_le_bytes());
+                wav.extend(sample.to_le_bytes().repeat(frames as usize));
+                run_fuse_future(write_fuse_file(
+                    shell.fs().as_ref(),
+                    path.as_bytes(),
+                    &wav,
+                    &Default::default(),
+                ))
+                .unwrap();
+            }
+            run_fuse_future(write_fuse_file(
+                shell.fs().as_ref(),
+                b"/out",
+                b"keep",
+                &Default::default(),
+            ))
+            .unwrap();
+            shell.set_limits(limits);
+            let result = shell.exec(&format!(
+                "ffmpeg -y -i /0.wav -i /1.wav -filter_complex '[0:a][1:a]amix={options}' -f f32le /out"
+            )).unwrap();
+            assert!(!result.used_typescript_bridge);
+            let actual = run_fuse_future(read_fuse_file(
+                shell.fs().as_ref(),
+                b"/out",
+                &Default::default(),
+            ))
+            .unwrap();
+            if let Some(error) = error {
+                assert_ne!(result.exit_code, 0, "{options}");
+                assert!(result.stderr.contains(error), "{options}: {}", result.stderr);
+                assert_eq!(actual, b"keep", "{options}");
+            } else {
+                assert_eq!(result.exit_code, 0, "{options}: {}", result.stderr);
+                assert_eq!(actual, expected, "{options}");
+            }
+        }
+    }
+}
+
+#[test]
 fn arithmetic_input_counts_validate_bounds_and_labels_before_output() {
     let (mut shell, _) = Shell::with_memory_fs();
     run_fuse_future(write_fuse_file(

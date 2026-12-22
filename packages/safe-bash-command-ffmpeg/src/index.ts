@@ -2391,6 +2391,7 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
     const filters = parseFilterChain(expression);
     for (const filter of filters) {
       const name = filter.split("=", 1)[0]!.split("@", 1)[0]!;
+      if (simple && name === "abuffer") continue;
       if (name !== "ainterleave" && name !== "amovie" && name !== "arls" && name !== "aap" && name !== "adrc" && name !== "tiltshelf" && name !== "biquad" && name !== "allpass" && name !== "asidedata" && name !== "aperms" && name !== "firequalizer" && name !== "afir" && !audioGraphFilterNames.has(name)) unsupportedFilter ??= name;
     }
     const last = filters.at(-1)!;
@@ -2454,7 +2455,7 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
     const filter = parseFilterChain(expression)[0]!;
     const first = filter.split("=", 1)[0]?.split("@", 1)[0];
     const concat = parseConcatOptions(filter);
-    const inputCount = first === "ainterleave" ? parseAinterleaveInputs(filter) : first === "amovie" ? 0 : first === "amerge" ? parseAmergeInputs(filter)
+    const inputCount = first === "ainterleave" ? parseAinterleaveInputs(filter) : first === "amovie" || first === "abuffer" ? 0 : first === "amerge" ? parseAmergeInputs(filter)
       : first === "astreamselect" ? parseAstreamselectOptions(filter, budget).count : (first === "arls" || first === "aap" || first === "afir" || first === "acrossfade" || first === "amultiply" || first === "anlmf" || first === "anlms") ? 2 : concat ? concat.n * concat.a : 1;
     if (first === "amerge" && inputs.length > inputCount) {
       throw new Error(`amerge requires ${inputCount} inputs (inputs=${inputCount})`);
@@ -16664,6 +16665,14 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               return { exitCode: 218 };
             }
 
+            if (!filterComplex && workingDoc.tracks.some(track => track.type === "video")) {
+              const graph = vfFilters.join(",");
+              const filters = parseFilterChain(graph);
+              if (filters.length === 1 && filters[0]!.split("=", 1)[0]!.split("@", 1)[0] === "buffer") {
+                throw new Error(`Simple filtergraph '${graph}' was expected to have exactly 1 input and 1 output. However, it had 0 input(s) and 1 output(s). Please adjust, or use a complex filtergraph (-filter_complex) instead.`);
+              }
+            }
+
             const planeOutput = imageOutput && !imagePipe && outputTarget.endsWith(".Y") && (videoCodec === undefined || videoCodec === "rawvideo");
             if ((imageOutput || numberedImageOutput) && !planeOutput && videoCodec !== undefined && videoCodec !== "copy" && !imageEncoders.includes(videoCodec)) {
               await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Unknown encoder '${videoCodec}'\n`), context.signal);
@@ -17034,7 +17043,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   let filter = expression === undefined
                     ? afFilters.filter(filter => filter.ordinal === undefined || filter.ordinal === ordinal).at(-1)
                     : { expression };
-                  if (index !== undefined && filter?.expression.includes(";")) {
+                  if (index !== undefined && filter && (filter.expression.includes(";") ||
+                      parseFilterChain(filter.expression)[0]?.split("=", 1)[0]?.split("@", 1)[0] === "abuffer")) {
                     const graph = await resolveAudioGraph(filter.expression, [{ ...workingDoc, tracks: [t] }],
                       [], new Set(), new Set(), filterAudio, graphCommands, budget, new Map(), context.signal, outputAudioFormat, true);
                     filterInvalidData ||= graph.invalidData;

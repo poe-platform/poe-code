@@ -59,8 +59,13 @@ it(`preserves recorded editable RTF tabs: ${sample.name} (${route})`, async () =
       return;
     }
     if (sample.name === "docx-tab-table-exclusion") {
-      assert.equal(hash(bytes), baseline.sha256, "table-only tabs retain exact baseline bytes");
-      assert.deepEqual(actual, before); return;
+      assert.deepEqual(actual.paragraphs, inspectXml(sample.sync.xml).paragraphs, "cell tabs leave body paragraphs unchanged");
+      assert.equal(parts.has("word/settings.xml"), false, "cell-only tabs do not add body tab settings");
+      const table = actual.other.find(node => node.name === "w:tbl")!;
+      const cells = table.children.find(node => node.name === "w:tr")!.children.filter(node => node.name === "w:tc");
+      const runs = cells.map(cell => cell.children.find(node => node.name === "w:p")!.children.find(node => node.name === "w:r")!);
+      assert.deepEqual(runs.map(run => run.children.map(node => node.name === "w:tab" ? "\t" : node.text).join("")), ["A\tB", "C"]);
+      return;
     }
     const expected = sample.reference.paragraphs.map(p => p.characters.map(c => c.text).join(""));
     if (sample.name === "docx-tab-tab-whitespace-component") {

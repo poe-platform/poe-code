@@ -93,23 +93,26 @@ it(`exports qualified RTF strike state to DOCX: ${sample.name} (${route})`, asyn
     // Default stories now survive DOCX export; their own regressions cover those parts.
     const actual = story ? inspectXml(new TextDecoder().decode(readZipArchiveEntries(bytes).get("word/document.xml"))) : inspect(bytes);
     const before = inspectXml(baseline.xml);
+    const tableFlow = sample.name === "single-table-flow" || sample.name === "double-table-flow";
     let expected = sample.states.body.flatMap(([text, mode]) => [...text!].map(c => [c, mode]));
-    if (sample.name === "single-table-flow" || sample.name === "double-table-flow") {
+    if (tableFlow) {
       const mode = sample.name === "single-table-flow" ? "single" : "double";
       assert.deepEqual(sample.states.body, [["CELLONE", mode === "single" ? "double" : "single"], ["CELLTWO", mode], ["AFTER", mode], ["CLEAR.", "none"], ["SECOND.", "none"]]);
       expected = [["AFTER", mode], ["CLEAR.SECOND.", "none"]].flatMap(([text, strike]) => [...text!].map(c => [c, strike]));
       if (route === "file") {
         assert.deepEqual(before.paragraphs[0]!.characters.map(c => [c.text, c.strike]), [..."CELLONE\tCELLTWO"].map(c => [c, "none"]));
-        expected = [...[..."CELLONE\tCELLTWO"].map(c => [c, "none"]), ...expected];
+        before.paragraphs.shift();
       }
-      // Retained tables keep flattened unstyled text; buffered tables keep their XML.
-      assert.deepEqual(actual.other, before.other);
+      const table = actual.other.find(node => node.name === "w:tbl")!;
+      const cells = table.children.find(node => node.name === "w:tr")!.children.filter(node => node.name === "w:tc");
+      assert.deepEqual(cells.map(cell => cell.children.find(node => node.name === "w:p")!.children.find(node => node.name === "w:r")!.children.map(node => node.text).join("")), ["CELLONE", "CELLTWO"]);
+      assert.deepEqual(actual.other.filter(node => node.name !== "w:tbl"), before.other.filter(node => node.name !== "w:tbl"));
     }
     assert.deepEqual(actual.paragraphs.flatMap(p => p.characters.map(c => [c.text, c.strike])), expected);
     assert.deepEqual(actual.paragraphs.map(p => ({...p, characters: p.characters.map(({strike: _strike, ...c}) => c)})),
       before.paragraphs.map(p => ({...p, characters: p.characters.map(({strike: _strike, ...c}) => c)})));
-    if (!story) assert.deepEqual(actual.other, before.other, "table/section XML is unchanged");
-    if (!story && expected.every(c => c[1] !== "double")) assert.equal(hash(bytes), baseline.sha256);
+    if (!story && !tableFlow) assert.deepEqual(actual.other, before.other, "section XML is unchanged");
+    if (!story && !tableFlow && expected.every(c => c[1] !== "double")) assert.equal(hash(bytes), baseline.sha256);
     assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), input);
   } finally {await fs.destroy();}
 });

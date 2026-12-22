@@ -61,9 +61,14 @@ it(`preserves recorded RTF DOCX manual-line scope: ${sample.name} (${route})`, a
     // Default stories now have their own DOCX parts; this control owns body lines.
     const actual = story ? inspectXml(new TextDecoder().decode(readZipArchiveEntries(bytes).get("word/document.xml"))) : inspect(bytes, tabTarget);
     const before = inspectXml(route === "file" ? sample.baselineFileXml : sample.baselineXml);
-    if (["line-empty-real-paragraph-control", "line-table-line-exclusion", "line-story-line-exclusion"].includes(sample.name)) {
+    if (sample.name === "line-table-line-exclusion") {
+      assert.deepEqual(actual.paragraphs.map(p => p.text), sample.paragraphs, "cell lines keep their paragraph and following body text");
+      assert.deepEqual(actual.paragraphs.slice(1), before.paragraphs.slice(1), "body paragraphs remain unchanged");
+      assert.equal(actual.breaks, 2);
+      assert.equal(actual.literalLineFeeds, false);
+    } else if (["line-empty-real-paragraph-control", "line-story-line-exclusion"].includes(sample.name)) {
       if (story) assert.deepEqual(actual.paragraphs, before.paragraphs);
-      else assert.equal(hash(bytes), route === "file" ? sample.baselineFileSHA256 : sample.baselineSHA256, "empty real paragraph and table controls retain baseline bytes");
+      else assert.equal(hash(bytes), route === "file" ? sample.baselineFileSHA256 : sample.baselineSHA256, "empty real paragraph controls retain baseline bytes");
     } else {
       if (sample.name === "line-whitespace-line") {
         assert.deepEqual(sample.paragraphs, ["BEFORE\u2006 \u2006 \n SAMPLE\n ", "SECOND."]);

@@ -5503,13 +5503,15 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
       continue;
     }
     if (b.kind === "table" && b.rows) {
+      const widths = rtf ? b.columnWidths : undefined;
       const trs = b.rows
         .map(
           (r) =>
-            `<w:tr>${r.map((c) => `<w:tc><w:p><w:r><w:t>${esc(c)}</w:t></w:r></w:p></w:tc>`).join("")}</w:tr>`
+            `<w:tr>${r.map((c, column) => `<w:tc>${widths?.[column] === undefined ? "" : `<w:tcPr><w:tcW w:w="${Math.round(widths[column]! * 20)}" w:type="dxa"/></w:tcPr>`}<w:p><w:r><w:t${rtf ? ' xml:space="preserve"' : ""}>${esc(c).replaceAll("\n", rtf ? '</w:t><w:br/><w:t xml:space="preserve">' : "\n").replaceAll("\t", rtf ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t")}</w:t></w:r></w:p></w:tc>`).join("")}</w:tr>`
         )
         .join("");
-      bodyParts.push(`<w:tbl>${trs}</w:tbl>`);
+      const grid = widths ? `<w:tblPr><w:tblW w:w="${Math.round(widths.reduce((sum, width) => sum + width, 0) * 20)}" w:type="dxa"/><w:jc w:val="left"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${widths.map(width => `<w:gridCol w:w="${Math.round(width * 20)}"/>`).join("")}</w:tblGrid>` : "";
+      bodyParts.push(`<w:tbl>${grid}${trs}</w:tbl>`);
     } else {
       const text = b.text ?? "";
       let runs = "";

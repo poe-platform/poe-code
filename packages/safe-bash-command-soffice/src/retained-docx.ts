@@ -31,20 +31,48 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
         continue;
       }
       const heading = await text.isHeading(snapshot, block), table = await text.table?.(snapshot, block);
-      const widowControl = !table && await text.widowControl?.(snapshot, block);
-      const keepNext = !table && await text.keepNext?.(snapshot, block);
-      const keepLines = !table && await text.keepLines?.(snapshot, block);
-      const alignment = table ? undefined : await text.alignment?.(snapshot, block);
-      const indent = table ? undefined : await text.indent?.(snapshot, block);
+      if (table) {
+        yield encoder.encode("<w:tbl>");
+        if (table.columnWidths) {
+          yield encoder.encode(`<w:tblPr><w:tblW w:w="${Math.round(table.columnWidths.reduce((sum, width) => sum + width, 0) * 20)}" w:type="dxa"/><w:jc w:val="left"/><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>`);
+          for (const width of table.columnWidths) {
+            signal.throwIfAborted();
+            yield encoder.encode(`<w:gridCol w:w="${Math.round(width * 20)}"/>`);
+          }
+          yield encoder.encode("</w:tblGrid>");
+        }
+        for (let row = 0; row < table.rows; row++) {
+          yield encoder.encode("<w:tr>");
+          const cells = await table.cells(row);
+          for (let cell = 0; cell < cells; cell++) {
+            signal.throwIfAborted();
+            const width = table.columnWidths?.[cell];
+            yield encoder.encode(`<w:tc>${width === undefined ? "" : `<w:tcPr><w:tcW w:w="${Math.round(width * 20)}" w:type="dxa"/></w:tcPr>`}<w:p><w:r><w:t xml:space="preserve">`);
+            const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+            for await (const bytes of table.streamCell(row, cell)) {
+              signal.throwIfAborted();
+              yield encoder.encode(escape(decoder.decode(bytes, {stream: true})).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">').replaceAll("\t", '</w:t><w:tab/><w:t xml:space="preserve">'));
+            }
+            yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r></w:p></w:tc>");
+          }
+          yield encoder.encode("</w:tr>");
+        }
+        yield encoder.encode("</w:tbl>");
+        continue;
+      }
+      const widowControl = await text.widowControl?.(snapshot, block);
+      const keepNext = await text.keepNext?.(snapshot, block);
+      const keepLines = await text.keepLines?.(snapshot, block);
+      const alignment = await text.alignment?.(snapshot, block);
+      const indent = await text.indent?.(snapshot, block);
       const leftIndent = indent?.left, firstLineIndent = indent?.firstLine, rightIndent = indent?.right;
-      const spacing = table ? undefined : await text.paragraphSpacing?.(snapshot, block);
+      const spacing = await text.paragraphSpacing?.(snapshot, block);
       const before = spacing?.before, after = spacing?.after;
-      const line = table ? undefined : await text.lineSpacing?.(snapshot, block);
+      const line = await text.lineSpacing?.(snapshot, block);
       yield encoder.encode(`<w:p>${heading || widowControl || keepNext || keepLines || alignment || leftIndent || firstLineIndent || rightIndent || before || after || line ? `<w:pPr>${heading ? '<w:pStyle w:val="Heading1"/>' : ""}${keepNext ? "<w:keepNext/>" : ""}${keepLines ? '<w:keepLines w:val="1"/>' : ""}${widowControl ? '<w:widowControl w:val="1"/>' : ""}${before || after || line ? `<w:spacing${before ? ` w:before="${Math.round(before * 20)}"` : ""}${after ? ` w:after="${Math.round(after * 20)}"` : ""}${line ? ` w:line="${line.line}" w:lineRule="${line.rule}"` : ""}/>` : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${leftIndent || firstLineIndent || rightIndent ? `<w:ind${leftIndent ? ` w:left="${Math.round(leftIndent * 20)}"` : ""}${firstLineIndent ? ` w:${firstLineIndent < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}</w:pPr>` : ""}`);
       const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
-      // Table blocks retain their existing flattened text route; their styles use cell offsets.
       let hasStyle = false;
-      if (text.styles && !table) for await (const run of text.styles(snapshot, block)) {
+      if (text.styles) for await (const run of text.styles(snapshot, block)) {
         if (run.uri || run.pageField || run.highlight || run.documentField?.name === "bibliography-mark" || run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign) { hasStyle = true; break; }
       }
       let pageField: "PAGE" | "NUMPAGES" | false | undefined;
@@ -91,11 +119,11 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       }
       if (bold === undefined) {
         yield encoder.encode("<w:r><w:t>");
-        for await (const bytes of text.streamBlock(snapshot, block)) yield encoder.encode(escape(decoder.decode(bytes, { stream: true })).replaceAll("\n", !table ? '</w:t><w:br/><w:t xml:space="preserve">' : "\n").replaceAll("\t", text.defaultTabStop === 36 && !table ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t"));
+        for await (const bytes of text.streamBlock(snapshot, block)) yield encoder.encode(escape(decoder.decode(bytes, { stream: true })).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">').replaceAll("\t", text.defaultTabStop === 36 ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t"));
       }
       yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>" + (pageField ? "</w:fldSimple>" : "") + (uri ? "</w:hyperlink>" : "") + (citation !== undefined ? '<w:r><w:fldChar w:fldCharType="end"/></w:r>' : ""));
       // A page marker ends the preceding paragraph; consecutive markers own blank pages.
-      if (!table && block + 1 < snapshot.count && await text.pageBreak?.(snapshot, block + 1) === "always") {
+      if (block + 1 < snapshot.count && await text.pageBreak?.(snapshot, block + 1) === "always") {
         yield encoder.encode('<w:r><w:br w:type="page"/></w:r>');
         block++;
       }

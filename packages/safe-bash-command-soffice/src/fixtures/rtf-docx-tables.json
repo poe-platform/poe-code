@@ -1,0 +1,73 @@
+[
+  {
+    "name": "plain",
+    "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 BEFORE.\\par\\pard\\plain\\f0\\fs22\\kerning1 R1C1. R1C2.\\par\\pard\\plain\\f0\\fs22\\kerning1 R2C1. R2C2.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "inputSHA256": "1a302e5b31033fa5a43c9f6acde3bdbcab941cbdd987213ac2dc6e753f6e61c7",
+    "referenceSHA256": "7a5155a5307be1fc9c787acfdfbec0003786977c9d3f69e6758e32b408936356",
+    "paragraphs": [
+      "BEFORE.",
+      "R1C1. R1C2.",
+      "R2C1. R2C2.",
+      "AFTER."
+    ],
+    "rows": [],
+    "widths": [],
+    "referenceWidths": []
+  },
+  {
+    "name": "equal",
+    "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 BEFORE.\\par\\trowd\\trgaph0\\trleft0\\cellx2160\\cellx4320\\pard\\plain\\f0\\fs22\\kerning1\\intbl R1C1.\\cell\\pard\\plain\\f0\\fs22\\kerning1\\intbl R1C2.\\cell\\row\\trowd\\trgaph0\\trleft0\\cellx2160\\cellx4320\\pard\\plain\\f0\\fs22\\kerning1\\intbl R2C1.\\cell\\pard\\plain\\f0\\fs22\\kerning1\\intbl R2C2.\\cell\\row\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "inputSHA256": "750e8374b58b53d4dc615f511c4247d2292280a828d17fcb60d170bed6e46102",
+    "referenceSHA256": "1f93bf93871772ba62faf99991665b15ab07a4b5f9f9f8466f92a6fad8c56872",
+    "paragraphs": [
+      "BEFORE.",
+      "AFTER."
+    ],
+    "rows": [
+      [
+        "R1C1.",
+        "R1C2."
+      ],
+      [
+        "R2C1.",
+        "R2C2."
+      ]
+    ],
+    "widths": [
+      2160,
+      2160
+    ],
+    "referenceWidths": [
+      2160,
+      2159
+    ]
+  },
+  {
+    "name": "unequal",
+    "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 BEFORE.\\par\\trowd\\trgaph0\\trleft0\\cellx1440\\cellx5760\\pard\\plain\\f0\\fs22\\kerning1\\intbl R1C1.\\cell\\pard\\plain\\f0\\fs22\\kerning1\\intbl R1C2.\\cell\\row\\trowd\\trgaph0\\trleft0\\cellx1440\\cellx5760\\pard\\plain\\f0\\fs22\\kerning1\\intbl R2C1.\\cell\\pard\\plain\\f0\\fs22\\kerning1\\intbl R2C2.\\cell\\row\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "inputSHA256": "861f20941fda2c8d4cbd09c8df0ad3cd799d95a82048794f4c82be761db1ca63",
+    "referenceSHA256": "e3f172cc0f8d4a7be0a10fb3d778cb4bb1331383af53a84e8c5eda482492f441",
+    "paragraphs": [
+      "BEFORE.",
+      "AFTER."
+    ],
+    "rows": [
+      [
+        "R1C1.",
+        "R1C2."
+      ],
+      [
+        "R2C1.",
+        "R2C2."
+      ]
+    ],
+    "widths": [
+      1440,
+      4320
+    ],
+    "referenceWidths": [
+      1440,
+      4319
+    ]
+  }
+]

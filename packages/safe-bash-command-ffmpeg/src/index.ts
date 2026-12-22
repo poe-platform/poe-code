@@ -11993,6 +11993,7 @@ export function evalSyncFfmpeg(
       const bytes = encodeApngFrames(track.decodedVideoFrames.slice(0, maxVideoFrames), apngPlays, finalDelay, budget);
       return writeFileSync(outputTarget, bytes) ? "" : undefined;
     }
+    if (videoCodec === "libwebp_anim") return undefined;
     if (formatImageSequence(outputTarget, outputStartNumber ?? 1) !== undefined ||
         (outPlugin?.id === "image2" && videoCodec !== "copy" && imageOutputFormat(videoCodec, outputTarget.split(".").pop()?.toLowerCase() ?? "") === "png")) {
       if (videoCodec !== undefined && videoCodec !== "copy" && !imageEncoders.includes(videoCodec)) return undefined;
@@ -12467,7 +12468,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         let muxStatsTarget: string | undefined;
         let muxStatsFormat = "{fidx} {sidx} {n} {t}";
         let encoderStatsTarget: string | undefined;
-        let gifLoop = 0;
+        let gifLoop: number | undefined;
         let gifFlags = 3;
         let outputStartNumber: number | undefined;
         let updateImage = false;
@@ -15711,6 +15712,11 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
 
             const imagePipe = outputFormat === "image2pipe";
             const imageOutput = imagePipe || outPlugin?.id === "image2";
+            const webpAnimation = videoCodec === "libwebp_anim" &&
+              (outputFormat ?? outputTarget.split(".").pop()?.toLowerCase()) === "webp";
+            if (webpAnimation && gifLoop !== undefined && gifLoop < 0) {
+              throw new Error("WebP output -loop must be an integer from 0 to 65535");
+            }
             const numberedImageOutput = !imagePipe && formatImageSequence(outputTarget, outputStartNumber ?? 1) !== undefined;
             if ((imageOutput || numberedImageOutput) && videoCodec !== "copy" && features.videoTranscode === false) {
               throw new Error("Video transcoding is disabled by consumer feature configuration");
@@ -25615,7 +25621,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             }
 
             // Image files share frame processing and encoding.
-            if (imagePipe || (imageOutput && !isStdout(outputTarget)) || numberedImageOutput) {
+            if (webpAnimation || imagePipe || (imageOutput && !isStdout(outputTarget)) || numberedImageOutput) {
               const outExt = imagePipe ? "jpg" : outputTarget.split(".").pop()?.toLowerCase() ?? "png";
               const imgPlugin = registry.findByFilename(`x.${outExt}`);
               if (!planeOutput && videoCodec === undefined && (!imgPlugin || !imgPlugin.canMux)) {
@@ -25641,6 +25647,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               const constantRate = ["auto", "-1", "cfr", "1"].includes(videoSync);
               let nextPts = (frames[0]?.ptsSeconds ?? 0) / duration;
               let idx = 0;
+              const webpFrames: MediaVideoFrame[] = [];
               if (planeOutput && rawPixelFormat !== undefined &&
                   rawPixelFormat !== "yuv420p" && rawPixelFormat !== "yuv422p" && rawPixelFormat !== "yuv444p") {
                 throw new Error(`Unsupported image2 plane pixel format '${rawPixelFormat}'`);
@@ -25660,7 +25667,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const previousCopies = constantRate && delta0 > 1.1 ? Math.max(0, Math.round(delta0 - 0.6)) : 0;
                 if (!Number.isSafeInteger(copies)) throw new Error("Invalid output frame timestamp");
                 for (let copy = 0; copy < copies && idx < limit; copy++, idx++, nextPts++) {
-                  if (idx > 0 && !imagePipe && !numberedImageOutput && !updateImage && !strftime) {
+                  if (idx > 0 && !webpAnimation && !imagePipe && !numberedImageOutput && !updateImage && !strftime) {
                     throw new Error("Cannot write more than one file with the same name. Use a numbered pattern or -update 1.");
                   }
                   budget.checkCpu();
@@ -25668,6 +25675,16 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   budget.checkDuration((idx + 1) * duration);
                   const f = copy < previousCopies && sourceIndex > 0 ? frames[sourceIndex - 1]! : source;
                   if (copy > 0) budget.recordFrame(f.width, f.height);
+                  if (webpAnimation) {
+                    if (webpFrames.length && (f.width !== webpFrames[0]!.width || f.height !== webpFrames[0]!.height)) {
+                      throw new Error("WebP frames must have the same dimensions");
+                    }
+                    budget.allocateMemory(f.width * f.height * 4 + 128);
+                    webpFrames.push({ ...f, ptsSeconds: constantRate ? nextPts * duration : source.ptsSeconds,
+                      durationSeconds: constantRate ? duration : source.durationSeconds });
+                    await yieldTurn(context.signal);
+                    continue;
+                  }
                   const number = framePts
                     ? Math.round(Math.round((constantRate ? nextPts * duration : source.ptsSeconds) / imageTimeBase)
                       * imageTimeBase / outputTimeBase)
@@ -25767,7 +25784,35 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   await writeImage(fullOutPath, encoded);
                 }
               }
-              if (imagePipe) {
+              if (webpAnimation) {
+                const first = webpFrames[0];
+                if (!first) throw new Error("No video frame in the requested presentation interval");
+                const { width, height } = first;
+                const frameSize = width * height * 4;
+                const data = new Uint8Array(frameSize * webpFrames.length);
+                const delay: number[] = [];
+                for (const [index, frame] of webpFrames.entries()) {
+                  budget.checkCpu();
+                  context.signal?.throwIfAborted();
+                  data.set(frame.data, index * frameSize);
+                  // libwebp_anim truncates absolute timestamps to milliseconds.
+                  // At EOF it uses the final frame's duration for the last interval.
+                  delay.push(index + 1 < webpFrames.length
+                    ? Math.trunc(webpFrames[index + 1]!.ptsSeconds * 1000) - Math.trunc(frame.ptsSeconds * 1000)
+                    : Math.trunc(frame.durationSeconds * 1000));
+                  await yieldTurn(context.signal);
+                }
+                budget.checkDuration(delay.reduce((total, value) => total + value, 0) / 1000);
+                const bytes = encodeImage(makeRgbaImg(width, height * webpFrames.length, data), {
+                  format: "webp", pageHeight: height, delay, loop: gifLoop ?? 1
+                }).data;
+                budget.checkOutputBytes(bytes.byteLength);
+                budget.checkCpu();
+                await yieldTurn(context.signal);
+                if (firstOutput) progressSize = bytes.byteLength;
+                await writeMediaOutput(context, outputTarget, bytes, budget);
+                budget.releaseMemory((frameSize + 128) * webpFrames.length);
+              } else if (imagePipe) {
                 const bytes = concatBytes(imagePackets);
                 await writeMediaOutput(context, outputTarget, bytes, budget);
               }
@@ -25994,7 +26039,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               seekable: !isStdout(outputTarget) && !outputTarget.startsWith("md5:"),
               live,
               format: outputFormat ?? outExt,
-              gifLoop,
+              gifLoop: gifLoop ?? 0,
               gifFlags,
               writeHeader,
               writeBext,

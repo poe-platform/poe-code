@@ -248,6 +248,8 @@ With BT709 input and output, `irange=tv:range=pc` expands limited-range Y, U and
 
 For animated GIF or APNG input, `-ignore_loop 0` honors the authored play count. Bound infinite animations with `-frames:v` or `-t`. The default and `-ignore_loop 1` read one play.
 
+`-c:v libwebp_anim out.webp` writes all selected frames into one WebP animation, with millisecond frame timing. Output `-loop 0` repeats indefinitely; `-loop 2` sets two plays, and the default is one. `-frames:v` limits the animation; a single frame produces a still WebP. Use `-f webp pipe:1` to write the animation to stdout.
+
 `stereo3d=in=sbsl:out=sbsl` forwards every frame unchanged when input and output layouts match, including an odd final alternating-eye frame. The `tbl`, `tbr`, `tb2l`, and `tb2r` aliases match `abl`, `abr`, `ab2l`, and `ab2r`. Native samples, frame dimensions, and timing are preserved.
 
 Stereo modes also accept FFmpeg numeric values: `stereo3d=in=18:out=14` matches `in=sbsl:out=ml`; use `out=15` for the right eye. Numeric and named modes can be mixed.

@@ -18,7 +18,12 @@ fn retry_parameters_replace_opaque_fields_and_preserve_original_arguments() {
     );
     assert!(matches!(
         retry
-            .process_result(input, &value(r#"{"roots":{}}"#), &["roots/list".into()])
+            .process_result(
+                input,
+                &value(r#"{"roots":{}}"#),
+                &["roots/list".into()],
+                false
+            )
             .unwrap(),
         ResultAction::Inputs(_)
     ));
@@ -45,7 +50,8 @@ fn malformed_complete_results_and_missing_subcapabilities_are_rejected() {
             .process_result(
                 value(r#"{"resultType":"complete","tools":[]}"#),
                 &value("{}"),
-                &[]
+                &[],
+                false,
             )
             .unwrap_err()
             .message,
@@ -59,11 +65,33 @@ fn malformed_complete_results_and_missing_subcapabilities_are_rejected() {
             ),
             &value("{}"),
             &["roots/list".into()],
+            false,
         )
         .unwrap_err();
     assert_eq!(error.code, -32021);
     assert_eq!(
         error.data,
         Some(value(r#"{"requiredCapabilities":{"roots":{}}}"#))
+    );
+}
+
+#[test]
+fn deferred_inputs_are_validated_without_requiring_local_handlers() {
+    let input = value(
+        r#"{"resultType":"input_required","requestState":"saved","inputRequests":{"root":{"method":"roots/list"}}}"#,
+    );
+    let mut retry = RetryState::new("tools/call".into(), None);
+    assert_eq!(
+        retry
+            .process_result(input.clone(), &value(r#"{"roots":{}}"#), &[], true)
+            .unwrap(),
+        ResultAction::Deferred(input.clone())
+    );
+    assert_eq!(
+        retry
+            .process_result(input, &value("{}"), &[], true)
+            .unwrap_err()
+            .code,
+        -32021
     );
 }

@@ -12,6 +12,7 @@ pub struct InputRequest {
 pub enum ResultAction {
     Complete(Value),
     Inputs(Vec<InputRequest>),
+    Deferred(Value),
 }
 pub struct RetryState {
     method: String,
@@ -35,6 +36,7 @@ impl RetryState {
         result: Value,
         capabilities: &Value,
         handlers: &[String],
+        defer_inputs: bool,
     ) -> Result<ResultAction, RpcError> {
         let kind = result.get("resultType");
         if !matches!(&result, Value::Object(_))
@@ -99,6 +101,9 @@ impl RetryState {
         };
         if requests.len() > 64 {
             return Err(error(-32600, "MCP input request limit exceeded"));
+        }
+        if defer_inputs {
+            return Ok(ResultAction::Deferred(result));
         }
         let mut inputs = Vec::with_capacity(requests.len());
         for (key, request) in requests {

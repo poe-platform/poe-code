@@ -17,7 +17,7 @@ fn invalid_skill_manifests_and_missing_cache_metadata_are_rejected() {
     let capabilities = json::parse(b"{}", Limits::default()).unwrap();
     assert!(
         RetryState::new("skills/list".into(), None)
-            .process_result(complete, &capabilities, &[])
+            .process_result(complete, &capabilities, &[], false)
             .is_err()
     );
 }

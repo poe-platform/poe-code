@@ -37,6 +37,15 @@ export declare class McpError extends Error {
   readonly data?: unknown;
   constructor(code: number, message: string, data?: unknown);
 }
+export declare class McpInputRequiredError extends Error {
+  readonly name: "McpInputRequiredError";
+  readonly result: {
+    resultType: "input_required";
+    requestState?: unknown;
+    inputRequests?: Record<string, { method: string; params?: unknown }>;
+  };
+  constructor(result: McpInputRequiredError["result"]);
+}
 export declare function parseJsonRpcMessage(line: string): ParsedJsonRpcMessage;
 export declare const ERROR_PARSE: -32700;
 export declare const ERROR_INVALID_REQUEST: -32600;
@@ -45,6 +54,7 @@ export declare const ERROR_INVALID_PARAMS: -32602;
 export declare const ERROR_INTERNAL: -32603;
 
 export interface JsonRpcRequestOptions {
+  deferInputRequests?: boolean;
   signal?: AbortSignal;
   timeoutMs?: number | null;
   onRequestId?: (id: RequestId) => void;
@@ -179,11 +189,14 @@ export interface McpClientOptions {
 }
 
 export interface CallToolParams {
+    requestState?: unknown;
+    inputResponses?: Record<string, unknown>;
     name: string;
     arguments?: Record<string, unknown>;
 }
 
 export interface CallToolOptions {
+    deferInputRequests?: boolean;
     signal?: AbortSignal;
     progressToken?: ProgressToken;
 }

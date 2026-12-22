@@ -218,7 +218,10 @@ export class McpClient {
     };
   }
   async callTool(params, options = {}) {
-    options = { signal: options.signal, progressToken: options.progressToken };
+    options = { signal: options.signal, progressToken: options.progressToken, deferInputRequests: options.deferInputRequests };
+    if (this.#layer?.requestMetadata === undefined &&
+        (params.requestState !== undefined || params.inputResponses !== undefined))
+      throw new Error("MCP continuation requires protocol version 2026-07-28");
     unwrap(this.#core.checkCapability("tools"));
     options.signal?.throwIfAborted();
     const layer = this.#layer;
@@ -240,6 +243,7 @@ export class McpClient {
     };
     try {
       const pending = layer.sendRequest("tools/call", requestParams, {
+        deferInputRequests: options.deferInputRequests,
         signal: options.signal,
         onRequestId(next) {
           id = next;

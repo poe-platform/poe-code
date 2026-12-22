@@ -330,6 +330,7 @@ impl NativeRetryState {
         result: Unknown<'_>,
         metadata: Unknown<'_>,
         handlers: Vec<String>,
+        defer_inputs: Option<bool>,
     ) -> Result<convert::NativeJson> {
         let result = input::read(&env, result, input::Mode::Json)?.unwrap_or(Value::Null);
         let metadata = input::read(&env, metadata, input::Mode::Json)?
@@ -339,13 +340,18 @@ impl NativeRetryState {
             .cloned()
             .unwrap_or_else(|| Value::Object(vec![]));
         Ok(
-            match self
-                .state
-                .borrow_mut()
-                .process_result(result, &capabilities, &handlers)
-            {
+            match self.state.borrow_mut().process_result(
+                result,
+                &capabilities,
+                &handlers,
+                defer_inputs.unwrap_or(false),
+            ) {
                 Ok(ResultAction::Complete(result)) => convert::NativeJson(object(vec![
                     ("type", text("complete")),
+                    ("result", result),
+                ])),
+                Ok(ResultAction::Deferred(result)) => convert::NativeJson(object(vec![
+                    ("type", text("deferred")),
                     ("result", result),
                 ])),
                 Ok(ResultAction::Inputs(requests)) => convert::NativeJson(object(vec![

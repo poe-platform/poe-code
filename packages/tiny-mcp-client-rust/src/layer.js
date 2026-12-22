@@ -1,5 +1,5 @@
 import { createRequire } from "node:module";
-import { McpError } from "./index.js";
+import { McpError, McpInputRequiredError } from "./index.js";
 const { NativeMessageLayer, NativeRetryState, validateRequestTimeout } = createRequire(import.meta.url)(
   "./tiny-mcp-client-rust.node"
 );
@@ -161,9 +161,10 @@ export class JsonRpcMessageLayer {
         if (this.requestMetadata === undefined) return result;
         if (retry === undefined) retry = new NativeRetryState(method, params);
         const action = unwrap(
-          retry.processResult(result, this.requestMetadata, [...this.#inputHandlers.keys()])
+          retry.processResult(result, this.requestMetadata, [...this.#inputHandlers.keys()], options.deferInputRequests ?? false)
         );
         if (action.type === "complete") return action.result;
+        if (action.type === "deferred") throw new McpInputRequiredError(action.result);
         for (const request of action.requests) {
           if (this.#disposed !== undefined) throw this.#disposed;
           controller.signal.throwIfAborted();

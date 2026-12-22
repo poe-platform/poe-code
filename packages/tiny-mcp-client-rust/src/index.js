@@ -15,6 +15,13 @@ export class McpError extends Error {
     this.data = data;
   }
 }
+export class McpInputRequiredError extends Error {
+  name = "McpInputRequiredError";
+  constructor(result) {
+    super("MCP requires external input");
+    this.result = result;
+  }
+}
 export function parseJsonRpcMessage(line) {
   const parsed = native.parseJsonRpcMessage(line);
   if (parsed.type === "invalid")

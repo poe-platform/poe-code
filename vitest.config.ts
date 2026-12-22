@@ -212,7 +212,7 @@ export default defineConfig({
     reporters: [path.resolve(__dirname, "scripts/vitest-immediate-reporter.mjs")],
     globals: true,
     environment: "node",
-    pool: "threads",
+    pool: "forks",
     include: [
       "src/**/*.test.ts", // Collocated unit tests
       "tests/helpers/**/*.test.ts", // Test helper tests

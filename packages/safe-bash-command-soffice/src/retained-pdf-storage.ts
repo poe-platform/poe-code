@@ -541,7 +541,7 @@ export class RetainedPdf {
       }
     }
   }
-  async image(image: NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>, placement: {x: number; y: number; width: number; height: number; rotation?: number}, crop?: RetainedImage["crop"], opacity = 1, frameBorders?: RetainedImage["frameBorders"], frameShadow?: RetainedImage["frameShadow"], framePadding?: RetainedImage["framePadding"]): Promise<void> {
+  async image(image: NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>, placement: {x: number; y: number; width: number; height: number; rotation?: number}, crop?: RetainedImage["crop"], opacity = 1, frameBorders?: RetainedImage["frameBorders"], frameShadow?: RetainedImage["frameShadow"], framePadding?: RetainedImage["framePadding"], drawShadow?: RetainedImage["drawShadow"]): Promise<void> {
     if (opacity === 0) return;
     if (image.chart) { await renderDocxChart(this, this.storage, image, placement, this.context); return; }
     const values = [image.width, image.height, image.components, Number(image.jpeg), image.position, image.size, image.alpha];
@@ -549,6 +549,11 @@ export class RetainedPdf {
     const rotation = placement.rotation ? docxImageRotationMatrix(placement.rotation, placement.x, placement.y, placement.width, placement.height).map(formatPdfNumber).join(" ") + " cm\n" : "";
     let {x, y, width, height} = placement;
     await this.append(`q\n${rotation}`);
+    if (drawShadow) {
+      await this.append("q\n");
+      await this.fillOpacity(drawShadow.opacity);
+      await this.append(`${[16, 8, 0].map(shift => (drawShadow.color >> shift & 255) / 255).join(" ")} rg\n${formatPdfNumber(Math.min(x, x + width) + drawShadow.x)} ${formatPdfNumber(Math.min(y, y + height) - drawShadow.y)} ${formatPdfNumber(Math.abs(width))} ${formatPdfNumber(Math.abs(height))} re f\nQ\n`);
+    }
     if (frameShadow) {
       const box = odtPictureShadowBox(frameShadow, Math.min(x, x + width), Math.min(y, y + height), Math.abs(width), Math.abs(height));
       // Writer paints RGB frame edges, ignoring draw:shadow-opacity.

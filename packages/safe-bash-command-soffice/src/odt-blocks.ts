@@ -1,4 +1,5 @@
 import {odtPictureShadow} from "./odt-picture-shadow.js";
+import {odtPictureDrawShadow} from "./odt-picture-draw-shadow.js";
 import { invertPicturePixels } from "./odt-picture-inversion.js";
 import {odfBorders} from "./odp-cell-borders.js";
 import {odtPictureTone, applyPictureTone} from "./odt-picture-tone.js";
@@ -72,7 +73,8 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     }
   }
   const graphic = (name: string | undefined) => {
-    const local = name === undefined ? undefined : styles.get(`graphic:${name}`)?.children.find(child => child.localName === "graphic-properties");
+    const localStyle = name === undefined ? undefined : styles.get(`graphic:${name}`);
+    const local = localStyle?.children.find(child => child.localName === "graphic-properties");
     // Writer applies local adjustments, not the named parent's values.
     const blue = word ? odtImageBlue(local && attribute(local, "blue")) : 0;
     const gamma = word ? odtImageGamma(local && attribute(local, "gamma")) : 1;
@@ -98,6 +100,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     if (word) framePadding = {...odtGraphicMargins(new Map(defaults?.attributes.map(item => [item.localName, item.value])), "padding"), ...framePadding};
     return {
       blue, gamma,
+      drawShadow: word && local ? odtPictureDrawShadow(new Map(local.attributes.map(item => [item.localName, item.value])), localStyle && attribute(localStyle, "parent-style-name")) : undefined,
       clip: clip ?? (defaults && attribute(defaults, "clip")),
       colorMode: colorMode ?? (defaults && attribute(defaults, "color-mode")),
       frameShadow: word ? odtPictureShadow(shadow) : undefined,
@@ -438,7 +441,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
               const image = frame(part);
               if (image && mixed && attribute(part, "anchor-type") === "as-char") {
                 styles.push({start: text.length, end: text.length + 1, bold: false, italic: false,
-                  image: {bytes: image.imageBytes!, frameShadow: image.frameShadow, framePadding: image.framePadding, frameBorders: image.frameBorders, opacity: image.imageOpacity, width: image.width!, height: image.height!, ...(image.rotation ? {rotation: image.rotation, margins: image.imageMargins} : {}), crop: image.crop, flipHorizontal: image.flipHorizontal}});
+                  image: {bytes: image.imageBytes!, frameShadow: image.frameShadow, drawShadow: image.drawShadow, framePadding: image.framePadding, frameBorders: image.frameBorders, opacity: image.imageOpacity, width: image.width!, height: image.height!, ...(image.rotation ? {rotation: image.rotation, margins: image.imageMargins} : {}), crop: image.crop, flipHorizontal: image.flipHorizontal}});
                 text += "\ufffc";
                 ignoreLeadingSpace = false;
               } else { flush(); if (image) blocks.push(image); }

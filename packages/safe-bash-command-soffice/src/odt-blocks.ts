@@ -27,9 +27,15 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
   const namedStyles = new Set<XmlElement>();
   const faceScopes = new Map<XmlElement, Map<string, XmlElement>>();
   let word = false, bodyGlyphPaint = true;
+  let bibliographyPrefix = "[", bibliographySuffix = "]", bibliographyNumbered = false;
   let firstParagraph: XmlElement | undefined, firstMaster: XmlElement | undefined;
   const collect = (element: XmlElement, faces = new Map<string, XmlElement>(), pageStoryStyles = false) => {
     if (element.localName === "text") word = true;
+    if (element.localName === "bibliography-configuration") {
+      bibliographyPrefix = attribute(element, "prefix") ?? "";
+      bibliographySuffix = attribute(element, "suffix") ?? "";
+      bibliographyNumbered = ["true", "1"].includes(attribute(element, "numbered-entries") ?? "false");
+    }
     // Match retained ODT: authored frame directions outside lr-tb stay on
     // their existing path until writing modes are imported for layout.
     if (element.localName === "paragraph-properties" || element.localName === "page-layout-properties") {
@@ -420,6 +426,14 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
         text += value;
       };
       const inline = (element: XmlElement, format: ReturnType<typeof font>) => {
+        if (word && !bibliographyNumbered && element.localName === "bibliography-mark") {
+          const identifier = attribute(element, "identifier") ?? "";
+          // Imported DOCX CITATION marks keep their cached title display.
+          if (!identifier.trimStart().startsWith("CITATION")) {
+            append(bibliographyPrefix + identifier + bibliographySuffix, format);
+            return;
+          }
+        }
         if (word && element.localName === "tab") {
           append("\t", format, true);
           explicitTabs = true;

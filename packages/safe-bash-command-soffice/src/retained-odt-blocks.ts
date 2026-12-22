@@ -82,19 +82,18 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     for await (const bytes of source.xml.value(range, true)) value += decoder.decode(bytes, {stream: true});
     return value + decoder.decode();
   };
-  let bibliographyNumbered = false;
+  let bibliographyNumbered = false, bibliographyByPosition = true;
   let bibliographyPrefix = "[", bibliographySuffix = "]";
   for (const source of [definitions, index]) {
     if (!source) continue;
     for await (const configuration of source.elements(0, source.count, ["bibliography-configuration"], true)) {
-      bibliographyNumbered = ["true", "1"].includes(await attribute(configuration, "numbered-entries", 64, source) ?? "")
-        && !["false", "0"].includes(await attribute(configuration, "sort-by-position", 64, source) ?? "");
-      if (!bibliographyNumbered) continue;
-      bibliographyPrefix = await attribute(configuration, "prefix", 4096, source) ?? "[";
-      bibliographySuffix = await attribute(configuration, "suffix", 4096, source) ?? "]";
+      bibliographyNumbered = ["true", "1"].includes(await attribute(configuration, "numbered-entries", 64, source) ?? "");
+      bibliographyByPosition = !["false", "0"].includes(await attribute(configuration, "sort-by-position", 64, source) ?? "");
+      bibliographyPrefix = await attribute(configuration, "prefix", 4096, source) ?? (bibliographyNumbered ? "[" : "");
+      bibliographySuffix = await attribute(configuration, "suffix", 4096, source) ?? (bibliographyNumbered ? "]" : "");
     }
   }
-  const bibliographyNumbers = bibliographyNumbered ? await retainOdtBibliographySequence(index, storage, signal) : undefined;
+  const bibliographyNumbers = bibliographyNumbered && bibliographyByPosition ? await retainOdtBibliographySequence(index, storage, signal) : undefined;
   const pageStyles = new SpanMap(storage, signal), rowStyles = new SpanMap(storage, signal);
   const strokeDashes = new SpanMap(storage, signal), markers = new SpanMap(storage, signal);
   const graphicStyles = new SpanMap(storage, signal), cellStyles = new SpanMap(storage, signal), tableStyles = new SpanMap(storage, signal), columnStyles = new SpanMap(storage, signal);
@@ -604,14 +603,32 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       const pageCount = token.kind === "start-name" && await index.name(token.range) === "page-count";
       let pageField = false, pageFieldFormat = 0, fieldEnd = at;
       let bibliography: SofficeSnapshot | undefined;
-      if (bibliographyNumbers && token.kind === "start-name" && await index.name(token.range) === "bibliography-mark") {
+      if ((bibliographyNumbers || !presentation && !bibliographyNumbered) && token.kind === "start-name" && await index.name(token.range) === "bibliography-mark") {
         for await (const mark of index.elements(at, end, ["bibliography-mark"], true)) {
-          const number = await bibliographyNumbers.get(BigInt(mark.first));
+          const number = await bibliographyNumbers?.get(BigInt(mark.first));
           if (number !== undefined) {
             const bytes = new TextEncoder().encode(`${bibliographyPrefix}${number}${bibliographySuffix}`);
             bibliography = {position: await storage.append(bytes), size: bytes.length};
-            fieldEnd = mark.end;
+          } else if (!bibliographyNumbered) {
+            const identifier = await index.attribute(mark, "identifier");
+            const position = storage.allocate(0);
+            let size = 0, head = "";
+            const decoder = new TextDecoder();
+            const prefix = new TextEncoder().encode(bibliographyPrefix);
+            await storage.append(prefix); size += prefix.length;
+            if (identifier) for await (const bytes of xml.value(identifier, true)) {
+              signal.throwIfAborted();
+              if (head.length < 8) head = (head + decoder.decode(bytes, {stream: true})).trimStart().slice(0, 8);
+              await storage.append(bytes); size += bytes.length;
+            }
+            // Imported DOCX CITATION marks already carry their title display.
+            if (!head.startsWith("CITATION")) {
+              const suffix = new TextEncoder().encode(bibliographySuffix);
+              await storage.append(suffix); size += suffix.length;
+              bibliography = {position, size};
+            }
           }
+          if (bibliography) fieldEnd = mark.end;
           break;
         }
       }

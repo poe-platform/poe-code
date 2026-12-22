@@ -42,8 +42,8 @@ test("small XLSX listing reuses metadata windows and preserves every extracted m
         assert.deepEqual(names, expected.map(([name]) => name));
         t.diagnostic(JSON.stringify({ reads, stats, tailReads }));
         assert.ok(tailReads <= 3, `repeated tail-window reads: ${tailReads}`);
-        assert.ok(reads < 180, `filesystem reads: ${reads}`);
-        assert.ok(stats < 380, `filesystem getattr calls: ${stats}`);
+        assert.ok(reads < 125, `filesystem reads: ${reads}`);
+        assert.ok(stats < 250, `filesystem getattr calls: ${stats}`);
         for (let index = 0; index < expected.length; index++) {
           const entry = await archive.entries.get(index);
           const bytes = await collectBytes(decodeZipEntry(entry, limits, signal), { signal });

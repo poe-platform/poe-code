@@ -413,9 +413,10 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
     if (next > centralEnd) fail("ZIP truncated central metadata");
     zipDiskRecord(profile.disks, offset, next);
     number(commentLength, limits.maxTextBytes, "entry comment");
-    const rawName = (await bytes.subarray(offset + 46, offset + 46 + nameLength));
-    const centralExtra = (await bytes.subarray(offset + 46 + nameLength, next - commentLength));
-    const comment = (await bytes.subarray(next - commentLength, next));
+    const centralBytes = await bytes.subarray(offset + 46, next);
+    const rawName = centralBytes.subarray(0, nameLength);
+    const centralExtra = centralBytes.subarray(nameLength, nameLength + extraLength);
+    const comment = centralBytes.subarray(nameLength + extraLength);
     if (flags & 0x800) text(comment);
     const centralMetadata = extras(centralExtra, rawName, comment, true, limits, profile.unicode === "ignore" || profile.unicode === "local", profile.onUnicodeMismatch, profile.retain);
     if (Boolean(centralMetadata.aes) !== (method === 99)) fail("ZIP inconsistent AES method and extra field");
@@ -440,9 +441,10 @@ async function openZipDirectory(input: Uint8Array | ZipReadSource, limits: Archi
     zipDiskRecord(profile.disks, local, payloadStart);
     let payloadEnd = payloadStart + compressedSize;
     if (payloadEnd > centralStart) fail("ZIP truncated or overlapping local payload");
-    const localName = (await bytes.subarray(local + 30, local + 30 + localNameLength));
+    const localBytes = await bytes.subarray(local + 30, payloadStart);
+    const localName = localBytes.subarray(0, localNameLength);
     if (!equal(rawName, localName)) fail("ZIP central/local filename mismatch");
-    const localExtra = (await bytes.subarray(local + 30 + localNameLength, payloadStart));
+    const localExtra = localBytes.subarray(localNameLength);
     const localMetadata = extras(localExtra, localName, comment, false, limits, profile.unicode === "ignore" || profile.unicode === "local", undefined, profile.retain);
     if (aes ? !localMetadata.aes || aes.version !== localMetadata.aes.version || aes.strength !== localMetadata.aes.strength || aes.method !== localMetadata.aes.method : localMetadata.aes !== undefined) fail("ZIP central/local AES metadata mismatch");
     const localEffective = nameFrom(localName, flags, localMetadata, limits, versionMadeBy, profile.unicode);

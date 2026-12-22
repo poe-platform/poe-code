@@ -8,6 +8,32 @@ export function finalizeBundledRuntime(directory) {
   // Keep the calendar pair together; dependency-free leaves qualify
   // independently. Retain complete canonical packages, including types/licenses.
   const modules = path.join(directory, "dist/node_modules");
+  // Static JSON imports let downstream standalone bundles retain CSS-tree's data.
+  const cssTree = path.join(modules, "css-tree");
+  if (fs.existsSync(path.join(cssTree, "package.json"))) {
+    const { name, version } = JSON.parse(fs.readFileSync(path.join(cssTree, "package.json"), "utf8"));
+    assert.equal(name, "css-tree", "Unexpected CSS-tree package");
+    assert.equal(version, "3.2.1", "Requalify bundled CSS-tree JSON imports after an upgrade");
+    for (const [file, imports] of [
+      ["data-patch", [["patch", "../data/patch.json"]]],
+      ["data", [["mdnAtrules", "mdn-data/css/at-rules.json"], ["mdnProperties", "mdn-data/css/properties.json"], ["mdnSyntaxes", "mdn-data/css/syntaxes.json"]]],
+      ["version", [["metadata", "../package.json"]]]
+    ]) {
+      const filename = path.join(cssTree, "lib", file + ".js");
+      let source = fs.readFileSync(filename, "utf8")
+        .replace("import { createRequire } from 'module';\n", "")
+        .replace("const require = createRequire(import.meta.url);\n", "");
+      for (const [binding, target] of imports) {
+        const statement = `import ${binding} from '${target}' with { type: 'json' };`;
+        source = source.replace(file === "version" ? `export const { version } = require('${target}');` : `const ${binding} = require('${target}');`,
+          statement + (file === "version" ? "\nexport const { version } = metadata;" : ""));
+        assert.ok(source.includes(statement), "Unexpected CSS-tree JSON loader: " + filename);
+      }
+      assert.ok(!source.includes("createRequire") && !source.includes("require("), "Unbundled CSS-tree JSON loader: " + filename);
+      fs.writeFileSync(filename, source);
+    }
+  }
+
   // Retain each package's main, module, unpkg, types and licenses.
   for (const filename of [
     "pdf-lib/yarn.lock", "@pdf-lib/upng/yarn.lock",

@@ -5,6 +5,47 @@ import { finalizePublicPackage, publicBundledManifest, removeDevelopmentArtifact
 vi.mock("node:fs", async () => ({ default: (await import("memfs")).fs }));
 
 describe("standalone public npm artifacts", () => {
+  it("makes CSS-tree JSON data available to standalone ESM bundles", () => {
+    const root = "/package", css = root + "/dist/node_modules/css-tree";
+    const loader = "import { createRequire } from 'module';\n\nconst require = createRequire(import.meta.url);\n";
+    vol.reset();
+    vol.fromJSON({
+      [root + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash" }),
+      [css + "/package.json"]: JSON.stringify({ name: "css-tree", version: "3.2.1" }),
+      [css + "/lib/data-patch.js"]: loader + "const patch = require('../data/patch.json');\nexport default patch;\n",
+      [css + "/lib/data.js"]: loader + "import patch from './data-patch.js';\n"
+        + "const mdnAtrules = require('mdn-data/css/at-rules.json');\n"
+        + "const mdnProperties = require('mdn-data/css/properties.json');\n"
+        + "const mdnSyntaxes = require('mdn-data/css/syntaxes.json');\nexport default { patch, mdnAtrules, mdnProperties, mdnSyntaxes };\n",
+      [css + "/lib/version.js"]: loader + "export const { version } = require('../package.json');\n",
+      [css + "/data/patch.json"]: '{"properties":{"fill":"<color>"}}',
+      [css + "/cjs/data.cjs"]: "module.exports = require('../data/patch.json');",
+      [css + "/LICENSE"]: "CSS-tree license"
+    });
+    const original = vol.toJSON();
+    removeDevelopmentArtifacts(root);
+    for (const [file, binding, target] of [
+      ["data-patch", "patch", "../data/patch.json"],
+      ["data", "mdnAtrules", "mdn-data/css/at-rules.json"],
+      ["data", "mdnProperties", "mdn-data/css/properties.json"],
+      ["data", "mdnSyntaxes", "mdn-data/css/syntaxes.json"],
+      ["version", "metadata", "../package.json"]
+    ]) {
+      const source = fs.readFileSync(css + "/lib/" + file + ".js", "utf8") as string;
+      expect(source).toContain("import " + binding + " from '" + target + "' with { type: 'json' };");
+      expect(source).not.toContain("createRequire");
+      expect(source).not.toContain("require(");
+    }
+    expect(fs.readFileSync(css + "/lib/version.js", "utf8")).toContain("export const { version } = metadata;");
+    for (const [filename, contents] of Object.entries(original)) {
+      if (!filename.startsWith(css + "/lib/")) expect(fs.readFileSync(filename, "utf8")).toBe(contents);
+    }
+    const once = vol.toJSON();
+    removeDevelopmentArtifacts(root);
+    expect(vol.toJSON()).toEqual(once);
+    fs.writeFileSync(css + "/package.json", JSON.stringify({ name: "css-tree", version: "3.2.2" }));
+    expect(() => removeDevelopmentArtifacts(root)).toThrow("Requalify bundled CSS-tree JSON imports after an upgrade");
+  });
   it("omits development fixtures from the root's bundled SafeJS while retaining runtime and licenses", () => {
     const root = "/package";
     const modules = root + "/dist/node_modules/@poe-code/safe-js/dist/node_modules";

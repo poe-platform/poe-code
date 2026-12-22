@@ -25,6 +25,16 @@ export function formatIntrospectionOutput(
     if (Object.hasOwn(filterHelp, name)) return filterHelp[name as keyof typeof filterHelp];
   }
 
+  if ((flag === "-h" || flag === "-?" || flag === "-help" || flag === "--help") && target?.startsWith("demuxer=")) {
+    const name = target.slice("demuxer=".length);
+    const plugin = plugins.find(plugin => plugin.canDemux && plugin.formatName.split(",").includes(name));
+    if (!plugin) return `Unknown format '${name}'.\n`;
+    return `Demuxer ${plugin.formatName} [${plugin.formatLongName}]:\n`
+      + (plugin.id === "wav" ? "WAV demuxer AVOptions:\n"
+        + "  -ignore_length     <boolean>    .D......... Ignore length (default false)\n"
+        + "  -max_size          <int>        .D......... max size of single packet (from 0 to 2147483647) (default 0)\n\n" : "");
+  }
+
   if (flag === "-L") {
     return `safe-bash-command-${command} (portable ${command} implementation)
 

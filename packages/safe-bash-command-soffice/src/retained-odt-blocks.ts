@@ -168,7 +168,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       let clip: string | undefined;
       for await (const properties of source.elements(style.open + 1, style.end, family === "table-cell" ? ["table-cell-properties", "graphic-properties"] : [`${family}-properties`], true)) {
         if (family === "graphic") clip = await attribute(properties, "clip", 280, source) ?? clip;
-        for (const name of ["horizontal-pos", "horizontal-rel", "vertical-pos", "vertical-rel", "softedge-radius", "glow-radius", "glow-color", "glow-transparency", "run-through", "shadow", "shadow-offset-x", "shadow-offset-y", "shadow-color", "shadow-opacity", "shadow-blur", "color-inversion", "image-opacity", "luminance", "contrast", "green", "red", "margin", "margin-left", "margin-top", "margin-right", "margin-bottom", "padding", "padding-left", "padding-top", "padding-right", "padding-bottom", "fill", "fill-color", "background-color", "opacity", "stroke", "stroke-color", "stroke-width", "stroke-opacity", "stroke-dash", "stroke-linejoin", "stroke-linecap", "marker-start", "marker-end", "marker-start-width", "marker-end-width", "marker-start-center", "marker-end-center", "textarea-vertical-align", "vertical-align", "border", "border-top", "border-right", "border-bottom", "border-left", "visibility", "mirror", "color-mode", "blue", "gamma"]) {
+        for (const name of ["horizontal-pos", "horizontal-rel", "vertical-pos", "vertical-rel", "softedge-radius", "glow-radius", "glow-color", "glow-transparency", "wrap", "run-through", "shadow", "shadow-offset-x", "shadow-offset-y", "shadow-color", "shadow-opacity", "shadow-blur", "color-inversion", "image-opacity", "luminance", "contrast", "green", "red", "margin", "margin-left", "margin-top", "margin-right", "margin-bottom", "padding", "padding-left", "padding-top", "padding-right", "padding-bottom", "fill", "fill-color", "background-color", "opacity", "stroke", "stroke-color", "stroke-width", "stroke-opacity", "stroke-dash", "stroke-linejoin", "stroke-linecap", "marker-start", "marker-end", "marker-start-width", "marker-end-width", "marker-start-center", "marker-end-center", "textarea-vertical-align", "vertical-align", "border", "border-top", "border-right", "border-bottom", "border-left", "visibility", "mirror", "color-mode", "blue", "gamma"]) {
           const value = await attribute(properties, name, ["stroke-dash", "marker-start", "marker-end"].includes(name) ? 4096 : 64, source);
           if (value !== undefined) attributes.set(name, value);
         }
@@ -183,7 +183,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
       const stroke = {stroke: attributes.get("stroke"), strokeColor: attributes.get("stroke-color"), strokeWidth: attributes.get("stroke-width"), strokeOpacity: attributes.get("stroke-opacity"), strokeDash: attributes.get("stroke-dash"), strokeLinejoin: attributes.get("stroke-linejoin"), strokeLinecap: attributes.get("stroke-linecap"), markerStart: attributes.get("marker-start"), markerEnd: attributes.get("marker-end"), markerStartWidth: attributes.get("marker-start-width"), markerEndWidth: attributes.get("marker-end-width"), markerStartCenter: attributes.get("marker-start-center"), markerEndCenter: attributes.get("marker-end-center")};
       const mirror = attributes.get("mirror"), colorMode = attributes.get("color-mode");
-      const positioning = Object.fromEntries([...attributes].filter(([name]) => ["horizontal-pos", "horizontal-rel", "vertical-pos", "vertical-rel"].includes(name)));
+      const positioning = Object.fromEntries([...attributes].filter(([name]) => ["horizontal-pos", "horizontal-rel", "vertical-pos", "vertical-rel", "wrap", "run-through"].includes(name)));
       const margins = odtGraphicMargins(attributes);
       const padding = odtGraphicMargins(attributes, "padding");
       if (await source.name(style.name) === "default-style") {
@@ -1095,7 +1095,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         || (positioning["horizontal-pos"] ?? "from-left") !== "from-left" || (positioning["vertical-pos"] ?? "from-top") !== "from-top"))
         throw new Error("Unsupported ODT paragraph-relative image position");
       const pagePosition = anchor === "paragraph" && placement.pagePosition
-        ? {...placement.pagePosition, horizontalRelativeFrom: "paragraph" as const, verticalRelativeFrom: "paragraph" as const} : placement.pagePosition;
+        ? {...placement.pagePosition, horizontalRelativeFrom: "paragraph" as const, verticalRelativeFrom: "paragraph" as const}
+        : !presentation && placement.pagePosition ? {...placement.pagePosition, behindText: positioning.wrap?.trim() === "run-through" && positioning["run-through"]?.trim() === "background"} : placement.pagePosition;
       const frameShadow = presentation ? undefined : odtPictureShadow(shadow);
       mode = (mode ?? defaultColorMode)?.trim();
       const colorMode = mode === "greyscale" || mode === "watermark" || mode === "mono" ? mode : undefined;

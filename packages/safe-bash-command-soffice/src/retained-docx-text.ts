@@ -2718,6 +2718,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (inCell && pagePosition?.verticalRelativeFrom === "paragraph") throw new Error("Unsupported DOCX floating picture: paragraph-relative table image");
             if (inCell && pagePosition?.horizontalRelativeFrom === "margin") throw new Error("Unsupported DOCX floating picture: margin-relative table image");
             if (inCell && pagePosition?.behindText) throw new Error("Unsupported DOCX floating picture: behind-text table image");
+            if (pdf && pagePosition?.behindText) throw new Error("Unsupported DOCX floating picture: behind-text PDF export");
             let margins: RetainedImage["margins"], continues = false;
             if (!pagePosition && !inCell) {
               for await (const inline of xml.elements(drawing.open + 1, drawing.end, ["inline"], true, true)) {

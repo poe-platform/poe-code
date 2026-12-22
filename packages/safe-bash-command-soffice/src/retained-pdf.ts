@@ -312,15 +312,21 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const retained = await retainPdfImage(storage, image, signal, losslessImages, imageQuality, maxImageResolution);
     if (!retained) throw new Error("Invalid referenced DOCX image");
     if (retained.jpeg && retained.position === image.position) await decodeJpegToStorage({size: retained.size, read: (offset, length) => storage.read(retained.position + offset, length)}, storage, signal);
-    if (pdf.tags) await pdf.append(await pdf.tags.begin("Figure", image.alt));
-    await pdf.image(retained, {
-      x: imageLeft + (image.flipHorizontal ? image.width : 0),
-      y: image.flipVertical ? imageTop : imageTop - image.height,
-      width: image.flipHorizontal ? -image.width : image.width,
-      height: image.flipVertical ? -image.height : image.height,
-      rotation: image.rotation ?? 0
-    }, docxImagePdfCrop(image), image.opacity, image.frameBorders, image.frameShadow, image.framePadding, image.drawShadow, image.drawGlow);
-    if (pdf.tags) await pdf.append(pdf.tags.end());
+    const paint = async () => {
+      if (pdf.tags) await pdf.append(await pdf.tags.begin("Figure", image.alt));
+      await pdf.image(retained, {
+        x: imageLeft + (image.flipHorizontal ? image.width : 0),
+        y: image.flipVertical ? imageTop : imageTop - image.height,
+        width: image.flipHorizontal ? -image.width : image.width,
+        height: image.flipVertical ? -image.height : image.height,
+        rotation: image.rotation ?? 0
+      }, docxImagePdfCrop(image), image.opacity, image.frameBorders, image.frameShadow, image.framePadding, image.drawShadow, image.drawGlow);
+      if (pdf.tags) await pdf.append(pdf.tags.end());
+    };
+    if (image.pagePosition?.behindText) {
+      if (pdf.tags) await pdf.append(pdf.tags.end());
+      await pdf.behindText(paint);
+    } else await paint();
   };
   // Index explicit page anchors before pagination, including pictures authored
   // after their target page. Keep only block links in caller-owned storage.
@@ -334,29 +340,29 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     await nextPageImage.set(BigInt(block), await pageImages.get(BigInt(pageNumber)) ?? 0n);
     await pageImages.set(BigInt(pageNumber), BigInt(block + 1));
   }
-  const characterPictures = new IntegerTable(storage);
-  let characterPictureCount = 0;
-  const retainCharacterPicture = async (image: RetainedImage, x: number, top: number) => {
+  const floatingPictures = new IntegerTable(storage);
+  let floatingPictureCount = 0;
+  const retainFloatingPicture = async (image: RetainedImage, x: number, top: number) => {
     const bytes = new TextEncoder().encode(JSON.stringify({image, x, top}));
-    await characterPictures.set(BigInt(characterPictureCount * 2), BigInt(await storage.append(bytes)));
-    await characterPictures.set(BigInt(characterPictureCount * 2 + 1), BigInt(bytes.length));
-    characterPictureCount++;
+    await floatingPictures.set(BigInt(floatingPictureCount * 2), BigInt(await storage.append(bytes)));
+    await floatingPictures.set(BigInt(floatingPictureCount * 2 + 1), BigInt(bytes.length));
+    floatingPictureCount++;
   };
   const finishPage = async () => {
     if (pdf.tags) await pdf.append(pdf.tags.end());
     await finishColumnSeparators();
     await finishColumnNotes();
-    // Floating character pictures belong above the whole page's text, including
-    // runs following their anchors. Pending placements stay in paged storage.
-    for (let index = 0; index < characterPictureCount; index++) {
+    // Unassigned floating pictures stay on the anchor's page. Resolve their
+    // paint layer after all text; pending placements stay in paged storage.
+    for (let index = 0; index < floatingPictureCount; index++) {
       await yieldTurn(signal);
-      const position = Number(await characterPictures.get(BigInt(index * 2)));
-      const size = Number(await characterPictures.get(BigInt(index * 2 + 1)));
+      const position = Number(await floatingPictures.get(BigInt(index * 2)));
+      const size = Number(await floatingPictures.get(BigInt(index * 2 + 1)));
       const {image, x, top} = JSON.parse(new TextDecoder().decode(await storage.read(position, size))) as {image: RetainedImage; x: number; top: number};
       await paintImage(image, x, top);
       if (image.uri) await pdf.link(image.uri, [x, top - image.height, x + image.width, top]);
     }
-    characterPictureCount = 0;
+    floatingPictureCount = 0;
     for (let entry = await pageImages?.get(BigInt(page)); entry; entry = await nextPageImage!.get(entry - 1n)) {
       await yieldTurn(signal);
       const image = (await text.image!(snapshot, Number(entry - 1n)))!;
@@ -622,7 +628,6 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     if (image) {
       if (image.pagePosition?.verticalRelativeFrom === "paragraph") throw new Error("Unsupported DOCX floating picture: paragraph-relative PDF export");
       if (image.pagePosition?.horizontalRelativeFrom === "margin") throw new Error("Unsupported DOCX floating picture: margin-relative PDF export");
-      if (image.pagePosition?.behindText) throw new Error("Unsupported DOCX floating picture: behind-text PDF export");
       if (measuring && stories?.balanceColumns) await balanceDisabled.set(BigInt(sectionIndex), 1n);
       if (measuring || image.pagePosition?.pageNumber !== undefined) continue;
       const margins = image.margins;
@@ -673,6 +678,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // Recover the line-box top from the default text baseline, then place
       // every inline picture above the same measured line baseline.
       const imageLeft = image.pagePosition?.x ?? columnLeft() + imageLineOffset + imageAdvance + (margins?.left ?? 0), imageTop = image.pagePosition ? height - image.pagePosition.y : y + (layout.baselineInset || docxParagraphAscent(11)) - (margins?.top ?? 0) + naturalHeight - imageLineAscent;
+      if (image.pagePosition) {
+        await retainFloatingPicture(image, imageLeft, imageTop);
+        continue;
+      }
       // Fly pictures use the paragraph paint area, including its upper spacing,
       // rather than text's per-line clip. Keep original pixels and transforms.
       const clipImage = fixedHeight !== undefined && imageLineAscent < naturalHeight;
@@ -3113,7 +3122,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           for (const {image, x} of shaped.images) {
             signal.throwIfAborted();
             if (image.characterPosition) {
-              await retainCharacterPicture(image, shapedLeft + x + image.characterPosition.x, y + ascent - ascentOffset - lineNatural + image.characterPosition.y);
+              await retainFloatingPicture(image, shapedLeft + x + image.characterPosition.x, y + ascent - ascentOffset - lineNatural + image.characterPosition.y);
               continue;
             }
             const retained = await retainPdfImage(storage, image, signal, losslessImages, imageQuality, maxImageResolution);
@@ -3628,7 +3637,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             else if (active?.image?.characterPosition) {
               const image = active.image;
-              await retainCharacterPicture(image, x + image.characterPosition!.x, y + ascent - ascentOffset - lineNatural + image.characterPosition!.y);
+              await retainFloatingPicture(image, x + image.characterPosition!.x, y + ascent - ascentOffset - lineNatural + image.characterPosition!.y);
             }
             else if (active?.image) {
               const image = active.image;

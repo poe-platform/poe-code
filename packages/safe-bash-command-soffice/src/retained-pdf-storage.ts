@@ -77,6 +77,7 @@ export class RetainedPdf {
   private readonly pageImages: IntegerTable;
   private readonly signal: AbortSignal;
   private page: ByteChain;
+  private background: ByteChain | undefined;
   private reliefForeground: ByteChain | undefined;
   private readonly annotations: IntegerTable;
   private annotationCount = 0;
@@ -114,6 +115,12 @@ export class RetainedPdf {
     this.unicodeMappings = new ByteChain(storage, this.signal);
   }
   async append(value: string | Uint8Array): Promise<void> { await this.page.append(typeof value === "string" ? this.encoder.encode(value) : value); }
+  async behindText(draw: () => Promise<void>): Promise<void> {
+    const foreground = this.page;
+    this.page = this.background ?? new ByteChain(this.storage, this.signal);
+    try { await draw(); }
+    finally { this.background = this.page; this.page = foreground; }
+  }
   async textBackground(x: number, y: number, width: number, height: number, color: boolean | string): Promise<(width: number) => Promise<void>> {
     await this.append(`q\n${typeof color === "string" ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${x} ${y} `);
     // A fixed-width numeric slot lets adjoining portions extend this fill below
@@ -487,6 +494,16 @@ export class RetainedPdf {
     this.outlineCount++;
   }
   async finishPage(size?: {width: number; height: number}): Promise<void> {
+    if (this.background?.size) {
+      // Link retained commands; never copy a page or buffer its images in memory.
+      const link = new Uint8Array(8);
+      new DataView(link.buffer).setFloat64(0, this.page.first);
+      await this.storage.write(this.background.last, link);
+      this.page.first = this.background.first;
+      this.page.last ||= this.background.last;
+      this.page.size += this.background.size;
+    }
+    this.background = undefined;
     await this.pageLinks.set(BigInt(this.pageCount * 2), BigInt(this.pageLinkFirst));
     await this.pageLinks.set(BigInt(this.pageCount * 2 + 1), BigInt(this.linkCount));
     this.pageLinkFirst = this.linkCount;

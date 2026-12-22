@@ -1,0 +1,101 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2; original ODT to PDF; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "file": "odt-picture-wrap-png-through-front.odt",
+      "sha256": "b20ef6dfe8b43597ca4efeae4429ba9f684c00f24bdaae3c06f097d8818392d0",
+      "imageBeforeText": false,
+      "bounds": [
+        216.0,
+        48.0,
+        288.0,
+        119.95001220703125
+      ],
+      "pixelsSHA256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+    },
+    {
+      "file": "odt-picture-wrap-png-through-back.odt",
+      "sha256": "eb89d837178b0cc94d4fbe99adb1a8298939dd19ca1ec6ecb7b3151372ab546e",
+      "imageBeforeText": true,
+      "bounds": [
+        216.0,
+        48.0,
+        288.0,
+        119.95001220703125
+      ],
+      "pixelsSHA256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+    },
+    {
+      "file": "odt-picture-wrap-jpeg-through-front.odt",
+      "sha256": "289813dc0a9157ffc703d5e96d8f7880a315096dce3bd6d49fa839becc67b691",
+      "imageBeforeText": false,
+      "bounds": [
+        216.0,
+        48.0,
+        288.0,
+        119.95001220703125
+      ],
+      "pixelsSHA256": "5036dabfe1709a38a684ca9ae1cecc84067d530fabef6444edc691a0c4a68f21"
+    },
+    {
+      "file": "odt-picture-wrap-jpeg-through-back.odt",
+      "sha256": "c827cf98221cbf9a8a06d220d247c992eda51888cc79028669e5a4fa60c4357a",
+      "imageBeforeText": true,
+      "bounds": [
+        216.0,
+        48.0,
+        288.0,
+        119.95001220703125
+      ],
+      "pixelsSHA256": "5036dabfe1709a38a684ca9ae1cecc84067d530fabef6444edc691a0c4a68f21"
+    },
+    {
+      "file": "odt-picture-wrap-controls-png-through-front-last.odt",
+      "sha256": "f814823a1fe927e881418145c628f371343c2107564b7e10b2e83d5ab0efefc2",
+      "imageBeforeText": false,
+      "bounds": [
+        216.0,
+        48.0,
+        288.0,
+        119.95001220703125
+      ],
+      "pixelsSHA256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+    },
+    {
+      "file": "odt-picture-wrap-controls-png-through-back-last.odt",
+      "sha256": "a8db7f9fc5d7d1e9bdb0194f12165696655a0a4231e287c4087a5c35ac993793",
+      "imageBeforeText": true,
+      "bounds": [
+        216.0,
+        48.0,
+        288.0,
+        119.95001220703125
+      ],
+      "pixelsSHA256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+    },
+    {
+      "file": "odt-picture-wrap-controls-jpeg-through-front-last.odt",
+      "sha256": "829da4eebffca1cdf696b15084bee3dfb94bb1dd13518f91d571b5d3c1729627",
+      "imageBeforeText": false,
+      "bounds": [
+        216.0,
+        48.0,
+        288.0,
+        119.95001220703125
+      ],
+      "pixelsSHA256": "5036dabfe1709a38a684ca9ae1cecc84067d530fabef6444edc691a0c4a68f21"
+    },
+    {
+      "file": "odt-picture-wrap-controls-jpeg-through-back-last.odt",
+      "sha256": "33b615c5ca74cdd887e49710aebb6ae5aba2ec15c19782d493b66d15824d3bc4",
+      "imageBeforeText": true,
+      "bounds": [
+        216.0,
+        48.0,
+        288.0,
+        119.95001220703125
+      ],
+      "pixelsSHA256": "5036dabfe1709a38a684ca9ae1cecc84067d530fabef6444edc691a0c4a68f21"
+    }
+  ]
+}

@@ -1,21 +1,23 @@
+import {formatNoteCounter} from "./docx-footnotes.js";
 import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import type {DocBlock} from "./html.js";
 
-/** The synchronous HTML route uses the same ordered footnote spans as DOCX. */
+/** The synchronous HTML route uses the same ordered note spans as DOCX. */
 export function odtHtmlBlocks(source: string): DocBlock[] | undefined {
   const blocks: DocBlock[] = [];
-  let number = 0;
+  const numbers = {footnote: 0, endnote: 0};
   const inline = (element: XmlElement, inNote = false): {text: string; styles: NonNullable<DocBlock["styles"]>} => {
     let text = "";
     const styles: NonNullable<DocBlock["styles"]> = [];
     const visit = (node: XmlElement) => {
       if (node.localName === "note") {
         if (inNote) throw new Error("Unsupported nested ODT note");
-        if (node.attributes.find(attr => attr.localName === "note-class")?.value === "footnote") {
-          const current = ++number, label = String(current);
+        const kind = node.attributes.find(attr => attr.localName === "note-class")?.value;
+        if (kind === "footnote" || kind === "endnote") {
+          const current = ++numbers[kind], label = formatNoteCounter(current, kind === "endnote" ? "lowerRoman" : "decimal");
           const body = node.children.find(child => child.localName === "note-body");
           const paragraphs = body ? [...body.children].filter(child => child.localName === "p" || child.localName === "h").map(child => inline(child, true).text) : [];
-          styles.push({start: text.length, end: text.length + label.length, bold: false, italic: false, htmlNote: {kind: "footnote", number: current, paragraphs: paragraphs.length ? paragraphs : [""]}});
+          styles.push({start: text.length, end: text.length + label.length, bold: false, italic: false, htmlNote: {kind, number: current, paragraphs: paragraphs.length ? paragraphs : [""]}});
           text += label;
           return;
         }
@@ -50,5 +52,5 @@ export function odtHtmlBlocks(source: string): DocBlock[] | undefined {
     } else for (const child of element.children) visit(child);
   };
   visit(parseXml(source));
-  return number ? blocks : undefined;
+  return numbers.footnote || numbers.endnote ? blocks : undefined;
 }

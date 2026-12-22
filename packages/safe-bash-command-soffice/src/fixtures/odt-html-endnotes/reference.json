@@ -1,0 +1,56 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "scope": "Exact ODT sources and semantic expectations from WASM source-to-DOCX rereads. Direct WASM HTML export is unavailable. Writer-style diagnostic HTML rereads establish editable note kinds and reciprocal links, not canonical HTML or visual parity.",
+  "cases": [
+    {
+      "name": "endnote-plain",
+      "sha256": "b9e8bb2992d4264b75fdf02eb60781716b61df204d90031fe24d3e4519268a9d",
+      "paragraphs": [
+        "Before after.",
+        "Second body paragraph."
+      ],
+      "anchors": [
+        {
+          "paragraph": 0,
+          "offset": 7
+        }
+      ],
+      "notes": [
+        "ENDNOTE MARKER"
+      ]
+    },
+    {
+      "name": "endnote-pair",
+      "sha256": "d1719006fc759787e21c5a347fc28bcb8ce76b1724f44a90461f9556897b5520",
+      "paragraphs": [
+        "Before after.",
+        "Second body paragraph.",
+        "Later after."
+      ],
+      "anchors": [
+        {
+          "paragraph": 0,
+          "offset": 7
+        },
+        {
+          "paragraph": 2,
+          "offset": 6
+        }
+      ],
+      "notes": [
+        "ENDNOTE MARKER",
+        "ENDNOTE SECOND"
+      ]
+    },
+    {
+      "name": "none-plain",
+      "sha256": "d50d867cfa905911288852820fa7b5c14d64f306216ec6c3109074c588387d1e",
+      "paragraphs": [
+        "Before after.",
+        "Second body paragraph."
+      ],
+      "anchors": [],
+      "notes": []
+    }
+  ]
+}

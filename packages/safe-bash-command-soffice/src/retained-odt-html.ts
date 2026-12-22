@@ -1,3 +1,4 @@
+import {formatNoteCounter} from "./docx-footnotes.js";
 import type {PagedStorage} from "@poe-code/safe-fs/storage";
 import type {RetainedXml} from "@poe-code/office-xml";
 import {htmlNoteAnchor} from "./html-note.js";
@@ -10,17 +11,17 @@ import type {SofficeSnapshot} from "./retained-input.js";
 export async function retainOdtHtml(source: RetainedXml, storage: PagedStorage, signal: AbortSignal, title: string): Promise<SofficeSnapshot | undefined> {
   const xml = new OfficeXml(source, storage, signal);
   await xml.retain();
-  let hasFootnote = false;
+  let hasNote = false;
   for await (const note of xml.elements(0, xml.count, ["note"], true)) {
     const kind = await xml.attribute(note, "note-class");
     let value = "";
     if (kind && kind.length <= 32) for await (const bytes of source.value(kind, true)) value += new TextDecoder().decode(bytes);
-    if (value === "footnote") {hasFootnote = true; break;}
+    if (value === "footnote" || value === "endnote") {hasNote = true; break;}
   }
-  if (!hasFootnote) return undefined;
+  if (!hasNote) return undefined;
   const output = new RetainedSpans(storage, signal), notes = new RetainedSpans(storage, signal);
   const encoder = new TextEncoder();
-  let number = 0;
+  const numbers = {footnote: 0, endnote: 0};
   const write = async (target: RetainedSpans, text: string) => {
     if (!text) return;
     const bytes = encoder.encode(text), position = storage.allocate(bytes.length);
@@ -50,19 +51,19 @@ export async function retainOdtHtml(source: RetainedXml, storage: PagedStorage, 
         const kind = await xml.attribute(part, "note-class");
         let value = "";
         if (kind && kind.length <= 32) for await (const bytes of source.value(kind, true)) value += new TextDecoder().decode(bytes);
-        if (value === "footnote") {
-          const current = ++number;
-          await write(target, htmlNoteAnchor("footnote", current, String(current)));
-          await write(notes, `<div id="sdfootnote${current}">`);
+        if (value === "footnote" || value === "endnote") {
+          const current = ++numbers[value], label = formatNoteCounter(current, value === "endnote" ? "lowerRoman" : "decimal");
+          await write(target, htmlNoteAnchor(value, current, label));
+          await write(notes, `<div id="sd${value}${current}">`);
           let paragraphs = 0;
           for await (const body of xml.elements(part.open + 1, part.end, ["note-body"])) {
             for await (const paragraph of xml.elements(body.open + 1, body.end, ["p", "h"], true)) {
-              await write(notes, `<p>${paragraphs++ ? "" : htmlNoteAnchor("footnote", current, String(current), true)}`);
+              await write(notes, `<p>${paragraphs++ ? "" : htmlNoteAnchor(value, current, label, true)}`);
               await inline(paragraph, notes, true);
               await write(notes, "</p>");
             }
           }
-          if (!paragraphs) await write(notes, `<p>${htmlNoteAnchor("footnote", current, String(current), true)}</p>`);
+          if (!paragraphs) await write(notes, `<p>${htmlNoteAnchor(value, current, label, true)}</p>`);
           await write(notes, "</div>\n");
         } else await text(target, part.open + 1, part.end);
       } else if (name === "line-break") await write(target, "<br>");

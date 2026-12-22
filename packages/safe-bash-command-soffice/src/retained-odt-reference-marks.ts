@@ -14,7 +14,7 @@ export async function retainOdtReferenceMarks(xml: RetainedXml, storage: PagedSt
     if (!format || format.length > 32 || !ref) continue;
     let value = "";
     for await (const bytes of xml.value(format, true)) value += new TextDecoder().decode(bytes);
-    if (value !== "text") continue;
+    if (value !== "text" && value !== "page") continue;
     const key = await retainXmlText(storage, xml.read(ref), signal, false);
     if (!key.size) continue;
     await targets.set(key, {position: 0, size: 0});

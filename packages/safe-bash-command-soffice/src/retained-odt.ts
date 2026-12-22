@@ -936,7 +936,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         const target = tag === "text:bookmark-ref"
           ? (format === "text" || format === "page") && reference
           : tag === "text:reference-ref"
-            ? format === "text" && reference && await referenceMarks?.targets.get(reference)
+            ? (format === "text" || format === "page") && reference && await referenceMarks?.targets.get(reference)
             : format === "value" && reference && await sequenceReferences?.targets.get(reference);
         if (!target || !target.size) continue;
         await markup("<w:r>"); await runProperties(token.range.start);

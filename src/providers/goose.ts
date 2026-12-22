@@ -58,8 +58,15 @@ export const GOOSE_INSTALL_DEFINITION: ServiceInstallDefinition = {
       id: "install-goose-cli-script-windows",
       command: "powershell",
       args: [
+        "-NoProfile",
+        "-NonInteractive",
         "-Command",
-        "irm https://github.com/block/goose/releases/download/stable/download_cli.ps1 | iex"
+        [
+          "$ErrorActionPreference = 'Stop';",
+          "if (-not $env:GOOSE_BIN_DIR) { $env:GOOSE_BIN_DIR = npm prefix -g; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } };",
+          "$env:CONFIGURE = 'false';",
+          "irm https://raw.githubusercontent.com/aaif-goose/goose/main/download_cli.ps1 | iex"
+        ].join(" ")
       ],
       platforms: ["win32"]
     }

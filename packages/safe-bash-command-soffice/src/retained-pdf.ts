@@ -2516,8 +2516,25 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const top = height - position.y + (margins?.top ?? 0);
               const bottom = height - position.y - picture.height - (margins?.bottom ?? 0);
               if (y + baselineInset <= bottom || y + baselineInset - band >= top) continue;
-              const pictureLeft = position.x - (margins?.left ?? 0) - columnLeft();
-              const pictureRight = position.x + picture.width + (margins?.right ?? 0) - columnLeft();
+              let pictureLeft = position.x - (margins?.left ?? 0) - columnLeft();
+              let pictureRight = position.x + picture.width + (margins?.right ?? 0) - columnLeft();
+              if (position.contour) {
+                // Outside wrapping fills interior notches: exclude the outer
+                // envelope of every edge intersecting this entire line band.
+                const bandTop = height - position.y - y - baselineInset - (margins?.bottom ?? 0);
+                const bandBottom = bandTop + band + (margins?.top ?? 0) + (margins?.bottom ?? 0);
+                let min = Infinity, max = -Infinity;
+                for (let i = 1; i < position.contour.length; i++) {
+                  const a = position.contour[i - 1]!, b = position.contour[i]!;
+                  if (Math.max(a.y, b.y) < bandTop || Math.min(a.y, b.y) > bandBottom) continue;
+                  const from = a.y === b.y ? a.x : a.x + Math.max(0, Math.min(1, (bandTop - a.y) / (b.y - a.y))) * (b.x - a.x);
+                  const to = a.y === b.y ? b.x : a.x + Math.max(0, Math.min(1, (bandBottom - a.y) / (b.y - a.y))) * (b.x - a.x);
+                  min = Math.min(min, from, to); max = Math.max(max, from, to);
+                }
+                if (min > max) continue;
+                pictureLeft = position.x + min - (margins?.left ?? 0) - columnLeft();
+                pictureRight = position.x + max + (margins?.right ?? 0) - columnLeft();
+              }
               if (pictureLeft >= right || pictureRight <= left) continue;
               // One-sided wrapping also excludes the opposite side of the row.
               let from = position.wrapRight ? left : pictureLeft;

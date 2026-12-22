@@ -239,8 +239,19 @@ export class OdtDocxParts {
         const resolution = metadata.resolution;
         const inches = resolution?.unit === "inch" ? 1 : resolution?.unit === "cm" ? 2.54 : resolution?.unit === "meter" ? 0.0254 : 0;
         const widthTwips = Math.round(metadata.width * 1440 / (inches && resolution!.x > 0 ? resolution!.x * inches : 96));
-        const polygon = odtPictureContour(contour, metadata.width, metadata.height, widthTwips);
-        if (polygon) wrap.polygon = polygon;
+        const polygon = odtPictureContour(contour);
+        if (polygon) {
+          const round = (value: number) => Math.trunc(value + (value < 0 ? -0.5 : 0.5));
+          // Writer's DOCX export stretches right, shrinks bottom and shifts
+          // left by 15 twips relative to the image's natural width.
+          const move = Math.trunc(21600 * 15 / widthTwips);
+          for (const point of polygon) {
+            point.x = round(round(point.x * 21600 / metadata.width) * (21600 + move) / 21600) - move;
+            point.y = round(round(point.y * 21600 / metadata.height) * (21600 - move) / 21600);
+            if (![point.x, point.y].every(value => Number.isSafeInteger(value) && value >= -2147483648 && value <= 2147483647)) throw new Error("Invalid DOCX picture contour coordinate");
+          }
+          wrap.polygon = polygon;
+        }
       }
     }
     const behindText = await this.imageProperties?.behindText.get(BigInt(start)) === 1n;

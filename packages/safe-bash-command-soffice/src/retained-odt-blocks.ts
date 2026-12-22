@@ -1,3 +1,4 @@
+import {odtPictureContour} from "./odt-picture-contour.js";
 import {odtSoftEdgeRadius} from "./odt-picture-soft-edge.js";
 import {odtPictureGlow, type OdtPictureGlow} from "./odt-picture-glow.js";
 import {odtPictureShadow} from "./odt-picture-shadow.js";
@@ -170,7 +171,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       let clip: string | undefined;
       for await (const properties of source.elements(style.open + 1, style.end, family === "table-cell" ? ["table-cell-properties", "graphic-properties"] : [`${family}-properties`], true)) {
         if (family === "graphic") clip = await attribute(properties, "clip", 280, source) ?? clip;
-        for (const name of ["horizontal-pos", "horizontal-rel", "vertical-pos", "vertical-rel", "softedge-radius", "glow-radius", "glow-color", "glow-transparency", "wrap", "run-through", "shadow", "shadow-offset-x", "shadow-offset-y", "shadow-color", "shadow-opacity", "shadow-blur", "color-inversion", "image-opacity", "luminance", "contrast", "green", "red", "margin", "margin-left", "margin-top", "margin-right", "margin-bottom", "padding", "padding-left", "padding-top", "padding-right", "padding-bottom", "fill", "fill-color", "background-color", "opacity", "stroke", "stroke-color", "stroke-width", "stroke-opacity", "stroke-dash", "stroke-linejoin", "stroke-linecap", "marker-start", "marker-end", "marker-start-width", "marker-end-width", "marker-start-center", "marker-end-center", "textarea-vertical-align", "vertical-align", "border", "border-top", "border-right", "border-bottom", "border-left", "visibility", "mirror", "color-mode", "blue", "gamma"]) {
+        for (const name of ["horizontal-pos", "horizontal-rel", "vertical-pos", "vertical-rel", "softedge-radius", "glow-radius", "glow-color", "glow-transparency", "wrap", "wrap-contour", "wrap-contour-mode", "run-through", "shadow", "shadow-offset-x", "shadow-offset-y", "shadow-color", "shadow-opacity", "shadow-blur", "color-inversion", "image-opacity", "luminance", "contrast", "green", "red", "margin", "margin-left", "margin-top", "margin-right", "margin-bottom", "padding", "padding-left", "padding-top", "padding-right", "padding-bottom", "fill", "fill-color", "background-color", "opacity", "stroke", "stroke-color", "stroke-width", "stroke-opacity", "stroke-dash", "stroke-linejoin", "stroke-linecap", "marker-start", "marker-end", "marker-start-width", "marker-end-width", "marker-start-center", "marker-end-center", "textarea-vertical-align", "vertical-align", "border", "border-top", "border-right", "border-bottom", "border-left", "visibility", "mirror", "color-mode", "blue", "gamma"]) {
           const value = await attribute(properties, name, ["stroke-dash", "marker-start", "marker-end"].includes(name) ? 4096 : 64, source);
           if (value !== undefined) attributes.set(name, value);
         }
@@ -185,7 +186,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
       const stroke = {stroke: attributes.get("stroke"), strokeColor: attributes.get("stroke-color"), strokeWidth: attributes.get("stroke-width"), strokeOpacity: attributes.get("stroke-opacity"), strokeDash: attributes.get("stroke-dash"), strokeLinejoin: attributes.get("stroke-linejoin"), strokeLinecap: attributes.get("stroke-linecap"), markerStart: attributes.get("marker-start"), markerEnd: attributes.get("marker-end"), markerStartWidth: attributes.get("marker-start-width"), markerEndWidth: attributes.get("marker-end-width"), markerStartCenter: attributes.get("marker-start-center"), markerEndCenter: attributes.get("marker-end-center")};
       const mirror = attributes.get("mirror"), colorMode = attributes.get("color-mode");
-      const positioning = Object.fromEntries([...attributes].filter(([name]) => ["horizontal-pos", "horizontal-rel", "vertical-pos", "vertical-rel", "wrap", "run-through"].includes(name)));
+      const positioning = Object.fromEntries([...attributes].filter(([name]) => ["horizontal-pos", "horizontal-rel", "vertical-pos", "vertical-rel", "wrap", "wrap-contour", "wrap-contour-mode", "run-through"].includes(name)));
       const margins = odtGraphicMargins(attributes);
       const padding = odtGraphicMargins(attributes, "padding");
       if (await source.name(style.name) === "default-style") {
@@ -1114,9 +1115,29 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (anchor === "paragraph" && ((positioning["horizontal-rel"] ?? "paragraph") !== "paragraph" || (positioning["vertical-rel"] ?? "paragraph") !== "paragraph"
         || (positioning["horizontal-pos"] ?? "from-left") !== "from-left" || (positioning["vertical-pos"] ?? "from-top") !== "from-top"))
         throw new Error("Unsupported ODT paragraph-relative image position");
-      const pagePosition = anchor === "paragraph" && placement.pagePosition
+      let pagePosition: import("./retained-blocks.js").RetainedImage["pagePosition"] = anchor === "paragraph" && placement.pagePosition
         ? {...placement.pagePosition, horizontalRelativeFrom: "paragraph" as const, verticalRelativeFrom: "paragraph" as const}
         : !presentation && placement.pagePosition ? {...placement.pagePosition, wrapTopAndBottom: positioning.wrap?.trim() === "none", wrapBothSides: positioning.wrap?.trim() === "parallel", wrapLeft: positioning.wrap?.trim() === "left", wrapRight: positioning.wrap?.trim() === "right", wrapDynamic: positioning.wrap?.trim() === "dynamic", behindText: positioning.wrap?.trim() === "run-through" && positioning["run-through"]?.trim() === "background"} : placement.pagePosition;
+      if (!presentation && pagePosition && positioning["wrap-contour"]?.trim() === "true" && positioning["wrap-contour-mode"]?.trim() === "outside"
+        && (pagePosition.wrapBothSides || pagePosition.wrapLeft || pagePosition.wrapRight || pagePosition.wrapDynamic)) {
+        for await (const shape of index.elements(element.open + 1, element.end, ["contour-polygon", "contour-path"], true)) {
+          const attributes = new Map<string, string>();
+          for (const name of ["svg:width", "svg:height", "svg:viewBox", "svg:d", "draw:points", "draw:recreate-on-edit"]) {
+            const value = await attribute(shape, name.slice(name.indexOf(":") + 1), 4096);
+            if (value !== undefined) attributes.set(name, value);
+          }
+          const contour = odtPictureContour(attributes);
+          if (contour) {
+            const metadata = await readImageMetadataFromSource({size: resource.size, read: (offset, length) => storage.read(resource.position + offset, length)}, signal);
+            for (const point of contour) {
+              point.x = point.x * placement.width / metadata.width;
+              point.y = point.y * placement.height / metadata.height;
+            }
+            pagePosition = {...pagePosition, contour};
+          }
+          break;
+        }
+      }
       const frameShadow = presentation ? undefined : odtPictureShadow(shadow);
       mode = (mode ?? defaultColorMode)?.trim();
       const colorMode = mode === "greyscale" || mode === "watermark" || mode === "mono" ? mode : undefined;

@@ -140,6 +140,8 @@ Compose languages with `language: "eng+deu"`: `model` supplies the first languag
 (or omit it for bundled English), and `sublanguages: { deu: germanBytes }`
 supplies the others. On the PDF CLI, `-l eng+deu` and `-l eng -l deu` are equivalent;
 `--tessdata-dir` reads each model separately from that directory.
+Searchable PDFs retain Arabic reading order for copy and search, including mixed
+Latin codes and Arabic numbers, while preserving the original page image.
 
 `--tesseract-pagesegmode` selects modes 3–11 or 13, and `--tesseract-oem` selects
 engine modes 0–3 (default: automatic). Legacy modes require legacy model components.

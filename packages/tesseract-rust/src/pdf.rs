@@ -900,52 +900,69 @@ impl PdfFont {
         rotation: i64,
         dpi: u32,
     ) -> Result<Vec<u8>, String> {
-        let mut content = String::from("q\nBT\n3 Tr\n");
-        let scale = 72. / f64::from(dpi);
-        let mut previous_line = None;
+        struct Word<'a> {
+            line: [&'a str; 4],
+            bounds: [f64; 4],
+            text: &'a str,
+        }
+        let mut words = Vec::new();
         for row in result.tsv.lines().skip(1) {
             let fields: Vec<_> = row.splitn(12, '\t').collect();
             if fields.len() != 12 || fields[0] != "5" || fields[11].trim().is_empty() {
                 continue;
             }
-            let line = [fields[1], fields[2], fields[3], fields[4]];
-            if previous_line.is_some_and(|previous| previous != line) {
-                content.push_str("ET\nBT\n");
-            }
-            previous_line = Some(line);
             let number = |i: usize| {
                 fields[i]
                     .parse::<f64>()
                     .map_err(|_| "Invalid OCR word coordinates")
             };
-            let (left, top, width, height) = (number(6)?, number(7)?, number(8)?, number(9)?);
-            let size = height * scale;
-            if size <= 0. || width <= 0. {
-                continue;
+            words.push(Word {
+                line: [fields[1], fields[2], fields[3], fields[4]],
+                bounds: [number(6)?, number(7)?, number(8)?, number(9)?],
+                text: fields[11],
+            });
+        }
+        let mut content = String::from("q\nBT\n3 Tr\n");
+        let scale = 72. / f64::from(dpi);
+        for (index, line) in words.chunk_by_mut(|a, b| a.line == b.line).enumerate() {
+            if index > 0 {
+                content.push_str("ET\nBT\n");
             }
-            let mut encoded = String::new();
-            let mut advance = 0.;
-            for c in fields[11].chars() {
-                let (cid, width) = self
-                    .characters
-                    .get(&c)
-                    .ok_or("OCR text and layout disagree")?;
-                write!(encoded, "{cid:04X}").unwrap();
-                advance += width;
+            // PDF text runs describe visual positions. Emitting logical RTL
+            // word order makes readers split the line; emitting logical RTL
+            // characters makes their bidi pass reverse the copied text.
+            line.sort_by(|a, b| a.bounds[0].total_cmp(&b.bounds[0]));
+            for word in line {
+                let [left, top, width, height] = word.bounds;
+                let size = height * scale;
+                if size <= 0. || width <= 0. {
+                    continue;
+                }
+                let mut encoded = String::new();
+                let mut advance = 0.;
+                let bidi = unicode_bidi::ParagraphBidiInfo::new(word.text, None);
+                for c in bidi.reorder_line(0..word.text.len()).chars() {
+                    let (cid, width) = self
+                        .characters
+                        .get(&c)
+                        .ok_or("OCR text and layout disagree")?;
+                    write!(encoded, "{cid:04X}").unwrap();
+                    advance += width;
+                }
+                let dx = left * scale;
+                let dy = (f64::from(result.height) - top - height) * scale;
+                let (a, b, c, d, x, y) = match rotation {
+                    90 => (0., 1., -1., 0., rect[2] - dy, rect[1] + dx),
+                    180 => (-1., 0., 0., -1., rect[2] - dx, rect[3] - dy),
+                    270 => (0., -1., 1., 0., rect[0] + dy, rect[3] - dx),
+                    _ => (1., 0., 0., 1., rect[0] + dx, rect[1] + dy),
+                };
+                let stretch = width * scale * 100_000. / (advance * size);
+                // Absolute word positions preserve layout; a real space keeps simple
+                // PDF text extractors from concatenating adjacent words.
+                write!(encoded, "{:04X}", self.characters[&' '].0).unwrap();
+                writeln!(content, "/{name} {size:.5} Tf\n{stretch:.5} Tz\n{a} {b} {c} {d} {x:.5} {y:.5} Tm\n<{encoded}> Tj").unwrap();
             }
-            let dx = left * scale;
-            let dy = (f64::from(result.height) - top - height) * scale;
-            let (a, b, c, d, x, y) = match rotation {
-                90 => (0., 1., -1., 0., rect[2] - dy, rect[1] + dx),
-                180 => (-1., 0., 0., -1., rect[2] - dx, rect[3] - dy),
-                270 => (0., -1., 1., 0., rect[0] + dy, rect[3] - dx),
-                _ => (1., 0., 0., 1., rect[0] + dx, rect[1] + dy),
-            };
-            let stretch = width * scale * 100_000. / (advance * size);
-            // Absolute word positions preserve layout; a real space keeps simple
-            // PDF text extractors from concatenating adjacent words.
-            write!(encoded, "{:04X}", self.characters[&' '].0).unwrap();
-            writeln!(content, "/{name} {size:.5} Tf\n{stretch:.5} Tz\n{a} {b} {c} {d} {x:.5} {y:.5} Tm\n<{encoded}> Tj").unwrap();
         }
         content.push_str("ET\nQ\n");
         Ok(content.into_bytes())
@@ -1045,6 +1062,119 @@ impl ImagePdf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn arabic_overlay_uses_visual_order_without_reversing_latin_or_numbers() {
+        // TSV words arrive in reading order. PDF readers recover that order
+        // from glyphs laid out left to right, including across word boundaries.
+        let words = [
+            (1, 300, "فاتورة"),
+            (1, 180, "تجريبية"),
+            (2, 300, "شركة"),
+            (2, 180, "النور"),
+            (3, 300, "فاتورةAB-0007"),
+            (3, 180, "٢٠٢٦/١٢/١٦"),
+            (3, 60, "٣٥٫٠٠"),
+            (4, 60, "ZX-0011"),
+            (4, 180, "٠٠٧٣١"),
+        ];
+        let expected = [
+            (1, 180., "ةيبيرجت "),
+            (1, 300., "ةروتاف "),
+            (2, 180., "رونلا "),
+            (2, 300., "ةكرش "),
+            (3, 60., "٣٥٫٠٠ "),
+            (3, 180., "٢٠٢٦/١٢/١٦ "),
+            (3, 300., "AB-0007ةروتاف "),
+            (4, 60., "ZX-0011 "),
+            (4, 180., "٠٠٧٣١ "),
+        ];
+        let result = Recognition {
+            text: words
+                .iter()
+                .map(|(_, _, text)| *text)
+                .collect::<Vec<_>>()
+                .join(" "),
+            tsv: format!(
+                "header\n{}",
+                words
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (line, left, text))| {
+                        format!(
+                            "5\t1\t1\t1\t{line}\t{i}\t{left}\t{}\t100\t20\t95\t{text}\n",
+                            line * 40
+                        )
+                    })
+                    .collect::<String>()
+            ),
+            hocr: String::new(),
+            width: 600,
+            height: 600,
+            confidence: 95,
+            artifacts: Vec::new(),
+            diagnostics: String::new(),
+        };
+        let mut doc = Document::new();
+        let font = PdfFont::new(&mut doc, &result.text).unwrap();
+        for rotation in [0, 90, 180, 270] {
+            let overlay = font
+                .overlay("OCR", &result, [0., 0., 600., 600.], rotation, 72)
+                .unwrap();
+            let operations = lopdf::content::Content::decode(&overlay)
+                .unwrap()
+                .operations;
+            let text: Vec<_> = operations
+                .iter()
+                .filter(|op| op.operator == "Tj")
+                .map(|op| {
+                    op.operands[0]
+                        .as_str()
+                        .unwrap()
+                        .chunks_exact(2)
+                        .map(|bytes| {
+                            let cid = u16::from_be_bytes([bytes[0], bytes[1]]);
+                            *font
+                                .characters
+                                .iter()
+                                .find(|(_, (id, _))| *id == cid)
+                                .unwrap()
+                                .0
+                        })
+                        .collect::<String>()
+                })
+                .collect();
+            assert_eq!(
+                text,
+                expected.map(|(_, _, text)| text),
+                "rotation {rotation}"
+            );
+            let positions: Vec<_> = operations
+                .iter()
+                .filter(|op| op.operator == "Tm")
+                .map(|op| {
+                    let x = f64::from(op.operands[4].as_float().unwrap());
+                    let y = f64::from(op.operands[5].as_float().unwrap());
+                    match rotation {
+                        90 => (y, x),
+                        180 => (600. - x, y),
+                        270 => (600. - y, 600. - x),
+                        _ => (x, 600. - y),
+                    }
+                })
+                .collect();
+            assert_eq!(
+                positions,
+                expected.map(|(line, left, _)| (left, f64::from(line * 40 + 20)))
+            );
+            assert!(
+                operations
+                    .iter()
+                    .filter(|op| op.operator == "Tr")
+                    .all(|op| op.operands[0].as_i64().unwrap() == 3)
+            );
+        }
+    }
 
     #[test]
     fn deskew_corrects_the_tesseract_orientation_in_memory() {

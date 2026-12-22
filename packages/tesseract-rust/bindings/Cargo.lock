@@ -1862,6 +1862,7 @@ dependencies = [
  "safe-bash-rust",
  "tiff",
  "ttf-parser",
+ "unicode-bidi",
 ]
 
 [[package]]

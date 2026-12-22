@@ -7026,7 +7026,7 @@ function magickCropViewport<T extends Pick<RgbaImage, "width" | "height" | "virt
     if (!g.forceExact || !g.hasOffset || g.isSubdivide || crop === image) return crop;
     const width = Math.max(1, Math.round(g.aspectRatio !== undefined ? Math.min(image.width, image.height * g.aspectRatio) : g.isPercent ? image.width * (g.percentX ?? 100) / 100 : g.width ?? (image.virtualCanvas?.width || image.width)));
     const height = Math.max(1, Math.round(g.aspectRatio !== undefined ? Math.min(image.height, image.width / g.aspectRatio) : g.isPercent ? image.height * (g.percentY ?? 100) / 100 : g.height ?? (image.virtualCanvas?.height || image.height)));
-    const origin = gravityAdjustBox(image.width, image.height, width, height, g.x, g.y, gravity ?? "northwest");
+    const origin = gravityAdjustBox(image.width, image.height, width, height, Math.trunc(g.x), Math.trunc(g.y), gravity ?? "northwest");
     const page = crop.virtualCanvas ?? { x: 0, y: 0 };
     // Bang crops keep the requested viewport, even when clipping or missing the raster.
     return { ...crop, virtualCanvas: { width, height, x: page.x - origin.x, y: page.y - origin.y } };
@@ -7205,7 +7205,8 @@ function magickCropArea(img:Pick<RgbaImage,"width"|"height"|"virtualCanvas">,geo
         : g.isPercent
         ? Math.max(1, Math.round((img.height * (g.percentY ?? 100)) / 100))
         : Math.max(1, Math.round(g.height || img.virtualCanvas?.height || img.height));
-    const position = gravityAdjustBox(img.width, img.height, rawW, rawH, g.x, g.y, gravity);
+    // Crop offsets become integer pixels before gravity adds its alignment bias.
+    const position = gravityAdjustBox(img.width, img.height, rawW, rawH, Math.trunc(g.x), Math.trunc(g.y), gravity);
     // Crop geometry uses page coordinates; extraction uses local raster coordinates.
     const x0 = position.x - (img.virtualCanvas?.x ?? 0);
     const y0 = position.y - (img.virtualCanvas?.y ?? 0);

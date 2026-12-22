@@ -1809,7 +1809,7 @@ export function mp3Ast(): MediaAstPlugin {
         : codec === "aac" ? decodeAacTrack(doc, track)
           : codec === "vorbis" ? decodeVorbisTrack(track) : undefined);
       if (!audio) throw new Error(`Cannot decode ${codec} for MP3 encoding`);
-      const bytes = concatBytes([header, encodeMp3(audio, options.writeXing, options.audioQuality, budget), trailer]);
+      const bytes = concatBytes([header, encodeMp3(audio, options.writeXing, options.audioQuality, budget, options.audioBitrate), trailer]);
       budget.checkCpu();
       return bytes;
     },

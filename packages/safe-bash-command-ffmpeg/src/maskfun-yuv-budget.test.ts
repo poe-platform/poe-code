@@ -51,7 +51,8 @@ it("validates native planes and pixel/frame limits before allocation", async () 
   for (const native of [undefined, { ...input.native, rgba: new Uint8Array(1) },
     { ...input.native, pixels: new Uint8Array(1) }, { ...input.native, format: 8 }]) {
     const budget = new MediaBudgetTracker();
-    await assert.rejects(createMaskfun("", "yuv444p", budget)({ ...input, native }), /retained yuv444p/);
+    const { native: ignoredNative, ...withoutNative } = input;
+    await assert.rejects(createMaskfun("", "yuv444p", budget)(native ? { ...input, native } : withoutNative), /retained yuv444p/);
     assert.equal(budget.getStats().peakMemoryBytes, 0);
   }
   for (const limits of [{ maxFrames: 0 }, { maxPixelsPerFrame: 1 }]) {

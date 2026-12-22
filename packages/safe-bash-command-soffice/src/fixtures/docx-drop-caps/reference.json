@@ -1,0 +1,1414 @@
+[
+  {
+    "id": "arial-plain",
+    "sha256": "b95d949f6b3857e88df96034cce15d8263620138c4a687482f1684fb40bfc60a",
+    "spans": [
+      {
+        "text": "Amber begins this paragraph. B01 B02 B03 B04 B05 B06 B07 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 70.9
+      },
+      {
+        "text": "B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 91.6
+      },
+      {
+        "text": "B21 B22 B23 B24 B25 B26 B27 B28 B29 B30 B31 B32 B33 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 112.3
+      },
+      {
+        "text": "B34 B35 B36 B37 B38 B39 B40 B41 B42 B43 B44 B45 B46 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 133
+      },
+      {
+        "text": "B47 B48 B49 B50 B51 B52 B53 B54 B55 B56 B57 B58 B59 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 153.7
+      },
+      {
+        "text": "B60",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 174.4
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 195.1
+      },
+      {
+        "text": "paragraph.",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 215.8
+      }
+    ],
+    "capGlyphs": []
+  },
+  {
+    "id": "arial-one-line",
+    "sha256": "4e21150759fc58c4e319504d8b4fb59fc5f6cab48358fd10759bce766a0f64dc",
+    "spans": [
+      {
+        "text": "Amber begins this paragraph. B01 B02 B03 B04 B05 B06 B07 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 70.9
+      },
+      {
+        "text": "B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 91.6
+      },
+      {
+        "text": "B21 B22 B23 B24 B25 B26 B27 B28 B29 B30 B31 B32 B33 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 112.3
+      },
+      {
+        "text": "B34 B35 B36 B37 B38 B39 B40 B41 B42 B43 B44 B45 B46 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 133
+      },
+      {
+        "text": "B47 B48 B49 B50 B51 B52 B53 B54 B55 B56 B57 B58 B59 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 153.7
+      },
+      {
+        "text": "B60",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 174.4
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 195.1
+      },
+      {
+        "text": "paragraph.",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 215.8
+      }
+    ],
+    "capGlyphs": []
+  },
+  {
+    "id": "arial-two-lines",
+    "sha256": "8d9d08fe2efdfa333b397f51f22a729a8c69d330d3545f3456e7e0aacfe5b45a",
+    "spans": [
+      {
+        "text": "mber begins this paragraph. B01 B02 B03 B04 B05 B06 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 89.75,
+        "y": 70.9
+      },
+      {
+        "text": "B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 89.75,
+        "y": 91.6
+      },
+      {
+        "text": "B19 B20 B21 B22 B23 B24 B25 B26 B27 B28 B29 B30 B31 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 112.3
+      },
+      {
+        "text": "B32 B33 B34 B35 B36 B37 B38 B39 B40 B41 B42 B43 B44 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 133
+      },
+      {
+        "text": "B45 B46 B47 B48 B49 B50 B51 B52 B53 B54 B55 B56 B57 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 153.7
+      },
+      {
+        "text": "B58 B59 B60",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 174.4
+      },
+      {
+        "text": "A",
+        "size": 53.5,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 91.6
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 195.1
+      },
+      {
+        "text": "paragraph.",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 215.8
+      }
+    ],
+    "capGlyphs": [
+      {
+        "text": "A",
+        "x": 54.1
+      }
+    ]
+  },
+  {
+    "id": "arial-three-lines",
+    "sha256": "770c015a3f69eae8a21e6237bfeff8d318be64187ce897a58f66af178db33905",
+    "spans": [
+      {
+        "text": "mber begins this paragraph. B01 B02 B03 B04 B05 B06",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 109.4,
+        "y": 70.9
+      },
+      {
+        "text": "B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 109.4,
+        "y": 91.6
+      },
+      {
+        "text": "B19 B20 B21 B22 B23 B24 B25 B26 B27 B28 B29 B30 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 109.4,
+        "y": 112.3
+      },
+      {
+        "text": "B31 B32 B33 B34 B35 B36 B37 B38 B39 B40 B41 B42 B43 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 133
+      },
+      {
+        "text": "B44 B45 B46 B47 B48 B49 B50 B51 B52 B53 B54 B55 B56 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 153.7
+      },
+      {
+        "text": "B57 B58 B59 B60",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 174.4
+      },
+      {
+        "text": "A",
+        "size": 82.9000015258789,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 112.3
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 195.1
+      },
+      {
+        "text": "paragraph.",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 215.8
+      }
+    ],
+    "capGlyphs": [
+      {
+        "text": "A",
+        "x": 54.1
+      }
+    ]
+  },
+  {
+    "id": "arial-distance6",
+    "sha256": "1a288c959a9885f66682284eec06987726be823a9d56ae822520f2e1a57ca8f3",
+    "spans": [
+      {
+        "text": "mber begins this paragraph. B01 B02 B03 B04 B05 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 115.4,
+        "y": 70.9
+      },
+      {
+        "text": "B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 115.4,
+        "y": 91.6
+      },
+      {
+        "text": "B18 B19 B20 B21 B22 B23 B24 B25 B26 B27 B28 B29",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 115.4,
+        "y": 112.3
+      },
+      {
+        "text": "B30 B31 B32 B33 B34 B35 B36 B37 B38 B39 B40 B41 B42 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 133
+      },
+      {
+        "text": "B43 B44 B45 B46 B47 B48 B49 B50 B51 B52 B53 B54 B55 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 153.7
+      },
+      {
+        "text": "B56 B57 B58 B59 B60",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 174.4
+      },
+      {
+        "text": "A",
+        "size": 82.9000015258789,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 112.3
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 195.1
+      },
+      {
+        "text": "paragraph.",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 215.8
+      }
+    ],
+    "capGlyphs": [
+      {
+        "text": "A",
+        "x": 54.1
+      }
+    ]
+  },
+  {
+    "id": "arial-two-letters",
+    "sha256": "65d25b902dd72e89bfb58855eb9a4e4a6529037c37ad2927543170efff1ecd1f",
+    "spans": [
+      {
+        "text": "ber begins this paragraph. B01 B02 B03 B04 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 178.45,
+        "y": 70.9
+      },
+      {
+        "text": "B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 178.45,
+        "y": 91.6
+      },
+      {
+        "text": "B15 B16 B17 B18 B19 B20 B21 B22 B23 B24 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 178.45,
+        "y": 112.3
+      },
+      {
+        "text": "B25 B26 B27 B28 B29 B30 B31 B32 B33 B34 B35 B36 B37 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 133
+      },
+      {
+        "text": "B38 B39 B40 B41 B42 B43 B44 B45 B46 B47 B48 B49 B50 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 153.7
+      },
+      {
+        "text": "B51 B52 B53 B54 B55 B56 B57 B58 B59 B60",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 174.4
+      },
+      {
+        "text": "Am",
+        "size": 82.9000015258789,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 112.3
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 195.1
+      },
+      {
+        "text": "paragraph.",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 215.8
+      }
+    ],
+    "capGlyphs": [
+      {
+        "text": "A",
+        "x": 54.1
+      },
+      {
+        "text": "m",
+        "x": 109.3114
+      }
+    ]
+  },
+  {
+    "id": "arial-whole-word",
+    "sha256": "01003edcae745881de8abec799fc5aa578828b9f4b5addb0cd4fcf2c8afa0271",
+    "spans": [
+      {
+        "text": " begins this paragraph. B01 B02 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 286.05,
+        "y": 70.9
+      },
+      {
+        "text": "B03 B04 B05 B06 B07 B08 B09 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 286.05,
+        "y": 91.6
+      },
+      {
+        "text": "B10 B11 B12 B13 B14 B15 B16 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 286.05,
+        "y": 112.3
+      },
+      {
+        "text": "B17 B18 B19 B20 B21 B22 B23 B24 B25 B26 B27 B28 B29 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 133
+      },
+      {
+        "text": "B30 B31 B32 B33 B34 B35 B36 B37 B38 B39 B40 B41 B42 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 153.7
+      },
+      {
+        "text": "B43 B44 B45 B46 B47 B48 B49 B50 B51 B52 B53 B54 B55 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 174.4
+      },
+      {
+        "text": "B56 B57 B58 B59 B60",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 195.1
+      },
+      {
+        "text": "Amber",
+        "size": 78.80000305175781,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 112.3
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 215.8
+      },
+      {
+        "text": "paragraph.",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 236.5
+      }
+    ],
+    "capGlyphs": [
+      {
+        "text": "A",
+        "x": 54.1
+      },
+      {
+        "text": "m",
+        "x": 106.5808
+      },
+      {
+        "text": "b",
+        "x": 172.1424
+      },
+      {
+        "text": "e",
+        "x": 215.9552
+      },
+      {
+        "text": "r",
+        "x": 259.768
+      }
+    ]
+  },
+  {
+    "id": "arial-styled-letter",
+    "sha256": "46d4e4e45dff4b089bd2b89a2abc4ef2666c4819843cde5efeef5e1b58cb1337",
+    "spans": [
+      {
+        "text": "mber begins this paragraph. B01 B02 B03 B04 B05 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 116.4,
+        "y": 70.9
+      },
+      {
+        "text": "B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 116.4,
+        "y": 91.6
+      },
+      {
+        "text": "B18 B19 B20 B21 B22 B23 B24 B25 B26 B27 B28 B29",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 116.4,
+        "y": 112.3
+      },
+      {
+        "text": "B30 B31 B32 B33 B34 B35 B36 B37 B38 B39 B40 B41 B42 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 133
+      },
+      {
+        "text": "B43 B44 B45 B46 B47 B48 B49 B50 B51 B52 B53 B54 B55 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 153.7
+      },
+      {
+        "text": "B56 B57 B58 B59 B60",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 174.4
+      },
+      {
+        "text": "A",
+        "size": 86.30000305175781,
+        "font": "LiberationSerif-Bold",
+        "color": 26316,
+        "x": 54.1,
+        "y": 112.3
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 195.1
+      },
+      {
+        "text": "paragraph.",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 215.8
+      }
+    ],
+    "capGlyphs": [
+      {
+        "text": "A",
+        "x": 54.1
+      }
+    ]
+  },
+  {
+    "id": "arial-margin3",
+    "sha256": "215f4b2e63da90fa4e472f8e4c6560b2d425e67371dfc5be98801bc8e35eae52",
+    "spans": [
+      {
+        "text": "mber begins this paragraph. B01 B02 B03 B04 B05 B06",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 109.4,
+        "y": 70.9
+      },
+      {
+        "text": "B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 109.4,
+        "y": 91.6
+      },
+      {
+        "text": "B19 B20 B21 B22 B23 B24 B25 B26 B27 B28 B29 B30 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 109.4,
+        "y": 112.3
+      },
+      {
+        "text": "B31 B32 B33 B34 B35 B36 B37 B38 B39 B40 B41 B42 B43 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 133
+      },
+      {
+        "text": "B44 B45 B46 B47 B48 B49 B50 B51 B52 B53 B54 B55 B56 ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 153.7
+      },
+      {
+        "text": "B57 B58 B59 B60",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 174.4
+      },
+      {
+        "text": "A",
+        "size": 82.9000015258789,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 112.3
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated ",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 195.1
+      },
+      {
+        "text": "paragraph.",
+        "size": 18,
+        "font": "LiberationSans",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 215.8
+      }
+    ],
+    "capGlyphs": [
+      {
+        "text": "A",
+        "x": 54.1
+      }
+    ]
+  },
+  {
+    "id": "times-plain",
+    "sha256": "8480a5f1b916e69bab6d4e1a02922a28897ca261b81b9bce025303d9a0c3617a",
+    "spans": [
+      {
+        "text": "Amber begins this paragraph. B01 B02 B03 B04 B05 B06 B07 B08 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 70.8
+      },
+      {
+        "text": "B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 91.5
+      },
+      {
+        "text": "B23 B24 B25 B26 B27 B28 B29 B30 B31 B32 B33 B34 B35 B36 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 112.2
+      },
+      {
+        "text": "B37 B38 B39 B40 B41 B42 B43 B44 B45 B46 B47 B48 B49 B50 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 132.9
+      },
+      {
+        "text": "B51 B52 B53 B54 B55 B56 B57 B58 B59 B60",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 153.6
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated paragraph.",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 174.3
+      }
+    ],
+    "capGlyphs": []
+  },
+  {
+    "id": "times-one-line",
+    "sha256": "1c107bc70d7248489ec13ab718dff786bb8aac41b6c10275131e6cc0a8c765b1",
+    "spans": [
+      {
+        "text": "Amber begins this paragraph. B01 B02 B03 B04 B05 B06 B07 B08 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 70.8
+      },
+      {
+        "text": "B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 91.5
+      },
+      {
+        "text": "B23 B24 B25 B26 B27 B28 B29 B30 B31 B32 B33 B34 B35 B36 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 112.2
+      },
+      {
+        "text": "B37 B38 B39 B40 B41 B42 B43 B44 B45 B46 B47 B48 B49 B50 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 132.9
+      },
+      {
+        "text": "B51 B52 B53 B54 B55 B56 B57 B58 B59 B60",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 153.6
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated paragraph.",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 174.3
+      }
+    ],
+    "capGlyphs": []
+  },
+  {
+    "id": "times-two-lines",
+    "sha256": "bf7e0c84d5683cb5325f7ebe0df981b3bc2548091c95a46c381031c8a8df5e31",
+    "spans": [
+      {
+        "text": "mber begins this paragraph. B01 B02 B03 B04 B05 B06 B07 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 94.15,
+        "y": 70.8
+      },
+      {
+        "text": "B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 94.15,
+        "y": 91.5
+      },
+      {
+        "text": "B21 B22 B23 B24 B25 B26 B27 B28 B29 B30 B31 B32 B33 B34 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 112.2
+      },
+      {
+        "text": "B35 B36 B37 B38 B39 B40 B41 B42 B43 B44 B45 B46 B47 B48 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 132.9
+      },
+      {
+        "text": "B49 B50 B51 B52 B53 B54 B55 B56 B57 B58 B59 B60",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 153.6
+      },
+      {
+        "text": "A",
+        "size": 55.5,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 91.5
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated paragraph.",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 174.3
+      }
+    ],
+    "capGlyphs": [
+      {
+        "text": "A",
+        "x": 54.1
+      }
+    ]
+  },
+  {
+    "id": "times-three-lines",
+    "sha256": "7f10614d8a4083d1d08e98dc00f2b277902b6f452eb986a1f69e6a7e493937a5",
+    "spans": [
+      {
+        "text": "mber begins this paragraph. B01 B02 B03 B04 B05 B06 B07",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 116.3,
+        "y": 70.8
+      },
+      {
+        "text": "B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 116.3,
+        "y": 91.5
+      },
+      {
+        "text": "B20 B21 B22 B23 B24 B25 B26 B27 B28 B29 B30 B31 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 116.3,
+        "y": 112.2
+      },
+      {
+        "text": "B32 B33 B34 B35 B36 B37 B38 B39 B40 B41 B42 B43 B44 B45 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 132.9
+      },
+      {
+        "text": "B46 B47 B48 B49 B50 B51 B52 B53 B54 B55 B56 B57 B58 B59 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 153.6
+      },
+      {
+        "text": "B60",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 174.3
+      },
+      {
+        "text": "A",
+        "size": 86.19999694824219,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 112.2
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated paragraph.",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 195
+      }
+    ],
+    "capGlyphs": [
+      {
+        "text": "A",
+        "x": 54.1
+      }
+    ]
+  },
+  {
+    "id": "times-distance6",
+    "sha256": "7771f31e7fa287108c1da8341dcd2b105f676be7c9fee91a5e0e4c7de92d7552",
+    "spans": [
+      {
+        "text": "mber begins this paragraph. B01 B02 B03 B04 B05 B06 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 122.3,
+        "y": 70.8
+      },
+      {
+        "text": "B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 122.3,
+        "y": 91.5
+      },
+      {
+        "text": "B19 B20 B21 B22 B23 B24 B25 B26 B27 B28 B29 B30 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 122.3,
+        "y": 112.2
+      },
+      {
+        "text": "B31 B32 B33 B34 B35 B36 B37 B38 B39 B40 B41 B42 B43 B44 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 132.9
+      },
+      {
+        "text": "B45 B46 B47 B48 B49 B50 B51 B52 B53 B54 B55 B56 B57 B58 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 153.6
+      },
+      {
+        "text": "B59 B60",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 174.3
+      },
+      {
+        "text": "A",
+        "size": 86.19999694824219,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 112.2
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated paragraph.",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 195
+      }
+    ],
+    "capGlyphs": [
+      {
+        "text": "A",
+        "x": 54.1
+      }
+    ]
+  },
+  {
+    "id": "times-two-letters",
+    "sha256": "0be00882f280e2279619dc41b2cab44417983f41b07a1b8dfbb4b45db59addff",
+    "spans": [
+      {
+        "text": "ber begins this paragraph. B01 B02 B03 B04 B05 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 183.35,
+        "y": 70.8
+      },
+      {
+        "text": "B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 183.35,
+        "y": 91.5
+      },
+      {
+        "text": "B16 B17 B18 B19 B20 B21 B22 B23 B24 B25 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 183.35,
+        "y": 112.2
+      },
+      {
+        "text": "B26 B27 B28 B29 B30 B31 B32 B33 B34 B35 B36 B37 B38 B39 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 132.9
+      },
+      {
+        "text": "B40 B41 B42 B43 B44 B45 B46 B47 B48 B49 B50 B51 B52 B53 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 153.6
+      },
+      {
+        "text": "B54 B55 B56 B57 B58 B59 B60",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 174.3
+      },
+      {
+        "text": "Am",
+        "size": 86.19999694824219,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 112.2
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated paragraph.",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 195
+      }
+    ],
+    "capGlyphs": [
+      {
+        "text": "A",
+        "x": 54.1
+      },
+      {
+        "text": "m",
+        "x": 116.3364
+      }
+    ]
+  },
+  {
+    "id": "times-whole-word",
+    "sha256": "b0096871eea1cbbfac75bb727c72e162deda18febc5e76c3a6db35ae247d3ee8",
+    "spans": [
+      {
+        "text": " begins this paragraph. B01 B02 B03 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 281.95,
+        "y": 70.8
+      },
+      {
+        "text": "B04 B05 B06 B07 B08 B09 B10 B11 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 281.95,
+        "y": 91.5
+      },
+      {
+        "text": "B12 B13 B14 B15 B16 B17 B18 B19 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 281.95,
+        "y": 112.2
+      },
+      {
+        "text": "B20 B21 B22 B23 B24 B25 B26 B27 B28 B29 B30 B31 B32 B33 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 132.9
+      },
+      {
+        "text": "B34 B35 B36 B37 B38 B39 B40 B41 B42 B43 B44 B45 B46 B47 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 153.6
+      },
+      {
+        "text": "B48 B49 B50 B51 B52 B53 B54 B55 B56 B57 B58 B59 B60",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 174.3
+      },
+      {
+        "text": "Amber",
+        "size": 82.0999984741211,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 112.2
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated paragraph.",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 195
+      }
+    ],
+    "capGlyphs": [
+      {
+        "text": "A",
+        "x": 54.1
+      },
+      {
+        "text": "m",
+        "x": 113.3762
+      },
+      {
+        "text": "b",
+        "x": 177.1679
+      },
+      {
+        "text": "e",
+        "x": 218.2179
+      },
+      {
+        "text": "r",
+        "x": 254.58819999999997
+      }
+    ]
+  },
+  {
+    "id": "times-styled-letter",
+    "sha256": "d584999229ec4f053fcda7fd257403b2ff6889272a01ebed88597869ebdd3cfb",
+    "spans": [
+      {
+        "text": "mber begins this paragraph. B01 B02 B03 B04 B05 B06 B07",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 116.3,
+        "y": 70.8
+      },
+      {
+        "text": "B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 116.3,
+        "y": 91.5
+      },
+      {
+        "text": "B20 B21 B22 B23 B24 B25 B26 B27 B28 B29 B30 B31 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 116.3,
+        "y": 112.2
+      },
+      {
+        "text": "B32 B33 B34 B35 B36 B37 B38 B39 B40 B41 B42 B43 B44 B45 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 132.9
+      },
+      {
+        "text": "B46 B47 B48 B49 B50 B51 B52 B53 B54 B55 B56 B57 B58 B59 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 153.6
+      },
+      {
+        "text": "B60",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 174.3
+      },
+      {
+        "text": "A",
+        "size": 86.19999694824219,
+        "font": "LiberationSerif-Bold",
+        "color": 26316,
+        "x": 54.1,
+        "y": 112.2
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated paragraph.",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 195
+      }
+    ],
+    "capGlyphs": [
+      {
+        "text": "A",
+        "x": 54.1
+      }
+    ]
+  },
+  {
+    "id": "times-margin3",
+    "sha256": "c76b084828f99033c83b6aadae027d97267bd61437d573b11f4b8427191240bd",
+    "spans": [
+      {
+        "text": "mber begins this paragraph. B01 B02 B03 B04 B05 B06 B07",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 116.3,
+        "y": 70.8
+      },
+      {
+        "text": "B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 116.3,
+        "y": 91.5
+      },
+      {
+        "text": "B20 B21 B22 B23 B24 B25 B26 B27 B28 B29 B30 B31 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 116.3,
+        "y": 112.2
+      },
+      {
+        "text": "B32 B33 B34 B35 B36 B37 B38 B39 B40 B41 B42 B43 B44 B45 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 132.9
+      },
+      {
+        "text": "B46 B47 B48 B49 B50 B51 B52 B53 B54 B55 B56 B57 B58 B59 ",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 153.6
+      },
+      {
+        "text": "B60",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 174.3
+      },
+      {
+        "text": "A",
+        "size": 86.19999694824219,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 112.2
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated paragraph.",
+        "size": 18,
+        "font": "LiberationSerif",
+        "color": 2236962,
+        "x": 54.1,
+        "y": 195
+      }
+    ],
+    "capGlyphs": [
+      {
+        "text": "A",
+        "x": 54.1
+      }
+    ]
+  }
+]

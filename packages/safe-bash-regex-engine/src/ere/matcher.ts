@@ -1208,9 +1208,11 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
 async function runMatcher(program: EreProgram, subject: string, ledger: EreLedger, signal: AbortSignal | undefined, from: number, materialize: false, leftmostFirst?: boolean, word?: boolean): Promise<EreSpan | undefined>;
 async function runMatcher(program: EreProgram, subject: string, ledger: EreLedger, signal: AbortSignal | undefined, from: number, materialize: boolean, leftmostFirst = false, word = false): Promise<EreResult | EreSpan | undefined> {
   const root = resolveEreProgram(program, ledger);
-  // A wildcard context prefix otherwise explores every repeat length at every
-  // starting position, even when the required following text is absent.
+  // A wildcard context prefix can only reach its required following text from
+  // within the repeat's maximum width. Keep the next occurrence as we advance.
+  let required = "", requiredAt = -1, maxContext = Infinity;
   if (root.kind === "sequence" && root.children[0]?.kind === "repeat" && root.children[0].child.kind === "dot") {
+    maxContext = root.children[0].max;
     ledger.charge("allocationUnits", 1, signal);
     const characters: string[] = [];
     for (let index = 1; index < root.children.length; index++) {
@@ -1223,22 +1225,7 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
       if (pendingCheck) await pendingCheck;
     }
     ledger.charge("allocationUnits", characters.length * 2 + 1, signal);
-    const required = characters.join("");
-    if (required.length > 0) {
-      let found = false;
-      for (let offset = from; offset <= subject.length - required.length; offset++) {
-        ledger.charge("work", required.length, signal);
-        const pendingCheck = ledger.checkpoint(signal);
-        if (pendingCheck) await pendingCheck;
-        if (subject.startsWith(required, offset)) { found = true; break; }
-      }
-      if (!found) {
-        ledger.check(signal);
-        if (!materialize) return undefined;
-        ledger.charge("allocationUnits", 3, signal);
-        return Object.freeze({ matched: false, captures: Object.freeze([] as const), values: Object.freeze([] as const) });
-      }
-    }
+    required = characters.join("");
   }
   const initial = !program.ascii ? undefined : await prepareInitialCharacters(root, ledger, signal);
   const isWord = (position: number): boolean => {
@@ -1274,6 +1261,26 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
     pending.push({ position, task: next, captures, histories });
   };
   for (let start = from; start <= subject.length; start += subject.codePointAt(start)! > 65535 ? 2 : 1) {
+    if (required && requiredAt < start) {
+      requiredAt = -1;
+      for (let offset = start; offset <= subject.length - required.length; offset += subject.codePointAt(offset)! > 65535 ? 2 : 1) {
+        ledger.charge("work", required.length, signal);
+        const pendingCheck = ledger.checkpoint(signal);
+        if (pendingCheck) await pendingCheck;
+        if (subject.startsWith(required, offset)) { requiredAt = offset; break; }
+      }
+      if (requiredAt < 0) break;
+      if (maxContext !== Infinity) {
+        let earliest = requiredAt;
+        for (let count = 0; count < maxContext && earliest > start; count++) {
+          ledger.charge("work", 1, signal);
+          const pendingCheck = ledger.checkpoint(signal);
+          if (pendingCheck) await pendingCheck;
+          earliest = previous(earliest);
+        }
+        if (earliest > start) start = earliest;
+      }
+    }
     seen?.clear();
     if (initial) {
       ledger.charge("work", 1, signal);

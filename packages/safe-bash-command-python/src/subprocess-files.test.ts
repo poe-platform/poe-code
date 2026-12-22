@@ -29,9 +29,13 @@ def call(capability, request):
     requests.append(request)
     if request['op'] == 'available': return True
     if request['op'] == 'spawn':
+        if request['stdout'] == 'unwritable':
+            return {'pid': 2, 'chunkSize': 16}
         assert request['stdout'] == 'pipe'
         return {'pid': 1, 'chunkSize': 16}
     if request['op'] == 'exchange':
+        if request['pid'] == 2:
+            return dict(written=0, stdout=[], stderr=[], returncode=1, done=True, timeout=False)
         merged = requests[-2].get('stderr') == 'stdout'
         return dict(written=0, stdout=[255, 0, 42] + ([97] if merged else []), stderr=[] if merged else [97], returncode=0, done=True, timeout=False)
     if request['op'] in ('close', 'release'): return None
@@ -54,8 +58,8 @@ with patch('os.write', write):
     except ValueError: pass
     else: raise AssertionError('closed output accepted')
     assert len(requests) == before
-    try: subprocess.run(['tool'], stdout=File(99))
-    except OSError as error: assert error.errno == 9
+    try: subprocess.run(['tool'], stdout=File(99), check=True)
+    except subprocess.CalledProcessError as error: assert error.returncode == 1
     else: raise AssertionError('read-only output accepted')
     poe_shell._virtual_subprocess_enabled = False
     from contextlib import contextmanager

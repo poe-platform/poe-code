@@ -222,6 +222,10 @@ def _subprocess_run(args, *, stdin=None, stdout=None, stderr=None, input=None,
         from safe_host import stream, HostError
         request = {key: payload[key] for key in ('argv', 'script', 'cwd', 'env') if key in payload}
         request.update(stdinMode=payload['stdin'], stdoutMode=payload['stdout'], stderrMode=payload['stderr'])
+        if output_fd == -1:
+            request['stdoutMode'] = 'unwritable'
+        if diagnostic_fd == -1 or stderr == subprocess.STDOUT and output_fd == -1:
+            request['stderrMode'] = 'unwritable'
         if input is not None:
             request['stdin'] = payload['input']
         if timeout is not None:

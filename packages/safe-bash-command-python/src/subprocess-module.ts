@@ -13,7 +13,13 @@ def _output_descriptor(stream):
     if isinstance(stream, int):
         raise NotImplementedError('Pass a guest file object for output redirection')
     descriptor = stream.fileno()
-    os.write(descriptor, b'')
+    try:
+        os.write(descriptor, b'')
+    except OSError as error:
+        if error.errno != _process_errno.EBADF:
+            raise
+        # A child can inherit a read-only descriptor; only its writes fail.
+        return -1
     return descriptor
 
 def _write_output(descriptor, data):
@@ -132,8 +138,8 @@ class _Popen:
         self._host_call = call
         request = dict(op='spawn', argv=argv, cwd=path(cwd) if cwd is not None else os.getcwd(),
                        env={os.fsdecode(k):os.fsdecode(v) for k,v in (os.environ if env is None else env).items()},
-                       stdin=modes[stdin], stdout='pipe' if self._output_fd is not None else modes[stdout],
-                       stderr='stdout' if stderr == subprocess.STDOUT else 'pipe' if self._diagnostic_fd is not None else modes[stderr])
+                       stdin=modes[stdin], stdout='unwritable' if self._output_fd == -1 else 'pipe' if self._output_fd is not None else modes[stdout],
+                       stderr='stdout' if stderr == subprocess.STDOUT else 'unwritable' if self._diagnostic_fd == -1 else 'pipe' if self._diagnostic_fd is not None else modes[stderr])
         result = call('subprocess', request)
         if 'error' in result:
             failure = result['error']

@@ -71,8 +71,10 @@ export function createPythonShellCapability(context: CommandContext, options: { 
     let captured = 0;
     let buffered = 0;
     let outputFailure: RangeError | undefined;
+    const badOutput = Object.assign(new Error('Bad file descriptor'), { code: 'EBADF' });
     const sink = (target: number[], type: 'stdout' | 'stderr') => ({ async write(chunk: Uint8Array) {
       childSignal.throwIfAborted();
+      if (request[type + 'Mode'] === 'unwritable') throw badOutput;
       if (outputFailure) throw outputFailure;
       if (chunk.length > outputLimit - captured) {
         outputFailure = new RangeError('Python shell output limit exceeded');
@@ -107,6 +109,7 @@ export function createPythonShellCapability(context: CommandContext, options: { 
       if (outputFailure) throw outputFailure;
       return { stdout, stderr, exitCode: result.exitCode };
     } catch (error) {
+      if (error === badOutput) return { stdout, stderr, exitCode: 1 };
       if (!publish && !signal.aborted && childSignal.aborted && childSignal.reason?.name === 'TimeoutError') {
         return {error:{code:'timeout', message:'Python shell deadline exceeded', stdout, stderr}};
       }

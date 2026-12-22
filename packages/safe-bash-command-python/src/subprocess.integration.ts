@@ -51,11 +51,17 @@ with open('stdout.log', 'wb') as out:
     else: raise AssertionError('timeout did not fire')
     assert not out.closed
 assert open('stdout.log', 'rb').read() == b'partial'
-for out in [out, io.BytesIO(), open('stdout.log', 'rb')]:
+for out in [out, io.BytesIO()]:
     try: subprocess.run(['printf', 'bad'], stdout=out)
     except (ValueError, OSError): pass
     else: raise AssertionError('invalid output accepted')
     out.close()
+with open('stdout.log', 'rb') as out:
+    assert subprocess.run(['true'], stdout=out, stderr=out, check=True).returncode == 0
+    assert subprocess.run(['printf', 'bad'], stdout=out).returncode == 1
+    try: subprocess.run(['binary'], stderr=out, stdout=subprocess.DEVNULL, check=True)
+    except subprocess.CalledProcessError as error: assert error.returncode == 1
+    else: raise AssertionError('write to read-only output succeeded')
 print('file redirection ok')
 `;
 
@@ -105,8 +111,9 @@ try:
 except NotImplementedError:
     print('disabled')
 `;
-const result=await commands(mode).execute({command:'python',args:['-c',code],cwd:'/',env:{PATH:'/bin'},fs,executionScope:{},signal:AbortSignal.timeout(30000),stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(b){stdout+=new TextDecoder().decode(b);}},stderr:{async write(b){stderr+=new TextDecoder().decode(b);}},commandDiscovery:{isExecutable:p=>['echo','cat','sleep','printf','binary','delay'].includes(p.slice(5))},async invoke(name,args,options){
+const result=await commands(mode).execute({command:'python',args:['-c',code],cwd:'/',env:{PATH:'/bin'},fs,executionScope:{},signal:AbortSignal.timeout(30000),stdin:{async *[Symbol.asyncIterator](){}},stdout:{async write(b){stdout+=new TextDecoder().decode(b);}},stderr:{async write(b){stderr+=new TextDecoder().decode(b);}},commandDiscovery:{isExecutable:p=>['echo','cat','sleep','printf','binary','delay','true'].includes(p.slice(5))},async invoke(name,args,options){
  name=name.startsWith('/bin/')?name.slice(5):name;
+ if(name==='true')return {exitCode:0};
  if(name==='printf'){await options!.stdout!.write(new TextEncoder().encode(args[0]));return {exitCode:0};}
  if(name==='binary'){await options!.stdout!.write(Uint8Array.of(255,0,42));await options!.stderr!.write(Uint8Array.of(101));return {exitCode:0};}
  if(name==='delay'){await options!.stdout!.write(new TextEncoder().encode('partial'));await options!.stderr!.write(Uint8Array.of(101));}

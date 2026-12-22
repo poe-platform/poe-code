@@ -151,7 +151,7 @@ export function createPythonSubprocessCapability(context: CommandContext, option
       }
       for (const name of ['stdin','stdout','stderr']) {
         const mode = request[name] ?? 'inherit';
-        if (!['inherit','pipe','null',...(name === 'stderr' ? ['stdout'] : [])].includes(mode as string)) throw new TypeError('Invalid subprocess stream');
+        if (!['inherit','pipe','null',...(name !== 'stdin' ? ['unwritable'] : []),...(name === 'stderr' ? ['stdout'] : [])].includes(mode as string)) throw new TypeError('Invalid subprocess stream');
       }
       if (closed) throw new Error('Python subprocess capability closed');
       context.signal.throwIfAborted();
@@ -169,6 +169,8 @@ export function createPythonSubprocessCapability(context: CommandContext, option
       processes.set(pid,process);
       let outputBytes = 0;
       let outputFailure: RangeError | undefined;
+      const badOutput = Object.assign(new Error('Bad file descriptor'), { code: 'EBADF' });
+      const unwritable: ByteSink = { async write() { throw badOutput; } };
       const sink = (target: ByteSink): ByteSink => ({async write(bytes) {
         outputBytes += bytes.length;
         if (outputBytes > maxOutput) throw outputFailure ??= new RangeError('Python subprocess output limit exceeded');
@@ -178,8 +180,8 @@ export function createPythonSubprocessCapability(context: CommandContext, option
           await target.write(bytes.subarray(offset,offset+chunkSize));
         }
       }});
-      const stdout = sink(process.stdout?.pipe.writable ?? (request.stdout === 'null' ? discard : context.stdout));
-      const stderr = request.stderr === 'stdout' ? stdout : sink(process.stderr?.pipe.writable ?? (request.stderr === 'null' ? discard : context.stderr));
+      const stdout = sink(process.stdout?.pipe.writable ?? (request.stdout === 'unwritable' ? unwritable : request.stdout === 'null' ? discard : context.stdout));
+      const stderr = request.stderr === 'stdout' ? stdout : sink(process.stderr?.pipe.writable ?? (request.stderr === 'unwritable' ? unwritable : request.stderr === 'null' ? discard : context.stderr));
       try {
         await child.prepare(task => {
           task.registerCleanup(async () => {
@@ -196,6 +198,9 @@ export function createPythonSubprocessCapability(context: CommandContext, option
               });
               if (outputFailure) throw outputFailure;
               return result.exitCode;
+            } catch (error) {
+              if (error === badOutput) return 1;
+              throw error;
             } finally { leave(); }
           }};
         });

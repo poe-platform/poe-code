@@ -139,13 +139,10 @@ export function assignRanks(count: number, arcs: Arc[], order: number[], checkBu
   return rank.map((r) => r - min);
 }
 
-function crossings(layers: number[][], arcs: Arc[], vertices: Vertex[], checkBudget?: () => void): number {
+function crossings(groups: Arc[][], vertices: Vertex[], checkBudget?: () => void): number {
   let count = 0;
-  for (let r = 0; r < layers.length - 1; r++) {
+  for (const between of groups) {
     checkBudget?.();
-    const between = arcs.filter(
-      (e) => vertices[e.from]!.rank === r && vertices[e.to]!.rank === r + 1
-    );
     for (let i = 0; i < between.length; i++)
       for (let j = i + 1; j < between.length; j++) {
         checkBudget?.();
@@ -175,7 +172,13 @@ export function minimizeCrossings(layers: number[][], vertices: Vertex[], arcs: 
     );
   update();
   let best = layers.map((layer) => [...layer]);
-  let bestCount = crossings(layers, arcs, vertices, checkBudget);
+  const groups = Array.from({ length: Math.max(0, layers.length - 1) }, () => [] as Arc[]);
+  for (const arc of arcs) {
+    const rank = vertices[arc.from]!.rank;
+    if (Number.isInteger(rank) && rank >= 0 && rank < groups.length && vertices[arc.to]!.rank === rank + 1)
+      groups[rank]!.push(arc);
+  }
+  let bestCount = crossings(groups, vertices, checkBudget);
   const incoming = Array.from({ length: vertices.length }, () => [] as number[]);
   const outgoing = Array.from({ length: vertices.length }, () => [] as number[]);
   for (const e of arcs) {
@@ -211,10 +214,10 @@ export function minimizeCrossings(layers: number[][], vertices: Vertex[], arcs: 
       let improved = false;
       for (const layer of layers)
         for (let i = 1; i < layer.length; i++) {
-          const before = crossings(layers, arcs, vertices, checkBudget);
+          const before = crossings(groups, vertices, checkBudget);
           [layer[i - 1], layer[i]] = [layer[i]!, layer[i - 1]!];
           update();
-          if (crossings(layers, arcs, vertices, checkBudget) < before) improved = true;
+          if (crossings(groups, vertices, checkBudget) < before) improved = true;
           else {
             [layer[i - 1], layer[i]] = [layer[i]!, layer[i - 1]!];
             update();
@@ -222,7 +225,7 @@ export function minimizeCrossings(layers: number[][], vertices: Vertex[], arcs: 
         }
       if (!improved) break;
     }
-    const count = crossings(layers, arcs, vertices, checkBudget);
+    const count = crossings(groups, vertices, checkBudget);
     if (count < bestCount) {
       bestCount = count;
       best = layers.map((layer) => [...layer]);

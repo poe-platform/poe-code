@@ -5606,6 +5606,10 @@ function* runSofficeSteps(
           outBytes = writeWord97(blocks, signal, docx && "height" in docx ? docx.height : undefined, docx && "pageWidthTwips" in docx ? docx.pageWidthTwips : undefined, docx && "word97Header" in docx ? docx.word97Header : undefined, docx && "word97Footer" in docx ? docx.word97Footer : undefined);
         } else if (targetExt === "odt") {
           outBytes = renderBlocksToHtml(blocks, stem, false, lowerIn.endsWith(".rtf"));
+          if (lowerIn.endsWith(".rtf")) {
+            const html = outBytes;
+            outBytes = (yield async () => (await import("./rtf-odt-fonts.js")).rtfOdtFonts(html, signal, blocks[0]?.pageSize))!;
+          }
         } else if (targetExt === "docx") {
           outBytes = lowerIn.endsWith(".docx") ? inputBytes.slice() : buildDocxFromBlocks(blocks, lowerIn.endsWith(".rtf"));
         } else {
@@ -5767,10 +5771,9 @@ function* runSofficeSteps(
         outBytes = encoded;
       }
 
-      if (targetExt === "odt" && !lowerIn.endsWith(".odt")) {
+      if (targetExt === "odt" && !lowerIn.endsWith(".odt") && !lowerIn.endsWith(".rtf")) {
         const html = outBytes;
         outBytes = (yield async () => {
-          if (lowerIn.endsWith(".rtf")) return (await import("./rtf-odt-fonts.js")).rtfOdtFonts(html, signal);
           const result = await (await import("safe-bash-command-pandoc")).convert([{ bytes: html }], { from: "html", to: "odt" }, { signal });
           if (result.kind !== "binary") throw new Error("ODT writer did not return a package");
           return result.bytes;

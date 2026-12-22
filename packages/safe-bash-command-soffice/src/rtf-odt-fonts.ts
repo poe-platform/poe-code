@@ -1,12 +1,13 @@
 import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createStoredZipArchive, readZipArchiveEntries} from "@poe-code/office-package/zip-sync";
+import {docxPageDimension, type DocxPageSize} from "./docx-page-size.js";
 import {yieldTurn} from "safe-bash-contracts/yield";
 import {escapeHtmlText as escape} from "./html-escape.js";
 import {readDocument, writeDocument, type Block, type Inline} from "safe-bash-command-pandoc";
 
-/** Retain authored fonts and paragraph properties omitted by the HTML ODT writer,
+/** Retain authored fonts, paragraph properties and page dimensions omitted by the HTML ODT writer,
  * preserving its normalized markup and other package parts. */
-export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal): Promise<Uint8Array> {
+export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, pageSize: DocxPageSize | undefined): Promise<Uint8Array> {
   const document = await readDocument({bytes: html}, {from: "html"}, {signal});
   const result = await writeDocument(document, {to: "odt"}, {signal});
   if (result.kind !== "binary") throw new Error("ODT writer did not return a package");
@@ -138,9 +139,21 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal): Promis
     if (offset !== text.length) throw new Error("RTF ODT text mismatch");
   }
   if (paragraph !== paragraphs.length) throw new Error("RTF ODT paragraph mismatch");
-  if (!families.size && !sizes.size && !colors.size && !kerning.size && !paragraphFormats.size) return bytes;
-  replacements.set(automatic, tag(automatic, automatic.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + [...families].map(([family, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-family="${escape(family)}"/></style:style>`).join("") + [...sizes].map(([size, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-size="${escape(size)}"/></style:style>`).join("") + [...colors].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties ${color === "auto" ? 'style:use-window-font-color="true"' : `fo:color="${escape(color)}"`}/></style:style>`).join("") + [...kerning].map(([value, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties style:letter-kerning="${escape(value)}"/></style:style>`).join("") + [...paragraphFormats].map(([properties, name]) => `<style:style style:name="${name}" style:family="paragraph"><style:paragraph-properties${properties}/></style:style>`).join("")));
-  parts.set("content.xml", new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>${serialize(root)}`));
+  const width = pageSize && docxPageDimension(String(Math.round(pageSize.width * 20)), 612);
+  const height = pageSize && docxPageDimension(String(Math.round(pageSize.height * 20)), 792);
+  const sized = width !== undefined && height !== undefined && (width !== 612 || height !== 792);
+  const formatted = families.size || sizes.size || colors.size || kerning.size || paragraphFormats.size;
+  if (!formatted && !sized) return bytes;
+  if (formatted) {
+    replacements.set(automatic, tag(automatic, automatic.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + [...families].map(([family, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-family="${escape(family)}"/></style:style>`).join("") + [...sizes].map(([size, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-size="${escape(size)}"/></style:style>`).join("") + [...colors].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties ${color === "auto" ? 'style:use-window-font-color="true"' : `fo:color="${escape(color)}"`}/></style:style>`).join("") + [...kerning].map(([value, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties style:letter-kerning="${escape(value)}"/></style:style>`).join("") + [...paragraphFormats].map(([properties, name]) => `<style:style style:name="${name}" style:family="paragraph"><style:paragraph-properties${properties}/></style:style>`).join("")));
+    parts.set("content.xml", new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>${serialize(root)}`));
+  }
+  if (sized) {
+    const styles = parseXml(new TextDecoder().decode(parts.get("styles.xml")), {retainContent: true});
+    // The generated package has no page layout; retain its 2cm default margins.
+    const layout = `<office:automatic-styles><style:page-layout style:name="RtfPage"><style:page-layout-properties fo:page-width="${width}pt" fo:page-height="${height}pt" fo:margin="2cm"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="RtfPage"/></office:master-styles>`;
+    parts.set("styles.xml", new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>${tag(styles, styles.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + layout)}`));
+  }
   signal.throwIfAborted();
   return createStoredZipArchive(Object.fromEntries(parts));
 }

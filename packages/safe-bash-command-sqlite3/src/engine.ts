@@ -377,42 +377,25 @@ export function tokenizeSql(sql: string): Token[] {
       i = j + 1;
       continue;
     }
-    if (ch === "'") {
-      let j = i + 1;
-      let val = "";
-      while (j < sql.length) {
-        if (sql[j] === "'") {
-          if (sql[j + 1] === "'") {
-            val += "'";
-            j += 2;
-            continue;
-          }
-          break;
-        }
-        val += sql[j]!;
-        j += 1;
+    if (ch === "'" || ch === '"' || ch === "`") {
+      let j = sql.indexOf(ch, i + 1);
+      const escaped = j >= 0 && sql[j + 1] === ch;
+      while (j >= 0 && sql[j + 1] === ch) {
+        j = sql.indexOf(ch, j + 2);
       }
-      appendToken({ type: "string", value: val, raw: sql.slice(i, j + 1) });
-      i = j + 1;
-      continue;
-    }
-    if (ch === '"' || ch === "`") {
-      const q = ch;
-      let j = i + 1;
-      let val = "";
-      while (j < sql.length) {
-        if (sql[j] === q) {
-          if (sql[j + 1] === q) {
-            val += q;
-            j += 2;
-            continue;
-          }
-          break;
+      if (j < 0) j = sql.length;
+      // A small stored value must not keep the whole SQL statement alive.
+      let value = "";
+      if ((j - i - 1) * 2 >= sql.length) {
+        const body = sql.slice(i + 1, j);
+        value = escaped ? body.replaceAll(ch + ch, ch) : body;
+      } else {
+        for (let k = i + 1; k < j; k++) {
+          value += sql[k]!;
+          if (sql[k] === ch) k++;
         }
-        val += sql[j]!;
-        j += 1;
       }
-      appendToken({ type: "ident", value: val, raw: sql.slice(i, j + 1) });
+      appendToken({ type: ch === "'" ? "string" : "ident", value, raw: sql.slice(i, j + 1) });
       i = j + 1;
       continue;
     }

@@ -9570,6 +9570,15 @@ function mapGlobalMetadata(documents: readonly MediaDocument[], sources: readonl
   return metadata;
 }
 
+function parseMapId(value: string): number {
+  const unsigned = value.startsWith("+") || value.startsWith("-") ? value.slice(1) : value;
+  const hex = unsigned.startsWith("0x") || unsigned.startsWith("0X");
+  const radix = hex ? 16 : unsigned.startsWith("0") ? 8 : 10;
+  const digits = hex ? unsigned.slice(2).toLowerCase() : unsigned;
+  return digits && [...digits].every(char => "0123456789abcdef".slice(0, radix).includes(char))
+    ? parseInt(value, radix) : NaN;
+}
+
 function validateMetadataStreamSpecifier(specifier: string): void {
   const parts = specifier.split(":");
   const isIndex = (value: string | undefined) => value !== undefined && value.length > 0 &&
@@ -17492,9 +17501,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Invalid input file index: ${inputIdx}.\n`), context.signal);
                   return { exitCode: 234 };
                 }
-                const program = specifier[0] === "p"
-                  ? srcDoc.programs?.find(program => program.programNumber === Number(specifier[1])) : undefined;
                 const programMap = specifier[0] === "p";
+                const programId = programMap ? parseMapId(specifier[1] ?? "") : NaN;
+                const program = programMap
+                  ? srcDoc.programs?.find(program => program.programNumber === programId) : undefined;
                 if (programMap) specifier.splice(0, 2);
                 const selector = specifier[0];
                 const type = selector === "v" || selector === "V" ? "video" : selector === "a" ? "audio" : selector === "s" ? "subtitle" : selector === "d" ? "data" : undefined;
@@ -17505,13 +17515,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const streamSpecifier = type || selector === "t" ? specifier.slice(1) : specifier;
                 const [index, key, ...valueParts] = streamSpecifier;
                 if (index?.startsWith("#") || index === "i") {
-                  const value = (index === "i" ? key : index.slice(1)) ?? "";
-                  const unsigned = value.startsWith("+") || value.startsWith("-") ? value.slice(1) : value;
-                  const hex = unsigned.startsWith("0x") || unsigned.startsWith("0X");
-                  const radix = hex ? 16 : unsigned.startsWith("0") ? 8 : 10;
-                  const digits = hex ? unsigned.slice(2).toLowerCase() : unsigned;
-                  const id = digits && [...digits].every(char => "0123456789abcdef".slice(0, radix).includes(char))
-                    ? parseInt(value, radix) : NaN;
+                  const id = parseMapId((index === "i" ? key : index.slice(1)) ?? "");
                   // WAV and Matroska demuxers expose zero IDs, independently of internal track IDs.
                   const zeroStreamIds = srcDoc.containerFormat === "wav" ||
                     srcDoc.containerFormat === "matroska" || srcDoc.containerFormat === "webm";

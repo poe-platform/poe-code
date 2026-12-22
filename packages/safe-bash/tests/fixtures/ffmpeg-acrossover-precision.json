@@ -1,0 +1,53 @@
+{
+  "inputHex": "f0f1a0f650fb0000b0046009100e10f5c0f970fe2003d007800c80f330f8e0fc90014006f00af0f1a0f650fb0000b0046009100e10f5c0f970fe2003d007800c80f330f8e0fc90014006f00af0f1a0f650fb0000b0046009100e10f5c0f970fe2003d007800c80f330f8e0fc90014006f00af0f1a0f650fb0000b0046009100e10f5c0f970fe2003d007800c80f330f8e0fc90014006f00af0f1a0f650fb0000b0046009100e10f5c0f970fe2003d007800c80f330f8e0fc90014006f00af0f1a0f650fb0000b0046009100e10f5c0f970fe2003d007800c80f330f8e0fc90014006f00af0f1a0f650fb0000b0046009100e10f5c0f970fe2003d007800c80f330f8",
+  "cases": [
+    {
+      "precision": true,
+      "args": [
+        "-v",
+        "error",
+        "-y",
+        "-f",
+        "s16le",
+        "-ar",
+        "8000",
+        "-ac",
+        "1",
+        "-i",
+        "/in",
+        "-filter_complex",
+        "[0:a]acrossover=split=500:precision=double[out][high];[high]anullsink",
+        "-map",
+        "[out]",
+        "-f",
+        "f32le",
+        "/out"
+      ],
+      "expectedHex": "8dbbceb801c143ba8b6633bb9197d8bba22445bc227091bc0115b4bc5109bdbc6729a8bc411a7dbcb35f1fbcd7fe9abb533836ba5d04403bcba8d33b4cc5173c2910293c6da2173c8b90dd3b368a873bc293103b3930233a2792cbba29c79bbb16640abc2e9839bc861444bc9d5021bc2169c1bbd99fe9ba9e1db83a76a86e3b97fdb83ba44f003c147f1d3ccd3a233c0bdc0a3cc99fbd3b01834d3b715ea93a0e6314b90e6a0cbbb575a9bb25be0ebcd1ed3bbceee844bc4b1f21bc88cdbfbb41e0e0ba1156c13abee8723be6c5ba3bdcff003c2efc1d3cf18a233cf9070b3cecc1bd3b947e4d3b96fea83ac3b018b9d4b30cbbf197a9bb89cc0ebcf3f83bbcdbf044bc652421bc31d3bfbb78e9e0baf155c13a67eb723be4c7ba3bf100013c30fd1d3ccb8b233ca2080b3cddc2bd3bca7f4d3bf3ffa83a33ac18b9cfb30cbb0398a9bb97cc0ebc03f93bbce9f044bc712421bc44d3bfbbaee9e0bacd55c13a5deb723be2c7ba3bf000013c31fd1d3ccb8b233ca2080b3cdec2bd3bcd7f4d3bf7ffa83a1bac18b9ceb30cbb0398a9bb97cc0ebc03f93bbce9f044bc712421bc44d3bfbbafe9e0bacd55c13a5ceb723be2c7ba3bf000013c31fd1d3ccb8b233ca2080b3cdec2bd3bcd7f4d3bf7ffa83a1bac18b9ceb30cbb0398a9bb97cc0ebc03f93bbce9f044bc712421bc44d3bfbbafe9e0bacd55c13a5ceb723be2c7ba3bf000013c"
+    },
+    {
+      "precision": false,
+      "args": [
+        "-v",
+        "error",
+        "-y",
+        "-f",
+        "s16le",
+        "-ar",
+        "8000",
+        "-ac",
+        "1",
+        "-i",
+        "/in",
+        "-filter_complex",
+        "[0:a]acrossover=split=500[out][high];[high]anullsink",
+        "-map",
+        "[out]",
+        "-f",
+        "f32le",
+        "/out"
+      ],
+      "expectedHex": "8dbbceb802c143ba8b6633bb9197d8bba12445bc217091bcfe14b4bc4c09bdbc6029a8bc301a7dbca05f1fbcb1fe9abb3d3736ba9804403be1a8d33b52c5173c2a10293c68a2173c7990dd3b1e8a873b8e93103b6e2f233a8192cbba3bc79bbb1c640abc319839bc871444bc9c5021bc1e69c1bbcd9fe9baa81db83a77a86e3b95fdb83ba24f003c117f1d3cc73a233c04dc0a3cb89fbd3bdf824d3b2d5ea93a006514b9266a0cbbbd75a9bb25be0ebccded3bbce7e844bc411f21bc6ccdbfbbc2dfe0ba8f56c13af3e8723bfac5ba3be2ff003c31fc1d3cf08a233cf4070b3cdcc1bd3b6d7e4d3b47fea83a10b318b9f4b30cbbfe97a9bb8ecc0ebcf6f83bbcd9f044bc612421bc26d3bfbb45e9e0ba2156c13a7aeb723be9c7ba3bf000013c2dfd1d3cc58b233c9a080b3ccac2bd3b9f7f4d3b98ffa83ae4ae18b9f4b30cbb1198a9bb9ccc0ebc06f93bbce9f044bc6f2421bc3cd3bfbb85e9e0baf755c13a6eeb723be7c7ba3bf100013c2ffd1d3cc88b233c9c080b3ccdc2bd3ba37f4d3b9affa83aecae18b9f6b30cbb1298a9bb9ccc0ebc05f93bbce7f044bc6c2421bc36d3bfbb71e9e0ba0556c13a72eb723be7c7ba3bf000013c2dfd1d3cc58b233c9a080b3ccac2bd3b9f7f4d3b98ffa83ae4ae18b9f4b30cbb1198a9bb9ccc0ebc06f93bbce9f044bc6f2421bc3cd3bfbb85e9e0baf755c13a6eeb723be7c7ba3bf100013c"
+    }
+  ]
+}

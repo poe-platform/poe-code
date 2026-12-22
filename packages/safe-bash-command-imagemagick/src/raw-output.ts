@@ -20,9 +20,10 @@ import { encodeSgiImage, encodeSgiFromStorage } from "./sgi-output.js";
 import { encodeBrfImage, encodeBrfFromStorage } from "./brf-output.js";
 import { encodeDdsImage, encodeDdsFromStorage } from "./dds-output.js";
 import { encodeDcxImage, encodeDcxFromStorage } from "./dcx-output.js";
+import { magickInput, type MagickFormatContext } from "./stored-stack.js";
 
-export type RawImage = RgbaImage & { rawFrames?: readonly RgbaImage[] };
-export type StoredRawImage = StoredRgbaImage & { rawFrames?: { length: number; at(index: number): Promise<StoredRgbaImage> } };
+export type RawImage = RgbaImage & { [magickInput]?: MagickFormatContext; rawFrames?: readonly RgbaImage[] };
+export type StoredRawImage = StoredRgbaImage & { [magickInput]?: MagickFormatContext; rawFrames?: { length: number; at(index: number): Promise<StoredRgbaImage> } };
 
 export type RawCoder = "rgb" | "rgba" | "rgbo" | "bgr" | "bgra" | "bgro" | "gray" | "graya" | "cmyk" | "cmyka" | "ycbcr" | "ycbcra";
 export type ImageFormat = "cip" | "mat" | "rgf" | "pict" | "avs" | "aai" | "pcd" | "dpx" | "pgx" | "vicar" | "sgi" | "isobrl" | "isobrl6" | RasterFormat | RawCoder | "map" | "farbfeld" | "mono" | "pal" | "mpc" | "h" | "yuv" | "brf" | "dds" | "dcx";
@@ -136,8 +137,16 @@ export function* encodeImageSteps(image: RawImage, options: OutputEncodeOptions)
 }
 
 export function encodeImage(image: RawImage, options: OutputEncodeOptions): ReturnType<typeof encodeRaster> {
+    if (options.format === "pnm" && image.netpbmPages?.length) {
+        const frames = image.netpbmPages.map(page => encodeImage({ ...page, netpbmPages: undefined }, options));
+        const data = new Uint8Array(frames.reduce((size, frame) => size + frame.data.length, 0));
+        let offset = 0;
+        for (const frame of frames) { data.set(frame.data, offset); offset += frame.data.length; }
+        return { ...frames[0]!, data };
+    }
     // Explicit TrueColor bypasses PNM classification; its pixmap output is always binary.
     if (options.format === "pnm" && options.inputType === "truecolor") options = { ...options, format: "ppm", netpbmAscii: false };
+    if (options.format === "pnm" && image[magickInput]?.imageType?.startsWith("Grayscale")) options = { ...options, format: "pgm" };
     if (options.format === "svg") return { data: encodeSvgImage(image), format: "svg", channels: image.hasAlpha ? 4 : 3 };
     if (["heic", "heif", "avif"].includes(options.format)) {
         image = { ...image, properties: heifOutputProperties(image, options.rawDefines) };
@@ -403,7 +412,20 @@ function encodeRawPixels(image: RgbaImage & HueMetadata, options: OutputEncodeOp
 }
 
 export async function* encodeStoredImage(image: StoredRawImage, storage: ImageByteStorage, signal: AbortSignal, options: OutputEncodeOptions): ReturnType<typeof encodeStoredRaster> {
+    if (options.format === "pnm" && image.storedNetpbmPages?.length) {
+        let info: OutputInfo | undefined, size = 0;
+        for (let index = 0; index < image.storedNetpbmPages.length; index++) {
+            signal.throwIfAborted();
+            const page = await image.storedNetpbmPages.at(index);
+            const output = encodeStoredImage({ ...page, storedNetpbmPages: undefined }, storage, signal, options);
+            let next = await output.next();
+            while (!next.done) { size += next.value.length; yield next.value; next = await output.next(); }
+            info ??= next.value;
+        }
+        return info ? { ...info, size } : undefined;
+    }
     if (options.format === "pnm" && options.inputType === "truecolor") options = { ...options, format: "ppm", netpbmAscii: false };
+    if (options.format === "pnm" && image[magickInput]?.imageType?.startsWith("Grayscale")) options = { ...options, format: "pgm" };
     if (["heic", "heif", "avif"].includes(options.format)) {
         image = { ...image, properties: heifOutputProperties(image, options.rawDefines) };
         options = { ...options, ...heifOutputOptions(options.rawDefines) };

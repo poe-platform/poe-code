@@ -209,7 +209,7 @@ export function writeFormat(
   const narrow = (type === "raw" || id === "aiff") &&
     ["pcm_s8", "pcm_s16le", "pcm_s16be", "pcm_s24le", "pcm_s24be"].includes(codec);
   let narrowBytes = 0;
-  if (narrow) {
+  if (narrow || (type === "raw" && options.encoding === "unsigned-integer")) {
     narrowBytes = samples * bits / 8;
     if (id === "aiff") {
       narrowBytes += 54 + narrowBytes % 2;

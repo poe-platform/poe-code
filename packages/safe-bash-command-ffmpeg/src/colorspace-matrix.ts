@@ -1,3 +1,4 @@
+import { createWhitepointTables, whitepointMatrices } from "./colorspace-whitepoint.js";
 import { createTransferTable, transferCharacteristics } from "./colorspace-transfer.js";
 import { scaleVideoPicture, type MediaBudgetTracker, type MediaVideoFrame } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -16,9 +17,11 @@ export async function colorspaceMatrix(
   const from = spaces[options.ispace!];
   const to = spaces[options.space!];
   if (!from || !to) throw new Error("colorspace: supported matrices are bt709, smpte170m, bt470bg and bt2020nc");
-  if ([options.iprimaries, options.primaries].some(value => value !== "bt709") ||
-    !Object.hasOwn(transferCharacteristics, options.itrc!) || !Object.hasOwn(transferCharacteristics, options.trc!)) {
-    throw new Error("colorspace: requires bt709 primaries and bt709, linear or srgb transfer");
+  const primaryConversion = options.iprimaries === "bt470m" && options.primaries === "bt709" &&
+    options.itrc === "gamma22" && options.trc === "bt709";
+  if (!primaryConversion && ([options.iprimaries, options.primaries].some(value => value !== "bt709") ||
+    !Object.hasOwn(transferCharacteristics, options.itrc!) || !Object.hasOwn(transferCharacteristics, options.trc!))) {
+    throw new Error("colorspace: requires bt709 primaries with bt709, linear or srgb transfer, or bt470m/gamma22 to bt709");
   }
   if (options.irange !== "tv" || options.range !== "tv" || options.format !== "yuv444p" ||
     options.fast !== "0" && options.fast !== "1") {
@@ -45,9 +48,13 @@ export async function colorspaceMatrix(
   const decodeRgb = decode.map(row => row.map(value => Math.round(value * 28672 * 128 / 219)));
   const encodeRgb = encode.map(row => row.map(value => Math.round(value * 219 * 2097152 / 28672)));
   let transfer: Int16Array | undefined;
+  let whitepoint: Int16Array | undefined;
+  const primaryMatrix = whitepointMatrices[options.wpadapt ?? "bradford"]!;
   let retained = 0;
   try {
-    if (options.fast !== "1" && options.itrc !== options.trc) {
+    if (primaryConversion && options.fast !== "1") {
+      whitepoint = await createWhitepointTables(budget, signal);
+    } else if (options.fast !== "1" && options.itrc !== options.trc) {
       transfer = await createTransferTable(options.itrc!, options.trc!, budget, signal);
     }
     for (const frame of frames) {
@@ -58,6 +65,7 @@ export async function colorspaceMatrix(
         source.format !== 5 || source.pixels.length !== size * 3) {
         throw new Error("colorspace: requires retained 8-bit YUV444P input");
       }
+      if (whitepoint) budget.recordFrame(frame.width, frame.height);
       retained += size * 7;
       budget.allocateMemory(size * 7);
       const pixels = new Uint8Array(size * 3);
@@ -67,14 +75,25 @@ export async function colorspaceMatrix(
           const y = source.pixels[i]! - 16;
           const u = source.pixels[size + i]! - 128;
           const v = source.pixels[2 * size + i]! - 128;
-          if (transfer) {
+          if (transfer || whitepoint) {
+            const table = (whitepoint ?? transfer)!;
             // Quantize YUV -> RGB at 15-bit precision before each transfer lookup.
-            const r = transfer[Math.max(0, Math.min(32767, 2048 + Math.floor(
+            let r = table[Math.max(0, Math.min(32767, 2048 + Math.floor(
               (decodeRgb[0]![0]! * y + decodeRgb[0]![2]! * v + 64) / 128)))]!;
-            const g = transfer[Math.max(0, Math.min(32767, 2048 + Math.floor(
+            let g = table[Math.max(0, Math.min(32767, 2048 + Math.floor(
               (decodeRgb[1]![0]! * y + decodeRgb[1]![1]! * u + decodeRgb[1]![2]! * v + 64) / 128)))]!;
-            const b = transfer[Math.max(0, Math.min(32767, 2048 + Math.floor(
+            let b = table[Math.max(0, Math.min(32767, 2048 + Math.floor(
               (decodeRgb[2]![0]! * y + decodeRgb[2]![1]! * u + 64) / 128)))]!;
+            if (whitepoint) {
+              const red = r, green = g, blue = b;
+              const rr = primaryMatrix[0]!, gr = primaryMatrix[1]!, br = primaryMatrix[2]!;
+              r = whitepoint[32768 + Math.max(0, Math.min(32767, 2048 +
+                Math.floor((rr[0]! * red + rr[1]! * green + rr[2]! * blue + 8192) / 16384)))]!;
+              g = whitepoint[32768 + Math.max(0, Math.min(32767, 2048 +
+                Math.floor((gr[0]! * red + gr[1]! * green + gr[2]! * blue + 8192) / 16384)))]!;
+              b = whitepoint[32768 + Math.max(0, Math.min(32767, 2048 +
+                Math.floor((br[0]! * red + br[1]! * green + br[2]! * blue + 8192) / 16384)))]!;
+            }
             for (let plane = 0; plane < 3; plane++) {
               const row = encodeRgb[plane]!;
               const value = Math.floor((row[0]! * r + row[1]! * g + row[2]! * b + 1048576) / 2097152) + (plane ? 128 : 16);
@@ -102,5 +121,5 @@ export async function colorspaceMatrix(
     }
     retained = 0;
     return output;
-  } finally { budget.releaseMemory(retained + (transfer?.byteLength ?? 0)); }
+  } finally { budget.releaseMemory(retained + (transfer?.byteLength ?? 0) + (whitepoint?.byteLength ?? 0)); }
 }

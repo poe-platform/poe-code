@@ -6,7 +6,7 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 export async function colorspace(
   frames: MediaVideoFrame[], argument: string, budget: MediaBudgetTracker, signal?: AbortSignal
 ): Promise<(MediaVideoFrame & { colorRange: string })[]> {
-  const options = { ispace: "", space: "", irange: "", range: "", iprimaries: "", primaries: "", itrc: "", trc: "", format: "", fast: "0", iall: "", all: "", dither: "none" };
+  const options = { ispace: "", space: "", irange: "", range: "", iprimaries: "", primaries: "", itrc: "", trc: "", format: "", fast: "0", iall: "", all: "", dither: "none", wpadapt: "bradford" };
   for (const part of argument.split(":")) {
     const separator = part.indexOf("=");
     const key = part.slice(0, separator).trim();
@@ -16,11 +16,15 @@ export async function colorspace(
   for (const prefix of ["i", ""] as const) {
     const preset = options[`${prefix}all`];
     if (!preset) continue;
-    if (preset !== "bt709" && preset !== "bt601-6-625") throw new Error(`colorspace: unsupported preset ${preset}`);
-    options[`${prefix}space`] ||= preset === "bt709" ? "bt709" : "bt470bg";
-    options[`${prefix}primaries`] ||= preset === "bt709" ? "bt709" : "bt470bg";
-    options[`${prefix}trc`] ||= preset === "bt709" ? "bt709" : "smpte170m";
+    if (preset !== "bt709" && preset !== "bt601-6-625" && preset !== "bt470m") throw new Error(`colorspace: unsupported preset ${preset}`);
+    options[`${prefix}space`] ||= preset === "bt709" ? "bt709" : preset === "bt470m" ? "smpte170m" : "bt470bg";
+    options[`${prefix}primaries`] ||= preset === "bt709" ? "bt709" : preset === "bt470m" ? "bt470m" : "bt470bg";
+    options[`${prefix}trc`] ||= preset === "bt709" ? "bt709" : preset === "bt470m" ? "gamma22" : "smpte170m";
     options[`${prefix}range`] ||= "tv";
+  }
+  if (options.iall === "bt470m" && options.all === "bt709") options.format ||= "yuv444p";
+  if (!["bradford", "vonkries", "identity"].includes(options.wpadapt)) {
+    throw new Error("colorspace: unsupported white-point adaptation");
   }
   if (!["none", "fsb"].includes(options.dither)) throw new Error("colorspace: dither must be none or fsb");
   if (options.ispace === "bt709" && options.space === "bt470bg" &&

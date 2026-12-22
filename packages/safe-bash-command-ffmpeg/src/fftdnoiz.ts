@@ -41,11 +41,11 @@ export async function fftdnoiz(
     const [min, max] = ranges[key] as [number, number];
     const value = parseFilterExpression(text, "fftdnoiz", { min, max, default: options[key],
       ...(key === "method" ? { wiener: 0, hard: 1 } : {}),
-      ...(key === "window" ? { rect: 0, hann: 1, hanning: 1, hamming: 2, bnuttall: 8, tukey: 14 } : {}) });
+      ...(key === "window" ? { rect: 0, hann: 1, hanning: 1, hamming: 2, bartlett: 4, bnuttall: 8, tukey: 14 } : {}) });
     if (!text || !Number.isFinite(value) || value < min || value > max) throw new Error(`fftdnoiz: invalid ${key}`);
     options[key] = ["sigma", "amount", "overlap"].includes(key) ? Math.fround(value) : Math.round(value);
   }
-  if (![0, 1, 2, 8, 14].includes(options.window)) throw new Error("fftdnoiz: unsupported window");
+  if (![0, 1, 2, 4, 8, 14].includes(options.window)) throw new Error("fftdnoiz: unsupported window");
   const block = options.block, overlap = roundEven(Math.fround(block * options.overlap));
   const half = Math.floor(overlap / 2), step = block - overlap;
   const fftWorkspace = (block & (block - 1)) ? 4 * 2 ** Math.ceil(Math.log2(2 * block - 1)) : 0;
@@ -77,6 +77,7 @@ export async function fftdnoiz(
       const angle = 2 * Math.PI * i / block, distance = Math.abs(i - block / 2);
       window[i] = options.window === 0 ? 1 : options.window === 1 ? 0.5 * (1 - Math.cos(angle))
         : options.window === 2 ? 0.54 - 0.46 * Math.cos(angle)
+        : options.window === 4 ? 1 - 2 * distance / block
         : options.window === 8 ? 0.3635819 - 0.4891775 * Math.cos(angle) + 0.1365995 * Math.cos(2 * angle) - 0.0106411 * Math.cos(3 * angle)
         : distance < 0.3 * block / 2 ? 1 : 0.5 * (1 + Math.cos(Math.PI * (distance - 0.3 * block / 2) / (0.7 * block / 2)));
     }

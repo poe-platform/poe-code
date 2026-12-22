@@ -396,6 +396,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   layout = docxStoryLayout(width, height, stories, 1, storyPageCount, pageNumber, currentSize.margins, page + 1 - sectionStart, pageNumberFormat, signal);
   ({contentWidth, left} = layout);
   y = layout.top; columnTop = layout.top; columnBottom = layout.top;
+  let paragraphPictures = -1;
   for (let block = measuring ? snapshot.count - 1 : 0; measuring ? block >= 0 : block < snapshot.count; block += measuring ? -1 : 1) {
     const frame = await text.textFrame?.(snapshot, block);
     const alignedFrame = frame?.verticalAlign === "middle" || frame?.verticalAlign === "bottom";
@@ -581,12 +582,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       y += previousAfter + previousLeading - endnoteSeparator;
       previousAfter = 0;
     }
+    const image = await text.image?.(snapshot, block);
+    if (image?.pagePosition?.horizontalRelativeFrom === "paragraph") {
+      // Keep only the first retained block index. The paragraph's first line
+      // chooses its page before any of its floating pictures are painted.
+      if (!measuring && paragraphPictures < 0) paragraphPictures = block;
+      continue;
+    }
     const paragraphPaintTop = y + (layout.baselineInset || docxParagraphAscent(11)) + previousAfter + previousLeading;
     const precedingLeading = previousLeading, followsParagraph = y < layout.top;
     previousLeading = 0;
     const spacing = await paragraphSpacing(block);
     const bottomBorder = await text.bottomBorder?.(snapshot, block);
-    const image = await text.image?.(snapshot, block);
     // Floating pictures do not consume paragraph space.
     if (!measuring && !image?.pagePosition) {
       // Writer adds ODT margins and Word margins when compatibility requests it.
@@ -2556,6 +2563,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await pdf.append("ET\nQ\n");
       }
       // Anchor above the painted first line, after pagination, padding and leading.
+      if (firstLine && paragraphPictures >= 0) {
+        for (let at = paragraphPictures; at < block; at++) {
+          await yieldTurn(signal);
+          const picture = await text.image?.(snapshot, at);
+          if (picture?.pagePosition?.horizontalRelativeFrom === "paragraph")
+            await paintImage(picture, columnLeft() + (indent?.left ?? 0) + picture.pagePosition.x, boxTop - picture.pagePosition.y);
+        }
+        paragraphPictures = -1;
+      }
       if (firstLine && outline) await pdf.outline(outline.level, outline.title, y + ascent - ascentOffset);
       const defaultPaint = heading ? "0.1 0.15 0.28" : "0 0 0";
       let paint = defaultPaint;

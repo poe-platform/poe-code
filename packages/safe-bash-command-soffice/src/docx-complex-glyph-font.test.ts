@@ -45,8 +45,8 @@ function input(western: string, family: string, direction: string, text: string,
   const cs = encodeCs(family);
   return createStoredZipArchive({
     "word/styles.xml": encode(`<w:styles ${ns}><w:docDefaults><w:rPrDefault><w:rPr><w:lang w:bidi="ar-SA"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr></w:rPrDefault></w:docDefaults>
-      <w:style w:type="paragraph" w:styleId="P"><w:rPr><w:rFonts w:ascii="${western}" w:hAnsi="${western}"/>${source === "paragraph" ? cs : family ? encodeCs("Noto Sans") : ""}</w:rPr></w:style>
-      <w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="P"/></w:style>
+      <w:style w:type="paragraph" w:styleId="P"><w:name w:val="P"/><w:rPr><w:rFonts w:ascii="${western}" w:hAnsi="${western}"/>${source === "paragraph" ? cs : family ? encodeCs("Noto Sans") : ""}</w:rPr></w:style>
+      <w:style w:type="paragraph" w:styleId="Child"><w:name w:val="Child"/><w:basedOn w:val="P"/></w:style>
       <w:style w:type="character" w:styleId="C"><w:name w:val="C"/><w:rPr>${source === "character" ? cs : ""}</w:rPr></w:style>
       <w:style w:type="character" w:styleId="Derived"><w:name w:val="Derived"/><w:basedOn w:val="C"/></w:style></w:styles>`),
     "word/document.xml": encode(`<w:document ${ns}><w:body><w:p><w:pPr><w:pStyle w:val="Child"/>${direction === "rtl" ? "<w:bidi/>" : ""}</w:pPr><w:r><w:rPr><w:rStyle w:val="Derived"/>${source === "direct" ? cs : ""}</w:rPr><w:t>${text}</w:t></w:r></w:p></w:body></w:document>`)

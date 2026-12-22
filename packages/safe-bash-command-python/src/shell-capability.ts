@@ -69,6 +69,7 @@ export function createPythonShellCapability(context: CommandContext, options: { 
     const stdout: number[] = [];
     const stderr: number[] = [];
     let captured = 0;
+    let buffered = 0;
     let outputFailure: RangeError | undefined;
     const sink = (target: number[], type: 'stdout' | 'stderr') => ({ async write(chunk: Uint8Array) {
       childSignal.throwIfAborted();
@@ -78,6 +79,13 @@ export function createPythonShellCapability(context: CommandContext, options: { 
         throw outputFailure;
       }
       captured += chunk.length;
+      if (publish && request[type + 'Mode'] === 'capture') {
+        buffered += chunk.length;
+        if (buffered > maxBufferedOutputBytes) {
+          outputFailure = new RangeError('Python shell buffered output limit exceeded');
+          throw outputFailure;
+        }
+      }
       if (publish) {
         for (let offset = 0; offset < chunk.length; offset += chunkBytes) {
           childSignal.throwIfAborted();

@@ -7,6 +7,23 @@ import operator as _process_operator
 
 _virtual_subprocess_enabled = None
 
+def _output_descriptor(stream):
+    if stream in (None, subprocess.PIPE, subprocess.DEVNULL, subprocess.STDOUT):
+        return None
+    if isinstance(stream, int):
+        raise NotImplementedError('Pass a guest file object for output redirection')
+    descriptor = stream.fileno()
+    os.write(descriptor, b'')
+    return descriptor
+
+def _write_output(descriptor, data):
+    data = memoryview(bytes(data))
+    while data:
+        count = os.write(descriptor, data)
+        if count <= 0:
+            raise OSError(_process_errno.EIO, 'Output write made no progress')
+        data = data[count:]
+
 def _has_virtual_subprocess():
     global _virtual_subprocess_enabled
     if _virtual_subprocess_enabled is None:
@@ -100,8 +117,13 @@ class _Popen:
             if executable is not None:
                 raise NotImplementedError('executable replacement is unavailable')
         modes = {None:'inherit', subprocess.PIPE:'pipe', subprocess.DEVNULL:'null'}
-        if stdin not in modes or stdout not in modes or stderr not in (*modes, subprocess.STDOUT):
-            raise NotImplementedError('Only inherited, PIPE, DEVNULL and stderr=STDOUT streams are supported')
+        if stdin not in modes or stdout == subprocess.STDOUT:
+            raise NotImplementedError('Unsupported standard input or output stream')
+        self._output_fd = _output_descriptor(stdout)
+        self._diagnostic_fd = _output_descriptor(stderr)
+        if self._output_fd is not None and self._diagnostic_fd == self._output_fd:
+            stderr = subprocess.STDOUT
+            self._diagnostic_fd = None
         self._capture_stdout = stdout == subprocess.PIPE
         self._capture_stderr = stderr == subprocess.PIPE
         if not _has_virtual_subprocess():
@@ -110,8 +132,8 @@ class _Popen:
         self._host_call = call
         request = dict(op='spawn', argv=argv, cwd=path(cwd) if cwd is not None else os.getcwd(),
                        env={os.fsdecode(k):os.fsdecode(v) for k,v in (os.environ if env is None else env).items()},
-                       stdin=modes[stdin], stdout=modes[stdout],
-                       stderr='stdout' if stderr == subprocess.STDOUT else modes[stderr])
+                       stdin=modes[stdin], stdout='pipe' if self._output_fd is not None else modes[stdout],
+                       stderr='stdout' if stderr == subprocess.STDOUT else 'pipe' if self._diagnostic_fd is not None else modes[stderr])
         result = call('subprocess', request)
         if 'error' in result:
             failure = result['error']
@@ -150,6 +172,8 @@ class _Popen:
             raise ValueError('timeout must be finite')
         return {} if timeout is None else {'timeoutMs': min(2147483647, max(0, timeout * 1000))}
     def wait(self, timeout=None):
+        if not self._communicated and (self._output_fd is not None or self._diagnostic_fd is not None):
+            self.communicate(timeout=timeout)
         if self.returncode is None:
             result = self._call('wait', **self._timeout(timeout))
             if result.get('timeout'):
@@ -158,6 +182,8 @@ class _Popen:
         self._release_if_closed()
         return self.returncode
     def _release_if_closed(self):
+        if not self._communicated and (self._output_fd is not None or self._diagnostic_fd is not None):
+            return
         if not self._released and self.returncode is not None and all(stream is None or stream.closed for stream in (self.stdin,self.stdout,self.stderr)):
             self._call('release')
             self._released = True
@@ -194,8 +220,14 @@ class _Popen:
             data = self._input[self._input_offset:self._input_offset + self._chunk_size] if self._input is not None else b''
             result = self._call('exchange', input=list(data), eof=not len(data), **self._timeout(remaining))
             self._input_offset += result['written']
-            self._output.extend(result['stdout'])
-            self._diagnostic.extend(result['stderr'])
+            if self._output_fd is None:
+                self._output.extend(result['stdout'])
+            else:
+                _write_output(self._output_fd, result['stdout'])
+            if self._diagnostic_fd is None:
+                self._diagnostic.extend(result['stderr'])
+            else:
+                _write_output(self._diagnostic_fd, result['stderr'])
             self.returncode = result['returncode']
             if result['done']:
                 break

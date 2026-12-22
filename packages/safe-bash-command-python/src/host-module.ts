@@ -33,7 +33,8 @@ class Stream:
   try:
    item = _send('next', handle=self._handle)
   except BaseException:
-   self.close()
+   # A failed pull retires the stream on the host, including on timeout.
+   self._handle = None
    raise
   if item['done']:
    self._handle = None

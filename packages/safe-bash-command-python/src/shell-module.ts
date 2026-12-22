@@ -201,8 +201,8 @@ def _subprocess_run(args, *, stdin=None, stdout=None, stderr=None, input=None,
                     text=text, encoding=encoding, errors=errors, universal_newlines=universal_newlines, **unsupported)
     if unsupported:
         raise NotImplementedError('Unsupported subprocess options: ' + ', '.join(sorted(unsupported)))
-    if stdin not in (None, subprocess.PIPE, subprocess.DEVNULL) or stdout not in (None, subprocess.PIPE, subprocess.DEVNULL) or stderr not in (None, subprocess.PIPE, subprocess.DEVNULL):
-        raise NotImplementedError('Only inherited, PIPE and DEVNULL standard streams are supported')
+    if stdin not in (None, subprocess.PIPE, subprocess.DEVNULL) or stdout == subprocess.STDOUT:
+        raise NotImplementedError('Unsupported standard input or output stream')
     if input is not None and stdin is not None:
         raise ValueError('stdin and input cannot both be supplied')
     if capture_output:
@@ -217,6 +217,41 @@ def _subprocess_run(args, *, stdin=None, stdout=None, stderr=None, input=None,
     payload.update(stdin='empty' if stdin in (subprocess.PIPE, subprocess.DEVNULL) else 'inherit',
                    stdout='capture' if stdout == subprocess.PIPE else 'discard' if stdout == subprocess.DEVNULL else 'inherit',
                    stderr='capture' if stderr == subprocess.PIPE else 'discard' if stderr == subprocess.DEVNULL else 'inherit')
+    output_fd, diagnostic_fd = _output_descriptor(stdout), _output_descriptor(stderr)
+    if output_fd is not None or diagnostic_fd is not None:
+        from safe_host import stream, HostError
+        request = {key: payload[key] for key in ('argv', 'script', 'cwd', 'env') if key in payload}
+        request.update(stdinMode=payload['stdin'], stdoutMode=payload['stdout'], stderrMode=payload['stderr'])
+        if input is not None:
+            request['stdin'] = payload['input']
+        if timeout is not None:
+            request['timeoutMs'] = max(1, int(timeout * 1000))
+        value = {'stdout': bytearray(), 'stderr': bytearray()}
+        try:
+            with stream('shell', request) as events:
+                for event in events:
+                    name = event['type']
+                    if name == 'exit':
+                        value['returncode'] = event['returncode']
+                        continue
+                    destination = stdout if name == 'stdout' or stderr == subprocess.STDOUT else stderr
+                    descriptor = output_fd if name == 'stdout' or stderr == subprocess.STDOUT else diagnostic_fd
+                    if descriptor is not None:
+                        _write_output(descriptor, event['data'])
+                    elif destination == subprocess.PIPE:
+                        value[name].extend(event['data'])
+                    elif destination is None:
+                        _write_output(1 if name == 'stdout' else 2, event['data'])
+        except HostError as error:
+            if error.code == 'timeout':
+                raise subprocess.TimeoutExpired(args, timeout,
+                    output=bytes(value['stdout']) if stdout == subprocess.PIPE else None,
+                    stderr=bytes(value['stderr']) if stderr == subprocess.PIPE else None) from error
+            raise
+        return _result(args, payload, value, check=check, text=text, encoding=encoding, errors=errors,
+                       stdout=stdout == subprocess.PIPE, stderr=stderr == subprocess.PIPE)
+    if stderr == subprocess.STDOUT:
+        raise NotImplementedError('stderr=STDOUT requires the virtual subprocess capability or a guest output file')
     value = _bridge().call('run', payload)
     return _result(args, payload, value, check=check, text=text, encoding=encoding, errors=errors,
                    stdout=stdout == subprocess.PIPE, stderr=stderr == subprocess.PIPE)

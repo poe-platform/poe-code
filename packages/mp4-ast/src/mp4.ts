@@ -905,10 +905,11 @@ function buildAudioStsdEntry(desc: MediaCodecDescription): Uint8Array {
   writer.writeZeros(6); // reserved
   writer.writeU16BE(1); // data_reference_index = 1
   const g726 = desc.codecName === "adpcm_g726";
-  writer.writeU16BE(g726 ? 1 : 0); // QuickTime sound description version
+  const float32 = desc.codecName === "pcm_f32le";
+  writer.writeU16BE(g726 || float32 ? 1 : 0); // QuickTime sound description version
   writer.writeZeros(6); // reserved
   writer.writeU16BE(channels);
-  writer.writeU16BE(bitsPerSample);
+  writer.writeU16BE(float32 ? 16 : bitsPerSample);
   writer.writeU16BE(g726 ? 0xfffe : 0); // variable-rate compression ID
   writer.writeU16BE(0); // reserved
   writer.writeU32BE((Math.min(65535, sampleRate) << 16) >>> 0);
@@ -917,6 +918,17 @@ function buildAudioStsdEntry(desc: MediaCodecDescription): Uint8Array {
     writer.writeU32BE(0); // variable bytes per packet
     writer.writeU32BE(0); // variable bytes per frame
     writer.writeU32BE(2); // decoded bytes per sample
+  }
+  if (float32) {
+    writer.writeU32BE(1); // samples per packet
+    writer.writeU32BE(4); // bytes per packet per channel
+    writer.writeU32BE(4 * channels); // bytes per interleaved frame
+    writer.writeU32BE(2); // legacy decoded bytes per sample
+    writer.writeBytes(makeBox("wave", concatBytes([
+      makeBox("frma", encodeUtf8("fl32")),
+      makeBox("enda", Uint8Array.of(0, 1)), // little-endian
+      makeBox("\0\0\0\0", new Uint8Array())
+    ])));
   }
 
   if (desc.formatFourCC === "mp4a" || desc.codecName === "aac") {
@@ -948,6 +960,7 @@ function buildAudioStsdEntry(desc: MediaCodecDescription): Uint8Array {
 
   const format = desc.codecName === "pcm_s16le" ? "sowt"
     : desc.codecName === "pcm_s16be" ? "twos"
+    : float32 ? "fl32"
     : desc.codecName === "pcm_mulaw" ? "ulaw"
     : desc.codecName === "pcm_alaw" ? "alaw"
     : desc.formatFourCC || "mp4a";
@@ -1566,6 +1579,25 @@ export function serializeMp4(doc: MediaDocument, options: SerializeMediaOptions 
       t = encodeG726Track(t, budget, options.audioBitrate);
     }
     if (t.type === "audio" && options.audioCodec === "alac") t = encodeAlacTrack(t, budget);
+    if (t.type === "audio" && options.audioCodec === "pcm_f32le") {
+      const pcm = rawAudioAsts().find(plugin => plugin.id === "f32le")!;
+      const data = pcm.serialize({ ...doc, tracks: [t] }, { audioCodec: options.audioCodec, budget });
+      const sampleRate = t.decodedAudio?.sampleRate ?? t.codecDescriptions[0]!.sampleRate!;
+      const channels = t.decodedAudio?.channels ?? t.codecDescriptions[0]!.channels!;
+      const frames = data.length / (channels * 4);
+      budget.checkSamples(Math.ceil(frames / 1024));
+      budget.checkDuration(frames / sampleRate);
+      const samples: MediaSample[] = [];
+      for (let start = 0; start < frames; start += 1024) {
+        budget.checkCpu();
+        const duration = Math.min(1024, frames - start);
+        const packet = data.subarray(start * channels * 4, (start + duration) * channels * 4);
+        samples.push({ data: packet, size: packet.length, pts: start, dts: start, cts: 0,
+          duration, isKeyframe: true, sampleDescriptionIndex: 1 });
+      }
+      t = { ...t, timescale: sampleRate, duration: frames, samples, decodedAudio: undefined, editList: undefined,
+        codecDescriptions: [{ formatFourCC: "fl32", codecName: "pcm_f32le", sampleRate, channels, bitsPerSample: 32 }] };
+    }
     const sampleRate = t.codecDescriptions[0]?.sampleRate;
     const isOpus = t.codecDescriptions[0]?.codecName === "opus";
     const targetTimescale = t.type === "subtitle" && t.codecDescriptions[0]?.codecName !== "mov_text"
@@ -3143,7 +3175,7 @@ export function movAst(): MediaAstPlugin {
     canDemux: true,
     canMux: true,
     supportedVideoCodecs: ["h264", "hevc", "mpeg4", "mjpeg", "png", "prores"],
-    supportedAudioCodecs: ["aac", "mp3", "alac", "g726", "pcm_s16le", "pcm_s16be"],
+    supportedAudioCodecs: ["aac", "mp3", "alac", "g726", "pcm_s16le", "pcm_s16be", "pcm_f32le"],
     supportedSubtitleCodecs: ["mov_text"],
     detect(bytes, filename) {
       if (bytes.byteLength >= 12 && decodeFourCC(bytes, 4) === "ftyp") {

@@ -16385,11 +16385,12 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const nearest = syncMode === "nearest" || syncMode === "1";
                 const horizontalGrid = format.startsWith("yuv420") || format.startsWith("yuv422") ? 2 : 1;
                 const verticalGrid = format.startsWith("yuv420") ? 2 : 1;
-                const stopAtShortest = named.shortest === "1" || named.eof_action === "endall";
+                const repeatLast = named.eof_action !== "pass" && named.repeatlast !== "0";
+                // Framesync normalizes disabled repetition to pass before applying shortest.
+                const stopAtShortest = named.shortest === "1" || repeatLast && named.eof_action === "endall";
                 // Framesync ends one shared clock tick after the secondary's last PTS.
                 // Both streams lie on that clock, so only main PTS at or before it survive.
                 const lastOverlayPts = f1.at(-1)?.ptsSeconds ?? -Infinity;
-                const repeatLast = named.eof_action !== "pass" && named.repeatlast !== "0";
                 const overlaid: MediaVideoFrame[] = [];
                 let overlayIndex = 0;
                 let ox: number | undefined;

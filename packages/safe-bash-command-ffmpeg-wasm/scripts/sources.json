@@ -106,5 +106,20 @@
     "directory": "libunibreak-6.1",
     "url": "https://github.com/adah1972/libunibreak/releases/download/libunibreak_6_1/libunibreak-6.1.tar.gz",
     "sha256": "cc4de0099cf7ff05005ceabff4afed4c582a736abc38033e70fdac86335ce93f"
+  },
+  {
+    "directory": "vmaf-3.0.0",
+    "url": "https://codeload.github.com/Netflix/vmaf/tar.gz/refs/tags/v3.0.0",
+    "sha256": "7178c4833639e6b989ecae73131d02f70735fdb3fc2c7d84bc36c9c3461d93b1"
+  },
+  {
+    "directory": "meson-1.9.2",
+    "url": "https://github.com/mesonbuild/meson/releases/download/1.9.2/meson-1.9.2.tar.gz",
+    "sha256": "3499b59bb23982496e01e57b4103ac2f826f9c3a3f59e507a0a832487fe55e3d"
+  },
+  {
+    "directory": "ninja-1.13.1",
+    "url": "https://codeload.github.com/ninja-build/ninja/tar.gz/refs/tags/v1.13.1",
+    "sha256": "f0055ad0369bf2e372955ba55128d000cfcc21777057806015b45e4accbebf23"
   }
 ]

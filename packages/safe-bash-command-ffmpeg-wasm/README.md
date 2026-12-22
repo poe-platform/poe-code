@@ -23,6 +23,11 @@ await preloadFfmpegWasm();
 shell.use(ffmpegCommands({ limits: { memoryBytes: 256 * 1024 * 1024 } }));
 ```
 
+Use `-filter_complex '[0:v][1:v]libvmaf=n_threads=1:log_fmt=json:log_path=/scores.json[v]'`
+with `-map '[v]'` to compare distorted video against a reference using libvmaf 3.0.0.
+The first input passes through unchanged; per-frame scores are written to the
+virtual filesystem. Add `:n_subsample=2` to score every second frame.
+
 Use `-init_hw_device vulkan=sw:0,linear_images=1 -filter_hw_device sw`
 with `-vf "hwupload,hwdownload,format=rgba"` for a software RGBA round trip.
 It preserves every byte including alpha without host GPU access or extra frame

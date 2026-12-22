@@ -68,7 +68,10 @@ for (const sync of [false, true]) {
     for (const value of ["0", "-1", "65536", "1.5", "NaN", "Infinity", "bad", ""]) {
       const { volume, success, stderr } = await run(["-mpegts_transport_stream_id", value], sync);
       assert.equal(success, false, value);
-      if (!sync) assert.match(stderr, /mpegts_transport_stream_id/);
+      if (!sync) {
+        assert.ok(stderr);
+        assert.match(stderr, /mpegts_transport_stream_id/);
+      }
       assert.equal(volume.readFileSync("/out", "utf8"), "KEEP");
     }
   });
@@ -87,6 +90,7 @@ it("enforces budgets before publishing transport ID changes", async () => {
   for (const limits of [{ maxOutputBytes: 100 }, { maxMemoryBytes: 100 }]) {
     const { volume, success, stderr } = await run(["-mpegts_transport_stream_id", "514"], false, { limits });
     assert.equal(success, false);
+    assert.ok(stderr);
     assert.match(stderr, /maxOutputBytes|maxMemoryBytes/);
     assert.equal(volume.readFileSync("/out", "utf8"), "KEEP");
   }

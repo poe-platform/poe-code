@@ -11,7 +11,7 @@ export function createBmpHeader(img:Pick<RgbaImage,"width"|"height"|"resolution"
  const dibSize = version === "bmp2" ? 12 : version === "bmp3" ? masks?.[3] ? 56 : 40 : 124;
  if (dibSize === 12 && (width > 65535 || height > 65535)) throw new RangeError("BMP2 dimensions exceed 65535");
  const icc = dibSize === 124 && img.icc?.length ? img.icc : undefined;
- const bytesPerPixel = masks ? 2 : img.hasAlpha && (dibSize === 124 || (version === "bmp3" && options?.bmp3Alpha === true)) ? 4 : 3;
+ const bytesPerPixel = masks ? 2 : img.hasAlpha && (options?.bmpFormat === "dib" || dibSize === 124 || (version === "bmp3" && options?.bmp3Alpha === true)) ? 4 : 3;
  const rle = !!palette && version !== "bmp2" && options?.bmpCompression === "rle";
  const bitDepth = rle ? 8 : palette?.depth ?? bytesPerPixel * 8;
  const rowStride = Math.ceil(width * bitDepth / 32) * 4, pixelSize = rleSize ?? rowStride * height;

@@ -1,0 +1,170 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 recorded ODT exports",
+  "cases": [
+    {
+      "id": "dropdown",
+      "sha256": "a8b308eaf92885c234593cad61d24fb046b136a9697dbb696321e9eaea67c55e",
+      "name": "Recipient",
+      "type": "vnd.oasis.opendocument.field.FORMDROPDOWN",
+      "params": [
+        [
+          "Dropdown_ListEntry",
+          "Alex"
+        ],
+        [
+          "Dropdown_ListEntry",
+          "Sam"
+        ],
+        [
+          "Dropdown_ListEntry",
+          "Taylor"
+        ],
+        [
+          "Dropdown_Selected",
+          "1"
+        ],
+        [
+          "Help",
+          "Enter recipient"
+        ],
+        [
+          "Hint",
+          "Recipient status"
+        ]
+      ],
+      "referenceSha256": "7fb0dd7cd3725ca06b7dceba9e715860e639974bb6c0c069873c78052323d468"
+    },
+    {
+      "id": "dropdown-last",
+      "sha256": "5bb63cdcdddbbcc642084beae0cd2b46c3806b906c426368852ffdb48f30bb6d",
+      "name": "Recipient",
+      "type": "vnd.oasis.opendocument.field.FORMDROPDOWN",
+      "params": [
+        [
+          "Dropdown_ListEntry",
+          "Alex"
+        ],
+        [
+          "Dropdown_ListEntry",
+          "Sam"
+        ],
+        [
+          "Dropdown_ListEntry",
+          "Taylor"
+        ],
+        [
+          "Dropdown_Selected",
+          "2"
+        ],
+        [
+          "Help",
+          "Enter recipient"
+        ],
+        [
+          "Hint",
+          "Recipient status"
+        ]
+      ],
+      "referenceSha256": "8024a22d397eba585808f0e4e51e591bf972f4970a2ffaf14d1c463834dd9fa5"
+    },
+    {
+      "id": "dropdown-first",
+      "sha256": "f17cb312f94b9e1c78a8bab124607118709b2edae8268577559e90950ef47fd5",
+      "name": "Recipient",
+      "type": "vnd.oasis.opendocument.field.FORMDROPDOWN",
+      "params": [
+        [
+          "Dropdown_ListEntry",
+          "Alex"
+        ],
+        [
+          "Dropdown_ListEntry",
+          "Sam"
+        ],
+        [
+          "Dropdown_ListEntry",
+          "Taylor"
+        ],
+        [
+          "Dropdown_Selected",
+          "0"
+        ],
+        [
+          "Help",
+          "Enter recipient"
+        ],
+        [
+          "Hint",
+          "Recipient status"
+        ]
+      ],
+      "referenceSha256": "12a15590907aacf634330b0bfb8eaa6052b35b0f517b5848008c36dba188f99f"
+    },
+    {
+      "id": "dropdown-matching",
+      "sha256": "53d230ff8a74118a9a3a369acd49cf80b1a62d200c05fc51981c18fac048b4bc",
+      "name": "Recipient",
+      "type": "vnd.oasis.opendocument.field.FORMDROPDOWN",
+      "params": [
+        [
+          "Dropdown_ListEntry",
+          "Alex"
+        ],
+        [
+          "Dropdown_ListEntry",
+          "Sam"
+        ],
+        [
+          "Dropdown_ListEntry",
+          "Taylor"
+        ],
+        [
+          "Dropdown_Selected",
+          "1"
+        ],
+        [
+          "Help",
+          "Enter recipient"
+        ],
+        [
+          "Hint",
+          "Recipient status"
+        ]
+      ],
+      "referenceSha256": "31489944a037a20298bdcb929d73a9afd7efbcb20968e1db7652547f3234faa0"
+    },
+    {
+      "id": "dropdown-no-result",
+      "sha256": "8cf58c09dc23fb166464cb9729785e30f99664cfa65296e76ddde7602d766389",
+      "name": "Recipient",
+      "type": "vnd.oasis.opendocument.field.FORMDROPDOWN",
+      "params": [
+        [
+          "Dropdown_ListEntry",
+          "Alex"
+        ],
+        [
+          "Dropdown_ListEntry",
+          "Sam"
+        ],
+        [
+          "Dropdown_ListEntry",
+          "Taylor"
+        ],
+        [
+          "Dropdown_Selected",
+          "0"
+        ],
+        [
+          "Help",
+          "Enter recipient"
+        ],
+        [
+          "Hint",
+          "Recipient status"
+        ]
+      ],
+      "referenceSha256": "d317aea8a3b90233b70c6a4ebd24a66c59d99c6cc08227550f8ea53f9e8b4a01"
+    }
+  ]
+}

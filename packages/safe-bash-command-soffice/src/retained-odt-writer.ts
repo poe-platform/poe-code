@@ -591,6 +591,38 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     };
     const advanceRuns = async () => {
       while (!run.done && run.value.start + run.value.length <= position) {
+        if (run.value.start === position && run.value.documentField?.name === "form-dropdown") {
+          await activate({...run.value, documentField: undefined});
+          const field = run.value.documentField;
+          const attribute = async (value: SofficeSnapshot) => {
+            const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+            for await (const bytes of read(value)) {
+              await append(output, escape(decoder.decode(bytes, {stream: true})).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;"));
+              await yieldTurn(signal);
+            }
+            await append(output, escape(decoder.decode()));
+          };
+          await append(output, '<field:fieldmark field:type="vnd.oasis.opendocument.field.FORMDROPDOWN"');
+          if (field.form.name?.size) {
+            await append(output, ' text:name="'); await attribute(field.form.name); await append(output, '"');
+          }
+          await append(output, ">");
+          for (let offset = 0; offset < field.entries.size; offset += 16) {
+            signal.throwIfAborted();
+            const bytes = await storage.read(field.entries.position + offset, 16), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+            await append(output, '<field:param field:name="Dropdown_ListEntry" field:value="');
+            await attribute({position: view.getFloat64(0), size: view.getFloat64(8)});
+            await append(output, '"/>');
+          }
+          await append(output, `<field:param field:name="Dropdown_Selected" field:value="${field.selected}"/>`);
+          for (const name of ["Help", "Hint"] as const) {
+            const value = field.form[name];
+            if (!value?.size) continue;
+            await append(output, `<field:param field:name="${name}" field:value="`);
+            await attribute(value); await append(output, '"/>');
+          }
+          await append(output, "</field:fieldmark>");
+        }
         if (run.value.start === position && run.value.length === 0 && run.value.documentField?.name === "form-text") await activate(run.value);
         if (run.value.start === position && run.value.documentField?.name === "alphabetical-index-mark") {
           await close(); current = undefined; repeatedEndnote = false;

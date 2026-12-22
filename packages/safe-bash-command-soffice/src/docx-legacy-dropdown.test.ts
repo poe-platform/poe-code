@@ -88,16 +88,11 @@ it("keeps unknown instructions and unresolved dropdown metadata as cached text",
     + dropdown("FORMDROPDOWN", "", run("Missing "))
     + dropdown("FORMDROPDOWN", entry, run("Range"), '<w:result w:val="9"/>')), "Unknown Extra Long Missing Range");
 });
-for (const format of ["odt", "txt"]) it(`preserves the existing ${format} dropdown cache behavior`, async () => {
+it("preserves the existing txt dropdown cache behavior", async () => {
   const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-legacy-dropdown/dropdown.docx", import.meta.url)));
-  const files = new Map([["/source.docx", input]]), result = await runSofficeCli(["--convert-to", format, "/source.docx"], files);
+  const files = new Map([["/source.docx", input]]), result = await runSofficeCli(["--convert-to", "txt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  if (format === "txt") assert.ok(new TextDecoder().decode(files.get("/source.txt")).includes("STALE"));
-  else {
-    const pdf = await runSofficeCli(["--convert-to", "pdf", "/source.odt"], files);
-    assert.equal(pdf.exitCode, 0, pdf.stderr);
-    assert.ok(PdfDocument.load(files.get("/source.pdf")!).getPage(0).extractText().includes("STALE"));
-  }
+  assert.ok(new TextDecoder().decode(files.get("/source.txt")).includes("STALE"));
   assert.deepEqual(files.get("/source.docx"), input);
 });
 

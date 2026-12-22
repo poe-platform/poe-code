@@ -805,6 +805,39 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (documentBlocks?.preserveTextCase && (type === "separate" || type === "end")) fieldEnd = fields.indexEntry;
         const previous = fields.document ?? (type === "end" ? fields.stringAssignment : undefined);
         pageField = fields.marker(type, run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
+        if (type === "separate" && fields.dropdown !== undefined && documentBlocks?.preserveTextCase) {
+          // Replay only the owning field. Lists and prompts remain in paged storage.
+          for await (const begin of xml.elements(fields.dropdown, run.first, ["fldChar"], true)) {
+            for await (const data of xml.elements(begin.open + 1, begin.end, ["ffData"])) {
+              const form: Partial<Record<"name" | "Help" | "Hint", SofficeSnapshot>> = {};
+              for await (const property of xml.elements(data.open + 1, data.end, ["name", "helpText", "statusText"], true)) {
+                const value = await xml.attribute(property, "val");
+                const name = await xml.name(property.name);
+                if (value) form[name === "name" ? "name" : name === "helpText" ? "Help" : "Hint"] = await retain(xml.xml.value(value, true));
+              }
+              for await (const list of xml.elements(data.open + 1, data.end, ["ddList"], true)) {
+                const entries = new RetainedSpans(storage, signal);
+                let selected = 0;
+                for await (const entry of xml.elements(list.open + 1, list.end, ["listEntry", "result"], true)) {
+                  const value = await xml.attribute(entry, "val");
+                  if (await xml.name(entry.name) === "result") {
+                    const index = Number(await fieldValue(value));
+                    if (Number.isSafeInteger(index) && index >= 0) selected = index;
+                  } else {
+                    const span = value ? await retain(xml.xml.value(value, true)) : {position: 0, size: 0};
+                    const bytes = new Uint8Array(16), view = new DataView(bytes.buffer);
+                    view.setFloat64(0, span.position); view.setFloat64(8, span.size);
+                    await entries.add({position: await storage.append(bytes), size: bytes.length});
+                  }
+                }
+                fieldEnd = {name: "form-dropdown", id: fields.dropdown, fixed: false, form, selected, entries: await entries.finish()};
+                fields.suppress = true;
+                formText = true;
+              }
+            }
+            break;
+          }
+        }
         if (pdf && type === "separate" && fields.dropdown !== undefined && !fields.suppress) {
           // Read only this field's metadata; retain only the selected entry,
           // streaming its decoded value through the existing bounded storage.

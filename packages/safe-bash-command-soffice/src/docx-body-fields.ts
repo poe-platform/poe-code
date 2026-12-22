@@ -5,6 +5,7 @@ export interface DocxConditionalInstruction {
 }
 
 export type DocxDocumentField = {id: number; fixed: boolean} & (
+  {name: "form-dropdown"; entries: import("./retained-input.js").SofficeSnapshot; selected: number; form: Partial<Record<"name" | "Help" | "Hint", import("./retained-input.js").SofficeSnapshot>>} |
   {name: "title" | "keywords" | "subject" | "editing-cycles" | "description" | "initial-creator" | "creator"} |
   {name: "form-text"; form?: Partial<Record<"name" | "Content" | "Help" | "Hint" | "Type", import("./retained-input.js").SofficeSnapshot>>} |
   {name: "alphabetical-index-mark"; key: string} |

@@ -170,3 +170,47 @@ it(`keeps text field limits and cancellation atomic: ${route} ${mode}`, async ()
     assert.deepEqual((await readFuseDirectory(backing, "/")).map(e => decode(e.name)).sort(), ["input.odt", "input.rtf"]);
   } finally {await backing.destroy();}
 });
+
+// Actual WASM and pristine 9d preserve a 12pt paragraph marker when the
+// FORMTEXT cache is 24pt. The cache does not own an authored empty PAR marker.
+for (const sample of [
+  {
+    "id": "formtext-space-after-page",
+    "rtf": "{\\rtf1 Before\\par\\page {\\field{\\*\\fldinst FORMTEXT}{\\fldrslt  }}\\par After}",
+    "inputSHA256": "91f29a2c8d7ff10a76f1d31ebbf7e55a6e8e5d200074a42920c8aea9f2ea1d53",
+    "pristineSHA256": "ad06eb42dc1849d5c5c9779c82024978ec5450d32a75a92353e5aecad140f9e5",
+    "paintedSize": "12pt",
+    "body": "Before After"
+  },
+  {
+    "id": "formtext-space-initial-page",
+    "rtf": "{\\rtf1 \\page {\\field{\\*\\fldinst FORMTEXT}{\\fldrslt  }}\\par After}",
+    "inputSHA256": "a047dec370bc65df667dff4057d4b78620a66dde6cbe8ae49c1f9d2de0d84ef0",
+    "pristineSHA256": "1b81c39aca19b0bde25c0807a3aa63ee50cc416206b831cbc2aa77eb255a4896",
+    "paintedSize": "12pt",
+    "body": " After"
+  },
+  {
+    "id": "formtext-space24-marker12-after-page",
+    "rtf": "{\\rtf1 Before\\par\\page {\\field{\\*\\fldinst FORMTEXT}{\\fldrslt\\fs48  }}\\par After}",
+    "inputSHA256": "001d5377dfc2e421961deadf68ff76b63d43d523f10b6f3451db21f64dadee8e",
+    "pristineSHA256": "2ab164fef3b51da37914fa8c62fc62e766fa6c19f035071e3bb44ecc1c2489ef",
+    "paintedSize": "24pt",
+    "body": "Before After"
+  }
+]) it(`keeps field-owned SP paragraphs separate from real PAR markers: ${sample.id}`, async () => {
+  const input = encode(sample.rtf);
+  assert.equal(createHash("sha256").update(input).digest("hex"), sample.inputSHA256);
+  const output = await convert(input), actual = inspect(output);
+  assert.deepEqual(actual.fields.map(field => [field.type, field.result]), [["vnd.oasis.opendocument.field.FORMTEXT", " "]]);
+  assert.equal(actual.body, sample.body);
+  const paragraphs = actual.root.children.find(node => node.name === "office:body")!.children[0]!.children.flatMap(section => section.name === "text:section" ? section.children : [section]);
+  assert.equal(paragraphs.length, 3);
+  const paragraph = paragraphs[1]!;
+  assert.deepEqual(paragraph.children.map(node => node.name), ["field:fieldmark-start", "field:fieldmark-separator", "text:span", "field:fieldmark-end"]);
+  const span = paragraph.children[2]!;
+  const style = actual.root.children.find(node => node.name === "office:automatic-styles")!.children.find(node => attr(node, "style:name") === attr(span, "text:style-name"))!;
+  assert.equal(attr(style.children.find(node => node.name === "style:text-properties")!, "fo:font-size"), sample.paintedSize, "painted field cache keeps its own size");
+  assert.equal(attr(paragraph, "loext:marker-style-name"), undefined, "field cache cannot supply the real PAR marker");
+  assert.equal(createHash("sha256").update(output).digest("hex"), sample.pristineSHA256, "complete upstream field package remains byte-exact");
+});

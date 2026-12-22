@@ -19,9 +19,10 @@
     "name": "whitespace",
     "alignments": [
       "center",
+      "center",
       "left"
     ],
-    "baselineContentSHA256": "522dc8bb49d44ab10da7843ba50357b45f95fbc2c40cee1b6cc46758d737a298"
+    "baselineContentSHA256": "a3c683585f5d94ba5f9b051acf7e8e60f6e42e462826bd111cd735f346b28046"
   },
   {
     "name": "nbsp",
@@ -42,9 +43,13 @@
   {
     "name": "blank-paragraphs",
     "alignments": [
+      "center",
+      "center",
+      "center",
+      "center",
       "center"
     ],
-    "baselineContentSHA256": "8227fd188e8f6bc44defaaa74110858e9ad669d95d524068dad1bd3e27279e01"
+    "baselineContentSHA256": "f1700b60a1d64a2ad034623441f6373e3bc72055ebe90d1d18e4ffc11706125c"
   },
   {
     "name": "blank-cell",

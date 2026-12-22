@@ -18960,6 +18960,7 @@
       "byteControl": true,
       "expectedParagraphs": [
         "BEFORE",
+        "",
         "AFTER.",
         "SECOND."
       ],

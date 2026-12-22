@@ -99,7 +99,7 @@ for (const [name, body, expected] of [
   ["nested emphasis and repeated text", String.raw`\kerning0 AV{\b\kerning1 AV{\i\kerning0 AV}AV}AV`, [[["AV", "false"], ["AV", "true"], ["AV", "false"], ["AV", "true"], ["AV", "false"]]]],
   ["Unicode and escaping", String.raw`\kerning0 <&\u233?{\kerning1 \u-10179?\u-8704?}\kerning0 \u945?`, [[["<&é", "false"], ["😀", "true"], ["α", "false"]]]],
   ["whitespace boundaries", String.raw`\kerning0 A  {\b\kerning1 B  C}  D\par\plain E\~F`, [[["A ", "false"], ["B C", "true"], [" D", "false"]], [["E\u00a0F", "true"]]]],
-  ["empty groups and paragraphs", String.raw`\kerning0 A{\kerning1 }\par\par B\par`, [[["A", "false"]], [["B", "false"]]]],
+  ["empty groups and paragraphs", String.raw`\kerning0 A{\kerning1 }\par\par B\par`, [[["A", "false"]], [], [["B", "false"]]]],
   ["empty document", "", [[]]]
 ] as const)
 it(`preserves scoped ODT kerning for ${name}`, async () => {

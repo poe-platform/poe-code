@@ -50,6 +50,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   collect(document.blocks);
   const replacements = new Map<XmlElement, string>(), families = new Map<string, string>(), sizes = new Map<string, string>(), colors = new Map<string, string>(), highlights = new Map<string, string>(), kerning = new Map<string, string>();
   const paragraphFormats = new Map<string, string>(), paragraphStyles = new Map<XmlElement, string>();
+  const textFormats = new Map<string, string>(), markerStyles = new Map<XmlElement, string>();
   const tableFormats = new Map<number, string>(), tableStyles = new Map<XmlElement, string>();
   const columnFormats = new Map<number, string>();
   const tables = blocks.filter(block => block.kind === "table").values();
@@ -65,20 +66,20 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
     ? inline.c[0][2].every(([name, value]) => name === "data-rtf-color" ? value === "auto" || value === "#000000"
       : !["data-rtf-underline", "data-rtf-strike", "data-rtf-highlight"].includes(name)) && unstyled(inline.c[1])
     : inline.t === "Str" || inline.t === "Space" || inline.t === "SoftBreak" || inline.t === "LineBreak");
-  const tag = (node: XmlElement, content: string) => `<${node.name}${node.attributes.map(attribute => ` ${attribute.name}="${escape(attribute.value)}"`).join("")}${paragraphStyles.has(node) ? ` text:style-name="${paragraphStyles.get(node)}"` : ""}${tableStyles.has(node) ? ` table:style-name="${tableStyles.get(node)}"` : ""}${content ? `>${content}</${node.name}>` : "/>"}`;
+  const tag = (node: XmlElement, content: string) => `<${node.name}${node.attributes.map(attribute => ` ${attribute.name}="${escape(attribute.value)}"`).join("")}${paragraphStyles.has(node) ? ` text:style-name="${paragraphStyles.get(node)}"` : ""}${markerStyles.has(node) ? ` xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" loext:marker-style-name="${markerStyles.get(node)}"` : ""}${tableStyles.has(node) ? ` table:style-name="${tableStyles.get(node)}"` : ""}${content ? `>${content}</${node.name}>` : "/>"}`;
   const serialize = (node: XmlElement): string => replacements.get(node) ?? tag(node, node.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" || child.kind === "cdata" ? escape(child.text) : "").join(""));
   const body = elements.find(node => node.name === "office:text")!;
   const pageBreaks = new Set<XmlElement>(), bodyParts: (XmlElement | boolean)[] = [];
   let blankPageStyle: string | undefined;
   if (blocks.some(block => block.kind === "pageBreak")) {
     let index = 0, pendingBreak = false;
-    for (const block of blocks) {
+    for (const [blockIndex, block] of blocks.entries()) {
       signal.throwIfAborted();
       if (block.kind === "pageBreak") {
         if (!bodyParts.length || pendingBreak) bodyParts.push(pendingBreak);
         pendingBreak = true;
       } else if (block.kind === "paragraph" || block.kind === "heading" || block.kind === "table") {
-        if (block.kind === "paragraph" && !block.text && !block.styles?.some(style => style.documentField?.name === "form-checkbox" || style.documentField?.name === "form-text")) bodyParts.push(pendingBreak);
+        if (block.kind === "paragraph" && !block.text && !block.styles?.length && blocks[blockIndex - 1]?.kind === "pageBreak") bodyParts.push(pendingBreak);
         else {
           const node = body.children[index++];
           if (!node) throw new Error("RTF ODT page-break paragraph mismatch");
@@ -146,7 +147,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
     const checkboxLinks = new Set<number>();
     const dropdownLinks = new Set<number>();
     const textFieldLinks = new Set<number>();
-    const runs: {end: number; family: string | undefined; size: string | undefined; color: string | undefined; autoKerning: string | undefined; underline: string | undefined; strike: string | undefined; highlight: string | undefined; pageField: string | undefined; citation: string | undefined}[] = [];
+    const runs: {end: number; family: string | undefined; size: string | undefined; color: string | undefined; autoKerning: string | undefined; underline: string | undefined; strike: string | undefined; highlight: string | undefined; pageField: string | undefined; citation: string | undefined; bold?: boolean; italic?: boolean}[] = [];
     const append = (value: string, family: string | undefined, size: string | undefined, color: string | undefined, autoKerning: string | undefined, underline: string | undefined, strike: string | undefined, highlight: string | undefined, pageField: string | undefined, citation: string | undefined) => {
       if (!value) return;
       text += value;
@@ -154,12 +155,14 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
       if (!pageField && previous && previous.pageField === pageField && previous.family === family && previous.size === size && previous.color === color && previous.autoKerning === autoKerning && previous.underline === underline && previous.strike === strike && previous.highlight === highlight && previous.citation === citation) previous.end = text.length;
       else runs.push({end: text.length, family, size, color, autoKerning, underline, strike, highlight, pageField, citation});
     };
-    const read = (inlines: readonly Inline[], family?: string, size?: string, color?: string, autoKerning?: string, underline?: string, strike?: string, highlight?: string, pageField?: string, citation?: string) => {
+    const read = (inlines: readonly Inline[], family?: string, size?: string, color?: string, autoKerning?: string, underline?: string, strike?: string, highlight?: string, pageField?: string, citation?: string, bold = false, italic = false) => {
+      // An empty styled span carries the real PAR's marker without adding text.
+      if (!inlines.length && (family || size)) runs.push({end: text.length, family, size, color, autoKerning, underline, strike, highlight, pageField, citation, bold, italic});
       for (const inline of inlines) {
         if (inline.t === "Str") append(inline.c, family, size, color, autoKerning, underline, strike, highlight, pageField, citation);
         else if (inline.t === "Space" || inline.t === "SoftBreak") append(" ", family, size, color, autoKerning, underline, strike, highlight, pageField, citation);
         else if (inline.t === "LineBreak") append("\n", family, size, color, autoKerning, underline, strike, highlight, pageField, citation);
-        else if (inline.t === "Span") read(inline.c[1], inline.c[0][2].find(([name]) => name === "data-rtf-font-family")?.[1] ?? family, inline.c[0][2].find(([name]) => name === "data-rtf-font-size")?.[1] ?? size, inline.c[0][2].find(([name]) => name === "data-rtf-color")?.[1] ?? color, inline.c[0][2].find(([name]) => name === "data-rtf-auto-kerning")?.[1] ?? autoKerning, inline.c[0][2].find(([name]) => name === "data-rtf-underline")?.[1] ?? underline, inline.c[0][2].find(([name]) => name === "data-rtf-strike")?.[1] ?? strike, inline.c[0][2].find(([name]) => name === "data-rtf-highlight")?.[1] ?? highlight, inline.c[0][2].find(([name]) => name === "data-rtf-page-field")?.[1] ?? pageField, citation);
+        else if (inline.t === "Span") read(inline.c[1], inline.c[0][2].find(([name]) => name === "data-rtf-font-family")?.[1] ?? family, inline.c[0][2].find(([name]) => name === "data-rtf-font-size")?.[1] ?? size, inline.c[0][2].find(([name]) => name === "data-rtf-color")?.[1] ?? color, inline.c[0][2].find(([name]) => name === "data-rtf-auto-kerning")?.[1] ?? autoKerning, inline.c[0][2].find(([name]) => name === "data-rtf-underline")?.[1] ?? underline, inline.c[0][2].find(([name]) => name === "data-rtf-strike")?.[1] ?? strike, inline.c[0][2].find(([name]) => name === "data-rtf-highlight")?.[1] ?? highlight, inline.c[0][2].find(([name]) => name === "data-rtf-page-field")?.[1] ?? pageField, citation, bold, italic);
         else if (inline.t === "Link" || inline.t === "Cite") {
           if (inline.t === "Link" && inline.c[0][2].some(([name, value]) => name === "data-rtf-dropdown" && value === "true")) dropdownLinks.add(text.length);
           if (inline.t === "Link" && inline.c[0][2].some(([name, value]) => name === "data-rtf-checkbox" && value === "true")) checkboxLinks.add(text.length);
@@ -167,9 +170,9 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
           if (inline.t === "Link" && (inline.c[2][0].startsWith("https://") || inline.c[2][0].startsWith("http://")) &&
               (!color || color === "auto" || color === "#000000") && !underline && !strike && !highlight && unstyled(inline.c[1])) plainLinks.add(text.length);
           read(inline.c[1], family, size, color, autoKerning, underline, strike, highlight, pageField,
-            inline.t === "Link" && inline.c[0][2].some(([name, value]) => name === "data-rtf-citation" && value === "true") ? inline.c[2][0] : citation);
+            inline.t === "Link" && inline.c[0][2].some(([name, value]) => name === "data-rtf-citation" && value === "true") ? inline.c[2][0] : citation, bold, italic);
         }
-        else if (inline.t === "Strong" || inline.t === "Emph" || inline.t === "Underline" || inline.t === "Strikeout" || inline.t === "Superscript" || inline.t === "Subscript" || inline.t === "SmallCaps") read(inline.c, family, size, color, autoKerning, underline, strike, highlight, pageField, citation);
+        else if (inline.t === "Strong" || inline.t === "Emph" || inline.t === "Underline" || inline.t === "Strikeout" || inline.t === "Superscript" || inline.t === "Subscript" || inline.t === "SmallCaps") read(inline.c, family, size, color, autoKerning, underline, strike, highlight, pageField, citation, bold || inline.t === "Strong", italic || inline.t === "Emph");
         else if (inline.t === "Code") append(inline.c[1], family, size, color, autoKerning, underline, strike, highlight, pageField, citation);
         else if (inline.t !== "Image") throw new Error(`Unsupported RTF ODT inline: ${inline.t}`);
       }
@@ -180,7 +183,12 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
       const [position, alignment, leader] = stop.split(",");
       return `<style:tab-stop style:position="${Math.round(Math.round(Number(position) * 2540 / 72) * 10000 / 2540) / 10000}in"${alignment === "decimal" ? ' style:type="char" style:char="."' : alignment === "left" ? "" : ` style:type="${escape(alignment!)}"`}${leader === "dot" ? ' style:leader-style="dotted" style:leader-text="."' : ""}/>`;
     }).join("");
-    const properties = attributes || tabs ? `<style:paragraph-properties${attributes}${tabs ? `><style:tab-stops>${tabs}</style:tab-stops></style:paragraph-properties>` : "/>"}` : "";
+    const marker = !textFieldLinks.size && text.replaceAll(" ", "") === "" ? runs.at(-1) : undefined;
+    const markerProperties = marker?.family || marker?.size || marker?.bold || marker?.italic ? `<style:text-properties${marker.family ? ` fo:font-family="${escape(marker.family)}"` : ""}${marker.size ? ` fo:font-size="${escape(marker.size)}"` : ""}${marker.bold ? ' fo:font-weight="bold"' : ""}${marker.italic ? ' fo:font-style="italic"' : ""}` +
+      `${marker.color === "auto" ? ' style:use-window-font-color="true"' : marker.color ? ` fo:color="${escape(marker.color)}"` : ""}${marker.autoKerning !== undefined ? ` style:letter-kerning="${escape(marker.autoKerning)}"` : ""}` +
+      `${marker.underline && marker.underline !== "0" ? ` style:text-underline-style="${marker.underline === "4" ? "wave" : "solid"}"${marker.underline === "2" ? ' style:text-underline-type="double"' : ""} style:text-underline-width="auto" style:text-underline-color="font-color"${marker.underline === "3" ? ' style:text-underline-mode="skip-white-space" style:text-line-through-mode="skip-white-space"' : ""}` : text && marker.underline === "0" ? ' style:text-underline-style="none"' : ""}` +
+      `${marker.strike ? ` style:text-line-through-style="solid" style:text-line-through-type="${marker.strike === "double" ? "double" : "single"}"` : ""}/>` : "";
+    const properties = (attributes || tabs ? `<style:paragraph-properties${attributes}${tabs ? `><style:tab-stops>${tabs}</style:tab-stops></style:paragraph-properties>` : "/>"}` : "") + (text ? "" : markerProperties);
     if (properties) {
       let name = paragraphFormats.get(properties);
       if (!name) {
@@ -190,7 +198,26 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
       }
       paragraphStyles.set(node, name);
     }
-    const styled = (value: string, markup?: string) => {
+    if (text && markerProperties) {
+      let name = textFormats.get(markerProperties);
+      if (!name) {
+        let serial = textFormats.size;
+        do {name = `RtfMarker${++serial}`;} while (names.has(name));
+        names.add(name); textFormats.set(markerProperties, name);
+      }
+      markerStyles.set(node, name);
+    }
+    if (markerProperties && paragraph === 1 && bodyParts[0] === false && blocks[1]?.kind === "paragraph" && blocks[1].text === "") {
+      let name = paragraphFormats.get(markerProperties);
+      if (!name) {
+        let serial = paragraphFormats.size;
+        do {name = `RtfAlignment${++serial}`;} while (names.has(name));
+        names.add(name); paragraphFormats.set(markerProperties, name);
+      }
+      const blank = {...node, attributes: [], children: [], content: []};
+      paragraphStyles.set(blank, name); bodyParts[0] = blank;
+    }
+    const styled = (value: string, markup?: string, spaceProperties: Record<string, string> = {}) => {
       if (text.slice(offset, offset + value.length) !== value) throw new Error("RTF ODT text mismatch");
       let result = "";
       for (let first = 0; first < value.length;) {
@@ -199,7 +226,9 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
         let part = markup ?? escape(value.slice(first, first + length));
         if (run.pageField === "PAGE") part = `<text:page-number text:select-page="current">${part}</text:page-number>`;
         else if (run.pageField === "NUMPAGES") part = `<text:page-count>${part}</text:page-count>`;
+        const painted = part, composite = marker && text ? {...spaceProperties} : undefined;
         if (run.underline === "2") {
+          if (composite) Object.assign(composite, {"style:text-underline-style": "solid", "style:text-underline-type": "double"});
           if (!doubleUnderline) {
             let serial = 0;
             do {doubleUnderline = `RtfDoubleUnderline${++serial}`;} while (names.has(doubleUnderline));
@@ -208,6 +237,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
           part = `<text:span text:style-name="${doubleUnderline}">${part}</text:span>`;
         }
         if (run.underline === "3") {
+          if (composite) Object.assign(composite, {"style:text-underline-style": "solid", "style:text-underline-mode": "skip-white-space"});
           if (!wordUnderline) {
             let serial = 0;
             do {wordUnderline = `RtfWordUnderline${++serial}`;} while (names.has(wordUnderline));
@@ -216,6 +246,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
           part = `<text:span text:style-name="${wordUnderline}">${part}</text:span>`;
         }
         if (run.underline === "4") {
+          if (composite) composite["style:text-underline-style"] = "wave";
           if (!waveUnderline) {
             let serial = 0;
             do {waveUnderline = `RtfWaveUnderline${++serial}`;} while (names.has(waveUnderline));
@@ -224,6 +255,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
           part = `<text:span text:style-name="${waveUnderline}">${part}</text:span>`;
         }
         if (run.strike === "double") {
+          if (composite) Object.assign(composite, {"style:text-line-through-style": "solid", "style:text-line-through-type": "double"});
           if (!doubleStrike) {
             let serial = 0;
             do {doubleStrike = `RtfDoubleStrike${++serial}`;} while (names.has(doubleStrike));
@@ -232,6 +264,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
           part = `<text:span text:style-name="${doubleStrike}">${part}</text:span>`;
         }
         if (run.autoKerning) {
+          if (composite) composite["style:letter-kerning"] = run.autoKerning;
           let name = kerning.get(run.autoKerning);
           if (!name) {
             let serial = kerning.size;
@@ -241,6 +274,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
           part = `<text:span text:style-name="${name}">${part}</text:span>`;
         }
         if (run.highlight) {
+          if (composite) composite["fo:background-color"] = run.highlight;
           let name = highlights.get(run.highlight);
           if (!name) {
             let serial = highlights.size;
@@ -250,6 +284,10 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
           part = `<text:span text:style-name="${name}">${part}</text:span>`;
         }
         if (run.color) {
+          if (composite) {
+            delete composite["fo:color"]; delete composite["style:use-window-font-color"];
+            composite[run.color === "auto" ? "style:use-window-font-color" : "fo:color"] = run.color === "auto" ? "true" : run.color;
+          }
           let name = colors.get(run.color);
           if (!name) {
             let serial = colors.size;
@@ -259,6 +297,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
           part = `<text:span text:style-name="${name}">${part}</text:span>`;
         }
         if (run.size) {
+          if (composite) composite["fo:font-size"] = run.size;
           let name = sizes.get(run.size);
           if (!name) {
             let serial = sizes.size;
@@ -268,6 +307,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
           part = `<text:span text:style-name="${name}">${part}</text:span>`;
         }
         if (run.family) {
+          if (composite) composite["fo:font-family"] = run.family;
           let name = families.get(run.family);
           if (!name) {
             let serial = families.size;
@@ -276,22 +316,37 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
           }
           part = `<text:span text:style-name="${name}">${part}</text:span>`;
         }
+        if (composite) {
+          const properties = `<style:text-properties${Object.entries(composite).map(([name, value]) => ` ${name}="${escape(value)}"`).join("")}/>`;
+          let name = textFormats.get(properties);
+          if (!name) {
+            let serial = textFormats.size;
+            do {name = `RtfSpace${++serial}`;} while (names.has(name));
+            names.add(name); textFormats.set(properties, name);
+          }
+          part = `<text:span text:style-name="${name}">${painted}</text:span>`;
+        }
         result += part; first += length; offset += length;
       }
       return result;
     };
-    const render = (element: XmlElement): string => {
+    const render = (element: XmlElement, spaceProperties: Record<string, string> = {}): string => {
+      if (marker && text && element.name === "text:span") {
+        const name = element.attributes.find(a => a.name === "text:style-name")?.value;
+        const properties = elements.find(n => n.name === "style:style" && n.attributes.some(a => a.name === "style:name" && a.value === name))?.children.find(n => n.name === "style:text-properties");
+        spaceProperties = {...spaceProperties, ...Object.fromEntries((properties?.attributes ?? []).map(a => [a.name, a.value]))};
+      }
       if (element.name === "draw:frame") return serialize(element);
       if (element.name === "text:s") {
         const count = Number(element.attributes.find(attribute => attribute.name === "text:c")?.value ?? 1);
-        return Array.from({length: count}, () => styled(" ", "<text:s/>")).join("");
+        return Array.from({length: count}, () => styled(" ", "<text:s/>", spaceProperties)).join("");
       }
       if (element.name === "text:line-break") return styled("\n", serialize(element));
       if (element.name === "text:tab") return styled("\t", serialize(element));
       while (runs[index] && runs[index]!.end <= offset) index++;
       const first = offset, firstRun = index, citation = runs[index]?.citation;
       const start = offset;
-      const content = element.content.map(child => child.kind === "element" ? render(child) : child.kind === "text" ? styled(child.text) : "").join("");
+      const content = element.content.map(child => child.kind === "element" ? render(child, spaceProperties) : child.kind === "text" ? styled(child.text, undefined, spaceProperties) : "").join("");
       const href = element.name === "text:a" && element.attributes.find(attribute => attribute.name === "xlink:href")?.value;
       if (href && textFieldLinks.has(first)) {
         signal.throwIfAborted();
@@ -338,7 +393,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
         if (offset - first !== cache.length || text.slice(first, offset) !== cache) throw new Error("RTF ODT citation cache mismatch");
         if (firstRun !== index || runs[firstRun]?.end !== offset) throw new Error("RTF ODT citation boundary mismatch");
         bibliography = true; offset = first; index = firstRun;
-        return styled(cache, `<text:bibliography-mark text:identifier="${escape(field.identifier).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;")}" text:bibliography-type="article" text:title="${escape(cache).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;")}">${content}</text:bibliography-mark>`);
+        return styled(cache, `<text:bibliography-mark text:identifier="${escape(field.identifier).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;")}" text:bibliography-type="article" text:title="${escape(cache).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;")}">${content}</text:bibliography-mark>`, spaceProperties);
       }
       if (href && plainLinks.has(start)) {
         if (!plainLink) {
@@ -354,6 +409,9 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
         return tag({...element, attributes: [...element.attributes.filter(attribute => attribute.name !== "text:style-name" && attribute.name !== "text:visited-style-name"),
           ...["style-name", "visited-style-name"].map(localName => ({name: `text:${localName}`, localName, namespace: "urn:oasis:names:tc:opendocument:xmlns:text:1.0", value: plainLink!}))]}, content);
       }
+      // A singleton SP loses outer span styles on Writer import. Its complete
+      // painted style is independent of the PAR marker and includes emphasis.
+      if (marker && text && content && element.name === "text:span" && element.attributes.length === 1 && element.attributes[0]!.name === "text:style-name") return content;
       // The HTML bridge uses Code to carry body tabs and leading spaces through normalization.
       if (element.name === "text:span" && element.attributes.some(attribute => attribute.name === "text:style-name" && attribute.value === "Source_20_Text") && element.content.length && element.content.every(child => child.kind === "element" && (child.name === "text:tab" || child.name === "text:s" && !child.attributes.length && !child.content.length))) return content;
       return tag(element, content);
@@ -371,7 +429,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   const sized = width !== undefined && height !== undefined && (width !== 612 || height !== 792);
   const margins = pageSize?.margins;
   const margined = margins !== undefined && (["left", "right", "top", "bottom"] as const).some(side => Math.round(margins[side] * 2540 / 72) !== 2000);
-  const formatted = formText || checkbox || dropdowns || bibliography || families.size || sizes.size || colors.size || highlights.size || kerning.size || doubleUnderline || wordUnderline || waveUnderline || doubleStrike || paragraphFormats.size || tableFormats.size || plainLink;
+  const formatted = formText || checkbox || dropdowns || bibliography || families.size || sizes.size || colors.size || highlights.size || kerning.size || doubleUnderline || wordUnderline || waveUnderline || doubleStrike || paragraphFormats.size || textFormats.size || tableFormats.size || plainLink;
   const tabbed = elements.some(node => node.name === "text:tab");
   const tabDistance = tabbed || defaultTabStop !== undefined;
   const storyXml = {header: "", footer: ""}, storyStyles = new Map<string, string>();
@@ -392,7 +450,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   if (!formatted && !sized && !margined && !tabDistance && !header && !footer) return bytes;
   if (formatted || tabbed) {
     if (formText || checkbox || dropdowns) root = {...root, attributes: [...root.attributes, {name: "xmlns:field", localName: "field", namespace: "http://www.w3.org/2000/xmlns/", value: "urn:openoffice:names:experimental:ooo-ms-interop:xmlns:field:1.0"}]};
-    replacements.set(automatic, tag(automatic, automatic.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + [...families].map(([family, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-family="${escape(family)}"/></style:style>`).join("") + [...sizes].map(([size, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-size="${escape(size)}"/></style:style>`).join("") + [...colors].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties ${color === "auto" ? 'style:use-window-font-color="true"' : `fo:color="${escape(color)}"`}/></style:style>`).join("") + [...highlights].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:background-color="${escape(color)}"/></style:style>`).join("") + [...kerning].map(([value, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties style:letter-kerning="${escape(value)}"/></style:style>`).join("") + (doubleUnderline ? `<style:style style:name="${doubleUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-type="double"/></style:style>` : "") + (wordUnderline ? `<style:style style:name="${wordUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-mode="skip-white-space"/></style:style>` : "") + (waveUnderline ? `<style:style style:name="${waveUnderline}" style:family="text"><style:text-properties style:text-underline-style="wave"/></style:style>` : "") + (doubleStrike ? `<style:style style:name="${doubleStrike}" style:family="text"><style:text-properties style:text-line-through-style="solid" style:text-line-through-type="double"/></style:style>` : "") + [...paragraphFormats].map(([properties, name]) => `<style:style style:name="${name}" style:family="paragraph">${properties}</style:style>`).join("") + [...tableFormats].map(([width, name]) => `<style:style style:name="${name}" style:family="table"><style:table-properties style:width="${width}pt" table:align="left"/></style:style>`).join("") + [...columnFormats].map(([width, name]) => `<style:style style:name="${name}" style:family="table-column"><style:table-column-properties style:column-width="${width}pt"/></style:style>`).join("")));
+    replacements.set(automatic, tag(automatic, automatic.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + [...families].map(([family, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-family="${escape(family)}"/></style:style>`).join("") + [...sizes].map(([size, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-size="${escape(size)}"/></style:style>`).join("") + [...colors].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties ${color === "auto" ? 'style:use-window-font-color="true"' : `fo:color="${escape(color)}"`}/></style:style>`).join("") + [...highlights].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:background-color="${escape(color)}"/></style:style>`).join("") + [...kerning].map(([value, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties style:letter-kerning="${escape(value)}"/></style:style>`).join("") + (doubleUnderline ? `<style:style style:name="${doubleUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-type="double"/></style:style>` : "") + (wordUnderline ? `<style:style style:name="${wordUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-mode="skip-white-space"/></style:style>` : "") + (waveUnderline ? `<style:style style:name="${waveUnderline}" style:family="text"><style:text-properties style:text-underline-style="wave"/></style:style>` : "") + (doubleStrike ? `<style:style style:name="${doubleStrike}" style:family="text"><style:text-properties style:text-line-through-style="solid" style:text-line-through-type="double"/></style:style>` : "") + [...paragraphFormats].map(([properties, name]) => `<style:style style:name="${name}" style:family="paragraph">${properties}</style:style>`).join("") + [...textFormats].map(([properties, name]) => `<style:style style:name="${name}" style:family="text">${properties}</style:style>`).join("") + [...tableFormats].map(([width, name]) => `<style:style style:name="${name}" style:family="table"><style:table-properties style:width="${width}pt" table:align="left"/></style:style>`).join("") + [...columnFormats].map(([width, name]) => `<style:style style:name="${name}" style:family="table-column"><style:table-column-properties style:column-width="${width}pt"/></style:style>`).join("")));
     parts.set("content.xml", new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>${serialize(root)}`));
   }
   if (sized || margined || tabDistance || header || footer || plainLink) {

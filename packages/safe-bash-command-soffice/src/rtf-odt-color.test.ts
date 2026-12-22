@@ -51,7 +51,7 @@ for (const [name, body, expected] of [
   ["explicit black, automatic and plain resets", String.raw`A{\cf1\b\i\fs27 B{\cf0 C}{\plain D}E}F\par\plain G`, [[['A', 'auto'], ['B', '#000000'], ['C', 'auto'], ['D', 'auto'], ['E', '#000000'], ['F', 'auto']], [['G', 'auto']]]],
   ["RGB, half-points and nested family/emphasis", String.raw`\cf2\fs23 A{\f1\b\i\cf3\fs37 \u233?{\cf0 C}\fs22 D\plain E}F\par\plain G`, [[['A', '#010203'], ['é', '#fe8007'], ['C', 'auto'], ['D', '#fe8007'], ['E', 'auto'], ['F', '#010203']], [['G', 'auto']]]],
   ["Unicode and XML escapes", String.raw`\cf2 <&\u233?{\cf3 \u945?}\cf1 \u-10179?\u-8704?`, [[['<', '#010203'], ['&', '#010203'], ['é', '#010203'], ['α', '#fe8007'], ['😀', '#000000']]]],
-  ["empty groups and paragraphs", String.raw`\cf2 A{\cf3 }\par\par\cf0 B\par`, [[['A', '#010203']], [['B', 'auto']]]],
+  ["empty groups and paragraphs", String.raw`\cf2 A{\cf3 }\par\par\cf0 B\par`, [[['A', '#010203']], [], [['B', 'auto']]]],
   ["empty document", "", [[]]]
 ] as const)
 it(`retains scoped ODT colors for ${name}`, async () => {

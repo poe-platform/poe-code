@@ -113,7 +113,7 @@ for (const route of ["async", "file"] as const) for (const [name, body, expected
   ["plain keeps FI, pard resets", String.raw`\fi360 A\plain B\par C\par\pard D`, [18, 18, 0], [0, 0, 0]],
   ["group restoration", String.raw`\fi360 A{\fi-360 B\par}C\par\pard D`, [-18, 18, 0], [0, 0, 0]],
   ["last paragraph control", String.raw`\fi360 A\fi-360 B\fi721\par\pard C`, [36.05, 0], [0, 0]],
-  ["Unicode and blank paragraphs", String.raw`\fi360\par\par <&\u233?\par\pard \u-10179?\u-8704?`, [18, 0], [0, 0]],
+  ["Unicode and blank paragraphs", String.raw`\fi360\par\par <&\u233?\par\pard \u-10179?\u-8704?`, [18, 18, 18, 0], [0, 0, 0, 0]],
   ["independent LI and RI", String.raw`\li720\fi-360\ri540 A\par\li360\fi180\ri720 B\par\fi0 C\par\pard D`, [-18, 9, 0, 0], [36, 18, 18, 0]],
   ["empty document", String.raw`\fi360`, [0], [0]]
 ] as const)

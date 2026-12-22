@@ -1,0 +1,330 @@
+[
+  {
+    "id": "plain-space-underlined-marker",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1  \\ul\\par}",
+    "inputSHA256": "b32bb1d7a4b3e4d8a69da40a0c6727370f1488bdf740cec34d74fd938abc9cd2",
+    "referenceSHA256": "3b1278194ab6c46891518621dbbafbb96f27130a0d69e04005038f94169a7df8",
+    "expected": [
+      {
+        "marker": {
+          "family": "Calibri",
+          "size": "11pt",
+          "kerning": "true",
+          "underline": "solid"
+        },
+        "characters": [
+          {
+            "text": " ",
+            "family": "Calibri",
+            "size": "11pt",
+            "kerning": "true",
+            "underline": null
+          }
+        ]
+      }
+    ],
+    "before2644": {
+      "sha256": "bddb33e81116d98449aac23ace141a7310a06f44d47cc76720a2f2d393391e1c",
+      "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Emph\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strikeout\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style><style:style style:name=\"Rule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #000000\"/></style:style><style:style style:name=\"Preformatted\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"RtfFont1\" style:family=\"text\"><style:text-properties fo:font-family=\"Calibri\"/></style:style><style:style style:name=\"RtfSize1\" style:family=\"text\"><style:text-properties fo:font-size=\"11pt\"/></style:style><style:style style:name=\"RtfColor1\" style:family=\"text\"><style:text-properties style:use-window-font-color=\"true\"/></style:style><style:style style:name=\"RtfKerning1\" style:family=\"text\"><style:text-properties style:letter-kerning=\"true\"/></style:style><style:style style:name=\"RtfAlignment1\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"Calibri\" fo:font-size=\"11pt\" style:use-window-font-color=\"true\" style:letter-kerning=\"true\" style:text-underline-style=\"solid\" style:text-underline-width=\"auto\" style:text-underline-color=\"font-color\"/></style:style></office:automatic-styles><office:body><office:text><text:section text:name=\"Section1\"><text:p text:style-name=\"RtfAlignment1\"><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"Underline\"/></text:p></text:section></office:text></office:body></office:document-content>",
+      "stylesXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-styles xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:styles><style:style style:name=\"Source_20_Text\" style:display-name=\"Source Text\" style:family=\"text\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"Standard\" style:family=\"paragraph\"/><style:style style:name=\"Quotations\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"html\"><style:paragraph-properties fo:margin-left=\"0.5in\" fo:margin-right=\"0.5in\"/></style:style><style:style style:name=\"Table_20_Contents\" style:display-name=\"Table Contents\" style:family=\"paragraph\" style:parent-style-name=\"Standard\"/><style:style style:name=\"Table_20_Heading\" style:display-name=\"Table Heading\" style:family=\"paragraph\" style:parent-style-name=\"Table_20_Contents\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:default-style style:family=\"paragraph\"><style:paragraph-properties style:tab-stop-distance=\"0.5in\"/></style:default-style></office:styles><office:automatic-styles><style:page-layout style:name=\"RtfPage\"><style:page-layout-properties fo:page-width=\"612pt\" fo:page-height=\"792pt\" fo:margin-left=\"72pt\" fo:margin-right=\"72pt\" fo:margin-top=\"72pt\" fo:margin-bottom=\"72pt\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"RtfPage\"/></office:master-styles></office:document-styles>",
+      "parts": {
+        "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
+        "content.xml": "ef0a70d34ba32757f2df41b702d1772a9cd9934d069467e95fc8b074711a96af",
+        "styles.xml": "dd560fcfcaf2b75ac9b16b6d3c5e3fa606b4a852b845122ff0f6678dcb1f4f53",
+        "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
+        "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
+      }
+    },
+    "expectedPainted": [
+      [
+        {
+          "text": " ",
+          "family": "Calibri",
+          "size": "11pt",
+          "kerning": "true",
+          "underline": "none",
+          "weight": "normal",
+          "style": "normal",
+          "color": "auto",
+          "underlineType": null,
+          "underlineWidth": null,
+          "underlineColor": null,
+          "underlineMode": "continuous",
+          "strike": "none",
+          "strikeType": null,
+          "strikeMode": "continuous"
+        }
+      ]
+    ]
+  },
+  {
+    "id": "underlined-space-plain-marker",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\ul  \\ulnone\\par}",
+    "inputSHA256": "7090fdab563581843a502154ac4490224850a71279ae0c6648d7567717568b33",
+    "referenceSHA256": "c76091ae7d78148f7389418936ee9fc3b3eb68a8a8577bfc6b7d13f1a3eed4b8",
+    "expected": [
+      {
+        "marker": {
+          "family": "Calibri",
+          "size": "11pt",
+          "kerning": "true",
+          "underline": "none"
+        },
+        "characters": [
+          {
+            "text": " ",
+            "family": "Calibri",
+            "size": "11pt",
+            "kerning": "true",
+            "underline": "solid"
+          }
+        ]
+      }
+    ],
+    "before2644": {
+      "sha256": "49f8ad15cd942641be4ceb03f380cc726bdb0df0cc2391140b15473c432414ea",
+      "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Emph\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strikeout\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style><style:style style:name=\"Rule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #000000\"/></style:style><style:style style:name=\"Preformatted\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"RtfFont1\" style:family=\"text\"><style:text-properties fo:font-family=\"Calibri\"/></style:style><style:style style:name=\"RtfSize1\" style:family=\"text\"><style:text-properties fo:font-size=\"11pt\"/></style:style><style:style style:name=\"RtfColor1\" style:family=\"text\"><style:text-properties style:use-window-font-color=\"true\"/></style:style><style:style style:name=\"RtfKerning1\" style:family=\"text\"><style:text-properties style:letter-kerning=\"true\"/></style:style><style:style style:name=\"RtfAlignment1\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"Calibri\" fo:font-size=\"11pt\" style:use-window-font-color=\"true\" style:letter-kerning=\"true\"/></style:style></office:automatic-styles><office:body><office:text><text:section text:name=\"Section1\"><text:p text:style-name=\"RtfAlignment1\"><text:span text:style-name=\"Underline\"><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span></text:span></text:p></text:section></office:text></office:body></office:document-content>",
+      "stylesXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-styles xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:styles><style:style style:name=\"Source_20_Text\" style:display-name=\"Source Text\" style:family=\"text\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"Standard\" style:family=\"paragraph\"/><style:style style:name=\"Quotations\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"html\"><style:paragraph-properties fo:margin-left=\"0.5in\" fo:margin-right=\"0.5in\"/></style:style><style:style style:name=\"Table_20_Contents\" style:display-name=\"Table Contents\" style:family=\"paragraph\" style:parent-style-name=\"Standard\"/><style:style style:name=\"Table_20_Heading\" style:display-name=\"Table Heading\" style:family=\"paragraph\" style:parent-style-name=\"Table_20_Contents\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:default-style style:family=\"paragraph\"><style:paragraph-properties style:tab-stop-distance=\"0.5in\"/></style:default-style></office:styles><office:automatic-styles><style:page-layout style:name=\"RtfPage\"><style:page-layout-properties fo:page-width=\"612pt\" fo:page-height=\"792pt\" fo:margin-left=\"72pt\" fo:margin-right=\"72pt\" fo:margin-top=\"72pt\" fo:margin-bottom=\"72pt\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"RtfPage\"/></office:master-styles></office:document-styles>",
+      "parts": {
+        "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
+        "content.xml": "9e7932e1cdb6f1f24ce259b57e6112408bb6b1a3f64ee769d5e91c56c7e47e2b",
+        "styles.xml": "dd560fcfcaf2b75ac9b16b6d3c5e3fa606b4a852b845122ff0f6678dcb1f4f53",
+        "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
+        "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
+      }
+    },
+    "expectedPainted": [
+      [
+        {
+          "text": " ",
+          "family": "Calibri",
+          "size": "11pt",
+          "kerning": "true",
+          "underline": "solid",
+          "weight": "normal",
+          "style": "normal",
+          "color": "auto",
+          "underlineType": "single",
+          "underlineWidth": "auto",
+          "underlineColor": "font-color",
+          "underlineMode": "continuous",
+          "strike": "none",
+          "strikeType": null,
+          "strikeMode": "continuous"
+        }
+      ]
+    ]
+  },
+  {
+    "id": "mixed-space-emphasis",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\b  \\b0  \\i  \\i0\\par}",
+    "inputSHA256": "0b0e51b12acc9169c2600b2afdaf0983ade155fd2b226d337e7283f4ae1c687b",
+    "referenceSHA256": "c4015af8e8280136c57bae85ea34b59446c63e5b77480f73d9f0ee8c5683890d",
+    "expected": [
+      {
+        "marker": {
+          "family": "Calibri",
+          "size": "11pt",
+          "kerning": "true",
+          "underline": null
+        },
+        "characters": [
+          {
+            "text": " ",
+            "family": "Calibri",
+            "size": "11pt",
+            "kerning": "true",
+            "underline": null
+          },
+          {
+            "text": " ",
+            "family": "Calibri",
+            "size": "11pt",
+            "kerning": "true",
+            "underline": null
+          },
+          {
+            "text": " ",
+            "family": "Calibri",
+            "size": "11pt",
+            "kerning": "true",
+            "underline": null
+          }
+        ]
+      }
+    ],
+    "expectedPainted": [
+      [
+        {
+          "text": " ",
+          "family": "Calibri",
+          "size": "11pt",
+          "kerning": "true",
+          "underline": "none",
+          "weight": "bold",
+          "style": "normal",
+          "color": "auto",
+          "underlineType": null,
+          "underlineWidth": null,
+          "underlineColor": null,
+          "underlineMode": "continuous",
+          "strike": "none",
+          "strikeType": null,
+          "strikeMode": "continuous"
+        },
+        {
+          "text": " ",
+          "family": "Calibri",
+          "size": "11pt",
+          "kerning": "true",
+          "underline": "none",
+          "weight": "normal",
+          "style": "normal",
+          "color": "auto",
+          "underlineType": null,
+          "underlineWidth": null,
+          "underlineColor": null,
+          "underlineMode": "continuous",
+          "strike": "none",
+          "strikeType": null,
+          "strikeMode": "continuous"
+        },
+        {
+          "text": " ",
+          "family": "Calibri",
+          "size": "11pt",
+          "kerning": "true",
+          "underline": "none",
+          "weight": "normal",
+          "style": "italic",
+          "color": "auto",
+          "underlineType": null,
+          "underlineWidth": null,
+          "underlineColor": null,
+          "underlineMode": "continuous",
+          "strike": "none",
+          "strikeType": null,
+          "strikeMode": "continuous"
+        }
+      ]
+    ],
+    "before579e": {
+      "sha256": "a638577a9558b752457c314394ae23297301aa75caf70421c9b32e1602634099",
+      "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Emph\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strikeout\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style><style:style style:name=\"Rule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #000000\"/></style:style><style:style style:name=\"Preformatted\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"RtfFont1\" style:family=\"text\"><style:text-properties fo:font-family=\"Calibri\"/></style:style><style:style style:name=\"RtfSize1\" style:family=\"text\"><style:text-properties fo:font-size=\"11pt\"/></style:style><style:style style:name=\"RtfColor1\" style:family=\"text\"><style:text-properties style:use-window-font-color=\"true\"/></style:style><style:style style:name=\"RtfKerning1\" style:family=\"text\"><style:text-properties style:letter-kerning=\"true\"/></style:style><style:style style:name=\"RtfMarker1\" style:family=\"text\"><style:text-properties fo:font-family=\"Calibri\" fo:font-size=\"11pt\" style:use-window-font-color=\"true\" style:letter-kerning=\"true\" style:text-underline-style=\"none\"/></style:style></office:automatic-styles><office:body><office:text><text:section text:name=\"Section1\"><text:p xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\" loext:marker-style-name=\"RtfMarker1\"><text:span text:style-name=\"Strong\"><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"Emph\"><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span></text:span></text:p></text:section></office:text></office:body></office:document-content>",
+      "stylesXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-styles xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:styles><style:style style:name=\"Source_20_Text\" style:display-name=\"Source Text\" style:family=\"text\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"Standard\" style:family=\"paragraph\"/><style:style style:name=\"Quotations\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"html\"><style:paragraph-properties fo:margin-left=\"0.5in\" fo:margin-right=\"0.5in\"/></style:style><style:style style:name=\"Table_20_Contents\" style:display-name=\"Table Contents\" style:family=\"paragraph\" style:parent-style-name=\"Standard\"/><style:style style:name=\"Table_20_Heading\" style:display-name=\"Table Heading\" style:family=\"paragraph\" style:parent-style-name=\"Table_20_Contents\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:default-style style:family=\"paragraph\"><style:paragraph-properties style:tab-stop-distance=\"0.5in\"/></style:default-style></office:styles><office:automatic-styles><style:page-layout style:name=\"RtfPage\"><style:page-layout-properties fo:page-width=\"612pt\" fo:page-height=\"792pt\" fo:margin-left=\"72pt\" fo:margin-right=\"72pt\" fo:margin-top=\"72pt\" fo:margin-bottom=\"72pt\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"RtfPage\"/></office:master-styles></office:document-styles>",
+      "parts": {
+        "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
+        "content.xml": "062dae2c4d1a5ace715a356351dd876ea38e2a9ca9776411a5b2884c73ff2a87",
+        "styles.xml": "dd560fcfcaf2b75ac9b16b6d3c5e3fa606b4a852b845122ff0f6678dcb1f4f53",
+        "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
+        "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
+      }
+    }
+  },
+  {
+    "id": "mixed-space-decoration-kerning",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\b\\uldb  \\b0\\ulnone\\kerning0  \\i\\striked1  \\i0\\striked0\\par}",
+    "inputSHA256": "ce90346fcc25c8bde4b6b15d9995ed054850c1a8b1a532885701fd10def0a4c8",
+    "referenceSHA256": "4bccb9807b6aba00a6d6e7bbc68006be69a49b093f5cab83d1bc39ba1b9da1fa",
+    "expected": [
+      {
+        "marker": {
+          "family": "Calibri",
+          "size": "11pt",
+          "kerning": "false",
+          "underline": "none"
+        },
+        "characters": [
+          {
+            "text": " ",
+            "family": "Calibri",
+            "size": "11pt",
+            "kerning": "true",
+            "underline": "solid"
+          },
+          {
+            "text": " ",
+            "family": "Calibri",
+            "size": "11pt",
+            "kerning": "false",
+            "underline": "none"
+          },
+          {
+            "text": " ",
+            "family": "Calibri",
+            "size": "11pt",
+            "kerning": "false",
+            "underline": "none"
+          }
+        ]
+      }
+    ],
+    "expectedPainted": [
+      [
+        {
+          "text": " ",
+          "family": "Calibri",
+          "size": "11pt",
+          "kerning": "true",
+          "underline": "solid",
+          "weight": "bold",
+          "style": "normal",
+          "color": "auto",
+          "underlineType": "double",
+          "underlineWidth": "auto",
+          "underlineColor": "font-color",
+          "underlineMode": "continuous",
+          "strike": "none",
+          "strikeType": null,
+          "strikeMode": "continuous"
+        },
+        {
+          "text": " ",
+          "family": "Calibri",
+          "size": "11pt",
+          "kerning": "false",
+          "underline": "none",
+          "weight": "normal",
+          "style": "normal",
+          "color": "auto",
+          "underlineType": null,
+          "underlineWidth": null,
+          "underlineColor": null,
+          "underlineMode": "continuous",
+          "strike": "none",
+          "strikeType": null,
+          "strikeMode": "continuous"
+        },
+        {
+          "text": " ",
+          "family": "Calibri",
+          "size": "11pt",
+          "kerning": "false",
+          "underline": "none",
+          "weight": "normal",
+          "style": "italic",
+          "color": "auto",
+          "underlineType": null,
+          "underlineWidth": null,
+          "underlineColor": null,
+          "underlineMode": "continuous",
+          "strike": "solid",
+          "strikeType": "double",
+          "strikeMode": "continuous"
+        }
+      ]
+    ],
+    "before579e": {
+      "sha256": "58f8af68f6e32f077e2370102c8f16d825d14cd111c207d5705472f775e31443",
+      "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Emph\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strikeout\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style><style:style style:name=\"Rule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #000000\"/></style:style><style:style style:name=\"Preformatted\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"RtfFont1\" style:family=\"text\"><style:text-properties fo:font-family=\"Calibri\"/></style:style><style:style style:name=\"RtfSize1\" style:family=\"text\"><style:text-properties fo:font-size=\"11pt\"/></style:style><style:style style:name=\"RtfColor1\" style:family=\"text\"><style:text-properties style:use-window-font-color=\"true\"/></style:style><style:style style:name=\"RtfKerning1\" style:family=\"text\"><style:text-properties style:letter-kerning=\"true\"/></style:style><style:style style:name=\"RtfKerning2\" style:family=\"text\"><style:text-properties style:letter-kerning=\"false\"/></style:style><style:style style:name=\"RtfDoubleUnderline1\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\" style:text-underline-type=\"double\"/></style:style><style:style style:name=\"RtfDoubleStrike1\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\" style:text-line-through-type=\"double\"/></style:style><style:style style:name=\"RtfMarker1\" style:family=\"text\"><style:text-properties fo:font-family=\"Calibri\" fo:font-size=\"11pt\" style:use-window-font-color=\"true\" style:letter-kerning=\"false\" style:text-underline-style=\"none\"/></style:style></office:automatic-styles><office:body><office:text><text:section text:name=\"Section1\"><text:p xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\" loext:marker-style-name=\"RtfMarker1\"><text:span text:style-name=\"Strong\"><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:span text:style-name=\"RtfDoubleUnderline1\"><text:s/></text:span></text:span></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning2\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"Emph\"><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning2\"><text:span text:style-name=\"RtfDoubleStrike1\"><text:s/></text:span></text:span></text:span></text:span></text:span></text:span></text:p></text:section></office:text></office:body></office:document-content>",
+      "stylesXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-styles xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:styles><style:style style:name=\"Source_20_Text\" style:display-name=\"Source Text\" style:family=\"text\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"Standard\" style:family=\"paragraph\"/><style:style style:name=\"Quotations\" style:family=\"paragraph\" style:parent-style-name=\"Standard\" style:class=\"html\"><style:paragraph-properties fo:margin-left=\"0.5in\" fo:margin-right=\"0.5in\"/></style:style><style:style style:name=\"Table_20_Contents\" style:display-name=\"Table Contents\" style:family=\"paragraph\" style:parent-style-name=\"Standard\"/><style:style style:name=\"Table_20_Heading\" style:display-name=\"Table Heading\" style:family=\"paragraph\" style:parent-style-name=\"Table_20_Contents\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:default-style style:family=\"paragraph\"><style:paragraph-properties style:tab-stop-distance=\"0.5in\"/></style:default-style></office:styles><office:automatic-styles><style:page-layout style:name=\"RtfPage\"><style:page-layout-properties fo:page-width=\"612pt\" fo:page-height=\"792pt\" fo:margin-left=\"72pt\" fo:margin-right=\"72pt\" fo:margin-top=\"72pt\" fo:margin-bottom=\"72pt\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Standard\" style:page-layout-name=\"RtfPage\"/></office:master-styles></office:document-styles>",
+      "parts": {
+        "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
+        "content.xml": "855b0693b86b3e6dae3bc134705da6cd2b13f24963f330ba6cb22dcf559ccdf6",
+        "styles.xml": "dd560fcfcaf2b75ac9b16b6d3c5e3fa606b4a852b845122ff0f6678dcb1f4f53",
+        "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
+        "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
+      }
+    }
+  }
+]

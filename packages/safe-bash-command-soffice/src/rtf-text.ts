@@ -9,7 +9,7 @@ export type RtfTextStep =
   | { readonly kind: "group-write"; readonly index: number; readonly value: number }
   | { readonly kind: "tab-group"; readonly active: boolean }
   | { readonly kind: "tab-content" }
-  | { readonly kind: "tab-control"; readonly control: "tx" | "tqc" | "tqr" | "tqdec" | "tldot" | "pard"; readonly value?: number }
+  | { readonly kind: "tab-control"; readonly control: "tx" | "tqc" | "tqr" | "tqdec" | "tldot" | "pard" | "intbl"; readonly value?: number }
   | { readonly kind: "paragraph-style"; readonly index: number; readonly basedOn?: number; readonly font?: number; readonly size?: number; readonly color?: number; readonly bold?: boolean; readonly italic?: boolean; readonly autoKerning?: boolean }
   | { readonly kind: "paragraph-style-select"; readonly index: number }
   | { readonly kind: "dropdown-text"; readonly value: string }
@@ -448,7 +448,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
             else color = parameter === 0 ? 0 : selected + 1;
           }
           else if (word === "tx" && hasParameter && Number.isSafeInteger(parameter)) yield {kind: "tab-control", control: word, value: parameter};
-          else if (word === "tqc" || word === "tqr" || word === "tqdec" || word === "tldot") yield {kind: "tab-control", control: word};
+          else if (word === "tqc" || word === "tqr" || word === "tqdec" || word === "tldot" || word === "intbl") yield {kind: "tab-control", control: word};
           else if (word === "qc") alignment = "center";
           else if (word === "qr") alignment = "right";
           else if (word === "keep") keepLines = true;

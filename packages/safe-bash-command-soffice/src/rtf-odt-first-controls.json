@@ -19,9 +19,10 @@
     "name": "whitespace",
     "first": [
       18,
+      18,
       0
     ],
-    "baselineContentSHA256": "79e8f57262f08e893378f998c124900b4e5597b31405fc518ba7d72ac2c8a289"
+    "baselineContentSHA256": "c6204fd8e925ff6a715c0e9789d71beab8840bb92e71aa663dec1ee131a8ec7e"
   },
   {
     "name": "nbsp",
@@ -42,9 +43,13 @@
   {
     "name": "blank-paragraphs",
     "first": [
+      18,
+      18,
+      18,
+      18,
       18
     ],
-    "baselineContentSHA256": "026d0962d581788d6250cc950bca26f192f73e09d6b8b66625dc7e5c0808f5cd"
+    "baselineContentSHA256": "02e75ac06ac1ce0539d63ad63cbf90be6e8d6e7f8fc6ace46ecc90776094b733"
   },
   {
     "name": "blank-cell",

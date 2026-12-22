@@ -45,7 +45,7 @@ for (const [name, body, expected] of [
   ["odd half-points, emphasis and nested family groups", String.raw`\fs23 A{\b\f1\fs37 B{\i\fs19 C}\fs25 D}\fs23 E\par\plain\f0\fs22 F`, [[['A', '11.5pt'], ['B', '18.5pt'], ['C', '9.5pt'], ['D', '12.5pt'], ['E', '11.5pt']], [['F', '11pt']]]],
   ["plain and group resets", String.raw`\fs31 A{\fs37 B\plain C}D\par\plain E`, [[['A', '15.5pt'], ['B', '18.5pt'], ['C', '12pt'], ['D', '15.5pt']], [['E', '12pt']]]],
   ["Unicode and XML escapes", String.raw`\fs19 <&\u233?{\fs37 \u945?}\fs23 \u-10179?\u-8704?`, [[['<', '9.5pt'], ['&', '9.5pt'], ['é', '9.5pt'], ['α', '18.5pt'], ['😀', '11.5pt']]]],
-  ["empty groups and paragraphs", String.raw`\fs23 A{\fs37 }\par\par\fs19 B\par`, [[['A', '11.5pt']], [['B', '9.5pt']]]],
+  ["empty groups and paragraphs", String.raw`\fs23 A{\fs37 }\par\par\fs19 B\par`, [[['A', '11.5pt']], [], [['B', '9.5pt']]]],
   ["no explicit size", "DEFAULT", [[..."DEFAULT"].map(character => [character, '12pt'])]],
   ["empty document", "", [[]]]
 ] as const)

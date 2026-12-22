@@ -2175,10 +2175,10 @@
       "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\dntblnsbdb\\f0\\fs24 \\par Alpha Beta\\par}",
       "inputSHA256": "0c6f8ab85d32159e00e948e34c8f5483ec301b7734a8a217c69cdc2ca14c1faa",
       "expectedParagraphs": [
+        "",
         "Alpha Beta"
       ],
       "leadingEdits": [],
-      "residual": "Authored empty first paragraph remains omitted; separate empty-paragraph scope.",
       "before": {
         "sha256": "863bb7e8a4b420a4c3f2b33f29177c77436e1b4be25c56e262c131cca530a9e4",
         "parts": {
@@ -2336,10 +2336,10 @@
       "rtf": "{\\rtf1\\ansi\\uc1\\deff0{\\fonttbl{\\f0\\froman Times New Roman;}}\\dntblnsbdb\\f0\\fs24  \\par Alpha Beta\\par}",
       "inputSHA256": "94dd3b507e8bbf1bbe5dbf6460cda1fbde7aa1803c42c694753a83e9cea6adb2",
       "expectedParagraphs": [
+        " ",
         "Alpha Beta"
       ],
       "leadingEdits": [],
-      "residual": "Authored one-SP first paragraph remains omitted by existing trimEnd; distinct from an empty paragraph in the raw reference.",
       "before": {
         "sha256": "863bb7e8a4b420a4c3f2b33f29177c77436e1b4be25c56e262c131cca530a9e4",
         "parts": {

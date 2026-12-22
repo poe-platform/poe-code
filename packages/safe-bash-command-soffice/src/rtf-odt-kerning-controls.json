@@ -85,7 +85,7 @@
   },
   {
     "name": "normalized-whitespace",
-    "baselineContentSHA256": "b17e9cb94ce2b2f5cef54b75e8d8580251c9d70c54c4577e1eec0b3dbcc04ccc"
+    "baselineContentSHA256": "7cd255d59829c8f71595e99d50c93df4261d3b8797b2f018e37e5e8290dd6bf5"
   },
   {
     "name": "normalized-nbsp",
@@ -97,7 +97,7 @@
   },
   {
     "name": "normalized-blank-paragraphs",
-    "baselineContentSHA256": "d8fe21a806242d85e5a37a2f8cfd81e7cfe66b0aba77f70d86e9489b0fd576d6"
+    "baselineContentSHA256": "a79ef7aba035b5c06924a83eee377879a1cd890661e1dfe56b99dee2a4c93bf0"
   },
   {
     "name": "normalized-blank-cell",

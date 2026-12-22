@@ -72,7 +72,7 @@
     {
       "name": "whitespace",
       "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 Courier New;}{\\f3 Liberation Mono;}{\\f4 ACME & \"Sans\" <One>;}}\\f0 \\f1  BEFORE   {\\f2\\b  SAMPLE\\tab X} {\\f0\\i AFTER } .\\par\\par\\pard\\plain\\f0 SECOND\\par}",
-      "contentSHA256": "91be571987742d34a343e591c8d7c5576d55ebd24fab9aa389690fd4e081f08f",
+      "contentSHA256": "8a9eeae8ad1da7277a3f61289862b93e6d2c97c578ed05ed009ca1385acde347",
       "paragraphs": [
         [
           [
@@ -96,6 +96,7 @@
             "Arial"
           ]
         ],
+        [],
         [
           [
             "SECOND",
@@ -157,14 +158,18 @@
     {
       "name": "blank-paragraphs",
       "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 Courier New;}{\\f3 Liberation Mono;}{\\f4 ACME & \"Sans\" <One>;}}\\f0 \\par\\par \\par\\f1 A\\par\\par}",
-      "contentSHA256": "a3afd49c8967c4a04dc7463f2d5d6ce3e7dc5cfbbc143064f1f464b11c684f2b",
+      "contentSHA256": "8e8dfa23f5839cb9b234c5f9fe52b1d6f8073b72fe259d6f819bf81b0822520b",
       "paragraphs": [
+        [],
+        [],
+        [],
         [
           [
             "A",
             "Arial"
           ]
-        ]
+        ],
+        []
       ]
     },
     {

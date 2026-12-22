@@ -5237,7 +5237,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
   let html = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(title)}</title></head><body>\n`;
   for (const [blockIndex, b] of blocks.entries()) {
     // Empty paragraphs after hard breaks are emitted directly by the ODT writer.
-    if (authoredFonts && b.kind === "paragraph" && b.text === "" && !b.styles?.some(style => style.documentField?.name === "form-checkbox" || style.documentField?.name === "form-text") && blocks[blockIndex - 1]?.kind === "pageBreak") continue;
+    if (authoredFonts && b.kind === "paragraph" && b.text === "" && !b.styles?.length && blocks[blockIndex - 1]?.kind === "pageBreak") continue;
     let leadingSpaces = 0;
     if (authoredFonts && b.kind === "paragraph") while (b.text?.[leadingSpaces] === " ") leadingSpaces++;
     const escapeText = (value: string, start: number, citation = false) => {
@@ -5307,7 +5307,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
           continue;
         }
         const css = [style.color ? `color:#${escapeHtmlText(style.color.toLowerCase())}` : "", style.highlight ? `background-color:#${typeof style.highlight === "string" ? escapeHtmlText(style.highlight) : "FFFF00"}` : "", style.size ? `font-size:${style.size}pt` : "", style.fontFamily ? `font-family:&quot;${escapeHtmlText(style.fontFamily)}&quot;` : ""].filter(Boolean).join(";");
-        text += (css ? `<span${authoredFonts && style.pageField ? ` data-rtf-page-field="${style.pageField}"` : ""}${authoredFonts && style.sourceFontFamily ? ` data-rtf-font-family="${escapeHtmlText(style.sourceFontFamily)}"` : ""}${authoredFonts && style.size !== undefined ? ` data-rtf-font-size="${style.size}pt"` : ""}${authoredFonts ? ` data-rtf-color="${style.color ? `#${escapeHtmlText(style.color)}` : "auto"}"` : ""}${authoredFonts && style.highlight ? ` data-rtf-highlight="#${typeof style.highlight === "string" ? escapeHtmlText(style.highlight) : "ffff00"}"` : ""}${authoredFonts && style.autoKerning !== undefined ? ` data-rtf-auto-kerning="${style.autoKerning}"` : ""}${authoredFonts && b.kind !== "table" && (style.underline === 2 || style.underline === 3 || style.underline === 4) ? ` data-rtf-underline="${style.underline}"` : ""}${authoredFonts && b.kind !== "table" && style.strike === "double" ? ' data-rtf-strike="double"' : ""} style="${css}">` : "") + (style.verticalAlign === "superscript" ? "<sup>" : style.verticalAlign === "subscript" ? "<sub>" : "") + (style.bold ? "<b>" : "") + (style.italic ? "<i>" : "") + (style.underline === 1 ? "<u>" : "") + (style.strike === true ? "<s>" : "") +
+        text += (css ? `<span${authoredFonts && style.pageField ? ` data-rtf-page-field="${style.pageField}"` : ""}${authoredFonts && style.sourceFontFamily ? ` data-rtf-font-family="${escapeHtmlText(style.sourceFontFamily)}"` : ""}${authoredFonts && style.size !== undefined ? ` data-rtf-font-size="${style.size}pt"` : ""}${authoredFonts ? ` data-rtf-color="${style.color ? `#${escapeHtmlText(style.color)}` : "auto"}"` : ""}${authoredFonts && style.highlight ? ` data-rtf-highlight="#${typeof style.highlight === "string" ? escapeHtmlText(style.highlight) : "ffff00"}"` : ""}${authoredFonts && style.autoKerning !== undefined ? ` data-rtf-auto-kerning="${style.autoKerning}"` : ""}${authoredFonts && b.kind !== "table" && (style.underline === 2 || style.underline === 3 || style.underline === 4 || style.start === style.end && style.underline !== undefined) ? ` data-rtf-underline="${style.underline}"` : ""}${authoredFonts && b.kind !== "table" && (style.strike === "double" || style.start === style.end && style.strike === true) ? ` data-rtf-strike="${style.strike === true ? "single" : "double"}"` : ""} style="${css}">` : "") + (style.verticalAlign === "superscript" ? "<sup>" : style.verticalAlign === "subscript" ? "<sub>" : "") + (style.bold ? "<b>" : "") + (style.italic ? "<i>" : "") + (style.underline === 1 ? "<u>" : "") + (style.strike === true ? "<s>" : "") +
           escapeText(value.slice(style.start, style.end), style.start, field?.name === "form-text") +
           (style.strike === true ? "</s>" : "") + (style.underline === 1 ? "</u>" : "") + (style.italic ? "</i>" : "") + (style.bold ? "</b>" : "") + (style.verticalAlign === "superscript" ? "</sup>" : style.verticalAlign === "subscript" ? "</sub>" : "") + (css ? "</span>" : "");
         offset = style.end;
@@ -5432,7 +5432,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   let alignment: "center" | "right" | "both" | undefined;
   let pageNumberStart: number | undefined;
   let defaultTabStop: number | undefined;
-  let tabs: {stops: DocxTabStop[]; alignment: DocxTabStop["alignment"]; leader: DocxTabStop["leader"]; shared: boolean; style: number} = {stops: [], alignment: "left", leader: undefined, shared: false, style: 0};
+  let tabs: {stops: DocxTabStop[]; alignment: DocxTabStop["alignment"]; leader: DocxTabStop["leader"]; shared: boolean; style: number; bodyParagraph: boolean} = {stops: [], alignment: "left", leader: undefined, shared: false, style: 0, bodyParagraph: true};
   const tabGroups: typeof tabs[] = [];
   let paragraphTabs: DocxTabStop[] | undefined, emptyParagraphTabs: DocxTabStop[] | undefined, paragraphStyle: number | undefined;
   let table: DocBlock | undefined, inRow = false, edge = 0, cellParagraphStart = 0, cellStyleStart = 0;
@@ -5477,15 +5477,16 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       if (dropdown) step = {...step, value: dropdown.choices[dropdown.selection]!};
     }
     if (editable === "odt") {
+      if (step.kind === "tab-control" && !story && (step.control === "pard" || step.control === "intbl")) tabs.bodyParagraph = step.control === "pard";
       if (step.kind === "tab-group") {
         if (step.active) {
           tabs.shared = true; tabGroups.push(tabs); tabs = {...tabs};
         } else tabs = tabGroups.pop()!;
       } else if (step.kind === "paragraph-style") paragraphStyles.set(step.index, step);
       else if (step.kind === "paragraph-style-select" && !story) tabs.style = step.index;
-      else if (step.kind === "tab-control" && !story) {
+      else if (step.kind === "tab-control" && !story && step.control !== "intbl") {
         if (inRow) { if (step.control === "pard") tabs.style = 0; }
-        else if (step.control === "pard") tabs = {stops: [], alignment: "left", leader: undefined, shared: false, style: 0};
+        else if (step.control === "pard") tabs = {stops: [], alignment: "left", leader: undefined, shared: false, style: 0, bodyParagraph: true};
         else if (step.control === "tldot") tabs.leader = "dot";
         else if (step.control !== "tx") tabs.alignment = step.control === "tqr" ? "right" : step.control === "tqc" ? "center" : "decimal";
         else {
@@ -5596,7 +5597,18 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         text += "\ufffc";
         if (!inline) paragraph();
       }
-      else if (step.kind === "text" && step.value === "\n" && (!(pdf || html || editable) || step.paragraphEnd) && !inRow) { table = undefined; paragraph(editable !== undefined && blocks.at(-1)?.kind === "pageBreak"); }
+      else if (step.kind === "text" && step.value === "\n" && (!(pdf || html || editable) || step.paragraphEnd) && !inRow) {
+        table = undefined;
+        if (editable === "odt" && tabs.bodyParagraph && text.replaceAll(" ", "") === "" && !styles.some(style => style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox")) {
+          blocks.push({kind: "paragraph", text, pageSize, lineSpacing, keepLines, keepNext, widowControl,
+            indent: {left: leftIndent / 20, firstLine: firstLineIndent / 20, right: rightIndent / 20}, alignment, spaceBefore, spaceAfter,
+            ...(paragraphTabs?.length ? {tabStops: paragraphTabs} : {}),
+            styles: [...styles, {start: text.length, end: text.length, bold: step.bold, italic: step.italic, size: step.size,
+              autoKerning: step.autoKerning, underline: step.underline, strike: step.strike, color: step.autoColor ? undefined : step.color.toString(16).padStart(6, "0"),
+              fontFamily: docxFontFamilies[fonts.get(step.font) ?? 0]!, sourceFontFamily: fontNames.get(step.font)}]});
+        }
+        paragraph(editable !== undefined && blocks.at(-1)?.kind === "pageBreak");
+      }
       else if (step.kind === "text" && (step.formField || text.length || step.value.trim() || (pdf || html || editable && !inRow) && step.value === "\n" || editable && !inRow && step.value === "\t" || editable === "odt" && !inRow && step.value === " ")) {
         if (!inRow) table = undefined;
         const start = text.length;

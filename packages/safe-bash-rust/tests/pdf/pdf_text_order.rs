@@ -213,3 +213,42 @@ fn mirrored_latin_bbox_preserves_individual_glyph_bounds() {
         }
     }
 }
+
+#[test]
+fn horizontal_text_scaling_preserves_bbox_advance() {
+    // Helvetica A advances 667/1000 em. At 20pt, 80 Tz must give 10.672pt,
+    // matching the X interval of an equivalent 0.8 text-matrix scale.
+    for (transform, right, check_y) in [
+        ("80 Tz 1 0 0 1", 30.672, true),
+        ("50 Tz 1 0 0 1", 26.67, true),
+        ("100 Tz 1 0 0 1", 33.34, true),
+        ("120 Tz 1 0 0 1", 36.008, true),
+        ("0.8 0 0 1", 30.672, false),
+    ] {
+        let bytes = pdf(&format!("BT /F1 20 Tf {transform} 20 110 Tm (A) Tj ET"));
+        for mode in ["-bbox", "-bbox-layout"] {
+            let output = extract(&bytes, mode);
+            assert!(
+                output.contains("<page width=\"200.000000\" height=\"150.000000\">"),
+                "{output}"
+            );
+            let words: Vec<_> = output
+                .lines()
+                .map(str::trim)
+                .filter(|line| line.starts_with("<word "))
+                .collect();
+            assert_eq!(words.len(), 1, "{transform} {mode}: {output}");
+            let word = words[0];
+            assert!(word.contains("xMin=\"20.000000\""), "{word}");
+            assert!(
+                word.contains(&format!("xMax=\"{right:.6}\"")),
+                "{transform} {mode}: {word}"
+            );
+            assert!(word.ends_with(">A</word>"), "{word}");
+            if check_y {
+                assert!(word.contains("yMin=\"25.640000\""), "{word}");
+                assert!(word.contains("yMax=\"44.140000\""), "{word}");
+            }
+        }
+    }
+}

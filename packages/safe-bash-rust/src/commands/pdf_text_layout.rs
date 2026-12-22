@@ -964,7 +964,7 @@ impl<'a> PageSource<'a> {
                                         program: &font.program,
                                         size,
                                         bounds: [x, y - size * 0.2, right, y + size * 0.8],
-                                        text_bounds: (font.extractable && (font.unicode.is_none() || unicode.is_some())).then_some([matrix[4], matrix[5] + size * font.metrics[0], matrix[4] + scale * (advance * st.hscale).abs().max(advance), matrix[5] + size * font.metrics[1]]),
+                                        text_bounds: (font.extractable && (font.unicode.is_none() || unicode.is_some())).then_some([matrix[4], matrix[5] + size * font.metrics[0], matrix[4] + scale * (advance * st.hscale).abs(), matrix[5] + size * font.metrics[1]]),
                                         matrix,
                                         ctm: st.ctm,
                                         mode: st.mode,

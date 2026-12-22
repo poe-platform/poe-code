@@ -83,7 +83,7 @@ export async function resolvePoeCommandExecution(input: {
       );
     }
 
-    const state = input.context?.state ?? loadState(homeDir);
+    const state = input.context?.state ?? await loadState(homeDir, input.context?.fs);
 
     return {
       factory,
@@ -189,11 +189,11 @@ async function loadRuntimeConfig(
   };
 }
 
-function loadState(homeDir: string): StateManager {
+async function loadState(homeDir: string, fs?: FuseFileSystem): Promise<StateManager> {
   if (globalThis.process?.env?.VITEST === "true") {
     return createMemoryStateManager();
   }
-  return createStateManager(homeDir);
+  return createStateManager(homeDir, fs ?? await openDefaultFileSystem(homeDir));
 }
 
 function createMemoryStateManager(): StateManager {

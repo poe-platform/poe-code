@@ -87,6 +87,7 @@ export default defineConfig({
     globals: true,
     include: [
       "binary-exists.test.ts",
+      "default-host.test.ts",
       "workspace-transfer.test.ts",
       "poe-command-execution.test.ts",
       "run-poe-command.test.ts",

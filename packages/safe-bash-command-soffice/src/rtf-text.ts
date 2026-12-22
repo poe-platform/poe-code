@@ -59,14 +59,15 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   let leftIndent = 0, firstLineIndent = 0, rightIndent = 0;
   let unicodeFallback = 1, skip = 0, storyDepth = 0;
   let noteDepth = 0, noteCount = 0, noteStarted = false, endnote = false, noteText = "", noteParagraphs = 0;
-  let pdfFootnoteCount = 0, pdfEndnoteCount = 0, noteLabel = "";
+  let footnoteCount = 0, endnoteCount = 0, noteLabel = "";
+  let textNoteAutomatic = false;
   let noteAnchor: RtfNoteStyle | undefined, noteStyle: RtfNoteStyle | undefined;
   const currentNoteStyle = (): RtfNoteStyle => ({font, size: fontSize / 2, bold, italic, script, autoKerning, before, after,
     lineSpacing: lineSpace ? {line: Math.abs(lineSpace), rule: lineMultiple ? "auto" : lineSpace < 0 ? "exact" : "atLeast"} : undefined});
   function* startNote(): Generator<RtfTextStep, void, number | undefined> {
     if (!noteStarted) {
-      if (pdf) noteLabel = endnote ? formatNoteCounter(++pdfEndnoteCount, "lowerRoman") : String(++pdfFootnoteCount);
-      yield {kind: "footnote-start", id: ++noteCount, noteKind: endnote ? "endnote" : "footnote", ...(noteAnchor ? {anchor: noteAnchor, label: noteLabel} : {})};
+      if (pdf || txt) noteLabel = endnote ? formatNoteCounter(++endnoteCount, "lowerRoman") : String(++footnoteCount);
+      if (!txt) yield {kind: "footnote-start", id: ++noteCount, noteKind: endnote ? "endnote" : "footnote", ...(noteAnchor ? {anchor: noteAnchor, label: noteLabel} : {})};
       noteStarted = true;
     }
   }
@@ -151,6 +152,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     }
     if (uriInstructionDepth) { if (instructionDepth && instruction.length < 128) instruction += value; yield* instructionText(value); return; }
     if (noteDepth) {
+      if (txt) return;
       yield* startNote();
       if (paragraphEnd) { yield* flushNote(); noteParagraphs++; return; }
       while (noteParagraphs) { yield {kind: "footnote-paragraph"}; noteParagraphs--; }
@@ -233,10 +235,16 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       depth++;
     } else if (byte === 125) {
       let completedRuby: ReturnType<typeof rtfRubyInstruction>;
+      let completedNoteLabel: string | undefined;
       if (noteDepth && depth === noteDepth) {
-        yield* startNote(); yield* flushNote();
-        while (noteParagraphs > 1) { yield {kind: "footnote-paragraph"}; noteParagraphs--; }
-        yield {kind: "footnote-end"};
+        if (txt) {
+          if (textNoteAutomatic) { yield* startNote(); completedNoteLabel = noteLabel; }
+          textNoteAutomatic = false;
+        } else {
+          yield* startNote(); yield* flushNote();
+          while (noteParagraphs > 1) { yield {kind: "footnote-paragraph"}; noteParagraphs--; }
+          yield {kind: "footnote-end"};
+        }
         noteDepth = 0; noteStarted = false; endnote = false; noteParagraphs = 0;
       }
       if (stylesheetDepth && depth === stylesheetDepth + 1 && paragraphStyle) {
@@ -322,6 +330,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         leftIndent = Math.floor(left / 2) * (left % 2 ? -1 : 1);
         firstLineIndent = Math.floor(first / 2) * (first % 2 ? -1 : 1);
       } else { autoKerning = true; nonzeroTracking = false; keepLines = keepNext = widowControl = false; lineSpace = 0; lineMultiple = false; before = after = 0; leftIndent = firstLineIndent = rightIndent = 0; field = uri = 0; alignment = undefined; hidden = false; bold = false; italic = false; strikeState = 0; underline = 0; script = 0; fontSize = 24; font = defaultFont; color = highlight = 0; unicodeFallback = 1; }
+      if (completedNoteLabel !== undefined) yield* text(completedNoteLabel);
       if (completedRuby && txt && !hidden) {
         for (const character of completedRuby.base) yield* text(character);
       } else if (completedRuby && !txt) {
@@ -359,7 +368,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           if (word === "bin" && Number.isSafeInteger(parameter) && parameter > 0) position += parameter;
           continue;
         }
-        if ((pdf || editable === "docx" || editable === "odt") && word === "footnote" && !storyDepth && depth && !(yield {kind: "group-read", index: (depth - 1) * 23})) {
+        if ((pdf || txt || editable === "docx" || editable === "odt") && word === "footnote" && !storyDepth && depth && !(yield {kind: "group-read", index: (depth - 1) * 23})) {
           if (noteDepth) throw new Error("Unsupported nested RTF footnote");
           if (pending) { yield pending; pending = undefined; }
           noteAnchor = pdf ? currentNoteStyle() : undefined;
@@ -369,6 +378,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           if (noteStarted) throw new Error("Invalid RTF endnote destination");
           endnote = true; hidden = false;
         }
+        if (txt && noteDepth && !hidden && word === "chftn") textNoteAutomatic = true;
         if (pdf && noteDepth && !hidden && word === "chftn") {
           yield* startNote();
           yield {kind: "footnote-text", value: noteLabel, style: currentNoteStyle(), marker: true};

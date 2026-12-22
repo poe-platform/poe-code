@@ -51,6 +51,7 @@ import { unsharp } from "./unsharp.js";
 import { bilateral } from "./bilateral.js";
 import { gblur } from "./gblur.js";
 import { delogo } from "./delogo.js";
+import { histeq } from "./histeq.js";
 import { smartblur } from "./smartblur.js";
 import { sab } from "./sab.js";
 import { roberts } from "./roberts.js";
@@ -7870,6 +7871,8 @@ async function applyVideoFilterChain(
         }
       }
       current = output;
+    } else if (name === "histeq") {
+      current = await histeq(current, argStr, budget, signal);
     } else if (name === "delogo") {
       current = await delogo(current, argStr, pixelFormat, budget, signal, diagnostics.sar || 1);
     } else if (name === "gblur") {

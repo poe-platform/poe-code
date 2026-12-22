@@ -33,8 +33,9 @@ test('stdin scratch files work over an externally mutable filesystem without lea
     assert.equal(Buffer.concat(stderr).toString(), '');
     const keep = new TextEncoder().encode('KEEP');
     await writeFuseFile(memory, '/output', keep);
-    const failed = await command.execute({ ...commandContext, args: ['png:-', '-write', 'rgb:/output', '-no-such-option', 'null:'], stdin: toByteSource(png) });
+    const failed = await command.execute({ ...commandContext, args: ['png:-', '-write', 'rgb:/output', '/missing.png', 'null:'], stdin: toByteSource(png) });
     assert.notEqual(failed.exitCode, 0);
+    assert.ok(Buffer.concat(stderr).toString().includes("unable to open image '/missing.png'"));
     assert.deepEqual(await readFuseFile(memory, '/output'), keep);
     assert.deepEqual((await readFuseDirectory(memory, '/')).map(entry => new TextDecoder().decode(entry.name)), ['output']);
   } finally { await memory.destroy(); }

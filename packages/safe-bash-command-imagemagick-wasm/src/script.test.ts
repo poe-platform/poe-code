@@ -16,12 +16,12 @@ for (const fail of [false, true]) {
       await writeFuseFile(fs, '/out.raw', original);
       const result = await createMagickCommand().execute({ command: 'magick',
         args: ['-size', '1x1', 'xc:blue', '-depth', '8',
-          ...(fail ? ['-write', 'rgba:/out.raw', '-no-such-option'] : []), 'rgba:/out.raw'],
+          ...(fail ? ['-write', 'rgba:/out.raw', '/missing.png', 'null:'] : ['rgba:/out.raw'])],
         fs, cwd: '/', env: {}, stdin: toByteSource(''), stdout: { async write() {} },
         stderr: { async write(bytes) { stderr.push(bytes.slice()); } }, signal: AbortSignal.timeout(5000) });
       if (fail) {
         assert.notEqual(result.exitCode, 0);
-        assert.ok(Buffer.concat(stderr).toString().includes('-no-such-option'));
+        assert.ok(Buffer.concat(stderr).toString().includes("unable to open image '/missing.png'"));
         assert.deepEqual(await readFuseFile(fs, '/out.raw'), original);
       } else {
         assert.equal(result.exitCode, 0, Buffer.concat(stderr).toString());

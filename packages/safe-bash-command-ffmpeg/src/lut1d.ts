@@ -15,8 +15,9 @@ export async function lut1d(
     else throw new Error(`lut1d: unsupported option ${option}`);
   }
   if (!filename) throw new Error("lut1d: requires a cube file");
-  if (!["nearest", "0", "linear", "1"].includes(interpolation)) throw new Error("lut1d: unsupported interpolation");
+  if (!["nearest", "0", "linear", "1", "cubic", "2"].includes(interpolation)) throw new Error("lut1d: unsupported interpolation");
   const nearest = interpolation === "nearest" || interpolation === "0";
+  const cubic = interpolation === "cubic" || interpolation === "2";
   await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
   let scratchBytes = 0, outputBytes = 0;
   try {
@@ -65,6 +66,7 @@ export async function lut1d(
         await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
         const end = Math.min(start + 4096, frame.width * frame.height);
         for (let pixel = start; pixel < end; pixel++) {
+          budget.checkCpu(); signal?.throwIfAborted();
           const offset = pixel * 4;
           for (let channel = 0; channel < 3; channel++) {
             const coordinate = Math.fround(frame.data[offset + channel]! * scale);
@@ -73,7 +75,17 @@ export async function lut1d(
             if (nearest) value = lut[Math.min(rows - 1, Math.round(coordinate)) * 3 + channel]!;
             else {
               const a = lut[lower * 3 + channel]!, b = lut[Math.min(lower + 1, rows - 1) * 3 + channel]!;
-              value = Math.fround(a + Math.fround(Math.fround(b - a) * fraction));
+              if (cubic) {
+                const previous = lut[Math.max(lower - 1, 0) * 3 + channel]!;
+                const next = lut[Math.min(lower + 2, rows - 1) * 3 + channel]!;
+                // FFmpeg uses full neighboring secants, with repeated endpoints.
+                const tangent = Math.fround(b - previous);
+                const c3 = Math.fround(Math.fround(Math.fround(next - b) - previous) + a);
+                const c2 = Math.fround(Math.fround(previous - a) - c3);
+                value = Math.fround(Math.fround(c3 * fraction) + c2);
+                value = Math.fround(Math.fround(value * fraction) + tangent);
+                value = Math.fround(Math.fround(value * fraction) + a);
+              } else value = Math.fround(a + Math.fround(Math.fround(b - a) * fraction));
             }
             data[offset + channel] = Math.max(0, Math.min(255, Math.trunc(Math.fround(value * 255))));
           }

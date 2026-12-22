@@ -852,6 +852,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   let previousPage: DocxPageSize | undefined;
   let pageNumberFormat = "decimal";
   let contentEnd = -1, contentTitleEnd = -1, contentStyles = false;
+  let alphabeticalEnd = -1, alphabeticalStyles = false;
   for (let block = 0; block < snapshot.count; block++) {
     signal.throwIfAborted();
     if (await document.endnoteSeparator(snapshot, block) !== undefined) continue;
@@ -930,6 +931,22 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         }
       }
       await append(masters, "</style:master-page>");
+    }
+    const alphabetical = await document.alphabeticalIndexes?.get(BigInt(block * 3));
+    if (alphabetical !== undefined) {
+      await closeLists(0);
+      alphabeticalEnd = Number(alphabetical);
+      const separators = await document.alphabeticalIndexes!.get(BigInt(block * 3 + 1)) === 1n;
+      const runIn = await document.alphabeticalIndexes!.get(BigInt(block * 3 + 2)) === 1n;
+      if (!alphabeticalStyles) {
+        for (const name of ["Heading", "Separator", "1", "2", "3"])
+          await append(labelStyles, `<style:style style:name="Index_20_${name}" style:family="paragraph"/>`);
+        alphabeticalStyles = true;
+      }
+      await append(body, `<text:alphabetical-index text:name="AlphabeticalIndex${block}" text:protected="true"><text:alphabetical-index-source text:ignore-case="true"${separators ? ' text:alphabetical-separators="true"' : ""} text:combine-entries="false" text:combine-entries-with-pp="false"${runIn ? ' text:comma-separated="true"' : ""} fo:language="zxx" fo:country=""><text:index-title-template text:style-name="Index_20_Heading"/><text:alphabetical-index-entry-template text:outline-level="separator" text:style-name="Index_20_Separator"><text:index-entry-text/></text:alphabetical-index-entry-template>`);
+      for (let depth = 1; depth <= 3; depth++)
+        await append(body, `<text:alphabetical-index-entry-template text:outline-level="${depth}" text:style-name="Index_20_${depth}"><text:index-entry-text/><text:index-entry-tab-stop style:type="right" style:leader-char="."/><text:index-entry-page-number/></text:alphabetical-index-entry-template>`);
+      await append(body, "</text:alphabetical-index-source><text:index-body>");
     }
     const indexEnd = await document.tablesOfContents?.get(BigInt(block * 4));
     if (indexEnd !== undefined) {
@@ -1099,6 +1116,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       if (image) await picture(body, image);
       else await styledText(body, document.streamBlock(snapshot, block), document.styles(snapshot, block), await document.footnotes(snapshot, block), list?.prefixBytes, undefined, document.bookmarkRanges?.(snapshot, block), true);
       await append(body, `</${tag}>`);
+    }
+    if (block + 1 === alphabeticalEnd) {
+      await closeLists(0);
+      await append(body, "</text:index-body></text:alphabetical-index>");
     }
     if (block + 1 === contentTitleEnd) {
       await closeLists(0);

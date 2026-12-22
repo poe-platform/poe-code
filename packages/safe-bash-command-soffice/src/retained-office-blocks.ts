@@ -89,6 +89,8 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   characterStyleDefinitions?: SofficeSnapshot | undefined;
   /** Start block -> end block, title end block, outline depth, use index marks. */
   tablesOfContents?: IntegerTable;
+  /** DOCX start block -> end block, alphabetical separators, run-in entries. */
+  alphabeticalIndexes?: IntegerTable;
   documentCustomProperties?: SofficeSnapshot | undefined;
   docxCustomProperties?: SofficeSnapshot | undefined;
   documentKeywords?: SofficeSnapshot | undefined;

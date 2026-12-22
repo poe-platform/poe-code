@@ -1,10 +1,32 @@
 import {docxFieldWords} from "./docx-body-fields.js";
 import type {OfficeXml} from "./retained-office-xml.js";
 
-/** Only the supported outline TOC grammar creates an editable index. */
-function sourceSettings(instruction: string): {level: number; marks: boolean} | undefined {
+/** Retain supported index instructions without evaluating their saved entries. */
+function sourceSettings(instruction: string):
+  {kind: "contents"; level: number; marks: boolean} |
+  {kind: "alphabetical"; separators: boolean; runIn: boolean} | undefined {
   const words = docxFieldWords(instruction);
-  if (words.shift()?.toUpperCase() !== "TOC") return;
+  const kind = words.shift()?.toUpperCase();
+  if (kind === "INDEX") {
+    let separators = false, runIn = false;
+    for (let index = 0; index < words.length; index++) {
+      const word = words[index];
+      if (word === "\\r") runIn = true;
+      else if (word === "\\h" || word === "\\e") {
+        let value = words[++index];
+        if (!value?.startsWith('"')) return;
+        while (!value.endsWith('"') || value.length === 1) {
+          if (++index >= words.length) return;
+          value += " " + words[index];
+        }
+        if (value.slice(1, -1).includes('"')) return;
+        if (word === "\\h") separators = true;
+        // Writer normalizes the entry separator to its default tab template.
+      } else return;
+    }
+    return {kind: "alphabetical", separators, runIn};
+  }
+  if (kind !== "TOC") return;
   let level = 10, marks = false;
   for (let index = 0; index < words.length; index++) {
     const word = words[index];
@@ -18,11 +40,11 @@ function sourceSettings(instruction: string): {level: number; marks: boolean} | 
       level = Number(end);
     } else return;
   }
-  return {level, marks};
+  return {kind: "contents", level, marks};
 }
 
 /** Scan completed fields without collecting their cache or a document-sized map. */
-export async function* docxTablesOfContents(xml: OfficeXml) {
+export async function* docxIndexes(xml: OfficeXml) {
   const wrappers = xml.elements(0, xml.count, ["sdt"]);
   let wrapper = await wrappers.next(), title: number | undefined;
   let depth = 0, instruction = "", separated = false, first = 0, cache = 0, wrapperEnd = Infinity;
@@ -57,6 +79,7 @@ export async function* docxTablesOfContents(xml: OfficeXml) {
           } else if (!separated) instruction = " ".repeat(257);
         } else if (type === "separate" && depth === 1 && !separated) {
           separated = true; settings = sourceSettings(instruction);
+          if (settings?.kind === "alphabetical") first = cache = paragraph.first;
         } else if (type === "end" && depth && --depth === 0) {
           if (settings && paragraph.end < wrapperEnd)
             yield {first, cache, end: paragraph.first, ...settings};

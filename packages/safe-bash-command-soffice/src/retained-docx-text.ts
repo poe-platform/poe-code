@@ -28,7 +28,7 @@ import { docxPageEdges, docxPageBorder, docxPageBorderMargins, validateDocxPageB
 import { docxTableBorder, resolveDocxTableBorder, type DocxTableBorders } from "./docx-table-borders.js";
 import { DocxTableWidths } from "./docx-table-widths.js";
 import { docxExactRowHeight } from "./docx-row-height.js";
-import {docxTablesOfContents} from "./retained-docx-toc.js";
+import {docxIndexes} from "./retained-docx-toc.js";
 import { retainDocxOutline } from "./retained-docx-outline.js";
 import { readDocxTabStops, retainDocxParagraphProperties } from "./retained-docx-paragraph-properties.js";
 import { retainDocxFonts } from "./retained-docx-fonts.js";
@@ -2950,7 +2950,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (first < block.end) yield {...entry, block: first === block.open ? block : {...block, open: first}, wpsFrame: undefined};
       }
     }
-    const contents = documentBlocks?.preserveTextCase ? docxTablesOfContents(xml) : undefined;
+    const contents = documentBlocks?.preserveTextCase ? docxIndexes(xml) : undefined;
     let content = await contents?.next(), contentStart = 0, contentTitleEnd = 0;
     for await (const {block, dropCap, frame, frameId, frameFirst, wpsFrame} of framedBlocks()) {
       const pdfFrame: import("./retained-blocks.js").RetainedTextFrame | undefined = frame ? {
@@ -3688,10 +3688,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (documentBlocks) await documentBlocks.setParagraphSpacing(firstBlock!, lastParagraphBlock, spaceBefore, spaceAfter ?? (pdf && !paragraphHeading ? 0 : undefined), await paragraphProperties?.contexts.get(BigInt(block.first)));
         if (documentBlocks && bottomBorder) await documentBlocks.setBottomBorder(lastParagraphBlock, bottomBorder);
         if (documentBlocks && content && !content.done && block.first === content.value.end) {
-          documentBlocks.tablesOfContents ??= new IntegerTable(storage);
-          const values = [documentBlocks.snapshot().count, contentTitleEnd, content.value.level, Number(content.value.marks)];
+          const settings = content.value;
+          const records = settings.kind === "alphabetical"
+            ? documentBlocks.alphabeticalIndexes ??= new IntegerTable(storage)
+            : documentBlocks.tablesOfContents ??= new IntegerTable(storage);
+          const values = settings.kind === "alphabetical"
+            ? [documentBlocks.snapshot().count, Number(settings.separators), Number(settings.runIn)]
+            : [documentBlocks.snapshot().count, contentTitleEnd, settings.level, Number(settings.marks)];
           for (const [index, value] of values.entries())
-            await documentBlocks.tablesOfContents.set(BigInt(contentStart * 4 + index), BigInt(value));
+            await records.set(BigInt(contentStart * values.length + index), BigInt(value));
           content = await contents!.next();
         }
       }

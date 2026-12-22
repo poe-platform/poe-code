@@ -1,0 +1,290 @@
+{
+  "sourceTemplate": {
+    "name": "text:alphabetical-index-source",
+    "attributes": {
+      "text:ignore-case": "true",
+      "text:combine-entries": "false",
+      "text:combine-entries-with-pp": "false",
+      "fo:language": "zxx",
+      "fo:country": ""
+    },
+    "children": [
+      {
+        "name": "text:index-title-template",
+        "attributes": {
+          "text:style-name": "Index_20_Heading"
+        },
+        "children": [],
+        "text": ""
+      },
+      {
+        "name": "text:alphabetical-index-entry-template",
+        "attributes": {
+          "text:outline-level": "separator",
+          "text:style-name": "Index_20_Separator"
+        },
+        "children": [
+          {
+            "name": "text:index-entry-text",
+            "attributes": {},
+            "children": [],
+            "text": ""
+          }
+        ],
+        "text": ""
+      },
+      {
+        "name": "text:alphabetical-index-entry-template",
+        "attributes": {
+          "text:outline-level": "1",
+          "text:style-name": "Index_20_1"
+        },
+        "children": [
+          {
+            "name": "text:index-entry-text",
+            "attributes": {},
+            "children": [],
+            "text": ""
+          },
+          {
+            "name": "text:index-entry-tab-stop",
+            "attributes": {
+              "style:type": "right",
+              "style:leader-char": "."
+            },
+            "children": [],
+            "text": ""
+          },
+          {
+            "name": "text:index-entry-page-number",
+            "attributes": {},
+            "children": [],
+            "text": ""
+          }
+        ],
+        "text": ""
+      },
+      {
+        "name": "text:alphabetical-index-entry-template",
+        "attributes": {
+          "text:outline-level": "2",
+          "text:style-name": "Index_20_2"
+        },
+        "children": [
+          {
+            "name": "text:index-entry-text",
+            "attributes": {},
+            "children": [],
+            "text": ""
+          },
+          {
+            "name": "text:index-entry-tab-stop",
+            "attributes": {
+              "style:type": "right",
+              "style:leader-char": "."
+            },
+            "children": [],
+            "text": ""
+          },
+          {
+            "name": "text:index-entry-page-number",
+            "attributes": {},
+            "children": [],
+            "text": ""
+          }
+        ],
+        "text": ""
+      },
+      {
+        "name": "text:alphabetical-index-entry-template",
+        "attributes": {
+          "text:outline-level": "3",
+          "text:style-name": "Index_20_3"
+        },
+        "children": [
+          {
+            "name": "text:index-entry-text",
+            "attributes": {},
+            "children": [],
+            "text": ""
+          },
+          {
+            "name": "text:index-entry-tab-stop",
+            "attributes": {
+              "style:type": "right",
+              "style:leader-char": "."
+            },
+            "children": [],
+            "text": ""
+          },
+          {
+            "name": "text:index-entry-page-number",
+            "attributes": {},
+            "children": [],
+            "text": ""
+          }
+        ],
+        "text": ""
+      }
+    ],
+    "text": ""
+  },
+  "cases": [
+    {
+      "name": "generated-index-basic",
+      "inputSHA256": "ea5b45979b0959e00a9faefb801f125a8abc06ed91044fc40594bf1fbc922cce",
+      "paragraphs": [
+        "BEFORE index.",
+        "Alphabetical Index",
+        "Apple, 1",
+        "Banana, 1",
+        "AFTER index.",
+        "Apple and Banana body text."
+      ],
+      "indexes": [
+        {
+          "paragraphs": [
+            "Apple, 1",
+            "Banana, 1"
+          ],
+          "protected": "true",
+          "sourceAttributes": {
+            "text:ignore-case": "true",
+            "text:combine-entries": "false",
+            "text:combine-entries-with-pp": "false",
+            "fo:language": "zxx",
+            "fo:country": ""
+          }
+        }
+      ],
+      "resaveInstructions": [
+        "INDEX \\e \"\t\""
+      ]
+    },
+    {
+      "name": "generated-index-empty-cache",
+      "inputSHA256": "4c56a755e987a4e5299229edc7b84bf8ee40e450a08592f13f53665aa251d4ca",
+      "paragraphs": [
+        "BEFORE index.",
+        "Alphabetical Index",
+        "AFTER index.",
+        "Apple and Banana body text."
+      ],
+      "indexes": [],
+      "resaveInstructions": []
+    },
+    {
+      "name": "generated-index-plain-cache",
+      "inputSHA256": "c6ccaebe29a28649ab9173bb2d2658a77eaf9884f6435507170974f4af0859c2",
+      "paragraphs": [
+        "BEFORE index.",
+        "Alphabetical Index",
+        "Apple, 1",
+        "Banana, 1",
+        "AFTER index.",
+        "Apple and Banana body text."
+      ],
+      "indexes": [],
+      "resaveInstructions": []
+    },
+    {
+      "name": "generated-index-run-in",
+      "inputSHA256": "104b42af960ec258f3d6de0c4a0a32f80ca01f38d69583edc99a1953edcc3f8a",
+      "paragraphs": [
+        "BEFORE index.",
+        "Alphabetical Index",
+        "Apple, 1",
+        "Banana, 1",
+        "AFTER index.",
+        "Apple and Banana body text."
+      ],
+      "indexes": [
+        {
+          "paragraphs": [
+            "Apple, 1",
+            "Banana, 1"
+          ],
+          "protected": "true",
+          "sourceAttributes": {
+            "text:ignore-case": "true",
+            "text:combine-entries": "false",
+            "text:combine-entries-with-pp": "false",
+            "text:comma-separated": "true",
+            "fo:language": "zxx",
+            "fo:country": ""
+          }
+        }
+      ],
+      "resaveInstructions": [
+        "INDEX \\r"
+      ]
+    },
+    {
+      "name": "generated-index-separators",
+      "inputSHA256": "5fa18201471a167a6cd17fe02ba4f175364433287b94c9d2e4c3e607c67e777b",
+      "paragraphs": [
+        "BEFORE index.",
+        "Alphabetical Index",
+        "A",
+        "Apple, 1",
+        "B",
+        "Banana, 1",
+        "AFTER index.",
+        "Apple and Banana body text."
+      ],
+      "indexes": [
+        {
+          "paragraphs": [
+            "A",
+            "Apple, 1",
+            "B",
+            "Banana, 1"
+          ],
+          "protected": "true",
+          "sourceAttributes": {
+            "text:ignore-case": "true",
+            "text:alphabetical-separators": "true",
+            "text:combine-entries": "false",
+            "text:combine-entries-with-pp": "false",
+            "fo:language": "zxx",
+            "fo:country": ""
+          }
+        }
+      ],
+      "resaveInstructions": [
+        "INDEX \\h \"A\" \\e \"\t\""
+      ]
+    },
+    {
+      "name": "generated-index-stale-cache",
+      "inputSHA256": "c9c5feca926e344af314414842c2d40f1eb149cb20bece46b37895f519d15e38",
+      "paragraphs": [
+        "BEFORE index.",
+        "Alphabetical Index",
+        "Stale Apple, 7",
+        "Stale Banana, 9",
+        "AFTER index.",
+        "Apple and Banana body text."
+      ],
+      "indexes": [
+        {
+          "paragraphs": [
+            "Stale Apple, 7",
+            "Stale Banana, 9"
+          ],
+          "protected": "true",
+          "sourceAttributes": {
+            "text:ignore-case": "true",
+            "text:combine-entries": "false",
+            "text:combine-entries-with-pp": "false",
+            "fo:language": "zxx",
+            "fo:country": ""
+          }
+        }
+      ],
+      "resaveInstructions": [
+        "INDEX \\e \"\t\""
+      ]
+    }
+  ]
+}

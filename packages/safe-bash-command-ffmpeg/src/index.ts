@@ -8617,6 +8617,10 @@ async function applyVideoFilterChain(
         return roundToEven(mode) === 1;
       });
       const color = parseColorRgba(options.color ?? "black");
+      if (pixelFormat === "gray" || pixelFormat === "gray8" || pixelFormat === "ya8") {
+        const gray = Math.round(0.299 * color[0] + 0.587 * color[1] + 0.114 * color[2]);
+        color[0] = color[1] = color[2] = gray;
+      }
       const first = current[0];
       const last = current.at(-1);
       // setpts advertises 1/0 fps: frame-count padding still emits frames, with zero duration.
@@ -9130,6 +9134,10 @@ async function applyVideoFilterChain(
             if (previous === undefined) delete named[command.action];
             else named[command.action] = previous;
           }
+        }
+        if (pixelFormat === "gray" || pixelFormat === "gray8" || pixelFormat === "ya8") {
+          const gray = Math.round(0.299 * col[0] + 0.587 * col[1] + 0.114 * col[2]);
+          col[0] = col[1] = col[2] = gray;
         }
         // FFmpeg uses limited-range BT.601 integer coefficients for drawbox colors.
         const [r, g, b] = col;

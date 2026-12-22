@@ -1,0 +1,187 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "file": "odt-picture-adjustments-png-baseline.odt",
+      "kind": "png",
+      "mode": "baseline",
+      "sha256": "6e6cb448cf9f2b1b2d6dc198eacc8cd1b898ea404a75108373b4aa7cce14b574",
+      "rgbSha256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+    },
+    {
+      "file": "odt-picture-adjustments-png-brightness-plus25.odt",
+      "kind": "png",
+      "mode": "brightness-plus25",
+      "sha256": "e2127f587d1d598a81e7493b3f145d228114c717437f3e289bf9c510351aae7f",
+      "rgbSha256": "ce885c2bdc97e87058ec922270118bb6ac40ceb9623ce4d9bea49d8c6bfb8059"
+    },
+    {
+      "file": "odt-picture-adjustments-png-brightness-minus25.odt",
+      "kind": "png",
+      "mode": "brightness-minus25",
+      "sha256": "7670e2ecc57ccfe61acd60f58a2aefd795f6a6816ce3a503a2a31c520644a294",
+      "rgbSha256": "86f7e8918c3f6a368b258f2422fd2c7e502f39509467a4c7621efd236c2f2f6d"
+    },
+    {
+      "file": "odt-picture-adjustments-png-brightness-plus100.odt",
+      "kind": "png",
+      "mode": "brightness-plus100",
+      "sha256": "b384004ada3b9db93395c9e6264932bf3e59b27e828b2ca1c25d5f5daa34bc87",
+      "rgbSha256": "207009d77acb2fe81c2dfd36a8d8a565147c894f3de9484aa69152fa96db9a42"
+    },
+    {
+      "file": "odt-picture-adjustments-png-brightness-minus100.odt",
+      "kind": "png",
+      "mode": "brightness-minus100",
+      "sha256": "c2253b72e7e3e48b3e0aac1bef8db39cbc2fa2f789b758f41e92e8ab54f33677",
+      "rgbSha256": "0ed9e26c3f1435e498beb2369bdf5a04a7fe4f0e302068ef2c308e1ff872b5f7"
+    },
+    {
+      "file": "odt-picture-adjustments-png-contrast-plus25.odt",
+      "kind": "png",
+      "mode": "contrast-plus25",
+      "sha256": "03f09e7c76864f2a671454f044e6a860b6dc03bd30ec712fdd1f4b38c2b11477",
+      "rgbSha256": "de97392b34d706f6027a9f9a21483c672f7fa4fa4a1c1ff62e606da3bf2aa80a"
+    },
+    {
+      "file": "odt-picture-adjustments-png-contrast-minus25.odt",
+      "kind": "png",
+      "mode": "contrast-minus25",
+      "sha256": "68ebc37612e526f596e48401d3a1ea1555a72e2592af16dc1f349895906ac2ff",
+      "rgbSha256": "09f5b87a2e47695b15ea9fc7ed9eeb5f0a00a5f7ed05b99cd56dee2ad1fe0fba"
+    },
+    {
+      "file": "odt-picture-adjustments-png-contrast-plus100.odt",
+      "kind": "png",
+      "mode": "contrast-plus100",
+      "sha256": "5a086ee2f8f44d03b33811e661b52406c661d40ce8bd8faa5dca9ec054452c05",
+      "rgbSha256": "5e2f769ef2403aba42518345260d135a0d4916541b80346c4b5f4a7324a718b6"
+    },
+    {
+      "file": "odt-picture-adjustments-png-contrast-minus100.odt",
+      "kind": "png",
+      "mode": "contrast-minus100",
+      "sha256": "74687602c47cd15db9747b6cf07285bf4c91076bba318d979dc747f005452990",
+      "rgbSha256": "b2fb88d11e7409f10d618121e18357275ccb4df6024948aba525333316eac36c"
+    },
+    {
+      "file": "odt-picture-adjustments-png-brightness-contrast.odt",
+      "kind": "png",
+      "mode": "brightness-contrast",
+      "sha256": "89fe034f3ff10c11e2dcd2e6f1b67be5397d50ce820fde8473d84cf6412816c9",
+      "rgbSha256": "4c71e6ec57951534d8c12be6923a655b29ec6ab2fdcd075f12a8fb413f652568"
+    },
+    {
+      "file": "odt-picture-adjustments-jpeg-baseline.odt",
+      "kind": "jpeg",
+      "mode": "baseline",
+      "sha256": "fb590ccae5637015a71e06788a1d76e4499c193edcc2ae15289237c34e263d7e",
+      "rgbSha256": "5036dabfe1709a38a684ca9ae1cecc84067d530fabef6444edc691a0c4a68f21"
+    },
+    {
+      "file": "odt-picture-adjustments-jpeg-brightness-plus25.odt",
+      "kind": "jpeg",
+      "mode": "brightness-plus25",
+      "sha256": "ee866701c1fa5bf3d2ff5d60025d8cba745280e17e662a2db58d4b8a6a67e857",
+      "rgbSha256": "fd73b8c637edca3187ce42ed2adee1aaeebe0973a5562c42daa2c34f36f71af8"
+    },
+    {
+      "file": "odt-picture-adjustments-jpeg-brightness-minus25.odt",
+      "kind": "jpeg",
+      "mode": "brightness-minus25",
+      "sha256": "4377076c831a560537c5371ac8f6577baae99920638f054b1f3b08129fb57bc4",
+      "rgbSha256": "b185a6b82b8d3a70fcf8b6cd8ca034efbb2a276b26c095fbd9c9cc35b8b95f46"
+    },
+    {
+      "file": "odt-picture-adjustments-jpeg-brightness-plus100.odt",
+      "kind": "jpeg",
+      "mode": "brightness-plus100",
+      "sha256": "cc705a72560473379b66da439f7d86aa21e388c2f9c4b995be502614dec672d5",
+      "rgbSha256": "207009d77acb2fe81c2dfd36a8d8a565147c894f3de9484aa69152fa96db9a42"
+    },
+    {
+      "file": "odt-picture-adjustments-jpeg-brightness-minus100.odt",
+      "kind": "jpeg",
+      "mode": "brightness-minus100",
+      "sha256": "e663f7ccb87ce5e92854c57d3ae26227eaba4b95ab1156201f28bb39c844d926",
+      "rgbSha256": "0ed9e26c3f1435e498beb2369bdf5a04a7fe4f0e302068ef2c308e1ff872b5f7"
+    },
+    {
+      "file": "odt-picture-adjustments-jpeg-contrast-plus25.odt",
+      "kind": "jpeg",
+      "mode": "contrast-plus25",
+      "sha256": "1ada25c4b145d439d67127270f664a88164844ec5ab145fe2a847bef66b78e01",
+      "rgbSha256": "1b4af6328b7a0106aa996e5876b72da41b0062091db0e30070e82dc0ae410c34"
+    },
+    {
+      "file": "odt-picture-adjustments-jpeg-contrast-minus25.odt",
+      "kind": "jpeg",
+      "mode": "contrast-minus25",
+      "sha256": "86445b454f7858bec55a7415e0b948b403f0cc0036bf7f1a5a13b70741ee55b3",
+      "rgbSha256": "3620371318d6faef103b10e348b83da43f04e1bee3110b8d4a0bed51330b67f5"
+    },
+    {
+      "file": "odt-picture-adjustments-jpeg-contrast-plus100.odt",
+      "kind": "jpeg",
+      "mode": "contrast-plus100",
+      "sha256": "5210852a62d74f883c79a82ae5ecc19267e47010d263d18939ed065f3b19036e",
+      "rgbSha256": "5e2f769ef2403aba42518345260d135a0d4916541b80346c4b5f4a7324a718b6"
+    },
+    {
+      "file": "odt-picture-adjustments-jpeg-contrast-minus100.odt",
+      "kind": "jpeg",
+      "mode": "contrast-minus100",
+      "sha256": "842cf2676b9bcb11ef82417c8110abb75e2b8673b9064c8e7abcafee218136d6",
+      "rgbSha256": "b2fb88d11e7409f10d618121e18357275ccb4df6024948aba525333316eac36c"
+    },
+    {
+      "file": "odt-picture-adjustments-jpeg-brightness-contrast.odt",
+      "kind": "jpeg",
+      "mode": "brightness-contrast",
+      "sha256": "15d87345a30308bec419ff82b859671252eb38be844fdbc9c9a6c242c04a15fd",
+      "rgbSha256": "8aa9ba5d05eeec48bb9496ad212c593b62bcb746b884ba81d1ba35f227ef763c"
+    },
+    {
+      "file": "odt-picture-adjustment-inheritance-luminance-inherited.odt",
+      "kind": "png",
+      "mode": "luminance-inherited",
+      "sha256": "88f307bd53bebd471250162a13eb6804e311d49ce9ef8d9c248ddfe6a0d09956",
+      "rgbSha256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+    },
+    {
+      "file": "odt-picture-adjustment-inheritance-luminance-override.odt",
+      "kind": "png",
+      "mode": "luminance-override",
+      "sha256": "baebef5d525fcb50cb5258444831492fe2babe084111f81f343a2d3cffe53b89",
+      "rgbSha256": "86f7e8918c3f6a368b258f2422fd2c7e502f39509467a4c7621efd236c2f2f6d"
+    },
+    {
+      "file": "odt-picture-adjustment-inheritance-luminance-reset.odt",
+      "kind": "png",
+      "mode": "luminance-reset",
+      "sha256": "b1bdab7b78a34a26b594132284387a457098fb475da2b864e32e4bf8fef22b1d",
+      "rgbSha256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+    },
+    {
+      "file": "odt-picture-adjustment-inheritance-contrast-inherited.odt",
+      "kind": "png",
+      "mode": "contrast-inherited",
+      "sha256": "69c0f8a729a5a61612c65c7079932cc5fcef67ae6ccd88e416a39018a9be623e",
+      "rgbSha256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+    },
+    {
+      "file": "odt-picture-adjustment-inheritance-contrast-override.odt",
+      "kind": "png",
+      "mode": "contrast-override",
+      "sha256": "fb55ca663b47b7fd1f38deb7d1aa9a82b993abae063caffc445f815691210226",
+      "rgbSha256": "09f5b87a2e47695b15ea9fc7ed9eeb5f0a00a5f7ed05b99cd56dee2ad1fe0fba"
+    },
+    {
+      "file": "odt-picture-adjustment-inheritance-contrast-reset.odt",
+      "kind": "png",
+      "mode": "contrast-reset",
+      "sha256": "3a66fce05fb48957a6ba2df70f4355f8e0ab684e1f9410d8cd127fa1c7a59d15",
+      "rgbSha256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+    }
+  ]
+}

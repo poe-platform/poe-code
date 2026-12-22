@@ -1,3 +1,4 @@
+import {odtPictureTone, applyPictureTone} from "./odt-picture-tone.js";
 import { odtImageRotation } from "./odt-image-rotation.js";
 import { odtFontFamily } from "./retained-odt-families.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
@@ -295,11 +296,15 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     if (!imageBytes?.length) throw new Error("Missing referenced ODT image");
     const {clip, colorMode, ...properties} = graphic(attribute(element, "style-name"));
     const crop = clip === undefined ? undefined : odtImageCrop(clip, readImageMetadata(imageBytes));
-    if (colorMode === "greyscale" || colorMode === "watermark" || colorMode?.trim() === "mono") {
+    const localName = attribute(element, "style-name");
+    const local = word && localName !== undefined ? styles.get(`graphic:${localName}`)?.children.find(child => child.localName === "graphic-properties") : undefined;
+    const tone = local ? odtPictureTone(attribute(local, "luminance"), attribute(local, "contrast")) : undefined;
+    if (tone || colorMode === "greyscale" || colorMode === "watermark" || colorMode?.trim() === "mono") {
       const decoded = imageBytes[0] === 137 ? decodePngImage(imageBytes) : decodeJpegImage(imageBytes);
+      if (tone) applyPictureTone(decoded.data, tone);
       if (colorMode === "watermark") watermarkPicturePixels(decoded.data);
       else if (colorMode === "greyscale") grayscalePicturePixels(decoded.data);
-      else monochromePicturePixels(decoded.data);
+      else if (colorMode?.trim() === "mono") monochromePicturePixels(decoded.data);
       imageBytes = encodePngImage(decoded);
     }
     const placement = odtImagePlacement(attribute(element, "width"), attribute(element, "height"), attribute(element, "anchor-type"), attribute(element, "x"), attribute(element, "y"));

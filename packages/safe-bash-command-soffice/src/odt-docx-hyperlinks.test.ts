@@ -27,7 +27,7 @@ async function convert(source: Uint8Array, route: "command" | "file") {
   const relationships = parts.get("word/_rels/document.xml.rels");
   const rels = relationships ? parseXml(new TextDecoder().decode(relationships)).children : [];
   function runs(node: XmlElement, uri?: string): {text: string; uri: string | undefined}[] {
-    if (node.localName === "hyperlink") {
+    if (node.localName === "hyperlink" && attribute(node, "id")) {
       const rel = rels.find(rel => attribute(rel, "Id") === attribute(node, "id"));
       assert.ok(rel);
       assert.equal(attribute(rel, "TargetMode"), "External");
@@ -49,7 +49,9 @@ for (const route of ["command", "file"] as const) {
     const source = createStoredZipArchive({"content.xml": encode(`<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:body><office:text><text:p>Before <text:a xlink:href="${target}">Read <text:span>report</text:span></text:a> between <text:a xlink:href="${uri}">R&amp;D</text:a> after.<text:a xlink:href="${target}"/><text:a>Missing</text:a><text:a xlink:href="">Blank</text:a><text:a xlink:href="&#35;local">Internal</text:a></text:p></office:text></office:body></office:document-content>`)});
     const {runs, document} = await convert(source, route);
     assert.deepEqual(runs, [["Before ", undefined], ["Read ", target], ["report", target], [" between ", undefined], ["R&D", query], [" after.", undefined], ["Missing", undefined], ["Blank", undefined], ["Internal", undefined]].map(([text, uri]) => ({text, uri})));
-    assert.equal([...elements(document)].filter(e => e.localName === "hyperlink").length, 2);
+    const links = [...elements(document)].filter(e => e.localName === "hyperlink");
+    assert.equal(links.length, 3);
+    assert.equal(attribute(links[2]!, "anchor"), "local");
     assert.equal(fetch.mock.callCount(), 0);
   });
 }

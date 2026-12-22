@@ -74,6 +74,7 @@ import { encodeH264PresetTrack, h264Presets } from "@poe-code/mp4-ast";
 import { parseFeedbackGraph, applyFeedback } from "./feedback.js";
 import { setparams } from "./setparams.js";
 import { applyOutputColors, colorOptions, parseOutputColorOption, type OutputColorOption } from "./color-options.js";
+import { formatMuxStats } from "./mux-stats-format.js";
 import { surroundAudio } from "./audio-surround.js";
 import { virtualBassAudio } from "./audio-virtualbass.js";
 import { denoiseFft } from "./audio-afftdn.js";
@@ -12286,6 +12287,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       let i = 0;
       while (i < args.length) {
         let muxStatsTarget: string | undefined;
+        let muxStatsFormat = "{fidx} {sidx} {n} {t}";
         let encoderStatsTarget: string | undefined;
         let gifLoop = 0;
         let gifFlags = 3;
@@ -12592,6 +12594,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             timeLimit = seconds * 1000;
           } else if (arg === "-stats_mux_pre") {
             muxStatsTarget = args[++i];
+          } else if (arg === "-stats_mux_pre_fmt") {
+            muxStatsFormat = args[++i]!;
           } else if (arg === "-vstats_file") {
             videoStatsTarget = args[++i];
           } else if (arg === "-vstats_version") {
@@ -25393,11 +25397,19 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   if (muxStatsFile) {
                     const seconds = videoCodec === "copy" ? track.samples[index]!.pts / track.timescale
                       : track.decodedVideoFrames![index]!.ptsSeconds;
-                    const record = `${progressOutputIndex} ${streamIndex} ${index} ${Number(seconds.toPrecision(6))}\n`;
-                    videoStatsBytes += record.length;
-                    budget.checkOutputBytes(totalSize);
+                    const timeBase = videoCodec === "copy" ? 1 / track.timescale
+                      : encoderTimeBases.get(streamIndex) ?? track.decodedVideoFrames![index]!.durationSeconds;
+                    const record = formatMuxStats(muxStatsFormat, {
+                      fidx: progressOutputIndex, sidx: streamIndex, n: index,
+                      pts: Math.round(seconds / timeBase), t: Number(seconds.toPrecision(6)), size
+                    }, budget);
                     budget.allocateMemory(record.length * 3);
-                    try { await writeBytes(muxStatsFile.sink, encodeUtf8(record), context.signal); }
+                    try {
+                      const bytes = encodeUtf8(record);
+                      videoStatsBytes += bytes.byteLength;
+                      budget.checkOutputBytes(totalSize);
+                      await writeBytes(muxStatsFile.sink, bytes, context.signal);
+                    }
                     finally { budget.releaseMemory(record.length * 3); }
                   }
                   if (videoStatsTarget === undefined || videoCodec === "copy") return;

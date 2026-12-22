@@ -20,6 +20,10 @@ to filter Y vertically while preserving Cb, Cr and alpha. Set `1m` through `3m`
 and their matching divisor, bias and mode options to filter those planes independently.
 Column kernels retain sample precision on narrow frames and across filter threads.
 
+Use `-vf mcdeint=mode=fast:parity=tff:qp=2` for top-field-first deinterlacing,
+or `parity=bff` for bottom-field-first. YUV444P input retains FFmpeg 7's YUV420P
+filtering and chroma conversion, with distinct results for the two field parities.
+
 Use `-vf showpalette=s=2 -pix_fmt gray` with gray raw video to render a 32×32
 palette for every input frame. RGB-to-gray8 conversion preserves FFmpeg 7 rounding.
 

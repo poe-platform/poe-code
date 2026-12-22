@@ -1,0 +1,47 @@
+--- a/libavfilter/vf_mcdeint.c
++++ b/libavfilter/vf_mcdeint.c
+@@ -315,5 +315,5 @@
+     .uninit        = uninit,
+     FILTER_INPUTS(mcdeint_inputs),
+     FILTER_OUTPUTS(ff_video_default_filterpad),
+-    FILTER_PIXFMTS(AV_PIX_FMT_YUV420P, AV_PIX_FMT_YUV444P),
++    FILTER_SINGLE_PIXFMT(AV_PIX_FMT_YUV420P),
+ };
+--- a/libswscale/swscale.c
++++ b/libswscale/swscale.c
+@@ -656,6 +656,21 @@
+     }
+ }
+ 
++/* Scalar equivalent of x86/yuv2yuvX.asm's default multiply-high scaler.
++ * Copyright 2020 Google LLC; Copyright 2001-2011 Michael Niedermayer.
++ * LGPL-2.1-or-later. */
++static void yuv2planeX_8_native(const int16_t *filter, int filterSize,
++                              const int16_t **src, uint8_t *dest, int dstW,
++                              const uint8_t *dither, int offset)
++{
++    for (int i = 0; i < dstW; i++) {
++        int val = (dither[(i + offset) & 7] + (filterSize - 1) * 8) >> 4;
++        for (int j = 0; j < filterSize; j++)
++            val = (int16_t)(val + ((src[j][i] * filter[j]) >> 16));
++        dest[i] = av_clip_uint8(val >> 3);
++    }
++}
++
+ static av_cold void sws_init_swscale(SwsInternal *c)
+ {
+     enum AVPixelFormat srcFormat = c->opts.src_format;
+@@ -663,6 +678,13 @@
+     ff_sws_init_output_funcs(c, &c->yuv2plane1, &c->yuv2planeX,
+                              &c->yuv2nv12cX, &c->yuv2packed1,
+                              &c->yuv2packed2, &c->yuv2packedX, &c->yuv2anyX);
++
++    /* Install only for normal rows; the final two rows still select the
++     * generic output functions in swscale(), just as the x86 path does. */
++    if (((c->opts.src_format == AV_PIX_FMT_YUV420P && c->opts.dst_format == AV_PIX_FMT_YUV444P) ||
++         (c->opts.src_format == AV_PIX_FMT_YUV444P && c->opts.dst_format == AV_PIX_FMT_YUV420P)) &&
++        !(c->opts.flags & (SWS_ACCURATE_RND | SWS_BITEXACT)))
++        c->yuv2planeX = yuv2planeX_8_native;
+ 
+     ff_sws_init_input_funcs(c, &c->lumToYV12, &c->alpToYV12, &c->chrToYV12,
+                             &c->readLumPlanar, &c->readAlpPlanar, &c->readChrPlanar);

@@ -1,8 +1,149 @@
 use mcp_protocol_rust::json::{self, Value};
 use safe_bash_rust::{
-    Shell,
+    Shell, ShellLimits,
     vfs::fuse_runtime::{read_fuse_file, run_fuse_future, write_fuse_file},
 };
+
+#[test]
+fn arithmetic_input_counts_validate_bounds_and_labels_before_output() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    run_fuse_future(write_fuse_file(
+        shell.fs().as_ref(),
+        b"/out",
+        b"keep",
+        &Default::default(),
+    ))
+    .unwrap();
+    for (count, error) in [
+        ("0", "Invalid audio graph input count"),
+        ("1-2", "Invalid audio graph input count"),
+        ("64+1", "Invalid audio graph input count"),
+        ("1/0", "Invalid audio graph input count"),
+        ("0/0", "Invalid audio graph input count"),
+        ("1e309", "Invalid audio graph input count"),
+        ("NaN", "Invalid audio graph input count"),
+        ("2junk", "Invalid audio graph input count"),
+        ("1+", "Invalid audio graph input count"),
+        ("(1+1", "Invalid audio graph input count"),
+        (
+            &format!("{}2{}", "(".repeat(40), ")".repeat(40)),
+            "Invalid audio graph input count",
+        ),
+        (&"1+".repeat(1024), "Invalid audio graph input count"),
+        ("2-1", "Audio graph input count does not match its labels"),
+        ("1+2", "Audio graph input count does not match its labels"),
+        ("32*2", "Audio graph input count does not match its labels"),
+    ] {
+        let result = shell
+            .exec(&format!(
+                "ffmpeg -y -i missing -filter_complex '[0:a][1:a]amix=inputs={count}' -f f32le /out"
+            ))
+            .unwrap();
+        assert_ne!(result.exit_code, 0, "{count}");
+        assert!(!result.used_typescript_bridge);
+        assert!(result.stderr.contains(error), "{count}: {}", result.stderr);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                shell.fs().as_ref(),
+                b"/out",
+                &Default::default(),
+            ))
+            .unwrap(),
+            b"keep",
+            "{count}"
+        );
+    }
+}
+
+#[test]
+fn arithmetic_input_count_matches_recorded_mix_and_preserves_limits() {
+    // FFmpeg 7.0.2, TypeScript, and Safe Bash 1.0.364 produced these f32le
+    // spans for both inputs=2 and inputs=1+1 (3,100 frames, SHA-256
+    // caec27f42e3b2408075425842ec9c19ce665c7cb09fb12c89e28c57b4c3e8766).
+    let expected: Vec<u8> = [
+        (1003, 0x3ec00000u32),
+        (21, 0x3e801585),
+        (512, 0x3e822b09),
+        (512, 0x3e845234),
+        (512, 0x3e868be9),
+        (512, 0x3e88d91b),
+        (28, 0x3e88f9e9),
+    ]
+    .into_iter()
+    .flat_map(|(frames, bits)| bits.to_le_bytes().repeat(frames))
+    .collect();
+    let (mut shell, _) = Shell::with_memory_fs();
+    for (path, frames, sample) in [("/0.wav", 1003u32, 8192i16), ("/1.wav", 3100, 16384)] {
+        let mut wav = b"RIFF".to_vec();
+        wav.extend((36 + frames * 2).to_le_bytes());
+        wav.extend(b"WAVEfmt ");
+        wav.extend(16u32.to_le_bytes());
+        wav.extend(1u16.to_le_bytes()); // PCM
+        wav.extend(1u16.to_le_bytes()); // mono
+        wav.extend(8000u32.to_le_bytes());
+        wav.extend(16000u32.to_le_bytes());
+        wav.extend(2u16.to_le_bytes());
+        wav.extend(16u16.to_le_bytes());
+        wav.extend(b"data");
+        wav.extend((frames * 2).to_le_bytes());
+        wav.extend(sample.to_le_bytes().repeat(frames as usize));
+        run_fuse_future(write_fuse_file(
+            shell.fs().as_ref(),
+            path.as_bytes(),
+            &wav,
+            &Default::default(),
+        ))
+        .unwrap();
+    }
+    for count in [
+        "2", "1+1", "(6-2)/2", "1.5+0.5", "1+2*0.5", "1e+0+1", "5/2", " -(-2) ",
+    ] {
+        for (limits, error) in [
+            (ShellLimits::default(), None),
+            (
+                ShellLimits {
+                    max_input_bytes: 16,
+                    ..Default::default()
+                },
+                Some("file exceeds read byte limit"),
+            ),
+            (
+                ShellLimits {
+                    max_memory_bytes: 8192,
+                    ..Default::default()
+                },
+                Some("input byte limit exceeded"),
+            ),
+        ] {
+            run_fuse_future(write_fuse_file(
+                shell.fs().as_ref(),
+                b"/out",
+                b"keep",
+                &Default::default(),
+            ))
+            .unwrap();
+            shell.set_limits(limits);
+            let result = shell.exec(&format!(
+                "ffmpeg -y -i /0.wav -i /1.wav -filter_complex '[0:a][1:a]amix=inputs={count}' -f f32le /out"
+            )).unwrap();
+            assert!(!result.used_typescript_bridge);
+            let actual = run_fuse_future(read_fuse_file(
+                shell.fs().as_ref(),
+                b"/out",
+                &Default::default(),
+            ))
+            .unwrap();
+            if let Some(error) = error {
+                assert_ne!(result.exit_code, 0, "{count}");
+                assert!(result.stderr.contains(error), "{count}: {}", result.stderr);
+                assert_eq!(actual, b"keep", "{count}");
+            } else {
+                assert_eq!(result.exit_code, 0, "{count}: {}", result.stderr);
+                assert_eq!(actual, expected, "{count}");
+            }
+        }
+    }
+}
 
 #[test]
 fn normalized_mix_matches_reference_for_unequal_and_equal_inputs() {

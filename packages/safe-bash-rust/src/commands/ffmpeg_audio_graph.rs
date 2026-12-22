@@ -70,12 +70,7 @@ impl<'a> Graph<'a> {
                 .unwrap_or((if i == 0 { "inputs" } else { "" }, option));
             match key.trim() {
                 "inputs" => {
-                    count = value
-                        .trim()
-                        .parse()
-                        .ok()
-                        .filter(|n| (1..=64).contains(n))
-                        .ok_or("Invalid audio graph input count")?
+                    count = input_count(value).ok_or("Invalid audio graph input count")?
                 }
                 "normalize" if !merge => {
                     normalize = match value.trim() {
@@ -280,4 +275,78 @@ impl<'a> Graph<'a> {
             resources,
         )
     }
+}
+
+fn input_count(value: &str) -> Option<usize> {
+    // Bound both parsing work and stack use before allocating graph inputs.
+    if value.len() > 1024 {
+        return None;
+    }
+    fn expression(rest: &mut &str, minimum: u8, depth: u8) -> Option<f64> {
+        if depth > 32 {
+            return None;
+        }
+        *rest = rest.trim_start();
+        let mut value = match rest.as_bytes().first()? {
+            b'+' | b'-' => {
+                let negative = rest.starts_with('-');
+                *rest = &rest[1..];
+                let value = expression(rest, 3, depth + 1)?;
+                if negative { -value } else { value }
+            }
+            b'(' => {
+                *rest = &rest[1..];
+                let value = expression(rest, 0, depth + 1)?;
+                *rest = rest.trim_start().strip_prefix(')')?;
+                value
+            }
+            _ => {
+                let bytes = rest.as_bytes();
+                let mut end = 0;
+                while bytes
+                    .get(end)
+                    .is_some_and(|b| b.is_ascii_digit() || *b == b'.')
+                {
+                    end += 1;
+                }
+                if bytes.get(end).is_some_and(|b| matches!(b, b'e' | b'E')) {
+                    end += 1;
+                    if bytes.get(end).is_some_and(|b| matches!(b, b'+' | b'-')) {
+                        end += 1;
+                    }
+                    while bytes.get(end).is_some_and(u8::is_ascii_digit) {
+                        end += 1;
+                    }
+                }
+                let value = rest[..end].parse::<f64>().ok()?;
+                *rest = &rest[end..];
+                value
+            }
+        };
+        loop {
+            *rest = rest.trim_start();
+            let (operator, precedence) = match rest.as_bytes().first() {
+                Some(b'+') => (b'+', 1),
+                Some(b'-') => (b'-', 1),
+                Some(b'*') => (b'*', 2),
+                Some(b'/') => (b'/', 2),
+                _ => break,
+            };
+            if precedence < minimum {
+                break;
+            }
+            *rest = &rest[1..];
+            let right = expression(rest, precedence + 1, depth + 1)?;
+            value = match operator {
+                b'+' => value + right,
+                b'-' => value - right,
+                b'*' => value * right,
+                _ => value / right,
+            };
+        }
+        value.is_finite().then_some(value)
+    }
+    let mut rest = value;
+    let count = expression(&mut rest, 0, 0)?;
+    (rest.is_empty() && (1.0..=64.0).contains(&count)).then(|| count.round_ties_even() as usize)
 }

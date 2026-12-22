@@ -9,7 +9,7 @@ import cases from "./fixtures/ffmpeg-tiltandshift.json" with { type: "json" };
 for (const fixture of cases) {
   test(`bundled tiltandshift matches native bytes and EOF frame count: ${fixture.name}`, async () => {
     const input = inflateSync(Buffer.from(fixture.input, "base64"));
-    for (const filter of ["tiltandshift", "null"]) {
+    for (const filter of [fixture.args[fixture.args.indexOf("-vf") + 1]!, "null"]) {
       const fs = createMemoryFuseFileSystem();
       let reserved = 0;
       let checks = 0;

@@ -74,8 +74,8 @@ export function createPythonShellCapability(context: CommandContext, options: { 
     const badOutput = Object.assign(new Error('Bad file descriptor'), { code: 'EBADF' });
     const sink = (target: number[], type: 'stdout' | 'stderr') => ({ async write(chunk: Uint8Array) {
       childSignal.throwIfAborted();
-      if (request[type + 'Mode'] === 'unwritable') throw badOutput;
       if (outputFailure) throw outputFailure;
+      if (request[type + 'Mode'] === 'unwritable') throw badOutput;
       if (chunk.length > outputLimit - captured) {
         outputFailure = new RangeError('Python shell output limit exceeded');
         throw outputFailure;

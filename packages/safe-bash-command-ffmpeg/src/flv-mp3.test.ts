@@ -22,5 +22,7 @@ it("maps and copies MP3 audio from native FLV", async () => {
   assert.equal(output.tracks.length, 1);
   assert.equal(output.tracks[0]!.codecDescriptions[0]!.codecName, "mp3");
   assert.equal(output.tracks[0]!.samples.length, 78);
-  assert.deepEqual(output.tracks[0]!.samples, parseFlv(input).tracks.find(track => track.type === "audio")!.samples);
+  // Remuxing changes file offsets; packet content and timing must be preserved.
+  assert.deepEqual(output.tracks[0]!.samples.map(({ offset: _offset, ...sample }) => sample),
+    parseFlv(input).tracks.find(track => track.type === "audio")!.samples.map(({ offset: _offset, ...sample }) => sample));
 });

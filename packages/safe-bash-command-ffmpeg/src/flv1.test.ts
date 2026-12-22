@@ -34,7 +34,8 @@ for (const format of ["flv", "avi", "mkv"] as const) {
       }
       const copied = parseFlv(new Uint8Array(volume.readFileSync("/out.flv") as Buffer));
       const source = (format === "avi" ? parseAvi : format === "mkv" ? parseMkv : parseFlv)(new Uint8Array(input));
-      assert.equal(source.tracks[0]?.codecDescriptions[0]?.codecName, "flv1");
+      const sourceVideo = source.tracks.find(track => track.type === "video")!;
+      assert.equal(sourceVideo.codecDescriptions[0]?.codecName, "flv1");
       assert.equal(copied.tracks.length, 1);
       const track = copied.tracks[0]!;
       assert.equal(track.type, "video");
@@ -44,7 +45,7 @@ for (const format of ["flv", "avi", "mkv"] as const) {
       assert.equal(track.samples.length, 10);
       assert.deepEqual(track.samples.map(sample => sample.dts), Array.from({ length: 10 }, (_, i) => (format === "flv" ? 25 : 0) + i * 200));
       assert.deepEqual(track.samples.map(sample => sample.isKeyframe), [true, ...Array(9).fill(false)]);
-      assert.deepEqual(track.samples.map(sample => sample.data), source.tracks[0]!.samples.map(sample => sample.data));
+      assert.deepEqual(track.samples.map(sample => sample.data), sourceVideo.samples.map(sample => sample.data));
     });
   }
 }

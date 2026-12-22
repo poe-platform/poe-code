@@ -250,16 +250,19 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       }
       if (styles) section += `<w:pgSz w:w="${Math.round(page.pageSize.width * 20)}" w:h="${Math.round(page.pageSize.height * 20)}"${page.pageSize.orientation ? ` w:orient="${page.pageSize.orientation}"` : ""}/>`;
       if (page.pageSize.margins) {
-        const margins = page.pageSize.margins;
-        let headerHeight = 0;
-        if (page.stories?.header.length) {
-          const lines = renderDocxStory(page.stories.header, page.pageSize.width - margins.left - margins.right, page.pageSize.height, 1, 1, "decimal", true, retainedStoryWidth, true, signal);
-          // Writer reserves the laid-out frame, including its bottom gap.
-          // The minimum bounds that total; an enabled header defaults to 5 mm.
-          headerHeight = Math.max(page.stories.headerMinHeight ?? Math.round(5 * 72 / 25.4 * 20) / 20,
-            lines.reduce((height, line) => height + line.height, 0) + (page.stories.headerBottomSpacing ?? 0));
+        const margins = {...page.pageSize.margins};
+        for (const kind of ["header", "footer"] as const) {
+          const story = page.stories?.[kind];
+          if (!story?.length) continue;
+          const lines = renderDocxStory(story, page.pageSize.width - margins.left - margins.right, page.pageSize.height, 1, 1, "decimal", true, retainedStoryWidth, true, signal);
+          // Writer reserves the laid-out frame and its gap to the body.
+          // The minimum bounds that total; enabled stories default to 5 mm.
+          const minimum = kind === "header" ? page.stories!.headerMinHeight : page.stories!.footerMinHeight;
+          const gap = kind === "header" ? page.stories!.headerBottomSpacing : page.stories!.footerTopSpacing;
+          margins[kind === "header" ? "top" : "bottom"] += Math.max(minimum ?? Math.round(5 * 72 / 25.4 * 20) / 20,
+            lines.reduce((height, line) => height + line.height, 0) + (gap ?? 0));
         }
-        section += `<w:pgMar ${Object.entries(margins).map(([name, points]) => `w:${name}="${Math.round((points + (name === "top" ? headerHeight : 0)) * 20)}"`).join(" ")} w:gutter="0"/>`;
+        section += `<w:pgMar ${Object.entries(margins).map(([name, points]) => `w:${name}="${Math.round(points * 20)}"`).join(" ")} w:gutter="0"/>`;
       }
       if (page.pageBorders && page.pageSize.margins) {
         const borders = page.pageBorders, margins = page.pageSize.margins;

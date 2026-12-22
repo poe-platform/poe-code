@@ -100,6 +100,8 @@ export interface DocxStories<Image = Uint8Array> {
   footerDescent?: number;
   /** ODT print-area footer minimum; DOCX uses its separate footer offset. */
   footerMinHeight?: number;
+  /** ODT gap above the footer, included within its minimum height. */
+  footerTopSpacing?: number;
   header: DocxStoryPart<Image>[];
   footer: DocxStoryPart<Image>[];
   margins: { top: number; bottom: number; left: number; right: number; header: number; footer: number };

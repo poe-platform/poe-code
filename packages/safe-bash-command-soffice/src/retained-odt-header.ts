@@ -149,12 +149,12 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
     break;
   }
   // SwXPageStyle enables footers with a 5 mm minimum, rounded to integer twips.
-  let headerMinHeight: number | undefined, headerBottomSpacing: number | undefined, footerMinHeight = Math.round(5 * 72 / 25.4 * 20) / 20;
+  let headerMinHeight: number | undefined, headerBottomSpacing: number | undefined, footerTopSpacing: number | undefined, footerMinHeight = Math.round(5 * 72 / 25.4 * 20) / 20;
   const applyStoryHeights = async (start: number, end: number) => {
     for await (const story of styles.elements(start, end, ["header-style", "footer-style"], true))
       for await (const properties of styles.elements(story.open + 1, story.end, ["header-footer-properties"], true)) {
         const kind = await styles.name(story.name) === "header-style" ? "header" : "footer";
-        for (const name of kind === "header" ? ["min-height", "margin-bottom"] : ["min-height"]) {
+        for (const name of kind === "header" ? ["min-height", "margin-bottom"] : ["min-height", "margin-top"]) {
           const range = await styles.attribute(properties, name);
           if (!range) continue;
           if (range.length > 64) throw new Error(`Invalid ODT ${kind} ${name}`);
@@ -163,6 +163,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
           const height = odtLength(value);
           if (height < 0) throw new Error(`Invalid ODT ${kind} ${name}`);
           if (name === "margin-bottom") headerBottomSpacing = Math.round(height * 20) / 20;
+          else if (name === "margin-top") footerTopSpacing = Math.round(height * 20) / 20;
           else if (kind === "header") headerMinHeight = Math.round(height * 20) / 20;
           else footerMinHeight = Math.round(height * 20) / 20;
         }
@@ -284,6 +285,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
     if (kind === "header" && headerMinHeight !== undefined) blocks.stories.headerMinHeight = headerMinHeight;
     if (kind === "header" && headerBottomSpacing !== undefined) blocks.stories.headerBottomSpacing = headerBottomSpacing;
     if (kind === "footer") blocks.stories.footerMinHeight = footerMinHeight;
+    if (kind === "footer" && footerTopSpacing !== undefined) blocks.stories.footerTopSpacing = footerTopSpacing;
   }
   return hasMargins ? margins : undefined;
 }

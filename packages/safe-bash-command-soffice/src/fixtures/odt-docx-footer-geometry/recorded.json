@@ -1,0 +1,377 @@
+{
+  "oracle": "@matbee/libreoffice-converter@2.7.2 (WASM), ODT to DOCX, saved DOCX to PDF",
+  "cases": [
+    {
+      "file": "odt-docx-footer-geometry-arial-none.odt",
+      "bottom": 1080,
+      "bodyLines": [
+        33,
+        3
+      ],
+      "footerOrigins": [],
+      "font": "Arial"
+    },
+    {
+      "file": "odt-docx-footer-geometry-arial-default.odt",
+      "bottom": 1494,
+      "bodyLines": [
+        32,
+        4
+      ],
+      "footerOrigins": [
+        [
+          54.099998474121094,
+          734.2000122070312
+        ],
+        [
+          54.099998474121094,
+          734.2000122070312
+        ]
+      ],
+      "font": "Arial"
+    },
+    {
+      "file": "odt-docx-footer-geometry-arial-zero.odt",
+      "bottom": 1494,
+      "bodyLines": [
+        32,
+        4
+      ],
+      "footerOrigins": [
+        [
+          54.099998474121094,
+          734.2000122070312
+        ],
+        [
+          54.099998474121094,
+          734.2000122070312
+        ]
+      ],
+      "font": "Arial"
+    },
+    {
+      "file": "odt-docx-footer-geometry-arial-min48.odt",
+      "bottom": 2040,
+      "bodyLines": [
+        30,
+        6
+      ],
+      "footerOrigins": [
+        [
+          54.099998474121094,
+          734.2000122070312
+        ],
+        [
+          54.099998474121094,
+          734.2000122070312
+        ]
+      ],
+      "font": "Arial"
+    },
+    {
+      "file": "odt-docx-footer-geometry-arial-top12.odt",
+      "bottom": 1734,
+      "bodyLines": [
+        31,
+        5
+      ],
+      "footerOrigins": [
+        [
+          54.099998474121094,
+          734.2000122070312
+        ],
+        [
+          54.099998474121094,
+          734.2000122070312
+        ]
+      ],
+      "font": "Arial"
+    },
+    {
+      "file": "odt-docx-footer-geometry-arial-bottom12.odt",
+      "bottom": 1494,
+      "bodyLines": [
+        32,
+        4
+      ],
+      "footerOrigins": [
+        [
+          54.099998474121094,
+          734.2000122070312
+        ],
+        [
+          54.099998474121094,
+          734.2000122070312
+        ]
+      ],
+      "font": "Arial"
+    },
+    {
+      "file": "odt-docx-footer-geometry-arial-min48-top12.odt",
+      "bottom": 2040,
+      "bodyLines": [
+        30,
+        6
+      ],
+      "footerOrigins": [
+        [
+          54.099998474121094,
+          734.2000122070312
+        ],
+        [
+          54.099998474121094,
+          734.2000122070312
+        ]
+      ],
+      "font": "Arial"
+    },
+    {
+      "file": "odt-docx-footer-geometry-times-none.odt",
+      "bottom": 1080,
+      "bodyLines": [
+        33,
+        3
+      ],
+      "footerOrigins": [],
+      "font": "Times New Roman"
+    },
+    {
+      "file": "odt-docx-footer-geometry-times-default.odt",
+      "bottom": 1494,
+      "bodyLines": [
+        32,
+        4
+      ],
+      "footerOrigins": [
+        [
+          54.099998474121094,
+          734.0999755859375
+        ],
+        [
+          54.099998474121094,
+          734.0999755859375
+        ]
+      ],
+      "font": "Times New Roman"
+    },
+    {
+      "file": "odt-docx-footer-geometry-times-zero.odt",
+      "bottom": 1494,
+      "bodyLines": [
+        32,
+        4
+      ],
+      "footerOrigins": [
+        [
+          54.099998474121094,
+          734.0999755859375
+        ],
+        [
+          54.099998474121094,
+          734.0999755859375
+        ]
+      ],
+      "font": "Times New Roman"
+    },
+    {
+      "file": "odt-docx-footer-geometry-times-min48.odt",
+      "bottom": 2040,
+      "bodyLines": [
+        30,
+        6
+      ],
+      "footerOrigins": [
+        [
+          54.099998474121094,
+          734.0999755859375
+        ],
+        [
+          54.099998474121094,
+          734.0999755859375
+        ]
+      ],
+      "font": "Times New Roman"
+    },
+    {
+      "file": "odt-docx-footer-geometry-times-top12.odt",
+      "bottom": 1734,
+      "bodyLines": [
+        31,
+        5
+      ],
+      "footerOrigins": [
+        [
+          54.099998474121094,
+          734.0999755859375
+        ],
+        [
+          54.099998474121094,
+          734.0999755859375
+        ]
+      ],
+      "font": "Times New Roman"
+    },
+    {
+      "file": "odt-docx-footer-geometry-times-bottom12.odt",
+      "bottom": 1494,
+      "bodyLines": [
+        32,
+        4
+      ],
+      "footerOrigins": [
+        [
+          54.099998474121094,
+          734.0999755859375
+        ],
+        [
+          54.099998474121094,
+          734.0999755859375
+        ]
+      ],
+      "font": "Times New Roman"
+    },
+    {
+      "file": "odt-docx-footer-geometry-times-min48-top12.odt",
+      "bottom": 2040,
+      "bodyLines": [
+        30,
+        6
+      ],
+      "footerOrigins": [
+        [
+          54.099998474121094,
+          734.0999755859375
+        ],
+        [
+          54.099998474121094,
+          734.0999755859375
+        ]
+      ],
+      "font": "Times New Roman"
+    },
+    {
+      "file": "odt-docx-footer-geometry-courier-none.odt",
+      "bottom": 1080,
+      "bodyLines": [
+        33,
+        3
+      ],
+      "footerOrigins": [],
+      "font": "Courier New"
+    },
+    {
+      "file": "odt-docx-footer-geometry-courier-default.odt",
+      "bottom": 1488,
+      "bodyLines": [
+        32,
+        4
+      ],
+      "footerOrigins": [
+        [
+          54.099998474121094,
+          732.5999755859375
+        ],
+        [
+          54.099998474121094,
+          732.5999755859375
+        ]
+      ],
+      "font": "Courier New"
+    },
+    {
+      "file": "odt-docx-footer-geometry-courier-zero.odt",
+      "bottom": 1488,
+      "bodyLines": [
+        32,
+        4
+      ],
+      "footerOrigins": [
+        [
+          54.099998474121094,
+          732.5999755859375
+        ],
+        [
+          54.099998474121094,
+          732.5999755859375
+        ]
+      ],
+      "font": "Courier New"
+    },
+    {
+      "file": "odt-docx-footer-geometry-courier-min48.odt",
+      "bottom": 2040,
+      "bodyLines": [
+        31,
+        5
+      ],
+      "footerOrigins": [
+        [
+          54.099998474121094,
+          732.5999755859375
+        ],
+        [
+          54.099998474121094,
+          732.5999755859375
+        ]
+      ],
+      "font": "Courier New"
+    },
+    {
+      "file": "odt-docx-footer-geometry-courier-top12.odt",
+      "bottom": 1728,
+      "bodyLines": [
+        31,
+        5
+      ],
+      "footerOrigins": [
+        [
+          54.099998474121094,
+          732.5999755859375
+        ],
+        [
+          54.099998474121094,
+          732.5999755859375
+        ]
+      ],
+      "font": "Courier New"
+    },
+    {
+      "file": "odt-docx-footer-geometry-courier-bottom12.odt",
+      "bottom": 1488,
+      "bodyLines": [
+        32,
+        4
+      ],
+      "footerOrigins": [
+        [
+          54.099998474121094,
+          732.5999755859375
+        ],
+        [
+          54.099998474121094,
+          732.5999755859375
+        ]
+      ],
+      "font": "Courier New"
+    },
+    {
+      "file": "odt-docx-footer-geometry-courier-min48-top12.odt",
+      "bottom": 2040,
+      "bodyLines": [
+        31,
+        5
+      ],
+      "footerOrigins": [
+        [
+          54.099998474121094,
+          732.5999755859375
+        ],
+        [
+          54.099998474121094,
+          732.5999755859375
+        ]
+      ],
+      "font": "Courier New"
+    }
+  ]
+}

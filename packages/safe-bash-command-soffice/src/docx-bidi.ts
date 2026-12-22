@@ -74,7 +74,7 @@ export async function docxBidiParagraph(stream: () => AsyncIterable<Uint8Array>,
 }
 
 /** Shared bounded shaping for retained and buffered Word PDF output. Style offsets are UTF-8 bytes. */
-export function docxBidiText<T extends Pick<Style, "documentField" | "pageField" | "ruby" | "rotation" | "combineBrackets" | "combine" | "color" | "autoKerning" | "rtfNoLigatures" | "math" | "citationSize" | "footnoteReference" | "noteLabel" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined; uri?: unknown}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr", paragraphFont?: Partial<Pick<Style, "size" | "bold" | "italic" | "fontFamily">>, shapeKerning = true, roundFootnotePortions = false, roundRtlWidths = false, shapeLigatures = false) {
+export function docxBidiText<T extends Pick<Style, "documentField" | "pageField" | "ruby" | "rotation" | "combineBrackets" | "combine" | "color" | "autoKerning" | "rtfNoLigatures" | "math" | "citationSize" | "footnoteReference" | "noteLabel" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins" | "characterPosition"> | undefined; uri?: unknown}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr", paragraphFont?: Partial<Pick<Style, "size" | "bold" | "italic" | "fontFamily">>, shapeKerning = true, roundFootnotePortions = false, roundRtlWidths = false, shapeLigatures = false) {
   // Buffered body output uses this shaper for pairs; table painters handle
   // ordinary pairs themselves, retaining their portion and device-rounding rules.
   // Retained Latin windows admit GSUB separately; they do not enable pair kerning.
@@ -274,7 +274,7 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
       const {font, style, size, skew, baselineRise, citationSize} = selected[start]!;
       if (!font && style?.image) {
         const image = style.image;
-        runs.push({first: start, end: start + 1, glyphs: [], width: image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0), image});
+        runs.push({first: start, end: start + 1, glyphs: [], width: image.characterPosition ? 0 : image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0), image});
         start++;
         continue;
       }

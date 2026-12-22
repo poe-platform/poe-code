@@ -476,7 +476,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         for await (const image of index.elements(at, end, ["frame"], true)) {
           if (cell) await frame(image, false, trim < 0 ? 0 : length - trim);
           else if (["page", "paragraph"].includes(await attribute(image, "anchor-type") ?? "")) { at = image.end; break; }
-          else if (await frame(image, false, undefined, {formats, offset: length, uri})) {
+          else if (await frame(image, false, undefined, {formats, offset: length, uri, size, bold, italic, family: await families.get(BigInt(at))})) {
             const bytes = new TextEncoder().encode("\ufffc");
             await runs.add({position: await storage.append(bytes), size: bytes.length});
             if (trim < 0) trim = length;
@@ -1053,7 +1053,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (textFrame) textFrame.first = false;
     }
   };
-  const frame = async (element: OfficeElement, continues = false, cellTextOffset?: number, inline?: {formats: RetainedSpans; offset: number; uri: SofficeSnapshot | undefined}) => {
+  const frame = async (element: OfficeElement, continues = false, cellTextOffset?: number, inline?: {formats: RetainedSpans; offset: number; uri: SofficeSnapshot | undefined; size: number | undefined; bold: boolean | undefined; italic: boolean | undefined; family: bigint | undefined}) => {
     for await (const image of index.elements(element.open + 1, element.end, ["image", "text-box"], true)) {
       if (await index.name(image.name) === "text-box") continue;
       const path = odtImagePath(await attribute(image, "href", 4096));
@@ -1061,7 +1061,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       const resource = await resources.get({position, size: bytes.length});
       if (!resource?.size) throw new Error("Missing referenced ODT image");
       const anchor = presentation ? "page" : await attribute(element, "anchor-type");
-      const placement = odtImagePlacement(await attribute(element, "width"), await attribute(element, "height"), anchor === "paragraph" && cellTextOffset === undefined ? "page" : anchor, await attribute(element, "x"), await attribute(element, "y"), anchor === "page" && !presentation ? await attribute(element, "anchor-page-number") : undefined);
+      const placement = odtImagePlacement(await attribute(element, "width"), await attribute(element, "height"), anchor === "paragraph" && cellTextOffset === undefined ? "page" : anchor === "char" && inline ? "as-char" : anchor, await attribute(element, "x"), await attribute(element, "y"), anchor === "page" && !presentation ? await attribute(element, "anchor-page-number") : undefined);
       let name = await attribute(element, "style-name", 4096), remaining = styleCount + 1;
       const imageMargins = await margins(name);
       const padding = presentation ? {} : await margins(name, "padding");
@@ -1087,6 +1087,10 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         name = style.parent;
       }
       positioning = {...defaultPositioning, ...positioning};
+      if (anchor === "char" && (positioning["horizontal-rel"] !== "char" || positioning["vertical-rel"] !== "char"
+        || positioning["horizontal-pos"] !== "from-left" || positioning["vertical-pos"] !== "from-top"))
+        throw new Error("Unsupported ODT character-relative image position");
+      const characterPosition = anchor === "char" ? {x: odtLength(await attribute(element, "x") ?? "0pt"), y: odtLength(await attribute(element, "y") ?? "0pt")} : undefined;
       if (anchor === "paragraph" && ((positioning["horizontal-rel"] ?? "paragraph") !== "paragraph" || (positioning["vertical-rel"] ?? "paragraph") !== "paragraph"
         || (positioning["horizontal-pos"] ?? "from-left") !== "from-left" || (positioning["vertical-pos"] ?? "from-top") !== "from-top"))
         throw new Error("Unsupported ODT paragraph-relative image position");
@@ -1116,9 +1120,13 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
       const rotation = presentation ? 0 : odtImageRotation(placement, imageMargins, transform);
       if (inline) {
-        const payload = new TextEncoder().encode(JSON.stringify({...picture, uri: inline.uri, softEdgeRadius, drawGlow, drawShadow, colorInversion, ...placement, rotation, crop, margins: imageMargins, flipHorizontal, colorMode, opacity, blue, gamma, frameShadow, framePadding, frameBorders: Object.keys(frameBorders).length ? frameBorders : undefined}));
+        const payload = new TextEncoder().encode(JSON.stringify({...picture, characterPosition, uri: inline.uri, softEdgeRadius, drawGlow, drawShadow, colorInversion, ...placement, rotation, crop, margins: imageMargins, flipHorizontal, colorMode, opacity, blue, gamma, frameShadow, framePadding, frameBorders: Object.keys(frameBorders).length ? frameBorders : undefined}));
         const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
         view.setFloat64(0, inline.offset); view.setFloat64(8, 3);
+        if (characterPosition) {
+          view.setFloat64(16, Number(inline.bold ?? false)); view.setFloat64(24, Number(inline.italic ?? false));
+          view.setFloat64(72, inline.size ?? bodyFontSize); bytes[89] = Number(inline.family ?? 0n);
+        }
         view.setFloat64(48, await storage.append(payload)); view.setFloat64(56, payload.length);
         bytes[88] = 3; // Retained image payload, sharing the math payload slots.
         await inline.formats.add({position: await storage.append(bytes), size: bytes.length});
@@ -1442,7 +1450,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       const token = await index.token(at);
       if (token.kind === "start-name" && ["frame", "annotation"].includes(await index.name(token.range))) {
         for await (const child of index.elements(at, element.end, ["frame", "annotation"], true)) {
-          if (await index.name(child.name) === "frame" && await attribute(child, "anchor-type") === "paragraph") inlinePictures = true;
+          if (await index.name(child.name) === "frame" && ["char", "paragraph"].includes(await attribute(child, "anchor-type") ?? "")) inlinePictures = true;
           at = child.end; break;
         }
       } else if (token.kind === "text" || token.kind === "cdata") {
@@ -1457,7 +1465,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     const firstBlock = blocks.snapshot().count;
     const images = (async function* () {
       for await (const child of index.elements(first, element.end, ["frame", "annotation"], true))
-        if (await index.name(child.name) === "frame" && !(inlinePictures && ["as-char", "page", "paragraph"].includes(await attribute(child, "anchor-type") ?? ""))) yield child;
+        if (await index.name(child.name) === "frame" && !(inlinePictures && ["as-char", "page", "char", "paragraph"].includes(await attribute(child, "anchor-type") ?? ""))) yield child;
     })()[Symbol.asyncIterator]();
     let current = await images.next();
     while (!current.done) {

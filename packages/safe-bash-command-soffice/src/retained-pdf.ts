@@ -334,10 +334,29 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     await nextPageImage.set(BigInt(block), await pageImages.get(BigInt(pageNumber)) ?? 0n);
     await pageImages.set(BigInt(pageNumber), BigInt(block + 1));
   }
+  const characterPictures = new IntegerTable(storage);
+  let characterPictureCount = 0;
+  const retainCharacterPicture = async (image: RetainedImage, x: number, top: number) => {
+    const bytes = new TextEncoder().encode(JSON.stringify({image, x, top}));
+    await characterPictures.set(BigInt(characterPictureCount * 2), BigInt(await storage.append(bytes)));
+    await characterPictures.set(BigInt(characterPictureCount * 2 + 1), BigInt(bytes.length));
+    characterPictureCount++;
+  };
   const finishPage = async () => {
     if (pdf.tags) await pdf.append(pdf.tags.end());
     await finishColumnSeparators();
     await finishColumnNotes();
+    // Floating character pictures belong above the whole page's text, including
+    // runs following their anchors. Pending placements stay in paged storage.
+    for (let index = 0; index < characterPictureCount; index++) {
+      await yieldTurn(signal);
+      const position = Number(await characterPictures.get(BigInt(index * 2)));
+      const size = Number(await characterPictures.get(BigInt(index * 2 + 1)));
+      const {image, x, top} = JSON.parse(new TextDecoder().decode(await storage.read(position, size))) as {image: RetainedImage; x: number; top: number};
+      await paintImage(image, x, top);
+      if (image.uri) await pdf.link(image.uri, [x, top - image.height, x + image.width, top]);
+    }
+    characterPictureCount = 0;
     for (let entry = await pageImages?.get(BigInt(page)); entry; entry = await nextPageImage!.get(entry - 1n)) {
       await yieldTurn(signal);
       const image = (await text.image!(snapshot, Number(entry - 1n)))!;
@@ -1912,8 +1931,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           whitespace = false;
           const math = active?.start === position ? active.math : undefined;
           const image = active?.start === position ? active.image : undefined;
-          if (image && wordBytes) { await finishWord(); gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position; }
-          let units = invisible ? 0 : rotation ? (position === active!.start ? rotation.width * unitScale : 0) : image ? Math.ceil((image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0)) * unitScale) : bidi ? Math.ceil(bidi.widthAt(position) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / contentWidth)) : sized ? (measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) * unitScale) : columns ? docxColumnTextWidth(character, heading) : character.length;
+          if (image && !image.characterPosition && wordBytes) { await finishWord(); gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position; }
+          let units = invisible ? 0 : rotation ? (position === active!.start ? rotation.width * unitScale : 0) : image?.characterPosition ? 0 : image ? Math.ceil((image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0)) * unitScale) : bidi ? Math.ceil(bidi.widthAt(position) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / contentWidth)) : sized ? (measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) * unitScale) : columns ? docxColumnTextWidth(character, heading) : character.length;
           if (!bodyFit && (frame || !active?.verticalAlign)) units = Math.ceil(units);
           if (!afterSpace) units += kernUnits;
           if (active?.ruby && units > maximum) throw new Error("Unsupported DOCX ruby: wider than the text column");
@@ -2011,8 +2030,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               // Ordinary text keeps its rounded total height; retain the band below
               // its baseline so another face can contribute a taller ascent.
               descent = Math.max(descent, frameMetrics ? frameMetrics.descent : math ? Math.max(textDescent, math.descent * runSize - docxMathRise(math, mathAscent, mathDescent)) : Math.round(runHeight * 20) / 20 - docxParagraphAscent(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, metricFont, addExternalLeading));
-              natural = Math.max(natural, runHeight, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) + descent : 0, math ? Math.max(textAscent + textDescent, (math.ascent + math.descent) * runSize) : 0);
-              ascent = Math.max(ascent, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) : frameMetrics ? frameMetrics.ascent
+              natural = Math.max(natural, runHeight, image && !image.characterPosition ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) + descent : 0, math ? Math.max(textAscent + textDescent, (math.ascent + math.descent) * runSize) : 0);
+              ascent = Math.max(ascent, image && !image.characterPosition ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) : frameMetrics ? frameMetrics.ascent
                 : math ? Math.max(textAscent + ascentOffset, math.ascent * runSize + docxMathRise(math, mathAscent, mathDescent)) : docxParagraphAscent(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, metricFont, addExternalLeading) + ascentOffset);
             }
           }
@@ -2045,7 +2064,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             // These boundaries need no extra glyph when a line wraps here.
             pendingBreak = 0;
           }
-          if (image) { hasImage = true; await finishWord(); gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position + bytes; }
+          if (image && !image.characterPosition) { hasImage = true; await finishWord(); gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position + bytes; }
         }
         position += bytes;
       }
@@ -3093,6 +3112,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await pdf.append("ET\n");
           for (const {image, x} of shaped.images) {
             signal.throwIfAborted();
+            if (image.characterPosition) {
+              await retainCharacterPicture(image, shapedLeft + x + image.characterPosition.x, y + ascent - ascentOffset - lineNatural + image.characterPosition.y);
+              continue;
+            }
             const retained = await retainPdfImage(storage, image, signal, losslessImages, imageQuality, maxImageResolution);
             if (!retained) throw new Error("Invalid referenced DOCX image");
             if (retained.jpeg && retained.position === image.position) await decodeJpegToStorage({size: retained.size, read: (offset, length) => storage.read(retained.position + offset, length)}, storage, signal);
@@ -3602,6 +3625,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (runBox) runBox.right = x + layoutLoss - Math.max(0, tracking);
               if (wordSpacing) await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
               if (rise) await pdf.append("0 Ts\n");
+            }
+            else if (active?.image?.characterPosition) {
+              const image = active.image;
+              await retainCharacterPicture(image, x + image.characterPosition!.x, y + ascent - ascentOffset - lineNatural + image.characterPosition!.y);
             }
             else if (active?.image) {
               const image = active.image;

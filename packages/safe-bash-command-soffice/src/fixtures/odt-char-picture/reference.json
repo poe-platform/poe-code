@@ -1,0 +1,121 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2; original ODT to PDF (not saved DOCX)",
+  "cases": [
+    {
+      "file": "png-char.odt",
+      "inputSha256": "14e7f50bd7005d642d13c8083ea4d5ae831f63f65145e35578533d6468fba541",
+      "pages": [
+        {
+          "images": [
+            {
+              "bbox": [
+                129.0989990234375,
+                20.70098876953125,
+                200.99899291992188,
+                56.6500244140625
+              ],
+              "size": [
+                24,
+                12
+              ],
+              "sha256": "de644fb811ecfb1d23d9ec616affcb54da3d5aa26a7e2b517c49e9c52598e120",
+              "pixelsSHA256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+            }
+          ],
+          "text": "Alpha Gamma Body marker"
+        },
+        {
+          "images": [],
+          "text": "Second page marker"
+        }
+      ]
+    },
+    {
+      "file": "png-char2.odt",
+      "inputSha256": "dbd2c3cbe64840db7b8ebbcb36d0dfcc6a6cb5bba13760d60c4767f6df29a46c",
+      "pages": [
+        {
+          "images": [],
+          "text": "Alpha Gamma Body marker"
+        },
+        {
+          "images": [
+            {
+              "bbox": [
+                144.0989990234375,
+                20.70098876953125,
+                215.99899291992188,
+                56.6500244140625
+              ],
+              "size": [
+                24,
+                12
+              ],
+              "sha256": "de644fb811ecfb1d23d9ec616affcb54da3d5aa26a7e2b517c49e9c52598e120",
+              "pixelsSHA256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+            }
+          ],
+          "text": "Second page marker"
+        }
+      ]
+    },
+    {
+      "file": "jpeg-char.odt",
+      "inputSha256": "c36053d32a51042f51b632d17d40c6894d2fa1a5df6d49531482f19ec45fdba3",
+      "pages": [
+        {
+          "images": [
+            {
+              "bbox": [
+                129.0989990234375,
+                20.70098876953125,
+                200.99899291992188,
+                56.6500244140625
+              ],
+              "size": [
+                24,
+                12
+              ],
+              "sha256": "15da4f03ffb31caef882e51c1c5a572f579ddb3bcb795efab892f3fcda08eabd",
+              "pixelsSHA256": "5036dabfe1709a38a684ca9ae1cecc84067d530fabef6444edc691a0c4a68f21"
+            }
+          ],
+          "text": "Alpha Gamma Body marker"
+        },
+        {
+          "images": [],
+          "text": "Second page marker"
+        }
+      ]
+    },
+    {
+      "file": "jpeg-char2.odt",
+      "inputSha256": "e6a1243b4fed4ea3c59bd57e2ecb0b55023157791cafba43a995ba4bb28f39ec",
+      "pages": [
+        {
+          "images": [],
+          "text": "Alpha Gamma Body marker"
+        },
+        {
+          "images": [
+            {
+              "bbox": [
+                144.0989990234375,
+                20.70098876953125,
+                215.99899291992188,
+                56.6500244140625
+              ],
+              "size": [
+                24,
+                12
+              ],
+              "sha256": "15da4f03ffb31caef882e51c1c5a572f579ddb3bcb795efab892f3fcda08eabd",
+              "pixelsSHA256": "5036dabfe1709a38a684ca9ae1cecc84067d530fabef6444edc691a0c4a68f21"
+            }
+          ],
+          "text": "Second page marker"
+        }
+      ]
+    }
+  ]
+}

@@ -259,7 +259,7 @@ export function docxBidiText<T extends Pick<Style, "checkbox" | "documentField" 
     && [...text].every(char => char === " " || char >= "ء" && char <= "ي"
       || char >= "A" && char <= "Z" || char >= "a" && char <= "z");
   const shape = (first: number, end: number, tabs?: ReadonlyMap<number, number>) => {
-    const runs: {first: number; end: number; glyphs: DocxShapedGlyph<T>[]; width: number; roundedWidth?: boolean; border?: DocxShapedBorder; image?: NonNullable<T["image"]>; math?: NonNullable<T["math"]>; checkbox?: {checked: boolean; size: number; style: T}}[] = [];
+    const runs: {first: number; end: number; glyphs: DocxShapedGlyph<T>[]; width: number; roundedWidth?: boolean; rubyFitWidth?: number; border?: DocxShapedBorder; image?: NonNullable<T["image"]>; math?: NonNullable<T["math"]>; checkbox?: {checked: boolean; size: number; style: T}}[] = [];
     const preserveRtfTracking = shapeLigatures && styles.some(style => style.rtfNoLigatures);
     let plainStyle: T | undefined, plainPaint: ReturnType<typeof docxTrackedGlyphs> | undefined;
     let plainWidth = 0, plainPrevious = "";
@@ -648,8 +648,15 @@ export function docxBidiText<T extends Pick<Style, "checkbox" | "documentField" 
         && (!!style?.noteLabel || hasComplexScript && !style?.autoKerning && !skew && !latinMarks && !baselineRise && !style?.smallCaps
           && (arabicFootnote || shaped.glyphs.every(glyph => glyph.codePoints.length === 1))
           && shaped.positions.every(position => position.xAdvance > 0 && !position.xOffset && !position.yOffset));
+      // Ruby's inner text portions and the outer portions it terminates are
+      // measured in whole twips before CalcSize compares the two row widths.
+      // Keep glyph advances precise; charge rounding only at portion boundaries.
+      roundedWidth ||= !!style?.ruby || !!selected[start - 1]?.style?.ruby || !!selected[stop]?.style?.ruby;
       const width = roundedWidth ? Math.round(x * 20) / 20 : x;
-      runs.push({first: start, end: stop, glyphs, width, roundedWidth, ...(box ? {border: box} : {})});
+      // Guess uses GetTextBreak's precise advance near a short row's boundary;
+      // the GetTextSize shortcut for wider text uses the rounded portion width.
+      const rubyFitWidth = style?.ruby ? Math.max(width, width * 2 > (stop - start) * docxFontHeight(size, false, false, undefined, font) ? width : x) : undefined;
+      runs.push({first: start, end: stop, glyphs, width, roundedWidth, ...(rubyFitWidth === undefined ? {} : {rubyFitWidth}), ...(box ? {border: box} : {})});
       start = stop;
     }
     for (let i = 0; i < runs.length; i++) {
@@ -737,8 +744,8 @@ export function docxBidiText<T extends Pick<Style, "checkbox" | "documentField" 
       const first = runs[i]!, ruby = selected[first.first]?.style?.ruby;
       if (!ruby) continue;
       let end = i;
-      const rows: {glyphs: DocxShapedGlyph<T>[]; width: number; ascent: number; descent: number}[] = [
-        {glyphs: [], width: 0, ascent: 0, descent: 0}, {glyphs: [], width: 0, ascent: 0, descent: 0}
+      const rows: {glyphs: DocxShapedGlyph<T>[]; width: number; fitWidth: number; ascent: number; descent: number}[] = [
+        {glyphs: [], width: 0, fitWidth: 0, ascent: 0, descent: 0}, {glyphs: [], width: 0, fitWidth: 0, ascent: 0, descent: 0}
       ];
       const glyphs: DocxShapedGlyph<T>[] = [];
       while (end < runs.length && selected[runs[end]!.first]?.style?.ruby?.id === ruby.id) {
@@ -750,6 +757,7 @@ export function docxBidiText<T extends Pick<Style, "checkbox" | "documentField" 
           row.descent = Math.max(row.descent, docxFontHeight(glyph.size, false, false, undefined, glyph.font) - ascent);
           row.glyphs.push(glyph); glyphs.push(glyph);
         }
+        row.fitWidth = Math.max(row.fitWidth, row.width + (run.rubyFitWidth ?? run.width));
         row.width += run.width;
       }
       const annotation = rows[0]!, base = rows[1]!;
@@ -774,7 +782,7 @@ export function docxBidiText<T extends Pick<Style, "checkbox" | "documentField" 
       }
       const last = runs[end - 1]!;
       for (let j = first.first; j < last.end; j++) selected[j]!.rubyMetrics = rubyMetrics;
-      runs.splice(i, end - i, {...first, end: last.end, glyphs, width});
+      runs.splice(i, end - i, {...first, end: last.end, glyphs, width, rubyFitWidth: Math.max(width, annotation.fitWidth, base.fitWidth)});
     }
     // Tab positions already include stop alignment and following-span width.
     // Keep their advances in logical order; bidi reorders these empty portions
@@ -810,7 +818,16 @@ export function docxBidiText<T extends Pick<Style, "checkbox" | "documentField" 
       mathDescent = Math.max(mathDescent, textDescent);
     }
     if (glyph?.rotationMetrics) for (let index = run.first; index < run.end; index++) selected[index]!.rotationMetrics = glyph.rotationMetrics;
-    if (glyph?.style?.ruby || glyph?.style?.combine || glyph?.style?.rotation) { widths.set(byteOffsets[run.first]!, run.width); continue; }
+    if (glyph?.style?.ruby || glyph?.style?.combine || glyph?.style?.rotation) {
+      const first = byteOffsets[run.first]!, end = byteOffsets[run.end]!;
+      const extra = (run.rubyFitWidth ?? run.width) - run.width;
+      widths.set(first, (widths.get(first) ?? 0) + run.width + extra);
+      // The candidate ruby must fit at precise width. Once another portion
+      // follows, only its completed twip width advances that next portion.
+      // Cancel the extra at that boundary, so it never accumulates per word.
+      if (extra) widths.set(end, (widths.get(end) ?? 0) - extra);
+      continue;
+    }
     for (const glyph of run.glyphs) widths.set(byteOffsets[glyph.index]!, (widths.get(byteOffsets[glyph.index]!) ?? 0) + glyph.advance);
     if (run.roundedWidth) {
       // Charge the boundary delta once, at the logical end, never per glyph.

@@ -15822,7 +15822,12 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const main = await ensureDecodedFrames(top.track, top.doc.timescale, budget, context.signal);
                 const reference = await ensureDecodedFrames(bottom.track, bottom.doc.timescale, budget, context.signal);
                 const argument = separator < 0 ? "" : spec.slice(separator + 1);
-                const frames = name === "psnr" || name === "ssim" || name === "ssim360" ? await (name === "ssim360" ? ssim360 : name === "ssim" ? ssim : psnr)(main, reference, argument, budget, async (file, text) => {
+                const frames = name === "ssim360" ? await ssim360(main, reference, argument, budget, context.signal, async (file, text) => {
+                  if (file === "-") await writeBytes(context.stdout, encodeUtf8(text), context.signal);
+                  else await writeFileOutput(context, encodeUtf8(text), data =>
+                    writeFuseFile(context.fs, resolvePath(context.cwd, file), data, { signal: context.signal }));
+                }, logLevel >= 32 ? text => writeBytes(context.stderr, encodeUtf8(text), context.signal) : undefined)
+                  : name === "psnr" || name === "ssim" ? await (name === "ssim" ? ssim : psnr)(main, reference, argument, budget, async (file, text) => {
                   if (file === "-") await writeBytes(context.stdout, encodeUtf8(text), context.signal);
                   else await writeFileOutput(context, encodeUtf8(text), data =>
                     writeFuseFile(context.fs, resolvePath(context.cwd, file), data, { signal: context.signal }));
@@ -15839,10 +15844,6 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     await writeFileOutput(context, encodeUtf8(text), data =>
                       writeFuseFile(context.fs, resolvePath(context.cwd, file), data, { signal: context.signal }));
                   }) : await render(main, reference, argument, budget, context.signal);
-                if (name === "ssim360" && !argument && frames.length && logLevel >= 32) {
-                  await writeBytes(context.stderr, encodeUtf8(
-                    "[Parsed_ssim360_0] SSIM360 Y:1.000000 All:1.000000\n"), context.signal);
-                }
                 if (filters.length) vfFilters.push(serializeFilterChain(filters));
                 graphDoc = { ...top.doc, tracks: [{ ...top.track, samples: [], decodedVideoFrames: frames }] };
                 if (name === "lut2" || name === "corr" || name === "msad" || name === "identity") {

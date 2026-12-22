@@ -15,7 +15,7 @@ it("keeps the earlier reference at a midpoint and preserves the main frames and 
   const reference = [frame(10, 0), frame(20, 1 / 3)];
   const budget = new MediaBudgetTracker();
   let stats = "";
-  assert.equal(await ssim360(main, reference, "use_tape=1:ts_sync_mode=nearest:f=stats", budget,
+  assert.equal(await ssim360(main, reference, "use_tape=1:ts_sync_mode=nearest:f=stats", budget, undefined,
     async (_file, text) => { stats = text; }), main);
   assert.equal(stats, [1, 2].map(n => `n:${n} Y:1.000000 U:1.000000 V:1.000000 All:1.000000 (inf)\n`).join(""));
   assert.deepEqual(main.map(input => input.ptsSeconds), [1 / 6, 0.25]);
@@ -25,7 +25,7 @@ it("keeps the earlier reference at a midpoint and preserves the main frames and 
 
 it("rejects invalid synchronization modes before reading samples or writing reports", async () => {
   for (const mode of ["", "unknown", "-1", "2", "0.5"]) {
-    await assert.rejects(ssim360([], [], `use_tape=1:ts_sync_mode=${mode}:f=stats`, new MediaBudgetTracker(),
+    await assert.rejects(ssim360([], [], `use_tape=1:ts_sync_mode=${mode}:f=stats`, new MediaBudgetTracker(), undefined,
       async () => assert.fail("invalid mode must not write")), /ts_sync_mode/);
   }
 });
@@ -43,8 +43,8 @@ it("checks CPU and cancellation incrementally while selecting a reference", asyn
         else throw reason;
       }
     };
-    await assert.rejects(ssim360([input], reference, "use_tape=1:ts_sync_mode=nearest:f=stats", budget,
-      async () => assert.fail("interrupted scan must not write"), controller.signal), error => error === reason);
+    await assert.rejects(ssim360([input], reference, "use_tape=1:ts_sync_mode=nearest:f=stats", budget, controller.signal,
+      async () => assert.fail("interrupted scan must not write")), error => error === reason);
     assert.equal(checks, 2);
     assert.equal(budget.getStats().currentMemoryBytes, 0);
   }
@@ -54,7 +54,7 @@ it("admits synchronized tape scratch and reports before allocation and releases 
   for (const limits of [{ maxMemoryBytes: 524383 }, { maxMemoryBytes: 525407 }, { maxOutputBytes: 1 }]) {
     const budget = new MediaBudgetTracker(limits);
     await assert.rejects(ssim360([frame(20, 0.25)], [frame(10, 0), frame(20, 1 / 3)],
-      "use_tape=1:ts_sync_mode=nearest:f=stats", budget, async () => assert.fail("failed measurement must not write")),
+      "use_tape=1:ts_sync_mode=nearest:f=stats", budget, undefined, async () => assert.fail("failed measurement must not write")),
     /maxMemoryBytes|maxOutputBytes/);
     assert.equal(budget.getStats().currentMemoryBytes, 0);
   }

@@ -52,7 +52,10 @@ for (const mode of ["command", "libreoffice", "retained", "async", "sync"] as co
     assert.equal(Math.abs(image.matrix[3]), 72);
     assert.equal(image.matrix[4], 54 - 144);
     assert.deepEqual(image.clipRect, [54, image.matrix[5], 198, image.matrix[5] + 72], "clip painting to the original display frame");
-    assert.ok(display.glyphs.every(glyph => !glyph.clipPaths?.length && !glyph.clipRect), "restore clipping before following text");
+    const control = await convert(document(""));
+    assert.equal(control.exitCode, 0, control.stderr);
+    const controlGlyphs = PdfDocument.load(control.output).getPage(0).evaluateDisplayList().glyphs;
+    assert.deepEqual(display.glyphs.map(glyph => ({clipPaths: glyph.clipPaths, clipRect: glyph.clipRect})), controlGlyphs.map(glyph => ({clipPaths: glyph.clipPaths, clipRect: glyph.clipRect})), "restore control clipping before following text");
     assert.deepEqual(image.decodedRgba, pixels, "PDF keeps original pixels; cropping belongs to placement");
     assert.ok(page.extractText().includes("After"), "image clipping must not leak into following text");
     const raster = decodePngImage(page.renderToPng({scale: 1}));

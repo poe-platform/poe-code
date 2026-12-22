@@ -25,3 +25,11 @@ test("keeps pixel output unchanged for permissive owners", () => {
   expect(decodeSvgImage(bytes, { checkBudget() { calls++; } })).toEqual(decodeSvgImage(bytes));
   expect(calls).toBeGreaterThan(10);
 });
+
+for (const anchor of ["start", "middle", "end"]) test(`checks the owner while normalizing ${anchor}-anchored whitespace`, () => {
+  const bytes = new TextEncoder().encode(`<svg width="192" height="64"><text x="96" y="28" text-anchor="${anchor}">${" ".repeat(8192)}A</text></svg>`);
+  const reason = new RangeError("owner declined text scan");
+  let calls = 0;
+  expect(() => decodeSvgImage(bytes, { checkBudget() { if (++calls === 4) throw reason; } })).toThrow(reason);
+  expect(calls).toBe(4);
+});

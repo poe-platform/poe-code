@@ -115,3 +115,35 @@ for(const mode of ['buffered','storage','source'] as const){
   expect(pixels).toEqual(decodeSvgImage(new TextEncoder().encode(`<svg width="48" height="36">${expected}</svg>`)).data);
  });
 }
+
+for (const mode of ["buffered", "storage", "source"] as const) {
+ test(`${mode} normalizes default SVG text whitespace without changing source bytes`, async () => {
+  const render = async (content: string, root = "", group = "", attrs = "", anchor = "start") => {
+   const bytes = new TextEncoder().encode(`<svg xmlns="http://www.w3.org/2000/svg" width="192" height="64" ${root}><g ${group}><text x="96" y="28" font-family="DejaVu Sans" font-size="16" text-anchor="${anchor}" ${attrs}>${content}</text></g></svg>`);
+   const original = bytes.slice();
+   let pixels: Uint8Array;
+   if (mode === "buffered") pixels = decodeSvgImage(bytes).data;
+   else {
+    const caller = backing(), signal = new AbortController().signal;
+    const image = mode === "storage" ? await svg.decodeSvgToStorage(bytes, caller.storage, signal)
+     : await svg.decodeSvgSourceToStorage({ size: bytes.length, async read(position, length) { return bytes.subarray(position, position + length); } }, caller.storage, signal);
+    pixels = await caller.pixels(image.position, 192 * 64 * 4);
+   }
+   expect(bytes).toEqual(original);
+   return pixels;
+  };
+  for (const anchor of ["start", "middle", "end"]) {
+   const expected = await render("A B C", "", "", "", anchor);
+   for (const content of ["A   B\n C", " \tA   B\r\n C  \t", "A\tB C"])
+    expect(await render(content, "", "", "", anchor)).toEqual(expected);
+  }
+  expect(await render("A\nB\rC")).toEqual(await render("ABC"));
+  const preserved = await render(" A   B C ", "", "", 'xml:space="preserve"');
+  expect(preserved).not.toEqual(await render("A B C"));
+  expect(await render(" A\t  B\nC ", 'xml:space="preserve"')).toEqual(preserved);
+  expect(await render(" A   B C ", "", 'xml:space="preserve"')).toEqual(preserved);
+  expect(await render(" A   B C ", 'xml:space="preserve"', "", 'xml:space="default"')).toEqual(await render("A B C"));
+  expect(await render(" \t\r\n ")).toEqual(new Uint8Array(192 * 64 * 4));
+  expect(await render("A\u00a0B")).not.toEqual(await render("A B"));
+ });
+}

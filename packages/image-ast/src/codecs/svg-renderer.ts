@@ -2,7 +2,7 @@ import {FONT_5X7} from "./font-5x7.js";
 import {parseColor} from "../ast.js";
 import {parseSvgCoord,parseSvgNumber} from "./svg-number.js";
 
-export const svgInheritedFields=["data-magick-stroke","fill","fill-rule","fill-opacity","font-size","stroke","stroke-opacity","stroke-width","text-anchor","shape-rendering"] as const;
+export const svgInheritedFields=["data-magick-stroke","fill","fill-rule","fill-opacity","font-size","stroke","stroke-opacity","stroke-width","text-anchor","shape-rendering","xml:space"] as const;
 
 export type SvgPixel = readonly [x:number,y:number,r:number,g:number,b:number,a:number];
 export type SvgMatrix = readonly [number,number,number,number,number,number];
@@ -129,17 +129,34 @@ export function* rasterSvgElement(element:SvgRenderElement,viewport:{readonly wi
       const glyphW = Math.max(5, Math.round(glyphH * (5 / 7)));
       const advanceX = Math.max(glyphW + 1, Math.round(glyphW * 1.2));
       const anchor = (attrs["text-anchor"] ?? "start").toLowerCase();
-      const totalW = textLength * advanceX;
+      const preserve = attrs["xml:space"] === "preserve";
+      let columns = 0, pendingSpace = false;
+      // Normalize at layout time: retain no text copy and never change source bytes.
+      const advance = (code: number): boolean => {
+        if (!preserve) {
+          if (code === 10 || code === 13) return false;
+          if (code === 32 || code === 9) { pendingSpace = columns > 0; return false; }
+        }
+        columns += pendingSpace ? 2 : 1;
+        pendingSpace = false;
+        return true;
+      };
+      let totalW = textLength * advanceX;
+      if (!preserve && (anchor === "middle" || anchor === "end")) {
+        for (let index = 0; index < textLength; index++) advance((yield {kind: "character", index}) as number);
+        totalW = columns * advanceX;
+        columns = 0; pendingSpace = false;
+      }
       const originX = transformed ? 0 : tx;
       const startX = anchor === "middle" ? originX - totalW / 2 : anchor === "end" ? originX - totalW : originX;
       const baseTopY = Math.round((transformed ? 0 : ty) - glyphH);
       for (let ci = 0; ci < textLength; ci++) {
         const ch = ((yield {kind: "character", index: ci}) as number);
-        if (ch <= 32) continue;
+        if (!advance(ch) || ch <= 32) continue;
         const glyphIdx = Math.max(0, Math.min(94, ch - 32));
         const isDescender = ch === 103 || ch === 106 || ch === 112 || ch === 113 || ch === 121 || ch === 44 || ch === 59;
         const charTopY = baseTopY + (isDescender ? Math.max(1, Math.round(glyphH / 7)) : 0);
-        const charLeftX = Math.round(startX + ci * advanceX);
+        const charLeftX = Math.round(startX + (columns - 1) * advanceX);
         if (transformed) {
           const corners = [[charLeftX,charTopY],[charLeftX+glyphW,charTopY],[charLeftX,charTopY+glyphH],[charLeftX+glyphW,charTopY+glyphH]]
             .map(([x,y])=>[tx+(a*x!+c*y!)/effScaleY,ty+(b*x!+d*y!)/effScaleY]);

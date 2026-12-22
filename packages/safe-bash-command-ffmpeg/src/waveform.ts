@@ -4,7 +4,9 @@ import glyphs from "./oscilloscope-font.json" with { type: "json" };
 
 export function createWaveform(options: Record<string, number>, budget: MediaBudgetTracker, signal?: AbortSignal) {
   const { mode, display, mirror, envelope, filter } = options;
-  if (filter !== 0 && filter !== 4 && filter !== 5) throw new Error("waveform: this filter requires YUV input; the portable scope supports RGB lowpass, color and acolor");
+  if (filter !== 0 && filter !== 2 && filter !== 4 && filter !== 5 && filter !== 6) throw new Error("waveform: this filter requires YUV input; the portable scope supports RGB lowpass, color and acolor");
+  const additive = filter === 2 || filter === 6;
+  const bins = additive ? 512 : 256;
   const components = [0, 1, 2].filter(c => options.components! & (1 << c));
   if (!components.length) throw new Error("waveform: no selected component exists in RGB input");
   const intensity = Math.trunc(Math.fround(options.intensity! * 255));
@@ -15,11 +17,12 @@ export function createWaveform(options: Record<string, number>, budget: MediaBud
   const checkpoint = async () => { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); };
   return async (frame: MediaVideoFrame): Promise<MediaVideoFrame> => {
     const retained = frame.native;
-    const native = filter === 0 && !options.graticule && retained?.format === 5 &&
+    const native = (filter === 0 || additive) && !options.graticule && retained?.format === 5 &&
       retained.rgba === frame.data && retained.width === frame.width && retained.height === frame.height ? retained : undefined;
+    if (additive && !native) throw new Error("waveform: aflat and xflat require retained YUV444P input without a graticule");
     const length = mode ? frame.width : frame.height;
-    const width = mode ? length * (display === 2 ? components.length : 1) : 256 * (display === 1 ? components.length : 1);
-    const height = mode ? 256 * (display === 1 ? components.length : 1) : length * (display === 2 ? components.length : 1);
+    const width = mode ? length * (display === 2 ? components.length : 1) : bins * (display === 1 ? components.length : 1);
+    const height = mode ? bins * (display === 1 ? components.length : 1) : length * (display === 2 ? components.length : 1);
     budget.recordFrame(width, height);
     const size = width * height;
     // Native output owns both the planar samples and their RGBA view.
@@ -32,25 +35,36 @@ export function createWaveform(options: Record<string, number>, budget: MediaBud
     }
     if (envelope! >= 2 && (!peaks || previousLength !== length)) {
       if (peaks) budget.releaseMemory(peaks.byteLength);
-      budget.allocateMemory(length * components.length * 4);
-      peaks = new Uint16Array(length * components.length * 2);
-      for (let i = 0; i < peaks.length; i += 2) peaks[i] = 255;
+      budget.allocateMemory(length * components.length * (additive ? 3 : 1) * 4);
+      peaks = new Uint16Array(length * components.length * (additive ? 3 : 1) * 2);
+      for (let i = 0; i < peaks.length; i += 2) {
+        if (i % 4096 === 0) await checkpoint();
+        peaks[i] = bins - 1;
+      }
       previousLength = length;
     }
     for (const [index, component] of components.entries()) {
-      const valueOffset = display === 1 ? index * 256 : 0;
+      const valueOffset = display === 1 ? index * bins : 0;
       const positionOffset = display === 2 ? index * length : 0;
-      const plane = native && display !== 0 ? 0 : component;
-      const background = native && plane !== 0 ? 127 : 0;
-      const offset = (position: number, value: number) => {
+      const plane = native && display !== 0 && filter !== 2 ? 0 : component;
+      const offset = (position: number, value: number, targetPlane = plane) => {
         const pixel = mode ? (valueOffset + value) * width + positionOffset + position
           : (positionOffset + position) * width + valueOffset + value;
-        return native ? plane * size + pixel : pixel * 4 + component;
+        return native ? targetPlane * size + pixel : pixel * 4 + component;
       };
       for (let pixel = 0; pixel < frame.width * frame.height; pixel++) {
         if (pixel % 4096 === 0) await checkpoint();
         const value = native ? native.pixels[component * frame.width * frame.height + pixel]! : frame.data[pixel * 4 + component]!;
         const position = mode ? pixel % frame.width : Math.trunc(pixel / frame.width);
+        if (additive && native) {
+          for (let c = 0; c < 3; c++) {
+            const targetPlane = (component + c) % 3;
+            const bin = value + (c === 0 ? 128 : native.pixels[targetPlane * frame.width * frame.height + pixel]!);
+            const out = offset(position, mirror ? bins - 1 - bin : bin, targetPlane);
+            data[out] = filter === 6 && c === 2 ? Math.max(0, data[out]! - intensity) : Math.min(255, data[out]! + intensity);
+          }
+          continue;
+        }
         const out = offset(position, mirror ? 255 - value : value);
         if (filter === 4) data[out] = value;
         else data[out] = Math.min(255, data[out]! + intensity);
@@ -62,23 +76,27 @@ export function createWaveform(options: Record<string, number>, budget: MediaBud
           if (c !== component) data[out - component + c] = frame.data[pixel * 4 + c]!;
         }
       }
-      if (envelope) for (let position = 0; position < length; position++) {
-        if (position % 16 === 0) await checkpoint();
-        let min = 255, max = -1;
-        // Native excludes the final bin when finding an envelope.
-        for (let value = 0; value < 255; value++) if (data[offset(position, value)] !== background) {
-          min = Math.min(min, value); max = value;
-        }
-        if (envelope & 1) {
-          if (min < 255) data[offset(position, min)] = 255;
-          if (max >= 0) data[offset(position, max)] = 255;
-        }
-        if (peaks) {
-          const peak = (index * length + position) * 2;
-          peaks[peak] = Math.min(peaks[peak]!, min);
-          peaks[peak + 1] = Math.max(peaks[peak + 1]!, max);
-          data[offset(position, peaks[peak]!)] = 255;
-          data[offset(position, peaks[peak + 1]!)] = 255;
+      if (envelope) for (let c = 0; c < (additive ? 3 : 1); c++) {
+        const targetPlane = (plane + c) % 3;
+        const background = native && targetPlane !== 0 ? 127 : 0;
+        for (let position = 0; position < length; position++) {
+          if (position % 16 === 0) await checkpoint();
+          let min = bins - 1, max = -1;
+          // Native excludes the final bin when finding an envelope.
+          for (let value = 0; value < bins - 1; value++) if (data[offset(position, value, targetPlane)] !== background) {
+            min = Math.min(min, value); max = value;
+          }
+          if (envelope & 1) {
+            if (min < bins - 1) data[offset(position, min, targetPlane)] = 255;
+            if (max >= 0) data[offset(position, max, targetPlane)] = 255;
+          }
+          if (peaks) {
+            const peak = ((index * (additive ? 3 : 1) + c) * length + position) * 2;
+            peaks[peak] = Math.min(peaks[peak]!, min);
+            peaks[peak + 1] = Math.max(peaks[peak + 1]!, max);
+            data[offset(position, peaks[peak]!, targetPlane)] = 255;
+            data[offset(position, peaks[peak + 1]!, targetPlane)] = 255;
+          }
         }
       }
     }

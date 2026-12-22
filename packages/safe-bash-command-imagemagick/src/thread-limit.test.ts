@@ -1,8 +1,8 @@
-import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createMagickCommand, runMagickCliSync } from "./index.js";
+import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
 
   // Native ImageMagick 7.1.2-35 Q16-HDRI, complete raw RGBA8 output.
   it.each([
@@ -39,7 +39,7 @@ import { createMagickCommand, runMagickCliSync } from "./index.js";
     expect(files.get("/out.png")).toEqual(original);
   });
 
-it.each([["thread", "8"], ["memory", "unlimited"]])("does not relax host input limits with -limit %s %s", async (resource, value) => {
+it.each([["thread", "8"], ["thread", "unlimited"], ["memory", "unlimited"]])("does not relax host input limits with -limit %s %s", async (resource, value) => {
   const fs = createMemoryFuseFileSystem();
   onTestFinished(() => fs.destroy());
   await writeFuseFile(fs, "/in", new Uint8Array(4));
@@ -50,3 +50,20 @@ it.each([["thread", "8"], ["memory", "unlimited"]])("does not relax host input l
     stdout: { async write() {} }, stderr: { async write() {} }
   })).rejects.toThrow("input byte limit");
 });
+
+for (const mode of ["sync", "buffered", "retained"]) {
+  it.each(["1", "unlimited"])(`renders identical RGBA pixels with thread %s (${mode})`, async value => {
+    const original = new TextEncoder().encode("KEEP");
+    const files = new Map([["/out.raw", original]]);
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/out.raw", original);
+    const args = ["-limit", "thread", value, "-size", "4x3", "xc:#20406080", "-depth", "8", "rgba:/out.raw"];
+    const result = mode === "retained"
+      ? await runMagickCli(args, { filesystem: fs, cwd: "/" })
+      : mode === "buffered" ? await runMagickCli(args, files) : runMagickCliSync(args, files);
+    expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+    const output = mode === "retained" ? await readFuseFile(fs, "/out.raw") : files.get("/out.raw")!;
+    expect(Buffer.from(output).toString("hex")).toBe("20406080".repeat(12));
+  });
+}

@@ -22,7 +22,7 @@ export class MagickResourceLimits {
                 amount = Number(text.slice(0, end)) * (suffix.endsWith("ib") ? 1024 : 1000) ** power;
             if (!end || !Number.isFinite(amount) || amount < 0) amount = NaN;
         }
-        if (Number.isNaN(amount) || name === "thread" && (!Number.isSafeInteger(amount) || amount < 1))
+        if (Number.isNaN(amount) || name === "thread" && amount !== Infinity && (!Number.isSafeInteger(amount) || amount < 1))
             throw new Error(`invalid argument for option '-limit' '${value ?? ""}'`);
         if (name !== "thread" && name !== "map" && name !== "file") this.limits.set(name, amount);
     }

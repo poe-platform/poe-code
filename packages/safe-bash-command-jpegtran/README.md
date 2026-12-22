@@ -1,0 +1,33 @@
+# jpegtran
+
+Rotate JPEGs 90° clockwise without decoding pixels or recompressing them. Quantized DCT coefficients are transposed and sign-flipped; quantization tables are transposed with them.
+
+```ts
+import { jpegtranCommands } from "@poe-platform/safe-bash/commands/jpegtran";
+
+shell.use(jpegtranCommands());
+await shell.exec("jpegtran -copy all -rotate 90 -trim -outfile upright.jpg source.jpg");
+```
+
+```mermaid
+flowchart LR
+    Input["513×347 JPEG"] --> Coefficients["Rotate DCT coefficients; trim bottom 11 source rows"]
+    Coefficients --> Output["336×513 JPEG"]
+```
+
+| Option | Behavior |
+| --- | --- |
+| `-rotate 90` | Clockwise coefficient rotation; other transforms are unsupported |
+| `-trim` | Remove only the incomplete bottom source MCU edge |
+| `-perfect` | Reject an incomplete bottom source MCU edge; never crop |
+| `-copy all` | Preserve every APP/COM segment, including full ICC and EXIF |
+| `-outfile PATH` | Atomically publish to a virtual filesystem file |
+| `-help`, `-version` | Display help or implementation version |
+
+Supply `-copy all`, `-rotate 90`, one edge policy, an output path and an input file. The input must be an 8-bit baseline JPEG with a single interleaved Huffman scan (or a grayscale scan with 1×1 sampling). Restart intervals are supported. Progressive, arithmetic, multiple scans, other transforms and stdin/stdout image streams are rejected. Entropy encoding can change file size; no coefficient is requantized. The filesystem must support conditional atomic publication. Malformed input, exceeded limits and cancellation leave an existing destination intact.
+
+**Metadata is retained, not normalized.** As with native jpegtran, Orientation and the embedded thumbnail remain unchanged. Apply a separate metadata-only step to set Orientation=1 and remove or correctly rotate the thumbnail. Artist and ICC are retained byte for byte.
+
+The standalone package exports `createJpegtranCommand`, `createJpegtranCommands`, `jpegtranCommands`, `JpegtranCommandsOptions` and `JpegtranLimits`. All factories accept `{ limits, replace }`.
+
+Default limits are 32 MiB input, 64 MiB coefficient storage, 524,288 coefficient blocks and 64 MiB encoded output. Output assembly may temporarily retain two output-sized buffers; input, coefficient storage and metadata references remain live until completion. Work yields for cancellation every 64 MCUs. Limits are positive safe integers and can be lowered independently.

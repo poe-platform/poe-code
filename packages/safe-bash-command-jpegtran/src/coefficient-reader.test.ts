@@ -1,0 +1,82 @@
+// Independent test reader: canonical Huffman code strings and natural-order blocks.
+// Native libjpeg recorded the digests in fixtures/coefficients.json.
+import { createHash } from "node:crypto";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { rotateJpeg90 } from "./jpeg.js";
+import expected from "./fixtures/coefficients.json" with { type: "json" };
+const zigzag: number[] = [];
+for (let diagonal = 0; diagonal < 15; diagonal++) {
+  const values: number[] = [];
+  for (let y = Math.max(0, diagonal - 7); y <= Math.min(7, diagonal); y++) values.push(y * 8 + diagonal - y);
+  zigzag.push(...(diagonal % 2 ? values : values.reverse()));
+}
+function read(bytes: Uint8Array) {
+  let p = 2, width = 0, height = 0, maxH = 0, maxV = 0;
+  const word = () => bytes[p++]! * 256 + bytes[p++]!;
+  const tables = new Map<number, Map<string, number>>();
+  const quant: {id: number; values: number[]}[] = [];
+  const components: { id: number; h: number; v: number; q: number; cols: number; rows: number; coefficients: number[]; dc: number; ac: number; pred: number }[] = [];
+  while (true) {
+    assert.equal(bytes[p++], 255); const marker = bytes[p++]!, length = word(), end = p + length - 2;
+    if (marker === 0xdb) while (p < end) {
+      const info = bytes[p++]!, values = new Array<number>(64);
+      for (let k = 0; k < 64; k++) values[zigzag[k]!] = info >>> 4 ? word() : bytes[p++]!;
+      quant.push({id: info & 15, values});
+    }
+    if (marker === 0xc4) while (p < end) {
+      const id = bytes[p++]!, counts = bytes.slice(p, p + 16); p += 16;
+      const table = new Map<string, number>(); let code = 0;
+      for (let size = 1; size <= 16; size++) {
+        for (let n = 0; n < counts[size - 1]!; n++) table.set((code++).toString(2).padStart(size, "0"), bytes[p++]!);
+        code *= 2;
+      }
+      tables.set(id, table);
+    }
+    if (marker === 0xc0) {
+      p++; height = word(); width = word(); const n = bytes[p++]!;
+      for (let i = 0; i < n; i++) {
+        const id = bytes[p++]!, sampling = bytes[p++]!, q = bytes[p++]!, h = sampling >>> 4, v = sampling & 15;
+        maxH = Math.max(maxH, h); maxV = Math.max(maxV, v);
+        components.push({id,h,v,q,cols:0,rows:0,coefficients:[],dc:0,ac:0,pred:0});
+      }
+    }
+    if (marker === 0xda) {
+      const n = bytes[p++]!;
+      for (let i = 0; i < n; i++) { const id = bytes[p++]!, selector = bytes[p++]!, c = components.find(c => c.id === id)!; c.dc = selector >>> 4; c.ac = 16 + (selector & 15); }
+      p = end; break;
+    }
+    p = end;
+  }
+  let bits = "";
+  const bit = () => {
+    if (!bits.length) { const b = bytes[p++]!; if (b === 255) assert.equal(bytes[p++], 0); bits = b.toString(2).padStart(8,"0"); }
+    const value = bits[0]!; bits = bits.slice(1); return value;
+  };
+  const symbol = (id: number) => { let code = ""; for (let i = 0; i < 16; i++) { code += bit(); const s = tables.get(id)!.get(code); if (s !== undefined) return s; } throw new Error("Invalid Huffman code"); };
+  const value = (size: number) => { if (!size) return 0; let value = ""; for (let i = 0; i < size; i++) value += bit(); const n = parseInt(value, 2); return value[0] === "0" ? n - (1 << size) + 1 : n; };
+  for (const c of components) { c.cols = Math.ceil(width * c.h / maxH / 8); c.rows = Math.ceil(height * c.v / maxV / 8); c.coefficients = new Array(c.cols * c.rows * 64).fill(0); }
+  for (let my = 0; my < Math.ceil(height / maxV / 8); my++) for (let mx = 0; mx < Math.ceil(width / maxH / 8); mx++) {
+    for (const c of components) for (let y = 0; y < c.v; y++) for (let x = 0; x < c.h; x++) {
+      const block = new Array<number>(64).fill(0); c.pred += value(symbol(c.dc)); block[0] = c.pred;
+      for (let k = 1; k < 64;) { const s = symbol(c.ac); if (!s) break; if (s === 240) k += 16; else { k += s >>> 4; block[zigzag[k++]!] = value(s & 15); } }
+      const bx = mx * c.h + x, by = my * c.v + y;
+      if (bx < c.cols && by < c.rows) for (let k = 0; k < 64; k++) c.coefficients[(by * c.cols + bx) * 64 + k] = block[k]!;
+    }
+  }
+  return {width, height, quant, components: components.map(({id,h,v,q,cols,rows,coefficients}) => ({id,h,v,q,cols,rows,sha256: createHash("sha256").update(JSON.stringify(coefficients)).digest("hex")}))};
+}
+const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}.jpg`, import.meta.url));
+const limits = { maxInputBytes: 32 * 1024 * 1024, maxOutputBytes: 64 * 1024 * 1024, maxCoefficientBytes: 64 * 1024 * 1024, maxBlocks: 524288 };
+test("all coefficients, sampling and transposed DQT match independent native records", async () => {
+  for (const [source, reference, record, perfect] of [
+    ["partial-mcu-oriented", "partial-mcu-rotated-reference", expected.partial, false],
+    ["complete-mcu", "complete-mcu-reference", expected.complete, true],
+  ] as const) {
+    assert.deepEqual(read(fixture(reference)), record);
+    const output = await rotateJpeg90(fixture(source), perfect, limits, new AbortController().signal);
+    assert.deepEqual(read(output), record);
+  }
+  assert.notDeepEqual(read(fixture("partial-mcu-lossy-control")), expected.partial);
+});

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { parseMkv, probeMkv, serializeMkv } from "./containers/mkv.js";
-import { writeVintSize } from "./containers/ebml.js";
+import { readVint, writeVintSize } from "./containers/ebml.js";
 
 it("reports native FFmpeg track dispositions and preserves them when remuxing", () => {
   const bytes = readFileSync(new URL("./fixtures/track-dispositions.mkv", import.meta.url));
@@ -49,3 +49,44 @@ it("applies Matroska defaults and reads every supported track flag independently
     }
   }
 });
+
+// Native FFmpeg 7.0.2 omits FlagOriginal when both original and dub are set.
+for (const { disposition, flag } of [
+  { disposition: { original: 1 }, flag: 1 },
+  { disposition: { dub: 1 }, flag: 0 },
+  { disposition: { original: 1, dub: 1 }, flag: undefined },
+  { disposition: { dub: 1, original: 1 }, flag: undefined }
+]) {
+  it(`stores the native Matroska FlagOriginal for ${Object.keys(disposition).join("+")}`, () => {
+    const source = parseMkv(readFileSync(new URL("./fixtures/track-dispositions.mkv", import.meta.url)));
+    const tracks = source.tracks.map((track, index) => index === 1
+      ? { ...track, disposition: { ...track.disposition, ...disposition } } : track);
+    const output = serializeMkv({ ...source, tracks });
+    const flags: (number | undefined)[] = [];
+    const walk = (start: number, end: number) => {
+      for (let offset = start; offset < end;) {
+        const id = readVint(output, offset, false)!;
+        const size = readVint(output, offset + id.length, true)!;
+        offset += id.length + size.length;
+        const stop = size.unknownSize ? end : offset + size.value;
+        assert.ok(stop <= end);
+        if (id.value === 0xae) flags.push(undefined);
+        if ([0x18538067, 0x1654ae6b, 0xae].includes(id.value)) walk(offset, stop);
+        if (id.value === 0x55ae) flags[flags.length - 1] =
+          output.subarray(offset, stop).reduce((value, byte) => value * 256 + byte, 0);
+        offset = stop;
+      }
+    };
+    walk(0, output.length);
+    assert.deepEqual(flags, [undefined, flag, undefined]);
+    assert.deepEqual(probeMkv(output).streams.map(({ disposition: d }) => [d.original, d.dub]),
+      [[0, 0], [flag === 1 ? 1 : 0, flag === 0 ? 1 : 0], [0, 0]]);
+    const actual = parseMkv(output).tracks;
+    const contents = (track: typeof tracks[number]) => [track.id, track.type, track.language,
+      track.samples.map(sample => [sample.pts, sample.duration, Buffer.from(sample.data)])];
+    assert.deepEqual(actual.map(contents), source.tracks.map(contents));
+    assert.deepEqual(actual.map(track => track.disposition), source.tracks.map((track, index) =>
+      index === 1 && flag !== undefined ? { ...track.disposition, original: flag, dub: 1 - flag }
+        : track.disposition));
+  });
+}

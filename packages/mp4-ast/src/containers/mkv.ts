@@ -1131,6 +1131,8 @@ export function serializeMkv(
     if (seekPreRollNs !== undefined) entryParts.push(makeEbmlUint(0x56bb, seekPreRollNs));
 
     for (const [id, name] of Object.entries(TRACK_DISPOSITIONS)) {
+      // Matroska cannot represent a track as both original and dubbed.
+      if (name === "original" && trk.disposition?.original && trk.disposition.dub) continue;
       const value = name === "original"
         ? trk.disposition?.original ? 1 : trk.disposition?.dub ? 0 : undefined
         : trk.disposition?.[name];

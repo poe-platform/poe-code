@@ -1,3 +1,4 @@
+import { retainedWindowScratch } from "./retained-window-scratch.js";
 import { compositeInks, createInkSurface, inkSurfaces } from "./overprint.js";
 import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import {pngPasses, writePngPixels} from "safe-bash-byte-codec-engine";
@@ -1609,8 +1610,6 @@ function containsBackdropGroup(operations: readonly PdfPaintOperation[]): boolea
 type RetainedImageSampler = Awaited<ReturnType<typeof prepareRetainedImageSampler>>;
 /** One sampler (16 KiB of pixel cache) shared by sequential page windows. */
 export interface RetainedImageSamplerCache {
-  /** Private to one retained pixel iterator; nested layers never borrow it. */
-  windowScratch?: { rgba?: Uint8Array };
   current?: { image: PdfEvaluatedImage; widthScale: number; heightScale: number; sampler: RetainedImageSampler };
 }
 interface RasterImageInput {
@@ -2145,7 +2144,7 @@ export async function renderOperationStreamWindow(page: Pick<PdfDisplayList, "wi
     } catch (error) { failed = true; throw error; }
     finally { try { await source.return?.(); } catch (error) { if (!failed) await Promise.reject(error); } }
   }
-  const input: RasterOperationInput = { windowScratch: samplerCache.windowScratch, requested: false, next: undefined, compositing: typeof operations !== "function" && !!(operations.effects & 1) };
+  const input: RasterOperationInput = { windowScratch: retainedWindowScratch.get(samplerCache), requested: false, next: undefined, compositing: typeof operations !== "function" && !!(operations.effects & 1) };
   if (!options.transparent && typeof operations === "function") for await (const operation of cursor(operations)) {
     if (hasCompositingEffects([operation])) { input.compositing = true; break; }
   }

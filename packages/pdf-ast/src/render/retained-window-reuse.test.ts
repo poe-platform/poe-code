@@ -1,3 +1,4 @@
+import { retainedWindowScratch } from "./retained-window-scratch.js";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { afterEach, expect, it, vi } from "vitest";
 import { cosDict, cosName, cosNumber, dictSet } from "../ast.js";
@@ -71,7 +72,8 @@ it("isolates interleaved renders and discards cancelled scratch without changing
 });
 
 it("matches row scratch as well as RGBA length, clears reused scratch and excludes overprint", async () => {
-  const cache: raster.RetainedImageSamplerCache = { windowScratch: {} };
+  const cache: raster.RetainedImageSamplerCache = {};
+  retainedWindowScratch.set(cache, {});
   const page = { width: 16, height: 16 };
   async function* empty() { yield* []; }
   const options = { scale: 1, transparent: true };
@@ -86,5 +88,5 @@ it("matches row scratch as well as RGBA length, clears reused scratch and exclud
   expect(reshaped.data.buffer.byteLength).toBe(8 * 8 * 4 + 8);
   const overprint = await raster.renderOperationStreamWindow(page, empty, { x: 0, y: 8, width: 8, height: 8 }, { ...options, overprint: true }, cache);
   expect(overprint.data.buffer).not.toBe(reshaped.data.buffer);
-  expect(cache.windowScratch!.rgba).toBe(reshaped.data);
+  expect(retainedWindowScratch.get(cache)!.rgba).toBe(reshaped.data);
 });

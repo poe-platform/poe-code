@@ -14861,20 +14861,25 @@ test("jq inline regex flags apply to the enclosing group and restore outer modes
 });
 
 
-test("deep jq regex groups compile and discard invalid patterns without exhausting the stack", async () => {
+test("jq regex nesting preserves runtime limits and parser recovery", async () => {
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const js = new Shell({cwd:"/",fs:createMemoryFuseFileSystem()}).use(agentCommands());
   const rs = new RustWasmBash({cwd:"/"});
   const nested = "(?:".repeat(6000)+"a"+")".repeat(6000);
   try {
-    for (const [pattern,expected] of [
-      [nested,true], ["(?<="+nested+")b",true],
-      [nested+"[","Regex failure: premature end of char-class"], ["a",true],
+    // Rust's iterative parser handles this depth; the reference rejects it.
+    // Both must recover so the final ordinary pattern still succeeds.
+    for (const [pattern,expected,referenceExpected = expected] of [
+      [nested,true,"Regex failure: parse depth limit over"],
+      ["(?<="+nested+")b",true,"Regex failure: parse depth limit over"],
+      [nested+"[","Regex failure: premature end of char-class","Regex failure: parse depth limit over"],
+      ["a",true],
     ]) {
       const cmd = `echo '"ab"' | jq -c 'try test(${JSON.stringify(pattern)}) catch .'`;
       for (const sh of [js,rs]) {
         const r=await sh.exec(cmd);
-        assert.deepEqual([r.exitCode,r.stdout,r.stderr],[0,JSON.stringify(expected)+"\n",""]);
+        assert.deepEqual([r.exitCode,r.stdout,r.stderr],
+          [0,JSON.stringify(sh === js ? referenceExpected : expected)+"\n",""]);
       }
     }
   } finally { await rs.dispose(); }

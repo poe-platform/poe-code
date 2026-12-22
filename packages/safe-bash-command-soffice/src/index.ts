@@ -1,3 +1,4 @@
+import {paintOdtPictureGlow} from "./odt-picture-glow.js";
 import {paintOdtPictureDrawShadow} from "./odt-picture-draw-shadow.js";
 import {paintOdtPictureFrame} from "./odt-picture-borders.js";
 import {docxWord97Deletions} from "./docx-word97-deletions.js";
@@ -3699,6 +3700,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   }
                   pictureOpacity(active.image.opacity);
                   paintOdtPictureFrame(page, active.image.frameBorders, imageLeft, imageBottom, width, height, active.image.frameShadow, active.image.framePadding);
+                  paintOdtPictureGlow(doc, page, active.image.drawGlow, imageLeft, imageBottom, width, height);
                   paintOdtPictureDrawShadow(doc, page, active.image.drawShadow, imageLeft, imageBottom, width, height);
                   if (active.image.rotation) {
                     const nodes = page.getContentAst(), drawing = nodes.pop()!;
@@ -4755,6 +4757,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         pictureOpacity(block.imageOpacity);
         paintOdtPictureFrame(page, block.frameBorders, imageLeft, imageTop - h, w, h, block.frameShadow, block.framePadding);
+        paintOdtPictureGlow(doc, page, block.drawGlow, imageLeft, imageTop - h, w, h);
         paintOdtPictureDrawShadow(doc, page, block.drawShadow, imageLeft, imageTop - h, w, h);
         if (block.rotation) {
           const content = page.getContentAst(), drawing = content.pop()!;

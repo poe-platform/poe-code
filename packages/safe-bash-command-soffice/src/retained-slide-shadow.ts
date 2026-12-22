@@ -3,11 +3,16 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import type { RetainedPdf } from "./retained-pdf-storage.js";
 
 /** Two object-local masks, capped independently of page size and blur radius. */
-export function* shadowMask(width: number, height: number, geometry: number, blur: number): Generator<void, {mask: Uint8Array; columns: number; rows: number; extentX: number; extentY: number}> {
-  const extentX = width + 2 * blur, extentY = height + 2 * blur;
-  const scale = Math.min(300 / 72, Math.sqrt(250000 / (extentX * extentY)), 4096 / Math.max(extentX, extentY));
+export function* shadowMask(width: number, height: number, geometry: number, blur: number, grow = 0): Generator<void, {mask: Uint8Array; columns: number; rows: number; extentX: number; extentY: number}> {
+  const margin = blur + grow;
+  const extentX = width + 2 * margin, extentY = height + 2 * margin;
+  const scale = Math.min((grow ? 600 : 300) / 72, Math.sqrt(250000 / (extentX * extentY)), 4096 / Math.max(extentX, extentY));
   const columns = Math.max(1, Math.floor(extentX * scale)), rows = Math.max(1, Math.floor(extentY * scale));
   const count = columns * rows;
+  // Glow expands a binary silhouette at printer resolution before the blur.
+  const dilation = Math.floor(Math.ceil(margin * scale) / 2);
+  const insetX = Math.ceil(margin * columns / extentX) - dilation;
+  const insetY = Math.ceil(margin * rows / extentY) - dilation;
   // Two bounded object masks; retained PDF payloads use the caller's paged storage.
   let mask = new Uint8Array(count), target = new Uint8Array(count);
   const corner = Math.min(width, height) / 6;
@@ -15,6 +20,10 @@ export function* shadowMask(width: number, height: number, geometry: number, blu
     const py = (row + 0.5) * extentY / rows - blur;
     for (let col = 0; col < columns; col++) {
       const px = (col + 0.5) * extentX / columns - blur;
+      if (grow) {
+        if (col >= insetX && col < columns - insetX && row >= insetY && row < rows - insetY) mask[row * columns + col] = 255;
+        continue;
+      }
       if (geometry !== 0 && (px < 0 || px > width || py < 0 || py > height)) continue;
       const nx = Math.abs(2 * px / width - 1), ny = Math.abs(2 * py / height - 1);
       const dx = Math.max(corner - px, px - (width - corner), 0), dy = Math.max(corner - py, py - (height - corner), 0);
@@ -33,7 +42,7 @@ export function* shadowMask(width: number, height: number, geometry: number, blu
   // work linear in the mask size, independent of the authored radius.
   for (const vertical of [false, true]) {
     const length = vertical ? rows : columns, lines = vertical ? columns : rows;
-    const radius = Math.max(2, Math.floor(blur * (vertical ? rows / extentY : columns / extentX)));
+    const radius = Math.max(2, grow ? dilation : Math.floor(blur * (vertical ? rows / extentY : columns / extentX)));
     const divisor = (radius + 1) ** 2;
     const stride = vertical ? columns : 1;
     for (let line = 0; line < lines; line++) {
@@ -59,8 +68,8 @@ export function* shadowMask(width: number, height: number, geometry: number, blu
   return {mask, columns, rows, extentX, extentY};
 }
 
-export async function renderSlideShadow(pdf: RetainedPdf, storage: PagedStorage, signal: AbortSignal, x: number, top: number, width: number, height: number, geometry: number, color: number, opacity: number, blur: number): Promise<void> {
-  const steps = shadowMask(width, height, geometry, blur);
+export async function renderSlideShadow(pdf: RetainedPdf, storage: PagedStorage, signal: AbortSignal, x: number, top: number, width: number, height: number, geometry: number, color: number, opacity: number, blur: number, grow = 0): Promise<void> {
+  const steps = shadowMask(width, height, geometry, blur, grow);
   let step = steps.next();
   while (!step.done) { await yieldTurn(signal); step = steps.next(); }
   const {mask, columns, rows, extentX, extentY} = step.value, count = mask.length;
@@ -87,5 +96,5 @@ export async function renderSlideShadow(pdf: RetainedPdf, storage: PagedStorage,
       size += item.value.length; await yieldTurn(signal);
     }
   } finally { await reader.cancel(); reader.releaseLock(); }
-  await pdf.image({width:columns,height:rows,components:3,jpeg:false,position,size,alpha}, {x:x-blur,y:top-height-blur,width:extentX,height:extentY});
+  await pdf.image({width:columns,height:rows,components:3,jpeg:false,position,size,alpha}, {x:x-blur-grow,y:top-height-blur-grow,width:extentX,height:extentY});
 }

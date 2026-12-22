@@ -542,7 +542,7 @@ export class RetainedPdf {
       }
     }
   }
-  async image(image: NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>, placement: {x: number; y: number; width: number; height: number; rotation?: number}, crop?: RetainedImage["crop"], opacity = 1, frameBorders?: RetainedImage["frameBorders"], frameShadow?: RetainedImage["frameShadow"], framePadding?: RetainedImage["framePadding"], drawShadow?: RetainedImage["drawShadow"]): Promise<void> {
+  async image(image: NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>, placement: {x: number; y: number; width: number; height: number; rotation?: number}, crop?: RetainedImage["crop"], opacity = 1, frameBorders?: RetainedImage["frameBorders"], frameShadow?: RetainedImage["frameShadow"], framePadding?: RetainedImage["framePadding"], drawShadow?: RetainedImage["drawShadow"], drawGlow?: RetainedImage["drawGlow"]): Promise<void> {
     if (opacity === 0) return;
     if (image.chart) { await renderDocxChart(this, this.storage, image, placement, this.context); return; }
     const rotation = placement.rotation ? docxImageRotationMatrix(placement.rotation, placement.x, placement.y, placement.width, placement.height).map(formatPdfNumber).join(" ") + " cm\n" : "";
@@ -551,6 +551,14 @@ export class RetainedPdf {
       await this.append(`q\n${rotation}`);
       await renderSlideShadow(this, this.storage, this.signal, left + drawShadow.x, top - drawShadow.y,
         Math.abs(placement.width), Math.abs(placement.height), 0, drawShadow.color, drawShadow.opacity, drawShadow.blur);
+      await this.append("Q\n");
+    }
+    if (drawGlow) {
+      const {radius, color, opacity} = drawGlow;
+      const left = Math.min(placement.x, placement.x + placement.width), top = Math.max(placement.y, placement.y + placement.height);
+      await this.append(`q\n${rotation}`);
+      await renderSlideShadow(this, this.storage, this.signal, left, top,
+        Math.abs(placement.width), Math.abs(placement.height), 0, color, opacity, radius / 2, radius / 2);
       await this.append("Q\n");
     }
     const values = [image.width, image.height, image.components, Number(image.jpeg), image.position, image.size, image.alpha];

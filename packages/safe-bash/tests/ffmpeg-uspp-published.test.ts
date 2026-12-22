@@ -5,6 +5,7 @@ import { inflateSync } from "node:zlib";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
 import qualityFixtures from "./fixtures/uspp-quality.json" with { type: "json" };
+import quantizerFixtures from "./fixtures/uspp-qp.json" with { type: "json" };
 
 // Recorded FFmpeg 7.0.2 output for four moving gray frames, including motion search.
 test("bundled uspp preserves native pixels and all four frames through EOF", async t => {
@@ -28,8 +29,8 @@ test("bundled uspp preserves native pixels and all four frames through EOF", asy
     "2158221cf4950c9ddc9a2b8900b3dea8f5bcab811e4ee9f1b95a52f0cc86aec4");
 });
 
-// Recorded FFmpeg 7.0.2 output: quality varies while qp stays at 16.
-for (const fixture of qualityFixtures) {
+// Recorded FFmpeg 7.0.2 output: quality varies at qp=16; qp varies at quality=2.
+for (const fixture of [...qualityFixtures, ...quantizerFixtures]) {
   test(`bundled uspp preserves every YUV420P byte: ${fixture.name}`, async t => {
     const fs = createMemoryFuseFileSystem();
     t.after(() => fs.destroy());

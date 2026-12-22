@@ -499,7 +499,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const insertions = docx ? await retainOdtDocxInsertions(xml, storage, signal) : undefined;
   let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
-    if (token.kind === "start-name" && ["text:alphabetical-index-mark", "text:alphabetical-index-mark-start", "text:chapter", "text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:text-input", "text:drop-down", "text:placeholder", "text:variable-set", "text:variable-get", "text:word-count", "text:sequence", "text:sequence-ref", "text:bookmark-ref", "text:reference-ref", "text:reference-mark", "text:page-number", "text:page-count", "text:character-count", "text:paragraph-count", "text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator", "text:user-defined", "text:editing-cycles", "text:editing-duration", "text:time", "text:date", "text:creation-date", "text:modification-date", "text:print-date", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
+    if (token.kind === "start-name" && ["text:bibliography-mark", "text:alphabetical-index-mark", "text:alphabetical-index-mark-start", "text:chapter", "text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:text-input", "text:drop-down", "text:placeholder", "text:variable-set", "text:variable-get", "text:word-count", "text:sequence", "text:sequence-ref", "text:bookmark-ref", "text:reference-ref", "text:reference-mark", "text:page-number", "text:page-count", "text:character-count", "text:paragraph-count", "text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator", "text:user-defined", "text:editing-cycles", "text:editing-duration", "text:time", "text:date", "text:creation-date", "text:modification-date", "text:print-date", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
   }
   const indexMarks = docx ? await retainOdtIndexMarks(xml, storage, signal) : undefined;
   const referenceMarks = docx ? await retainOdtReferenceMarks(xml, storage, signal) : undefined;
@@ -867,6 +867,39 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           await markup("<w:r>"); await runProperties(token.range.start);
           await markup('<w:fldChar w:fldCharType="end"/></w:r>');
         }
+        collapseSpace = false;
+      } else if (token.kind === "start-name" && await name(token) === "text:bibliography-mark") {
+        let attribute = "", empty = false;
+        let identifier: SofficeSnapshot | undefined, title: SofficeSnapshot | undefined;
+        for (;;) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done) return;
+          const part = next.value;
+          if (part.kind === "start-end") { empty = Boolean(part.empty); break; }
+          if (part.kind === "attribute-name") attribute = await name(part);
+          if (part.kind === "attribute-value" && (attribute === "text:identifier" || attribute === "text:title")) {
+            const value = await retainXmlText(storage, xml.read(part.range), signal, false);
+            if (attribute === "text:identifier") identifier = value;
+            else title = value;
+          }
+        }
+        // Writer exports the title, not the ODT display cache or bibliography metadata.
+        if (!empty) for (;;) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done || next.value.kind === "end-name" && await name(next.value) === "text:bibliography-mark") break;
+        }
+        await markup("<w:r>"); await runProperties(token.range.start);
+        await markup('<w:fldChar w:fldCharType="begin"/></w:r><w:r>'); await runProperties(token.range.start);
+        await markup('<w:instrText xml:space="preserve"> CITATION  "');
+        if (identifier) await add(await escaped(identifier, true));
+        await markup('"</w:instrText></w:r><w:r>'); await runProperties(token.range.start);
+        await markup('<w:fldChar w:fldCharType="separate"/></w:r><w:r>'); await runProperties(token.range.start);
+        await markup('<w:t xml:space="preserve">');
+        if (title) await add(await escaped(title));
+        await markup('</w:t></w:r><w:r>'); await runProperties(token.range.start);
+        await markup('<w:fldChar w:fldCharType="end"/></w:r>');
         collapseSpace = false;
       } else if (token.kind === "start-name" && await name(token) === "text:placeholder") {
         let attribute = "", empty = false, alias: SofficeSnapshot | undefined;

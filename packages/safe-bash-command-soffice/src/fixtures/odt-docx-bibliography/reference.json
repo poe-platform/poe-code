@@ -1,0 +1,106 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 WASM, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; recorded ODT to DOCX exports. No customXml bibliography parts or original author/publisher metadata.",
+  "cases": [
+    {
+      "name": "word-citations-article",
+      "sha256": "85591f4d5cd233ea6c7264dac1ebf4768a30f2db6d602591a52c193995134df9",
+      "paragraphs": [
+        "BEFORE Analytical Notes AFTER.",
+        "BODY SECOND."
+      ],
+      "fields": [
+        {
+          "instruction": " CITATION  \"Ada2020\"",
+          "result": "Analytical Notes",
+          "paragraph": 0,
+          "start": 7,
+          "end": 23
+        }
+      ]
+    },
+    {
+      "name": "word-citations-book",
+      "sha256": "7f9afa161f30d03b000e696794b67527353b39b0789f738107829cc95097a38c",
+      "paragraphs": [
+        "BEFORE Analytical Notes AFTER.",
+        "BODY SECOND."
+      ],
+      "fields": [
+        {
+          "instruction": " CITATION  \"Ada2020\"",
+          "result": "Analytical Notes",
+          "paragraph": 0,
+          "start": 7,
+          "end": 23
+        }
+      ]
+    },
+    {
+      "name": "word-citations-plain",
+      "sha256": "e8763ac91523d8ea21e8ceb75fc0e14747722953f5670097e74da3907d03f41e",
+      "paragraphs": [
+        "BEFORE [Ada2020] AFTER.",
+        "BODY SECOND."
+      ],
+      "fields": []
+    },
+    {
+      "name": "word-citations-stale-cache",
+      "sha256": "77a3c53303cdedfc8dc5de51abf1e7b962db0aa6bcb28fd0cdc4055319b12a63",
+      "paragraphs": [
+        "BEFORE Analytical Notes AFTER.",
+        "BODY SECOND."
+      ],
+      "fields": [
+        {
+          "instruction": " CITATION  \"Ada2020\"",
+          "result": "Analytical Notes",
+          "paragraph": 0,
+          "start": 7,
+          "end": 23
+        }
+      ]
+    },
+    {
+      "name": "word-citations-two-citations",
+      "sha256": "1a3c3bd828b99bdb75bca34d42aa08c75a1ddf1ef6b6449a63e9caf34efc8d72",
+      "paragraphs": [
+        "BEFORE Analytical Notes and Compiler Notes AFTER.",
+        "BODY SECOND."
+      ],
+      "fields": [
+        {
+          "instruction": " CITATION  \"Ada2020\"",
+          "result": "Analytical Notes",
+          "paragraph": 0,
+          "start": 7,
+          "end": 23
+        },
+        {
+          "instruction": " CITATION  \"Grace2021\"",
+          "result": "Compiler Notes",
+          "paragraph": 0,
+          "start": 28,
+          "end": 42
+        }
+      ]
+    },
+    {
+      "name": "word-citations-web",
+      "sha256": "f2e1df876843abfb80e9b6785234ac13fe62cc8179337ae8d4db4ff7d28fa3ad",
+      "paragraphs": [
+        "BEFORE Analytical Notes AFTER.",
+        "BODY SECOND."
+      ],
+      "fields": [
+        {
+          "instruction": " CITATION  \"Ada2020\"",
+          "result": "Analytical Notes",
+          "paragraph": 0,
+          "start": 7,
+          "end": 23
+        }
+      ]
+    }
+  ]
+}

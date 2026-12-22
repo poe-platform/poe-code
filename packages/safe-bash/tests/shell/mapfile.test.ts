@@ -180,6 +180,20 @@ for (const extension of [false, true]) {
 
 for (const command of ["mapfile", "readarray"]) {
   for (const [callback, expected] of [
+    ["declare -gn dest=y", "0 x=[aa] y=[saved bb cc]\n"],
+    ["true", "0 x=[aa bb cc] y=[saved]\n"],
+  ] as const) {
+    test(`${command} follows the destination nameref after callback: ${callback}`, async context => {
+      const { shell } = setup({ env: { LC_ALL: "C" } });
+      context.after(() => shell.dispose());
+      const result = await shell.exec(`x=(old); y=(saved); declare -n dest=x; cb() { if [[ $1 == 1 ]]; then ${callback}; fi; }; ${command} -t -c 1 -C cb dest <<< $'aa\\nbb\\ncc'; say "$? x=[\${x[*]}] y=[\${y[*]}]"`);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, "");
+      assert.equal(result.stdout, expected);
+    });
+  }
+
+  for (const [callback, expected] of [
     ["A=(changed); local A=temp", ["changed", "two", "three"]],
     ["local A=temp; A=(hidden)", ["one", "two", "three"]],
   ] as const) {

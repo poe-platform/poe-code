@@ -1,0 +1,110 @@
+[
+  {
+    "name": "8/zoneplate/kt2/active",
+    "source": "zoneplate=size=8x6:rate=4:duration=1:kx=13:ky=9:kt=7:kx2=12:ky2=11:sar=1/1:precision=10:kt2=37",
+    "bytes": 576,
+    "sha256": "70c6ebe2714ced5bb0b9757a51688ff071b1a2d731aee246fe41c30c08e11a7f"
+  },
+  {
+    "name": "8/zoneplate/kt2/baseline",
+    "source": "zoneplate=size=8x6:rate=4:duration=1:kx=13:ky=9:kt=7:kx2=12:ky2=11:sar=1/1:precision=10:kt2=9",
+    "bytes": 576,
+    "sha256": "780fa7c00ac39c1bc599ec5f374ad7b3f8e74cb800f8622ec680e5304abedcca"
+  },
+  {
+    "name": "16/zoneplate/kt2/active",
+    "source": "zoneplate=size=16x12:rate=4:duration=1:kx=13:ky=9:kt=7:kx2=12:ky2=11:sar=1/1:precision=10:kt2=37",
+    "bytes": 2304,
+    "sha256": "d453350cc962b573e7c7ed693f5b9d97ec6a9ff1eb5e0b1caede9901ad479f08"
+  },
+  {
+    "name": "16/zoneplate/kt2/baseline",
+    "source": "zoneplate=size=16x12:rate=4:duration=1:kx=13:ky=9:kt=7:kx2=12:ky2=11:sar=1/1:precision=10:kt2=9",
+    "bytes": 2304,
+    "sha256": "b5bafb9a79af9e8b64b14aa686a334682909964b7f9e6264940f562dec151d09"
+  },
+  {
+    "name": "24/zoneplate/kt2/active",
+    "source": "zoneplate=size=24x18:rate=4:duration=1:kx=13:ky=9:kt=7:kx2=12:ky2=11:sar=1/1:precision=10:kt2=37",
+    "bytes": 5184,
+    "sha256": "ee0f15231f21c1b56914bcb9479af575ef79c45c75db4fad13d56fa39404499a"
+  },
+  {
+    "name": "24/zoneplate/kt2/baseline",
+    "source": "zoneplate=size=24x18:rate=4:duration=1:kx=13:ky=9:kt=7:kx2=12:ky2=11:sar=1/1:precision=10:kt2=9",
+    "bytes": 5184,
+    "sha256": "9bff0e5f46293534d4ff42fc9069b7f5cfba40985a7a483a224b87802add1240"
+  },
+  {
+    "name": "8/zoneplate/kx2/active",
+    "source": "zoneplate=size=8x6:rate=4:duration=1:kx=13:ky=9:kt=7:ky2=11:kt2=9:sar=1/1:precision=10:kx2=37",
+    "bytes": 576,
+    "sha256": "63d1ad8b138b9bbd375e2e4a0d3249a19a418a5a05c23c8b54fa91c830e6ea16"
+  },
+  {
+    "name": "8/zoneplate/kx2/baseline",
+    "source": "zoneplate=size=8x6:rate=4:duration=1:kx=13:ky=9:kt=7:ky2=11:kt2=9:sar=1/1:precision=10:kx2=12",
+    "bytes": 576,
+    "sha256": "780fa7c00ac39c1bc599ec5f374ad7b3f8e74cb800f8622ec680e5304abedcca"
+  },
+  {
+    "name": "16/zoneplate/kx2/active",
+    "source": "zoneplate=size=16x12:rate=4:duration=1:kx=13:ky=9:kt=7:ky2=11:kt2=9:sar=1/1:precision=10:kx2=37",
+    "bytes": 2304,
+    "sha256": "ef3b50f8363d0a9678f985a73bbddb4503479b26610b3d105d32be62cf478595"
+  },
+  {
+    "name": "16/zoneplate/kx2/baseline",
+    "source": "zoneplate=size=16x12:rate=4:duration=1:kx=13:ky=9:kt=7:ky2=11:kt2=9:sar=1/1:precision=10:kx2=12",
+    "bytes": 2304,
+    "sha256": "b5bafb9a79af9e8b64b14aa686a334682909964b7f9e6264940f562dec151d09"
+  },
+  {
+    "name": "24/zoneplate/kx2/active",
+    "source": "zoneplate=size=24x18:rate=4:duration=1:kx=13:ky=9:kt=7:ky2=11:kt2=9:sar=1/1:precision=10:kx2=37",
+    "bytes": 5184,
+    "sha256": "c33e1f6046d5d5ad9e655dd5e4c5ff0263507e703950f7f41f9771a2b50b473c"
+  },
+  {
+    "name": "24/zoneplate/kx2/baseline",
+    "source": "zoneplate=size=24x18:rate=4:duration=1:kx=13:ky=9:kt=7:ky2=11:kt2=9:sar=1/1:precision=10:kx2=12",
+    "bytes": 5184,
+    "sha256": "9bff0e5f46293534d4ff42fc9069b7f5cfba40985a7a483a224b87802add1240"
+  },
+  {
+    "name": "8/zoneplate/ky2/active",
+    "source": "zoneplate=size=8x6:rate=4:duration=1:kx=13:ky=9:kt=7:kx2=12:kt2=9:sar=1/1:precision=10:ky2=37",
+    "bytes": 576,
+    "sha256": "ef38b846fa283d7414b93019572c4763b67cbfe07c1bb935b7a0f0e7b2c40a73"
+  },
+  {
+    "name": "8/zoneplate/ky2/baseline",
+    "source": "zoneplate=size=8x6:rate=4:duration=1:kx=13:ky=9:kt=7:kx2=12:kt2=9:sar=1/1:precision=10:ky2=11",
+    "bytes": 576,
+    "sha256": "780fa7c00ac39c1bc599ec5f374ad7b3f8e74cb800f8622ec680e5304abedcca"
+  },
+  {
+    "name": "16/zoneplate/ky2/active",
+    "source": "zoneplate=size=16x12:rate=4:duration=1:kx=13:ky=9:kt=7:kx2=12:kt2=9:sar=1/1:precision=10:ky2=37",
+    "bytes": 2304,
+    "sha256": "0f33d38010b0de04a493bfe0f5b1cc817d8f8a7abd2e5c10a5d77988e69cdde5"
+  },
+  {
+    "name": "16/zoneplate/ky2/baseline",
+    "source": "zoneplate=size=16x12:rate=4:duration=1:kx=13:ky=9:kt=7:kx2=12:kt2=9:sar=1/1:precision=10:ky2=11",
+    "bytes": 2304,
+    "sha256": "b5bafb9a79af9e8b64b14aa686a334682909964b7f9e6264940f562dec151d09"
+  },
+  {
+    "name": "24/zoneplate/ky2/active",
+    "source": "zoneplate=size=24x18:rate=4:duration=1:kx=13:ky=9:kt=7:kx2=12:kt2=9:sar=1/1:precision=10:ky2=37",
+    "bytes": 5184,
+    "sha256": "d8610247a0fef3bee682031e64409ca50e8e441988b2ef8eca5763fc675ae2f5"
+  },
+  {
+    "name": "24/zoneplate/ky2/baseline",
+    "source": "zoneplate=size=24x18:rate=4:duration=1:kx=13:ky=9:kt=7:kx2=12:kt2=9:sar=1/1:precision=10:ky2=11",
+    "bytes": 5184,
+    "sha256": "9bff0e5f46293534d4ff42fc9069b7f5cfba40985a7a483a224b87802add1240"
+  }
+]

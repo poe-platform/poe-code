@@ -887,13 +887,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if (paragraph.shaped) {
             await pdf.append("q\n");
             if (clip) await pdf.append(`${x + overflow} ${bottom + (vertical?.bottom ?? 0)} ${cellWidth - overflow} ${Math.max(0, height - (vertical?.top ?? 0) - (vertical?.bottom ?? 0))} re W n\n`);
+            await pdf.append("BT\n");
             let glyph = paragraph.shaped.glyphs[0];
             for await (const segment of "segments" in paragraph.shaped ? paragraph.shaped.segments() : [{line: paragraph.shaped, left: 0}]) {
               await pdf.shapedLine(segment.line, x + (paragraph.inset ?? 6) + segment.left, top - 16 - paragraph.top! - offsetY, textOriginOffset);
               glyph ??= segment.line.glyphs[0];
             }
             await emitDocxComments(Infinity, (_offset, shapedX) => x + (paragraph.inset ?? 6) + (shapedX ?? 0), glyph?.size, glyph?.style?.bold, glyph?.style?.italic, glyph?.style?.fontFamily);
-            await pdf.append("Q\n");
+            await pdf.append("ET\nQ\n");
             continue;
           }
           let line = 0, characterPosition = 0;

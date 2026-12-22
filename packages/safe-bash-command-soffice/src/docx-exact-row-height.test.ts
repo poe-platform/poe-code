@@ -133,3 +133,14 @@ for (const failure of ["output limit", "cancellation"] as const) it(`preserves e
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
   } finally { await fs.destroy(); }
 });
+
+it("preserves each cell's clip after shaped text and restores following paragraph paint", async () => {
+  const result = await convert(document(`<w:tbl>${row("Overflow", 40)}${row("Plain", 40)}</w:tbl>${paragraph("After")}`), "soffice");
+  assert.equal(result.exitCode, 0, result.stderr);
+  const page = PdfDocument.load(result.output).getPage(0), glyphs = page.evaluateDisplayList().glyphs;
+  assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "OverflowBetaPlainBetaAfter");
+  for (const glyph of glyphs.slice(0, -5)) {
+    assert.ok(glyph.clipPaths?.length, `${glyph.unicode} retains its cell clip after a ligature`);
+  }
+  assert.equal(page.extractPage({clipText: true}).blocks.flatMap(block => block.lines.flatMap(line => line.words.map(word => word.text))).join(""), "After", "following paragraph remains visible outside the table clips");
+});

@@ -4,9 +4,32 @@ import { decodeImage, encodeImage } from "@poe-code/image-ast";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createMagickCommand, runMagickCli, runMagickCliSync } from "./index.js";
+import q16 from "./fixtures/cdl-q16.json" with { type: "json" };
 
 const source = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAQAAAABCAIAAAB2XpiaAAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAAGYktHRAD/AP8A/6C9p5MAAAAldEVYdGRhdGU6Y3JlYXRlADIwMjYtMTEtMDdUMTM6MjE6NDArMDA6MDAiMC6kAAAAJXRFWHRkYXRlOm1vZGlmeQAyMDI2LTExLTA3VDEzOjIxOjQwKzAwOjAwU22WGAAAACh0RVh0ZGF0ZTp0aW1lc3RhbXAAMjAyNi0xMS0wN1QxMzoyMTo0MCswMDowMAR4t8cAAAAVSURBVAjXYxDUiAqoWLDPSO7OpRQAG4cFHJ1mLYwAAAAASUVORK5CYII="), character => character.charCodeAt(0));
 const desaturate = '<ColorCorrectionCollection><ColorCorrection id="grade"><SOPNode><Slope>1 1 1</Slope><Offset>0 0 0</Offset><Power>1 1 1</Power></SOPNode><SatNode><Saturation>0</Saturation></SatNode></ColorCorrection></ColorCorrectionCollection>';
+
+it.each(q16.cases)("sync: matches recorded Q16 CDL pixels and dimensions: $name", ({ files: inputs, args, outputs }) => {
+    const files = new Map(Object.entries(inputs).map(([path, hex]) => [path, Buffer.from(hex, "hex")]));
+    const result = runMagickCliSync(args, files);
+    expect(result.exitCode, result.stderr).toBe(0);
+    for (const [path, hex] of Object.entries(outputs)) {
+        expect(Buffer.from(files.get(path)!).toString("hex")).toBe(hex);
+    }
+});
+
+for (const retained of [false, true]) it(`matches Q16 CDL rounding (retained=${retained})`, async () => {
+    const { files: inputs, args, outputs } = q16.cases.find(test => test.name === "17x13/active")!;
+    const files = new Map(Object.entries(inputs).map(([path, hex]) => [path, Buffer.from(hex, "hex")]));
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
+    const result = await runMagickCli(args, retained ? { filesystem: fs, cwd: "/" } : files);
+    expect(result.exitCode, result.stderr).toBe(0);
+    for (const [path, hex] of Object.entries(outputs)) {
+        expect(Buffer.from(retained ? await readFuseFile(fs, path) : files.get(path)!).toString("hex")).toBe(hex);
+    }
+});
 
     it.each([
         { name: "desaturation", xml: desaturate, expected: [39, 39, 39, 255, 114, 114, 114, 255, 78, 78, 78, 255, 204, 204, 204, 255] },

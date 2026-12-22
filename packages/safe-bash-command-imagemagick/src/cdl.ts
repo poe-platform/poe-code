@@ -26,14 +26,15 @@ export function* parseCdlSteps(bytes: Uint8Array): Generator<void, ColorCorrecti
 
 export function* cdlImageSteps<T extends RgbaImage>(image: T, grade: ColorCorrection): Generator<void, T, void> {
     const data = image.data.slice(), data16 = image.data16?.slice();
-    const input = image.data16 ?? image.data, range = image.data16 ? 65535 : 255;
+    const input = image.data16 ?? image.data, scale = image.data16 ? 1 : 257;
     for (let offset = 0; offset < data.length; offset += 4) {
         if (offset % 65536 === 0) yield;
-        const luma = 0.21267 * input[offset]! + 0.71526 * input[offset + 1]! + 0.07217 * input[offset + 2]!;
+        const luma = 0.21267 * (input[offset]! * scale) + 0.71526 * (input[offset + 1]! * scale) + 0.07217 * (input[offset + 2]! * scale);
         for (let channel = 0; channel < 3; channel++) {
-            const corrected = Math.max(0, Math.min(range, range * Math.pow(grade.slope[channel]! * input[offset + channel]! / range + grade.offset[channel]!, grade.power[channel]!)));
-            const value = Math.max(0, Math.min(range, luma + grade.saturation * (corrected - luma)));
-            data[offset + channel] = Math.round(value * 255 / range);
+            // Q16-HDRI stores both the correction map and the graded pixel as float32.
+            const corrected = Math.fround(Math.max(0, Math.min(65535, 65535 * Math.pow(grade.slope[channel]! * (input[offset + channel]! * scale) / 65535 + grade.offset[channel]!, grade.power[channel]!))));
+            const value = Math.fround(Math.max(0, Math.min(65535, luma + grade.saturation * (corrected - luma))));
+            data[offset + channel] = Math.round(value / 257);
             if (data16) data16[offset + channel] = Math.round(value);
         }
     }

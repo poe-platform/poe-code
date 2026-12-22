@@ -5353,18 +5353,19 @@ async function applyVideoFilterChain(
         const source = f.native;
         // Preserve native samples for packed RGB, grayscale and equally subsampled planar formats.
         if (source && source.rgba === f.data && source.width === f.width && source.height === f.height &&
-            [0, 5, 12, 14, 29, 30, 33, 34, 35, 45, 49, 62, 68, 104, 105].includes(source.format)) {
+            [0, 5, 12, 14, 29, 30, 33, 34, 35, 45, 49, 62, 68, 79, 104, 105].includes(source.format)) {
           budget.allocateMemory(source.pixels.length + f.data.byteLength);
           const pixels = new Uint8Array(source.pixels.length);
           const sampleBytes = [104, 105].includes(source.format) ? 8 : [34, 35].includes(source.format) ? 6 : [29, 30, 45, 49, 62, 68].includes(source.format) ? 2 : 1;
           const subsampling = [0, 12, 33, 45, 62].includes(source.format) ? 2 : 1;
           let offset = 0;
-          for (let plane = 0; plane < ([29, 30, 34, 35, 104, 105].includes(source.format) ? 1 : source.format === 33 ? 4 : 3); plane++) {
+          for (let plane = 0; plane < ([29, 30, 34, 35, 104, 105].includes(source.format) ? 1 : source.format === 33 || source.format === 79 ? 4 : 3); plane++) {
             const width = Math.ceil(f.width / (plane === 1 || plane === 2 ? subsampling : 1));
             const height = Math.ceil(f.height / (plane === 1 || plane === 2 ? subsampling : 1));
             for (let y = 0; y < height; y++) {
               if (y % 32 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
               for (let x = 0; x < width; x++) {
+                if (++work % 16384 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
                 const outputX = dir === 1 || dir === 3 ? height - 1 - y : y;
                 const outputY = dir === 2 || dir === 3 ? width - 1 - x : x;
                 const input = offset + (y * width + x) * sampleBytes;

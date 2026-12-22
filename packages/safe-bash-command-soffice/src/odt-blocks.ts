@@ -27,7 +27,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
   const styles = new Map<string, XmlElement>();
   const namedStyles = new Set<XmlElement>();
   const faceScopes = new Map<XmlElement, Map<string, XmlElement>>();
-  let word = false, bodyGlyphPaint = true;
+  let word = false, presentation = false, bodyGlyphPaint = true;
   let bibliographyPrefix = "[", bibliographySuffix = "]", bibliographyNumbered = false;
   let firstParagraph: XmlElement | undefined, firstMaster: XmlElement | undefined;
   const collect = (element: XmlElement, faces = new Map<string, XmlElement>(), pageStoryStyles = false) => {
@@ -331,7 +331,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     const colorInversion = local && ["true", "1"].includes(attribute(local, "color-inversion")?.trim() ?? "");
     const imageOpacity = odtPictureOpacity(local && attribute(local, "image-opacity"));
     const softEdgeRadius = local ? odtSoftEdgeRadius(attribute(local, "softedge-radius")) : undefined;
-    const placement = odtImagePlacement(attribute(element, "width"), attribute(element, "height"), attribute(element, "anchor-type"), attribute(element, "x"), attribute(element, "y"), word ? attribute(element, "anchor-page-number") : undefined);
+    const placement = odtImagePlacement(attribute(element, "width"), attribute(element, "height"), presentation ? "page" : attribute(element, "anchor-type"), attribute(element, "x"), attribute(element, "y"), word ? attribute(element, "anchor-page-number") : undefined);
     const tone = local ? odtPictureTone(attribute(local, "luminance"), attribute(local, "contrast"), attribute(local, "green"), attribute(local, "red")) : undefined;
     if (softEdgeRadius || colorInversion || tone || gamma !== 1 || blue || colorMode === "greyscale" || colorMode === "watermark" || colorMode?.trim() === "mono") {
       let decoded = imageBytes[0] === 137 ? decodePngImage(imageBytes) : decodeJpegImage(imageBytes);
@@ -355,12 +355,30 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
   const visit = (element: XmlElement, inBody = false) => {
     let body = element.localName === "text" || inBody && !["frame", "note", "annotation"].includes(element.localName);
     if (element.localName === "presentation") {
+      presentation = true;
       let slides = 0;
       for (const page of element.children) {
         if (page.localName !== "page" || attribute(page, "visibility") === "hidden") continue;
-        if (slides++) blocks.push({kind: "pageBreak"});
+        // Break at the preceding slide's size before selecting this slide's master.
+        if (slides++) blocks.push({kind: "pageBreak", pageSize: blocks.at(-1)!.pageSize!});
+        const selected = attribute(page, "master-page-name");
+        const master = selected ? styles.get(`master-page:${selected}`) : firstMaster;
+        const layoutName = master && attribute(master, "page-layout-name");
+        const properties = layoutName ? styles.get(`page-layout:${layoutName}`)?.children.find(child => child.localName === "page-layout-properties") : undefined;
+        const pageSize = {width: 612, height: 792};
+        for (const dimension of ["width", "height"] as const) {
+          const value = properties && attribute(properties, `page-${dimension}`);
+          if (value === undefined) continue;
+          const points = odtLength(value);
+          if (points <= 0 || points > 14400) throw new Error("Invalid ODT page dimension");
+          pageSize[dimension] = points;
+        }
+        const first = blocks.length;
         for (const child of page.children) visit(child);
+        if (blocks.length === first) blocks.push({kind: "paragraph", text: ""});
+        for (let index = first; index < blocks.length; index++) blocks[index]!.pageSize = pageSize;
       }
+      presentation = false;
       if (!blocks.length) blocks.push({kind: "paragraph", text: ""});
       return;
     }

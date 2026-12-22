@@ -5,7 +5,7 @@ import { it } from "node:test";
 import { PdfDocument, encodePng } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const previous = encode("previous PDF");
@@ -17,18 +17,32 @@ async function variant(change: (content: string) => string, media: Record<string
   entries.set("content.xml", encode(change(new TextDecoder().decode(entries.get("content.xml")))));
   return createStoredZipArchive({...Object.fromEntries(entries), ...media});
 }
-async function convert(input: Uint8Array, route: "command" | "file", failure?: string) {
+async function convert(input: Uint8Array, route: "command" | "file" | "sync" | "async", failure?: string) {
+  const original = input.slice();
+  const args = ["--headless", "--convert-to", "pdf", "/input.odp"];
+  if (route === "sync" || route === "async") {
+    const files = new Map([["/input.odp", input], ["/input.pdf", previous]]);
+    const result = route === "sync" ? runSofficeCliSync(args, files) : await runSofficeCli(args, files);
+    assert.equal(result.exitCode, failure ? 1 : 0, result.stderr);
+    assert.deepEqual(files.get("/input.odp"), original);
+    assert.deepEqual([...files.keys()].sort(), ["/input.odp", "/input.pdf"]);
+    if (failure) {
+      assert.ok(result.stderr.includes(failure), result.stderr);
+      assert.deepEqual(files.get("/input.pdf"), previous);
+      return;
+    }
+    return PdfDocument.load(files.get("/input.pdf")!);
+  }
   const fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/input.odp", input);
     await writeFuseFile(fs, "/input.pdf", previous);
     let diagnostic = "";
-    const args = ["--headless", "--convert-to", "pdf", "/input.odp"];
     const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); }};
     const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr})
       : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
     assert.equal(result.exitCode, failure ? 1 : 0, diagnostic);
-    assert.deepEqual(await readFuseFile(fs, "/input.odp"), input);
+    assert.deepEqual(await readFuseFile(fs, "/input.odp"), original);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.odp", "input.pdf"]);
     const output = await readFuseFile(fs, "/input.pdf");
     if (failure) {
@@ -40,9 +54,9 @@ async function convert(input: Uint8Array, route: "command" | "file", failure?: s
   } finally { await fs.destroy(); }
 }
 
-{
-  for (const name of ["control", "image"]) it(`retains the recorded ODP ${name} pixels and frame (command)`, async () => {
-    const pdf = (await convert(await fixture(name), "command"))!;
+for (const route of ["sync", "async", "command", "file"] as const) {
+  for (const name of ["control", "image"]) it(`retains the recorded ODP ${name} pixels and frame (${route})`, async () => {
+    const pdf = (await convert(await fixture(name), route))!;
     assert.deepEqual(pdf.extractPages().map(page => [page.width, page.height]), [[720, 540]]);
     assert.equal(pdf.extractText().trim(), "SLIDE 1 marker");
     const images = pdf.getPage(0).evaluateDisplayList().images;
@@ -58,10 +72,10 @@ async function convert(input: Uint8Array, route: "command" | "file", failure?: s
     }
   });
 
-  it(`keeps image-only slides, small frames and distinct slide images (command)`, async () => {
+  it(`keeps image-only slides, small frames and distinct slide images (${route})`, async () => {
     const pdf = (await convert(await variant(xml => xml.replace("</office:presentation>", '<draw:page draw:master-page-name="Default"><draw:frame svg:x="3in" svg:y="2in" svg:width="2pt" svg:height="1pt"><draw:image xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="./Pictures/second%20image.png"/></draw:frame></draw:page></office:presentation>'), {
       "Pictures/second image.png": encodePng({width: 1, height: 1, data: Uint8Array.of(0, 0, 255, 255)})
-    }), "command"))!;
+    }), route))!;
     assert.deepEqual(pdf.extractPages().map(page => [page.width, page.height]), [[720, 540], [720, 540]]);
     const first = pdf.getPage(0).evaluateDisplayList(), second = pdf.getPage(1).evaluateDisplayList();
     assert.equal(first.images.length, 1);
@@ -74,8 +88,8 @@ async function convert(input: Uint8Array, route: "command" | "file", failure?: s
   });
 
   for (const href of ["Pictures/missing.png", "../secret.png", "/secret.png", "https://example.test/image.png", "file:///secret.png"])
-    it(`rejects ODP image reference ${href} and preserves output (command)`, async () => {
-      await convert(await variant(xml => xml.replace("Pictures/quadrants.png", href)), "command", href === "Pictures/missing.png" ? "Missing referenced ODT image" : "Invalid ODT image reference");
+    it(`rejects ODP image reference ${href} and preserves output (${route})`, async () => {
+      await convert(await variant(xml => xml.replace("Pictures/quadrants.png", href)), route, href === "Pictures/missing.png" ? "Missing referenced ODT image" : "Invalid ODT image reference");
     });
 }
 

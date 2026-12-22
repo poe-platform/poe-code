@@ -119,7 +119,7 @@ it("sync ODT resolves a bounded long parent chain and skips empty master names",
   assert.deepEqual([page.width, page.height], [792, 612]);
 });
 
-it("keeps presentation page geometry outside the synchronous Word change", () => {
+it("resolves presentation page geometry from its own master", () => {
   const input = createStoredZipArchive({
     "content.xml": encode(`<office:document-content ${namespaces} xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"><office:body><office:presentation><draw:page><text:p>Slide</text:p></draw:page></office:presentation></office:body></office:document-content>`),
     "styles.xml": encode(`<office:document-styles ${namespaces}><office:automatic-styles>${layout("PM", 'fo:page-width="360pt" fo:page-height="504pt"')}</office:automatic-styles><office:master-styles>${master("Standard", "PM")}</office:master-styles></office:document-styles>`)
@@ -128,6 +128,6 @@ it("keeps presentation page geometry outside the synchronous Word change", () =>
   const result = runSofficeCliSync(["--convert-to", "pdf", "/input.odp"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const page = PdfDocument.load(files.get("/input.pdf")!).getPage(0);
-  assert.deepEqual([page.width, page.height], [612, 792]);
+  assert.deepEqual([page.width, page.height], [360, 504]);
   assert.equal(page.evaluateDisplayList().glyphs.map(g => g.unicode).join(""), "Slide");
 });

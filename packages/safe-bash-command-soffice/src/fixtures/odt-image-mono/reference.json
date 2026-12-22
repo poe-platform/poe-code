@@ -1,0 +1,34 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2, WASM wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "archiveSHA256": "57359b9096ddf2892f6469ec884c283f82746da1c9b0ef86a5e3ff2db6821f24",
+  "cases": [
+    {
+      "file": "odt-picture-color-modes-png-standard.odt",
+      "sha256": "2100c75f34948b3997e1ddf42ab09170155b751001671d8dc5a0355ecc4e8b83",
+      "kind": "png",
+      "mode": "standard",
+      "pixelsSHA256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+    },
+    {
+      "file": "odt-picture-color-modes-png-mono.odt",
+      "sha256": "e3cacfd6ba7294fcf0c2b773198edec626d9db770c062a4b2a36872e32766935",
+      "kind": "png",
+      "mode": "mono",
+      "pixelsSHA256": "48526e12bed00690e130b92f0bd690ec015af742ae15caa29206e8c6826d2170"
+    },
+    {
+      "file": "odt-picture-color-modes-jpeg-standard.odt",
+      "sha256": "1004edc887545a07b4bfb72a79f7187e0ee0d885dcdd9b651ced69e00742b56d",
+      "kind": "jpeg",
+      "mode": "standard",
+      "pixelsSHA256": "5036dabfe1709a38a684ca9ae1cecc84067d530fabef6444edc691a0c4a68f21"
+    },
+    {
+      "file": "odt-picture-color-modes-jpeg-mono.odt",
+      "sha256": "b2827c7a93ca13eb09471c7ea0a38ec42c9a9bce881c9110b33e979f51cc1bc6",
+      "kind": "jpeg",
+      "mode": "mono",
+      "pixelsSHA256": "48526e12bed00690e130b92f0bd690ec015af742ae15caa29206e8c6826d2170"
+    }
+  ]
+}

@@ -65,3 +65,11 @@ export function watermarkPicturePixels(bytes: Uint8Array): void {
     for (let channel = 0; channel < 3; channel++)
       bytes[pixel + channel] = Math.min(255, Math.round((bytes[pixel + channel]! - 128) * slope + 128 + 2.55 * 50));
 }
+
+/** Writer thresholds integer luminance at 128; opacity is unchanged. */
+export function monochromePicturePixels(bytes: Uint8Array): void {
+  for (let pixel = 0; pixel < bytes.length; pixel += 4) {
+    const gray = (bytes[pixel]! * 77 + bytes[pixel + 1]! * 151 + bytes[pixel + 2]! * 28) >> 8;
+    bytes[pixel] = bytes[pixel + 1] = bytes[pixel + 2] = gray < 128 ? 0 : 255;
+  }
+}

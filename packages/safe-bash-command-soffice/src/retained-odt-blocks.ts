@@ -107,8 +107,11 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       const bytes = new TextEncoder().encode(JSON.stringify(attributes));
       await strokeDashes.set(await key(name), {position: await storage.append(bytes), size: bytes.length});
     }
+    const pageStoryStyles = source === definitions ? (await source.elements(0, source.count, ["automatic-styles"]).next()).value : undefined;
     for await (const style of source.elements(0, source.count, ["style", "default-style"], true)) {
       const family = await attribute(style, "family", 64, source);
+      // styles.xml automatic graphic styles belong to page stories, not body frames.
+      if (family === "graphic" && pageStoryStyles && style.first > pageStoryStyles.open && style.first < pageStoryStyles.end) continue;
       if (family === "table-row") {
         let height: number | undefined, minimumHeight: number | undefined;
         for await (const properties of source.elements(style.open + 1, style.end, ["table-row-properties"], true)) {
@@ -1063,8 +1066,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         if (mirror !== undefined && clip !== undefined && mode !== undefined) break;
         name = style.parent;
       }
-      mode ??= defaultColorMode;
-      const colorMode = mode === "greyscale" || mode === "watermark" ? mode : undefined;
+      mode = (mode ?? defaultColorMode)?.trim();
+      const colorMode = mode === "greyscale" || mode === "watermark" || mode === "mono" ? mode : undefined;
       const flipHorizontal = (mirror ?? defaultMirror) === "horizontal";
       clip ??= defaultClip;
       const crop = clip === undefined ? undefined : odtImageCrop(clip, await readImageMetadataFromSource({size: resource.size,

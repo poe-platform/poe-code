@@ -8,7 +8,7 @@ import type { OdtTextTransform } from "./retained-odt-fonts.js";
 import { docxDisplayUppercase } from "./docx-small-caps.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import type { DocBlock } from "./html.js";
-import { grayscalePicturePixels, watermarkPicturePixels, odtImagePath, odtImagePlacement, odtGraphicMargins, odtImageCrop, type OdtImageMargins } from "./odt-image.js";
+import { grayscalePicturePixels, watermarkPicturePixels, monochromePicturePixels, odtImagePath, odtImagePlacement, odtGraphicMargins, odtImageCrop, type OdtImageMargins } from "./odt-image.js";
 import { readImageMetadata, decodePngImage, decodeJpegImage, encodePngImage } from "@poe-code/image-ast";
 
 export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string, Uint8Array>): DocBlock[] {
@@ -21,7 +21,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
   const faceScopes = new Map<XmlElement, Map<string, XmlElement>>();
   let word = false, bodyGlyphPaint = true;
   let firstParagraph: XmlElement | undefined, firstMaster: XmlElement | undefined;
-  const collect = (element: XmlElement, faces = new Map<string, XmlElement>()) => {
+  const collect = (element: XmlElement, faces = new Map<string, XmlElement>(), pageStoryStyles = false) => {
     if (element.localName === "text") word = true;
     // Match retained ODT: authored frame directions outside lr-tb stay on
     // their existing path until writing modes are imported for layout.
@@ -39,8 +39,8 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     if (element.localName === "font-face") faces.set(attribute(element, "name") ?? "", element);
     if (element.localName === "text-properties") faceScopes.set(element, faces);
     if (element.localName === "styles") for (const child of element.children) if (child.localName === "style") namedStyles.add(child);
-    if ((element.localName === "style" || element.localName === "default-style") && ["graphic", "paragraph", "text"].includes(attribute(element, "family") ?? "")) styles.set(`${attribute(element, "family")}:${attribute(element, "name") ?? ""}`, element);
-    for (const child of element.children) collect(child, faces);
+    if ((element.localName === "style" || element.localName === "default-style") && ["graphic", "paragraph", "text"].includes(attribute(element, "family") ?? "") && !(pageStoryStyles && attribute(element, "family") === "graphic")) styles.set(`${attribute(element, "family")}:${attribute(element, "name") ?? ""}`, element);
+    for (const child of element.children) collect(child, faces, pageStoryStyles || element.localName === "document-styles" && child.localName === "automatic-styles");
   };
   const commonStyles = resources.get("styles.xml");
   if (commonStyles) collect(parseXml(new TextDecoder().decode(commonStyles)));
@@ -295,10 +295,11 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     if (!imageBytes?.length) throw new Error("Missing referenced ODT image");
     const {clip, colorMode, ...properties} = graphic(attribute(element, "style-name"));
     const crop = clip === undefined ? undefined : odtImageCrop(clip, readImageMetadata(imageBytes));
-    if (colorMode === "greyscale" || colorMode === "watermark") {
+    if (colorMode === "greyscale" || colorMode === "watermark" || colorMode?.trim() === "mono") {
       const decoded = imageBytes[0] === 137 ? decodePngImage(imageBytes) : decodeJpegImage(imageBytes);
       if (colorMode === "watermark") watermarkPicturePixels(decoded.data);
-      else grayscalePicturePixels(decoded.data);
+      else if (colorMode === "greyscale") grayscalePicturePixels(decoded.data);
+      else monochromePicturePixels(decoded.data);
       imageBytes = encodePngImage(decoded);
     }
     const placement = odtImagePlacement(attribute(element, "width"), attribute(element, "height"), attribute(element, "anchor-type"), attribute(element, "x"), attribute(element, "y"));

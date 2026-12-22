@@ -1,0 +1,197 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "archiveSha256": "f603b84a99e3d29c9675b87835c7eaa15e7c08e5ba6aaebd9c843be7eb8937da",
+  "cases": [
+    {
+      "input": "plain.odt",
+      "option": "default",
+      "sha256": "be30e9fc112bf609d02062d3bdbcc39ebfc79aa7de4a5b71aea99f0aaf816af3",
+      "widgets": []
+    },
+    {
+      "input": "plain.odt",
+      "option": "forms-true",
+      "sha256": "be30e9fc112bf609d02062d3bdbcc39ebfc79aa7de4a5b71aea99f0aaf816af3",
+      "widgets": []
+    },
+    {
+      "input": "text.odt",
+      "option": "default",
+      "sha256": "54db15afb723d349d57275a734bd66dfc75dbc2939e22e9abaff34d0e3b540ca",
+      "widgets": []
+    },
+    {
+      "input": "text.odt",
+      "option": "forms-true",
+      "sha256": "54db15afb723d349d57275a734bd66dfc75dbc2939e22e9abaff34d0e3b540ca",
+      "widgets": [
+        {
+          "name": "Widget",
+          "label": "Recipient text",
+          "value": "Alex",
+          "flags": 4096,
+          "rect": [
+            106.64900207519531,
+            71.0009765625,
+            132.05099487304688,
+            86.79901123046875
+          ],
+          "font": "TiRo",
+          "fontSize": 12.0,
+          "textColor": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "input": "rich.odt",
+      "option": "default",
+      "sha256": "6e77bff060f3af83e89322db8ee6ff3e94c55e9503227972a82c2a4d59b148ba",
+      "widgets": []
+    },
+    {
+      "input": "rich.odt",
+      "option": "forms-true",
+      "sha256": "6e77bff060f3af83e89322db8ee6ff3e94c55e9503227972a82c2a4d59b148ba",
+      "widgets": [
+        {
+          "name": "Widget",
+          "label": "Recipient rich",
+          "value": "Alex",
+          "flags": 4096,
+          "rect": [
+            106.64900207519531,
+            71.0009765625,
+            132.05099487304688,
+            86.79901123046875
+          ],
+          "font": "TiRo",
+          "fontSize": 12.0,
+          "textColor": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "input": "text-pair.odt",
+      "option": "default",
+      "sha256": "4a8ba13614c334b676d2470ea39c2e1d1f91fec2a7cff25c1f7a7114e4e3d8a8",
+      "widgets": []
+    },
+    {
+      "input": "text-pair.odt",
+      "option": "forms-true",
+      "sha256": "4a8ba13614c334b676d2470ea39c2e1d1f91fec2a7cff25c1f7a7114e4e3d8a8",
+      "widgets": [
+        {
+          "name": "Widget",
+          "label": "Recipient text",
+          "value": "Alex",
+          "flags": 4096,
+          "rect": [
+            106.64900207519531,
+            71.0009765625,
+            132.05099487304688,
+            86.79901123046875
+          ],
+          "font": "TiRo",
+          "fontSize": 12.0,
+          "textColor": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "_2",
+          "label": "Recipient text",
+          "value": "Sam",
+          "flags": 4096,
+          "rect": [
+            129.99899291992188,
+            71.0009765625,
+            153.4010009765625,
+            86.79901123046875
+          ],
+          "font": "TiRo",
+          "fontSize": 12.0,
+          "textColor": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "input": "text-styled.odt",
+      "option": "default",
+      "sha256": "adb95475611bc184084a101d4a3430e7e8d1e95c6f20fac598ddf1c0d4452a03",
+      "widgets": []
+    },
+    {
+      "input": "text-styled.odt",
+      "option": "forms-true",
+      "sha256": "adb95475611bc184084a101d4a3430e7e8d1e95c6f20fac598ddf1c0d4452a03",
+      "widgets": [
+        {
+          "name": "Widget",
+          "label": "Recipient text",
+          "value": "Alex",
+          "flags": 4096,
+          "rect": [
+            106.64900207519531,
+            71.0009765625,
+            143.7010040283203,
+            93.698974609375
+          ],
+          "font": "TiRo",
+          "fontSize": 18.0,
+          "textColor": [
+            0.0,
+            0.5019607843,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "input": "text-multiline.odt",
+      "option": "default",
+      "sha256": "bc90c16e08e4e04c2ec34569f495a8bbb7c220bc6e73317e1716a291d6adb4bd",
+      "widgets": []
+    },
+    {
+      "input": "text-multiline.odt",
+      "option": "forms-true",
+      "sha256": "bc90c16e08e4e04c2ec34569f495a8bbb7c220bc6e73317e1716a291d6adb4bd",
+      "widgets": [
+        {
+          "name": "Widget",
+          "label": "Recipient text",
+          "value": "Alex\nSecond line",
+          "flags": 4096,
+          "rect": [
+            106.64900207519531,
+            71.0009765625,
+            129.3509979248047,
+            100.5989990234375
+          ],
+          "font": "TiRo",
+          "fontSize": 12.0,
+          "textColor": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    }
+  ]
+}

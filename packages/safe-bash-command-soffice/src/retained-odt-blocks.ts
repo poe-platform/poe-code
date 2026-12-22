@@ -451,7 +451,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         await formats.add({position: await storage.append(style), size: style.length});
       }
     }
-    let placeholderEnd = -1;
+    let placeholderEnd = -1, textControlEnd = -1;
+    let textControl: {value: SofficeSnapshot; description?: SofficeSnapshot | undefined} | undefined;
     let contentControl: RetainedContentControl | undefined, contentControlEnd = -1;
     let formText = false;
     let documentField: {end: number; emitted: boolean; value: typeof blocks.documentTitle} | undefined;
@@ -573,6 +574,41 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             for await (const parameter of index.elements(field.open + 1, field.end, ["param"], true))
               if (await attribute(parameter, "name") === "Checkbox_Checked") checkbox = await attribute(parameter, "value") === "true";
           }
+          break;
+        }
+      }
+      if (at >= textControlEnd) textControl = undefined;
+      if (!textControl && token.kind === "start-name" && await index.name(token.range) === "content-control") {
+        for await (const field of index.elements(at, end, ["content-control"], true)) {
+          let editable = true;
+          for (const kind of ["checkbox", "combobox", "combo-box", "dropdown", "date", "picture"])
+            if (["true", "1"].includes(await attribute(field, kind) ?? "")) editable = false;
+          if (!editable) break;
+          // Retain the complete value before layout splits it into styled runs
+          // and lines. The shared PDF writer owns field identity and clipping.
+          const value = new RetainedSpans(storage, signal);
+          for (let part = field.open + 1; part < field.end; part++) {
+            const token = await index.token(part);
+            if (token.kind === "text") await value.add(await retainXmlText(storage, xml.read(token.range), signal, false));
+            else if (token.kind === "start-name") {
+              const name = await index.name(token.range);
+              if (name === "line-break" || name === "tab") await value.add({position: await storage.append(Uint8Array.of(name === "tab" ? 9 : 10)), size: 1});
+              else if (name === "s") for await (const spaces of index.elements(part, field.end, ["s"], true, true)) {
+                const count = Number(await attribute(spaces, "c") ?? 1);
+                if (!Number.isSafeInteger(count) || count < 1) throw new Error("Invalid ODT space count");
+                const position = storage.allocate(count), bytes = new Uint8Array(Math.min(count, 16384)).fill(32);
+                for (let offset = 0; offset < count; offset += bytes.length) {
+                  await yieldTurn(signal);
+                  await storage.write(position + offset, bytes.subarray(0, Math.min(bytes.length, count - offset)));
+                }
+                await value.add({position, size: count});
+                break;
+              }
+            }
+          }
+          const alias = await index.attribute(field, "alias");
+          textControl = {value: await value.finish(), description: alias ? await retainXmlText(storage, xml.read(alias), signal, false) : undefined};
+          textControlEnd = field.end;
           break;
         }
       }
@@ -1088,7 +1124,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const underlineColor = placeholder ? undefined : runUnderline ? await underlineColors.get(BigInt(at)) : undefined;
         const overlineColor = overline ? await overlineColors.get(BigInt(at)) : undefined;
         // Plain body runs need a scoped i0 when the RTF paragraph mark is italic.
-        const formatted = contentControl || checkbox !== undefined || placeholder || bibliographyIdentifier || portionStart !== undefined && run.size || combine !== undefined || rotation !== undefined || emphasis !== undefined || overline !== undefined || overlineWords !== undefined || autoKerning !== undefined || smallCaps || horizontalScale !== undefined || characterSpacing !== undefined || runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || blocks.authoredOdtTabStops && paragraphFont.rtfItalic && !cell && !textFrame && !list && !endnotesStarted || runUnderline || runStrike || outline || shadow || relief !== undefined || color || (background && background <= 0x1000000n) || family || uri;
+        const formatted = contentControl || checkbox !== undefined || textControl || placeholder || bibliographyIdentifier || portionStart !== undefined && run.size || combine !== undefined || rotation !== undefined || emphasis !== undefined || overline !== undefined || overlineWords !== undefined || autoKerning !== undefined || smallCaps || horizontalScale !== undefined || characterSpacing !== undefined || runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || blocks.authoredOdtTabStops && paragraphFont.rtfItalic && !cell && !textFrame && !list && !endnotesStarted || runUnderline || runStrike || outline || shadow || relief !== undefined || color || (background && background <= 0x1000000n) || family || uri;
         if (formatted || blocks.authoredOdtTabStops && italic === false) {
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
           view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? heading)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : bodyFontSize) : 0));
@@ -1153,12 +1189,13 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             && ["arial", "helvetica", "liberation sans", "times new roman"].includes(new TextDecoder().decode(await storage.read(face.position, face.size)).toLowerCase())) {
             view.setFloat64(96, face.position); view.setFloat64(104, face.size);
           }
-          if (contentControl || checkbox !== undefined || placeholder || bibliographyIdentifier || blocks.authoredOdtTabStops && autoKerning === undefined || portionStart !== undefined && run.size || runStrike === "/" || runStrike === "X" || rotation === 270 && !lineBreak || overline === "dotted" || overline === "dash" || overline === "long-dash" || overline === "dot-dash" || overline === "dot-dot-dash" || overline === "wave" || overline === "double-wave" || overlineColor && overlineColor <= 0x1000000n) {
+          if (contentControl || checkbox !== undefined || textControl || placeholder || bibliographyIdentifier || blocks.authoredOdtTabStops && autoKerning === undefined || portionStart !== undefined && run.size || runStrike === "/" || runStrike === "X" || rotation === 270 && !lineBreak || overline === "dotted" || overline === "dash" || overline === "long-dash" || overline === "dot-dash" || overline === "dot-dot-dash" || overline === "wave" || overline === "double-wave" || overlineColor && overlineColor <= 0x1000000n) {
             const payload = new TextEncoder().encode(JSON.stringify({
               // RTF distinguishes omitted kerning from an authored false value.
               autoKerningAbsent: blocks.authoredOdtTabStops && autoKerning === undefined ? true : undefined,
               checkbox,
               contentControl,
+              textControl,
               placeholder: placeholder || undefined,
               placeholderField: placeholderRun ? {value: placeholderRun, description: placeholderDescription} : undefined,
               strike: runStrike === "/" || runStrike === "X" ? runStrike : undefined,

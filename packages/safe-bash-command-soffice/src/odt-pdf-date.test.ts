@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {it} from "node:test";
-import {PDFDocument, PDFName, PDFString, PDFHexString} from "pdf-lib";
+import {PDFDocument, PDFTextField, PDFName, PDFString, PDFHexString} from "pdf-lib";
 import {PdfDocument, decodePdfString, dictGet} from "@poe-code/pdf-ast";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
@@ -108,7 +108,7 @@ it("retains independent multi-run dates, font styling and quoted format data", a
   const input = createStoredZipArchive({"content.xml": new TextEncoder().encode(
     `<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"><office:automatic-styles><style:style style:name="Date" style:family="text"><style:text-properties fo:font-size="14pt" fo:font-weight="bold" fo:font-style="italic"/></style:style></office:automatic-styles><office:body><office:text><text:p>Before <loext:content-control loext:date="true" loext:date-format="${dateFormat}" loext:current-date="2000-01-01" loext:alias="First &amp; date" loext:id="1"><text:span text:style-name="Date">Authored</text:span><text:span text:style-name="Date"> display</text:span></loext:content-control> between <loext:content-control loext:date="1" loext:date-format="dd/MM/yyyy" loext:id="2">18/12/2026</loext:content-control> after <loext:content-control loext:date="false">ordinary</loext:content-control></text:p></office:text></office:body></office:document-content>`)});
   const bytes = await convert(input, "command", true), pdf = await PDFDocument.load(bytes);
-  const fields = pdf.getForm().getFields();
+  const fields = pdf.getForm().getFields().filter(field => field instanceof PDFTextField && !field.isMultiline());
   assert.equal(fields.length, 2);
   assert.notEqual(fields[0]!.getName(), fields[1]!.getName());
   const first = pdf.getForm().getTextField(fields[0]!.getName());

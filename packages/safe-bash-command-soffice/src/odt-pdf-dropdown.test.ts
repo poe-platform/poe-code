@@ -156,7 +156,7 @@ const document = (body: string) => createStoredZipArchive({"content.xml": new Te
 it("keeps display labels, split current text and neighboring controls independent", async () => {
   const input = document('Before <loext:content-control loext:dropdown="true" loext:alias="Name &amp; choice" loext:id="12"><loext:list-item loext:display-text="A&amp;BÉ" loext:value="token"/><loext:list-item loext:display-text="Other" loext:value="other"/>A&amp;<text:span>BÉ</text:span></loext:content-control> / <loext:content-control loext:dropdown="1" loext:id="13"><loext:list-item loext:display-text="Sam" loext:value="second"/>Sam</loext:content-control><loext:content-control loext:dropdown="false"> ordinary</loext:content-control> After');
   const pdf = await PDFDocument.load(await convert(input, format("forms-true")));
-  const fields = pdf.getForm().getFields();
+  const fields = pdf.getForm().getFields().filter(field => field instanceof PDFDropdown);
   assert.equal(fields.length, 2);
   const first = fields[0]!, second = fields[1]!;
   assert.ok(first instanceof PDFDropdown && second instanceof PDFDropdown);

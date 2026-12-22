@@ -88,6 +88,7 @@ import { swapUv } from "./swapuv.js";
 import { mergePlanes, parseMergePlanesMapping } from "./mergeplanes.js";
 import { convolve } from "./convolve.js";
 import { swapRect } from "./swaprect.js";
+import { coverRect } from "./cover-rect.js";
 import { createScroll } from "./scroll.js";
 import { createIl } from "./il.js";
 import { createGeq } from "./geq.js";
@@ -3276,7 +3277,7 @@ async function applyVideoFilterChain(
     // A final pixel conversion preserves frame counts and timestamps, so output limits can stop replay first.
     if (pending && (name === "format" || name === "noformat") && filterIndex === filters.length - 1) {
       await materializePending(output);
-    } else if (pending && !["select", "framestep", "trim", "null", "latency", "noformat", "setrange", "setparams", "metadata", "bench", "entropy", "freezedetect", "vfrdet", "random", "vmafmotion", "siti", "blurdetect", "idet", "blockdetect", "find_rect", "cropdetect", "photosensitivity"].includes(name)) {
+    } else if (pending && !["select", "framestep", "trim", "null", "latency", "noformat", "setrange", "setparams", "metadata", "bench", "entropy", "freezedetect", "vfrdet", "random", "vmafmotion", "siti", "blurdetect", "idet", "blockdetect", "cover_rect", "find_rect", "cropdetect", "photosensitivity"].includes(name)) {
       // Keep replay lazy through filters that can discard frames or stop the source.
       if (!pendingBounded) throw new Error("loop: infinite replay requires a downstream trim before buffered filters");
       await materializePending();
@@ -3474,6 +3475,9 @@ async function applyVideoFilterChain(
     } else if (name === "find_rect") {
       pendingBounded = pending ? pendingBounded : true;
       pending = findRect(pending ?? current, argStr, pixelFormat, budget, readFilterFile, signal);
+    } else if (name === "cover_rect") {
+      pendingBounded = pending ? pendingBounded : true;
+      pending = coverRect(pending ?? current, argStr, budget, readFilterFile, signal);
     } else if (name === "blockdetect") {
       pendingBounded = pending ? pendingBounded : true;
       pending = blockdetect(pending ?? current, argStr, pixelFormat, budget, diagnostics, signal);

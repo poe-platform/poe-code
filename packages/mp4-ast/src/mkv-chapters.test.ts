@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { parseMkv, probeMkv, serializeMkv } from "./containers/mkv.js";
 import { readVint, writeVintSize } from "./containers/ebml.js";
+import titlePresence from "./fixtures/chapter-title-presence.json" with { type: "json" };
 
 const fixture = readFileSync(new URL("./fixtures/chapters.mka", import.meta.url));
 function element(id: number[], payload: number[]): number[] {
@@ -13,11 +14,11 @@ function unsigned(value: number): number[] {
   do { bytes.unshift(value % 256); value = Math.floor(value / 256); } while (value);
   return bytes;
 }
-function chapter(id: number, start: number, end: number, title: string, children: number[] = []): number[] {
+function chapter(id: number, start: number, end: number, title: string | undefined, children: number[] = []): number[] {
   return element([0xb6], [
     ...element([0x73, 0xc4], unsigned(id)),
     ...element([0x91], unsigned(start)), ...element([0x92], unsigned(end)),
-    ...element([0x80], element([0x85], [...new TextEncoder().encode(title)])), ...children
+    ...(title === undefined ? [] : element([0x80], element([0x85], [...new TextEncoder().encode(title)]))), ...children
   ]);
 }
 function edition(chapters: number[], isDefault = false): number[] {
@@ -72,4 +73,21 @@ it("serializes chapter IDs, nanosecond boundaries and Unicode titles into Matros
   ]));
   assert.deepEqual(probeMkv(serializeMkv(parseMkv(input))).chapters, probeMkv(input).chapters);
   assert.deepEqual(probeMkv(serializeMkv({ ...parseMkv(input), chapters: undefined })).chapters, []);
+});
+
+it("probes native chapters without inventing absent titles", () => {
+  const expected = titlePresence.cases.find(row => row.untitled)!.chapters;
+  assert.deepEqual(probeMkv(Buffer.from(titlePresence.untitledHex, "hex")).chapters,
+    expected.map(row => ({ ...row, tags: {} })));
+});
+
+it("keeps absent and explicitly empty chapter names distinct through a round trip", () => {
+  const input = withEditions(edition([
+    ...chapter(1, 0, 25020833, "Opening é"),
+    ...chapter(2, 25020833, 50041667, undefined),
+    ...chapter(3, 50041667, 80000000, "")
+  ]));
+  const output = serializeMkv(parseMkv(input));
+  assert.deepEqual(probeMkv(output).chapters.map(row => row.tags), [{ title: "Opening é" }, {}, { title: "" }]);
+  assert.deepEqual(probeMkv(output).chapters, probeMkv(input).chapters);
 });

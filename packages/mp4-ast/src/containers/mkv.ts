@@ -890,7 +890,8 @@ export function parseMkv(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
       timescale: 1_000_000_000,
       startTimeSeconds: chapter.start / 1_000_000_000,
       endTimeSeconds: chapter.end / 1_000_000_000,
-      title: chapter.title ?? ""
+      title: chapter.title ?? "",
+      tags: chapter.title === undefined ? {} : { title: chapter.title }
     })),
     byteLength: bytes.byteLength
   };
@@ -1333,14 +1334,16 @@ export function serializeMkv(
   }
   if (doc.chapters?.length) {
     segmentChildren.push(makeLevelOneElement(0x1043a770, // Chapters
-      makeEbmlElement(0x45b9, concatBytes(doc.chapters.map(chapter => // EditionEntry
-        makeEbmlElement(0xb6, concatBytes([ // ChapterAtom
+      makeEbmlElement(0x45b9, concatBytes(doc.chapters.map(chapter => { // EditionEntry
+        const title = chapter.tags === undefined ? chapter.title
+          : Object.entries(chapter.tags).find(([key]) => key.toLowerCase() === "title")?.[1];
+        return makeEbmlElement(0xb6, concatBytes([ // ChapterAtom
           makeEbmlUint(0x73c4, chapter.id),
           makeEbmlUint(0x91, chapter.startTimeSeconds * 1_000_000_000),
           makeEbmlUint(0x92, chapter.endTimeSeconds * 1_000_000_000),
-          makeEbmlElement(0x80, makeEbmlString(0x85, chapter.title)) // ChapterDisplay / ChapString
-        ]))
-      )))
+          ...(title === undefined ? [] : [makeEbmlElement(0x80, makeEbmlString(0x85, title))]) // ChapterDisplay / ChapString
+        ]));
+      })))
     ));
   }
   if (tagsElem) segmentChildren.push(tagsElem);

@@ -41,7 +41,7 @@ describe("maintained literal workspace test selectors", () => {
     event: "test" | "test:unit",
     enumeration: "unavailable" | "empty" | "nonempty"
   ) {
-    const { Shell } = await import("@poe-platform/safe-bash");
+    const { Shell } = await import("@poe-platform/safe-bash/shell");
     const { createMemoryFuseFileSystem, mkdirFusePath } = await import("@poe-code/safe-fs/core");
     const manifest = JSON.parse(fs.readFileSync(path.join(root, "packages", workspace, "package.json"), "utf8"));
     const memory = createMemoryFuseFileSystem();

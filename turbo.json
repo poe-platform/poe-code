@@ -530,6 +530,19 @@
         "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts"
       ]
     },
+    "safe-bash-command-ffmpeg-wasm#build": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.test.ts",
+        "!**/*.spec.ts",
+        "!**/*.schema-test.ts",
+        "!src/fixtures/**",
+        "$TURBO_ROOT$/packages/safe-bash-media-wasm/scripts/native-build.mjs",
+        "$TURBO_ROOT$/packages/media-codecs/vendor/sources/**",
+        "$TURBO_ROOT$/packages/safe-bash-command-imagemagick/src/font/default.ts",
+        "$TURBO_ROOT$/packages/safe-bash-command-imagemagick/src/font/Z003-LICENSE.txt"
+      ]
+    },
     "safe-bash-command-ffmpeg#build": {
       "dependsOn": [
         "^build"

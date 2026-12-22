@@ -569,7 +569,7 @@ function parseFileSize(value: string | undefined): number {
   return size;
 }
 
-function serializeLimitedWav(
+function serializeLimitedOutput(
   document: MediaDocument, plugin: MediaAstPlugin,
   options: Parameters<MediaAstPlugin["serialize"]>[1], fileSize: number | undefined
 ): Uint8Array {
@@ -585,19 +585,27 @@ function serializeLimitedWav(
     // The muxer checks its current position before accepting the next packet.
     // Serialize only the header to account for metadata and optional WAV chunks.
     const track = document.tracks.find(track => track.type === "audio");
-    if (!track) throw new Error("WAV output requires an audio stream");
+    if (!track) throw new Error("Audio output requires an audio stream");
+    const pcm = plugin.id === "s16le" && options?.audioCodec !== "copy" ? track.decodedAudio : undefined;
     const empty = { ...document, tracks: [{ ...track, samples: [], duration: 0 }] };
-    let position = plugin.serialize(empty, options).byteLength;
+    let position = plugin.id === "s16le" ? 0 : plugin.serialize(empty, options).byteLength;
     let packets = 0;
+    let duration = 0;
+    let frames = 0;
     for (const sample of track.samples) {
       if (position >= fileSize) break;
       options?.budget?.checkCpu();
-      position += sample.data.byteLength;
+      duration += sample.duration;
+      const end = pcm ? Math.min(pcm.channelData[0]?.length ?? 0,
+        Math.round(duration * pcm.sampleRate / track.timescale)) : 0;
+      position += pcm ? (end - frames) * pcm.channels * 2 : sample.data.byteLength;
+      frames = end;
       packets++;
     }
     const samples = track.samples.slice(0, packets);
-    document = { ...document, tracks: [{ ...track, samples,
-      duration: samples.reduce((total, sample) => total + sample.duration, 0) }] };
+    document = { ...document, tracks: [{ ...track, samples, duration,
+      ...(pcm ? { decodedAudio: { ...pcm, channelData: pcm.channelData.map(channel => channel.subarray(0, frames)) } } : {})
+    }] };
   }
   return plugin.serialize(document, options);
 }
@@ -11866,7 +11874,7 @@ export function evalSyncFfmpeg(
       workingDoc = rescaleMovie(workingDoc, movieTimescale);
       workingDoc = rescaleVideoTracks(workingDoc, videoTrackTimescale, budget);
     }
-    const serializedBytes = serializeLimitedWav(workingDoc, outPlugin, { patPmtAtFrames: (mpegtsFlags & 16) !== 0, patPeriod, muxDelay, pesPayloadSize, omitVideoPesLength, mpegtsTablesVersion, mpegtsServiceType, mpegtsLatm: !!(mpegtsFlags & 8), initialDiscontinuity: !!(mpegtsFlags & 32), mpegtsOmitRai: !!(mpegtsFlags & 64), live, writeHeader, writeBext, writeCrc32, muxRate, pcrPeriod, rf64, writePeak, bitexact: outputBitexact, peakBlockSize, peakFormat, peakPpv, audioCodec, videoCodec, audioBitrate, format: outputFormat ?? outExt, compressionLevel, blockSize, trellis, frameSize, channelMode, lpcType, lpcPasses, lpcCoeffPrecision, minPartitionOrder, maxPartitionOrder, exactRiceParameters, minPredictionOrder, maxPredictionOrder, predictionOrderMethod, multiDimQuant, sampleFormat, pageDuration, serialOffset: serialOffset ?? (outputBitexact ? 0 : undefined), mpegtsServiceId, writeXing, faststart, useMetadataTags, disableChpl, writeColr, majorBrand, skipTrailer, defaultBaseMoof, segmentIndex, fragmented, fragmentKeyframes: fragmentKeyframes || (fragmented && !fragmentEveryFrame && !fragmentDuration && segmentIndex !== undefined), fragmentEveryFrame, fragmentDuration, fragmentIndex, emptyMoov, id3v2Version, writeApetag, writeId3v2, writeMpeg2, mpegtsStartPid, writeId3v1, metadataHeaderPadding, reserveIndexSpace, cuesToFront, clusterTimeLimit, finalDelay, globalPalette, rle, metadata: metaTags, budget }, fileSize);
+    const serializedBytes = serializeLimitedOutput(workingDoc, outPlugin, { patPmtAtFrames: (mpegtsFlags & 16) !== 0, patPeriod, muxDelay, pesPayloadSize, omitVideoPesLength, mpegtsTablesVersion, mpegtsServiceType, mpegtsLatm: !!(mpegtsFlags & 8), initialDiscontinuity: !!(mpegtsFlags & 32), mpegtsOmitRai: !!(mpegtsFlags & 64), live, writeHeader, writeBext, writeCrc32, muxRate, pcrPeriod, rf64, writePeak, bitexact: outputBitexact, peakBlockSize, peakFormat, peakPpv, audioCodec, videoCodec, audioBitrate, format: outputFormat ?? outExt, compressionLevel, blockSize, trellis, frameSize, channelMode, lpcType, lpcPasses, lpcCoeffPrecision, minPartitionOrder, maxPartitionOrder, exactRiceParameters, minPredictionOrder, maxPredictionOrder, predictionOrderMethod, multiDimQuant, sampleFormat, pageDuration, serialOffset: serialOffset ?? (outputBitexact ? 0 : undefined), mpegtsServiceId, writeXing, faststart, useMetadataTags, disableChpl, writeColr, majorBrand, skipTrailer, defaultBaseMoof, segmentIndex, fragmented, fragmentKeyframes: fragmentKeyframes || (fragmented && !fragmentEveryFrame && !fragmentDuration && segmentIndex !== undefined), fragmentEveryFrame, fragmentDuration, fragmentIndex, emptyMoov, id3v2Version, writeApetag, writeId3v2, writeMpeg2, mpegtsStartPid, writeId3v1, metadataHeaderPadding, reserveIndexSpace, cuesToFront, clusterTimeLimit, finalDelay, globalPalette, rle, metadata: metaTags, budget }, fileSize);
     if (outputTarget === "/dev/null") return "";
     if (isStdout(outputTarget)) return undefined;
     if (!writeFileSync!(outputTarget, serializedBytes)) return undefined;
@@ -14446,9 +14454,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         const frameChecksumOutput = frameHashOutput || outputFormat === "framecrc";
         const checksumOutput = frameChecksumOutput || outputFormat === "streamhash" || outputFormat === "hash" || outputFormat === "md5" || outputFormat === "crc";
         if (!checksumOutput) audioCodec = indexedAudioCodecs.get(0) ?? audioCodec;
-        if (fileSize !== undefined && (audioCodec !== "copy" ||
-          (outputFormat ? registry.findByFormatName(outputFormat) : registry.findByFilename(outputTarget))?.id !== "wav")) {
-          throw new Error("-fs currently requires WAV output with audio stream copy");
+        const fileSizeFormat = (outputFormat ? registry.findByFormatName(outputFormat) : registry.findByFilename(outputTarget))?.id;
+        if (fileSize !== undefined && !(fileSizeFormat === "wav" && audioCodec === "copy") &&
+            !(fileSizeFormat === "s16le" && (audioCodec === undefined || audioCodec === "copy" || audioCodec === "pcm_s16le"))) {
+          throw new Error("-fs requires WAV audio stream copy or raw s16le PCM output");
         }
         const target = outputTarget;
         const protocolTargets = target.startsWith("tee:") ? target.slice(4).split("|") : [target];
@@ -17550,7 +17559,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   const hasFrameTags = t.samples.some(sample => sample.tags);
                   let audioTimestamps: AudioFilterFrame[] | undefined;
                   // Silence events and frame tags retain input PTS, including after seeking and reframing.
-                  if (!sink && (index === undefined || hasFrameTags || t.samples.some(sample => "exactPts" in sample || "exactTimestamp" in sample) || outputCut || (index !== undefined && (audioSegment || checksumOutput)) || (filter && parseFilterChain(filter.expression)
+                  if (!sink && (index === undefined || fileSize !== undefined || hasFrameTags || t.samples.some(sample => "exactPts" in sample || "exactTimestamp" in sample) || outputCut || (index !== undefined && (audioSegment || checksumOutput)) || (filter && parseFilterChain(filter.expression)
                     .some(item => ["areverse", "silencedetect", "adeclick", "adeclip", "afwtdn", "adrc", "afftdn", "afftfilt", "firequalizer", "mcompand"].includes(item.trim().split("=", 1)[0]!.split("@", 1)[0]!))))) {
                     if (index !== undefined && audioSegment) segmentAudioPackets = [];
                     audioTimestamps = [];
@@ -23787,7 +23796,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     if (cutoff) stretched = stretched.map(channel => channel.subarray(0, cutoff.start));
                   }
 
-                  if (!segmentAudioPackets && !checksumOutput && !filter && audioRate === undefined && audioChannels === undefined && audioCodec !== "adpcm_ima_wav" && audioCodec !== "adpcm_ms") {
+                  if (fileSize === undefined && !segmentAudioPackets && !checksumOutput && !filter && audioRate === undefined && audioChannels === undefined && audioCodec !== "adpcm_ima_wav" && audioCodec !== "adpcm_ms") {
                     return { ...t, duration: (stretched[0]?.length ?? 0) * t.timescale / origRate,
                       samples: [], decodedAudio: { ...audio, channelData: stretched } };
                   }
@@ -24344,7 +24353,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   validateAudioOutput(doc, plugin, audioCodec, sampleFormat);
                   validateStreamCopy(doc, plugin.id, { video: videoCodec, audio: audioCodec, subtitle: subtitleCodec });
                   validateSubtitleEncoder(subtitleCodec, doc, plugin.id);
-                  const bytes = serializeLimitedWav(doc, plugin, {
+                  const bytes = serializeLimitedOutput(doc, plugin, {
                     format: slave.format, seekable: !isStdout(slave.target),
                     audioCodec, videoCodec, maxBFrames, audioBitrate, audioQuality, blockSize, trellis, sampleFormat, metadata: metaTags, budget
                   }, undefined);
@@ -25306,7 +25315,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 ? await serializeFrameChecksum(workingDoc, outputFormat!, hashAlgorithm ?? (outputFormat === "framemd5" ? "md5" : "sha256"), audioCodec, registry.findByFormatName("s16le"), budget, frameHashVersion, videoCodec, subtitleCodec, outputBitexact, copyTimestamps && !startAtZero, encoderTimeBases, audioCodecs, registry.findByFormatName("flac"), checksumEncoderOptions, rawPixelFormat, context.signal)
                 : serializeChecksum(workingDoc, outputFormat!, hashAlgorithm ?? (outputFormat === "md5" ? "md5" : "sha256"), audioCodec, registry.findByFormatName("s16le"), budget,
                   registry, checksumEncoderOptions, audioCodecs))
-              : serializeLimitedWav(workingDoc, outPlugin!, {
+              : serializeLimitedOutput(workingDoc, outPlugin!, {
               seekable: !isStdout(outputTarget) && !outputTarget.startsWith("md5:"),
               live,
               format: outputFormat ?? outExt,

@@ -28,6 +28,7 @@ import { docxPageEdges, docxPageBorder, docxPageBorderMargins, validateDocxPageB
 import { docxTableBorder, resolveDocxTableBorder, type DocxTableBorders } from "./docx-table-borders.js";
 import { DocxTableWidths } from "./docx-table-widths.js";
 import { docxExactRowHeight } from "./docx-row-height.js";
+import {docxTablesOfContents} from "./retained-docx-toc.js";
 import { retainDocxOutline } from "./retained-docx-outline.js";
 import { readDocxTabStops, retainDocxParagraphProperties } from "./retained-docx-paragraph-properties.js";
 import { retainDocxFonts } from "./retained-docx-fonts.js";
@@ -2937,6 +2938,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (first < block.end) yield {...entry, block: first === block.open ? block : {...block, open: first}, wpsFrame: undefined};
       }
     }
+    const contents = documentBlocks?.preserveTextCase ? docxTablesOfContents(xml) : undefined;
+    let content = await contents?.next(), contentStart = 0, contentTitleEnd = 0;
     for await (const {block, dropCap, frame, frameId, frameFirst, wpsFrame} of framedBlocks()) {
       const pdfFrame: import("./retained-blocks.js").RetainedTextFrame | undefined = frame ? {
         x: frame.x, y: frame.y, width: frame.width, height: frame.height, first: frameFirst, rotation: 0,
@@ -3406,6 +3409,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const alignment = justification === 1n ? "center" : justification === 2n ? "right" : justification === 3n ? "both" : justification === 4n ? "distribute" : undefined;
         if (documentBlocks && await paragraphProperties?.breaks.get(BigInt(block.first))) await documentBlocks.addPageBreak(true);
         const firstBlock = documentBlocks?.snapshot().count;
+        if (content && !content.done) {
+          if (block.first === content.value.first) contentStart = firstBlock!;
+          if (block.first === content.value.cache) contentTitleEnd = firstBlock!;
+        }
         // A page float has no flow height, but its empty owning paragraph does.
         // Retain that line before the pictures so pagination moves them together.
         let anchorOnly = false;
@@ -3668,6 +3675,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const lastParagraphBlock = anchorOnly ? firstBlock! : documentBlocks ? documentBlocks.snapshot().count - 1 : 0;
         if (documentBlocks) await documentBlocks.setParagraphSpacing(firstBlock!, lastParagraphBlock, spaceBefore, spaceAfter ?? (pdf && !paragraphHeading ? 0 : undefined), await paragraphProperties?.contexts.get(BigInt(block.first)));
         if (documentBlocks && bottomBorder) await documentBlocks.setBottomBorder(lastParagraphBlock, bottomBorder);
+        if (documentBlocks && content && !content.done && block.first === content.value.end) {
+          documentBlocks.tablesOfContents ??= new IntegerTable(storage);
+          const values = [documentBlocks.snapshot().count, contentTitleEnd, content.value.level, Number(content.value.marks)];
+          for (const [index, value] of values.entries())
+            await documentBlocks.tablesOfContents.set(BigInt(contentStart * 4 + index), BigInt(value));
+          content = await contents!.next();
+        }
       }
     }
     if (remainingNotes) throw new Error("Unsupported DOCX footnote/endnote reference location");

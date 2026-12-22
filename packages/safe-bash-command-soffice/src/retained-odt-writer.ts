@@ -846,6 +846,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   const pageNumber = pageNumberStart === undefined ? "" : ` style:page-number="${pageNumberStart}"`;
   let previousPage: DocxPageSize | undefined;
   let pageNumberFormat = "decimal";
+  let contentEnd = -1, contentTitleEnd = -1, contentStyles = false;
   for (let block = 0; block < snapshot.count; block++) {
     signal.throwIfAborted();
     if (await document.endnoteSeparator(snapshot, block) !== undefined) continue;
@@ -924,6 +925,33 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         }
       }
       await append(masters, "</style:master-page>");
+    }
+    const indexEnd = await document.tablesOfContents?.get(BigInt(block * 4));
+    if (indexEnd !== undefined) {
+      await closeLists(0);
+      contentEnd = Number(indexEnd);
+      contentTitleEnd = Number(await document.tablesOfContents!.get(BigInt(block * 4 + 1)));
+      const level = Number(await document.tablesOfContents!.get(BigInt(block * 4 + 2)));
+      const marks = await document.tablesOfContents!.get(BigInt(block * 4 + 3)) === 1n;
+      if (!contentStyles) {
+        await append(labelStyles, '<style:style style:name="Contents_20_Heading" style:family="paragraph"/><style:style style:name="Index_20_Link" style:family="text"/>');
+        for (let depth = 1; depth <= 10; depth++)
+          await append(labelStyles, `<style:style style:name="Contents_20_${depth}" style:family="paragraph"/>`);
+        contentStyles = true;
+      }
+      await append(body, `<text:table-of-content text:name="TableOfContents${block}" text:protected="true"><text:table-of-content-source text:outline-level="${level}"${marks ? "" : ' text:use-index-marks="false"'}><text:index-title-template text:style-name="Contents_20_Heading">`);
+      for (let title = block; title < contentTitleEnd; title++) {
+        const decoder = new TextDecoder();
+        for await (const bytes of document.streamBlock(snapshot, title))
+          await append(body, escape(decoder.decode(bytes, {stream: true})));
+        await append(body, escape(decoder.decode()));
+      }
+      await append(body, "</text:index-title-template>");
+      // Writer imports linked templates at all ten levels, even without TOC \h.
+      for (let depth = 1; depth <= 10; depth++)
+        await append(body, `<text:table-of-content-entry-template text:outline-level="${depth}" text:style-name="Contents_20_${depth}"><text:index-entry-link-start text:style-name="Index_20_Link"/><text:index-entry-chapter/><text:index-entry-text/><text:index-entry-tab-stop style:type="right" style:leader-char="."/><text:index-entry-page-number/><text:index-entry-link-end/></text:table-of-content-entry-template>`);
+      await append(body, "</text:table-of-content-source><text:index-body>");
+      if (contentTitleEnd > block) await append(body, `<text:index-title text:name="TableOfContentsTitle${block}">`);
     }
     const pageBreak = await document.pageBreak(snapshot, block);
     if (pageBreak) {
@@ -1066,6 +1094,14 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       if (image) await picture(body, image);
       else await styledText(body, document.streamBlock(snapshot, block), document.styles(snapshot, block), await document.footnotes(snapshot, block), list?.prefixBytes, undefined, document.bookmarkRanges?.(snapshot, block), true);
       await append(body, `</${tag}>`);
+    }
+    if (block + 1 === contentTitleEnd) {
+      await closeLists(0);
+      await append(body, "</text:index-title>");
+    }
+    if (block + 1 === contentEnd) {
+      await closeLists(0);
+      await append(body, "</text:index-body></text:table-of-content>");
     }
     breakBefore = undefined; bodyStarted = true; pendingMaster = "";
     await yieldTurn(signal);

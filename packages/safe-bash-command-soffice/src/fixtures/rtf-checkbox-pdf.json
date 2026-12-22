@@ -1,0 +1,43 @@
+{
+  "empty": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\field{\\*\\fldinst FORMTEXT}{\\fldrslt }} After\\par Unchanged ordinary text.\\par}",
+  "advance": 13.8,
+  "stroke": 0.1,
+  "cases": [
+    {
+      "name": "checkbox-off",
+      "source": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\field{\\*\\fldinst FORMCHECKBOX {\\*\\formfield{\\fftype1\\ffres0\\ffdefres0}}}{\\fldrslt }} After\\par Unchanged ordinary text.\\par}",
+      "paths": [
+        [
+          1.15,
+          -1.35,
+          12.45,
+          9.95
+        ]
+      ]
+    },
+    {
+      "name": "checkbox-on",
+      "source": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0 Before {\\field{\\*\\fldinst FORMCHECKBOX {\\*\\formfield{\\fftype1\\ffres1\\ffdefres0}}}{\\fldrslt }} After\\par Unchanged ordinary text.\\par}",
+      "paths": [
+        [
+          1.15,
+          -1.35,
+          12.45,
+          9.95
+        ],
+        [
+          1.15,
+          -1.3,
+          12.4,
+          9.95
+        ],
+        [
+          1.15,
+          -1.3,
+          12.4,
+          9.95
+        ]
+      ]
+    }
+  ]
+}

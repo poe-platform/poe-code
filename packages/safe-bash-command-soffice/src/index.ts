@@ -2345,7 +2345,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             whitespace = true;
           } else {
             width += gap; gap = 0; whitespace = false;
-            width += bidi ? bidi.widthAt(byteOffsets[offset]!) : active?.image ? active.image.width + (active.image.margins?.left ?? 0) + (active.image.margins?.right ?? 0) : active?.start === offset && active.math ? active.math.width * runSize : measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
+            width += active?.checkbox !== undefined ? docxFontHeight(runSize, active.bold ?? heading, !!active.italic, active.fontFamily) : bidi ? bidi.widthAt(byteOffsets[offset]!) : active?.image ? active.image.width + (active.image.margins?.left ?? 0) + (active.image.margins?.right ?? 0) : active?.start === offset && active.math ? active.math.width * runSize : measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
           }
           offset += char.length;
         }
@@ -2474,7 +2474,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const softHyphen = bodyPaint && char === "\u00ad";
           const zeroWidthBreak = (bodyPaint || endnotePaint) && char === "\u200b";
           const invisible = softHyphen || zeroWidthBreak || (bodyPaint || endnotePaint) && (char === "\u2060" || char === "\ufeff");
-          let display = invisible ? "" : active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(char, active.turkishCase) : char;
+          let display = invisible || active?.checkbox !== undefined ? "" : active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(char, active.turkishCase) : char;
           const script = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
           const paintSize = script.size * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
           const measureScript = !block.pagePosition && active?.verticalAlign ? docxFitWidth : measureFit;
@@ -2564,7 +2564,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const afterSpace = whitespace;
             if (afterSpace) { space += trackingAdvance * unitScale; gapPaintAdjustment += trackingAdjustment; }
             whitespace = false;
-            let next = invisible ? 0 : rotation ? (offset === active!.start ? rotation.width * unitScale : 0) : bidi ? bidi.widthAt(byteOffsets[offset]!) * unitScale : active?.image ? Math.ceil((active.image.width + (active.image.margins?.left ?? 0) + (active.image.margins?.right ?? 0)) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / contentWidth())) : sized ? ((measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) + (afterSpace ? 0 : trackingAdvance)) * unitScale) : columns ? docxColumnTextWidth(char, heading) : char.length;
+            let next = invisible ? 0 : active?.checkbox !== undefined ? docxFontHeight(runSize, active.bold ?? heading, !!active.italic, active.fontFamily) * unitScale : rotation ? (offset === active!.start ? rotation.width * unitScale : 0) : bidi ? bidi.widthAt(byteOffsets[offset]!) * unitScale : active?.image ? Math.ceil((active.image.width + (active.image.margins?.left ?? 0) + (active.image.margins?.right ?? 0)) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / contentWidth())) : sized ? ((measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) + (afterSpace ? 0 : trackingAdvance)) * unitScale) : columns ? docxColumnTextWidth(char, heading) : char.length;
             next += markerAdvance * unitScale;
             if (!bodyFit && (block.pagePosition || !active?.verticalAlign)) next = Math.ceil(next);
             if (active?.ruby && next > maximum) throw new Error("Unsupported DOCX ruby: wider than the text column");
@@ -2985,6 +2985,17 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             dictSet(page.pageDict, "Annots", annotations);
           }
         };
+        const paintCheckbox = (x: number, checked: boolean, size: number, bold: boolean, italic: boolean, family?: DocxFontFamily) => {
+          const advance = docxFontHeight(size, bold, italic, family);
+          const left = x + 1.25, top = y + docxParagraphAscent(size, bold, italic, family) - 1.25;
+          const side = advance - 2.5, right = left + side, bottom = top - side;
+          page.drawRect({x: left, y: bottom, width: side, height: side, stroke: {r: 0, g: 0, b: 0}, strokeWidth: 0.1});
+          if (checked) {
+            page.drawLine({x1: left, y1: top, x2: right - 0.05, y2: bottom + 0.05, stroke: {r: 0, g: 0, b: 0}, strokeWidth: 0.1});
+            page.drawLine({x1: left, y1: bottom + 0.05, x2: right - 0.05, y2: top, stroke: {r: 0, g: 0, b: 0}, strokeWidth: 0.1});
+          }
+          return advance;
+        };
         const paintMath = (math: DocxMathBox, x: number) => {
           const mathY = y + docxMathRise(math, mathAscent, mathDescent);
           for (const run of math.runs) {
@@ -3031,6 +3042,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
           }
           for (const segment of "segments" in shaped ? shaped.segments() : [{line: shaped, left: 0, end: byteOffsets[end]!}]) {
+            for (const checkbox of segment.line.checkboxes) paintCheckbox(lineLeft + segment.left + checkbox.x, checkbox.checked, checkbox.size, checkbox.style.bold ?? heading, !!checkbox.style.italic, checkbox.style.fontFamily);
             drawDocxBidiLine(doc, page, segment.line, lineLeft + segment.left, y, size, glyphOriginOffset, bodyFit && !!bodyTextOriginOffset, bodySelection && segment.line.glyphs.every(glyph => !glyph.cluster && glyph.paintIndex === undefined)
               ? {bottom: Math.round((y - descent) * 20) / 20, top: Math.round((y + ascent) * 20) / 20} : undefined,
               continuationUri && segment.end >= byteOffsets[end]! ? {uri: continuationUri, right: Math.round((left() + contentWidth()) * 20) / 20 + 0.057} : undefined, bodySelection ? addBodyLink : undefined);
@@ -3759,7 +3771,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (active?.uri && !link) link = {uri: active.uri, left: bodySelection ? x + layoutLoss + commentLayoutLoss + selectionLoss : x + (rotation ? 0 : textOriginOffset), right: x};
               let part = paintHyphen ? "-" : active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : text.slice(offset, end);
               if (bodyPaint) part = part.replaceAll("\u2011", "-");
-              if (active?.image) {
+              if (active?.checkbox !== undefined) {
+                x += paintCheckbox(x, active.checkbox, runSize, active.bold ?? heading, !!active.italic, active.fontFamily);
+              }
+              else if (active?.image) {
                 const {bytes, width, height, margins} = active.image;
                 const imageLeft = x + (margins?.left ?? 0), imageBottom = y + (margins?.bottom ?? 0);
                 if (active.image.textFrame) {active.image.textFrame.x = imageLeft; active.image.textFrame.y = imageBottom + height;}
@@ -5572,7 +5587,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         const rtfNoLigatures = pdf && !inRow ? step.nonzeroTracking : undefined;
         const legacyDropdown = step.dropdown ? dropdownFields.get(step.dropdown) : undefined;
         if (!legacyDropdown && !previous?.legacyDropdown && previous?.verticalAlign === verticalAlign && previous?.documentField?.id === documentField?.id && previous?.documentField?.name === documentField?.name && previous?.rtfNoLigatures === rtfNoLigatures && previous?.autoKerning === (pdf && !inRow || editable !== undefined ? step.autoKerning : undefined) && previous?.spaceExpansion === spaceExpansion && !previous?.image && previous?.uri === uri && !step.pageField && previous?.pageField === step.pageField && previous?.baselineRise === baselineRise && previous?.bold === step.bold && previous.italic === step.italic && previous.strike === step.strike && previous.underline === step.underline && previous.size === size && previous.fontFamily === fontFamily && previous.sourceFontFamily === sourceFontFamily && previous.color === color && previous.highlight === highlight) previous.end = text.length;
-        else styles.push({legacyDropdown, highlight, verticalAlign, documentField, ...(rtfNoLigatures === undefined ? {} : {rtfNoLigatures}), ...(pdf && !inRow || editable !== undefined ? {autoKerning: step.autoKerning} : {}), spaceExpansion, preserveSpace: true, start, end: text.length, pageField: step.pageField, bold: step.bold, italic: step.italic, strike: step.strike, underline: step.underline, size, baselineRise, fontFamily, sourceFontFamily, color, ...(uri ? {uri} : {})});
+        else styles.push({...pdf && documentField?.name === "form-checkbox" ? {checkbox: documentField.checked} : {}, legacyDropdown, highlight, verticalAlign, documentField, ...(rtfNoLigatures === undefined ? {} : {rtfNoLigatures}), ...(pdf && !inRow || editable !== undefined ? {autoKerning: step.autoKerning} : {}), spaceExpansion, preserveSpace: true, start, end: text.length, pageField: step.pageField, bold: step.bold, italic: step.italic, strike: step.strike, underline: step.underline, size, baselineRise, fontFamily, sourceFontFamily, color, ...(uri ? {uri} : {})});
       }
       if (editable === "odt" && !story && inRow && step.kind === "text" && step.paragraphEnd) cellParagraphStart = text.length;
       next = steps.next();

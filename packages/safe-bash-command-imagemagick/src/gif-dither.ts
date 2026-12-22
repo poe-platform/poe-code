@@ -3,6 +3,21 @@ import { quantizePixelSteps } from "./quantize.js";
 import { remapColorOrder } from "./remap.js";
 import { hilbertPixels } from "./riemersma.js";
 
+/** Classify direct-color alpha before rounding fractional working samples to bytes. */
+export function* gifAlphaSteps(length: number): Generator<ConvolveRequest | undefined, void, Uint8Array | undefined> {
+    for (let position = 0; position < length; position += 4096) {
+        yield;
+        const count = Math.min(4096, length - position);
+        const output = (yield { kind: "read", position, length: count })!.slice();
+        const working = yield { kind: "read", evaluate: true, position, length: count };
+        const samples = working?.length ? new Float64Array(working.slice().buffer)
+            : new Uint16Array((yield { kind: "read", highDepth: true, position, length: count })!.slice().buffer);
+        const half = working?.length ? 127.5 : 32767.5;
+        for (let i = 3; i < count; i += 4) output[i] = samples[i]! <= half ? 0 : 255;
+        yield { kind: "write", position, data: output };
+    }
+}
+
 /** GIF's direct-color conversion uses a six-bit nearest-color cache. */
 export function* gifDitherSteps(image: { width: number; height: number }, method: "riemersma" | "floydsteinberg", diffusionAmount: number): Generator<ConvolveRequest | undefined, number[], Uint8Array | undefined> {
     const colors = new Map<number, Uint8Array>();

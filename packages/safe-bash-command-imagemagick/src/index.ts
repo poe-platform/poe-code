@@ -118,7 +118,7 @@ import { borderPixels } from "./border.js";
 import { adaptiveResizePixelSteps, morphPixelSteps, pointResizePixelSteps, resizeMaskPixelSteps, resizePixelSteps, type MagickResizeKernel as ResizeKernel, type ResizeFilterSettings } from "./resize-kernel.js";
 import { formatTrimBoundsSteps, trimMagickSteps, trimStoredMagick } from "./trim.js";
 import { sketchPixelSteps } from "./sketch-kernel.js";
-import { gifDitherSteps } from "./gif-dither.js";
+import { gifAlphaSteps, gifDitherSteps } from "./gif-dither.js";
 import { applyGifPaletteAlpha, gifTransparentPaletteColor } from "./gif-palette-alpha.js";
 import { quantizeImageListSteps, quantizePixelSteps } from "./quantize.js";
 import { colorOrder, UniqueColors, uniqueColorsSteps, uniqueColorsStored } from "./unique-colors.js";
@@ -13815,7 +13815,7 @@ function* prepareGifFrames(stack: readonly MagickImage[], dither: MagickState["d
     const disposals: number[] = [];
     for (let idx = 0; idx < stack.length; idx++) {
         if (++cooperativeWork % 64 === 0) yield;
-        let outputFrame = yield* prepareMagickOutput(stack[idx]!, "gif", dither, diffusionAmount);
+        let outputFrame = yield* prepareMagickOutput(stack[idx]!, format, dither, diffusionAmount);
         if (canvas) {
             const previous = canvas, x = outputFrame.virtualCanvas?.x ?? 0, y = outputFrame.virtualCanvas?.y ?? 0;
             canvas = yield* applyMagickRasterSteps(canvas, composite16PixelSteps(canvas, outputFrame, x, y, idx === 0 ? "copy" : "over", undefined, false, 0, true), undefined, canvas, [canvas, outputFrame]);
@@ -13848,7 +13848,7 @@ function* prepareGifFrames(stack: readonly MagickImage[], dither: MagickState["d
         if (duplicate) delays[pages - 1]! += duration;
         else { delays.push(duration); pages++; }
     }
-    const { data16: ignored, ...metadata } = yield* prepareMagickOutput(stack[0]!, "gif", dither, diffusionAmount);
+    const { data16: ignored, ...metadata } = yield* prepareMagickOutput(stack[0]!, format, dither, diffusionAmount);
     return {
         ...metadata,
         width: fw,
@@ -13864,7 +13864,7 @@ function* prepareGifFrames(stack: readonly MagickImage[], dither: MagickState["d
 }
 
 async function prepareStoredGifFrames(stack: StoredImageStack, backend: CompareFileSession, signal: AbortSignal, dither: MagickState["dither"] = false, diffusionAmount = 1, format: ImageFormat = "gif"): Promise<StoredRgbaImage> {
-    const first = await prepareStoredMagickOutput((await stack.get(0))!, "gif", backend, signal, dither, diffusionAmount);
+    const first = await prepareStoredMagickOutput((await stack.get(0))!, format, backend, signal, dither, diffusionAmount);
     let hasAlpha = first.hasAlpha;
     let width = first.width, height = first.height;
     let coalesce = false;
@@ -13885,7 +13885,7 @@ async function prepareStoredGifFrames(stack: StoredImageStack, backend: CompareF
     let pages = 0, previousDelay = 0;
     for (let index = 0; index < stack.length; index++) {
         const source = (await stack.get(index))!;
-        let frame = await prepareStoredMagickOutput(source, "gif", backend, signal, dither, diffusionAmount);
+        let frame = await prepareStoredMagickOutput(source, format, backend, signal, dither, diffusionAmount);
         const scene = source[magickInput]?.sceneIdx ?? 0;
         const delay = format === "webp" ? await source.storedDelay?.at(scene, { signal }) ?? source.delay?.[scene] ?? 0 : 0;
         const duration = delay >= 0 && delay < 10 ? 100 : delay;
@@ -14074,6 +14074,7 @@ function* prepareMagickOutput(image: RgbaImage, format: ImageFormat, dither: Mag
     }
     if (format === "map" && (!image.isPalette || !image.indexedColors?.length && !image.pngPalette || (image.indexedColors?.length ?? 0) > 256)) image = yield* applyMagickRasterSteps(image, quantizePixelSteps(image.width * image.height * 4, 256, false, 0, image.hasAlpha, false, undefined, { width: image.width, height: image.height, method: "riemersma", diffusionAmount: 1 }, true));
     if ((format === "xpm" || format === "uil") && !(image.isPalette && !image.hasAlpha && image.indexedColors?.length && image.pngIndices)) image = yield* applyMagickRasterSteps(image, quantizePixelSteps(image.width * image.height * 4, 256, false, image.hasAlpha || dither ? 5 : 6, image.hasAlpha, false, undefined, dither ? { width: image.width, height: image.height, method: dither, diffusionAmount } : undefined, true));
+    if (format === "gif" && !image.isPalette && image.hasAlpha && (image.evaluateSamples || image.data16)) image = yield* applyMagickRasterSteps(image, gifAlphaSteps(image.width * image.height * 4));
     if (format === "gif" && !image.isPalette && dither) image = { ...(yield* applyMagickRasterSteps(image, gifDitherSteps(image, dither, diffusionAmount))), isPalette: true };
     if (["exr", "hdr", "pfm", "phm"].includes(format) || format === "miff" && image.bitsPerSample === 32) image = yield* prepareFloatOutput(image, format);
     if (format === "gif" && image.format === "gif" && !image.backgroundColor) {
@@ -14200,6 +14201,7 @@ async function prepareStoredMagickOutput(image: StoredRgbaImage, format: ImageFo
     }
     if (format === "map" && (!image.isPalette || !image.indexedColors?.length && !image.pngPalette || (image.indexedColors?.length ?? 0) > 256)) image = await transformStoredMagickRaster(image, backend, quantizePixelSteps(image.width * image.height * 4, 256, false, 0, image.hasAlpha, false, undefined, { width: image.width, height: image.height, method: "riemersma", diffusionAmount: 1 }, true), signal);
     if ((format === "xpm" || format === "uil") && !(image.isPalette && !image.hasAlpha && image.indexedColors?.length && image.storedPngIndices)) image = await transformStoredMagickRaster(image, backend, quantizePixelSteps(image.width * image.height * 4, 256, false, image.hasAlpha || dither ? 5 : 6, image.hasAlpha, false, undefined, dither ? { width: image.width, height: image.height, method: dither, diffusionAmount } : undefined, true), signal);
+    if (format === "gif" && !image.isPalette && image.hasAlpha && (image.storedEvaluateSamples !== undefined || image.storedData16)) image = await transformStoredMagickRaster(image, backend, gifAlphaSteps(image.width * image.height * 4), signal);
     if (format === "gif" && !image.isPalette && dither) image = { ...(await transformStoredMagickRaster(image, backend, gifDitherSteps(image, dither, diffusionAmount), signal)), isPalette: true };
     if (format === "gif" && image.format === "gif" && !image.backgroundColor) {
         const color = image.indexedColors?.[0];

@@ -6,9 +6,10 @@ import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
 import fixtures from "./fixtures/ffmpeg-displace.json" with { type: "json" };
 import blankFixtures from "./fixtures/ffmpeg-displace-blank.json" with { type: "json" };
 import smearFixtures from "./fixtures/ffmpeg-displace-smear.json" with { type: "json" };
+import wrapFixtures from "./fixtures/ffmpeg-displace-wrap.json" with { type: "json" };
 
-// Recorded FFmpeg 7.0.2 outputs for gray maps and signed YUV offsets with blank and smear edges.
-for (const fixture of [...fixtures, ...blankFixtures, ...smearFixtures]) {
+// Recorded FFmpeg 7.0.2 outputs for gray maps and signed YUV offsets with blank, smear and wrap edges.
+for (const fixture of [...fixtures, ...blankFixtures, ...smearFixtures, ...wrapFixtures]) {
   test(`bundled FFmpeg matches recorded pixels and frame order for ${fixture.name}`, async () => {
     const fs = createMemoryFuseFileSystem();
     let reserved = 0;
@@ -41,7 +42,7 @@ for (const limits of [{ maxInputBytes: 100 }, { maxFileBytes: 100 }, { maxOperat
   test(`bundled displace enforces ${Object.keys(limits)[0]}`, async t => {
     const fs = createMemoryFuseFileSystem();
     t.after(() => fs.destroy());
-    const fixture = blankFixtures[0]!;
+    const fixture = wrapFixtures[0]!;
     for (const [path, input] of Object.entries(fixture.files)) {
       await writeFuseFile(fs, `/${path}`, inflateSync(Buffer.from(input, "base64")));
     }
@@ -82,7 +83,7 @@ for (const stop of ["cancel", "budget"]) {
   test(`bundled displace stops active processing on ${stop} and releases memory`, async t => {
     const fs = createMemoryFuseFileSystem();
     t.after(() => fs.destroy());
-    const fixture = blankFixtures[0]!;
+    const fixture = wrapFixtures[0]!;
     for (const [path, input] of Object.entries(fixture.files)) {
       await writeFuseFile(fs, `/${path}`, inflateSync(Buffer.from(input, "base64")));
     }

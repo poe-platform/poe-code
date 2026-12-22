@@ -1,0 +1,18 @@
+[
+  {
+    "kind": "audio",
+    "input": "mpegts-pid.m4a",
+    "pmtPid": 600,
+    "pat": "00b00d0001c100000001e258c48d4711",
+    "pmt": "02b0180001c10000e100f0000fe100f0060a04756e6400152c6928",
+    "baselinePayloadSha256": "62f7cae9d59c82f6a34706d5c2ade132898dbde47d8b482d4d69b57795431215"
+  },
+  {
+    "kind": "video",
+    "input": "mpegts-sdt-video.mp4",
+    "pmtPid": 2560,
+    "pat": "00b00d0001c100000001ea00105a42fc",
+    "pmt": "02b0120001c10000e100f0001be100f00015bd4d56",
+    "baselinePayloadSha256": "59f69f71f98811cabf3dea9bd24d140c9c430dbebb85df102d22dae04abe4491"
+  }
+]

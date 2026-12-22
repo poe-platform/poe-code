@@ -68,7 +68,7 @@ async function run(volume: InstanceType<typeof Volume>, args: string[], sync: bo
   }
   let stderr = "";
   const result = await executeWithVolume(createFfmpegCommand(), {
-    args, cwd: "/", env: {}, signal: new AbortController().signal,
+    command: "ffmpeg", args, cwd: "/", env: {}, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write() {} },
     stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
   }, volume);

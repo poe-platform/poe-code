@@ -270,7 +270,7 @@ run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
 // Preserve native Snow motion-search rounding and serialize USPP accumulation.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./uspp-rounding.patch', import.meta.url))]);
-// Preserve FFmpeg 7 RGB-to-gray8 range conversion at half-integer samples.
+// Preserve FFmpeg 7 RGB-to-gray8/16 range conversion.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./rgb-gray-rounding.patch', import.meta.url))]);
 // Match native per-component truncation in unscaled YUV420-to-RGB24 conversion.

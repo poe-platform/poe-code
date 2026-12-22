@@ -3250,9 +3250,9 @@ function* applyMagickChopSteps(img: RgbaImage, geomStr: string, gravity: Gravity
     const g = resolveMagickChopGeometry(geomStr, img);
     const { width: cw, height: ch } = g;
     // Native chop truncates geometry offsets before applying gravity.
-    // Zero axes use the native page/image bitwise union only for gravity placement.
+    // Zero axes use the page extent, falling back to the image, only for gravity placement.
     const { x: x0, y: y0 } = gravityAdjustBox(img.width, img.height,
-        cw || ((img.virtualCanvas?.width ?? 0) | img.width), ch || ((img.virtualCanvas?.height ?? 0) | img.height),
+        cw || img.virtualCanvas?.width || img.width, ch || img.virtualCanvas?.height || img.height,
         Math.trunc(g.x), Math.trunc(g.y), gravity);
     if ((g.enlargeOnly && cw > 0 && cw < img.width && ch > 0 && ch < img.height)
         || x0 + cw < 0 || y0 + ch < 0 || x0 > img.width || y0 > img.height) {
@@ -18652,9 +18652,9 @@ async function transformStoredMagickCoordinates(image: StoredRgbaImage, backend:
     } else {
         const g = resolveMagickChopGeometry(geometry, image);
         const { width: cw, height: ch } = g;
-        // Zero axes use the native page/image bitwise union only for gravity placement.
+        // Zero axes use the page extent, falling back to the image, only for gravity placement.
         const { x, y } = gravityAdjustBox(w, h,
-            cw || ((image.virtualCanvas?.width ?? 0) | w), ch || ((image.virtualCanvas?.height ?? 0) | h),
+            cw || image.virtualCanvas?.width || w, ch || image.virtualCanvas?.height || h,
             Math.trunc(g.x), Math.trunc(g.y), state.gravity);
         if ((g.enlargeOnly && cw > 0 && cw < w && ch > 0 && ch < h)
             || x + cw < 0 || y + ch < 0 || x > w || y > h) {

@@ -1,0 +1,215 @@
+{
+  "oracle": "@matbee/libreoffice-converter@2.7.2 (WASM), wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "id": "string-arial-plain",
+      "sha256": "5005e192e7d2a5ed2c9131c8098d9b8957fff045987c4f41549fb65370d404b9",
+      "docVars": []
+    },
+    {
+      "id": "string-arial-declaration-only",
+      "sha256": "a1d701bf350e21f4a8a2c864b8060bd1cd6824d3149a7a15340550125002eb8d",
+      "docVars": [
+        {
+          "name": "AuditUser",
+          "val": "CurrentValue"
+        }
+      ]
+    },
+    {
+      "id": "string-arial-get",
+      "sha256": "e78c1cbcad1a98e273e5fc2782a5c98fe782151ef2e5b925dd23ef05aa7a9bda",
+      "docVars": [
+        {
+          "name": "AuditUser",
+          "val": "CurrentValue"
+        }
+      ]
+    },
+    {
+      "id": "string-arial-repeated",
+      "sha256": "28f1ec4b94d14388e942fc236008be9c68a5cc9708094a067889b9b8467ab010",
+      "docVars": [
+        {
+          "name": "AuditUser",
+          "val": "CurrentValue"
+        }
+      ]
+    },
+    {
+      "id": "string-times-plain",
+      "sha256": "b9a6cb4ac1c22b06cf6c8d166b79fee1b2a5ed3e23e49288183520bd8d92c967",
+      "docVars": []
+    },
+    {
+      "id": "string-times-declaration-only",
+      "sha256": "432c87d102e525a9d69bb0ab1efc6a8103764476341b9c787e19d4fe58057bb3",
+      "docVars": [
+        {
+          "name": "AuditUser",
+          "val": "CurrentValue"
+        }
+      ]
+    },
+    {
+      "id": "string-times-get",
+      "sha256": "85dd1beb8b4ba93b2fe428caad0b69047df93c02274c7cd7344836d8c02b302e",
+      "docVars": [
+        {
+          "name": "AuditUser",
+          "val": "CurrentValue"
+        }
+      ]
+    },
+    {
+      "id": "string-times-repeated",
+      "sha256": "5bc3abe277adce7fd59bf77a611c08a9901341bc604f0a70eb16e797105ff19a",
+      "docVars": [
+        {
+          "name": "AuditUser",
+          "val": "CurrentValue"
+        }
+      ]
+    },
+    {
+      "id": "string-courier-plain",
+      "sha256": "340b6a4faceb9461d72115fe772615dc11bef2f7bdeebf5a2fa08aa3c486e025",
+      "docVars": []
+    },
+    {
+      "id": "string-courier-declaration-only",
+      "sha256": "d1bd90acaab87a8594bdae89e74274c998ccf431ac1b36f562ecc1237460b3b4",
+      "docVars": [
+        {
+          "name": "AuditUser",
+          "val": "CurrentValue"
+        }
+      ]
+    },
+    {
+      "id": "string-courier-get",
+      "sha256": "8436fe900cd94758f1a10445538db47b3939b83a66a25a948c5a8b33f5b7f50b",
+      "docVars": [
+        {
+          "name": "AuditUser",
+          "val": "CurrentValue"
+        }
+      ]
+    },
+    {
+      "id": "string-courier-repeated",
+      "sha256": "d9e525d9cbf626dc6383a4da97fe5981aaa3edb3e6a81ce3b160d223ef3032ff",
+      "docVars": [
+        {
+          "name": "AuditUser",
+          "val": "CurrentValue"
+        }
+      ]
+    },
+    {
+      "id": "numeric-arial-plain",
+      "sha256": "5005e192e7d2a5ed2c9131c8098d9b8957fff045987c4f41549fb65370d404b9",
+      "docVars": []
+    },
+    {
+      "id": "numeric-arial-declaration-only",
+      "sha256": "e5df09f8acdd9bb11f2849e22910098c02d44ae297643da1e4057bc4c1fe63ae",
+      "docVars": [
+        {
+          "name": "AuditUser",
+          "val": "17.25"
+        }
+      ]
+    },
+    {
+      "id": "numeric-arial-get",
+      "sha256": "bf038fb2ecdcbff27181ed5ab5fe2edfda447dfe850812d64f45286093ea0c2e",
+      "docVars": [
+        {
+          "name": "AuditUser",
+          "val": "17.25"
+        }
+      ]
+    },
+    {
+      "id": "numeric-arial-repeated",
+      "sha256": "00c9cd349e67095193e09e3daaa26bdf21a6d89cd73d20ceabe8763bf962c38e",
+      "docVars": [
+        {
+          "name": "AuditUser",
+          "val": "17.25"
+        }
+      ]
+    },
+    {
+      "id": "numeric-times-plain",
+      "sha256": "b9a6cb4ac1c22b06cf6c8d166b79fee1b2a5ed3e23e49288183520bd8d92c967",
+      "docVars": []
+    },
+    {
+      "id": "numeric-times-declaration-only",
+      "sha256": "85153bde003dd38ab1714bc5ac71147d631571a4628a439f898beecc2e0b95a0",
+      "docVars": [
+        {
+          "name": "AuditUser",
+          "val": "17.25"
+        }
+      ]
+    },
+    {
+      "id": "numeric-times-get",
+      "sha256": "d97ce06ad3df907de02e5710edf671cebe42258af463294700e3b468a3c6da8e",
+      "docVars": [
+        {
+          "name": "AuditUser",
+          "val": "17.25"
+        }
+      ]
+    },
+    {
+      "id": "numeric-times-repeated",
+      "sha256": "beee314132c95e251c0f6f18f1a0a123bc2b9ee422b74f46cc1ce1fa155ae9bc",
+      "docVars": [
+        {
+          "name": "AuditUser",
+          "val": "17.25"
+        }
+      ]
+    },
+    {
+      "id": "numeric-courier-plain",
+      "sha256": "340b6a4faceb9461d72115fe772615dc11bef2f7bdeebf5a2fa08aa3c486e025",
+      "docVars": []
+    },
+    {
+      "id": "numeric-courier-declaration-only",
+      "sha256": "29bd1976798e52e25f0b8fadd5f01ffc2ec4dd7d6eaef30d04438f2ffcee706b",
+      "docVars": [
+        {
+          "name": "AuditUser",
+          "val": "17.25"
+        }
+      ]
+    },
+    {
+      "id": "numeric-courier-get",
+      "sha256": "78cd5d4eb94ecbbe9cbb5d799c72ef60e74e0a63651f7ee44579e5de346cb89f",
+      "docVars": [
+        {
+          "name": "AuditUser",
+          "val": "17.25"
+        }
+      ]
+    },
+    {
+      "id": "numeric-courier-repeated",
+      "sha256": "6d4aff11f476a6f49c25a119f1469b036f9b86553df4b38043e1972297fe81f3",
+      "docVars": [
+        {
+          "name": "AuditUser",
+          "val": "17.25"
+        }
+      ]
+    }
+  ]
+}

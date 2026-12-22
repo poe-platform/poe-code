@@ -12,6 +12,7 @@ import type { SofficeSnapshot } from "./retained-input.js";
 export class OdtDocxParts {
   readonly metadata: Record<string, string> = {...docxMetadata};
   documentCustom?: SofficeSnapshot | undefined;
+  documentSettings?: SofficeSnapshot | undefined;
   documentModified?: SofficeSnapshot | undefined;
   documentPrinted?: SofficeSnapshot | undefined;
   documentCreated?: SofficeSnapshot | undefined;
@@ -167,13 +168,14 @@ export class OdtDocxParts {
 
   async *parts(): AsyncGenerator<{ name: string; source: AsyncIterable<Uint8Array> }> {
     const encoder = new TextEncoder(), storage = this.storage, signal = this.signal;
-    const custom = this.documentCustom;
-    if (custom?.size) yield {name: "docProps/custom.xml", source: (async function* () {
-      for (let offset = 0; offset < custom.size; offset += 16384) {
-        signal.throwIfAborted();
-        yield new Uint8Array(await storage.read(custom.position + offset, Math.min(16384, custom.size - offset)));
-      }
-    })()};
+    for (const [name, part] of [["docProps/custom.xml", this.documentCustom], ["word/settings.xml", this.documentSettings]] as const) {
+      if (part?.size) yield {name, source: (async function* () {
+        for (let offset = 0; offset < part.size; offset += 16384) {
+          signal.throwIfAborted();
+          yield new Uint8Array(await storage.read(part.position + offset, Math.min(16384, part.size - offset)));
+        }
+      })()};
+    }
     const properties = [["cp:lastPrinted", this.documentPrinted], ["dcterms:modified", this.documentModified], ["dcterms:created", this.documentCreated], ["cp:revision", this.documentRevision], ["dc:title", this.documentTitle], ["cp:lastModifiedBy", this.documentLastEditor], ["dc:creator", this.documentAuthor], ["dc:subject", this.documentSubject], ["dc:description", this.documentDescription], ["cp:keywords", this.documentKeywords]] as const;
     if (properties.some(([, value]) => value?.size)) yield {name: "docProps/core.xml", source: (async function* () {
       yield encoder.encode('<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">');
@@ -193,7 +195,7 @@ export class OdtDocxParts {
     })()};
     const header = this.metadata["word/header1.xml"] !== undefined;
     const footer = this.metadata["word/footer1.xml"] !== undefined;
-    const settings = this.metadata["word/settings.xml"] !== undefined;
+    const settings = this.documentSettings !== undefined;
     if (!settings && !this.count && !this.linkCount && !header && !footer && !this.listCount && !this.notes.size && !this.commentCount) return;
     const links = this.links, linkCount = this.linkCount;
     const records = this.records, count = this.count, numbering = this.numbering, listCount = this.listCount;

@@ -1,3 +1,4 @@
+import { retainOdtDocxSettings } from "./retained-odt-docx-settings.js";
 import { odtDocumentStatistics } from "./retained-odt-statistics.js";
 import { retainOdtCustomFieldValues } from "./retained-odt-custom-fields.js";
 import { retainOdtCustomProperties } from "./retained-odt-custom-properties.js";
@@ -180,7 +181,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         if (page.pageBackground) documentPrefix = docxDocumentPrefix.replace("<w:body>", `<w:background w:color="${page.pageBackground.toUpperCase()}"/><w:body>`);
         lists = await retainOdtDocxLists(xml, styleXml, storage, signal, options.docx);
         paragraphs = await retainOdtDocxParagraphProperties(xml, styleXml, storage, signal);
-        options.docx.metadata["word/settings.xml"] = `<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${page.pageBackground ? "<w:displayBackgroundShape/>" : ""}<w:defaultTabStop w:val="${Math.round(paragraphs.defaultTabDistance * 20)}"/></w:settings>`;
+        options.docx.documentSettings = await retainOdtDocxSettings(xml, storage, context, `${page.pageBackground ? "<w:displayBackgroundShape/>" : ""}<w:defaultTabStop w:val="${Math.round(paragraphs.defaultTabDistance * 20)}"/>`);
         options.docx.metadata["[Content_Types].xml"] = options.docx.metadata["[Content_Types].xml"]!.replace("</Types>", '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/></Types>');
         fixedTimes = await retainOdtDateFields(xml, styleXml, storage, signal, "time", undefined);
         fixedDates = await retainOdtDateFields(xml, styleXml, storage, signal, "date", undefined);

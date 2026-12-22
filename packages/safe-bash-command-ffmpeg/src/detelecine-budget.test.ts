@@ -73,3 +73,46 @@ it("handles empty and already cancelled clips", async () => {
   const reason = new Error("cancelled");
   await assert.rejects(detelecine([frame()], "", "gray", 0.25, new MediaBudgetTracker(), AbortSignal.abort(reason)), error => error === reason);
 });
+
+it("charges all three planes and resets field parity at odd-height plane boundaries", async () => {
+  const frames = [10, 20, 30, 40].map(value => {
+    const input = frame(value, 2, 3);
+    input.native.format = 5;
+    input.native.pixels = Uint8Array.from({ length: 18 }, (_, at) => value + at);
+    return input;
+  });
+  const bytes = 3 * 128 + 6 * 7;
+  const budget = new MediaBudgetTracker({ maxMemoryBytes: bytes });
+  const { frames: output } = await detelecine(frames, "", "yuv444p", 0.25, budget);
+  assert.equal(budget.getStats().currentMemoryBytes, bytes);
+  assert.equal(output[0]!.native, frames[0]!.native);
+  assert.equal(output[2]!.native!.rgba, output[2]!.data);
+  for (let plane = 0; plane < 3; plane++) for (let row = 0; row < 3; row++) {
+    const offset = plane * 6 + row * 2;
+    assert.deepEqual(output[2]!.native!.pixels.subarray(offset, offset + 2),
+      frames[row % 2 === 0 ? 3 : 2]!.native.pixels.subarray(offset, offset + 2));
+  }
+  const limited = new MediaBudgetTracker({ maxMemoryBytes: bytes - 1 });
+  await assert.rejects(detelecine(frames, "", "yuv444p", 0.25, limited), { limitName: "maxMemoryBytes" });
+  assert.equal(limited.getStats().currentMemoryBytes, 0);
+});
+
+it("checks CPU and cancellation while weaving each native plane", async () => {
+  for (const plane of [0, 1, 2]) for (const cancel of [false, true]) {
+    const input = frame(73, 65536, 2);
+    input.native.format = 5;
+    input.native.pixels = new Uint8Array(input.width * input.height * 3);
+    const budget = new MediaBudgetTracker(), controller = new AbortController();
+    const reason = new Error("stop native plane");
+    let checks = 0;
+    budget.checkCpu = () => {
+      // Eight RGBA chunks precede the two chunks in each native plane.
+      if (budget.getStats().currentMemoryBytes > 256 && ++checks === 9 + plane * 2) {
+        if (cancel) setImmediate(() => controller.abort(reason));
+        else throw reason;
+      }
+    };
+    await assert.rejects(detelecine([input, input, input, input], "", "yuv444p", 0.25, budget, controller.signal), error => error === reason);
+    assert.equal(budget.getStats().currentMemoryBytes, 0);
+  }
+});

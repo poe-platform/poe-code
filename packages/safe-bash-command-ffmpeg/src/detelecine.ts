@@ -25,7 +25,7 @@ export async function detelecine(
   if (firstField < 0 || !fields || !options.start_frame || !Number.isInteger(startFrame) || startFrame < 0 || startFrame > 13 || startFrame >= fields) {
     throw new Error("detelecine: expected top/bottom field order, a nonzero digit pattern and start_frame within the pattern (0..13)");
   }
-  if (pixelFormat !== "gray" && pixelFormat !== "gray8") throw new Error("detelecine: only 8-bit gray video is supported");
+  if (pixelFormat !== "gray" && pixelFormat !== "gray8" && pixelFormat !== "yuv444p") throw new Error("detelecine: only 8-bit gray and YUV444P video are supported");
   if (!Number.isFinite(frameDuration) || frameDuration <= 0) throw new Error("detelecine: requires a constant frame rate");
   const factor = fields / (2 * options.pattern.length);
   let position = 0, initial = 0;
@@ -48,6 +48,11 @@ export async function detelecine(
       budget.checkCpu();
       if (frame.width !== frames[0]!.width || frame.height !== frames[0]!.height) {
         throw new Error("detelecine: frames must have matching dimensions");
+      }
+      if (pixelFormat === "yuv444p" && (!frame.native || frame.native.format !== 5 ||
+          frame.native.rgba !== frame.data || frame.native.width !== frame.width || frame.native.height !== frame.height ||
+          frame.native.pixels.length !== frame.width * frame.height * 3)) {
+        throw new Error("detelecine: requires retained YUV444P planes");
       }
       if (skip >= 2) { skip -= 2; continue; }
       if (skip === 1) { pending = frame; skip = 0; continue; }
@@ -83,24 +88,35 @@ export async function detelecine(
       if (pending || length) {
         budget.recordFrame(frame.width, frame.height);
         const bytes = pending ? frame.width * frame.height * 4 : 0;
-        retainedBytes += bytes + 128;
-        budget.allocateMemory(bytes + 128);
+        const planeBytes = pending && pixelFormat === "yuv444p" ? frame.width * frame.height * 3 : 0;
+        retainedBytes += bytes + planeBytes + 128;
+        budget.allocateMemory(bytes + planeBytes + 128);
         const combined = { ...frame, ptsSeconds: start + output.length * frameDuration * factor,
           durationSeconds: frame.durationSeconds * factor };
         if (pending) {
           combined.data = new Uint8Array(bytes);
           delete combined.native;
-          const stride = frame.width * 4;
-          for (let offset = 0; offset < bytes; offset += 65536) {
-            await yieldTurn(signal);
-            signal?.throwIfAborted();
-            budget.checkCpu();
-            const end = Math.min(offset + 65536, bytes);
-            for (let at = offset; at < end;) {
-              const row = Math.floor(at / stride), stop = Math.min((row + 1) * stride, end);
-              const source = row % 2 === firstField ? frame : pending;
-              combined.data.set(source.data.subarray(at, stop), at);
-              at = stop;
+          if (planeBytes) combined.native = { ...frame.native!, pixels: new Uint8Array(planeBytes), rgba: combined.data };
+          // Weave the RGBA view and each native plane with the same row owners.
+          // Plane-local row parity also handles odd frame heights.
+          for (let plane = -1; plane < (planeBytes ? 3 : 0); plane++) {
+            const stride = frame.width * (plane < 0 ? 4 : 1);
+            const start = plane < 0 ? 0 : plane * frame.width * frame.height;
+            const end = start + stride * frame.height;
+            const target = plane < 0 ? combined.data : combined.native!.pixels;
+            const current = plane < 0 ? frame.data : frame.native!.pixels;
+            const previous = plane < 0 ? pending.data : pending.native!.pixels;
+            for (let offset = start; offset < end; offset += 65536) {
+              await yieldTurn(signal);
+              signal?.throwIfAborted();
+              budget.checkCpu();
+              const chunkEnd = Math.min(offset + 65536, end);
+              for (let at = offset; at < chunkEnd;) {
+                const row = Math.floor((at - start) / stride), stop = Math.min(start + (row + 1) * stride, chunkEnd);
+                const source = row % 2 === firstField ? current : previous;
+                target.set(source.subarray(at, stop), at);
+                at = stop;
+              }
             }
           }
           pending = length <= 2 ? frame : undefined;

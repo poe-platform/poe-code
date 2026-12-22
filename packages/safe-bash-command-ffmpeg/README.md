@@ -12,6 +12,7 @@ flowchart LR
 
 | Task                      | Use                                                     |
 | ------------------------- | ------------------------------------------------------- |
+| List portable bitstream filters | `ffmpeg -hide_banner -bsfs` (packet filters, separate from the audio/video `-filters` catalog) |
 | Show the portable package license | `ffmpeg -hide_banner -L` |
 | Seed a cellular automaton | `-f lavfi -i "cellauto=s=16x8:r=4:p=X X"` centers the inline pattern in the first row, preserving internal spaces as dead cells. `pattern` aliases `p`; `start_full=0` shows the initial row before later generations fill the frame. |
 | Partition video at frame boundaries | `-filter_complex "[0:v]segment=frames=0\|2\|2[a][b][c][d];[a]nullsink;[c]nullsink;[d]nullsink" -map "[b]" -fps_mode passthrough` selects frames 0 and 1. Absolute nonnegative frame boundaries preserve empty pads and original timestamps; each frame advances past every reached boundary. `timestamps=0.75\|1.25` cuts at presentation times in seconds instead of frame indices, including any upstream `setpts` shift. |

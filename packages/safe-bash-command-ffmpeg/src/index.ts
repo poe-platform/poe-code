@@ -10967,7 +10967,8 @@ export function evalSyncFfmpeg(
         arg === "-decoders" ||
         arg === "-encoders" ||
         arg === "-protocols" ||
-        arg === "-filters"
+        arg === "-filters" ||
+        arg === "-bsfs"
       ) {
         if ((arg === "-h" || arg === "-?" || arg === "-help" || arg === "--help") && args[i + 1] === "filter=atempo")
           return tempoHelp;
@@ -12493,7 +12494,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             arg === "-decoders" ||
             arg === "-encoders" ||
             arg === "-protocols" ||
-            arg === "-filters"
+            arg === "-filters" ||
+            arg === "-bsfs"
           ) {
             const bytes = encodeUtf8((arg === "-h" || arg === "-?" || arg === "-help" || arg === "--help") && args[i + 1] === "filter=atempo"
               ? tempoHelp : formatIntrospectionOutput(arg, astPlugins));

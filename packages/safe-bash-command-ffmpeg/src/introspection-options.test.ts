@@ -34,6 +34,18 @@ async function run(args: string[], sync = false, options: FfmpegCommandsOptions 
 }
 
 for (const sync of [false, true]) {
+  it(`lists portable bitstream filters without input (${sync ? "sync" : "async"})`, async () => {
+    const result = await run(["-hide_banner", "-bsfs"], sync);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.ok(result.stdout.startsWith("Bitstream filters:\n"));
+    assert.ok(result.stdout.includes("\naac_adtstoasc\n"));
+    assert.ok(result.stdout.includes("\nfilter_units\n"));
+    assert.equal(result.stderr, "");
+    if (sync) assert.equal(result.syncResult, result.stdout);
+    assert.deepEqual(result.reads, []);
+    assert.deepEqual(result.writes, []);
+  });
+
   it(`reports the portable license without input (${sync ? "sync" : "async"})`, async () => {
     const result = await run(["-hide_banner", "-L"], sync);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -84,6 +96,15 @@ for (const sync of [false, true]) {
 
 it("limits license output before publication", async () => {
   const result = await run(["-hide_banner", "-L"], false, { limits: { maxOutputBytes: 1 } });
+  assert.equal(result.exitCode, 1);
+  assert.ok(result.stderr.includes("maxOutputBytes"), result.stderr);
+  assert.equal(result.stdout, "");
+  assert.deepEqual(result.reads, []);
+  assert.deepEqual(result.writes, []);
+});
+
+it("limits bitstream catalog output before publication", async () => {
+  const result = await run(["-bsfs"], false, { limits: { maxOutputBytes: 1 } });
   assert.equal(result.exitCode, 1);
   assert.ok(result.stderr.includes("maxOutputBytes"), result.stderr);
   assert.equal(result.stdout, "");

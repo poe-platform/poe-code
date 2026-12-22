@@ -1,3 +1,5 @@
+import { graphmonitorFrames } from "./graphmonitor.js";
+import { openFileOutput } from "safe-bash-contracts/filesystem-output";
 import { colorspace } from "./colorspace.js";
 import { firSourceSteps } from "./afirsrc.js";
 import { expressionSourceSteps } from "./aevalsrc.js";
@@ -14912,6 +14914,68 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             if (outPlugin?.id === "image2" && outputStartNumber !== undefined && outputStartNumber > 2147483647) {
               throw new Error("invalid start_number: expected an integer from 0 to 2147483647");
             }
+            let monitorExpression = filterComplex ?? serializeFilterChain(vfFilters);
+            let monitorInput = "0";
+            if (monitorExpression.startsWith("[")) {
+              const end = monitorExpression.indexOf("]");
+              monitorInput = monitorExpression.slice(1, end);
+              monitorExpression = monitorExpression.slice(end + 1);
+            }
+            const monitorName = monitorExpression.split("=", 1)[0]!.split("@", 1)[0]!;
+            if (monitorName === "graphmonitor" || monitorName === "agraphmonitor") {
+              if (features.filterGraph === false || features.videoTranscode === false) {
+                throw new Error(`${monitorName}: filtergraph video transcoding is disabled`);
+              }
+              if (filterComplex && vfFilters.length) throw new Error(`${monitorName}: cannot combine simple and complex filters`);
+              if (monitorExpression.endsWith("]")) {
+                const start = monitorExpression.lastIndexOf("[");
+                if (maps.length !== 1 || maps[0] !== monitorExpression.slice(start)) {
+                  throw new Error(`${monitorName}: output label must be mapped exactly once`);
+                }
+                monitorExpression = monitorExpression.slice(0, start);
+              } else if (maps.length) throw new Error(`${monitorName}: unsupported output map`);
+              if (parseFilterChain(monitorExpression).length !== 1 || monitorExpression.includes(";") ||
+                  monitorExpression.includes("[") || monitorExpression.includes("]")) throw new Error(`${monitorName}: unsupported filter chain`);
+              const [inputIndex, selector, ordinal, ...extra] = monitorInput.split(":");
+              const audio = monitorName === "agraphmonitor";
+              const numbers = [inputIndex!, ordinal ?? "0"];
+              if (extra.length || selector !== undefined && selector !== (audio ? "a" : "v") ||
+                  numbers.some(value => !value || ![...value].every(char => char >= "0" && char <= "9"))) {
+                throw new Error(`${monitorName}: invalid input ${monitorInput}`);
+              }
+              const doc = loadedDocs[Number(inputIndex)];
+              const track = doc?.tracks.filter(track => track.type === (audio ? "audio" : "video"))[Number(ordinal ?? 0)];
+              if (!track) throw new Error(`${monitorName}: input ${monitorInput} is unavailable`);
+              if (outputFormat !== "rawvideo" || rawPixelFormat !== "rgba" || videoCodec !== undefined && videoCodec !== "rawvideo") {
+                throw new Error(`${monitorName}: requires rawvideo RGBA output`);
+              }
+              if (outputFps !== undefined || outputTarget.startsWith("md5:")) throw new Error(`${monitorName}: unsupported output conversion`);
+              const streamIndex = doc!.tracks.indexOf(track);
+              const inputName = audio ? `graph_0_in_${inputIndex}:${streamIndex}` : `graph 0 input from stream ${inputIndex}:${streamIndex}`;
+              const file = !isStdout(outputTarget) && outputTarget !== "/dev/null"
+                ? await openFileOutput(context, resolvePath(context.cwd, outputTarget), { flag: "w" }) : undefined;
+              let count = 0, size = 0;
+              try {
+                if (maxVideoFrames !== 0) for await (const frame of graphmonitorFrames(track, monitorExpression, inputName, budget, context.signal)) {
+                  if (frame.ptsSeconds < (outputSs ?? 0)) continue;
+                  if (frame.ptsSeconds >= (outputSs ?? 0) + (outputDuration ?? ((outputTo ?? Infinity) - (outputSs ?? 0)))) break;
+                  size += frame.data.byteLength;
+                  budget.checkOutputBytes(size);
+                  for (let offset = 0; offset < frame.data.byteLength; offset += 65536) {
+                    await yieldTurn(context.signal); context.signal.throwIfAborted(); budget.checkCpu();
+                    const chunk = frame.data.subarray(offset, offset + 65536);
+                    if (file) await writeBytes(file.sink, chunk, context.signal);
+                    else if (isStdout(outputTarget)) await writeBytes(context.stdout, chunk, context.signal);
+                  }
+                  if (++count >= (maxVideoFrames ?? Infinity)) break;
+                }
+                await file?.finish();
+              } catch (error) { await file?.abort(error); throw error; }
+              if (firstOutput) progressSize = size;
+              options.onMetrics?.(budget.getStats());
+              return { exitCode: demuxExitCode };
+            }
+
             // Combine inputs according to `-filter_complex`, `-map`, or default mux
             let graphDoc: MediaDocument | undefined;
             const videoAutoscale = new Map<number, boolean>();

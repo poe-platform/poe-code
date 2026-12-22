@@ -31,6 +31,10 @@ export async function filterScheduledTempo(
   let frameStart = 0;
   let previous = { input: 0, output: 0, count: 0 };
   let current = { input: -hop, output: -hop, count: 0 };
+  // EOF alignment reloads the samples without refreshing their correlation
+  // window. Retain the analyzed bounds when that fragment becomes previous.
+  let previousCorrelation = { input: 0, count: 0 };
+  let currentCorrelation = { input: 0, count: 0 };
   let fragments = 0;
   let consumed = 0;
   let inputEnd = 0;
@@ -51,6 +55,7 @@ export async function filterScheduledTempo(
   };
   const advance = () => {
     previous = current;
+    previousCorrelation = currentCorrelation;
     current = { input: previous.input + Math.trunc(tempo * hop), output: previous.output + hop, count: 0 };
     fragments++;
     state = "load";
@@ -60,9 +65,11 @@ export async function filterScheduledTempo(
     consumed = Math.max(consumed, Math.min(end, stop));
     if (!flushing && consumed < stop) return false;
     current.count = Math.max(0, Math.min(window, consumed - current.input));
+    if (!flushing) currentCorrelation = { input: current.input, count: current.count };
     return true;
   };
   const align = async () => {
+    currentCorrelation = { input: current.input, count: current.count };
     const drift = Math.trunc((previous.output - originOutput + hop) * tempo - (previous.input - originInput + hop));
     const start = Math.min(window, Math.max(0, -drift));
     const end = Math.max(0, Math.min(window - drift, window - window / 16));
@@ -70,8 +77,8 @@ export async function filterScheduledTempo(
     let best = -Infinity;
     for (let lag = start; lag < end; lag++) {
       let correlation = 0;
-      for (let j = Math.max(0, -current.input); j < Math.min(current.count, previous.count - lag); j++) {
-        correlation += (mono[previous.input + j + lag] ?? 0) * mono[current.input + j]!;
+      for (let j = Math.max(0, -current.input); j < Math.min(current.count, previousCorrelation.count - lag); j++) {
+        correlation += (mono[previousCorrelation.input + j + lag] ?? 0) * mono[current.input + j]!;
         if (++work % 16384 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
       }
       const metric = correlation * (drift + lag) * (lag - start) * (end - lag);

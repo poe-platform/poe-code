@@ -73,7 +73,7 @@ for (const mode of ["command", "async", "sync"] as const) {
 
   it(`inherits DOCX color with style precedence and decorated spaces (${mode})`, async () => {
     const styles = '<w:docDefaults><w:rPrDefault><w:rPr><w:color w:val="00FF00"/></w:rPr></w:rPrDefault></w:docDefaults>' +
-      '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:rPr><w:sz w:val="36"/><w:color w:val="FF0000"/></w:rPr></w:style>' +
+      '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:sz w:val="36"/><w:color w:val="FF0000"/></w:rPr></w:style>' +
       '<w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Normal"/><w:rPr><w:sz w:val="20"/></w:rPr></w:style>' +
       '<w:style w:type="paragraph" w:styleId="Plain"/>' +
       '<w:style w:type="character" w:styleId="Blue"><w:name w:val="Blue"/><w:rPr><w:color w:val="0000FF"/></w:rPr></w:style>' +

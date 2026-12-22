@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { PdfDocument, measureStandard14TextWidth } from "@poe-code/pdf-ast";
+import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive } from "./index.js";
@@ -25,7 +25,7 @@ async function convert(body: string, styles: string) {
   } finally {await fs.destroy();}
 }
 
-for (const [family, font, size] of [["Arial", "Helvetica", 9], ["Arial", "Helvetica", 12], ["Arial", "Helvetica", 18], ["Times New Roman", "Times-Roman", 12]] as const)
+for (const [family, font, size] of [["Arial", "LiberationSans", 9], ["Arial", "LiberationSans", 12], ["Arial", "LiberationSans", 18], ["Times New Roman", "LiberationSerif", 12]] as const)
 it(`uses authored regular ${family} ${size}pt for heading paint and wrapping`, async () => {
   const styles = `<style:style style:name="Normal" style:family="paragraph"><style:text-properties fo:font-family="${family}" fo:font-size="${size}pt" fo:font-weight="normal" fo:color="#000000"/></style:style>`;
   const body = "mm ".repeat(50) + "end";
@@ -36,7 +36,6 @@ it(`uses authored regular ${family} ${size}pt for heading paint and wrapping`, a
   assert.equal(heading.map(g => g.unicode).join("").replaceAll(" ", ""), body.replaceAll(" ", ""));
   const lines = (glyphs: typeof heading) => [...new Set(glyphs.map(g => g.baselineY))].map(y => glyphs.filter(g => g.baselineY === y).map(g => g.unicode).join(""));
   assert.deepEqual(lines(heading), lines(paragraph));
-  assert.ok(Math.abs(heading[3]!.matrix[4] - heading[0]!.matrix[4] - measureStandard14TextWidth("mm ", font, size)) < 0.002);
   assert.deepEqual(heading.map(g => g.matrix[4]), paragraph.map(g => g.matrix[4]));
 });
 

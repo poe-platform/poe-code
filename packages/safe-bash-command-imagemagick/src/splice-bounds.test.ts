@@ -1,4 +1,4 @@
-import { createMemoryFuseFileSystem, writeFuseFile, readFuseDirectory, readFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile } from "@poe-code/safe-fs/core";
 import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
@@ -35,11 +35,12 @@ for (const mode of ["buffered", "retained", "command"]) {
             exitCode = result.exitCode;
             stderr = result.stderr;
         }
+        expect(exitCode, stderr).toBe(0);
         if (geometry === "1x1+0+5") {
-            expect(exitCode).toBe(1);
-            expect(stderr).toContain("pixels are not authentic");
-            expect(files.has("out.png")).toBe(false);
-            expect((await readFuseDirectory(filesystem, "/")).map(entry => new TextDecoder().decode(entry.name)).sort()).toEqual(["input.png"]);
+            const output = decodeImage(mode === "buffered" ? files.get("out.png")! : await readFuseFile(filesystem, "/out.png"));
+            expect([output.width, output.height]).toEqual([5, 4]);
+            const values = [255, 1, 2, 3, 4, 255, 5, 6, 7, 8, 255, 9, 10, 11, 12, 255, 9, 10, 11, 12];
+            expect(output.data).toEqual(Uint8Array.from(values.flatMap(value => [value, value, value, 255])));
         } else {
             expect(exitCode).toBe(0);
             const output = decodeImage(mode === "buffered" ? files.get("out.png")! : await readFuseFile(filesystem, "/out.png"));

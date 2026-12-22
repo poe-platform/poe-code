@@ -6,15 +6,15 @@ import { runMagickCliSync } from "./index.js";
 
     for (const gravity of ["SouthEast", "South", "SouthWest"]) {
         it.each([
-            { page: "2x2", offset: "-2", valid: true },
-            { page: "2x2", offset: "-3", valid: true },
-            { page: "2x2", offset: "-4", valid: false },
-            { page: "2x3", offset: "-3", valid: true },
-            { page: "2x3", offset: "-4", valid: false },
-            { page: "2x1", offset: "-2", valid: false },
-            { page: "8x1", offset: "-2", valid: false },
-            { page: "2x2", offset: "+0", valid: true },
-        ])(`places column splice on page $page with offset $offset (sync, ${gravity})`, async ({ page, offset, valid }) => {
+            { page: "2x2", offset: "-2" },
+            { page: "2x2", offset: "-3" },
+            { page: "2x2", offset: "-4" },
+            { page: "2x3", offset: "-3" },
+            { page: "2x3", offset: "-4" },
+            { page: "2x1", offset: "-2" },
+            { page: "8x1", offset: "-2" },
+            { page: "2x2", offset: "+0" },
+        ])(`places column splice on page $page with offset $offset (sync, ${gravity})`, async ({ page, offset }) => {
             for (const format of ["rgb", "info"]) {
 
                 const files = new Map<string, Uint8Array>();
@@ -23,18 +23,13 @@ import { runMagickCliSync } from "./index.js";
                     `${format}:${"/out"}`];
 
                 const result = runMagickCliSync(argv, files);
-                expect(result.exitCode).toBe(valid ? 0 : 1);
+                expect(result.exitCode).toBe(0);
                 const error = result.stderr;
-                if (!valid) {
-                    expect(error).toContain("pixels are not authentic");
-                    expect(result.stdout).toBe("");
-                    continue;
-                }
                 expect(error).toBe("");
                 const output = files.get("/out")!;
                 expect(format === "rgb" ? Buffer.from(output).toString("hex") : new TextDecoder().decode(output))
                     .toBe(format === "rgb" ? gravity === "SouthEast" ? "000080000080ff0000" : "ff0000000080000080"
-                        : `3x1 3x${page.slice(2)}+0+0`);
+                        : `3x1 ${page === "8x1" ? 12 : 3}x${page.slice(2)}+0+0`);
             }
         });
     }

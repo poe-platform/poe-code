@@ -3149,7 +3149,6 @@ function* applyMagickSpliceSteps(img: RgbaImage, geomStr: string, bg: RgbaColor,
     // Unfilled columns use the selected virtual-pixel method.
     const spliceWidth = Math.max(0, sw + Math.min(0, xOffset));
     const sx = Math.max(0, Math.min(outW, xOffset));
-    if (box.y + anchor.top > outH) throw new Error("pixels are not authentic");
     // Identity geometry retains the selection without compositing it again.
     if (sw === 0 && sh === 0 && img.region) img = { ...img, region: { ...img.region } };
     const sy = box.y + anchor.top;
@@ -18641,14 +18640,14 @@ async function transformStoredMagickCoordinates(image: StoredRgbaImage, backend:
         const xOffset = box.x + anchor.left;
         const spliceWidth = Math.max(0, sw + Math.min(0, xOffset));
         const x = Math.max(0, Math.min(width, xOffset));
-        if (box.y + anchor.top > height) throw new Error("pixels are not authentic");
         // A fresh selection prevents the pipeline from compositing the region again.
         if (sw === 0 && sh === 0 && region) region = { ...region };
         const y = box.y + anchor.top;
         // Keep negative source rows exposed when the inserted band lies above the canvas.
         const rowStart = Math.max(0, y + sh);
         xs = [{ source: 0, target: 0, length: x }, { source: x, target: x + spliceWidth, length: Math.max(0, width - x - spliceWidth) }];
-        ys = [{ source: 0, target: 0, length: Math.max(0, y) }, { source: rowStart - sh, target: rowStart, length: Math.max(0, height - rowStart) }];
+        // ImageMagick 7.1.2-37 clips copied rows to the output, even for distant offsets.
+        ys = [{ source: 0, target: 0, length: Math.max(0, Math.min(height, y)) }, { source: rowStart - sh, target: rowStart, length: Math.max(0, height - rowStart) }];
     } else {
         const g = resolveMagickChopGeometry(geometry, image);
         const { width: cw, height: ch } = g;

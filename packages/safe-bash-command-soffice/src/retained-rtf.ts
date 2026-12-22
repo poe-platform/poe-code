@@ -1,3 +1,4 @@
+import {RtfPdfEndnote} from "./rtf-pdf-endnote.js";
 import {RtfPdfFootnote} from "./rtf-pdf-footnote.js";
 import {footnoteHeight, type FootnoteLine} from "./docx-footnotes.js";
 import type {DocxRuby} from "./docx-ruby.js";
@@ -21,6 +22,7 @@ export class RetainedRtfText {
   defaultTabStop?: number;
   readonly stories = {header: [], footer: [], margins: {left: 72, right: 72, top: 72, bottom: 72, header: 36, footer: 36}};
   private readonly pdfNotes: IntegerTable;
+  private readonly endnoteBlocks: IntegerTable;
   private readonly spacing: IntegerTable;
   private readonly lineSpacings: IntegerTable;
   private readonly keptLines: IntegerTable;
@@ -57,6 +59,7 @@ export class RetainedRtfText {
   private count = 0;
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) {
     this.pdfNotes = new IntegerTable(storage);
+    this.endnoteBlocks = new IntegerTable(storage);
     this.spacing = new IntegerTable(storage);
     this.lineSpacings = new IntegerTable(storage);
     this.keptLines = new IntegerTable(storage);
@@ -84,6 +87,8 @@ export class RetainedRtfText {
     else delete this.defaultTabStop;
     const margins = {...this.stories.margins};
     let pageWidth = 612, pageHeight = 792, pdfNote: RtfPdfFootnote | undefined;
+    let pdfEndnote: RtfPdfEndnote | undefined, endnotesStarted = false, endnoteCount = 0, endnoteCursor = 0;
+    const endnoteText = new IntegerTable(storage);
     let paragraphNotes: FootnoteLine[] = [];
     const stories: DocxStories<never> = {bodyFontMetrics: true, header: [], footer: [], margins};
     let story: DocxStoryContent | undefined, storyFirstLine = true, footerLineDescent = 0;
@@ -172,6 +177,7 @@ export class RetainedRtfText {
         await this.indents.set(BigInt(this.count * 3 + 1), BigInt(Math.abs(firstLineIndent) * 2 + (firstLineIndent < 0 ? 1 : 0)));
         await this.indents.set(BigInt(this.count * 3 + 2), BigInt(Math.abs(rightIndent) * 2 + (rightIndent < 0 ? 1 : 0)));
       }
+      if (endnotesStarted && !pageBreak) await this.endnoteBlocks.set(BigInt(this.count), 1n);
       const target = inRow ? this.cells : blocks;
       if (!inRow) {
         await this.lineSpacings.set(BigInt(this.count), lineSpacing ? BigInt(lineSpacing.line) * 4n + (lineSpacing.rule === "exact" ? 1n : lineSpacing.rule === "atLeast" ? 2n : 0n) : 0n);
@@ -187,8 +193,14 @@ export class RetainedRtfText {
     };
     const steps = rtfTextSteps(size, pdf, docx ? "docx" : undefined, txt);
     let next = steps.next();
-    while (!next.done) {
+    while (!next.done || endnoteCursor < endnoteCount) {
       signal.throwIfAborted();
+      if (next.done) {
+        if (!endnotesStarted) { await paragraph(); await paragraph(true); endnotesStarted = true; }
+        const row = BigInt(endnoteCursor++ * 2);
+        const position = Number(await endnoteText.get(row)), size = Number(await endnoteText.get(row + 1n));
+        next = {done: false, value: JSON.parse(new TextDecoder().decode(await storage.read(position, size)))};
+      }
       if (++work % 16384 === 0) await yieldTurn(signal);
       const step = next.value;
       if (step.kind === "read") {
@@ -203,7 +215,8 @@ export class RetainedRtfText {
         if (pdf) {
           if (step.kind === "footnote-start") {
             if (inRow) throw new Error("Unsupported RTF footnote in a table");
-            pdfNote = new RtfPdfFootnote(step.id, pageWidth - margins.left - margins.right,
+            if (step.noteKind === "endnote") pdfEndnote = new RtfPdfEndnote(step.label!, step.anchor!);
+            else pdfNote = new RtfPdfFootnote(step.label!, pageWidth - margins.left - margins.right,
               pageHeight - margins.top - margins.bottom - footnoteHeight(paragraphNotes));
             await finishRun();
             runFont = Number(await fonts.get(BigInt(step.anchor?.font ?? 0)) ?? 2n);
@@ -211,8 +224,12 @@ export class RetainedRtfText {
             const marker = rtfSuperscript(step.anchor?.size ?? 12, runBold, runItalic, docxFontFamilies[runFont]!);
             runSize = marker.size; runRise = marker.baselineRise;
             start ??= length;
-            for (const byte of encoder.encode(String(step.id))) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
+            for (const byte of encoder.encode(step.label!)) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
             end = length; await finishRun();
+          } else if (pdfEndnote) {
+            const bytes = encoder.encode(JSON.stringify(pdfEndnote.text(step))), row = BigInt(endnoteCount++ * 2);
+            await endnoteText.set(row, BigInt(await storage.append(bytes))); await endnoteText.set(row + 1n, BigInt(bytes.length));
+            if (step.kind === "footnote-end") pdfEndnote = undefined;
           } else if (step.kind === "footnote-text") pdfNote!.add(step, docxFontFamilies[Number(await fonts.get(BigInt(step.style?.font ?? 0)) ?? 2n)]!);
           else if (step.kind === "footnote-paragraph") pdfNote!.endParagraph();
           else { paragraphNotes.push(...pdfNote!.finish()); pdfNote = undefined; }
@@ -494,6 +511,9 @@ export class RetainedRtfText {
     const size = Number(await this.storySections.get(BigInt(index * 2 + 1)));
     return JSON.parse(new TextDecoder().decode(await this.storage.read(position, size)));
   }
+  async endnoteSeparator(snapshot: RetainedTextSnapshot, index: number): Promise<number | undefined> {
+    return await this.endnoteBlocks.get(BigInt(snapshot.firstBlock + index)) ? 0 : undefined;
+  }
   async footnotes(snapshot: RetainedTextSnapshot, index: number): Promise<FootnoteLine[]> {
     const key = (snapshot.firstBlock + index) * 2, size = Number(await this.pdfNotes.get(BigInt(key + 1)) ?? 0n);
     if (!size) return [];
@@ -510,11 +530,13 @@ export class RetainedRtfText {
     const size = Number(await this.noteParts.get(at + 1n) ?? 0n);
     return size ? {position: Number(await this.noteParts.get(at)), size} : undefined;
   }
-  async pageSizeAt(snapshot: RetainedTextSnapshot) {
+  async pageSizeAt(snapshot: RetainedTextSnapshot, index = 0) {
     const at = BigInt(snapshot.firstBlock * 7);
     const size = BigInt(snapshot.firstBlock * 3);
+    const endnote = await this.endnoteBlocks.get(BigInt(snapshot.firstBlock + index));
+    const margin = Math.round(2 * 72 / 2.54 * 20) / 20;
     return {width: Number(await this.pageSizes.get(size)) / 20, height: Number(await this.pageSizes.get(size + 1n)) / 20,
-      sectionIndex: snapshot.firstBlock, orientation: await this.pageSizes.get(size + 2n) ? "landscape" as const : "portrait" as const, margins: {
+      sectionIndex: snapshot.firstBlock, orientation: await this.pageSizes.get(size + 2n) ? "landscape" as const : "portrait" as const, margins: endnote ? {left: margin, right: margin, top: margin, bottom: margin, header: 0, footer: 0} : {
       left: Number(await this.margins.get(at)) / 20, right: Number(await this.margins.get(at + 1n)) / 20,
       top: Number(await this.margins.get(at + 2n)) / 20, bottom: Number(await this.margins.get(at + 3n)) / 20,
       header: Number(await this.margins.get(at + 4n)) / 20, footer: Number(await this.margins.get(at + 5n)) / 20

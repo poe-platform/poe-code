@@ -1,3 +1,4 @@
+import {RtfPdfEndnote} from "./rtf-pdf-endnote.js";
 import {RtfPdfFootnote} from "./rtf-pdf-footnote.js";
 import {docxRubyMarkup} from "./rtf-ruby.js";
 import {docxTextFrame} from "./docx-text-frame.js";
@@ -5440,6 +5441,8 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   const notesXml = {footnote: "", endnote: ""};
   let noteKind: "footnote" | "endnote" = "footnote", footnotesHtml = "";
   let pdfNote: RtfPdfFootnote | undefined, paragraphNotes: FootnoteLine[] = [];
+  let pdfEndnote: RtfPdfEndnote | undefined, endnotesStarted = false, endnoteCursor = 0;
+  const endnoteText: ReturnType<RtfPdfEndnote["text"]>[] = [];
   const fontNames = new Map<number, string>();
   const fonts = new Map<number, number>(), colors = new Map<number, number>();
   const uris = new Map<number, string>();
@@ -5449,7 +5452,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   const dropdownFields = new Map<number, {selection: number; choices: string[]}>();
   let choices: string[] = [], choice = "";
   const groups: number[] = [], steps = rtfTextSteps(rtfBytes.length, pdf, editable, txt), blocks: DocBlock[] = [];
-  const pageSize = {width: 612, height: 792, margins: {left: 72, right: 72, top: 72, bottom: 72, header: 36, footer: 36}};
+  let pageSize = {width: 612, height: 792, margins: {left: 72, right: 72, top: 72, bottom: 72, header: 36, footer: 36}};
   const stories: DocxStories = {bodyFontMetrics: true, header: [], footer: [], margins: pageSize.margins};
   let story: DocxStoryContent | undefined, storyFirstLine = true, footerLineDescent = 0;
   let storyKind: "header" | "footer" = "header";
@@ -5497,13 +5500,22 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       // font properties are unchanged. Reuse the PDF painter's portion cursor.
       ...(pdf ? {bodyGlyphOriginOffset: 0.1, portionBoundaries: styles.filter((style, index) => index > 0 && styles[index - 1]!.uri !== style.uri).map(style => style.start)} : {}),
       styles: styles.filter(style => style.start < value.length || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox").map(style => ({...style, end: Math.min(style.end, value.length)})),
-      ...(paragraphNotes.length ? {footnotes: paragraphNotes} : {})});
+      ...(paragraphNotes.length ? {footnotes: paragraphNotes} : {}), ...(endnotesStarted ? {endnoteSeparator: 0} : {})});
     paragraphNotes = [];
     if (!blocks.length && paragraphTabs !== undefined) emptyParagraphTabs = paragraphTabs;
     text = ""; styles = []; paragraphTabs = undefined; paragraphStyle = undefined; cellParagraphStart = cellStyleStart = 0;
   };
   let next = steps.next();
-  while (!next.done) {
+  while (!next.done || endnoteCursor < endnoteText.length) {
+    if (next.done) {
+      if (!endnotesStarted) {
+        paragraph(); blocks.push({kind: "pageBreak"});
+        const margin = Math.round(2 * 72 / 2.54 * 20) / 20;
+        pageSize = {...pageSize, margins: {left: margin, right: margin, top: margin, bottom: margin, header: 0, footer: 0}};
+        endnotesStarted = true;
+      }
+      next = {done: false, value: endnoteText[endnoteCursor++]!};
+    }
     let step = next.value;
     if (pdf && step.kind === "text" && step.dropdown) {
       const dropdown = dropdownFields.get(step.dropdown);
@@ -5554,13 +5566,17 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         if (pdf) {
           if (step.kind === "footnote-start") {
             if (inRow) throw new Error("Unsupported RTF footnote in a table");
-            pdfNote = new RtfPdfFootnote(step.id, pageSize.width - pageSize.margins.left - pageSize.margins.right,
+            if (step.noteKind === "endnote") pdfEndnote = new RtfPdfEndnote(step.label!, step.anchor!);
+            else pdfNote = new RtfPdfFootnote(step.label!, pageSize.width - pageSize.margins.left - pageSize.margins.right,
               pageSize.height - pageSize.margins.top - pageSize.margins.bottom - footnoteHeight(paragraphNotes));
             const fontFamily = docxFontFamilies[fonts.get(step.anchor?.font ?? 0) ?? 2]!;
-            const bold = step.anchor?.bold ?? false, italic = step.anchor?.italic ?? false, marker = String(step.id);
+            const bold = step.anchor?.bold ?? false, italic = step.anchor?.italic ?? false, marker = step.label!;
             styles.push({start: text.length, end: text.length + marker.length, bold, italic, fontFamily,
               ...rtfSuperscript(step.anchor?.size ?? 12, bold, italic, fontFamily)});
             text += marker;
+          } else if (pdfEndnote) {
+            endnoteText.push(pdfEndnote.text(step));
+            if (step.kind === "footnote-end") pdfEndnote = undefined;
           } else if (step.kind === "footnote-text") pdfNote!.add(step, docxFontFamilies[fonts.get(step.style?.font ?? 0) ?? 2]!);
           else if (step.kind === "footnote-paragraph") pdfNote!.endParagraph();
           else { paragraphNotes.push(...pdfNote!.finish()); pdfNote = undefined; }

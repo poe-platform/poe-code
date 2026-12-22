@@ -1,3 +1,4 @@
+import {formatNoteCounter} from "./docx-footnotes.js";
 import type {DocxRuby} from "./docx-ruby.js";
 import {rtfRubyInstruction} from "./rtf-ruby.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
@@ -11,7 +12,7 @@ export interface RtfNoteStyle {
 
 /** The RTF compatibility grammar requests bytes and group state from its caller. */
 export type RtfTextStep =
-  | { readonly kind: "footnote-start"; readonly id: number; readonly noteKind: "footnote" | "endnote"; readonly anchor?: RtfNoteStyle }
+  | { readonly kind: "footnote-start"; readonly id: number; readonly noteKind: "footnote" | "endnote"; readonly anchor?: RtfNoteStyle; readonly label?: string }
   | { readonly kind: "footnote-text"; readonly value: string; readonly style?: RtfNoteStyle; readonly marker?: boolean }
   | { readonly kind: "footnote-paragraph" }
   | { readonly kind: "footnote-end" }
@@ -58,11 +59,16 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   let leftIndent = 0, firstLineIndent = 0, rightIndent = 0;
   let unicodeFallback = 1, skip = 0, storyDepth = 0;
   let noteDepth = 0, noteCount = 0, noteStarted = false, endnote = false, noteText = "", noteParagraphs = 0;
+  let pdfFootnoteCount = 0, pdfEndnoteCount = 0, noteLabel = "";
   let noteAnchor: RtfNoteStyle | undefined, noteStyle: RtfNoteStyle | undefined;
   const currentNoteStyle = (): RtfNoteStyle => ({font, size: fontSize / 2, bold, italic, script, autoKerning, before, after,
     lineSpacing: lineSpace ? {line: Math.abs(lineSpace), rule: lineMultiple ? "auto" : lineSpace < 0 ? "exact" : "atLeast"} : undefined});
   function* startNote(): Generator<RtfTextStep, void, number | undefined> {
-    if (!noteStarted) { yield {kind: "footnote-start", id: ++noteCount, noteKind: endnote ? "endnote" : "footnote", ...(noteAnchor ? {anchor: noteAnchor} : {})}; noteStarted = true; }
+    if (!noteStarted) {
+      if (pdf) noteLabel = endnote ? formatNoteCounter(++pdfEndnoteCount, "lowerRoman") : String(++pdfFootnoteCount);
+      yield {kind: "footnote-start", id: ++noteCount, noteKind: endnote ? "endnote" : "footnote", ...(noteAnchor ? {anchor: noteAnchor, label: noteLabel} : {})};
+      noteStarted = true;
+    }
   }
   function* flushNote(): Generator<RtfTextStep, void, number | undefined> {
     if (noteText) { yield {kind: "footnote-text", value: noteText, ...(noteStyle ? {style: noteStyle} : {})}; noteText = ""; }
@@ -145,7 +151,6 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     }
     if (uriInstructionDepth) { if (instructionDepth && instruction.length < 128) instruction += value; yield* instructionText(value); return; }
     if (noteDepth) {
-      if (pdf && endnote) return;
       yield* startNote();
       if (paragraphEnd) { yield* flushNote(); noteParagraphs++; return; }
       while (noteParagraphs) { yield {kind: "footnote-paragraph"}; noteParagraphs--; }
@@ -229,11 +234,9 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     } else if (byte === 125) {
       let completedRuby: ReturnType<typeof rtfRubyInstruction>;
       if (noteDepth && depth === noteDepth) {
-        if (!pdf || !endnote) {
-          yield* startNote(); yield* flushNote();
-          while (noteParagraphs > 1) { yield {kind: "footnote-paragraph"}; noteParagraphs--; }
-          yield {kind: "footnote-end"};
-        }
+        yield* startNote(); yield* flushNote();
+        while (noteParagraphs > 1) { yield {kind: "footnote-paragraph"}; noteParagraphs--; }
+        yield {kind: "footnote-end"};
         noteDepth = 0; noteStarted = false; endnote = false; noteParagraphs = 0;
       }
       if (stylesheetDepth && depth === stylesheetDepth + 1 && paragraphStyle) {
@@ -364,11 +367,11 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         }
         if (noteDepth && word === "ftnalt") {
           if (noteStarted) throw new Error("Invalid RTF endnote destination");
-          endnote = true; hidden = pdf;
+          endnote = true; hidden = false;
         }
-        if (pdf && noteDepth && !hidden && !endnote && word === "chftn") {
+        if (pdf && noteDepth && !hidden && word === "chftn") {
           yield* startNote();
-          yield {kind: "footnote-text", value: String(noteCount), style: currentNoteStyle(), marker: true};
+          yield {kind: "footnote-text", value: noteLabel, style: currentNoteStyle(), marker: true};
           continue;
         }
         if (word === "generator") { generatorDepth = depth; generatorPrefix = ""; hidden = true; }

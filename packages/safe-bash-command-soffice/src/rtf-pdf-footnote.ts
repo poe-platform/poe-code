@@ -12,7 +12,7 @@ export class RtfPdfFootnote {
   private started = false;
   private paragraphStyle: Extract<RtfTextStep, {kind: "footnote-text"}>["style"];
   private font: DocxStoryStyle = {size: 12};
-  constructor(private readonly number: number, width: number, private readonly height: number) {
+  constructor(private readonly label: string, width: number, private readonly height: number) {
     this.layout = new DocxStoryLines(width, height);
   }
   add(step: Extract<RtfTextStep, {kind: "footnote-text"}>, fontFamily: DocxFontFamily): void {
@@ -21,7 +21,7 @@ export class RtfPdfFootnote {
     const metrics = style.script ? (style.script === 1 ? rtfSuperscript : rtfSubscript)(size, style.bold, style.italic, fontFamily) : {size, baselineRise: 0};
     this.font = {fontFamily, bold: style.bold, italic: style.italic, autoKerning: style.autoKerning, ...metrics};
     if (!this.started) {
-      if (!step.marker) this.layout.add(String(this.number), this.font);
+      if (!step.marker) this.layout.add(this.label, this.font);
       this.started = true;
     }
     this.paragraphStyle = style;
@@ -36,7 +36,7 @@ export class RtfPdfFootnote {
     if (footnoteHeight(this.lines) > this.height) throw new Error("RTF footnotes do not fit on the page");
   }
   finish(): FootnoteLine[] {
-    if (!this.started) this.layout.add(String(this.number), this.font);
+    if (!this.started) this.layout.add(this.label, this.font);
     this.endParagraph();
     return this.lines;
   }

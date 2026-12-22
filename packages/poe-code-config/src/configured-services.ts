@@ -257,6 +257,7 @@ function deriveApiShape(input: {
 }): ApiShapeId | undefined {
   const provider = input.registry.get(input.provider);
   const agent = resolveConfiguredAgent(input.service);
+  if (agent && !agent.apiShapes?.length) return undefined;
   const apiShape = provider && agent ? resolveApiShape(provider, agent) : undefined;
   if (!apiShape) {
     input.warn(

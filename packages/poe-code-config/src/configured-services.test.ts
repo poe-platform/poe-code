@@ -50,6 +50,16 @@ describe("configured services", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it("saves agents with their own authentication without compatibility warnings", async () => {
+    const fs = await createMockFs(undefined, homeDir);
+    const warn = vi.fn();
+    await saveConfiguredService({ fs, filePath: configPath, service: "cursor", metadata: { provider: "none", files: [] }, warn });
+    await expect(loadConfiguredServices({ fs, filePath: configPath, warn })).resolves.toEqual({
+      cursor: { provider: "none", files: [] }
+    });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it("derives apiShape when saving a new service entry", async () => {
     const fs = await createMockFs(undefined, homeDir);
 

@@ -2,6 +2,12 @@ import { scaleVideoPicture, type MediaBudgetTracker, type MediaVideoFrame } from
 import { yieldTurn } from "safe-bash-contracts/yield";
 
 export function blendSample(first: number, second: number, mode: number, maximum: number): number {
+  if (mode === 23) {
+    const scale = maximum + 1;
+    return first < scale / 2
+      ? first === 0 ? 0 : Math.max(0, maximum - Math.floor((maximum - second) * scale / (2 * first)))
+      : Math.min(maximum, Math.floor(second * scale / (maximum - 2 * (first - scale / 2))));
+  }
   return mode === 7 ? Math.max(0, Math.min(maximum, first - second + (maximum + 1) / 2)) :
     mode === 25 ? (first < maximum - second ? 0 : maximum) :
     mode === 13 ? Math.floor(first * second / maximum) : mode === 0 ? first :

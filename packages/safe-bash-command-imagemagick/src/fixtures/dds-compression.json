@@ -1,0 +1,26 @@
+{
+  "solid": {
+    "channels": 3,
+    "pixels": "163d8d163d8d163d8d163d8d163d8d163d8d163d8d163d8d163d8d163d8d163d8d163d8d163d8d163d8d163d8d163d8d",
+    "blocks": {
+      "dxt1": "de430b01ffffffff",
+      "dxt5": "0005ffffffffffffde430b01ffffffff"
+    }
+  },
+  "rgb": {
+    "channels": 3,
+    "pixels": "163d8dd349290db106111111d349290db106111111163d8d0db106111111163d8dd34929111111163d8dd349290db106",
+    "blocks": {
+      "dxt1": "45d28115d3f43d4f",
+      "dxt5": "0005ffffffffffff45d28115d3f43d4f"
+    }
+  },
+  "alpha": {
+    "channels": 4,
+    "pixels": "163d8dffd34929460db1069b111111ffd34929460db1069b111111ff163d8dff0db1069b111111ff163d8dffd3492946111111ff163d8dffd34929460db1069b",
+    "blocks": {
+      "dxt1": "45d28115d3f43d4f",
+      "dxt5": "469b478efcf9f12345d28115d3f43d4f"
+    }
+  }
+}

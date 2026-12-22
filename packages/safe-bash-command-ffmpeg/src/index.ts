@@ -15982,6 +15982,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 let xExpression = named.x ?? (positional[0] && !positional[0].includes("=") ? positional[0] : "0");
                 let yExpression = named.y ?? (positional[1] && !positional[1].includes("=") ? positional[1] : "0");
                 const format = named.format ?? "yuv420";
+                const syncMode = named.ts_sync_mode ?? "default";
+                if (!["default", "nearest", "0", "1"].includes(syncMode)) throw new Error("overlay: invalid ts_sync_mode");
+                const nearest = syncMode === "nearest" || syncMode === "1";
                 const horizontalGrid = format.startsWith("yuv420") || format.startsWith("yuv422") ? 2 : 1;
                 const verticalGrid = format.startsWith("yuv420") ? 2 : 1;
                 const stopAtShortest = named.shortest === "1" || named.eof_action === "endall";
@@ -16000,7 +16003,14 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   // After main EOF, secondary timestamps drive the unchanged final main picture.
                   const timing = main ?? f1[overlayIndex + 1]!;
                   if (stopAtShortest && timing.ptsSeconds > lastOverlayPts + 1e-9) break;
-                  while (f1[overlayIndex + 1] && f1[overlayIndex + 1]!.ptsSeconds <= timing.ptsSeconds + 1e-9) overlayIndex++;
+                  while (f1[overlayIndex + 1]) {
+                    const next = f1[overlayIndex + 1]!, previous = f1[overlayIndex]!;
+                    // Nearest may select a future frame; midpoint ties keep the earlier frame.
+                    if (next.ptsSeconds > timing.ptsSeconds + 1e-9 && !(nearest &&
+                        next.ptsSeconds - timing.ptsSeconds < timing.ptsSeconds - previous.ptsSeconds - 1e-9)) break;
+                    overlayIndex++;
+                    if (overlayIndex % 4096 === 0) { await yieldTurn(context.signal); context.signal.throwIfAborted(); budget.checkCpu(); }
+                  }
                   const b = !repeatLast && timing.ptsSeconds > lastOverlayPts + 1e-9 ? undefined : f1[overlayIndex];
                   await yieldTurn(context.signal);
                   context.signal.throwIfAborted();

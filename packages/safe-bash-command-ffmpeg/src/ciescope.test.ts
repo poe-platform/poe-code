@@ -7,6 +7,7 @@ import { decodeImage, encodeImage } from "@poe-code/image-ast/portable";
 import { MediaBudgetTracker } from "@poe-code/mp4-ast";
 import { ciescopeFrame } from "./ciescope.js";
 import { createFfmpegCommand } from "./index.js";
+import { visualizationOptions } from "./visualization-options.js";
 
 async function run(filter: string) {
   const volume = Volume.fromJSON({});
@@ -39,6 +40,34 @@ for (const filter of ["null", "ciescope=size=256", "ciescope=s=256"]) it(`render
     else assert.equal(createHash("md5").update(frame.data.filter((_, j) => j % 4 !== 3)).digest("hex"), hashes[i]);
   }
   assert.equal(volume.existsSync("/o3.png"), false);
+});
+
+for (const [name, system, mask] of [["240m", 3, 8], ["470m", 0, 1], ["470bg", 1, 2]] as const) {
+  it(`renders ciescope system and gamut ${name} identically to numeric values`, async () => {
+    const numeric = await run(`ciescope=size=256:system=${system}:gamuts=${mask}`);
+    assert.equal(numeric.result.exitCode, 0, numeric.error);
+    const named = await run(`ciescope=size=256:system=${name}:gamuts=${name}`);
+    assert.equal(named.result.exitCode, 0, named.error);
+    for (let i = 1; i <= 2; i++) {
+      assert.deepEqual(named.volume.readFileSync(`/o${i}.png`), numeric.volume.readFileSync(`/o${i}.png`));
+    }
+  });
+}
+
+it("composes named ciescope gamuts with numeric masks and preserves flag updates", () => {
+  for (const [flags, mask] of [
+    ["240m+470m+470bg", 11],
+    ["rec709+240m+2-470m", 138],
+    ["11-240m", 3],
+    ["11:gamuts=-470bg+240m", 9],
+    ["8+1+2", 11],
+    ["0", 0]
+  ] as const) {
+    assert.equal(visualizationOptions("ciescope", `gamuts=${flags}`).gamuts, mask);
+  }
+  for (const flags of ["240mx", "470bgx", "4096", "240m+"]) {
+    assert.throws(() => visualizationOptions("ciescope", `gamuts=${flags}`));
+  }
 });
 
 it("rejects unsupported ciescope options without writing output", async () => {

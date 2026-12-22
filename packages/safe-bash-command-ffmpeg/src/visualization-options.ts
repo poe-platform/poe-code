@@ -71,7 +71,8 @@ export function visualizationOptions(name: string, arguments_: string): Record<s
         const start = offset;
         while (offset < text.length && text[offset] !== "+" && text[offset] !== "-") offset++;
         const token = text.slice(start, offset);
-        const flag = parseFilterExpression(token, `${name}: ${canonical}`, constants);
+        const flag = Object.hasOwn(constants, token) ? constants[token]!
+          : parseFilterExpression(token, `${name}: ${canonical}`, constants);
         if (!token || !Number.isInteger(flag) || flag < min || flag > max) throw new Error(`${name}: invalid ${canonical}`);
         value = remove ? value & ~flag : value | flag;
       } while (offset < text.length);

@@ -7,7 +7,7 @@ import { createLlmConfiguration, type LlmConfiguration } from "./configuration.j
 import type { LlmService } from "./service.js";
 
 export async function configurationCommand(
-  context: CommandContext, service: LlmService, args: readonly string[],
+  context: CommandContext, service: LlmService, discover: () => Promise<LlmService>, args: readonly string[],
   output: (text: string) => Promise<void>, diagnostic: (text: string) => Promise<void>, admitInput: (size: number, materialized: boolean) => void, maxConfigurationBytes = Infinity, step: () => Promise<void> = async () => {context.signal.throwIfAborted();},
 ): Promise<number> {
   const keysCmd = args[0] === "keys";
@@ -74,8 +74,9 @@ export async function configurationCommand(
     try { return service.resolve(resolved).model.id; } catch { return resolved; }
   };
   if (defaults) {
-    if (!operands[0]) await output(`${await configuration.defaultModel() ?? service.resolve().model.id}\n`);
+    if (!operands[0]) await output(`${await configuration.defaultModel() ?? (await discover()).resolve().model.id}\n`);
     else {
+      service = await discover();
       const model = service.resolve(await canonical(operands[0]!)).model.id;
       await configuration.setDefaultModel(model);
     }
@@ -90,6 +91,7 @@ export async function configurationCommand(
       if (model === undefined) {
         if (!queries.length) throw new Error("You must provide a model_id or at least one -q option");
         const persisted = await configuration.aliases();
+        service = await discover();
         const found = service.models.find(entry => queries.every(query => [entry.provider.name, entry.model.id, ...(entry.model.aliases ?? []), ...Object.entries(persisted).filter(([, id]) => id === entry.model.id).map(([alias]) => alias)].some(text => text.toLowerCase().includes(query.toLowerCase()))));
         if (!found) throw new Error(`No model found matching query: ${queries.join(", ")}`);
         model = found.model.id;

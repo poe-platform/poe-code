@@ -125,6 +125,9 @@ export interface LlmCommandsOptions {
   readonly limits?: Partial<LlmLimits>;
   readonly service?: LlmService;
   readonly providers?: readonly LlmProvider[];
+  /** Discover additional generation providers once per invocation for model listing,
+   * selection and inference. Local settings and embedding commands use static providers. */
+  readonly loadProviders?: (signal: AbortSignal) => Promise<readonly LlmProvider[]>;
   readonly defaultModel?: string;
   readonly replace?: boolean;
   readonly fragmentLoaders?: ReadonlyMap<string, LlmFragmentLoader>;

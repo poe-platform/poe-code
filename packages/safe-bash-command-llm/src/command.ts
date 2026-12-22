@@ -191,12 +191,23 @@ function commandError(error: unknown, fallback?: string): Error {
 
 const collectionSubcommands = ['collections', 'similar', 'embed-multi'];
 
-async function execute(context: CommandContext, service: LlmService, limits: LlmCommandsOptions["limits"], templateLoaderOptions: TemplateLoaderOptions, collections:LlmCommandsOptions['collections'], fragmentLoaders: NonNullable<LlmCommandsOptions['fragmentLoaders']>, tools: NonNullable<LlmCommandsOptions['tools']>, loadTools: LlmCommandsOptions['loadTools'], managePackages: LlmCommandsOptions['managePackages'], commands: readonly CommandDefinition[]) {
+async function execute(context: CommandContext, service: LlmService, limits: LlmCommandsOptions["limits"], templateLoaderOptions: TemplateLoaderOptions, options: LlmCommandsOptions) {
+  const { collections, fragmentLoaders = new Map(), tools = new Map(), loadTools, managePackages, commands = [] } = options;
   context.signal.throwIfAborted();
   const controller = new AbortController();
   const operation = createOutputOperation(context, context.stdout);
   const signal = AbortSignal.any([operation.signal, controller.signal]);
   inheritYieldCheckpoint(context.signal, signal);
+  let loadProviders = options.loadProviders;
+  async function discover() {
+    if (loadProviders) {
+      const providers = await loadProviders(signal);
+      signal.throwIfAborted();
+      service = createLlmService({ ...options, providers: [...(options.providers ?? []), ...providers] });
+      loadProviders = undefined;
+    }
+    return service;
+  }
   let iterator: AsyncIterator<string | Uint8Array, LlmResponseMetadata | void> | undefined;
   let responseUsage: LlmResponseMetadata["usage"];
   let closed = false;
@@ -441,13 +452,13 @@ async function execute(context: CommandContext, service: LlmService, limits: Llm
     if (configurationInvocation) {
       try {
         const tokens = argumentsValue.args.map((_,index)=>argumentText(index));
-        return {exitCode: await configurationCommand({...context, signal}, service, tokens, emitText, text => writeDiagnostic(context.stderr, text, signal), admitInput, limits?.maxConfigurationBytes, step)};
+        return {exitCode: await configurationCommand({...context, signal}, service, discover, tokens, emitText, text => writeDiagnostic(context.stderr, text, signal), admitInput, limits?.maxConfigurationBytes, step)};
       } catch (error) {
         throw new Error(`Error: ${error instanceof Error ? error.message : "Configuration failed"}`);
       }
     }
     if (argumentsValue.args[0] === "models") {
-      await listLlmModels(context, service, Array.from({ length: argumentsValue.args.length - 1 }, (_, index) => argumentText(index + 1)), emitText, step, limits?.maxConfigurationBytes);
+      await listLlmModels(context, discover, Array.from({ length: argumentsValue.args.length - 1 }, (_, index) => argumentText(index + 1)), emitText, step, limits?.maxConfigurationBytes);
       return { exitCode: 0 };
     }
     const isChat = argumentsValue.args[0] === "chat";
@@ -456,6 +467,7 @@ async function execute(context: CommandContext, service: LlmService, limits: Llm
     if (args.help) {await emitText(await loadLlmHelp(isChat ? "chat" : "prompt")); return {exitCode: 0};}
     const configuration = createLlmConfiguration(loaderContext(), limits?.maxConfigurationBytes, invocationLoaders);
     if (args.model === undefined && args.queries.length) {
+      await discover();
       try { args.model = (await selectLlmModelByQuery(service.models, args.queries, await configuration.aliases(), signal)).model.id; }
       catch (error) { throw new Error(`Error: ${error instanceof Error ? error.message : "Model selection failed"}`); }
     }
@@ -476,6 +488,7 @@ async function execute(context: CommandContext, service: LlmService, limits: Llm
     }
     const selected = args.model ?? stored?.model ?? (args.save ? undefined : await configuration.defaultModel());
     const model = selected === undefined ? undefined : await configuration.resolveAlias(selected);
+    if (!args.save || selected !== undefined) await discover();
     let entry: ReturnType<LlmService["resolve"]> | undefined;
     try { entry = args.save && selected === undefined ? undefined : service.resolve(model, args.async && !args.save ? {async: true} : undefined); }
     catch (error) {
@@ -947,12 +960,11 @@ export function createLlmCommand(options: LlmCommandsOptions = {}): CommandDefin
     if (!Number.isSafeInteger(value) || value < 0) throw new TypeError(`Invalid llm limit: ${name}`);
   }
   const limits = options.limits === undefined ? undefined : Object.freeze({ ...options.limits });
-  if (options.service && (options.providers !== undefined || options.defaultModel !== undefined)) throw new TypeError("Configure providers and defaultModel on the injected LLM service");
+  if (options.service && (options.providers !== undefined || options.loadProviders !== undefined || options.defaultModel !== undefined)) throw new TypeError("Configure providers and defaultModel on the injected LLM service");
   const maxRemoteBytes = options.maxRemoteTemplateBytes ?? limits?.maxInputBytes ?? Infinity;
   const templateLoaderOptions: TemplateLoaderOptions = { maxRemoteBytes, provider:options.loaderProvider, loaders:options.templateLoaders };
   const service = options.service ?? createLlmService({ ...options, providers: options.providers ?? [] });
-  const collections=options.collections;
-  return { name: "llm", description: "Query injected language and media models", execute: context => execute(context, service, limits, templateLoaderOptions, collections, options.fragmentLoaders ?? new Map(), options.tools ?? new Map(), options.loadTools, options.managePackages, options.commands ?? []) };
+  return { name: "llm", description: "Query injected language and media models", execute: context => execute(context, service, limits, templateLoaderOptions, options) };
 }
 
 export function createLlmCommands(options: LlmCommandsOptions = {}): readonly CommandDefinition[] {

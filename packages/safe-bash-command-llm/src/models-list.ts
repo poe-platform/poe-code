@@ -29,7 +29,7 @@ function wrapDescription(description: string): string {
 }
 
 /** Reference model-list query semantics for the configured host catalog. */
-export async function listLlmModels(context: CommandContext, service: LlmService, tokens: readonly string[], emit: (text: string) => Promise<void>, step: () => Promise<void>, maxConfigurationBytes = Infinity): Promise<void> {
+export async function listLlmModels(context: CommandContext, discover: () => Promise<LlmService>, tokens: readonly string[], emit: (text: string) => Promise<void>, step: () => Promise<void>, maxConfigurationBytes = Infinity): Promise<void> {
   const explicit = tokens[0] === "list";
   const terminator = tokens.indexOf("--");
   const groupFlags = terminator < 0 ? tokens : tokens.slice(0, terminator);
@@ -70,6 +70,7 @@ export async function listLlmModels(context: CommandContext, service: LlmService
   const configuration = createLlmConfiguration(context, maxConfigurationBytes);
   const configuredAliases = await configuration.aliases();
   const shownDescriptions = new Set<string>();
+  const service = await discover();
   for (const { provider, model: syncModel } of service.models) {
     await step();
     const aliases = getLlmModelAliases({ provider, model: syncModel }, configuredAliases);

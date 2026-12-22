@@ -8,8 +8,8 @@ import type { OdtTextTransform } from "./retained-odt-fonts.js";
 import { docxDisplayUppercase } from "./docx-small-caps.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import type { DocBlock } from "./html.js";
-import { odtImagePath, odtImagePlacement, odtGraphicMargins, odtImageCrop, type OdtImageMargins } from "./odt-image.js";
-import { readImageMetadata } from "@poe-code/image-ast";
+import { grayscalePicturePixels, odtImagePath, odtImagePlacement, odtGraphicMargins, odtImageCrop, type OdtImageMargins } from "./odt-image.js";
+import { readImageMetadata, decodePngImage, decodeJpegImage, encodePngImage } from "@poe-code/image-ast";
 
 export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string, Uint8Array>): DocBlock[] {
   const source = new TextDecoder().decode(content);
@@ -68,7 +68,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     }
   }
   const graphic = (name: string | undefined) => {
-    let mirror: string | undefined, clip: string | undefined;
+    let mirror: string | undefined, clip: string | undefined, colorMode: string | undefined;
     let result: OdtImageMargins = {}, remaining = styles.size + 1;
     while (name !== undefined) {
       if (!remaining--) throw new Error("Cyclic ODT graphic style inheritance");
@@ -77,12 +77,14 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       const properties = style.children.find(child => child.localName === "graphic-properties");
       mirror ??= properties && attribute(properties, "mirror");
       clip ??= properties && attribute(properties, "clip");
+      colorMode ??= properties && attribute(properties, "color-mode");
       result = {...odtGraphicMargins(new Map(properties?.attributes.map(item => [item.localName, item.value]))), ...result};
       name = attribute(style, "parent-style-name");
     }
     const defaults = styles.get("graphic:")?.children.find(child => child.localName === "graphic-properties");
     return {
       clip: clip ?? (defaults && attribute(defaults, "clip")),
+      colorMode: colorMode ?? (defaults && attribute(defaults, "color-mode")),
       imageMargins: {...odtGraphicMargins(new Map(defaults?.attributes.map(item => [item.localName, item.value]))), ...result},
       flipHorizontal: (mirror ?? (defaults && attribute(defaults, "mirror"))) === "horizontal"
     };
@@ -289,10 +291,15 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
   const frame = (element: XmlElement): DocBlock | undefined => {
     const image = element.children.find(child => child.localName === "image");
     if (!image) return;
-    const imageBytes = resources.get(odtImagePath(attribute(image, "href")));
+    let imageBytes = resources.get(odtImagePath(attribute(image, "href")));
     if (!imageBytes?.length) throw new Error("Missing referenced ODT image");
-    const {clip, ...properties} = graphic(attribute(element, "style-name"));
+    const {clip, colorMode, ...properties} = graphic(attribute(element, "style-name"));
     const crop = clip === undefined ? undefined : odtImageCrop(clip, readImageMetadata(imageBytes));
+    if (colorMode === "greyscale") {
+      const decoded = imageBytes[0] === 137 ? decodePngImage(imageBytes) : decodeJpegImage(imageBytes);
+      grayscalePicturePixels(decoded.data);
+      imageBytes = encodePngImage(decoded);
+    }
     const placement = odtImagePlacement(attribute(element, "width"), attribute(element, "height"), attribute(element, "anchor-type"), attribute(element, "x"), attribute(element, "y"));
     const rotation = word ? odtImageRotation(placement, properties.imageMargins, attribute(element, "transform")) : 0;
     return {kind: "image", imageBytes, ...(crop ? {crop} : {}), ...properties, ...placement, rotation};

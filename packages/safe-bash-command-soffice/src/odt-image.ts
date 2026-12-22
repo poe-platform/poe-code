@@ -49,3 +49,11 @@ export function odtGraphicMargins(attributes: ReadonlyMap<string, string>): OdtI
   }
   return margins;
 }
+
+/** Writer's integer luminance, applied to decoded RGBA without changing alpha. */
+export function grayscalePicturePixels(bytes: Uint8Array): void {
+  for (let pixel = 0; pixel < bytes.length; pixel += 4) {
+    const gray = (bytes[pixel]! * 77 + bytes[pixel + 1]! * 151 + bytes[pixel + 2]! * 28) >> 8;
+    bytes[pixel] = bytes[pixel + 1] = bytes[pixel + 2] = gray;
+  }
+}

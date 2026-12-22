@@ -77,7 +77,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   const graphicStyles = new SpanMap(storage, signal), cellStyles = new SpanMap(storage, signal), tableStyles = new SpanMap(storage, signal), columnStyles = new SpanMap(storage, signal);
   let defaultCellBorders = new Map<string, string>();
   let defaultVerticalAlign: string | undefined, defaultCellVerticalAlign: string | undefined, defaultMirror: string | undefined;
-  let defaultClip: string | undefined;
+  let defaultClip: string | undefined, defaultColorMode: string | undefined;
   let defaultMinimumRowHeight: number | undefined;
   let defaultFill: {fill?: string | undefined; fillColor?: string | undefined; opacity?: string | undefined} = {};
   let defaultCellFill: typeof defaultFill = {};
@@ -159,7 +159,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       let clip: string | undefined;
       for await (const properties of source.elements(style.open + 1, style.end, family === "table-cell" ? ["table-cell-properties", "graphic-properties"] : [`${family}-properties`], true)) {
         if (family === "graphic") clip = await attribute(properties, "clip", 280, source) ?? clip;
-        for (const name of ["margin", "margin-left", "margin-top", "margin-right", "margin-bottom", "padding", "padding-left", "padding-top", "padding-right", "padding-bottom", "fill", "fill-color", "background-color", "opacity", "stroke", "stroke-color", "stroke-width", "stroke-opacity", "stroke-dash", "stroke-linejoin", "stroke-linecap", "marker-start", "marker-end", "marker-start-width", "marker-end-width", "marker-start-center", "marker-end-center", "textarea-vertical-align", "vertical-align", "border", "border-top", "border-right", "border-bottom", "border-left", "visibility", "mirror"]) {
+        for (const name of ["margin", "margin-left", "margin-top", "margin-right", "margin-bottom", "padding", "padding-left", "padding-top", "padding-right", "padding-bottom", "fill", "fill-color", "background-color", "opacity", "stroke", "stroke-color", "stroke-width", "stroke-opacity", "stroke-dash", "stroke-linejoin", "stroke-linecap", "marker-start", "marker-end", "marker-start-width", "marker-end-width", "marker-start-center", "marker-end-center", "textarea-vertical-align", "vertical-align", "border", "border-top", "border-right", "border-bottom", "border-left", "visibility", "mirror", "color-mode"]) {
           const value = await attribute(properties, name, ["stroke-dash", "marker-start", "marker-end"].includes(name) ? 4096 : 64, source);
           if (value !== undefined) attributes.set(name, value);
         }
@@ -173,20 +173,20 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         if (background !== "transparent") fill.fillColor ??= background;
       }
       const stroke = {stroke: attributes.get("stroke"), strokeColor: attributes.get("stroke-color"), strokeWidth: attributes.get("stroke-width"), strokeOpacity: attributes.get("stroke-opacity"), strokeDash: attributes.get("stroke-dash"), strokeLinejoin: attributes.get("stroke-linejoin"), strokeLinecap: attributes.get("stroke-linecap"), markerStart: attributes.get("marker-start"), markerEnd: attributes.get("marker-end"), markerStartWidth: attributes.get("marker-start-width"), markerEndWidth: attributes.get("marker-end-width"), markerStartCenter: attributes.get("marker-start-center"), markerEndCenter: attributes.get("marker-end-center")};
-      const mirror = attributes.get("mirror");
+      const mirror = attributes.get("mirror"), colorMode = attributes.get("color-mode");
       const margins = odtGraphicMargins(attributes);
       const padding = odtGraphicMargins(new Map([...attributes].filter(([name]) => name.startsWith("padding")).map(([name, value]) => [name.replace("padding", "margin"), value])));
       if (await source.name(style.name) === "default-style") {
         if (family === "drawing-page") continue;
         if (family === "table-cell") { defaultCellVerticalAlign = verticalAlign; defaultCellPadding = padding; defaultCellFill = fill; defaultCellBorders = new Map(Object.entries(borders ?? {})); }
-        else { defaultClip = clip; defaultMirror = mirror; defaultVerticalAlign = verticalAlign; defaults = margins; defaultPadding = padding; defaultFill = fill; defaultStroke = stroke; }
+        else { defaultColorMode = colorMode; defaultClip = clip; defaultMirror = mirror; defaultVerticalAlign = verticalAlign; defaults = margins; defaultPadding = padding; defaultFill = fill; defaultStroke = stroke; }
         continue;
       }
       const name = await attribute(style, "name", 4096, source);
       if (name === undefined) continue;
       const parent = await attribute(style, "parent-style-name", 4096, source);
       const visibility = family === "drawing-page" ? attributes.get("visibility") : undefined;
-      const value = new TextEncoder().encode(JSON.stringify({clip, borders, margins, padding, parent, verticalAlign, visibility, mirror, ...fill, ...stroke}));
+      const value = new TextEncoder().encode(JSON.stringify({colorMode, clip, borders, margins, padding, parent, verticalAlign, visibility, mirror, ...fill, ...stroke}));
       const position = await storage.append(value);
       await (family === "drawing-page" ? pageStyles : family === "graphic" ? graphicStyles : cellStyles).set(await key(name), {position, size: value.length}); styleCount++;
     }
@@ -1052,30 +1052,31 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       const placement = odtImagePlacement(await attribute(element, "width"), await attribute(element, "height"), presentation ? "page" : await attribute(element, "anchor-type"), await attribute(element, "x"), await attribute(element, "y"));
       let name = await attribute(element, "style-name", 4096), remaining = styleCount + 1;
       const imageMargins = await margins(name);
-      let mirror: string | undefined, clip: string | undefined;
+      let mirror: string | undefined, clip: string | undefined, mode: string | undefined;
       while (name !== undefined) {
         signal.throwIfAborted();
         if (!remaining--) throw new Error("Cyclic ODT style inheritance");
         const span = await graphicStyles.get(await key(name));
         if (!span) break;
-        const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {mirror?: string; clip?: string; parent?: string};
-        mirror ??= style.mirror; clip ??= style.clip;
-        if (mirror !== undefined && clip !== undefined) break;
+        const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {mirror?: string; clip?: string; colorMode?: string; parent?: string};
+        mirror ??= style.mirror; clip ??= style.clip; mode ??= style.colorMode;
+        if (mirror !== undefined && clip !== undefined && mode !== undefined) break;
         name = style.parent;
       }
+      const colorMode = (mode ?? defaultColorMode) === "greyscale" ? "greyscale" : undefined;
       const flipHorizontal = (mirror ?? defaultMirror) === "horizontal";
       clip ??= defaultClip;
       const crop = clip === undefined ? undefined : odtImageCrop(clip, await readImageMetadataFromSource({size: resource.size,
         read: (offset, length) => storage.read(resource.position + offset, length)}, signal));
       const rotation = presentation ? 0 : odtImageRotation(placement, imageMargins, await attribute(element, "transform", 4096));
       if (inline) {
-        const payload = new TextEncoder().encode(JSON.stringify({...resource, ...placement, rotation, crop, margins: imageMargins, flipHorizontal}));
+        const payload = new TextEncoder().encode(JSON.stringify({...resource, ...placement, rotation, crop, margins: imageMargins, flipHorizontal, colorMode}));
         const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
         view.setFloat64(0, inline.offset); view.setFloat64(8, 3);
         view.setFloat64(48, await storage.append(payload)); view.setFloat64(56, payload.length);
         bytes[88] = 3; // Retained image payload, sharing the math payload slots.
         await inline.formats.add({position: await storage.append(bytes), size: bytes.length});
-      } else await blocks.addImage(resource, placement.width, placement.height, rotation, flipHorizontal, false, crop, placement.pagePosition, cellTextOffset, imageMargins, continues);
+      } else await blocks.addImage(resource, placement.width, placement.height, rotation, flipHorizontal, false, crop, placement.pagePosition, cellTextOffset, imageMargins, continues, undefined, undefined, undefined, 0, 0, undefined, undefined, undefined, undefined, undefined, colorMode);
       // ODF permits alternate representations in one frame. Use its first image.
       return true;
     }

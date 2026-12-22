@@ -5423,7 +5423,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
             stories.footerDescent = footerLineDescent;
           }
           const metrics = step.script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, fontFamily) : {size: step.size, baselineRise: step.baselineRise};
-          const style = {...metrics, ...(editable === "docx" ? {sourceFontFamily: fontNames.get(step.font) ?? "Times New Roman"} : {}), spaceExpansion: step.expandedSpace && fontFamily !== "Courier" ? metrics.size / 6 : 0, autoKerning: step.autoKerning, bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, fontFamily, color: step.color.toString(16).padStart(6, "0")};
+          const style = {...metrics, ...(editable ? {sourceFontFamily: fontNames.get(step.font) ?? "Times New Roman"} : {}), spaceExpansion: step.expandedSpace && fontFamily !== "Courier" ? metrics.size / 6 : 0, autoKerning: step.autoKerning, bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, fontFamily, color: step.color.toString(16).padStart(6, "0")};
           if (step.pageField) story.simple(step.pageField, style);
           else story.add(step.value, style);
         }
@@ -5835,7 +5835,7 @@ function* runSofficeSteps(
           outBytes = renderBlocksToHtml(blocks, stem, false, lowerIn.endsWith(".rtf"));
           if (lowerIn.endsWith(".rtf")) {
             const html = outBytes;
-            outBytes = (yield async () => (await import("./rtf-odt-fonts.js")).rtfOdtFonts(html, signal, blocks))!;
+            outBytes = (yield async () => (await import("./rtf-odt-fonts.js")).rtfOdtFonts(html, signal, blocks, docx?.stories?.[0]))!;
           }
         } else if (targetExt === "docx") {
           outBytes = lowerIn.endsWith(".docx") ? inputBytes.slice() : buildDocxFromBlocks(blocks, lowerIn.endsWith(".rtf"), docx?.stories?.[0]);

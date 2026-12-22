@@ -3818,13 +3818,13 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "1050a30388755aff1fa42d913e8bc1ff22ce7312024edf1e6755bac0a4c613ed",
-          "size": 6229,
+          "sha256": "069a2dbede85f609d2736941ec15bbbd65ab4d659c3cd08fdb49e890b1740428",
+          "size": 6699,
           "previousOutputPreserved": false,
           "parts": {
             "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
             "content.xml": "135326d8620530c8c944b318b7b4f6713b03f1d36c7696e8148b3119d45d21b7",
-            "styles.xml": "dd560fcfcaf2b75ac9b16b6d3c5e3fa606b4a852b845122ff0f6678dcb1f4f53",
+            "styles.xml": "bab80340c7df5b8163337ecb22de79b4c1e9fbd370c3dc99087e13454b23f510",
             "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
             "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
           }
@@ -3842,13 +3842,13 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "1050a30388755aff1fa42d913e8bc1ff22ce7312024edf1e6755bac0a4c613ed",
-          "size": 6229,
+          "sha256": "069a2dbede85f609d2736941ec15bbbd65ab4d659c3cd08fdb49e890b1740428",
+          "size": 6699,
           "previousOutputPreserved": false,
           "parts": {
             "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
             "content.xml": "135326d8620530c8c944b318b7b4f6713b03f1d36c7696e8148b3119d45d21b7",
-            "styles.xml": "dd560fcfcaf2b75ac9b16b6d3c5e3fa606b4a852b845122ff0f6678dcb1f4f53",
+            "styles.xml": "bab80340c7df5b8163337ecb22de79b4c1e9fbd370c3dc99087e13454b23f510",
             "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
             "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
           }
@@ -3866,13 +3866,13 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "1050a30388755aff1fa42d913e8bc1ff22ce7312024edf1e6755bac0a4c613ed",
-          "size": 6229,
+          "sha256": "069a2dbede85f609d2736941ec15bbbd65ab4d659c3cd08fdb49e890b1740428",
+          "size": 6699,
           "previousOutputPreserved": false,
           "parts": {
             "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
             "content.xml": "135326d8620530c8c944b318b7b4f6713b03f1d36c7696e8148b3119d45d21b7",
-            "styles.xml": "dd560fcfcaf2b75ac9b16b6d3c5e3fa606b4a852b845122ff0f6678dcb1f4f53",
+            "styles.xml": "bab80340c7df5b8163337ecb22de79b4c1e9fbd370c3dc99087e13454b23f510",
             "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
             "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
           }
@@ -3894,7 +3894,8 @@
           "size": 12,
           "previousOutputPreserved": true
         }
-      ]
+      ],
+      "baselineNote": "Own ODT baseline updated for editable default headers; recorded WASM observations and body XML are unchanged."
     },
     {
       "mixed": {},
@@ -4109,13 +4110,13 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "1050a30388755aff1fa42d913e8bc1ff22ce7312024edf1e6755bac0a4c613ed",
-          "size": 6229,
+          "sha256": "069a2dbede85f609d2736941ec15bbbd65ab4d659c3cd08fdb49e890b1740428",
+          "size": 6699,
           "previousOutputPreserved": false,
           "parts": {
             "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
             "content.xml": "135326d8620530c8c944b318b7b4f6713b03f1d36c7696e8148b3119d45d21b7",
-            "styles.xml": "dd560fcfcaf2b75ac9b16b6d3c5e3fa606b4a852b845122ff0f6678dcb1f4f53",
+            "styles.xml": "bab80340c7df5b8163337ecb22de79b4c1e9fbd370c3dc99087e13454b23f510",
             "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
             "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
           }
@@ -4133,13 +4134,13 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "1050a30388755aff1fa42d913e8bc1ff22ce7312024edf1e6755bac0a4c613ed",
-          "size": 6229,
+          "sha256": "069a2dbede85f609d2736941ec15bbbd65ab4d659c3cd08fdb49e890b1740428",
+          "size": 6699,
           "previousOutputPreserved": false,
           "parts": {
             "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
             "content.xml": "135326d8620530c8c944b318b7b4f6713b03f1d36c7696e8148b3119d45d21b7",
-            "styles.xml": "dd560fcfcaf2b75ac9b16b6d3c5e3fa606b4a852b845122ff0f6678dcb1f4f53",
+            "styles.xml": "bab80340c7df5b8163337ecb22de79b4c1e9fbd370c3dc99087e13454b23f510",
             "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
             "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
           }
@@ -4157,13 +4158,13 @@
             "/input.odt",
             "/input.rtf"
           ],
-          "sha256": "1050a30388755aff1fa42d913e8bc1ff22ce7312024edf1e6755bac0a4c613ed",
-          "size": 6229,
+          "sha256": "069a2dbede85f609d2736941ec15bbbd65ab4d659c3cd08fdb49e890b1740428",
+          "size": 6699,
           "previousOutputPreserved": false,
           "parts": {
             "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
             "content.xml": "135326d8620530c8c944b318b7b4f6713b03f1d36c7696e8148b3119d45d21b7",
-            "styles.xml": "dd560fcfcaf2b75ac9b16b6d3c5e3fa606b4a852b845122ff0f6678dcb1f4f53",
+            "styles.xml": "bab80340c7df5b8163337ecb22de79b4c1e9fbd370c3dc99087e13454b23f510",
             "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
             "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
           }
@@ -4185,7 +4186,8 @@
           "size": 12,
           "previousOutputPreserved": true
         }
-      ]
+      ],
+      "baselineNote": "Own ODT baseline updated for editable default headers; recorded WASM observations and body XML are unchanged."
     },
     {
       "mixed": {},

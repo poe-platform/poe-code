@@ -2,13 +2,14 @@ import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createStoredZipArchive, readZipArchiveEntries} from "@poe-code/office-package/zip-sync";
 import {docxPageDimension} from "./docx-page-size.js";
 import type {DocBlock} from "./html.js";
+import type {DocxStories} from "./docx-stories.js";
 import {yieldTurn} from "safe-bash-contracts/yield";
 import {escapeHtmlText as escape} from "./html-escape.js";
 import {readDocument, writeDocument, type Block, type Inline} from "safe-bash-command-pandoc";
 
 /** Retain authored fonts, double, word-only and wavy underline, double strike, highlight, paragraph properties and page dimensions omitted by the HTML ODT writer,
  * preserving its normalized markup and other package parts. */
-export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks: readonly DocBlock[]): Promise<Uint8Array> {
+export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks: readonly DocBlock[], stories?: DocxStories): Promise<Uint8Array> {
   const {pageSize, defaultTabStop} = blocks[0] ?? {};
   const document = await readDocument({bytes: html}, {from: "html"}, {signal});
   // Paragraph metadata travels through HTML Divs. These are not authored
@@ -264,20 +265,38 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   const formatted = families.size || sizes.size || colors.size || highlights.size || kerning.size || doubleUnderline || wordUnderline || waveUnderline || doubleStrike || paragraphFormats.size;
   const tabbed = elements.some(node => node.name === "text:tab");
   const tabDistance = tabbed || defaultTabStop !== undefined;
-  if (!formatted && !sized && !margined && !tabDistance) return bytes;
+  let header = "", headerParagraph = "";
+  const headerStyles = new Map<string, string>();
+  for (const part of stories?.header ?? []) {
+    signal.throwIfAborted();
+    if (!("text" in part)) continue;
+    if (part.paragraphEnd) {header += `<text:p>${headerParagraph}</text:p>`; headerParagraph = ""; continue;}
+    const properties = `<style:text-properties fo:font-family="${escape(part.sourceFontFamily ?? "Times New Roman")}" fo:font-size="${part.size ?? 12}pt" style:letter-kerning="${!!part.autoKerning}"${part.bold ? ' fo:font-weight="bold"' : ""}${part.italic ? ' fo:font-style="italic"' : ""}${part.color ? ` fo:color="#${escape(part.color)}"` : ""}/>`;
+    let name = headerStyles.get(properties);
+    if (!name) {name = `RtfHeader${headerStyles.size + 1}`; headerStyles.set(properties, name);}
+    headerParagraph += `<text:span text:style-name="${name}">${escape(part.text).replaceAll(" ", "<text:s/>").replaceAll("\t", "<text:tab/>").replaceAll("\n", "<text:line-break/>")}</text:span>`;
+  }
+  if (headerParagraph) header += `<text:p>${headerParagraph}</text:p>`;
+  if (!formatted && !sized && !margined && !tabDistance && !header) return bytes;
   if (formatted || tabbed) {
     replacements.set(automatic, tag(automatic, automatic.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + [...families].map(([family, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-family="${escape(family)}"/></style:style>`).join("") + [...sizes].map(([size, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-size="${escape(size)}"/></style:style>`).join("") + [...colors].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties ${color === "auto" ? 'style:use-window-font-color="true"' : `fo:color="${escape(color)}"`}/></style:style>`).join("") + [...highlights].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:background-color="${escape(color)}"/></style:style>`).join("") + [...kerning].map(([value, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties style:letter-kerning="${escape(value)}"/></style:style>`).join("") + (doubleUnderline ? `<style:style style:name="${doubleUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-type="double"/></style:style>` : "") + (wordUnderline ? `<style:style style:name="${wordUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-mode="skip-white-space"/></style:style>` : "") + (waveUnderline ? `<style:style style:name="${waveUnderline}" style:family="text"><style:text-properties style:text-underline-style="wave"/></style:style>` : "") + (doubleStrike ? `<style:style style:name="${doubleStrike}" style:family="text"><style:text-properties style:text-line-through-style="solid" style:text-line-through-type="double"/></style:style>` : "") + [...paragraphFormats].map(([properties, name]) => `<style:style style:name="${name}" style:family="paragraph">${properties}</style:style>`).join("")));
     parts.set("content.xml", new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>${serialize(root)}`));
   }
-  if (sized || margined || tabDistance) {
+  if (sized || margined || tabDistance || header) {
     const styles = parseXml(new TextDecoder().decode(parts.get("styles.xml")), {retainContent: true});
     if (tabDistance) {
       const officeStyles = styles.children.find(node => node.name === "office:styles")!;
       replacements.set(officeStyles, tag(officeStyles, officeStyles.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + `<style:default-style style:family="paragraph"><style:paragraph-properties style:tab-stop-distance="${Math.round(Math.round((defaultTabStop ?? 36) * 2540 / 72) * 10000 / 2540) / 10000}in"/></style:default-style>`));
     }
     // Preserve the existing 2cm spelling when the parsed margins resolve to it.
-    const margin = margined ? `fo:margin-left="${margins.left}pt" fo:margin-right="${margins.right}pt" fo:margin-top="${margins.top}pt" fo:margin-bottom="${margins.bottom}pt"` : 'fo:margin="2cm"';
-    const layout = sized || margined ? `<office:automatic-styles><style:page-layout style:name="RtfPage"><style:page-layout-properties fo:page-width="${width}pt" fo:page-height="${height}pt" ${margin}/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="RtfPage"/></office:master-styles>` : "";
+    const pageMargins = header ? stories!.margins : margins;
+    const margin = margined || header ? `fo:margin-left="${pageMargins!.left}pt" fo:margin-right="${pageMargins!.right}pt" fo:margin-top="${header ? pageMargins!.header : pageMargins!.top}pt" fo:margin-bottom="${pageMargins!.bottom}pt"` : 'fo:margin="2cm"';
+    // Writer reserves the header-to-body region with a 1mm content minimum;
+    // dynamic spacing lets header text consume the gap without shifting the body.
+    const minimumHeaderHeight = 72 / 25.4;
+    const headerHeight = header ? Math.max(minimumHeaderHeight, pageMargins!.top - pageMargins!.header) : 0;
+    const headerLayout = header ? `<style:header-style><style:header-footer-properties fo:min-height="${headerHeight}pt" fo:margin-bottom="${headerHeight - minimumHeaderHeight}pt" style:dynamic-spacing="true"/></style:header-style>` : "";
+    const layout = sized || margined || header ? `<office:automatic-styles>${[...headerStyles].map(([properties, name]) => `<style:style style:name="${name}" style:family="text">${properties}</style:style>`).join("")}<style:page-layout style:name="RtfPage"><style:page-layout-properties fo:page-width="${width ?? 612}pt" fo:page-height="${height ?? 792}pt" ${margin}/>${headerLayout}</style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name="Standard" style:page-layout-name="RtfPage"${header ? `><style:header>${header}</style:header></style:master-page>` : "/>"}</office:master-styles>` : "";
     parts.set("styles.xml", new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>${tag(styles, styles.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + layout)}`));
   }
   signal.throwIfAborted();

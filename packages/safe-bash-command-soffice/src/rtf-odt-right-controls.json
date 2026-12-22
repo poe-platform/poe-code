@@ -1,0 +1,99 @@
+[
+  {
+    "name": "nested-emphasis",
+    "right": [
+      36,
+      36
+    ],
+    "baselineContentSHA256": "27cbcf733e429d4e7d8e5274eecb12aa445e526126c4a8340bec1fabf0f314aa"
+  },
+  {
+    "name": "unicode-escaping",
+    "right": [
+      36,
+      36
+    ],
+    "baselineContentSHA256": "d11a86f122b148934f62b7cb864168f78322c764b3fcf69088e5b6e02c50c10a"
+  },
+  {
+    "name": "whitespace",
+    "right": [
+      36,
+      0
+    ],
+    "baselineContentSHA256": "1a9430d65e5116f1cdf643684699cfdbe0a3e83d9d02b5a54c35d9d467af0e16"
+  },
+  {
+    "name": "nbsp",
+    "right": [
+      36,
+      36
+    ],
+    "baselineContentSHA256": "ed6e441379430a03b6dbc49bceef2e65c47f254af86482736de2cbc5aca2df2a"
+  },
+  {
+    "name": "tabs-lines",
+    "right": [
+      36,
+      36,
+      36
+    ],
+    "baselineContentSHA256": "32ba7b27d3b48987bccd0852bfdaa7ef4d0b6b269ce038244668f0259accaf49"
+  },
+  {
+    "name": "blank-paragraphs",
+    "right": [
+      36
+    ],
+    "baselineContentSHA256": "c291a55f72557a9cc450562a28ff7d249934b5213fee98d65869d10e50f0f86d"
+  },
+  {
+    "name": "blank-cell",
+    "right": [
+      0,
+      0
+    ],
+    "baselineContentSHA256": "9fff223f81c3e5e3f82eb6d36332f5807464fc2b8330fa773c1fb936e504bb50"
+  },
+  {
+    "name": "nested-table",
+    "right": [
+      0,
+      36,
+      0
+    ],
+    "baselineContentSHA256": "009520042fb2a3db61066f31a068d6330025f0b93a394a4d657f2858dfd2ee8f"
+  },
+  {
+    "name": "object-marker",
+    "right": [
+      36,
+      36
+    ],
+    "baselineContentSHA256": "15e289b659692d17fc6ea90bec403119407c6fa44bb78cc2307b2bebbffb1ab5"
+  },
+  {
+    "name": "no-font-table",
+    "right": [
+      36
+    ],
+    "baselineContentSHA256": "6d725b08bddf76447f86224e177c75a07bd0d3ea1e30721dc86a1a1934cbe7ec"
+  },
+  {
+    "name": "picture",
+    "right": [
+      36,
+      36
+    ],
+    "baselineContentSHA256": "2e5d1beae9e9d4cda216d03f0da93892c4d89f44a5ae9b1d268fe2ece1bd9448"
+  },
+  {
+    "name": "mixed-font-size-color",
+    "right": [
+      1.85,
+      1.85,
+      0
+    ],
+    "baselineContentSHA256": "f0bacc5c749efabc75e746bec368bfab3da57bf6d17dbbd9181f9a480660d3ce"
+  }
+]

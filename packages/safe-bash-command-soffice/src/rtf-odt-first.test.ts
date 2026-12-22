@@ -6,6 +6,7 @@ import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFi
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import inputs from "./rtf-odt-left-cases.json" with {type: "json"};
+import right from "./rtf-odt-right-cases.json" with {type: "json"};
 import cases from "./rtf-odt-first-cases.json" with {type: "json"};
 import leftControls from "./rtf-odt-left-controls.json" with {type: "json"};
 import normalized from "./rtf-odt-first-controls.json" with {type: "json"};
@@ -48,7 +49,7 @@ function inspect(bytes: Uint8Array) {
 function unchangedProperties(actual: ReturnType<typeof inspect>, digest: string) {
   assert.deepEqual([...actual.parts.keys()].sort(), ["content.xml", ...Object.keys(controls.baselineParts)].sort());
   for (const [name, value] of Object.entries(controls.baselineParts)) assert.equal(hash(actual.parts.get(name)!), value, name);
-  const paragraphStyles = new Map([...elements(actual.root)].filter(node => node.name === "style:style" && attr(node, "style:family") === "paragraph" && node.attributes.length === 2 && node.children.length === 1 && node.children[0]!.name === "style:paragraph-properties" && node.children[0]!.attributes.every(a => ["fo:text-align", "fo:margin-left", "fo:text-indent"].includes(a.name))).map(node => [attr(node, "style:name"), node.children[0]!]));
+  const paragraphStyles = new Map([...elements(actual.root)].filter(node => node.name === "style:style" && attr(node, "style:family") === "paragraph" && node.attributes.length === 2 && node.children.length === 1 && node.children[0]!.name === "style:paragraph-properties" && node.children[0]!.attributes.every(a => ["fo:text-align", "fo:margin-left", "fo:text-indent", "fo:margin-right"].includes(a.name))).map(node => [attr(node, "style:name"), node.children[0]!]));
   const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
   // Resolve generated styles while retaining accepted alignment and left margins.
   const canonical = (node: XmlElement): string => {
@@ -59,13 +60,14 @@ function unchangedProperties(actual: ReturnType<typeof inspect>, digest: string)
     const content = node.content.map(child => child.kind === "element" ? canonical(child) : child.kind === "text" ? escape(child.text) : "").join("");
     return `<${node.name}${attributes.sort().join("")}>${content}</${node.name}>`;
   };
-  assert.equal(hash(canonical(actual.root)), digest, "only resolved first-line indent may change; preserve alignment, left/right margins, fonts, kerning, sections, tables and package defaults");
+  assert.equal(hash(canonical(actual.root)), digest, "only resolved first-line and independently checked right indent may change; preserve alignment, left margin, fonts, kerning, sections, tables and package defaults");
 }
 
-function firstIndent(actual: ReturnType<typeof inspect>, expected: readonly number[]) {
+function firstIndent(actual: ReturnType<typeof inspect>, expected: readonly number[], expectedRight: readonly number[]) {
   assert.equal(actual.paragraphs.length, expected.length);
   actual.paragraphs.forEach((p, i) => assert.ok(Math.abs(p.first - expected[i]!) < 0.03, `paragraph ${i}: ${p.first} versus ${expected[i]}`));
-  assert.ok(actual.paragraphs.every(p => p.right === 0));
+  assert.equal(actual.paragraphs.length, expectedRight.length);
+  assert.ok(actual.paragraphs.every((p, i) => Math.abs(p.right - expectedRight[i]!) < 0.03));
 }
 
 const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};
@@ -80,7 +82,7 @@ it(`preserves recorded ODT first-line indent and pard reset: ${sample.name} (${r
     const result = route === "async" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {filesystem: fs, ...sinks});
     assert.equal(result.exitCode, 0);
     const actual = inspect(route === "async" ? files.get("/input.odt")! : await readFuseFile(fs, "/input.odt"));
-    firstIndent(actual, sample.first);
+    firstIndent(actual, sample.first, right.find(c => c.name === sample.name)!.right);
     assert.deepEqual(actual.paragraphs.map(p => p.left), inputs.find(c => c.name === sample.name)!.left);
     unchangedProperties(actual, sample.baselineContentSHA256);
     assert.deepEqual(route === "async" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), input);
@@ -95,7 +97,7 @@ it(`preserves existing ODT normalization, alignment and fonts with first-line in
   const result = await runSofficeCli(["--convert-to", "odt", "/input.rtf"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const actual = inspect(files.get("/input.odt")!);
-  firstIndent(actual, sample.first);
+  firstIndent(actual, sample.first, sample.first.map((_, i) => sample.name === "mixed-font-size-color" && i < 2 ? 1.85 : 0));
   assert.deepEqual(actual.paragraphs.map(p => p.left), leftControls.find(c => c.name === sample.name)!.left);
   unchangedProperties(actual, sample.baselineContentSHA256);
   assert.deepEqual(files.get("/input.rtf"), input);
@@ -118,7 +120,7 @@ it(`preserves ODT first-line-indent ${name} (${route})`, async () => {
     const result = route === "async" ? await runSofficeCli(args, files) : await runSofficeFileCli(args, {filesystem: fs, ...sinks});
     assert.equal(result.exitCode, 0);
     const actual = inspect(route === "async" ? files.get("/input.odt")! : await readFuseFile(fs, "/input.odt"));
-    firstIndent(actual, expected);
+    firstIndent(actual, expected, name === "independent LI and RI" ? [27, 36, 36, 0] : expected.map(() => 0));
     assert.deepEqual(actual.paragraphs.map(p => p.left), left);
     assert.ok(actual.paragraphs.every(p => p.alignment === "left"));
     assert.deepEqual(route === "async" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), input);
@@ -132,7 +134,7 @@ it("exposes ODT first-line indent through the command", async () => {
     const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, signal: new AbortController().signal, ...createCommandArguments(["--convert-to", "odt", "/input.rtf"]), stdin: toByteSource(""), ...sinks});
     assert.equal(result.exitCode, 0);
     const actual = inspect(await readFuseFile(fs, "/input.odt"));
-    firstIndent(actual, sample.first);
+    firstIndent(actual, sample.first, right.find(c => c.name === sample.name)!.right);
     assert.deepEqual(actual.paragraphs.map(p => p.left), inputs.find(c => c.name === sample.name)!.left);
     unchangedProperties(actual, sample.baselineContentSHA256);
   } finally {await fs.destroy();}
@@ -166,7 +168,7 @@ it(`bounds first-line-indented ODT I/O and preserves destination on ${mode} (${n
     });
     if (mode === "success") {
       assert.equal((await operation).exitCode, 0);
-      firstIndent(inspect(await readFuseFile(backing, "/input.odt")), cases.find(c => c.name === name)!.first);
+      firstIndent(inspect(await readFuseFile(backing, "/input.odt")), cases.find(c => c.name === name)!.first, [0, 0]);
     } else {
       await assert.rejects(operation, error => mode.endsWith("limit") ? error instanceof RangeError : error === failure);
       assert.deepEqual(await readFuseFile(backing, "/input.odt"), saved);

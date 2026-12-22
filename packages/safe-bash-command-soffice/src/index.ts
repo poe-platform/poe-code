@@ -5039,7 +5039,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
       b.widowControl === undefined ? "" : `widows:${b.widowControl ? 2 : 1};orphans:${b.widowControl ? 2 : 1}`,
       b.paragraphFill === undefined ? "" : `background-color:${b.paragraphFill ? `#${b.paragraphFill.toUpperCase()}` : "transparent"}`
     ].filter(Boolean).join(";");
-    const style = `${authoredFonts && b.alignment ? ` data-rtf-alignment="${b.alignment}"` : ""}${authoredFonts && b.indent?.left ? ` data-rtf-left-indent="${b.indent.left}pt"` : ""}${authoredFonts && b.indent?.firstLine ? ` data-rtf-first-line-indent="${b.indent.firstLine}pt"` : ""}${css ? ` style="${css}"` : ""}`;
+    const style = `${authoredFonts && b.alignment ? ` data-rtf-alignment="${b.alignment}"` : ""}${authoredFonts && b.indent?.left ? ` data-rtf-left-indent="${b.indent.left}pt"` : ""}${authoredFonts && b.indent?.firstLine ? ` data-rtf-first-line-indent="${b.indent.firstLine}pt"` : ""}${authoredFonts && b.indent?.right ? ` data-rtf-right-indent="${b.indent.right}pt"` : ""}${css ? ` style="${css}"` : ""}`;
     if (b.kind === "heading") {
       const level = b.outline?.level;
       const tag = `h${level && level <= 6 ? level : 1}`;

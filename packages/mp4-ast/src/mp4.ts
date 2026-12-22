@@ -2866,7 +2866,7 @@ export function buildProbeResultFromDoc(
           });
         }
         firstPacket = false;
-        if (options.showFrames && track.type !== "data" &&
+        if (options.showFrames && track.type !== "data" && track.type !== "unknown" &&
           !(audioMediaStart !== undefined && s.pts + s.duration <= firstPts) &&
           !(videoMediaStart !== undefined && (s.pts < firstPts || s.pts >= firstPts + duration))) {
           const skipTicks = audioMediaStart === undefined ? 0 : Math.max(0, firstPts - s.pts);

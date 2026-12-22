@@ -188,7 +188,7 @@ export class MediaBudgetTracker {
   }
 }
 
-export type MediaTrackType = "video" | "audio" | "subtitle" | "data";
+export type MediaTrackType = "video" | "audio" | "subtitle" | "data" | "unknown";
 
 export interface MediaVideoFrame {
   /** Absolute source packet offset, when known. */

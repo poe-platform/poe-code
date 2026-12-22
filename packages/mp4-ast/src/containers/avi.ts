@@ -446,6 +446,24 @@ export function parseAvi(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
         } : {}),
         metadata
       });
+    } else {
+      // Keep unsupported stream slots so positional maps retain AVI identities.
+      budget.checkStreams(streamInfos.length);
+      budget.checkSamples(rawSamples.length);
+      budget.checkDuration(info.length * info.scale / info.rate);
+      const samples = rawSamples.map(sample => {
+        budget.checkCpu();
+        return { ...sample, dts: sample.dts * info.scale, pts: sample.pts * info.scale,
+          duration: sample.duration * info.scale };
+      });
+      tracks.push({
+        id: i + 1, type: "unknown", handlerType: info.fccType,
+        timescale: info.rate, duration: info.length * info.scale,
+        aviTiming: { scale: info.scale, rate: info.rate, length: info.length },
+        language: "und", enabled: true,
+        codecDescriptions: [{ formatFourCC: info.fccHandler, codecName: "none" }],
+        samples, metadata
+      });
     }
   }
 

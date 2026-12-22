@@ -56,7 +56,8 @@ export function* quantizePixelSteps(length: number, requested: number, grayscale
     // Keep fractional palette means alongside byte output for later arithmetic and deeper output.
     const round = (value: number) => highDepth && !cycle ? Math.round(value * 257) / 257 : Math.fround(value * 257) / 257;
     let grayscaleInput = true;
-    function* readPixels(position: number, length: number): Generator<ConvolveRequest, Float64Array, Uint8Array | undefined> {
+    let opaqueGray = false;
+    function* readPixels(position: number, length: number, inspect = false): Generator<ConvolveRequest, Float64Array, Uint8Array | undefined> {
         // Direct-color cycling must read fractional operator results before the byte raster.
         const samples = working === "hue" ? yield { kind: "read", hue: true, position, length } : evaluate || cycle !== undefined ? yield { kind: "read", evaluate: true, position, length } : undefined;
         let data: Float64Array;
@@ -69,6 +70,8 @@ export function* quantizePixelSteps(length: number, requested: number, grayscale
         for (let i = 0; i < data.length; i += 4) {
             if (working === "hue" && samples?.length) for (let c = 0; c < 4; c++) data[i + c]! *= 255;
             if (!hasAlpha) data[i + 3] = 255;
+            if (inspect) continue;
+            if (opaqueGray) data[i + 3] = 255;
             if (grayscale === true) {
                 // Native chooses tree depth before converting the input to Gray.
                 if (data[i] !== data[i + 1] || data[i + 1] !== data[i + 2]) grayscaleInput = false;
@@ -95,6 +98,19 @@ export function* quantizePixelSteps(length: number, requested: number, grayscale
     };
     let imageIndex = 0, imageStart = 0;
     const chunkSize = evaluate ? 2048 : 4096;
+    // ImageMagick 7.1.2-37 makes a single grayscale palette opaque before
+    // reduction, including hidden grays. Inspect RGB before transparent grouping
+    // using the existing bounded reads and cancellation points.
+    if (requested === 1 && !grayscale && !working && !cycle && !images && hasAlpha) {
+        opaqueGray = true;
+        for (let position = 0; position < length && opaqueGray; position += chunkSize) {
+            yield;
+            const data = yield* readPixels(position, Math.min(chunkSize, length - position), true);
+            for (let i = 0; i < data.length; i += 4) {
+                if (data[i] !== data[i + 1] || data[i + 1] !== data[i + 2]) { opaqueGray = false; break; }
+            }
+        }
+    }
     for (let position = 0; position < length; position += chunkSize) {
         yield;
         const size = Math.min(chunkSize, length - position), data = yield* readPixels(position, size);

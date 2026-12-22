@@ -48,6 +48,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   const replacements = new Map<XmlElement, string>(), families = new Map<string, string>(), sizes = new Map<string, string>(), colors = new Map<string, string>(), highlights = new Map<string, string>(), kerning = new Map<string, string>();
   const paragraphFormats = new Map<string, string>(), paragraphStyles = new Map<XmlElement, string>();
   const tableFormats = new Map<number, string>(), tableStyles = new Map<XmlElement, string>();
+  const columnFormats = new Map<number, string>();
   const tables = blocks.filter(block => block.kind === "table").values();
   const elements: XmlElement[] = [], pending = [root];
   while (pending.length) {
@@ -103,7 +104,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
       await yieldTurn(signal);
       const source = tables.next().value;
       if (!source) throw new Error("RTF ODT table mismatch");
-      const width = source.columnWidths?.reduce((total, width) => total + width, 0);
+      const widths = source.columnWidths, width = widths?.reduce((total, width) => total + width, 0);
       if (width) {
         let name = tableFormats.get(width);
         if (!name) {
@@ -112,6 +113,23 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
           names.add(name); tableFormats.set(width, name);
         }
         tableStyles.set(node, name);
+        // Equal columns already divide the fixed table width evenly.
+        if (widths && widths.some(value => value !== widths[0])) {
+          let columns = "";
+          for (const width of widths) {
+            await yieldTurn(signal);
+            let name = columnFormats.get(width);
+            if (!name) {
+              let serial = columnFormats.size;
+              do {name = `RtfColumn${++serial}`;} while (names.has(name));
+              names.add(name); columnFormats.set(width, name);
+            }
+            columns += `<table:table-column table:style-name="${name}"/>`;
+          }
+          for (const child of node.children) if (child.name === "table:table-column") {
+            replacements.set(child, columns); columns = "";
+          }
+        }
       }
     }
     if (node.name !== "text:p" && node.name !== "text:h") continue;
@@ -327,7 +345,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   const {header, footer} = storyXml;
   if (!formatted && !sized && !margined && !tabDistance && !header && !footer) return bytes;
   if (formatted || tabbed) {
-    replacements.set(automatic, tag(automatic, automatic.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + [...families].map(([family, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-family="${escape(family)}"/></style:style>`).join("") + [...sizes].map(([size, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-size="${escape(size)}"/></style:style>`).join("") + [...colors].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties ${color === "auto" ? 'style:use-window-font-color="true"' : `fo:color="${escape(color)}"`}/></style:style>`).join("") + [...highlights].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:background-color="${escape(color)}"/></style:style>`).join("") + [...kerning].map(([value, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties style:letter-kerning="${escape(value)}"/></style:style>`).join("") + (doubleUnderline ? `<style:style style:name="${doubleUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-type="double"/></style:style>` : "") + (wordUnderline ? `<style:style style:name="${wordUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-mode="skip-white-space"/></style:style>` : "") + (waveUnderline ? `<style:style style:name="${waveUnderline}" style:family="text"><style:text-properties style:text-underline-style="wave"/></style:style>` : "") + (doubleStrike ? `<style:style style:name="${doubleStrike}" style:family="text"><style:text-properties style:text-line-through-style="solid" style:text-line-through-type="double"/></style:style>` : "") + [...paragraphFormats].map(([properties, name]) => `<style:style style:name="${name}" style:family="paragraph">${properties}</style:style>`).join("") + [...tableFormats].map(([width, name]) => `<style:style style:name="${name}" style:family="table"><style:table-properties style:width="${width}pt" table:align="left"/></style:style>`).join("")));
+    replacements.set(automatic, tag(automatic, automatic.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + [...families].map(([family, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-family="${escape(family)}"/></style:style>`).join("") + [...sizes].map(([size, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-size="${escape(size)}"/></style:style>`).join("") + [...colors].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties ${color === "auto" ? 'style:use-window-font-color="true"' : `fo:color="${escape(color)}"`}/></style:style>`).join("") + [...highlights].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:background-color="${escape(color)}"/></style:style>`).join("") + [...kerning].map(([value, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties style:letter-kerning="${escape(value)}"/></style:style>`).join("") + (doubleUnderline ? `<style:style style:name="${doubleUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-type="double"/></style:style>` : "") + (wordUnderline ? `<style:style style:name="${wordUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-mode="skip-white-space"/></style:style>` : "") + (waveUnderline ? `<style:style style:name="${waveUnderline}" style:family="text"><style:text-properties style:text-underline-style="wave"/></style:style>` : "") + (doubleStrike ? `<style:style style:name="${doubleStrike}" style:family="text"><style:text-properties style:text-line-through-style="solid" style:text-line-through-type="double"/></style:style>` : "") + [...paragraphFormats].map(([properties, name]) => `<style:style style:name="${name}" style:family="paragraph">${properties}</style:style>`).join("") + [...tableFormats].map(([width, name]) => `<style:style style:name="${name}" style:family="table"><style:table-properties style:width="${width}pt" table:align="left"/></style:style>`).join("") + [...columnFormats].map(([width, name]) => `<style:style style:name="${name}" style:family="table-column"><style:table-column-properties style:column-width="${width}pt"/></style:style>`).join("")));
     parts.set("content.xml", new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>${serialize(root)}`));
   }
   if (sized || margined || tabDistance || header || footer || plainLink) {

@@ -31,11 +31,16 @@ function check(output: Uint8Array, sample: typeof recorded.cases[number]) {
     assert.equal(table.width, sample.widthPt, "retain authored total width");
     assert.equal(table.alignment, "left", "fixed width must not stretch to the text area");
   }
-  // Only table style declarations and references may change. This checks body
-  // paragraphs, row/cell ownership, column definitions and every other ZIP part.
-  const canonical = (node: XmlElement): unknown[] => node.name === "style:style" && attr(node, "style:family") === "table" ? []
-    : [node.name, node.attributes.filter(attribute => node.name !== "table:table" || attribute.name !== "table:style-name"),
-      node.content.flatMap(part => part.kind === "element" ? canonical(part) : part.kind === "text" ? [part.text] : [])];
+  // Table and column widths are checked independently. Keep body paragraphs,
+  // row/cell ownership, column count and every other ZIP part unchanged.
+  const canonical = (node: XmlElement): unknown[] => {
+    if (node.name === "style:style" && ["table", "table-column"].includes(attr(node, "style:family") ?? "")) return [];
+    const attributes = node.attributes.filter(attribute => !["table:table", "table:table-column"].includes(node.name) || attribute.name !== "table:style-name");
+    const content = node.content.flatMap(part => part.kind === "element" ? canonical(part) : part.kind === "text" ? [part.text] : []);
+    return node.name === "table:table-column"
+      ? Array.from({length: Number(attr(node, "table:number-columns-repeated") ?? 1)}, () => [node.name, attributes.filter(attribute => attribute.name !== "table:number-columns-repeated"), content]).flat()
+      : [node.name, attributes, content];
+  };
   assert.deepEqual([...actual.parts.keys()].sort(), Object.keys(sample.baselineParts).sort());
   for (const [name, baseline] of Object.entries(sample.baselineParts)) {
     if (name === "content.xml") assert.deepEqual(canonical(actual.root), canonical(parseXml(baseline, {retainContent: true})));

@@ -8,7 +8,7 @@ import {docxHighlightBounds} from "./docx-highlight.js";
 import {docxTrackedGlyphs} from "./docx-tracked-glyphs.js";
 import {docxRunWidth, sameDocxRunProperties} from "./docx-run-size.js";
 import {runKerning} from "./pptx-kerning.js";
-import {docxShadowPath} from "./docx-shadow.js";
+import {docxShadowColor} from "./docx-shadow.js";
 import {docxPatternUnderline, drawDocxPatternUnderline} from "./docx-underline.js";
 import {docxFontHeight, docxDoubleStrike, docxDoubleUnderline, docxSingleStrike, docxFontStrike, docxSingleOverline, docxSingleUnderline, docxHighlightMetrics, docxShadowOffset, docxEmphasisPath, docxScript} from "./docx-font-height.js";
 import {cosArray, cosDict, cosHexString, cosName, cosNumber, cosStream, cosString, dictGet, dictSet, embedTrueTypeFontInCos, serializeContentAst, type PdfDocument, type PdfContentNode, type PdfPage, type ParsedTrueTypeFont} from "@poe-code/pdf-ast";
@@ -160,8 +160,6 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDe
         background = coalesce ? {left, right, rect} : undefined;
       }
     } else background = undefined;
-    if (style?.shadow && !style.emboss && !style.imprint) content.push(docxShadowPath(glyph.font.getGlyphOutlineByGid(glyph.id), left + paintOffset, bottom, glyph.size,
-      docxShadowOffset(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font), color ?? "000000"));
     const outlined = style?.outline && !style.emboss && !style.imprint;
     const text: PdfContentNode = {kind: "text-object", commands: [
       {kind: "state-op", operator: "rg", operands: (outlined || (style?.emboss || style?.imprint) && rgb.every(value => value === 0) ? [1, 1, 1] : rgb).map(value => cosNumber(value))},
@@ -174,6 +172,16 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDe
       {kind: "matrix", matrix: [scale, 0, glyph.skew * scale, 1, x + glyph.x + paintOffset + glyphOffset, y + glyph.y + rise]},
       {kind: "show-text", token: cosHexString(glyph.id.toString(16).padStart(4, "0"))}
     ]};
+    if (style?.shadow && !style.emboss && !style.imprint) {
+      const offset = docxShadowOffset(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font);
+      const shadow = docxShadowColor(color ?? "000000");
+      content.push({kind: "marked-content", tag: "Artifact", properties: cosDict({ActualText: cosString("")}), children: [{kind: "graphics-group", ops: [
+        {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, offset, -offset].map(value => cosNumber(value))},
+        {...text, commands: text.commands.map(command => command.kind === "state-op" && command.operator === "rg"
+          ? {...command, operands: [shadow, shadow, shadow].map(value => ({...cosNumber(value), raw: String(value)}))}
+          : command.kind === "state-op" && command.operator === "Tr" ? {...command, operands: [cosNumber(0)]} : command)}
+      ]}]});
+    }
     if (!(style?.emboss || style?.imprint)) reliefStyle = undefined;
     if (style?.emboss || style?.imprint) {
       const offset = style.imprint ? -0.3 : 0.3;

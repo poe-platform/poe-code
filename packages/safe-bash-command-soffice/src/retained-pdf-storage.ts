@@ -6,7 +6,7 @@ import { renderDocxChart } from "./retained-docx-chart.js";
 import {docxPdfPageGeometry} from "./docx-page-size.js";
 import { docxPatternUnderline } from "./docx-underline.js";
 import {docxBidiBorderPaths, docxBidiTabPaths} from "./docx-bidi-pdf.js";
-import { docxShadowPath } from "./docx-shadow.js";
+import { docxShadowColor } from "./docx-shadow.js";
 import { docxEmphasisPath, docxShadowOffset } from "./docx-font-height.js";
 import { docxCharacterSpacing, sameDocxRunProperties } from "./docx-run-size.js";
 import {docxScript} from "./docx-font-height.js";
@@ -270,10 +270,9 @@ export class RetainedPdf {
       const color = style?.color ? [0, 2, 4].map(i => parseInt(style.color!.slice(i, i + 2), 16) / 255).join(" ") : "0 0 0";
       const glyphText = `/${resource.name} ${glyph.size} Tf\n${scale} 0 ${glyph.skew * scale} 1 ${left + paintOffset} ${bottom} Tm\n<${glyph.id.toString(16).padStart(4, "0")}> Tj\n`;
       if (style?.shadow && !style.emboss && !style.imprint) {
-        await this.append("ET\n");
-        await this.append(serializeContentAst([docxShadowPath(glyph.font.getGlyphOutlineByGid(glyph.id), left + paintOffset, bottom, glyph.size,
-          docxShadowOffset(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font), style.color ?? "000000")]));
-        await this.append("\nBT\n");
+        const offset = docxShadowOffset(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font);
+        const shadow = docxShadowColor(style.color ?? "000000");
+        await this.append(`ET\n/Artifact << /ActualText <> >> BDC\nq\n1 0 0 1 ${offset} ${-offset} cm\n${shadow} ${shadow} ${shadow} rg\nBT\n0 Tr\n${glyphText}ET\nQ\nEMC\nBT\n`);
       }
       if (style?.emboss || style?.imprint) {
         await this.reliefText(async () => {

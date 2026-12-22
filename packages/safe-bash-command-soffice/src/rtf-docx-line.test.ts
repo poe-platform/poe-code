@@ -56,9 +56,14 @@ it(`preserves recorded RTF DOCX manual-line scope: ${sample.name} (${route})`, a
     const result = route === "sync" ? runSofficeCliSync(args, files) : await runSofficeFileCli(args, {filesystem: fs, ...sinks});
     assert.equal(result.exitCode, 0);
     const tabTarget = ["tab-single", "tab-repeat", "tab-leading", "tab-trailing", "tab-line-mixed", "line-line-tab-edges"].includes(sample.name);
-    const bytes = route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx"), actual = inspect(bytes, tabTarget), before = inspectXml(route === "file" ? sample.baselineFileXml : sample.baselineXml);
+    const bytes = route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx");
+    const story = sample.name === "line-story-line-exclusion";
+    // Default stories now have their own DOCX parts; this control owns body lines.
+    const actual = story ? inspectXml(new TextDecoder().decode(readZipArchiveEntries(bytes).get("word/document.xml"))) : inspect(bytes, tabTarget);
+    const before = inspectXml(route === "file" ? sample.baselineFileXml : sample.baselineXml);
     if (["line-empty-real-paragraph-control", "line-table-line-exclusion", "line-story-line-exclusion"].includes(sample.name)) {
-      assert.equal(hash(bytes), route === "file" ? sample.baselineFileSHA256 : sample.baselineSHA256, "empty real paragraph, table and story controls retain baseline bytes");
+      if (story) assert.deepEqual(actual.paragraphs, before.paragraphs);
+      else assert.equal(hash(bytes), route === "file" ? sample.baselineFileSHA256 : sample.baselineSHA256, "empty real paragraph and table controls retain baseline bytes");
     } else {
       if (sample.name === "line-whitespace-line") {
         assert.deepEqual(sample.paragraphs, ["BEFORE\u2006 \u2006 \n SAMPLE\n ", "SECOND."]);
@@ -85,8 +90,8 @@ it(`preserves recorded RTF DOCX manual-line scope: ${sample.name} (${route})`, a
     }
     assert.deepEqual(baselineCharacters.flatMap(characters => characters.filter(c => componentWhitespace ? c.text.trim() : c.text !== "\n")),
       before.paragraphs.flatMap(p => p.characters.filter(c => componentWhitespace ? c.text.trim() : c.text !== "\n")));
-    assert.deepEqual(actual.sections, before.sections);
-    if (sample.breakElements === 0 && !tabTarget) assert.equal(hash(bytes), route === "file" ? sample.baselineFileSHA256 : sample.baselineSHA256);
+    if (!story) assert.deepEqual(actual.sections, before.sections);
+    if (!story && sample.breakElements === 0 && !tabTarget) assert.equal(hash(bytes), route === "file" ? sample.baselineFileSHA256 : sample.baselineSHA256);
     assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), input);
   } finally {await fs.destroy();}
 });

@@ -89,7 +89,10 @@ it(`exports qualified RTF strike state to DOCX: ${sample.name} (${route})`, asyn
     assert.equal(result.exitCode, 0);
     const bytes = route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx");
     const baseline = recorded.parserBaselines.find(c => c.name === sample.name)![route === "sync" ? "sync" : "command"];
-    const actual = inspect(bytes), before = inspectXml(baseline.xml);
+    const story = sample.name.includes("-header-") || sample.name.includes("-footer-");
+    // Default stories now survive DOCX export; their own regressions cover those parts.
+    const actual = story ? inspectXml(new TextDecoder().decode(readZipArchiveEntries(bytes).get("word/document.xml"))) : inspect(bytes);
+    const before = inspectXml(baseline.xml);
     let expected = sample.states.body.flatMap(([text, mode]) => [...text!].map(c => [c, mode]));
     if (sample.name === "single-table-flow" || sample.name === "double-table-flow") {
       const mode = sample.name === "single-table-flow" ? "single" : "double";
@@ -105,8 +108,8 @@ it(`exports qualified RTF strike state to DOCX: ${sample.name} (${route})`, asyn
     assert.deepEqual(actual.paragraphs.flatMap(p => p.characters.map(c => [c.text, c.strike])), expected);
     assert.deepEqual(actual.paragraphs.map(p => ({...p, characters: p.characters.map(({strike: _strike, ...c}) => c)})),
       before.paragraphs.map(p => ({...p, characters: p.characters.map(({strike: _strike, ...c}) => c)})));
-    assert.deepEqual(actual.other, before.other, "table/section XML is unchanged; story parts remain absent");
-    if (expected.every(c => c[1] !== "double")) assert.equal(hash(bytes), baseline.sha256);
+    if (!story) assert.deepEqual(actual.other, before.other, "table/section XML is unchanged");
+    if (!story && expected.every(c => c[1] !== "double")) assert.equal(hash(bytes), baseline.sha256);
     assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), input);
   } finally {await fs.destroy();}
 });

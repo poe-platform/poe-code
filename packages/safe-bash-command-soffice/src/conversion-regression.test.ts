@@ -41,7 +41,7 @@ for (const extension of ["ods", "odp"]) {
       xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:body><office:spreadsheet><table:table table:name="Sheet1">
       ${["Hello OpenDocument", "Cell"].map(value => `<table:table-row><table:table-cell office:value-type="string"><text:p>${value}</text:p></table:table-cell></table:table-row>`).join("")}
       </table:table></office:spreadsheet></office:body></office:document-content>`
-      : '<office:document><text:p>Hello OpenDocument</text:p><table:table><table:table-row><table:table-cell><text:p>Cell</text:p></table:table-cell></table:table-row></table:table></office:document>';
+      : '<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"><text:p>Hello OpenDocument</text:p><table:table><table:table-row><table:table-cell><text:p>Cell</text:p></table:table-cell></table:table-row></table:table></office:document>';
     const source = createStoredZipArchive({ "content.xml": encode(content) });
     for (const target of extension === "ods" ? ["html", "txt"] : ["pdf", "html", "txt"]) {
       const files = new Map([[`/source.${extension}`, source]]);

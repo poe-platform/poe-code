@@ -16,7 +16,7 @@ export function readSunHeader(bytes: Uint8Array, size = bytes.length) {
   const mono = type === 1 && depth === 1;
   const mapType = view.getUint32(24), mapLength = view.getUint32(28);
   const indexed = type === 1 && pixelBytes === 1 && mapType === 1;
-  const bgr = type === 1 && pixelBytes === 3, rle = type === 2 && pixelBytes === 1;
+  const bgr = type === 1 && pixelBytes === 3, rle = type === 2 && (pixelBytes === 1 || pixelBytes === 3);
   if (indexed ? !mapLength || mapLength > 768 || mapLength % 3 !== 0
     : (!rle && !(type === 1 ? mono || pixelBytes === 1 || pixelBytes === 3 : type === 3 && (pixelBytes === 3 || pixelBytes === 4))) || mapType !== 0 || mapLength !== 0)
     throw new Error("Unsupported SUN pixel layout");
@@ -43,8 +43,8 @@ function* sunPixels(header: ReturnType<typeof readSunHeader>): Generator<{ posit
     }
     // Type 2 uses 0x80, count, value runs (count + 1 samples), or 0x80, 0
     // for a literal 0x80. Runs include padding and may cross row boundaries.
-    for (let y = 0; y < height; y++) for (let x = 0; x < stride; x += 1024) {
-      const count = Math.min(1024, stride - x), pixels = Math.min(count, Math.max(0, width - x));
+    for (let y = 0; y < height; y++) for (let x = 0; x < stride; x += 1024 * channels) {
+      const count = Math.min(1024 * channels, stride - x), pixels = Math.floor(Math.min(count, Math.max(0, width * channels - x)) / channels);
       const data = new Uint8Array(pixels * 4);
       for (let i = 0; i < count; i++) {
         if (!remaining) {
@@ -56,9 +56,11 @@ function* sunPixels(header: ReturnType<typeof readSunHeader>): Generator<{ posit
           if (remaining > stride * height - (y * stride + x + i)) throw new Error("Invalid SUN run length");
         }
         remaining--;
-        if (i < pixels) {
-          data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = value;
-          data[i * 4 + 3] = 255;
+        if (i < pixels * channels) {
+          const pixel = Math.floor(i / channels) * 4;
+          if (channels === 1) data[pixel] = data[pixel + 1] = data[pixel + 2] = value;
+          else data[pixel + 2 - i % channels] = value;
+          data[pixel + 3] = 255;
         }
       }
       if (data.length) yield data;

@@ -1225,6 +1225,20 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
       const lines = new DocxStoryContent<Uint8Array>(width - stories.margins.left - stories.margins.right, height);
       const table = new DocxStoryTable(lines, width - stories.margins.left - stories.margins.right, height);
       const visit = (element: XmlElement, style: DocxStoryStyle = {}, paragraph = story) => {
+        if (kind === "header" && element.localName === "sdt") {
+          const properties = element.children.filter(child => child.localName === "sdtPr");
+          const contents = element.children.filter(child => child.localName === "sdtContent");
+          if (properties.length !== 1 || contents.length !== 1
+            || !properties[0]!.children.some(child => child.localName === "text")
+            || element.children.some(child => !["sdtPr", "sdtEndPr", "sdtContent"].includes(child.localName)))
+            throw new Error("Unsupported DOCX header content: sdt");
+          // Header controls paint their authored runs, never metadata or widgets.
+          for (const child of contents[0]!.children) {
+            if (child.localName === "sdt") throw new Error("Unsupported DOCX header content: sdt");
+            visit(child, style, paragraph);
+          }
+          return;
+        }
         if (element.localName === "p") paragraph = element;
         const content = table.cell ?? lines;
         if (element.localName === "p") {

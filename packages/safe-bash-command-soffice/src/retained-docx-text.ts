@@ -1770,9 +1770,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   part.custom.fixed = !bytes.every((byte, index) => byte === cache[offset + index]);
                 }
               };
-              let root = false;
+              let root = false, controlEnd = -1, controlContentEnd = -1;
               for (let index = 0; index < story.count; index++) {
                 signal.throwIfAborted();
+                if (index === controlContentEnd) {
+                  index = controlEnd;
+                  controlEnd = controlContentEnd = -1;
+                  continue;
+                }
                 if (index > hyperlinkEnd) storyHref = undefined;
                 const content = table.cell ?? lines;
                 const token = await story.token(index);
@@ -1833,7 +1838,37 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   if (name !== (kind === "header" ? "hdr" : "ftr")) throw new Error(`Invalid DOCX ${kind} part`);
                   root = true;
                 }
-                if (name === "hyperlink") {
+                if (kind === "header" && name === "sdt") {
+                  for await (const control of story.elements(index, story.count, [name], true)) {
+                    let contents: OfficeElement | undefined, properties = 0, text = false;
+                    for (let childIndex = control.open + 1; childIndex < control.end; childIndex++) {
+                      signal.throwIfAborted();
+                      const token = await story.token(childIndex);
+                      if (token.kind !== "start-name") continue;
+                      const childName = await story.name(token.range);
+                      if (!["sdtPr", "sdtEndPr", "sdtContent"].includes(childName)) throw new Error("Unsupported DOCX header content: sdt");
+                      for await (const child of story.elements(childIndex, control.end, [childName], true)) {
+                        if (childName === "sdtPr") {
+                          properties++;
+                          for await (const ignoredProperty of story.elements(child.open + 1, child.end, ["text"], true)) {
+                            text = true; break;
+                          }
+                        } else if (childName === "sdtContent") {
+                          if (contents) throw new Error("Unsupported DOCX header content: sdt");
+                          contents = child;
+                        }
+                        childIndex = child.end; break;
+                      }
+                    }
+                    if (properties !== 1 || !text || !contents || controlEnd !== -1) throw new Error("Unsupported DOCX header content: sdt");
+                    // Visit only the authored content; skip both property subtrees.
+                    controlEnd = control.end;
+                    controlContentEnd = contents.end;
+                    index = contents.open;
+                    if (contents.open === contents.end) { index = control.end; controlEnd = controlContentEnd = -1; }
+                    break;
+                  }
+                } else if (name === "hyperlink") {
                   for await (const link of story.elements(index, story.count, [name], true)) {
                     const id = await story.attribute(link, "id");
                     storyHref = id ? await storyLinks.get(await retain(story.xml.value(id, true))) : undefined;

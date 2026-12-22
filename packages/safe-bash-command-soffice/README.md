@@ -117,6 +117,8 @@ ODT `style:text-combine="lines"` keeps words in two reduced rows, while unbreaka
 Paragraph and span inheritance preserve the formatting, and explicit `none` resets it without changing surrounding text.
 Expanded and condensed `fo:letter-spacing` survives paragraph and span inheritance,
 including nested spans and explicit `normal` resets, while preserving fonts, sizes, and text colors.
+Inline text content controls in DOCX headers export as ordinary PDF text, preserving
+their child run formatting and surrounding paragraphs without creating form widgets.
 ODT PDF tables honor authored minimum row heights, including inherited and default styles;
 rows expand for taller content and following paragraphs stay below the table.
 ODT PDF body paragraphs honor physical and percentage `fo:line-height`, including

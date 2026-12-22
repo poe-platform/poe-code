@@ -1,0 +1,47 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Recorded bare PDF exports. Header control also has no widgets with ExportFormFields true/false; the recorded pixels match across options, not across control/plain inputs.",
+  "cases": [
+    {
+      "file": "header-control",
+      "sha256": "28b3d3c66f32fddd9f6c858a0f113e85b0fb6bfc81d2e49d50ccc1c7c3a6451d",
+      "pages": [
+        {
+          "text": "Before Alex After\nBefore  AfterBody only\nUnchanged ordinary text.\n",
+          "size": [
+            612.0,
+            792.0
+          ],
+          "widgets": []
+        }
+      ]
+    },
+    {
+      "file": "header-plain",
+      "sha256": "edd18da5ebf72dab00e0cdcf944298b6e1e818034a6180bcf03cbf2098183e8e",
+      "pages": [
+        {
+          "text": "Before Alex After\nBefore  AfterBody only\nUnchanged ordinary text.\n",
+          "size": [
+            612.0,
+            792.0
+          ],
+          "widgets": []
+        }
+      ]
+    },
+    {
+      "file": "body-control",
+      "sha256": "6f2f7de7571868fff71efc375a8bca98f90f961d5e3a96fc2256c824cbd62579",
+      "pages": [
+        {
+          "text": "Before Alex After\nUnchanged ordinary text.\n",
+          "size": [
+            612.0,
+            792.0
+          ],
+          "widgets": []
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+[
+  {
+    "name": "plain",
+    "sha256": "c30cce555a5d310a06c5e2147d32e703ff9dea81434e542122d5327df0351029",
+    "notes": [
+      "{\\*\\footnote\\ftnalt \\chftn\\pard\\plain \\s0\\rtlch\\af6\\afs22\\alang1025 \\ltrch\\lang1033\\langfe1033\\hich\\af4\\loch\\sl276\\slmult1\\ql\\widctlpar\\sb0\\sa200\\ltrpar\\hyphpar0\\fs24\\cf0\\f4\\lang1033\\kerning0\\dbch\\af6\\langfe1033{\\loch\nBefore Base after}\n}"
+    ]
+  },
+  {
+    "name": "center",
+    "sha256": "1f81fd9a466f41dd1d55a83ee44e1cd411ca98e92fb1ad946c1f195818388381",
+    "notes": [
+      "{\\*\\footnote\\ftnalt \\chftn\\pard\\plain \\s0\\rtlch\\af6\\afs22\\alang1025 \\ltrch\\lang1033\\langfe1033\\hich\\af4\\loch\\sl276\\slmult1\\ql\\widctlpar\\sb0\\sa200\\ltrpar\\hyphpar0\\fs24\\cf0\\f4\\lang1033\\kerning0\\dbch\\af6\\langfe1033{\\loch\nBefore }{\\loch\\fs24\\loch\n{\\field{\\*\\fldinst { EQ \\\\* jc0 \\\\* \"Font:Arial\" \\\\* hps12 \\\\o(\\\\s\\\\up 11(hint),Base)}}{\\fldrslt {}}}}{\\loch\n after}\n}"
+    ]
+  },
+  {
+    "name": "left",
+    "sha256": "c1c03c50423f83ed426494a0d7b9985efdc0ddf831f9c1a50e3f7d048650bd0f",
+    "notes": [
+      "{\\*\\footnote\\ftnalt \\chftn\\pard\\plain \\s0\\rtlch\\af6\\afs22\\alang1025 \\ltrch\\lang1033\\langfe1033\\hich\\af4\\loch\\sl276\\slmult1\\ql\\widctlpar\\sb0\\sa200\\ltrpar\\hyphpar0\\fs24\\cf0\\f4\\lang1033\\kerning0\\dbch\\af6\\langfe1033{\\loch\nBefore }{\\loch\\fs24\\loch\n{\\field{\\*\\fldinst { EQ \\\\* jc3 \\\\* \"Font:Arial\" \\\\* hps12 \\\\o\\\\al(\\\\s\\\\up 11(hint),Base)}}{\\fldrslt {}}}}{\\loch\n after}\n}"
+    ]
+  },
+  {
+    "name": "right",
+    "sha256": "c00e9c184951a6ca19639acdbe5dde8cb369ad13b29f749b809b0c916c0f69b5",
+    "notes": [
+      "{\\*\\footnote\\ftnalt \\chftn\\pard\\plain \\s0\\rtlch\\af6\\afs22\\alang1025 \\ltrch\\lang1033\\langfe1033\\hich\\af4\\loch\\sl276\\slmult1\\ql\\widctlpar\\sb0\\sa200\\ltrpar\\hyphpar0\\fs24\\cf0\\f4\\lang1033\\kerning0\\dbch\\af6\\langfe1033{\\loch\nBefore }{\\loch\\fs24\\loch\n{\\field{\\*\\fldinst { EQ \\\\* jc4 \\\\* \"Font:Arial\" \\\\* hps12 \\\\o\\\\ar(\\\\s\\\\up 11(hint),Base)}}{\\fldrslt {}}}}{\\loch\n after}\n}"
+    ]
+  },
+  {
+    "name": "distributeSpace",
+    "sha256": "4672c8aa9c360374bbea410ea1b926fd3cf3a968e4a15693ca910ca3c32d9e32",
+    "notes": [
+      "{\\*\\footnote\\ftnalt \\chftn\\pard\\plain \\s0\\rtlch\\af6\\afs22\\alang1025 \\ltrch\\lang1033\\langfe1033\\hich\\af4\\loch\\sl276\\slmult1\\ql\\widctlpar\\sb0\\sa200\\ltrpar\\hyphpar0\\fs24\\cf0\\f4\\lang1033\\kerning0\\dbch\\af6\\langfe1033{\\loch\nBefore }{\\loch\\fs24\\loch\n{\\field{\\*\\fldinst { EQ \\\\* jc2 \\\\* \"Font:Arial\" \\\\* hps12 \\\\o\\\\ad(\\\\s\\\\up 11(hint),Base)}}{\\fldrslt {}}}}{\\loch\n after}\n}"
+    ]
+  },
+  {
+    "name": "pair",
+    "sha256": "f3bcac90937aa63b484dec308b5108ade3e665f9ff7f3ade5a9b8e8e8ada561e",
+    "notes": [
+      "{\\*\\footnote\\ftnalt \\chftn\\pard\\plain \\s0\\rtlch\\af6\\afs22\\alang1025 \\ltrch\\lang1033\\langfe1033\\hich\\af4\\loch\\sl276\\slmult1\\ql\\widctlpar\\sb0\\sa200\\ltrpar\\hyphpar0\\fs24\\cf0\\f4\\lang1033\\kerning0\\dbch\\af6\\langfe1033{\\loch\nBefore Base after}\n}",
+      "{\\*\\footnote\\ftnalt \\chftn\\pard\\plain \\s0\\rtlch\\af6\\afs22\\alang1025 \\ltrch\\lang1033\\langfe1033\\hich\\af4\\loch\\sl276\\slmult1\\ql\\widctlpar\\sb0\\sa200\\ltrpar\\hyphpar0\\fs24\\cf0\\f4\\lang1033\\kerning0\\dbch\\af6\\langfe1033{\\loch\nSecond note.}\n}"
+    ]
+  },
+  {
+    "name": "custom",
+    "sha256": "3a915aa2568c18def99e983463fce1e0204ef4e4134e9bee6f1c6e5f4f21ae5d",
+    "notes": [
+      "{\\*\\footnote\\ftnalt *\\pard\\plain \\s0\\rtlch\\af6\\afs22\\alang1025 \\ltrch\\lang1033\\langfe1033\\hich\\af4\\loch\\sl276\\slmult1\\ql\\widctlpar\\sb0\\sa200\\ltrpar\\hyphpar0\\fs24\\cf0\\f4\\lang1033\\kerning0\\dbch\\af6\\langfe1033{\\loch\n*Before Base after}\n}"
+    ]
+  }
+]

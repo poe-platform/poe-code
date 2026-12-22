@@ -70,7 +70,13 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     } else if (!await document.pageBreak(snapshot, block)) {
       const font = await document.paragraphFont(snapshot, block);
       if (font.sourceFontFamily) await fontId(font.sourceFontFamily);
-      for await (const run of document.styles(snapshot, block)) if (run.sourceFontFamily) await fontId(run.sourceFontFamily);
+      for await (const run of document.styles(snapshot, block)) {
+        if (run.sourceFontFamily) await fontId(run.sourceFontFamily);
+        if (run.endnote) for await (const paragraph of rtfNoteParagraphs(storage, signal, run.endnote)) {
+          if (paragraph.sourceFontFamily) await fontId(paragraph.sourceFontFamily);
+          for await (const style of paragraph.styles) if (style.sourceFontFamily) await fontId(style.sourceFontFamily);
+        }
+      }
     }
   }
   const stories = await document.sectionStories(0);
@@ -171,6 +177,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
   };
   for (let block = 0; block < snapshot.count; block++) {
     await yieldTurn(signal);
+    if (await document.endnoteSeparator(snapshot, block) !== undefined) continue;
     if (await document.pageBreak(snapshot, block)) continue;
     const table = await document.table(snapshot, block);
     if (table) {
@@ -196,11 +203,12 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     let next = await iterator.next(), position = 0, closing = "";
     const bodies = notes.flatMap(note => typeof note === "string" || !note.content ? [] : [note.content]);
     let noteIndex = 0, noteReference = false, customNoteLabel: string | undefined;
+    let endnote: typeof bodies[number] | undefined;
     const finishNote = async () => {
       if (!noteReference) return;
-      const note = bodies[noteIndex++];
+      const note = endnote ?? bodies[noteIndex++];
       if (!note) throw new Error("Missing retained DOCX footnote body");
-      await append(`{\\*\\footnote ${customNoteLabel === undefined ? "\\chftn" : escape(customNoteLabel)}`);
+      await append(`{\\*\\footnote${endnote ? "\\ftnalt" : ""} ${customNoteLabel === undefined ? "\\chftn" : escape(customNoteLabel)}`);
       for await (const paragraph of rtfNoteParagraphs(storage, signal, note)) {
         await append(`\\pard\\plain\\kerning0\\${paragraph.alignment === 1 ? "qc" : paragraph.alignment === 2 ? "qr" : paragraph.alignment === 3 ? "qj" : "ql"}\\sb${paragraph.before ? paragraph.before - 1 : 0}\\sa${paragraph.after ? paragraph.after - 1 : 0}\\li${Math.round(paragraph.left * 20)}\\fi${Math.round(paragraph.firstLine * 20)}\\ri${Math.round(paragraph.right * 20)}`);
         if (paragraph.line) await append(`\\sl${paragraph.rule === 1 ? -paragraph.line : paragraph.line}\\slmult${paragraph.rule === 1 || paragraph.rule === 2 ? 0 : 1}`);
@@ -355,8 +363,8 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
             await append(escape(target.decode(), true) + '"}{\\fldrslt ', formResult);
           }
           await append(`{${(ruby?.started || run.documentField?.name === "bibliography-mark") ? "\\plain" : ""}${properties} `, formResult);
-          if (run.footnoteReference) {
-            noteReference = true; customNoteLabel = run.customNoteLabel;
+          if (run.footnoteReference || run.endnote) {
+            noteReference = true; customNoteLabel = run.customNoteLabel; endnote = run.endnote;
             if (customNoteLabel === undefined) await append("\\chftn ");
           }
           if (run.pageField === "NUMPAGES") await append("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt }}", formResult);
@@ -365,7 +373,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         }
         const end = Math.min(chunk.length, offset + (run ? (closing ? run.start + run.length : run.start) - position : chunk.length));
         // Writer exports AutoNr with an empty result; its cache is an ODT-only formula.
-        if ((!noteReference || customNoteLabel !== undefined) && (!closing || run?.pageField !== "NUMPAGES" && !(run?.documentField?.name === "sequence" && run.documentField.formulaFromCache)))
+        if (!run?.noteLabel && (!noteReference || customNoteLabel !== undefined) && (!closing || run?.pageField !== "NUMPAGES" && !(run?.documentField?.name === "sequence" && run.documentField.formulaFromCache)))
           await text(decoder.decode(chunk.subarray(offset, end), {stream: true}));
         position += end - offset; offset = end;
       }
@@ -459,6 +467,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
   if (!snapshot.count) await append("\\pard\\plain\\par\n");
   for (let block = 0; block < snapshot.count; block++) {
     signal.throwIfAborted();
+    if (await document.endnoteSeparator(snapshot, block) !== undefined) continue;
     const startsSection = await section(block);
     const image = await document.image(snapshot, block);
     if (image) {

@@ -7,11 +7,12 @@ import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import {rtfTextSteps} from "./rtf-text.js";
-import references from "./fixtures/docx-rtf-footnotes/reference.json" with {type: "json"};
+import footnoteReferences from "./fixtures/docx-rtf-footnotes/reference.json" with {type: "json"};
+import endnoteReferences from "./fixtures/docx-rtf-endnotes/reference.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
-const fixture = (name: string) => new Uint8Array(readFileSync(new URL(name === "pair" || name === "custom" ? `./fixtures/docx-rtf-footnotes/${name}.docx` : `./fixtures/docx-ruby-notes/ruby-next-footnote-${name}.docx`, import.meta.url)));
+const fixture = (name: string, kind = "footnote") => new Uint8Array(readFileSync(new URL(name === "pair" || name === "custom" ? `./fixtures/docx-rtf-${kind}s/${name}.docx` : `./fixtures/docx-ruby-notes/ruby-next-${kind}-${name}.docx`, import.meta.url)));
 function text(rtf: string) {
   const bytes = encode(rtf.replaceAll("\\chftn ", "@").replaceAll("\\chftn", "@")), parser = rtfTextSteps(bytes.length), groups = new Map<number, number>(), colors = new Map<number, number>();
   let result = "", step = parser.next();
@@ -46,11 +47,12 @@ function notes(rtf: string) {
   }
   return {notes, body: body + rtf.slice(at)};
 }
-function inspect(rtf: string, reference: typeof references[number]) {
+function inspect(rtf: string, reference: typeof footnoteReferences[number], kind = "footnote") {
   const output = notes(rtf);
-  assert.equal(output.notes.length, reference.notes.length, "each reference has a linked footnote destination");
+  assert.equal(output.notes.length, reference.notes.length, `each reference has a linked ${kind} destination`);
   for (let index = 0; index < output.notes.length; index++) {
     const actual = output.notes[index]!, expected = reference.notes[index]!;
+    assert.equal(actual.includes("\\ftnalt"), kind === "endnote");
     assert.ok(actual.includes("\\sl276\\slmult1"), "note keeps proportional paragraph spacing");
     if (index === 0 && reference.name !== "custom") assert.ok(actual.includes("\\f1\\fs24 Before "), "note text keeps its inherited Arial font after plain resets");
     const visible = (note: string) => text(`{\\rtf1 ${note.replace("{\\*\\footnote", "{")}}`);
@@ -66,29 +68,31 @@ function inspect(rtf: string, reference: typeof references[number]) {
   assert.equal(rtf.split("\\chftn").length - 1, reference.name === "custom" ? 0 : reference.notes.length * 2);
 }
 
-// Recorded @matbee/libreoffice-converter 2.7.2 WASM footnote destinations,
+// Recorded @matbee/libreoffice-converter 2.7.2 WASM note destinations,
 // wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Reuse the exact source bytes.
-for (const reference of references) it(`retains linked DOCX footnotes in RTF (${reference.name})`, async () => {
-  const input = fixture(reference.name), original = input.slice(), files = new Map([["/input.docx", input]]);
+for (const [kind, references] of [["footnote", footnoteReferences], ["endnote", endnoteReferences]] as const)
+for (const reference of references) it(`retains linked DOCX ${kind}s in RTF (${reference.name})`, async () => {
+  const input = fixture(reference.name, kind), original = input.slice(), files = new Map([["/input.docx", input]]);
   assert.equal(createHash("sha256").update(input).digest("hex"), reference.sha256);
   const result = await runSofficeCli(["--convert-to", "rtf", "/input.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  inspect(decode(files.get("/input.rtf")), reference);
+  inspect(decode(files.get("/input.rtf")), reference, kind);
   assert.deepEqual(input, original);
 });
 
-it("retains separate note paragraphs, note-only fonts, colors and escaped text", async () => {
-  const parts = readZipArchiveEntries(fixture("plain"));
-  const source = decode(parts.get("word/footnotes.xml"));
-  const end = "</w:p></w:footnote></w:footnotes>";
+for (const kind of ["footnote", "endnote"] as const)
+it(`retains separate ${kind} paragraphs, note-only fonts, colors and escaped text`, async () => {
+  const parts = readZipArchiveEntries(fixture("plain", kind));
+  const source = decode(parts.get(`word/${kind}s.xml`));
+  const end = `</w:p></w:${kind}></w:${kind}s>`;
   assert.ok(source.endsWith(end));
-  parts.set("word/footnotes.xml", encode(source.slice(0, -end.length) + '</w:p><w:p><w:pPr><w:jc w:val="right"/><w:ind w:left="240"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:b/><w:color w:val="008000"/></w:rPr><w:t>Tail é{}\\</w:t></w:r></w:p></w:footnote></w:footnotes>'));
+  parts.set(`word/${kind}s.xml`, encode(source.slice(0, -end.length) + `</w:p><w:p><w:pPr><w:jc w:val="right"/><w:ind w:left="240"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:b/><w:color w:val="008000"/></w:rPr><w:t>Tail é{}\\</w:t></w:r></w:p></w:${kind}></w:${kind}s>`));
   const input = createStoredZipArchive(Object.fromEntries(parts)), files = new Map([["/input.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "rtf", "/input.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const rtf = decode(files.get("/input.rtf")), note = notes(rtf).notes[0]!;
   assert.equal(text(rtf.slice(0, rtf.indexOf("\\sectd")) + note.replace("{\\*\\footnote", "{") + "}"), "@Before Base after\nTail é{}\\");
-  assert.ok(rtf.includes("Courier;"));
+  assert.ok(rtf.includes("Courier;"), rtf);
   assert.ok(rtf.includes("\\red0\\green128\\blue0;"));
   assert.ok(note.includes("\\qr"));
   assert.ok(note.includes("\\li240"));
@@ -96,24 +100,26 @@ it("retains separate note paragraphs, note-only fonts, colors and escaped text",
   assert.deepEqual(files.get("/input.docx"), input);
 });
 
-it("keeps synchronous DOCX-to-RTF explicitly unsupported and files unchanged", () => {
-  const files = new Map([["/input.docx", fixture("plain")], ["/input.rtf", encode("previous")]]), original = new Map(files);
+for (const kind of ["footnote", "endnote"] as const)
+it(`keeps synchronous DOCX-to-RTF ${kind}s explicitly unsupported and files unchanged`, () => {
+  const files = new Map([["/input.docx", fixture("plain", kind)], ["/input.rtf", encode("previous")]]), original = new Map(files);
   const result = runSofficeCliSync(["--convert-to", "rtf", "/input.docx"], files);
   assert.equal(result.exitCode, 1);
   assert.ok(result.stderr.includes("asynchronous"), result.stderr);
   assert.deepEqual(files, original);
 });
 
+for (const kind of ["footnote", "endnote"] as const)
 for (const mode of ["file", "command", "storage failure", "cancel storage", "cancel publication", "input limit", "output limit"] as const)
-it(`keeps footnote RTF output bounded and atomic (${mode})`, async t => {
+it(`keeps ${kind} RTF output bounded and atomic (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = fixture("center"), saved = encode("previous RTF"), scratch = new Set<unknown>();
+  const input = fixture("center", kind), saved = encode("previous RTF"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
     assert.ok(bytes.length <= 16384);
     await this.prepare();
-    if (decode(bytes).includes("{\\*\\footnote ")) {
+    if (decode(bytes).includes("{\\*\\footnote")) {
       reached = true;
       if (mode === "storage failure") throw failure;
       if (mode === "cancel storage") controller.abort(failure);
@@ -138,7 +144,7 @@ it(`keeps footnote RTF output bounded and atomic (${mode})`, async t => {
     });
     if (mode === "file" || mode === "command") {
       assert.equal((await pending).exitCode, 0, diagnostic);
-      inspect(decode(await readFuseFile(backing, "/input.rtf")), references.find(reference => reference.name === "center")!);
+      inspect(decode(await readFuseFile(backing, "/input.rtf")), (kind === "footnote" ? footnoteReferences : endnoteReferences).find(reference => reference.name === "center")!, kind);
     } else if (mode === "storage failure" || mode === "output limit") {
       assert.equal((await pending).exitCode, 1);
       assert.ok(diagnostic.includes(mode === "output limit" ? "outputBytes limit exceeded" : mode), diagnostic);

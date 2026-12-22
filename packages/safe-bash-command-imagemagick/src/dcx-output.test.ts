@@ -5,7 +5,6 @@ import { runConvertCli, runConvertCliSync } from "./index.js";
 
 const pixels = Uint8Array.from({ length: 17 * 11 * 4 }, (_, index) => index * 37 % 256);
 const input = encodeImage({ width: 17, height: 11, data: pixels, format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: true }, { format: "png", pngColorType: 6 }).data;
-const rgb = [...pixels].filter((_, index) => index % 4 !== 3);
 
 // Read the directory and planar RLE independently of our encoders.
 function pages(bytes: Uint8Array): number[][] {
@@ -29,7 +28,8 @@ function pages(bytes: Uint8Array): number[][] {
         const header = new DataView(page.buffer, page.byteOffset, page.byteLength);
         const width = header.getUint16(8, true) + 1, height = header.getUint16(10, true) + 1;
         const stride = header.getUint16(66, true);
-        expect(page[65]).toBe(3);
+        const channels = page[65]!;
+        expect([3, 4]).toContain(channels);
         expect(stride % 2).toBe(0);
         expect(stride).toBeGreaterThanOrEqual(width);
         const samples: number[] = [];
@@ -38,10 +38,10 @@ function pages(bytes: Uint8Array): number[][] {
             if (value >= 192) samples.push(...Array<number>(value & 63).fill(page[position++]!));
             else samples.push(value);
         }
-        expect(samples).toHaveLength(stride * height * 3);
+        expect(samples).toHaveLength(stride * height * channels);
         const pixels: number[] = [];
-        for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) for (let channel = 0; channel < 3; channel++)
-            pixels.push(samples[(y * 3 + channel) * stride + x]!);
+        for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) for (let channel = 0; channel < channels; channel++)
+            pixels.push(samples[(y * channels + channel) * stride + x]!);
         return pixels;
     });
 }
@@ -55,7 +55,7 @@ for (const retained of [false, true]) {
             const result = await runConvertCli(["chart.png", output], retained ? { filesystem: fs, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             const path = output.includes(":") ? "prefdcx" : output;
-            expect(pages(retained ? await readFuseFile(fs, `/${path}`) : files.get(path)!)).toEqual([rgb]);
+            expect(pages(retained ? await readFuseFile(fs, `/${path}`) : files.get(path)!)).toEqual([[...pixels]]);
             const names = retained ? (await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)) : [...files.keys()];
             expect(names.sort()).toEqual(["chart.png", path].sort());
         });
@@ -67,7 +67,7 @@ for (const retained of [false, true]) {
             await writeFuseFile(fs, "/chart.png", input);
             const result = await runConvertCli(["chart.png", "xc:blue", ...(write ? ["-write", "dcx:out", "null:"] : ["dcx:out"])], retained ? { filesystem: fs, cwd: "/" } : files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
-            expect(pages(retained ? await readFuseFile(fs, "/out") : files.get("out")!)).toEqual([rgb, [0, 0, 255]]);
+            expect(pages(retained ? await readFuseFile(fs, "/out") : files.get("out")!)).toEqual([[...pixels], [0, 0, 255]]);
         });
     }
     it(`preserves existing output on invalid PCX dimensions (retained=${retained})`, async () => {

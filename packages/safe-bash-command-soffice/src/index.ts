@@ -5311,6 +5311,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   const fontNames = new Map<number, string>();
   const fonts = new Map<number, number>(), colors = new Map<number, number>();
   const uris = new Map<number, string>();
+  const citations = new Map<number, {name: "bibliography-mark"; id: number; fixed: boolean; identifier: string}>();
   let uriText = "";
   const groups: number[] = [], steps = rtfTextSteps(rtfBytes.length, pdf), blocks: DocBlock[] = [];
   const pageSize = {width: 612, height: 792, margins: {left: 72, right: 72, top: 72, bottom: 72, header: 36, footer: 36}};
@@ -5378,7 +5379,8 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
     else if (step.kind === "group-read") next = steps.next(groups[step.index]);
     else if (step.kind === "color-read") next = steps.next(colors.get(step.index));
     else {
-      if (step.kind === "uri-text") uriText += step.value;
+      if (step.kind === "citation") citations.set(step.index, {name: "bibliography-mark", id: step.index, fixed: false, identifier: step.instruction});
+      else if (step.kind === "uri-text") uriText += step.value;
       else if (step.kind === "uri-end") { if (step.valid && uriText) uris.set(step.index, uriText); uriText = ""; }
       else if (step.kind === "group-write") groups[step.index] = step.value;
       else if (step.kind === "page-number-start") pageNumberStart = step.value;
@@ -5460,10 +5462,10 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         const fontFamily = docxFontFamilies[fonts.get(step.font) ?? 0]!, color = editable && step.autoColor ? undefined : step.color.toString(16).padStart(6, "0");
         const {size, baselineRise} = step.script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, fontFamily) : {size: step.size, baselineRise: step.baselineRise};
         const spaceExpansion = step.expandedSpace && fontFamily !== "Courier" ? size / 6 : 0;
-        const previous = styles.at(-1), uri = uris.get(step.uri);
+        const previous = styles.at(-1), uri = uris.get(step.uri), documentField = citations.get(step.uri);
         const rtfNoLigatures = pdf && !inRow ? step.nonzeroTracking : undefined;
-        if (previous?.rtfNoLigatures === rtfNoLigatures && previous?.autoKerning === (pdf && !inRow || editable !== undefined ? step.autoKerning : undefined) && previous?.spaceExpansion === spaceExpansion && !previous?.image && previous?.uri === uri && !step.pageField && previous?.pageField === step.pageField && previous?.baselineRise === baselineRise && previous?.bold === step.bold && previous.italic === step.italic && previous.strike === step.strike && previous.underline === step.underline && previous.size === size && previous.fontFamily === fontFamily && previous.sourceFontFamily === sourceFontFamily && previous.color === color) previous.end = text.length;
-        else styles.push({...(rtfNoLigatures === undefined ? {} : {rtfNoLigatures}), ...(pdf && !inRow || editable !== undefined ? {autoKerning: step.autoKerning} : {}), spaceExpansion, preserveSpace: true, start, end: text.length, pageField: step.pageField, bold: step.bold, italic: step.italic, strike: step.strike, underline: step.underline, size, baselineRise, fontFamily, sourceFontFamily, color, ...(uri ? {uri} : {})});
+        if (previous?.documentField === documentField && previous?.rtfNoLigatures === rtfNoLigatures && previous?.autoKerning === (pdf && !inRow || editable !== undefined ? step.autoKerning : undefined) && previous?.spaceExpansion === spaceExpansion && !previous?.image && previous?.uri === uri && !step.pageField && previous?.pageField === step.pageField && previous?.baselineRise === baselineRise && previous?.bold === step.bold && previous.italic === step.italic && previous.strike === step.strike && previous.underline === step.underline && previous.size === size && previous.fontFamily === fontFamily && previous.sourceFontFamily === sourceFontFamily && previous.color === color) previous.end = text.length;
+        else styles.push({documentField, ...(rtfNoLigatures === undefined ? {} : {rtfNoLigatures}), ...(pdf && !inRow || editable !== undefined ? {autoKerning: step.autoKerning} : {}), spaceExpansion, preserveSpace: true, start, end: text.length, pageField: step.pageField, bold: step.bold, italic: step.italic, strike: step.strike, underline: step.underline, size, baselineRise, fontFamily, sourceFontFamily, color, ...(uri ? {uri} : {})});
       }
       next = steps.next();
     }
@@ -5491,14 +5493,21 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false): Uint8Arr
     } else {
       const text = b.text ?? "";
       let runs = "";
-      if (rtf && b.styles?.some(style => style.bold || style.italic || style.sourceFontFamily && style.sourceFontFamily !== "Calibri" || style.size !== undefined && style.size !== 11 || style.color || style.autoKerning === false || style.underline === 1 || style.strike === true || style.strike === "double")) {
+      if (rtf && b.styles?.some(style => style.documentField?.name === "bibliography-mark" || style.bold || style.italic || style.sourceFontFamily && style.sourceFontFamily !== "Calibri" || style.size !== undefined && style.size !== 11 || style.color || style.autoKerning === false || style.underline === 1 || style.strike === true || style.strike === "double")) {
+        let citation: number | undefined;
         let strike: boolean | "double" | undefined, underline: boolean | undefined, autoKerning: boolean | undefined, bold: boolean | undefined, italic: boolean | undefined, family: string | undefined, size: number | undefined, color: string | undefined;
         for (const style of b.styles) {
+          const field = style.documentField?.name === "bibliography-mark" ? style.documentField : undefined;
           const font = style.sourceFontFamily === "Calibri" ? undefined : style.sourceFontFamily;
           const fontSize = style.size === 11 ? undefined : style.size;
           const textColor = style.color;
-          if (strike !== (style.strike === "double" ? "double" : style.strike === true) || underline !== (style.underline === 1) || autoKerning !== style.autoKerning || bold !== style.bold || italic !== style.italic || family !== font || size !== fontSize || color !== textColor) {
+          if (citation !== field?.id || strike !== (style.strike === "double" ? "double" : style.strike === true) || underline !== (style.underline === 1) || autoKerning !== style.autoKerning || bold !== style.bold || italic !== style.italic || family !== font || size !== fontSize || color !== textColor) {
             if (bold !== undefined) runs += "</w:t></w:r>";
+            if (citation !== field?.id) {
+              if (citation !== undefined) runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+              if (field) runs += `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve">${esc(field.identifier)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`;
+              citation = field?.id;
+            }
             const fonts = font ? `<w:rFonts w:ascii="${esc(font).replaceAll('"', "&quot;")}" w:hAnsi="${esc(font).replaceAll('"', "&quot;")}"/>` : "";
             runs += `<w:r>${style.bold || style.italic || fonts || fontSize !== undefined || textColor || style.autoKerning === false || style.underline === 1 || style.strike === true || style.strike === "double" ? `<w:rPr>${fonts}${style.bold ? "<w:b/>" : ""}${style.italic ? "<w:i/>" : ""}${textColor ? `<w:color w:val="${textColor}"/>` : ""}${fontSize !== undefined ? `<w:sz w:val="${fontSize * 2}"/>` : ""}${style.autoKerning === false ? '<w:kern w:val="0"/>' : ""}${style.underline === 1 ? '<w:u w:val="single"/>' : ""}${style.strike === "double" ? "<w:dstrike/>" : style.strike === true ? "<w:strike/>" : ""}</w:rPr>` : ""}<w:t xml:space="preserve">`;
             strike = style.strike === "double" ? "double" : style.strike === true;
@@ -5513,6 +5522,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false): Uint8Arr
           runs += esc(text.slice(style.start, style.end)).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">').replaceAll("\t", '</w:t><w:tab/><w:t xml:space="preserve">');
         }
         runs += "</w:t></w:r>";
+        if (citation !== undefined) runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
       } else runs = `<w:r><w:t>${esc(text).replaceAll("\n", rtf ? '</w:t><w:br/><w:t xml:space="preserve">' : "\n").replaceAll("\t", rtf ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t")}</w:t></w:r>`;
       const alignment = rtf ? b.alignment : undefined, leftIndent = rtf ? b.indent?.left : undefined, firstLineIndent = rtf ? b.indent?.firstLine : undefined, rightIndent = rtf ? b.indent?.right : undefined;
       bodyParts.push(`<w:p>${b.kind === "heading" || alignment || leftIndent || firstLineIndent || rightIndent ? `<w:pPr>${b.kind === "heading" ? '<w:pStyle w:val="Heading1"/>' : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${leftIndent || firstLineIndent || rightIndent ? `<w:ind${leftIndent ? ` w:left="${Math.round(leftIndent * 20)}"` : ""}${firstLineIndent ? ` w:${firstLineIndent < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}</w:pPr>` : ""}${runs}</w:p>`);

@@ -27,16 +27,23 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       // Table blocks retain their existing flattened text route; their styles use cell offsets.
       let hasStyle = false;
       if (text.styles && !table) for await (const run of text.styles(snapshot, block)) {
-        if (run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.autoKerning === false || run.underline === 1 || run.strike === true || run.strike === "double") { hasStyle = true; break; }
+        if (run.documentField?.name === "bibliography-mark" || run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.autoKerning === false || run.underline === 1 || run.strike === true || run.strike === "double") { hasStyle = true; break; }
       }
+      let citation: number | undefined;
       let strike: boolean | "double" | undefined, underline: boolean | undefined, autoKerning: boolean | undefined, bold: boolean | undefined, italic: boolean | undefined, family: string | undefined, size: number | undefined, color: string | undefined;
       if (hasStyle) for await (const run of text.styles!(snapshot, block)) {
         signal.throwIfAborted();
+        const field = run.documentField?.name === "bibliography-mark" ? run.documentField : undefined;
         const font = run.sourceFontFamily === "Calibri" ? undefined : run.sourceFontFamily;
         const fontSize = run.size === 11 ? undefined : run.size;
         const textColor = run.color;
-        if (strike !== (run.strike === "double" ? "double" : run.strike === true) || underline !== (run.underline === 1) || autoKerning !== run.autoKerning || bold !== run.bold || italic !== run.italic || family !== font || size !== fontSize || color !== textColor) {
+        if (citation !== field?.id || strike !== (run.strike === "double" ? "double" : run.strike === true) || underline !== (run.underline === 1) || autoKerning !== run.autoKerning || bold !== run.bold || italic !== run.italic || family !== font || size !== fontSize || color !== textColor) {
           if (bold !== undefined) yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>");
+          if (citation !== field?.id) {
+            if (citation !== undefined) yield encoder.encode('<w:r><w:fldChar w:fldCharType="end"/></w:r>');
+            if (field) yield encoder.encode(`<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve">${escape(field.identifier)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`);
+            citation = field?.id;
+          }
           const fonts = font ? `<w:rFonts w:ascii="${escape(font).replaceAll('"', "&quot;")}" w:hAnsi="${escape(font).replaceAll('"', "&quot;")}"/>` : "";
           yield encoder.encode(`<w:r>${run.bold || run.italic || fonts || fontSize !== undefined || textColor || run.autoKerning === false || run.underline === 1 || run.strike === true || run.strike === "double" ? `<w:rPr>${fonts}${run.bold ? "<w:b/>" : ""}${run.italic ? "<w:i/>" : ""}${textColor ? `<w:color w:val="${textColor}"/>` : ""}${fontSize !== undefined ? `<w:sz w:val="${fontSize * 2}"/>` : ""}${run.autoKerning === false ? '<w:kern w:val="0"/>' : ""}${run.underline === 1 ? '<w:u w:val="single"/>' : ""}${run.strike === "double" ? "<w:dstrike/>" : run.strike === true ? "<w:strike/>" : ""}</w:rPr>` : ""}<w:t xml:space="preserve">`);
           strike = run.strike === "double" ? "double" : run.strike === true;
@@ -54,7 +61,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
         yield encoder.encode("<w:r><w:t>");
         for await (const bytes of text.streamBlock(snapshot, block)) yield encoder.encode(escape(decoder.decode(bytes, { stream: true })).replaceAll("\n", !table ? '</w:t><w:br/><w:t xml:space="preserve">' : "\n").replaceAll("\t", text.defaultTabStop === 36 && !table ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t"));
       }
-      yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r></w:p>");
+      yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>" + (citation !== undefined ? '<w:r><w:fldChar w:fldCharType="end"/></w:r>' : "") + "</w:p>");
     }
     const pageSize = await text.pageSizeAt?.(snapshot, 0);
     if (pageSize) {

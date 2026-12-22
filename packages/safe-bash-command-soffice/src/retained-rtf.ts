@@ -36,6 +36,9 @@ export class RetainedRtfText {
   private readonly cells: IntegerTable;
   private readonly cellWidths: IntegerTable;
   private cellCount = 0;
+  private readonly citations: IntegerTable;
+  private readonly citationRuns: IntegerTable;
+  private citationCount = 0;
   private readonly uris: IntegerTable;
   private uriCount = 0;
   private runCount = 0;
@@ -53,6 +56,8 @@ export class RetainedRtfText {
     this.margins = new IntegerTable(storage); this.images = new IntegerTable(storage);
     this.inlineImages = new IntegerTable(storage);
     this.uris = new IntegerTable(storage);
+    this.citations = new IntegerTable(storage);
+    this.citationRuns = new IntegerTable(storage);
     this.storySections = new IntegerTable(storage);
     this.groups = new IntegerTable(storage); this.pages = new IntegerTable(storage); this.blocks = new IntegerTable(storage); this.runs = new IntegerTable(storage);
   }
@@ -68,6 +73,8 @@ export class RetainedRtfText {
     let storyAlignment: "left" | "center" | "right" = "left";
     const fontNames = new IntegerTable(storage);
     const fonts = new IntegerTable(storage), colors = new IntegerTable(storage), links = new IntegerTable(storage);
+    const citationIds = new IntegerTable(storage);
+    let runCitation = 0;
     const uriSpans = new RetainedSpans(storage, signal);
     let firstUriSpan = 0, runUri = 0;
     const firstPage = this.page, firstBlock = this.count;
@@ -84,6 +91,7 @@ export class RetainedRtfText {
     let runField: "PAGE" | "NUMPAGES" | undefined;
     const finishRun = async () => {
       if (runStart === length) return;
+      if (runCitation) await this.citationRuns.set(BigInt(this.runCount), BigInt(runCitation));
       const row = BigInt(this.runCount++ * 15);
       await runs.set(row, BigInt(runStart)); await runs.set(row + 1n, BigInt(length));
       await runs.set(row + 2n, BigInt(Math.round(runSize * 20))); await runs.set(row + 3n, (runBold ? 1n : 0n) | (runAutoKerning ? 2n : 0n) | (runExpandedSpace ? 4n : 0n) | (runNoLigatures ? 8n : 0n));
@@ -146,6 +154,11 @@ export class RetainedRtfText {
           sourcePage = selected;
         }
         next = steps.next(sourceBytes[step.position % 4096]);
+      } else if (step.kind === "citation") {
+        const bytes = encoder.encode(step.instruction), id = ++this.citationCount;
+        await this.citations.set(BigInt(id * 2), BigInt(await storage.append(bytes)));
+        await this.citations.set(BigInt(id * 2 + 1), BigInt(bytes.length));
+        await citationIds.set(BigInt(step.index), BigInt(id)); next = steps.next();
       } else if (step.kind === "uri-text") {
         const bytes = encoder.encode(step.value);
         await uriSpans.add({position: await storage.append(bytes), size: bytes.length}); next = steps.next();
@@ -293,14 +306,15 @@ export class RetainedRtfText {
           const whitespace = step.value.trim().length === 0;
           if (start !== undefined || !whitespace || (pdf || html || docx && !inRow) && step.value === "\n" || docx && !inRow && step.value === "\t") {
             start ??= length;
+            const citation = step.uri ? Number(await citationIds.get(BigInt(step.uri)) ?? 0n) : 0;
             const uri = step.uri ? Number(await links.get(BigInt(step.uri)) ?? 0n) : 0;
             const font = Number(await fonts.get(BigInt(step.font)) ?? 0n);
             const fontPosition = Number(await fontNames.get(BigInt(step.font * 2)) ?? 0n), fontSize = Number(await fontNames.get(BigInt(step.font * 2 + 1)) ?? 0n);
             const {size, baselineRise} = step.script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, docxFontFamilies[font]!) : {size: step.size, baselineRise: step.baselineRise};
             const color = docx && step.autoColor ? 0x1000000 : step.color;
             const expandedSpace = !!step.expandedSpace && docxFontFamilies[font] !== "Courier";
-            if (runFontPosition !== fontPosition || runFontSize !== fontSize || runExpandedSpace !== expandedSpace || runAutoKerning !== step.autoKerning || runNoLigatures !== (pdf && step.nonzeroTracking) || runUri !== uri || step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runBold !== step.bold || runItalic !== step.italic || runStrike !== step.strike || runUnderline !== step.underline || runColor !== color || runHighlight !== step.highlight) {
-              await finishRun(); runFontPosition = fontPosition; runFontSize = fontSize; runExpandedSpace = expandedSpace; runAutoKerning = step.autoKerning; runNoLigatures = pdf && step.nonzeroTracking; runUri = uri; runField = step.pageField; runSize = size; runRise = baselineRise; runBold = step.bold; runItalic = step.italic; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = color; runHighlight = step.highlight;
+            if (runCitation !== citation || runFontPosition !== fontPosition || runFontSize !== fontSize || runExpandedSpace !== expandedSpace || runAutoKerning !== step.autoKerning || runNoLigatures !== (pdf && step.nonzeroTracking) || runUri !== uri || step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runBold !== step.bold || runItalic !== step.italic || runStrike !== step.strike || runUnderline !== step.underline || runColor !== color || runHighlight !== step.highlight) {
+              await finishRun(); runCitation = citation; runFontPosition = fontPosition; runFontSize = fontSize; runExpandedSpace = expandedSpace; runAutoKerning = step.autoKerning; runNoLigatures = pdf && step.nonzeroTracking; runUri = uri; runField = step.pageField; runSize = size; runRise = baselineRise; runBold = step.bold; runItalic = step.italic; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = color; runHighlight = step.highlight;
             }
             const bytes = encoder.encode(step.value);
             for (const byte of bytes) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
@@ -422,7 +436,7 @@ export class RetainedRtfText {
         if ((flags ^ nextFlags) !== 8n || await this.runs.get(next) !== BigInt(to)) break;
         let same = true;
         for (let field = 2n; field < 15n; field++) if (field !== 3n && await this.runs.get(at + field) !== await this.runs.get(next + field)) {same = false; break;}
-        if (!same || await this.inlineImages.get(BigInt((run + 1) * 5 + 1))) break;
+        if (!same || await this.citationRuns.get(BigInt(run)) !== await this.citationRuns.get(BigInt(run + 1)) || await this.inlineImages.get(BigInt((run + 1) * 5 + 1))) break;
         to = Math.min(end, Number(await this.runs.get(next + 1n))); flags = nextFlags; run++;
         if ((run - first) % 256 === 255) await yieldTurn(this.signal);
       }
@@ -430,6 +444,9 @@ export class RetainedRtfText {
       const color = Number(await this.runs.get(at + 6n));
       const fontSize = Number(await this.runs.get(at + 14n));
       const sourceFontFamily = fontSize ? new TextDecoder().decode(await this.storage.read(Number(await this.runs.get(at + 13n)), fontSize)) : undefined;
+      const citationId = Number(await this.citationRuns.get(BigInt(run)) ?? 0n);
+      const documentField = citationId ? {name: "bibliography-mark" as const, id: citationId, fixed: false,
+        identifier: new TextDecoder().decode(await this.storage.read(Number(await this.citations.get(BigInt(citationId * 2))), Number(await this.citations.get(BigInt(citationId * 2 + 1)))))} : undefined;
       const uriId = Number(await this.runs.get(at + 11n));
       const uriSize = uriId ? Number(await this.uris.get(BigInt(uriId * 2 + 1))) : 0;
       const imageAt = BigInt(run * 5), imageSize = Number(await this.inlineImages.get(imageAt + 1n));
@@ -439,7 +456,7 @@ export class RetainedRtfText {
         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         crop = [view.getFloat64(0), view.getFloat64(8), view.getFloat64(16), view.getFloat64(24)];
       }
-      if (to > from) yield {sourceFontFamily, pageField: await this.runs.get(at + 10n) === 2n ? "PAGE" as const : await this.runs.get(at + 10n) ? "NUMPAGES" as const : undefined, start: from - start, length: to - from,
+      if (to > from) yield {documentField, sourceFontFamily, pageField: await this.runs.get(at + 10n) === 2n ? "PAGE" as const : await this.runs.get(at + 10n) ? "NUMPAGES" as const : undefined, start: from - start, length: to - from,
         ...(imageSize ? {image: {crop, position: Number(await this.inlineImages.get(imageAt)), size: imageSize,
           width: Number(await this.inlineImages.get(imageAt + 2n)) / 20, height: Number(await this.inlineImages.get(imageAt + 3n)) / 20}} : {}),
         ...(uriSize ? {uri: {position: Number(await this.uris.get(BigInt(uriId * 2))), size: uriSize}} : {}),

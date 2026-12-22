@@ -1,5 +1,5 @@
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
-import { docxFieldWords } from "./docx-body-fields.js";
+import { docxBodyField, docxFieldWords } from "./docx-body-fields.js";
 import { docxFontFamilies, docxRunFont } from "./docx-run-font.js";
 
 /** The RTF compatibility grammar requests bytes and group state from its caller. */
@@ -10,6 +10,7 @@ export type RtfTextStep =
   | { readonly kind: "tab-group"; readonly active: boolean }
   | { readonly kind: "tab-content" }
   | { readonly kind: "tab-control"; readonly control: "tx" | "tqc" | "tqr" | "tqdec" | "tldot" | "pard"; readonly value?: number }
+  | { readonly kind: "citation"; readonly index: number; readonly instruction: string }
   | { readonly kind: "uri-text"; readonly value: string }
   | { readonly kind: "uri-end"; readonly index: number; readonly valid: boolean }
   | { readonly kind: "picture"; readonly format: "png" | "jpeg"; readonly position: number; readonly length: number; readonly binary: boolean; readonly width: number; readonly height: number; readonly scaleX: number; readonly scaleY: number; readonly crop: readonly [number, number, number, number] }
@@ -48,8 +49,10 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
   let defaultTabStop: number | undefined = 36;
   let fieldCount = 0, field = 0, uri = 0, uriInstructionDepth = 0;
   let instructionState: "keyword" | "space" | "target" | "quoted" | "unquoted" | "done" | "invalid" = "keyword";
-  let keywordLength = 0, escaped = false, uriText = "";
+  let keywordLength = 0, escaped = false, uriText = "", citationInstruction = "";
   function* instructionText(value: string): Generator<RtfTextStep, void, number | undefined> {
+    // Match the existing bounded DOCX field grammar; oversized instructions stay opaque.
+    if (citationInstruction.length <= 256) citationInstruction += value;
     const whitespace = value.trim().length === 0;
     if (instructionState === "keyword") {
       if (!keywordLength && whitespace) return;
@@ -77,6 +80,8 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
     }
   }
   function* finishUri(): Generator<RtfTextStep, void, number | undefined> {
+    if (docxBodyField(citationInstruction) === "CITATION")
+      yield {kind: "citation", index: field, instruction: citationInstruction};
     if (uriText) yield {kind: "uri-text", value: encodeURI(uriText).replaceAll("%25", "%")};
     yield {kind: "uri-end", index: field, valid: instructionState === "done" || instructionState === "unquoted"};
   }
@@ -255,7 +260,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
         if (!hidden && (word === "dntblnsbdb" || word === "stshfdbch" && hasParameter && parameter !== 31505)) longerSpaceSequence = false;
         if (word === "field" && !hidden) field = ++fieldCount;
         if (word === "fldinst" && field && !uriInstructionDepth) {
-          uriInstructionDepth = depth; instructionState = "keyword"; keywordLength = 0; escaped = false; uriText = ""; hidden = true;
+          uriInstructionDepth = depth; instructionState = "keyword"; keywordLength = 0; escaped = false; uriText = ""; citationInstruction = ""; hidden = true;
         }
         if (word === "fldrslt" && !hidden) uri = field;
         // Keep the instruction on its field group; emit one styled marker, never cached digits.

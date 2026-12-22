@@ -1,0 +1,126 @@
+[
+  {
+    "name": "odt-plain",
+    "inputSHA256": "3d2512efd1e46a8fe037eeb54ed39e71635e408ff4330d4a7149017eba8eb5c9",
+    "fields": [],
+    "paragraphs": [
+      "BEFORE [Ada2020] AFTER.",
+      "BODY SECOND."
+    ],
+    "fieldMarkers": []
+  },
+  {
+    "name": "odt-book",
+    "inputSHA256": "db926c40d71b7235547cfe870aaf12ab025f354621c6de1745eb9423e455cfae",
+    "fields": [
+      " CITATION  \"Ada2020\""
+    ],
+    "paragraphs": [
+      "BEFORE [Ada2020] AFTER.",
+      "BODY SECOND."
+    ],
+    "fieldMarkers": [
+      "begin",
+      "separate",
+      "end"
+    ]
+  },
+  {
+    "name": "odt-stale-cache",
+    "inputSHA256": "db926c40d71b7235547cfe870aaf12ab025f354621c6de1745eb9423e455cfae",
+    "fields": [
+      " CITATION  \"Ada2020\""
+    ],
+    "paragraphs": [
+      "BEFORE [Ada2020] AFTER.",
+      "BODY SECOND."
+    ],
+    "fieldMarkers": [
+      "begin",
+      "separate",
+      "end"
+    ]
+  },
+  {
+    "name": "odt-two-citations",
+    "inputSHA256": "7ee2e74f9732a941017e4c50db1f0266048abc947148284307fe4517b7df93a7",
+    "fields": [
+      " CITATION  \"Ada2020\"",
+      " CITATION  \"Grace2021\""
+    ],
+    "paragraphs": [
+      "BEFORE [Ada2020] and [Grace2021] AFTER.",
+      "BODY SECOND."
+    ],
+    "fieldMarkers": [
+      "begin",
+      "separate",
+      "end",
+      "begin",
+      "separate",
+      "end"
+    ]
+  },
+  {
+    "name": "docx-plain",
+    "inputSHA256": "9962fd24a0933742d7840d0e06bb1b56f488f24e09c61cbefa6fc1706a9d4906",
+    "fields": [],
+    "paragraphs": [
+      "BEFORE [Ada2020] AFTER.",
+      "BODY SECOND."
+    ],
+    "fieldMarkers": []
+  },
+  {
+    "name": "docx-book",
+    "inputSHA256": "0c157c68d35cef1060bcd2de1d527b03e6b361ad72adb38dd3346d140ebda89c",
+    "fields": [
+      " CITATION  \"Ada2020\""
+    ],
+    "paragraphs": [
+      "BEFORE Analytical Notes AFTER.",
+      "BODY SECOND."
+    ],
+    "fieldMarkers": [
+      "begin",
+      "separate",
+      "end"
+    ]
+  },
+  {
+    "name": "docx-stale-cache",
+    "inputSHA256": "0c157c68d35cef1060bcd2de1d527b03e6b361ad72adb38dd3346d140ebda89c",
+    "fields": [
+      " CITATION  \"Ada2020\""
+    ],
+    "paragraphs": [
+      "BEFORE Analytical Notes AFTER.",
+      "BODY SECOND."
+    ],
+    "fieldMarkers": [
+      "begin",
+      "separate",
+      "end"
+    ]
+  },
+  {
+    "name": "docx-two-citations",
+    "inputSHA256": "94670c947df365941d951f90ab77fdd79de441cb63f2af467887cc8fc2fe84e1",
+    "fields": [
+      " CITATION  \"Ada2020\"",
+      " CITATION  \"Grace2021\""
+    ],
+    "paragraphs": [
+      "BEFORE Analytical Notes and Compiler Notes AFTER.",
+      "BODY SECOND."
+    ],
+    "fieldMarkers": [
+      "begin",
+      "separate",
+      "end",
+      "begin",
+      "separate",
+      "end"
+    ]
+  }
+]

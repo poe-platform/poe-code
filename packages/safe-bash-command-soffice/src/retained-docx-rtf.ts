@@ -1,4 +1,5 @@
 import { rtfNoteParagraphs } from "./retained-rtf-notes.js";
+import type {RetainedCommentMark} from "./retained-docx-comments.js";
 import { decodeJpegToStorage } from "@poe-code/image-ast";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -197,7 +198,38 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     if ("alignment" in part && part.paragraphFont) await style(part.paragraphFont);
   await append("}\n");
   paragraphStyle = 0;
-  const content = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, notes: FootnoteLine[] = []) => {
+  const commentText = async (span: SofficeSnapshot) => {
+    const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+    for (let offset = 0; offset < span.size; offset += 16384) {
+      await yieldTurn(signal);
+      await append(escape(decoder.decode(await storage.read(span.position + offset, Math.min(16384, span.size - offset)), {stream: true})));
+    }
+    await append(escape(decoder.decode()));
+  };
+  const comment = async (mark: RetainedCommentMark) => {
+    if (mark.kind !== "point") await append(`{\\*\\atrf${mark.kind} ${mark.id}}`);
+    if (mark.kind === "start") return;
+    await append("{\\*\\atnid "); await commentText(mark.initials);
+    await append("}{\\*\\atnauthor "); await commentText(mark.author);
+    await append("}\\chatn{\\*\\annotation");
+    if (mark.kind === "end") await append(`{\\*\\atnref ${mark.id}}`);
+    if (mark.date.size === 17) {
+      const date = new TextDecoder().decode(await storage.read(mark.date.position, mark.date.size));
+      const year = Number(date.slice(2, 6)), month = Number(date.slice(6, 8)), day = Number(date.slice(8, 10));
+      const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+      const packed = weekday << 29 | (year - 1900) << 20 | month << 16 | day << 11 | Number(date.slice(10, 12)) << 6 | Number(date.slice(12, 14));
+      await append(`{\\*\\atndate ${packed}}`);
+    }
+    await append("\\pard\\plain ");
+    for (let offset = 0; offset < mark.paragraphs.size; offset += 16) {
+      await yieldTurn(signal);
+      if (offset) await append("\\par ");
+      const bytes = await storage.read(mark.paragraphs.position + offset, 16), view = new DataView(bytes.buffer, bytes.byteOffset, 16);
+      await commentText({position: view.getFloat64(0), size: view.getFloat64(8)});
+    }
+    await append("}");
+  };
+  const content = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, notes: FootnoteLine[] = [], marks?: AsyncIterable<RetainedCommentMark>) => {
     await append("{\\plain\\kerning0 ");
     const iterator = styles[Symbol.asyncIterator]();
     let next = await iterator.next(), position = 0, closing = "";
@@ -221,6 +253,8 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
       await append("}");
       noteReference = false;
     };
+    const markIterator = marks?.[Symbol.asyncIterator]();
+    let mark = await markIterator?.next();
     let uri: SofficeSnapshot | undefined;
     let field: number | undefined;
     let formResult: RetainedSpans | undefined;
@@ -254,6 +288,13 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         formResult = undefined;
       }
       await append("}}"); field = undefined;
+    };
+    const advanceComments = async () => {
+      while (mark && !mark.done && position >= mark.value.offset) {
+        await text(decoder.decode());
+        await comment(mark.value);
+        mark = await markIterator!.next();
+      }
     };
     const advanceStyles = async () => {
       while (!next.done && position >= next.value.start + next.value.length) {
@@ -301,10 +342,12 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
       let offset = 0;
       while (offset < chunk.length) {
         await advanceStyles();
+        await advanceComments();
+        const boundary = mark && !mark.done ? offset + mark.value.offset - position : chunk.length;
         const run = next.done ? undefined : next.value;
         if (run?.ruby?.annotation && position >= run.start) {
           ruby ??= {id: run.ruby.id, alignment: run.ruby.alignment, annotation: new RetainedSpans(storage, signal), font: run.sourceFontFamily ?? "Arial", size: run.size ?? 6, started: false};
-          const end = Math.min(chunk.length, offset + run.start + run.length - position);
+          const end = Math.min(chunk.length, boundary, offset + run.start + run.length - position);
           await text(decoder.decode(chunk.subarray(offset, end), {stream: true}));
           position += end - offset; offset = end;
           continue;
@@ -371,7 +414,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
           if (run.pageField === "PAGE") await append("{\\field{\\*\\fldinst PAGE}{\\fldrslt ", formResult);
           closing = run.pageField === "PAGE" ? "}}}" : "}";
         }
-        const end = Math.min(chunk.length, offset + (run ? (closing ? run.start + run.length : run.start) - position : chunk.length));
+        const end = Math.min(chunk.length, boundary, offset + (run ? (closing ? run.start + run.length : run.start) - position : chunk.length));
         // Writer exports AutoNr with an empty result; its cache is an ODT-only formula.
         if (!run?.noteLabel && (!noteReference || customNoteLabel !== undefined) && (!closing || run?.pageField !== "NUMPAGES" && !(run?.documentField?.name === "sequence" && run.documentField.formulaFromCache)))
           await text(decoder.decode(chunk.subarray(offset, end), {stream: true}));
@@ -379,6 +422,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
       }
     }
     await advanceStyles();
+    await advanceComments();
     await text(decoder.decode());
     await finishNote();
     await append(closing + (uri ? "}}" : ""), formResult);
@@ -568,7 +612,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
       for (const stop of await document.tabStops(snapshot, block))
         if (stop.alignment === "left") await append(`\\tx${Math.round(stop.position * 20)}`);
       await append(" ");
-      await content(document.streamBlock(snapshot, block), document.styles(snapshot, block), await document.footnotes(snapshot, block));
+      await content(document.streamBlock(snapshot, block), document.styles(snapshot, block), await document.footnotes(snapshot, block), document.docxComments?.marks(snapshot.firstBlock + block));
       await append("\\par}\n");
     }
   }

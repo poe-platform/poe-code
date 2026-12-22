@@ -573,7 +573,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let contentControl: import("./retained-blocks.js").RetainedContentControl | undefined;
     let ruby: DocxRuby | undefined;
     async function* content(parent: OfficeElement): AsyncGenerator<OfficeElement> {
-      for await (const run of xml.elements(parent.open + 1, parent.end, [...(pdf || documentBlocks?.preserveTextCase ? ["sdt"] : []), "pPr", "t", "sym", "tab", "br", "cr", "noBreakHyphen", "softHyphen", ...(paragraphPictures ? ["drawing", ...(paragraphPictures === "all" || pdf ? ["pict"] : [])] : []), ...(documentBlocks ? ["ruby", "oMath", "oMathPara", "commentRangeEnd", "commentReference", "bookmarkStart", "bookmarkEnd"] : []), ...(plainText ? ["rt"] : []), ...(documentBlocks || plainText ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
+      for await (const run of xml.elements(parent.open + 1, parent.end, [...(pdf || documentBlocks?.preserveTextCase ? ["sdt"] : []), "pPr", "t", "sym", "tab", "br", "cr", "noBreakHyphen", "softHyphen", ...(paragraphPictures ? ["drawing", ...(paragraphPictures === "all" || pdf ? ["pict"] : [])] : []), ...(documentBlocks ? ["ruby", "oMath", "oMathPara", "commentRangeStart", "commentRangeEnd", "commentReference", "bookmarkStart", "bookmarkEnd"] : []), ...(plainText ? ["rt"] : []), ...(documentBlocks || plainText ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
         if (plainText && await xml.name(run.name) === "rt") continue;
         if (await xml.name(run.name) === "sdt") {
           const previous = contentControl, previousOdtControl = odtControl, previousTextControl = textControl;
@@ -872,7 +872,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       if (run.first <= customMarkEnd) continue;
       const name = await xml.name(run.name);
       if (name === "bookmarkStart" || name === "bookmarkEnd") { await bookmarks.endpoint(xml, run, length, marks, bookmarkStarts); continue; }
-      if (name === "commentRangeEnd" || name === "commentReference") { await comments.endpoint(xml, run, length, points); continue; }
+      if (name === "commentRangeStart" || name === "commentRangeEnd" || name === "commentReference") { await comments.endpoint(xml, run, length, points); continue; }
       if (name === "pPr") { propertiesEnd = run.end; continue; }
       if (run.first <= propertiesEnd) continue;
       let pageField: false | "PAGE" | "NUMPAGES" = false;
@@ -1694,6 +1694,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     if (documentBlocks && commentsPart) {
       const owner = await open(commentsPart);
       try { await comments.import(owner, xml); } finally { await owner.xml.close(); }
+      documentBlocks.docxComments = comments;
       documentBlocks.comments = (snapshot, index) => comments.read(snapshot.firstBlock + index);
     }
     let bodyEnds: IntegerTable | undefined, rowEnds: IntegerTable | undefined;

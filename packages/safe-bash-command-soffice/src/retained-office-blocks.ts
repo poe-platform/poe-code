@@ -1,4 +1,4 @@
-import {readDocxCommentPoints} from "./retained-docx-comments.js";
+import {readDocxCommentPoints, type RetainedDocxComments} from "./retained-docx-comments.js";
 import {readBookmarkRanges, type RetainedBookmark} from "./retained-docx-bookmarks.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
 import type { OdpCellBorders } from "./odp-cell-borders.js";
@@ -109,6 +109,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   documentRevision?: SofficeSnapshot | undefined;
   bookmarks?: NonNullable<RetainedTextBlocks["bookmarks"]>;
   bookmarkRanges?: (snapshot: RetainedTextSnapshot, index: number) => AsyncIterable<RetainedBookmark>;
+  docxComments?: RetainedDocxComments;
   comments?: NonNullable<RetainedTextBlocks["comments"]>;
   stories?: DocxStories<{position: number; size: number}> | undefined;
   pageBorders?: DocxPageBorders;

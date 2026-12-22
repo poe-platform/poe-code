@@ -1,4 +1,5 @@
-import { MediaBudgetTracker, type MediaAstPlugin } from "@poe-code/mp4-ast";
+import { buildProbeResultFromDoc, MediaBudgetTracker, type MediaAstPlugin } from "@poe-code/mp4-ast";
+import { parseMpegProgramStream } from "./mpeg-ps-input.js";
 
 function writeTimestamp(bytes: Uint8Array, offset: number, ticks: number): void {
   const value = ((Math.round(ticks) % 2 ** 33) + 2 ** 33) % 2 ** 33;
@@ -15,13 +16,15 @@ export const mpegProgramStreamAst: MediaAstPlugin = {
   formatLongName: "MPEG-1 Systems / MPEG program stream",
   extensions: ["mpg", "mpeg"],
   mimeTypes: ["video/mpeg"],
-  canDemux: false,
+  canDemux: true,
   canMux: true,
-  supportedVideoCodecs: ["mpeg1video"],
+  supportedVideoCodecs: ["mpeg1video", "mpeg2video"],
   supportedAudioCodecs: ["mp3"],
-  detect: () => false,
-  parse() { throw new Error("MPEG program stream input is not supported"); },
-  probe() { throw new Error("MPEG program stream probing is not supported"); },
+  detect: bytes => bytes[0] === 0 && bytes[1] === 0 && bytes[2] === 1 && bytes[3] === 0xba,
+  parse: parseMpegProgramStream,
+  probe(bytes, options = {}) {
+    return buildProbeResultFromDoc(parseMpegProgramStream(bytes, options), bytes.length, options.filename, options);
+  },
   serialize(doc, options) {
     const track = doc.tracks[0];
     const video = track?.type === "video";

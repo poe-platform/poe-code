@@ -10496,7 +10496,7 @@ function parseTimestampScale(option: string, value: string | undefined): [string
 
 function inputStartTime(doc: MediaDocument, budget: MediaBudgetTracker): number | undefined {
   // Synchronization uses the demuxer origin, independently of the output container.
-  if (!["mp4", "mov", "matroska", "webm"].includes(doc.containerFormat)) return undefined;
+  if (!["mp4", "mov", "matroska", "webm", "mpeg"].includes(doc.containerFormat)) return undefined;
   let start = Infinity;
   for (const track of doc.tracks) {
     budget.checkCpu();

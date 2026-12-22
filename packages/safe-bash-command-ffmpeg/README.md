@@ -16,6 +16,7 @@ flowchart LR
 | Choose the MPEG-TS program map PID | `-mpegts_pmt_start_pid 600` updates PAT references and PMT packets while preserving elementary PIDs. Use `-mpegts_start_pid` separately to choose elementary PIDs. |
 | Write Blu-ray transport packets | `-c copy -mpegts_m2ts_mode 1 -f mpegts /out.m2ts` writes 192-byte packets with arrival timestamps and final padding. The `.m2ts` extension enables this by default; use `-mpegts_m2ts_mode 0` for 188-byte TS. |
 | Copy MP3 into an MPEG program stream | `ffmpeg -i /input.mp3 -c:a copy -f mpeg /output.mpeg` preserves MP3 frames in MPEG-1 packs and audio PES packets, with the default 0.5-second preload. |
+| Read MPEG program-stream video | `ffmpeg -i /input.mpg -c copy -f framecrc /out` reads a single MPEG video stream, preserves packet timestamps and discontinuities, and uses a 90 kHz clock. Input detection and explicit `-f mpeg` are supported. |
 | Request initial MPEG-TS headers | `-c copy -mpegts_flags resend_headers -f mpegts /output.ts` accepts the one-shot header request; the initial PAT and PMT are already emitted, so output bytes stay unchanged. |
 | Set the MPEG-TS original network | `-mpegts_original_network_id 513` sets the SDT network ID (1–65535; default: 65281) while preserving transport and service IDs. |
 | Disable input acceleration | `-hwaccel none -i /input` uses the ordinary software path without device lookup. Other accelerator values are unsupported; caller resource limits still apply. |

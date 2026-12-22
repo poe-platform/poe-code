@@ -24,6 +24,7 @@ import { docxRotationAdvance, docxRotationMetrics, sameRotatedRun } from "./docx
 import {docxBidiText} from "./docx-bidi.js";
 import {docxLigatureText} from "./docx-ligatures.js";
 import {drawDocxBidiLine} from "./docx-bidi-pdf.js";
+import {rtfPictureFrame} from "./rtf-picture-frame.js";
 import { docxCursorWidth, docxFitWidth, docxTypographicSpaces } from "./docx-pdf-font.js";
 import { docxFitSpacing, sameDocxRunProperties } from "./docx-run-size.js";
 import { sameRunBorder, runBorderLines, docxStoryBorderLines } from "./docx-run-border.js";
@@ -2026,10 +2027,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     }
     if (embedded) {
       page.drawImage(embedded, {x: imageX, y: imageY + bitmapOriginOffset, width: imageWidth, height: imageHeight});
-      if (crop) {
+      if (rtf || crop) {
+        const frame = rtf && !crop ? rtfPictureFrame(imageLeft, imageTop - h, w, h, page.height)
+          : {x: imageLeft, y: imageTop - h, width: w, height: h};
         const nodes = page.getContentAst(), image = nodes.pop()!;
         nodes.push({kind: "graphics-group", ops: [
-          {kind: "path-op", segments: [{kind: "rect", x: imageLeft, y: imageTop - h, width: w, height: h}], paint: "n", clip: "W"},
+          {kind: "path-op", segments: [{kind: "rect", ...frame}], paint: "n", clip: "W"},
           image
         ]});
         page.setContentAst(nodes);
@@ -3767,10 +3770,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   const imageWidth = (crop ? width * 100000 / (100000 - crop[0] - crop[2]) : width) * (active.image.flipHorizontal ? -1 : 1);
                   const imageHeight = crop ? height * 100000 / (100000 - crop[1] - crop[3]) : height;
                   page.drawImage(embedded, {x: imageLeft + (active.image.flipHorizontal ? width : 0) - imageWidth * (crop?.[0] ?? 0) / 100000, y: imageBottom - imageHeight * (crop?.[3] ?? 0) / 100000 + bitmapOriginOffset, width: imageWidth, height: imageHeight});
-                  if (crop?.some(value => value !== 0)) {
+                  if (rtf || crop?.some(value => value !== 0)) {
+                    const frame = rtf && !crop?.some(value => value !== 0)
+                      ? rtfPictureFrame(imageLeft, imageBottom, width, height, page.height)
+                      : {x: imageLeft, y: imageBottom, width, height};
                     const nodes = page.getContentAst(), image = nodes.pop()!;
                     nodes.push({kind: "graphics-group", ops: [
-                      {kind: "path-op", segments: [{kind: "rect", x: imageLeft, y: imageBottom, width, height}], paint: "n", clip: "W"}, image
+                      {kind: "path-op", segments: [{kind: "rect", ...frame}], paint: "n", clip: "W"}, image
                     ]});
                     page.setContentAst(nodes);
                   }
@@ -4546,6 +4552,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (active?.image) {
               const image = active.image;
               page.drawImage(doc.embedPng(image.bytes), {x: x + (image.margins?.left ?? 0), y: y + (image.margins?.bottom ?? 0) + bitmapOriginOffset, width: image.width, height: image.height});
+              if (rtf && !image.crop?.some(value => value !== 0)) {
+                const frame = rtfPictureFrame(x + (image.margins?.left ?? 0), y + (image.margins?.bottom ?? 0), image.width, image.height, page.height);
+                const nodes = page.getContentAst(), drawing = nodes.pop()!;
+                nodes.push({kind: "graphics-group", ops: [{kind: "path-op", segments: [{kind: "rect", ...frame}], paint: "n", clip: "W"}, drawing]});
+                page.setContentAst(nodes);
+              }
               x += image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0);
               offset = end; draws++; paintedX = undefined;
               continue;

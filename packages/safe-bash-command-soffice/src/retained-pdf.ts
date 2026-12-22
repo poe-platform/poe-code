@@ -41,6 +41,7 @@ import { docxStoryLayout, type DocxStoryStyle, type StoryBidiStyle } from "./doc
 import { decodeJpegToStorage } from "@poe-code/image-ast";
 import { RetainedPlainText } from "./retained-plain.js";
 import { RetainedRtfText } from "./retained-rtf.js";
+import { rtfPictureFrame } from "./rtf-picture-frame.js";
 import { RetainedPdf } from "./retained-pdf-storage.js";
 import { useTaggedPdf } from "./pdf-tags.js";
 import { retainPdfImage } from "./retained-pdf-image.js";
@@ -323,6 +324,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const paint = async () => {
       if (pdf.tags) await pdf.append(await pdf.tags.begin("Figure", image.alt));
       const contour = image.pagePosition?.contour;
+      const frameClip = text instanceof RetainedRtfText && !image.crop?.some(value => value !== 0)
+        ? rtfPictureFrame(imageLeft, imageTop - image.height, image.width, image.height, height) : undefined;
+      if (frameClip) await pdf.append(`q\n${frameClip.x} ${frameClip.y} ${frameClip.width} ${frameClip.height} re\nW n\n`);
       if (contour) {
         // Keep the image underneath its outline. Empty automatic contours
         // need a zero-area path: closing a path without a current point is invalid.
@@ -336,6 +340,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         rotation: image.rotation ?? 0
       }, docxImagePdfCrop(image), image.opacity, image.frameBorders, image.frameShadow, image.framePadding, image.drawShadow, image.drawGlow);
       if (contour) await pdf.append("Q\n");
+      if (frameClip) await pdf.append("Q\n");
       if (pdf.tags) await pdf.append(pdf.tags.end());
     };
     if (image.pagePosition?.behindText) {
@@ -1290,6 +1295,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 if (retained.jpeg && retained.position === image.position) await decodeJpegToStorage({size: retained.size, read: (offset, length) => storage.read(retained.position + offset, length)}, storage, signal);
                 const imageLeft = runX + (image.margins?.left ?? 0), imageBottom = runY + (image.margins?.bottom ?? 0);
                 await pdf.append(`ET\nq\n${matrix} cm\n`);
+                if (text instanceof RetainedRtfText && !image.crop?.some(value => value !== 0)) {
+                  const clip = rtfPictureFrame(imageLeft + transform[4]!, imageBottom + transform[5]!, image.width, image.height, currentSize.height);
+                  await pdf.append(`${clip.x - transform[4]!} ${clip.y - transform[5]!} ${clip.width} ${clip.height} re\nW n\n`);
+                }
                 if (pdf.tags) { await pdf.append(pdf.tags.end()); await pdf.append(await pdf.tags.begin("Figure", image.alt, cellTag)); }
                 await pdf.image(retained, {
                   x: imageLeft + (image.flipHorizontal ? image.width : 0),
@@ -3880,6 +3889,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (retained.jpeg && retained.position === image.position) await decodeJpegToStorage({size: retained.size, read: (offset, length) => storage.read(retained.position + offset, length)}, storage, signal);
               const imageLeft = x + (image.margins?.left ?? 0), imageBottom = y + (image.margins?.bottom ?? 0);
               await pdf.append("ET\n");
+              const frameClip = text instanceof RetainedRtfText && !image.crop?.some(value => value !== 0)
+                ? rtfPictureFrame(imageLeft, imageBottom, image.width, image.height, height) : undefined;
+              if (frameClip) await pdf.append(`q\n${frameClip.x} ${frameClip.y} ${frameClip.width} ${frameClip.height} re\nW n\n`);
               if (pdf.tags) {
                 await pdf.append(pdf.tags.end());
                 await pdf.append(await pdf.tags.begin("Figure", image.alt));
@@ -3893,6 +3905,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               }, docxImagePdfCrop(image), image.opacity, image.frameBorders, image.frameShadow, image.framePadding, image.drawShadow, image.drawGlow);
               if (image.uri) await pdf.link(image.uri, [imageLeft, imageBottom, imageLeft + image.width, imageBottom + image.height]);
               if (pdf.tags) await pdf.append(pdf.tags.end());
+              if (frameClip) await pdf.append("Q\n");
               x += image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0);
               await pdf.append(`BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
             }

@@ -1,0 +1,77 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; recorded WASM ODT to PDF export",
+  "cases": [
+    {
+      "input": "combo.odt",
+      "sha256": "bcb699f459a7d6a216b4063fca630155484e2df73dd99481461d3889bcab6fb9",
+      "option": "default",
+      "widgets": []
+    },
+    {
+      "input": "combo.odt",
+      "sha256": "bcb699f459a7d6a216b4063fca630155484e2df73dd99481461d3889bcab6fb9",
+      "option": "forms-true",
+      "widgets": [
+        {
+          "name": "Widget",
+          "label": "Recipient combo",
+          "value": "Robin",
+          "flags": 393216,
+          "choices": [
+            "Alex",
+            "Sam",
+            "Taylor"
+          ],
+          "rect": [
+            106.64900207519531,
+            71.0009765625,
+            138.05099487304688,
+            86.79901123046875
+          ]
+        }
+      ]
+    },
+    {
+      "input": "combo-selected.odt",
+      "sha256": "e21914a42a740678752dd18b6d18c5087aaa58ad0e5610969f8919c328f94e6c",
+      "option": "default",
+      "widgets": []
+    },
+    {
+      "input": "combo-selected.odt",
+      "sha256": "e21914a42a740678752dd18b6d18c5087aaa58ad0e5610969f8919c328f94e6c",
+      "option": "forms-true",
+      "widgets": [
+        {
+          "name": "Widget",
+          "label": "Recipient combo",
+          "value": "Taylor",
+          "flags": 393216,
+          "choices": [
+            "Alex",
+            "Sam",
+            "Taylor"
+          ],
+          "rect": [
+            106.64900207519531,
+            71.0009765625,
+            140.7010040283203,
+            86.79901123046875
+          ]
+        }
+      ]
+    },
+    {
+      "input": "plain.odt",
+      "sha256": "be30e9fc112bf609d02062d3bdbcc39ebfc79aa7de4a5b71aea99f0aaf816af3",
+      "option": "default",
+      "widgets": []
+    },
+    {
+      "input": "plain.odt",
+      "sha256": "be30e9fc112bf609d02062d3bdbcc39ebfc79aa7de4a5b71aea99f0aaf816af3",
+      "option": "forms-true",
+      "widgets": []
+    }
+  ]
+}

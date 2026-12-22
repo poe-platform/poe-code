@@ -466,7 +466,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (at >= contentControlEnd) contentControl = undefined;
       if (!blocks.authoredOdtTabStops && token.kind === "start-name" && await index.name(token.range) === "content-control") {
         for await (const field of index.elements(at, end, ["content-control"], true)) {
-          if (!["true", "1"].includes(await attribute(field, "dropdown") ?? "")) break;
+          const combo = ["true", "1"].includes(await attribute(field, "combobox") ?? "");
+          if (!combo && !["true", "1"].includes(await attribute(field, "dropdown") ?? "")) break;
           const choices = new RetainedSpans(storage, signal);
           for await (const item of index.elements(field.open + 1, field.end, ["list-item"], true)) {
             const label = await index.attribute(item, "display-text") ?? await index.attribute(item, "value");
@@ -482,7 +483,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             }
           })(), signal, false);
           const alias = await index.attribute(field, "alias");
-          contentControl = {value, choices: await choices.finish(), selectionOnly: true,
+          contentControl = {value, choices: await choices.finish(), selectionOnly: !combo,
             description: alias ? await retainXmlText(storage, xml.read(alias), signal, false) : undefined};
           contentControlEnd = field.end;
           break;

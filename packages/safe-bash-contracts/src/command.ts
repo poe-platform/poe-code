@@ -169,16 +169,22 @@ function ownedCommandArguments(
     const snapshot: (ShellValue | Uint8Array)[] = [];
     for (let index = 0; index < length; index++) snapshot.push(valueAt(index));
     if (extent && extent() !== length) throw new TypeError("Command argument extent changed during admission");
-    const values: ShellValue[] = [];
-    const args: string[] = [];
-    for (const incoming of snapshot) {
-      const value = incoming instanceof Uint8Array ? shellValueFromBytes(incoming, transaction.allocation) : incoming;
-      args.push(shellValueText(value));
-      values.push(value);
+    let carrier: CommandArguments;
+    if (snapshot.every((value): value is string => typeof value === "string")) {
+      const frozen = Object.freeze(snapshot);
+      carrier = new OwnedCommandArguments(frozen, frozen, allocation);
+    } else {
+      const values: ShellValue[] = [];
+      const args: string[] = [];
+      for (const incoming of snapshot) {
+        const value = incoming instanceof Uint8Array ? shellValueFromBytes(incoming, transaction.allocation) : incoming;
+        args.push(shellValueText(value));
+        values.push(value);
+      }
+      Object.freeze(values);
+      Object.freeze(args);
+      carrier = new OwnedCommandArguments(args, values, allocation);
     }
-    Object.freeze(values);
-    Object.freeze(args);
-    const carrier: CommandArguments = new OwnedCommandArguments(args, values, allocation);
     reservation?.commit(carrier);
     argumentCarriers.add(carrier);
     return carrier;

@@ -40,6 +40,93 @@ test("plain frozen string arguments retain owned snapshot caching", () => {
   assert.deepEqual(owned.bytes(0), new TextEncoder().encode("plain"));
 });
 
+for (const input of [[], [""], ["plain", "é", "😺", "\udfff"]]) {
+  test(`owned string arguments share their frozen snapshot for ${input.length} entries`, () => {
+    let open = true;
+    const charges: number[][] = [];
+    const allocation: ValueAllocation = {
+      assertOpen() { if (!open) throw new Error("closed argument owner"); },
+      reserve(bytes, slots) {
+        charges.push([bytes, slots]);
+        return { commit() {}, release() {} };
+      },
+    };
+    const original = commandContract.createCommandArguments(input, allocation);
+    const carriers = [original, original.slice(), original.select(input.map((_, index) => index)),
+      original.concat(original), original.withValues(input)];
+    assert.deepEqual(charges, carriers.map(carrier => [128 + carrier.args.length * 40, carrier.args.length * 4 + 1]));
+    for (const carrier of carriers) {
+      assert.equal(carrier.args, carrier.values);
+      assert.notEqual(carrier.args, input);
+      assert.ok(Object.isFrozen(carrier.args));
+      assert.equal(commandContract.getCommandArguments({ args: carrier.args, argumentValues: carrier }), carrier);
+      assert.throws(() => commandContract.getCommandArguments({ args: [...carrier.args], argumentValues: carrier }), commandContract.CommandArgumentIdentityError);
+      const unallocated = commandContract.createCommandArguments(carrier.args);
+      assert.notEqual(unallocated, carrier);
+      assert.notEqual(unallocated.args, carrier.args);
+      assert.equal(commandContract.createCommandArguments(unallocated.args), unallocated);
+    }
+    open = false;
+    for (const carrier of carriers) assert.throws(() => carrier.slice(), /closed argument owner/);
+  });
+}
+
+test("allocated frozen getters are read once per admission and never cached", () => {
+  let reads = 0;
+  const input = Object.freeze(Object.defineProperty([""], "0", { get() { return String(++reads); } }));
+  const allocation: ValueAllocation = {
+    assertOpen() {},
+    reserve() { return { commit() {}, release() {} }; },
+  };
+  const original = commandContract.createCommandArguments(input, allocation);
+  const rebuilt = original.withValues(input);
+  const next = commandContract.createCommandArguments(input, allocation);
+  assert.equal(reads, 3);
+  for (const [index, carrier] of [original, rebuilt, next].entries()) {
+    assert.deepEqual(carrier.args, [String(index + 1)]);
+    assert.equal(carrier.args, carrier.values);
+    assert.deepEqual(carrier.bytes(0), new TextEncoder().encode(String(index + 1)));
+  }
+  assert.deepEqual(commandContract.createCommandArguments(input).args, ["4"]);
+});
+
+for (const failure of ["quota", "read", "extent", "commit"] as const) {
+  test(`string snapshot admission preserves quota after ${failure} failure`, () => {
+    let charged = 0;
+    let active = false;
+    let reads = 0;
+    let releases = 0;
+    const reason = new Error(failure);
+    const allocation: ValueAllocation = {
+      assertOpen() {},
+      reserve(bytes) {
+        if (active && failure === "quota") throw reason;
+        charged += bytes;
+        return {
+          commit() { if (active && failure === "commit") throw reason; },
+          release() { releases++; charged -= bytes; },
+        };
+      },
+    };
+    const original = commandContract.createCommandArguments(["retained"], allocation);
+    const baseline = charged;
+    const input = Object.defineProperty([""], "0", { get() {
+      reads++;
+      if (failure === "read") throw reason;
+      if (failure === "extent") input.push("extra");
+      return "value";
+    } });
+    active = true;
+    assert.throws(() => original.withValues(input), error => failure === "extent"
+      ? error instanceof TypeError && error.message === "Command argument extent changed during admission"
+      : error === reason);
+    assert.equal(charged, baseline);
+    assert.equal(reads, failure === "quota" ? 0 : 1);
+    assert.equal(releases, failure === "quota" ? 0 : 1);
+    assert.deepEqual(original.args, ["retained"]);
+  });
+}
+
 test("owned command arguments snapshot values and distinguish equal text projections", () => {
   const first = shellValueFromBytes(Uint8Array.of(255));
   const second = shellValueFromBytes(Uint8Array.of(254));

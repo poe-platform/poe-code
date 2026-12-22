@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
+import packets from "./fixtures/ffmpeg-afdelaysrc-packets.json" with { type: "json" };
 import fractional from "./fixtures/ffmpeg-afdelaysrc-fractional.json" with { type: "json" };
 
 async function run(source: string, output: string[] = []) {
@@ -127,3 +128,50 @@ for (const { delay, taps, monoHex } of fractional) {
     }
   });
 }
+
+// Recorded FFmpeg 7.0.2 PCM16: two 13-sample aliases and the 33-sample control.
+for (const { source, hex } of packets) {
+  test(`bundled ${source} emits exactly one recorded packet`, async () => {
+    assert.deepEqual(await run(source, ["-frames:a", "1"]), Buffer.from(hex, "hex"));
+  });
+}
+
+test("bundled afdelaysrc one-frame output is the exact unrestricted prefix", async () => {
+  const source = "afdelaysrc=t=33:d=0.25:n=13:sample_rate=8000";
+  const full = await run(source);
+  const first = await run(source, ["-frames:a", "1"]);
+  assert.equal(full.length, 33 * 2 * 2);
+  assert.equal(first.length, 13 * 2 * 2);
+  assert.deepEqual(first, full.subarray(0, first.length));
+});
+
+test("bundled afdelaysrc stops a repeated source at the requested packet", async () => {
+  assert.deepEqual(await run("afdelaysrc=t=33:d=0.25:n=13:sample_rate=8000,aloop=loop=-1:size=33",
+    ["-frames:a", "1"]), Buffer.from(packets[0]!.hex, "hex"));
+});
+
+test("bundled afdelaysrc retains later packets needed by reverse before limiting output", async () => {
+  const source = "afdelaysrc=t=33:d=0.25:n=13:sample_rate=8000";
+  const full = await run(source);
+  const reversed = await run(source, ["-af", "areverse", "-frames:a", "1"]);
+  // Reversal emits the final short input packet (33 - 13 - 13 samples) first.
+  const expected = Buffer.alloc(7 * 4);
+  for (let i = 0; i < 7; i++) full.copy(expected, i * 4, full.length - (i + 1) * 4, full.length - i * 4);
+  assert.deepEqual(reversed, expected);
+});
+
+test("bundled afdelaysrc rejects memory admission before generating a packet", async t => {
+  const fs = createMemoryFuseFileSystem();
+  t.after(() => fs.destroy());
+  const reason = new Error("afdelaysrc memory exhausted");
+  await assert.rejects(Promise.resolve(createFfmpegCommand().execute({
+    command: "ffmpeg", args: ["-v", "error", "-f", "lavfi", "-i", packets[0]!.source,
+      "-frames:a", "1", "-f", "s16le", "/out"],
+    fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
+    stdin: (async function* () {})(),
+    stdout: { async write() { assert.fail("output after memory rejection"); } },
+    stderr: { async write() {} },
+    memoryBudget: { reserve(bytes) { assert.ok(bytes > 0); throw reason; } }
+  })), error => error === reason);
+  await assert.rejects(readFuseFile(fs, "/out"));
+});

@@ -1,0 +1,14 @@
+[
+  {
+    "source": "afdelaysrc=t=33:d=0.25:n=13:sample_rate=8000",
+    "hex": "3873387359265926b1efb1ef3c0a3c0aa6f8a6f8a505a50580fb80fbaa03aa03fcfcfcfc7e027e02f2fdf2fdac01ac01abfeabfe"
+  },
+  {
+    "source": "afdelaysrc=t=33:d=0.25:nb_samples=13:sample_rate=8000",
+    "hex": "3873387359265926b1efb1ef3c0a3c0aa6f8a6f8a505a50580fb80fbaa03aa03fcfcfcfc7e027e02f2fdf2fdac01ac01abfeabfe"
+  },
+  {
+    "source": "afdelaysrc=t=33:d=0.25:sample_rate=8000",
+    "hex": "3873387359265926b1efb1ef3c0a3c0aa6f8a6f8a505a50580fb80fbaa03aa03fcfcfcfc7e027e02f2fdf2fdac01ac01abfeabfe0601060144ff44ff76007600ceffceffefffefff5400540067ff67ffe000e000d3fed3fe7f017f0125fe25fe4402440242fd42fd52035203f3fbf3fb0605060598f998f99408940864f364f3f016f016"
+  }
+]

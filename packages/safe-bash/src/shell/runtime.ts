@@ -11993,6 +11993,7 @@ export class Runtime {
           }
           else {
             const scalar = !binding && state.variables[base] !== undefined;
+            if (!binding && !scalar) continue;
             let index: ArrayIndex | undefined;
             try { index = await this.arrayIndex(binding, { decimal: selector, source: selector }, state, context, requireArrays(state).owner); }
             catch (error) {

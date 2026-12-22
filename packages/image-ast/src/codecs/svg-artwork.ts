@@ -2,7 +2,7 @@ import { rasterizeSvg } from "safe-bash-svg-engine/rasterizer";
 import type { ImageMetadata } from "../ast.js";
 import type { SvgPixel } from "./svg-renderer.js";
 
-/** A streaming probe: large paths and text stay on the caller-backed renderer. */
+/** A streaming probe: simple paths and unpositioned text stay caller-backed. */
 export class SvgArtworkProbe {
   private tag = "";
   private inTag = false;
@@ -19,7 +19,7 @@ export class SvgArtworkProbe {
       if (!this.inTag) continue;
       if (character === ":") return this.artwork = true;
       if (character === ">" || character === "/" || !character.trim()) {
-        if (["defs", "symbol", "use", "style", "linearGradient", "radialGradient", "pattern", "mask", "clipPath", "filter", "image", "foreignObject", "script"].includes(this.tag)) return this.artwork = true;
+        if (["tspan", "defs", "symbol", "use", "style", "linearGradient", "radialGradient", "pattern", "mask", "clipPath", "filter", "image", "foreignObject", "script"].includes(this.tag)) return this.artwork = true;
         if (this.tag === "svg") { if (this.root) return this.artwork = true; this.root = true; }
         this.inTag = false;
       } else {

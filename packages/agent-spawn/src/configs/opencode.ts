@@ -81,6 +81,7 @@ export const openCodeSpawnConfig: CliSpawnConfig = {
     edit: [],
     read: ["--agent", "plan"]
   },
+  stdinMode: { omitPrompt: true, extraArgs: [] },
   interactive: {
     defaultArgs: [],
     promptFlag: "--prompt"

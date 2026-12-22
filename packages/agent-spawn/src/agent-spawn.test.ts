@@ -349,6 +349,12 @@ describe("buildSpawnArgs", () => {
     ]);
   });
 
+  it("sends OpenCode prompts over stdin without a positional prompt", () => {
+    expect(buildSpawnArgs("opencode", {
+      prompt: "private prompt", mode: "yolo", useStdin: true
+    }).args).toEqual(["run", "--format", "json"]);
+  });
+
   it("sends Pi prompts over stdin without adding a positional prompt", () => {
     const result = buildSpawnArgs("pi", {
       prompt: "secret prompt",
@@ -743,27 +749,13 @@ describe("buildSpawnArgs", () => {
     }
   );
 
-  it("keeps large prompts in argv for agents without stdinMode", () => {
+  it("pipes large OpenCode prompts instead of exceeding argv limits", () => {
     const prompt = "x".repeat(64 * 1024 + 1);
     const result = buildSpawnArgs("opencode", { prompt, mode: "yolo" });
 
-    expect(result.args).toContain(prompt);
+    expect(result.args).not.toContain(prompt);
   });
 
-  it("ignores useStdin for agents without stdinMode", () => {
-    const result = buildSpawnArgs("opencode", {
-      prompt: "hello",
-      useStdin: true,
-      mode: "yolo"
-    });
-
-    expect(result.args).toEqual([
-      openCodeSpawnConfig.promptFlag,
-      "hello",
-      ...openCodeSpawnConfig.defaultArgs,
-      ...openCodeSpawnConfig.modes.yolo
-    ]);
-  });
 
   it("adds claude-code MCP config as --mcp-config JSON before mode args", () => {
     const result = buildSpawnArgs("claude-code", {
@@ -1750,7 +1742,7 @@ describe("spawn", () => {
     ]);
   });
 
-  it("falls back to prompt args when stdin is unsupported", async () => {
+  it("pipes OpenCode stdin without duplicating the prompt in argv", async () => {
     const spawnMock = vi
       .mocked(spawnChildProcess)
       .mockImplementation(() => createMockChildProcess({ stdout: "ok\n", exitCode: 0 }));
@@ -1762,16 +1754,15 @@ describe("spawn", () => {
     expect(command).toBe("opencode");
     expect(args).toEqual([
       openCodeSpawnConfig.promptFlag,
-      "hello",
       ...openCodeSpawnConfig.defaultArgs,
       ...openCodeSpawnConfig.modes.yolo
     ]);
     expect(spawnOptions).toMatchObject({
-      stdio: ["ignore", "pipe", "pipe"]
+      stdio: ["pipe", "pipe", "pipe"]
     });
 
     const child = spawnMock.mock.results[0]?.value as any;
-    expect(child.__capturedStdin()).toBe("");
+    expect(child.__capturedStdin()).toBe("hello");
   });
 
   describe("stdin handling for argument prompts", () => {

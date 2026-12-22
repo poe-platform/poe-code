@@ -6,13 +6,13 @@ import { test } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
 
-// Recorded FFmpeg 7.0.2 RGB24 output, with default x86 flags and -cpuflags 0.
-// Wasm matches the scalar conversion; x86 SIMD rounding differs by up to two levels.
+// Recorded FFmpeg 7.0.2 RGB24 output with default x86 flags.
+// The Wasm runtime preserves the native YUV-to-RGB rounding.
 const cases = JSON.parse(gunzipSync(readFileSync(new URL("./fixtures/ffmpeg-smptehdbars.json.gz", import.meta.url))).toString()) as {
-  args: string[]; width: number; height: number; frames: number; nativeHex: string; scalarHex: string;
+  args: string[]; width: number; height: number; frames: number; nativeHex: string;
 }[];
 
-for (const { args, width, height, frames, nativeHex, scalarHex } of cases) {
+for (const { args, width, height, frames, nativeHex } of cases) {
   test(`bundled SMPTE HD matches native RGB24 at ${width}x${height}, ${frames} frames`, async t => {
     const fs = createMemoryFuseFileSystem();
     t.after(() => fs.destroy());
@@ -32,11 +32,7 @@ for (const { args, width, height, frames, nativeHex, scalarHex } of cases) {
     assert.equal(stderr, "");
     const output = Buffer.from(await readFuseFile(fs, "/out"));
     assert.equal(output.length, width * height * frames * 3);
-    const expected = Buffer.from(scalarHex, "hex");
-    assert.equal(output.findIndex((byte, index) => byte !== expected[index]), -1, "first differing scalar byte");
-    const x86 = Buffer.from(nativeHex, "hex");
-    assert.equal(output.findIndex((byte, index) => Math.abs(byte - x86[index]!) > 2), -1,
-      "first byte outside native SIMD rounding tolerance");
+    assert.deepEqual(output, Buffer.from(nativeHex, "hex"));
     assert.ok(checks > 1, "generation must keep consulting the caller budget");
     assert.ok(peak >= output.length);
     assert.equal(reserved, 0);

@@ -77,6 +77,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     const gamma = word ? odtImageGamma(local && attribute(local, "gamma")) : 1;
     let mirror: string | undefined, clip: string | undefined, colorMode: string | undefined;
     let frameBorders: import("./odp-cell-borders.js").OdpCellBorders = {};
+    let framePadding: OdtImageMargins = {};
     let result: OdtImageMargins = {}, remaining = styles.size + 1;
     while (name !== undefined) {
       if (!remaining--) throw new Error("Cyclic ODT graphic style inheritance");
@@ -88,14 +89,17 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       colorMode ??= properties && attribute(properties, "color-mode");
       result = {...odtGraphicMargins(new Map(properties?.attributes.map(item => [item.localName, item.value]))), ...result};
       if (word) frameBorders = {...odfBorders(new Map(properties?.attributes.map(item => [item.localName, item.value])), "picture"), ...frameBorders};
+      if (word) framePadding = {...odtGraphicMargins(new Map(properties?.attributes.map(item => [item.localName, item.value])), "padding"), ...framePadding};
       name = attribute(style, "parent-style-name");
     }
     const defaults = styles.get("graphic:")?.children.find(child => child.localName === "graphic-properties");
+    if (word) framePadding = {...odtGraphicMargins(new Map(defaults?.attributes.map(item => [item.localName, item.value])), "padding"), ...framePadding};
     return {
       blue, gamma,
       clip: clip ?? (defaults && attribute(defaults, "clip")),
       colorMode: colorMode ?? (defaults && attribute(defaults, "color-mode")),
       frameBorders: Object.keys(frameBorders).length ? frameBorders : undefined,
+      framePadding: Object.values(framePadding).some(value => value !== 0) ? framePadding : undefined,
       imageMargins: {...odtGraphicMargins(new Map(defaults?.attributes.map(item => [item.localName, item.value]))), ...result},
       flipHorizontal: (mirror ?? (defaults && attribute(defaults, "mirror"))) === "horizontal"
     };
@@ -431,7 +435,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
               const image = frame(part);
               if (image && mixed && attribute(part, "anchor-type") === "as-char") {
                 styles.push({start: text.length, end: text.length + 1, bold: false, italic: false,
-                  image: {bytes: image.imageBytes!, frameBorders: image.frameBorders, opacity: image.imageOpacity, width: image.width!, height: image.height!, ...(image.rotation ? {rotation: image.rotation, margins: image.imageMargins} : {}), crop: image.crop, flipHorizontal: image.flipHorizontal}});
+                  image: {bytes: image.imageBytes!, framePadding: image.framePadding, frameBorders: image.frameBorders, opacity: image.imageOpacity, width: image.width!, height: image.height!, ...(image.rotation ? {rotation: image.rotation, margins: image.imageMargins} : {}), crop: image.crop, flipHorizontal: image.flipHorizontal}});
                 text += "\ufffc";
                 ignoreLeadingSpace = false;
               } else { flush(); if (image) blocks.push(image); }

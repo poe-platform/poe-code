@@ -1,0 +1,107 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2",
+  "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "route": "Original ODT to PDF; saved DOCX uses different crop geometry. Insets relative to the matching baseline in points.",
+  "cases": [
+    {
+      "file": "png-baseline.odt",
+      "sha256": "a14dfc3653bb0175e38159e0e89f577b51f69b3c7b89dad94515a50bee62e127",
+      "inset": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "file": "png-all3.odt",
+      "sha256": "146860effa7f44c0b04caac24d362fb993b69393c82962204904e788348bce1c",
+      "inset": [
+        3.0,
+        3.0,
+        -3.0,
+        -3.0
+      ]
+    },
+    {
+      "file": "png-sides.odt",
+      "sha256": "0af20d32b695fddee3dd87785ab0dd5302d226bafc95df1dadecc75d26cd874a",
+      "inset": [
+        6.0,
+        2.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "file": "png-all3-border1.odt",
+      "sha256": "eab447da394951d27ce521e817a5fdedea004049e1c68c5306f0872d7162b947",
+      "inset": [
+        4.0,
+        4.0,
+        -4.0009918212890625,
+        -4.0
+      ]
+    },
+    {
+      "file": "png-all3-left0.odt",
+      "sha256": "5a3db685772d45441f7086f0587f34c849e401ca517c754517b2e0650cc763e9",
+      "inset": [
+        0.0,
+        3.0,
+        -3.0,
+        -3.0
+      ]
+    },
+    {
+      "file": "jpeg-baseline.odt",
+      "sha256": "d47bea71c8fd47647c952958ddf37a3cd0c7c6c3851057c8aae69f3ddea645ee",
+      "inset": [
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "file": "jpeg-all3.odt",
+      "sha256": "16aa31c98b21355522a64a6b480d5f916d495ca2185186334c017c7ef84bb5dd",
+      "inset": [
+        3.0,
+        3.0,
+        -3.0,
+        -3.0
+      ]
+    },
+    {
+      "file": "jpeg-sides.odt",
+      "sha256": "5a4c0fcbb264bb0aa70e37942adcb761c14f02398d4b4fc7010f14cb6b9091e7",
+      "inset": [
+        6.0,
+        2.0,
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "file": "jpeg-all3-border1.odt",
+      "sha256": "7d6ec315f04d01cd6599d8ce80b1ae3be19eecd6b30e8d586dca2bff254b1f20",
+      "inset": [
+        4.0,
+        4.0,
+        -4.0009918212890625,
+        -4.0
+      ]
+    },
+    {
+      "file": "jpeg-all3-left0.odt",
+      "sha256": "541e58d093a5849784c4757e0aeb766960fbd64e8b48c5584601c6e861b28fa7",
+      "inset": [
+        0.0,
+        3.0,
+        -3.0,
+        -3.0
+      ]
+    }
+  ]
+}

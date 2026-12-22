@@ -179,7 +179,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       const stroke = {stroke: attributes.get("stroke"), strokeColor: attributes.get("stroke-color"), strokeWidth: attributes.get("stroke-width"), strokeOpacity: attributes.get("stroke-opacity"), strokeDash: attributes.get("stroke-dash"), strokeLinejoin: attributes.get("stroke-linejoin"), strokeLinecap: attributes.get("stroke-linecap"), markerStart: attributes.get("marker-start"), markerEnd: attributes.get("marker-end"), markerStartWidth: attributes.get("marker-start-width"), markerEndWidth: attributes.get("marker-end-width"), markerStartCenter: attributes.get("marker-start-center"), markerEndCenter: attributes.get("marker-end-center")};
       const mirror = attributes.get("mirror"), colorMode = attributes.get("color-mode");
       const margins = odtGraphicMargins(attributes);
-      const padding = odtGraphicMargins(new Map([...attributes].filter(([name]) => name.startsWith("padding")).map(([name, value]) => [name.replace("padding", "margin"), value])));
+      const padding = odtGraphicMargins(attributes, "padding");
       if (await source.name(style.name) === "default-style") {
         if (family === "drawing-page") continue;
         if (family === "table-cell") { defaultCellVerticalAlign = verticalAlign; defaultCellPadding = padding; defaultCellFill = fill; defaultCellBorders = new Map(Object.entries(borders ?? {})); }
@@ -1056,6 +1056,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       const placement = odtImagePlacement(await attribute(element, "width"), await attribute(element, "height"), presentation ? "page" : await attribute(element, "anchor-type"), await attribute(element, "x"), await attribute(element, "y"));
       let name = await attribute(element, "style-name", 4096), remaining = styleCount + 1;
       const imageMargins = await margins(name);
+      const padding = presentation ? {} : await margins(name, "padding");
+      const framePadding = Object.values(padding).some(value => value !== 0) ? padding : undefined;
       let frameBorders: OdpCellBorders = {};
       let mirror: string | undefined, clip: string | undefined, mode: string | undefined;
       let blue = 0, gamma = 1, firstStyle = true;
@@ -1092,13 +1094,13 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
       const rotation = presentation ? 0 : odtImageRotation(placement, imageMargins, await attribute(element, "transform", 4096));
       if (inline) {
-        const payload = new TextEncoder().encode(JSON.stringify({...picture, colorInversion, ...placement, rotation, crop, margins: imageMargins, flipHorizontal, colorMode, opacity, blue, gamma, frameBorders: Object.keys(frameBorders).length ? frameBorders : undefined}));
+        const payload = new TextEncoder().encode(JSON.stringify({...picture, colorInversion, ...placement, rotation, crop, margins: imageMargins, flipHorizontal, colorMode, opacity, blue, gamma, framePadding, frameBorders: Object.keys(frameBorders).length ? frameBorders : undefined}));
         const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
         view.setFloat64(0, inline.offset); view.setFloat64(8, 3);
         view.setFloat64(48, await storage.append(payload)); view.setFloat64(56, payload.length);
         bytes[88] = 3; // Retained image payload, sharing the math payload slots.
         await inline.formats.add({position: await storage.append(bytes), size: bytes.length});
-      } else await blocks.addImage({...picture, colorInversion, opacity, blue, gamma, frameBorders: Object.keys(frameBorders).length ? frameBorders : undefined}, placement.width, placement.height, rotation, flipHorizontal, false, crop, placement.pagePosition, cellTextOffset, imageMargins, continues, undefined, undefined, undefined, 0, 0, undefined, undefined, undefined, undefined, undefined, colorMode);
+      } else await blocks.addImage({...picture, colorInversion, opacity, blue, gamma, framePadding, frameBorders: Object.keys(frameBorders).length ? frameBorders : undefined}, placement.width, placement.height, rotation, flipHorizontal, false, crop, placement.pagePosition, cellTextOffset, imageMargins, continues, undefined, undefined, undefined, 0, 0, undefined, undefined, undefined, undefined, undefined, colorMode);
       // ODF permits alternate representations in one frame. Use its first image.
       return true;
     }

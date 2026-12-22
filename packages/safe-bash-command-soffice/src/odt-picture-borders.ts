@@ -1,9 +1,10 @@
 import {cosArray, cosNumber, type PdfContentNode, type PdfPage} from "@poe-code/pdf-ast";
 import type {OdpCellBorders} from "./odp-cell-borders.js";
+import type {OdtImageMargins} from "./odt-image.js";
 
-export function odtPictureContentBox(borders: OdpCellBorders, x: number, y: number, width: number, height: number) {
-  const left = borders.left?.width ?? 0, right = borders.right?.width ?? 0;
-  const top = borders.top?.width ?? 0, bottom = borders.bottom?.width ?? 0;
+export function odtPictureContentBox(borders: OdpCellBorders | undefined, x: number, y: number, width: number, height: number, padding?: OdtImageMargins) {
+  const left = (borders?.left?.width ?? 0) + (padding?.left ?? 0), right = (borders?.right?.width ?? 0) + (padding?.right ?? 0);
+  const top = (borders?.top?.width ?? 0) + (padding?.top ?? 0), bottom = (borders?.bottom?.width ?? 0) + (padding?.bottom ?? 0);
   return {x: x + left, y: y + bottom, width: Math.max(0, width - left - right), height: Math.max(0, height - top - bottom)};
 }
 
@@ -29,15 +30,15 @@ export function* odtPictureBorderLines(borders: OdpCellBorders, x: number, y: nu
 }
 
 /** Inset only the painted image; paragraph layout continues to use the outer frame. */
-export function paintOdtPictureBorders(page: PdfPage, borders: OdpCellBorders | undefined, x: number, y: number, width: number, height: number): void {
-  if (!borders) return;
+export function paintOdtPictureBorders(page: PdfPage, borders: OdpCellBorders | undefined, x: number, y: number, width: number, height: number, padding?: OdtImageMargins): void {
+  if (!borders && !padding) return;
   const content = page.getContentAst(), image = content.pop()!;
-  const box = odtPictureContentBox(borders, x, y, width, height);
+  const box = odtPictureContentBox(borders, x, y, width, height, padding);
   const sx = box.width / width, sy = box.height / height;
   const ops: PdfContentNode[] = [{kind: "graphics-group", ops: [
     {kind: "state-op", operator: "cm", operands: [sx, 0, 0, sy, box.x - x * sx, box.y - y * sy].map(value => cosNumber(value))}, image
   ]}];
-  for (const line of odtPictureBorderLines(borders, x, y, width, height)) ops.push({kind: "graphics-group", ops: [
+  for (const line of odtPictureBorderLines(borders ?? {}, x, y, width, height)) ops.push({kind: "graphics-group", ops: [
     {kind: "state-op", operator: "RG", operands: line.color.map(value => cosNumber(value))},
     {kind: "state-op", operator: "w", operands: [cosNumber(line.width)]},
     ...(line.style === "dashed" ? [{kind: "state-op" as const, operator: "d", operands: [cosArray([8, 2.5].map(value => cosNumber(value))), cosNumber(0)]}] : []),

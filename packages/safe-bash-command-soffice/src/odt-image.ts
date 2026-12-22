@@ -51,10 +51,10 @@ export function odtPictureOpacity(value: string | undefined): number {
   return (100 - Math.trunc(transparency * 100 / 255)) / 100;
 }
 
-export function odtGraphicMargins(attributes: ReadonlyMap<string, string>): OdtImageMargins {
+export function odtGraphicMargins(attributes: ReadonlyMap<string, string>, property: "margin" | "padding" = "margin"): OdtImageMargins {
   const margins: OdtImageMargins = {};
   for (const side of ["left", "top", "right", "bottom"] as const) {
-    const value = attributes.get(`margin-${side}`) ?? attributes.get("margin");
+    const value = attributes.get(`${property}-${side}`) ?? attributes.get(property);
     if (value !== undefined) margins[side] = odtLength(value);
   }
   return margins;

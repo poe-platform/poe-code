@@ -3697,7 +3697,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     page.setContentAst(nodes);
                   }
                   pictureOpacity(active.image.opacity);
-                  paintOdtPictureBorders(page, active.image.frameBorders, imageLeft, imageBottom, width, height);
+                  paintOdtPictureBorders(page, active.image.frameBorders, imageLeft, imageBottom, width, height, active.image.framePadding);
                   if (active.image.rotation) {
                     const nodes = page.getContentAst(), drawing = nodes.pop()!;
                     nodes.push({kind: "graphics-group", ops: [
@@ -4752,7 +4752,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           page.setContentAst(nodes);
         }
         pictureOpacity(block.imageOpacity);
-        paintOdtPictureBorders(page, block.frameBorders, imageLeft, imageTop - h, w, h);
+        paintOdtPictureBorders(page, block.frameBorders, imageLeft, imageTop - h, w, h, block.framePadding);
         if (block.rotation) {
           const content = page.getContentAst(), drawing = content.pop()!;
           content.push({kind: "graphics-group", ops: [

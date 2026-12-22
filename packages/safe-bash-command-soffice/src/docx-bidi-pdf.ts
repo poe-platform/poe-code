@@ -408,7 +408,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDe
       ]});
       page.setContentAst(nodes);
     }
-    paintOdtPictureBorders(page, image.frameBorders, left, bottom, width, height);
+    paintOdtPictureBorders(page, image.frameBorders, left, bottom, width, height, image.framePadding);
     if (image.rotation) {
       const nodes = page.getContentAst(), drawing = nodes.pop()!;
       nodes.push({kind: "graphics-group", ops: [

@@ -1,9 +1,14 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { describe, expect, it, vi } from "vitest";
 import { createCodeReviewState } from "./review-store.js";
 import { spawn } from "@poe-code/agent-spawn";
 import { toJsonSchema } from "toolcraft-schema";
 import { createCodeReviewAgentMcpConfig, createCodeReviewAgentMcpGroup } from "./mcp.js";
 import { parseCodeReviewAgentMcpArgs } from "./mcp.js";
+
+vi.mock("@poe-code/safe-fs/node", () => ({
+  openRealFuseFileSystem: async () => createMemoryFuseFileSystem()
+}));
 
 vi.mock("@poe-code/agent-spawn", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@poe-code/agent-spawn")>()),

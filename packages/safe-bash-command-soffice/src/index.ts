@@ -6339,8 +6339,8 @@ function* runSofficeSteps(
         const lines = rawText.split(/\r?\n/);
         if (preserveEmptyLines && lines.at(-1) === "") lines.pop();
         const isHtml = lowerIn.endsWith(".html") || lowerIn.endsWith(".htm");
-        const htmlFootnotes = isHtml && targetExt === "docx" ? new Map<number, string[]>() : undefined;
-        const blocks: DocBlock[] = isHtml ? parseHtmlBlocks(rawText, targetExt === "pdf", htmlFootnotes) : lines.filter(l => preserveEmptyLines || l.trim().length > 0).map((l) =>
+        const htmlNotes = isHtml && targetExt === "docx" ? new Map<number, {kind: "footnote" | "endnote"; blocks: DocBlock[]}>() : undefined;
+        const blocks: DocBlock[] = isHtml ? parseHtmlBlocks(rawText, targetExt === "pdf", htmlNotes) : lines.filter(l => preserveEmptyLines || l.trim().length > 0).map((l) =>
           preserveEmptyLines
             ? { kind: "paragraph", text: l, spaceBefore: 0, spaceAfter: 0, styles: [{start: 0, end: l.length, bold: false, italic: false, fontFamily: "Courier", size: 10}] }
             : lowerIn.endsWith(".md") && l.startsWith("# ")
@@ -6365,17 +6365,18 @@ function* runSofficeSteps(
         else if (targetExt === "doc") outBytes = writeWord97(blocks, signal);
         else if (targetExt === "odt") outBytes = renderBlocksToHtml(blocks, stem);
         else if (targetExt === "docx") {
-          let footnote = "";
-          for (const [id, paragraphs] of htmlFootnotes ?? []) {
-            footnote += rtfDocxNote({kind: "footnote-start", id, noteKind: "footnote"}, "footnote");
-            for (const [index, value] of paragraphs.entries()) {
-              if (index) footnote += rtfDocxNote({kind: "footnote-paragraph"}, "footnote");
-              footnote += rtfDocxNote({kind: "footnote-text", value}, "footnote");
+          const notesXml = {footnote: "", endnote: ""};
+          for (const [id, {kind, blocks}] of htmlNotes ?? []) {
+            notesXml[kind] += rtfDocxNote({kind: "footnote-start", id, noteKind: kind}, kind);
+            for (const [index, block] of blocks.entries()) {
+              const value = block.text ?? block.rows?.map(row => row.join("\t")).join("\n") ?? "";
+              if (index) notesXml[kind] += rtfDocxNote({kind: "footnote-paragraph"}, kind);
+              notesXml[kind] += rtfDocxNote({kind: "footnote-text", value}, kind);
             }
-            footnote += rtfDocxNote({kind: "footnote-end"}, "footnote");
+            notesXml[kind] += rtfDocxNote({kind: "footnote-end"}, kind);
           }
-          outBytes = buildDocxFromBlocks(blocks, !!htmlFootnotes?.size, undefined,
-            footnote ? {footnote: docxNotesPrefix("footnote") + footnote + "</w:footnotes>", endnote: ""} : undefined);
+          for (const kind of ["footnote", "endnote"] as const) if (notesXml[kind]) notesXml[kind] = docxNotesPrefix(kind) + notesXml[kind] + `</w:${kind}s>`;
+          outBytes = buildDocxFromBlocks(blocks, !!htmlNotes?.size, undefined, notesXml);
         }
         else if (targetExt === "html") outBytes = renderBlocksToHtml(blocks, stem);
         else if (targetExt === "xlsx" || targetExt === "csv") {

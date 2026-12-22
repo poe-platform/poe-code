@@ -1,4 +1,4 @@
-import {htmlFootnoteElements} from "./html-note-import.js";
+import {htmlNoteElements} from "./html-note-import.js";
 export { escapeHtmlText } from "./html-escape.js";
 import type {drawDocxBidiLine} from "./docx-bidi-pdf.js";
 import type { DocxRunBorder } from "./docx-run-border.js";
@@ -353,9 +353,9 @@ function htmlClassColors(document: Node): {classes: Map<string, string>; element
 }
 
 /** HTML5 parsing repairs optional closing tags and decodes named/numeric entities. */
-export function parseHtmlBlocks(source: string | Node, images = false, footnotes?: Map<number, string[]>): DocBlock[] {
+export function parseHtmlBlocks(source: string | Node, images = false, noteBodies?: Map<number, {kind: "footnote" | "endnote"; blocks: DocBlock[]}>, noteKinds: readonly ("footnote" | "endnote")[] = ["footnote", "endnote"]): DocBlock[] {
   const document = typeof source === "string" ? parse(source) : source, classColors = htmlClassColors(document);
-  const notes = footnotes ? htmlFootnoteElements(document) : undefined;
+  const notes = noteBodies ? htmlNoteElements(document, noteKinds) : undefined;
   const blocks: DocBlock[] = [];
   let text = "";
   let kind: "heading" | "paragraph" = "paragraph";
@@ -495,8 +495,8 @@ export function parseHtmlBlocks(source: string | Node, images = false, footnotes
     if (notes?.bodies.has(node)) continue;
     const note = notes?.references.get(node);
     if (note) {
-      footnotes!.set(note.id, parseHtmlBlocks(note.body).map(block => block.text ?? block.rows?.map(row => row.join("\t")).join("\n") ?? ""));
-      append("\ufffc", {...inherited, noteId: note.id, noteKind: "footnote"});
+      noteBodies!.set(note.id, {kind: note.kind, blocks: parseHtmlBlocks(note.body, images)});
+      append("\ufffc", {...inherited, noteId: note.id, noteKind: note.kind});
       continue;
     }
     if ("value" in node && node.nodeName === "#text") {

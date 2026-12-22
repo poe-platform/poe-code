@@ -1,0 +1,94 @@
+[
+  {
+    "name": "none-plain",
+    "inputSHA256": "b399151421ea990ef2c6e7a51d953b1eb35b5439f26669c61003b064e76d2afd",
+    "referenceSHA256": "7a486f1b2631d5cea479efe08b302d58965f139be82b8b7d3b2d22895f4eaf1f",
+    "paragraphs": [
+      "Before after.",
+      "Second body paragraph."
+    ],
+    "anchors": []
+  },
+  {
+    "name": "endnote-plain",
+    "inputSHA256": "e0e985852972f575d70b56fbb7f67caa3fe27a4c4845c445b3091b64f1982676",
+    "referenceSHA256": "d3a158320088c5368448269f0ef36d9dd5a7f8e9032e6f55a036ffd7a400fe48",
+    "paragraphs": [
+      "Before after.",
+      "Second body paragraph."
+    ],
+    "anchors": [
+      {
+        "paragraph": 0,
+        "offset": 7,
+        "text": "Before Base after"
+      }
+    ]
+  },
+  {
+    "name": "endnote-pair",
+    "inputSHA256": "f4c9e28b0adc30fdeec84fb3936626380cd9f5dde06bca149f5d4b644ea8436d",
+    "referenceSHA256": "f9b1cf4db171a12fbbb37a85fb75454f9ae325058bbd322c3e45569562238f5b",
+    "paragraphs": [
+      "Before after.",
+      "Second body paragraph.",
+      "Second reference ."
+    ],
+    "anchors": [
+      {
+        "paragraph": 0,
+        "offset": 7,
+        "text": "Before Base after"
+      },
+      {
+        "paragraph": 2,
+        "offset": 17,
+        "text": "Second note."
+      }
+    ]
+  },
+  {
+    "name": "endnote-uppercase-class",
+    "inputSHA256": "bec12fc2c0af200fd2fe7065a83144bc2822c28546f99fbfb464b0843b3abb9d",
+    "referenceSHA256": "2de61fb4c1df638ff0ce2c8c5aa54dc018787d773ba38640c6d8facde7a9c1b9",
+    "paragraphs": [
+      "Before after.",
+      "Second body paragraph."
+    ],
+    "anchors": [
+      {
+        "paragraph": 0,
+        "offset": 7,
+        "text": "Before Base after"
+      }
+    ]
+  },
+  {
+    "name": "endnote-ordinary-links",
+    "inputSHA256": "d6727f0bf0e3c0aa275fdcc136d59f32c84157a23172a6623cb9748e96000d53",
+    "referenceSHA256": "0087f043c1032ea2c39d1d38cc80dcf55f09eba6030ac48c1203d38bea2be888",
+    "paragraphs": [
+      "Before iafter.",
+      "Second body paragraph.",
+      "",
+      "iBefore Base after"
+    ],
+    "anchors": []
+  },
+  {
+    "name": "endnote-numbered-ids",
+    "inputSHA256": "7ca2209cb646e43afd32a55146a4dbce329964568408cba0b2fc9089e5f201b6",
+    "referenceSHA256": "3dea704cd228ff73aaf288ff4ddc4aaf20d71144f83f4f3191be675ccc0dc1d0",
+    "paragraphs": [
+      "Before after.",
+      "Second body paragraph."
+    ],
+    "anchors": [
+      {
+        "paragraph": 0,
+        "offset": 7,
+        "text": "Before Base after"
+      }
+    ]
+  }
+]

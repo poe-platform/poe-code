@@ -1,3 +1,4 @@
+import {odtSoftEdgeRadius, softEdgePicture} from "./odt-picture-soft-edge.js";
 import {odtPictureGlow} from "./odt-picture-glow.js";
 import {odtPictureShadow} from "./odt-picture-shadow.js";
 import {odtPictureDrawShadow} from "./odt-picture-draw-shadow.js";
@@ -322,9 +323,11 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     const local = word && localName !== undefined ? styles.get(`graphic:${localName}`)?.children.find(child => child.localName === "graphic-properties") : undefined;
     const colorInversion = local && ["true", "1"].includes(attribute(local, "color-inversion")?.trim() ?? "");
     const imageOpacity = odtPictureOpacity(local && attribute(local, "image-opacity"));
+    const softEdgeRadius = local ? odtSoftEdgeRadius(attribute(local, "softedge-radius")) : undefined;
+    const placement = odtImagePlacement(attribute(element, "width"), attribute(element, "height"), attribute(element, "anchor-type"), attribute(element, "x"), attribute(element, "y"));
     const tone = local ? odtPictureTone(attribute(local, "luminance"), attribute(local, "contrast"), attribute(local, "green"), attribute(local, "red")) : undefined;
-    if (colorInversion || tone || gamma !== 1 || blue || colorMode === "greyscale" || colorMode === "watermark" || colorMode?.trim() === "mono") {
-      const decoded = imageBytes[0] === 137 ? decodePngImage(imageBytes) : decodeJpegImage(imageBytes);
+    if (softEdgeRadius || colorInversion || tone || gamma !== 1 || blue || colorMode === "greyscale" || colorMode === "watermark" || colorMode?.trim() === "mono") {
+      let decoded = imageBytes[0] === 137 ? decodePngImage(imageBytes) : decodeJpegImage(imageBytes);
       if (tone) applyPictureTone(decoded.data, tone);
       if (colorMode === "watermark") watermarkPicturePixels(decoded.data);
       else if (colorMode === "greyscale") grayscalePicturePixels(decoded.data);
@@ -332,9 +335,9 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       if (blue) bluePicturePixels(decoded.data, blue);
       if (gamma !== 1) gammaPicturePixels(decoded.data, gamma);
       if (colorInversion) invertPicturePixels(decoded.data);
+      if (softEdgeRadius) decoded = softEdgePicture(decoded, placement, softEdgeRadius);
       imageBytes = encodePngImage(decoded);
     }
-    const placement = odtImagePlacement(attribute(element, "width"), attribute(element, "height"), attribute(element, "anchor-type"), attribute(element, "x"), attribute(element, "y"));
     const rotation = word ? odtImageRotation(placement, properties.imageMargins, attribute(element, "transform")) : 0;
     return {kind: "image", imageOpacity, imageBytes, ...(crop ? {crop} : {}), ...properties, ...placement, rotation};
   };

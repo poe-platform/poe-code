@@ -1,3 +1,4 @@
+import {retainSoftEdgePicture} from "./odt-picture-soft-edge.js";
 import { invertPicturePixels } from "./odt-picture-inversion.js";
 import { encodeJpegFromStorage, decodePngToStorage, decodeJpegToStorage } from "@poe-code/image-ast";
 import type { PagedStorage } from "@poe-code/safe-fs/storage";
@@ -66,11 +67,12 @@ export async function retainPdfImage(storage: PagedStorage, image: RetainedImage
     const adequate = targetRatio !== undefined && components !== 4 && (width >= 32 || height >= 32)
       && maxResolution === 0 && !image.crop?.some(value => value !== 0)
       && Math.floor(400 * width * height / image.size) > targetRatio;
-    if (!image.colorInversion && (image.gamma ?? 1) === 1 && !image.blue && image.colorMode === undefined && components !== 4 && (lossless || adequate) && reduced.width === width && reduced.height === height) return {width, height, components, jpeg: true, position: image.position, size: image.size, alpha: 0};
+    if (!image.softEdgeRadius && !image.colorInversion && (image.gamma ?? 1) === 1 && !image.blue && image.colorMode === undefined && components !== 4 && (lossless || adequate) && reduced.width === width && reduced.height === height) return {width, height, components, jpeg: true, position: image.position, size: image.size, alpha: 0};
     decoded = await decodeJpegToStorage(source, storage, signal);
     // The decoder resolves CMYK inks to RGBA; encode those RGB samples, not CMYK.
     if (decoded.space === "cmyk") decoded = {...decoded, space: "srgb", channels: 3};
   } else return undefined;
+  if (image.softEdgeRadius) decoded = await retainSoftEdgePicture(decoded, storage, image, image.softEdgeRadius, signal);
   const reduced = dimensions(decoded.width, decoded.height);
   if (reduced.width !== decoded.width || reduced.height !== decoded.height) decoded = await resamplePdfImage(decoded, storage, reduced, signal);
   const jpeg = !lossless && decoded.width >= 32 && decoded.height >= 32;

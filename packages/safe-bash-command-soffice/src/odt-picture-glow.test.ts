@@ -44,7 +44,7 @@ for (const kind of ["png", "jpeg"]) it(`renders recorded ODT picture glow (${kin
     assert.equal(display.images.length, expected.radius ? 2 : 1, "glow behind the original picture");
     const picture = display.images.at(-1)!;
     assert.deepEqual(picture.matrix, baseline.images[0]!.matrix, "picture layout stays fixed");
-    assert.deepEqual(picture.decodedRgba, baseline.images[0]!.decodedRgba, "source pixels stay intact");
+    if (expected.variant !== "combined") assert.deepEqual(picture.decodedRgba, baseline.images[0]!.decodedRgba, "source pixels stay intact");
     assert.deepEqual(display.glyphs, baseline.glyphs, "text layout stays fixed");
     if (!expected.radius) return;
     const halo = display.images[0]!;

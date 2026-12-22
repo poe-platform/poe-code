@@ -744,6 +744,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         continue;
       }
       let citation: SofficeSnapshot | undefined, noteEnd = at, footnoteReference = false;
+      let endnoteContent: NonNullable<Exclude<FootnoteLine, string>["content"]> & {id: number} | undefined;
       if (token.kind === "start-name" && await index.name(token.range) === "note") {
         for await (const note of index.elements(at, end, ["note"], true)) {
           const kind = await attribute(note, "note-class");
@@ -756,16 +757,16 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             citation = await text(marker.open + 1, marker.end);
           }
           if (!citation?.size || citation.size > 4096) throw new Error("Invalid ODT note citation");
-          if (endnote) { noteEnd = note.end; break; }
+          if (endnote && !blocks.authoredOdtTabStops) { noteEnd = note.end; break; }
           noteParagraphProperties ??= await retainOdtParagraphProperties(index, definitions, storage, signal,
             await retainOdtNoteDefaults(index, definitions, storage, signal));
-          footnoteReference = true;
+          footnoteReference = !endnote;
           const noteText = new RetainedSpans(storage, signal), noteStyles = new RetainedSpans(storage, signal), noteParagraphs = new RetainedSpans(storage, signal);
           const firstLine = notes.length;
           let noteLength = 0, firstParagraph = true;
           for await (const body of index.elements(note.open + 1, note.end, ["note-body"])) {
             for await (const nested of index.elements(body.open + 1, body.end, ["note"], true)) {
-              throw new Error(`Unsupported nested ODT footnote at ${nested.open}`);
+              throw new Error(`Unsupported nested ODT ${kind} at ${nested.open}`);
             }
             for await (const paragraph of index.elements(body.open + 1, body.end, ["p", "h"], true)) {
               const span = await formattedText(paragraph.open + 1, paragraph.end, false, paragraph);
@@ -794,6 +795,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
                 await noteStyles.add({position: await storage.append(style), size: style.length});
               }
               noteLength += span.size + 1;
+              // RTF owns endnote pagination; retain authored paragraphs, not layout lines.
+              if (endnote) continue;
               const lines = new DocxStoryLines(width - indent.left - indent.right,
                 blocks.pageSize.height - footnoteHeight(notes), indent.firstLine);
               if (firstParagraph) {
@@ -831,7 +834,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             }
           }
           const retained = notes[firstLine];
-          if (retained && typeof retained !== "string") retained.content = {text: await noteText.finish(), styles: await noteStyles.finish(), paragraphs: await noteParagraphs.finish()};
+          const content = {text: await noteText.finish(), styles: await noteStyles.finish(), paragraphs: await noteParagraphs.finish()};
+          if (endnote) endnoteContent = {...content, id: note.open};
+          else if (retained && typeof retained !== "string") retained.content = content;
           if (footnoteHeight(notes) > blocks.pageSize.height) throw new Error("Unsupported ODT footnotes: notes do not fit on page");
           noteEnd = note.end; break;
         }
@@ -1203,7 +1208,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const underlineColor = placeholder ? undefined : runUnderline ? await underlineColors.get(BigInt(at)) : undefined;
         const overlineColor = overline ? await overlineColors.get(BigInt(at)) : undefined;
         // Plain body runs need a scoped i0 when the RTF paragraph mark is italic.
-        const formatted = ruby || contentControl || checkbox !== undefined || textControl || placeholder || bibliographyIdentifier || portionStart !== undefined && run.size || combine !== undefined || rotation !== undefined || emphasis !== undefined || overline !== undefined || overlineWords !== undefined || autoKerning !== undefined || smallCaps || horizontalScale !== undefined || characterSpacing !== undefined || runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || blocks.authoredOdtTabStops && paragraphFont.rtfItalic && !cell && !textFrame && !list && !endnotesStarted || runUnderline || runStrike || outline || shadow || relief !== undefined || color || (background && background <= 0x1000000n) || family || uri;
+        const formatted = endnoteContent || ruby || contentControl || checkbox !== undefined || textControl || placeholder || bibliographyIdentifier || portionStart !== undefined && run.size || combine !== undefined || rotation !== undefined || emphasis !== undefined || overline !== undefined || overlineWords !== undefined || autoKerning !== undefined || smallCaps || horizontalScale !== undefined || characterSpacing !== undefined || runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || blocks.authoredOdtTabStops && paragraphFont.rtfItalic && !cell && !textFrame && !list && !endnotesStarted || runUnderline || runStrike || outline || shadow || relief !== undefined || color || (background && background <= 0x1000000n) || family || uri;
         if (formatted || blocks.authoredOdtTabStops && italic === false) {
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
           view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? heading)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : bodyFontSize) : 0));
@@ -1268,9 +1273,10 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             && ["arial", "helvetica", "liberation sans", "times new roman"].includes(new TextDecoder().decode(await storage.read(face.position, face.size)).toLowerCase())) {
             view.setFloat64(96, face.position); view.setFloat64(104, face.size);
           }
-          if (ruby || contentControl || checkbox !== undefined || textControl || placeholder || bibliographyIdentifier || blocks.authoredOdtTabStops && autoKerning === undefined || portionStart !== undefined && run.size || runStrike === "/" || runStrike === "X" || rotation === 270 && !lineBreak || overline === "dotted" || overline === "dash" || overline === "long-dash" || overline === "dot-dash" || overline === "dot-dot-dash" || overline === "wave" || overline === "double-wave" || overlineColor && overlineColor <= 0x1000000n) {
+          if (endnoteContent || ruby || contentControl || checkbox !== undefined || textControl || placeholder || bibliographyIdentifier || blocks.authoredOdtTabStops && autoKerning === undefined || portionStart !== undefined && run.size || runStrike === "/" || runStrike === "X" || rotation === 270 && !lineBreak || overline === "dotted" || overline === "dash" || overline === "long-dash" || overline === "dot-dash" || overline === "dot-dot-dash" || overline === "wave" || overline === "double-wave" || overlineColor && overlineColor <= 0x1000000n) {
             const payload = new TextEncoder().encode(JSON.stringify({
               ruby,
+              endnote: endnoteContent,
               // RTF distinguishes omitted kerning from an authored false value.
               autoKerningAbsent: blocks.authoredOdtTabStops && autoKerning === undefined ? true : undefined,
               checkbox,
@@ -1694,6 +1700,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     blocks.addParagraphSpacing = true;
     yield* lists(0, index.count);
     if (sections) blocks.pageSize.sectionIndex = Number(await sections.get(0n));
+    // RTF emits the retained endnote at its citation, without duplicate trailing text.
+    if (blocks.authoredOdtTabStops) return;
     // Endnotes are a separate story, paginated after the complete document body.
     // Walk the retained XML again instead of keeping an unbounded note queue.
     for await (const note of index.elements(0, index.count, ["note"], true)) {

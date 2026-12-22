@@ -1,0 +1,17 @@
+[
+  {
+    "name": "none-plain",
+    "odtSHA256": "d50d867cfa905911288852820fa7b5c14d64f306216ec6c3109074c588387d1e",
+    "rtfSHA256": "e5ed16dcf488e9e5828a5fffa0ec9aef66590602d6640ab42b7ef2150434d871"
+  },
+  {
+    "name": "endnote-plain",
+    "odtSHA256": "b9e8bb2992d4264b75fdf02eb60781716b61df204d90031fe24d3e4519268a9d",
+    "rtfSHA256": "4a4525d9493ad78b256a35fd98f817a816fda679fa2a0439e83b96ca7bc1e2f1"
+  },
+  {
+    "name": "endnote-pair",
+    "odtSHA256": "d1719006fc759787e21c5a347fc28bcb8ce76b1724f44a90461f9556897b5520",
+    "rtfSHA256": "9d55486aed9e315f6fa2689ac8f76daa2608f1506d2f8b6f55d730438a7ead63"
+  }
+]

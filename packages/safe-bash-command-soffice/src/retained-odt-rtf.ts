@@ -131,10 +131,10 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
         await append("}}"); uri = undefined;
       }
       await text(start);
-      if (run.footnoteReference) {
-        const note = bodies[noteIndex++];
-        if (!note) throw new Error("Missing retained ODT footnote body");
-        await append("{\\super\\chftn{\\*\\footnote\\chftn ");
+      if (run.footnoteReference || run.endnote) {
+        const note = run.endnote ?? bodies[noteIndex++];
+        if (!note) throw new Error("Missing retained ODT note body");
+        await append(`{\\super\\chftn{\\*\\footnote${run.endnote ? "\\ftnalt" : ""}\\chftn `);
         for await (const paragraph of rtfNoteParagraphs(storage, signal, note)) {
           await append(`{\\pard\\plain\\f${Math.max(0, bodyFonts.findIndex(font => font.family === odtFontFamily(paragraph.sourceFontFamily ?? "Times New Roman")))}\\fs${(paragraph.size || 12) * 2}\\${paragraph.alignment === 1 ? "qc" : paragraph.alignment === 2 ? "qr" : paragraph.alignment === 3 ? "qj" : "ql"}\\sb${paragraph.before ? paragraph.before - 1 : 0}\\sa${paragraph.after ? paragraph.after - 1 : 0}\\li${Math.round(paragraph.left * 20)}\\ri${Math.round(paragraph.right * 20)}\\fi${Math.round(paragraph.firstLine * 20)}`);
           if (paragraph.line) await append(`\\sl${paragraph.rule === 1 ? -paragraph.line : paragraph.line}\\slmult${paragraph.rule === 0 ? 1 : 0}`);
@@ -311,11 +311,15 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
   if (!listCount) await append("}\n");
   // Color indices stay in paged storage, so the palette does not grow the JS heap.
   const colors = new IntegerTable(storage), header = document.stories?.header, footer = document.stories?.footer;
-  let colorCount = 0;
+  let colorCount = 0, hasEndnotes = false;
   await append("{\\colortbl;");
-  const palette = async (styles: AsyncIterable<{color?: string | undefined}> | Iterable<{color?: string | undefined}>) => {
+  const palette = async (styles: AsyncIterable<{color?: string | undefined; endnote?: NonNullable<Exclude<FootnoteLine, string>["content"]> | undefined}> | Iterable<{color?: string | undefined}>) => {
     for await (const run of styles) {
       await yieldTurn(signal);
+      if ("endnote" in run && run.endnote) {
+        hasEndnotes = true;
+        for await (const paragraph of rtfNoteParagraphs(storage, signal, run.endnote)) await palette(paragraph.styles);
+      }
       if (!run.color) continue;
       const rgb = parseInt(run.color, 16);
       if (await colors.get(BigInt(rgb)) !== undefined) continue;
@@ -340,6 +344,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
   }
   for (const story of [header, footer]) if (story) await palette(story.filter(part => "text" in part || "field" in part));
   await append("}\n");
+  if (hasEndnotes) await append("\\fet2\\aftnrstcont\\aftnstart1\\aftnnrlc\n");
   // Writer inserts bibliography fields using their paragraph style, discarding
   // direct result formatting. Retain that inheritance context for citation paragraphs.
   const citationParagraphs = new IntegerTable(storage);

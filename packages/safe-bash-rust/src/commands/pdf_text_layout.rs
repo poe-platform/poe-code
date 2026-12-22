@@ -941,6 +941,7 @@ impl<'a> PageSource<'a> {
                                 let m = concat(tm, st.ctm);
                                 let scale = m[0].hypot(m[1]);
                                 let size = st.size * scale;
+                                let vertical_size = st.size * m[2].hypot(m[3]);
                                 let x = m[4];
                                 let y = m[5] + st.rise;
                                 let width = font.advance(b) * st.size;
@@ -964,7 +965,7 @@ impl<'a> PageSource<'a> {
                                         program: &font.program,
                                         size,
                                         bounds: [x, y - size * 0.2, right, y + size * 0.8],
-                                        text_bounds: (font.extractable && (font.unicode.is_none() || unicode.is_some())).then_some([matrix[4], matrix[5] + size * font.metrics[0], matrix[4] + scale * (advance * st.hscale).abs(), matrix[5] + size * font.metrics[1]]),
+                                        text_bounds: (font.extractable && (font.unicode.is_none() || unicode.is_some())).then_some([matrix[4], matrix[5] + vertical_size * font.metrics[0], matrix[4] + scale * (advance * st.hscale).abs(), matrix[5] + vertical_size * font.metrics[1]]),
                                         matrix,
                                         ctm: st.ctm,
                                         mode: st.mode,

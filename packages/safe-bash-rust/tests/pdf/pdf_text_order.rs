@@ -218,12 +218,12 @@ fn mirrored_latin_bbox_preserves_individual_glyph_bounds() {
 fn horizontal_text_scaling_preserves_bbox_advance() {
     // Helvetica A advances 667/1000 em. At 20pt, 80 Tz must give 10.672pt,
     // matching the X interval of an equivalent 0.8 text-matrix scale.
-    for (transform, right, check_y) in [
-        ("80 Tz 1 0 0 1", 30.672, true),
-        ("50 Tz 1 0 0 1", 26.67, true),
-        ("100 Tz 1 0 0 1", 33.34, true),
-        ("120 Tz 1 0 0 1", 36.008, true),
-        ("0.8 0 0 1", 30.672, false),
+    for (transform, right) in [
+        ("80 Tz 1 0 0 1", 30.672),
+        ("50 Tz 1 0 0 1", 26.67),
+        ("100 Tz 1 0 0 1", 33.34),
+        ("120 Tz 1 0 0 1", 36.008),
+        ("0.8 0 0 1", 30.672),
     ] {
         let bytes = pdf(&format!("BT /F1 20 Tf {transform} 20 110 Tm (A) Tj ET"));
         for mode in ["-bbox", "-bbox-layout"] {
@@ -245,10 +245,33 @@ fn horizontal_text_scaling_preserves_bbox_advance() {
                 "{transform} {mode}: {word}"
             );
             assert!(word.ends_with(">A</word>"), "{word}");
-            if check_y {
-                assert!(word.contains("yMin=\"25.640000\""), "{word}");
-                assert!(word.contains("yMax=\"44.140000\""), "{word}");
-            }
+            assert!(word.contains("yMin=\"25.640000\""), "{word}");
+            assert!(word.contains("yMax=\"44.140000\""), "{word}");
         }
+    }
+}
+
+#[test]
+fn text_matrix_axes_scale_bbox_independently() {
+    // Helvetica at 20pt: advance 13.34, ascent 14.36, descent -4.14.
+    // The baseline is 40pt below the page top. Rotations/reflections must
+    // orient these metrics after applying the separate axis lengths.
+    for (matrix, bounds) in [
+        ("1.2 0 0 1", [20., 25.64, 36.008, 44.14]),
+        ("1 0 0 1.5", [20., 18.46, 33.34, 46.21]),
+        ("1 0 0 0.5", [20., 32.82, 33.34, 42.07]),
+        ("0.8 0 0 1.5", [20., 18.46, 30.672, 46.21]),
+        ("0 0.8 -1 0", [5.64, 29.328, 24.14, 40.]),
+        ("-0.8 0 0 -1", [9.328, 35.86, 20., 54.36]),
+        ("-0.8 0 0 1", [9.328, 25.64, 20., 44.14]),
+    ] {
+        let bytes = pdf(&format!("BT /F1 20 Tf {matrix} 20 110 Tm (A) Tj ET"));
+        let output = extract(&bytes, "-bbox");
+        let words: Vec<_> = output.lines().map(str::trim)
+            .filter(|line| line.starts_with("<word ")).collect();
+        let [left, top, right, bottom] = bounds;
+        assert_eq!(words, [format!(
+            "<word xMin=\"{left:.6}\" yMin=\"{top:.6}\" xMax=\"{right:.6}\" yMax=\"{bottom:.6}\">A</word>"
+        )], "{matrix}: {output}");
     }
 }

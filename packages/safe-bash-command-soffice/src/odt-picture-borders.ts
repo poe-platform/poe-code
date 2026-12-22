@@ -1,6 +1,7 @@
 import {cosArray, cosNumber, type PdfContentNode, type PdfPage} from "@poe-code/pdf-ast";
 import type {OdpCellBorders} from "./odp-cell-borders.js";
 import type {OdtImageMargins} from "./odt-image.js";
+import {odtPictureShadowBox, type OdtPictureShadow} from "./odt-picture-shadow.js";
 
 export function odtPictureContentBox(borders: OdpCellBorders | undefined, x: number, y: number, width: number, height: number, padding?: OdtImageMargins) {
   const left = (borders?.left?.width ?? 0) + (padding?.left ?? 0), right = (borders?.right?.width ?? 0) + (padding?.right ?? 0);
@@ -30,15 +31,20 @@ export function* odtPictureBorderLines(borders: OdpCellBorders, x: number, y: nu
 }
 
 /** Inset only the painted image; paragraph layout continues to use the outer frame. */
-export function paintOdtPictureBorders(page: PdfPage, borders: OdpCellBorders | undefined, x: number, y: number, width: number, height: number, padding?: OdtImageMargins): void {
-  if (!borders && !padding) return;
+export function paintOdtPictureFrame(page: PdfPage, borders: OdpCellBorders | undefined, x: number, y: number, width: number, height: number, shadow?: OdtPictureShadow, padding?: OdtImageMargins): void {
+  if (!borders && !shadow && !padding) return;
   const content = page.getContentAst(), image = content.pop()!;
-  const box = odtPictureContentBox(borders, x, y, width, height, padding);
+  const frame = shadow ? odtPictureShadowBox(shadow, x, y, width, height) : {x, y, width, height};
+  const box = odtPictureContentBox(borders, frame.x, frame.y, frame.width, frame.height, padding);
   const sx = box.width / width, sy = box.height / height;
   const ops: PdfContentNode[] = [{kind: "graphics-group", ops: [
     {kind: "state-op", operator: "cm", operands: [sx, 0, 0, sy, box.x - x * sx, box.y - y * sy].map(value => cosNumber(value))}, image
   ]}];
-  for (const line of odtPictureBorderLines(borders ?? {}, x, y, width, height)) ops.push({kind: "graphics-group", ops: [
+  if (shadow) for (const rect of odtPictureShadowBox(shadow, x, y, width, height).rectangles) ops.push({kind: "graphics-group", ops: [
+    {kind: "state-op", operator: "rg", operands: shadow.color.map(value => cosNumber(value))},
+    {kind: "path-op", segments: [{kind: "rect", ...rect}], paint: "f"}
+  ]});
+  for (const line of odtPictureBorderLines(borders ?? {}, frame.x, frame.y, frame.width, frame.height)) ops.push({kind: "graphics-group", ops: [
     {kind: "state-op", operator: "RG", operands: line.color.map(value => cosNumber(value))},
     {kind: "state-op", operator: "w", operands: [cosNumber(line.width)]},
     ...(line.style === "dashed" ? [{kind: "state-op" as const, operator: "d", operands: [cosArray([8, 2.5].map(value => cosNumber(value))), cosNumber(0)]}] : []),

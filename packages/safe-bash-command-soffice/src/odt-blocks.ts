@@ -1,3 +1,4 @@
+import {odtPictureShadow} from "./odt-picture-shadow.js";
 import { invertPicturePixels } from "./odt-picture-inversion.js";
 import {odfBorders} from "./odp-cell-borders.js";
 import {odtPictureTone, applyPictureTone} from "./odt-picture-tone.js";
@@ -75,7 +76,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     // Writer applies local adjustments, not the named parent's values.
     const blue = word ? odtImageBlue(local && attribute(local, "blue")) : 0;
     const gamma = word ? odtImageGamma(local && attribute(local, "gamma")) : 1;
-    let mirror: string | undefined, clip: string | undefined, colorMode: string | undefined;
+    let mirror: string | undefined, clip: string | undefined, colorMode: string | undefined, shadow: string | undefined;
     let frameBorders: import("./odp-cell-borders.js").OdpCellBorders = {};
     let framePadding: OdtImageMargins = {};
     let result: OdtImageMargins = {}, remaining = styles.size + 1;
@@ -84,6 +85,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       const style = styles.get(`graphic:${name}`);
       if (!style) break;
       const properties = style.children.find(child => child.localName === "graphic-properties");
+      shadow ??= properties && attribute(properties, "shadow");
       mirror ??= properties && attribute(properties, "mirror");
       clip ??= properties && attribute(properties, "clip");
       colorMode ??= properties && attribute(properties, "color-mode");
@@ -98,6 +100,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       blue, gamma,
       clip: clip ?? (defaults && attribute(defaults, "clip")),
       colorMode: colorMode ?? (defaults && attribute(defaults, "color-mode")),
+      frameShadow: word ? odtPictureShadow(shadow) : undefined,
       frameBorders: Object.keys(frameBorders).length ? frameBorders : undefined,
       framePadding: Object.values(framePadding).some(value => value !== 0) ? framePadding : undefined,
       imageMargins: {...odtGraphicMargins(new Map(defaults?.attributes.map(item => [item.localName, item.value]))), ...result},
@@ -435,7 +438,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
               const image = frame(part);
               if (image && mixed && attribute(part, "anchor-type") === "as-char") {
                 styles.push({start: text.length, end: text.length + 1, bold: false, italic: false,
-                  image: {bytes: image.imageBytes!, framePadding: image.framePadding, frameBorders: image.frameBorders, opacity: image.imageOpacity, width: image.width!, height: image.height!, ...(image.rotation ? {rotation: image.rotation, margins: image.imageMargins} : {}), crop: image.crop, flipHorizontal: image.flipHorizontal}});
+                  image: {bytes: image.imageBytes!, frameShadow: image.frameShadow, framePadding: image.framePadding, frameBorders: image.frameBorders, opacity: image.imageOpacity, width: image.width!, height: image.height!, ...(image.rotation ? {rotation: image.rotation, margins: image.imageMargins} : {}), crop: image.crop, flipHorizontal: image.flipHorizontal}});
                 text += "\ufffc";
                 ignoreLeadingSpace = false;
               } else { flush(); if (image) blocks.push(image); }

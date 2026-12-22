@@ -1,3 +1,4 @@
+import {odtPictureShadowBox} from "./odt-picture-shadow.js";
 import {odtPictureBorderLines, odtPictureContentBox} from "./odt-picture-borders.js";
 import { pdfEncryption } from "./pdf-encryption.js";
 import { PdfFileSource, encryptRetainedPdfChunks } from "@poe-code/pdf-ast";
@@ -540,7 +541,7 @@ export class RetainedPdf {
       }
     }
   }
-  async image(image: NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>, placement: {x: number; y: number; width: number; height: number; rotation?: number}, crop?: RetainedImage["crop"], opacity = 1, frameBorders?: RetainedImage["frameBorders"], framePadding?: RetainedImage["framePadding"]): Promise<void> {
+  async image(image: NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>, placement: {x: number; y: number; width: number; height: number; rotation?: number}, crop?: RetainedImage["crop"], opacity = 1, frameBorders?: RetainedImage["frameBorders"], frameShadow?: RetainedImage["frameShadow"], framePadding?: RetainedImage["framePadding"]): Promise<void> {
     if (opacity === 0) return;
     if (image.chart) { await renderDocxChart(this, this.storage, image, placement, this.context); return; }
     const values = [image.width, image.height, image.components, Number(image.jpeg), image.position, image.size, image.alpha];
@@ -548,6 +549,14 @@ export class RetainedPdf {
     const rotation = placement.rotation ? docxImageRotationMatrix(placement.rotation, placement.x, placement.y, placement.width, placement.height).map(formatPdfNumber).join(" ") + " cm\n" : "";
     let {x, y, width, height} = placement;
     await this.append(`q\n${rotation}`);
+    if (frameShadow) {
+      const box = odtPictureShadowBox(frameShadow, Math.min(x, x + width), Math.min(y, y + height), Math.abs(width), Math.abs(height));
+      // Writer paints RGB frame edges, ignoring draw:shadow-opacity.
+      for (const rect of box.rectangles)
+        await this.append(`${frameShadow.color.join(" ")} rg\n${rect.x} ${rect.y} ${rect.width} ${rect.height} re f\n`);
+      x = box.x + (width < 0 ? box.width : 0); y = box.y + (height < 0 ? box.height : 0);
+      width = Math.sign(width) * box.width; height = Math.sign(height) * box.height;
+    }
     if (frameBorders || framePadding) {
       const left = Math.min(x, x + width), bottom = Math.min(y, y + height);
       for (const line of odtPictureBorderLines(frameBorders ?? {}, left, bottom, Math.abs(width), Math.abs(height)))

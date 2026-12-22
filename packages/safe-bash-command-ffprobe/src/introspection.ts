@@ -19,6 +19,21 @@ export function formatIntrospectionOutput(
   command: "ffmpeg" | "ffprobe" = "ffmpeg",
   target?: string
 ): string {
+  if ((flag === "-h" || flag === "-?" || flag === "-help" || flag === "--help") && target?.startsWith("muxer=")) {
+    const name = target.slice("muxer=".length);
+    const plugin = plugins.find(plugin => plugin.canMux && plugin.formatName.split(",").includes(name));
+    if (!plugin) return `Unknown format '${name}'.\n`;
+    const lines = [`Muxer ${name} [${plugin.formatLongName}]:`];
+    const extensions = name === "wav" ? plugin.extensions.filter(extension => extension === "wav") : plugin.extensions;
+    const mime = name === "wav" && plugin.mimeTypes.includes("audio/x-wav") ? "audio/x-wav" : plugin.mimeTypes[0];
+    if (extensions.length) lines.push(`    Common extensions: ${extensions.join(",")}.`);
+    if (mime) lines.push(`    Mime type: ${mime}.`);
+    if ((name === "wav" || name === "w64") && plugin.supportedAudioCodecs.includes("pcm_s16le")) {
+      lines.push("    Default audio codec: pcm_s16le.");
+    }
+    return lines.join("\n") + "\n";
+  }
+
   if ((flag === "-h" || flag === "-?" || flag === "-help" || flag === "--help") && target?.startsWith("filter=")) {
     const name = target.slice("filter=".length);
     if (!Object.values(mediaFilters).some(names => names.includes(name))) return `Unknown filter '${name}'.\n`;

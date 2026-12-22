@@ -12,6 +12,7 @@ flowchart LR
 
 | Task           | Use                                                         |
 | -------------- | ----------------------------------------------------------- |
+| Inspect a supported muxer | `ffprobe -hide_banner -h muxer=wav` (also `-help` and `--help`) |
 | Show the portable package license | `ffprobe -hide_banner -L` |
 | List supported stream dispositions | `ffprobe -dispositions` |
 | List audio layouts | `ffprobe -layouts` |

@@ -839,7 +839,7 @@ async function* lavfiSteps(
   const argsPart = eqIdx >= 0 ? spec.slice(eqIdx + 1) : "";
   if (filterName === "afirsrc") return yield* firSourceSteps(argsPart, budget, durationOverride);
   if (filterName === "aevalsrc") return yield* expressionSourceSteps(argsPart, budget, durationOverride);
-  if (filterName === "anoisesrc") return yield* noiseSourceSteps(argsPart, budget, durationOverride);
+  if (filterName === "anoisesrc") return yield* noiseSourceSteps(argsPart, budget, durationOverride, sourceFilters.length === 1 ? maxFrames : undefined);
   if (filterName === "sinc") return yield* sincSourceSteps(argsPart, budget, durationOverride);
   if (filterName === "hilbert") return yield* hilbertSourceSteps(argsPart, budget, durationOverride);
   const kv: Record<string, string> = {};
@@ -14461,11 +14461,25 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   videoSyncOptions.every(([specifier]) => ["", "v", "v:0", "0"].includes(specifier)) &&
                   ["auto", "-1", "passthrough", "0"].includes(videoSyncOptions.at(-1)?.[1] ?? defaultVideoSync)
                   ? maxVideoFrames : undefined;
+                // Direct PCM preserves source packet boundaries. Later samples remain
+                // necessary when filters, seeking, resampling or encoders reframe audio.
+                const generateAudioFrames = input !== undefined && inputs.length === 1 && outputs.length === 1 && input === inputs[0] &&
+                  pcmSampleFormat(`pcm_${outputFormat}`) !== undefined &&
+                  (audioCodec === undefined || pcmSampleFormat(audioCodec) !== undefined) &&
+                  maps.length <= 1 && maps.every(map => ["0", "0:a", "0:a:0", "0:0"].includes(map)) &&
+                  afFilters.length === 0 && filterComplex === undefined && audioRateOptions.length === 0 &&
+                  audioChannelOptions.length === 0 && audioBitstreamFilter === undefined &&
+                  outputSs === undefined && outputTo === undefined && outputDuration === undefined &&
+                  input.startSeconds === undefined && input.endRelativeSeconds === undefined &&
+                  input.endSeconds === undefined && input.durationSeconds === undefined &&
+                  !input.streamLoop && !input.timestampOffset && input.timestampScales.length === 0 &&
+                  encoderTimeBaseOptions.length === 0
+                  ? frameLimits.filter(([specifier]) => ["", "0", "a", "a:0"].includes(specifier)).at(-1)?.[1] : undefined;
                 const steps = lavfiSteps(filePath, budget, readInput, input?.durationSeconds !== undefined
                   ? (input.startSeconds ?? 0) + input.durationSeconds
                   : input?.endSeconds ?? (outputDuration !== undefined
                     ? (input?.startSeconds ?? 0) + (outputSs ?? 0) + outputDuration
-                    : outputTo !== undefined ? (input?.startSeconds ?? 0) + outputTo : undefined), generateFrames);
+                    : outputTo !== undefined ? (input?.startSeconds ?? 0) + outputTo : undefined), generateFrames ?? generateAudioFrames);
                 let step = await steps.next();
                 try {
                   while (!step.done) {

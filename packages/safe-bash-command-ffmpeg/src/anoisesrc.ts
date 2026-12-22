@@ -3,7 +3,7 @@ import { md5 } from "safe-bash-checksum-engine/md5";
 import { parseHlsDuration } from "safe-bash-command-ffprobe/media";
 import { parseFilterExpressionSteps } from "./filter-expression.js";
 
-export function* noiseSourceSteps(argument: string, budget: MediaBudgetTracker, durationOverride?: number): Generator<void, MediaDocument> {
+export function* noiseSourceSteps(argument: string, budget: MediaBudgetTracker, durationOverride?: number, maxFrames?: number): Generator<void, MediaDocument> {
   const values: Record<string, number> = { sample_rate: 48000, amplitude: 1, duration: 0, color: 0, seed: -1, nb_samples: 1024, density: 0.05 };
   const aliases: Record<string, string> = { r: "sample_rate", a: "amplitude", d: "duration", c: "color", colour: "color", s: "seed", n: "nb_samples" };
   const bounds: Record<string, [number, number]> = { sample_rate: [15, 2147483647], amplitude: [0, 1], duration: [0, Number.MAX_SAFE_INTEGER / 1e6],
@@ -28,7 +28,8 @@ export function* noiseSourceSteps(argument: string, budget: MediaBudgetTracker, 
   const frameSize = values.nb_samples!, density = values.density!;
   // Like the other lavfi sources, an otherwise unbounded source defaults to one second.
   const duration = Math.min(values.duration || Infinity, durationOverride ?? (values.duration || 1));
-  const totalSamples = Math.round(Math.round(duration * 1e6) * sampleRate / 1e6);
+  const totalSamples = Math.min(Math.round(Math.round(duration * 1e6) * sampleRate / 1e6),
+    maxFrames !== undefined && maxFrames >= 0 ? maxFrames * frameSize : Infinity);
   if (!Number.isSafeInteger(totalSamples) || totalSamples < 0) throw new Error("anoisesrc: invalid duration");
   budget.checkDuration(totalSamples / sampleRate);
   budget.checkSamples(Math.ceil(totalSamples / frameSize));

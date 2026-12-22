@@ -97,7 +97,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
       let hasStyle = false;
       if (text.styles) for await (const run of text.styles(snapshot, block)) {
-        if (run.image || run.uri || run.pageField || run.highlight || (run.documentField?.name === "bibliography-mark" || run.documentField?.name === "form-text") || run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign) { hasStyle = true; break; }
+        if (run.image || run.uri || run.pageField || run.highlight || (run.documentField?.name === "bibliography-mark" || run.documentField?.name === "form-text" || run.documentField?.name === "form-checkbox") || run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign) { hasStyle = true; break; }
       }
       let pageField: "PAGE" | "NUMPAGES" | false | undefined;
       let uri: {position: number; size: number} | undefined;
@@ -106,7 +106,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       let verticalAlign: "superscript" | "subscript" | undefined, strike: boolean | "double" | undefined, underline: number | undefined, autoKerning: boolean | undefined, bold: boolean | undefined, italic: boolean | undefined, family: string | undefined, size: number | undefined, color: string | undefined;
       if (hasStyle) for await (const run of text.styles!(snapshot, block)) {
         signal.throwIfAborted();
-        const field = (run.documentField?.name === "bibliography-mark" || run.documentField?.name === "form-text") ? run.documentField : undefined;
+        const field = (run.documentField?.name === "bibliography-mark" || run.documentField?.name === "form-text" || run.documentField?.name === "form-checkbox") ? run.documentField : undefined;
         const font = run.sourceFontFamily === "Calibri" ? undefined : run.sourceFontFamily;
         const fontSize = run.size === 11 ? undefined : run.size;
         const textColor = run.color;
@@ -117,7 +117,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
           if (pageField) yield encoder.encode("</w:fldSimple>");
           if (documentField?.id !== field?.id || documentField?.name !== field?.name) {
             if (documentField !== undefined) yield encoder.encode('<w:r><w:fldChar w:fldCharType="end"/></w:r>');
-            if (field) yield encoder.encode(`<w:r><w:fldChar w:fldCharType="begin">${field.name === "form-text" ? "<w:ffData><w:enabled/><w:textInput/></w:ffData>" : ""}</w:fldChar></w:r><w:r><w:instrText xml:space="preserve">${field.name === "form-text" ? "FORMTEXT" : escape(field.identifier)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`);
+            if (field) yield encoder.encode(`<w:r><w:fldChar w:fldCharType="begin">${field.name === "form-text" ? "<w:ffData><w:enabled/><w:textInput/></w:ffData>" : field.name === "form-checkbox" ? `<w:ffData><w:enabled/><w:checkBox><w:sizeAuto/>${field.checked ? "<w:checked/>" : ""}</w:checkBox></w:ffData>` : ""}</w:fldChar></w:r><w:r><w:instrText xml:space="preserve">${field.name === "form-text" ? "FORMTEXT" : field.name === "form-checkbox" ? "FORMCHECKBOX" : escape(field.identifier)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`);
             documentField = field;
           }
           if (uri?.position !== run.uri?.position || uri?.size !== run.uri?.size) {

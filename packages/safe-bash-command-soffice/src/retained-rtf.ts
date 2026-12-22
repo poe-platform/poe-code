@@ -88,7 +88,7 @@ export class RetainedRtfText {
     let alignment: "center" | "right" | "both" | undefined;
     let runScript = 0, runExpandedSpace = false, runAutoKerning = true, runNoLigatures = false, runStart = 0, runSize = 12, runRise = 0, runBold = false, runItalic = false, runStrike: boolean | "double" = false, runUnderline = 0, runFont = 0, runColor = 0, runHighlight = 0;
     let runFontPosition = 0, runFontSize = 0;
-    let runFormText = 0;
+    let runFormField = 0;
     let runField: "PAGE" | "NUMPAGES" | undefined;
     const finishRun = async (emptyField = false) => {
       if (runStart === length && !emptyField) return;
@@ -102,8 +102,8 @@ export class RetainedRtfText {
       await runs.set(row + 7n, runStrike === "double" ? 2n : runStrike ? 1n : 0n);
       await runs.set(row + 8n, BigInt(runUnderline));
       await runs.set(row + 9n, BigInt(Math.round(Math.abs(runRise) * 20) * 2 + (runRise < 0 ? 1 : 0)));
-      // 1/2 are page fields; larger values retain each text field identity.
-      await runs.set(row + 10n, runFormText ? BigInt(runFormText + 2) : runField === "PAGE" ? 2n : runField === "NUMPAGES" ? 1n : 0n);
+      // 1/2 are page fields; larger values retain form field identity and state.
+      await runs.set(row + 10n, runFormField ? BigInt(runFormField) : runField === "PAGE" ? 2n : runField === "NUMPAGES" ? 1n : 0n);
       await runs.set(row + 11n, BigInt(runUri));
       await runs.set(row + 12n, BigInt(runHighlight));
       await runs.set(row + 13n, BigInt(runFontPosition)); await runs.set(row + 14n, BigInt(runFontSize));
@@ -313,7 +313,7 @@ export class RetainedRtfText {
         }
         else {
           const whitespace = step.value.trim().length === 0;
-          if (step.formText || start !== undefined || !whitespace || (pdf || html || docx && !inRow) && step.value === "\n" || docx && !inRow && step.value === "\t") {
+          if (step.formField || start !== undefined || !whitespace || (pdf || html || docx && !inRow) && step.value === "\n" || docx && !inRow && step.value === "\t") {
             start ??= length;
             const citation = step.uri ? Number(await citationIds.get(BigInt(step.uri)) ?? 0n) : 0;
             const uri = step.uri ? Number(await links.get(BigInt(step.uri)) ?? 0n) : 0;
@@ -323,14 +323,16 @@ export class RetainedRtfText {
             const {size, baselineRise} = step.script && !script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, docxFontFamilies[font]!) : {size: step.size, baselineRise: step.baselineRise};
             const color = docx && step.autoColor ? 0x1000000 : step.color;
             const expandedSpace = !!step.expandedSpace && docxFontFamilies[font] !== "Courier";
-            if (runFormText !== (step.formText ?? 0) || runScript !== script || runCitation !== citation || runFontPosition !== fontPosition || runFontSize !== fontSize || runExpandedSpace !== expandedSpace || runAutoKerning !== step.autoKerning || runNoLigatures !== (pdf && step.nonzeroTracking) || runUri !== uri || step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runBold !== step.bold || runItalic !== step.italic || runStrike !== step.strike || runUnderline !== step.underline || runColor !== color || runHighlight !== step.highlight) {
-              await finishRun(); runFormText = step.formText ?? 0; runScript = script; runCitation = citation; runFontPosition = fontPosition; runFontSize = fontSize; runExpandedSpace = expandedSpace; runAutoKerning = step.autoKerning; runNoLigatures = pdf && step.nonzeroTracking; runUri = uri; runField = step.pageField; runSize = size; runRise = baselineRise; runBold = step.bold; runItalic = step.italic; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = color; runHighlight = step.highlight;
+            // Multiples of three retain text fields; offsets one/two retain unchecked/checked fields.
+            const formField = step.formField ? step.formField.id * 3 + (step.formField.name === "form-checkbox" ? step.formField.checked ? 2 : 1 : 0) : 0;
+            if (runFormField !== formField || runScript !== script || runCitation !== citation || runFontPosition !== fontPosition || runFontSize !== fontSize || runExpandedSpace !== expandedSpace || runAutoKerning !== step.autoKerning || runNoLigatures !== (pdf && step.nonzeroTracking) || runUri !== uri || step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runBold !== step.bold || runItalic !== step.italic || runStrike !== step.strike || runUnderline !== step.underline || runColor !== color || runHighlight !== step.highlight) {
+              await finishRun(); runFormField = formField; runScript = script; runCitation = citation; runFontPosition = fontPosition; runFontSize = fontSize; runExpandedSpace = expandedSpace; runAutoKerning = step.autoKerning; runNoLigatures = pdf && step.nonzeroTracking; runUri = uri; runField = step.pageField; runSize = size; runRise = baselineRise; runBold = step.bold; runItalic = step.italic; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = color; runHighlight = step.highlight;
             }
             const bytes = encoder.encode(step.value);
             for (const byte of bytes) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
             // A zero-length run anchors an empty editable result.
-            if (step.formText && !step.value) await finishRun(true);
-            if (step.formText || !whitespace || (pdf || docx && !inRow) && step.value === "\n" || docx && !inRow && step.value === "\t") end = length;
+            if (step.formField && !step.value) await finishRun(true);
+            if (step.formField || !whitespace || (pdf || docx && !inRow) && step.value === "\n" || docx && !inRow && step.value === "\t") end = length;
           }
         }
         next = steps.next();
@@ -458,7 +460,7 @@ export class RetainedRtfText {
       const sourceFontFamily = fontSize ? new TextDecoder().decode(await this.storage.read(Number(await this.runs.get(at + 13n)), fontSize)) : undefined;
       const citationId = Number(await this.citationRuns.get(BigInt(run)) ?? 0n);
       const field = Number(await this.runs.get(at + 10n));
-      const documentField = field > 2 ? {name: "form-text" as const, id: field - 2, fixed: false} : citationId ? {name: "bibliography-mark" as const, id: citationId, fixed: false,
+      const documentField = field > 2 ? (field % 3 ? {name: "form-checkbox" as const, id: Math.floor(field / 3), fixed: false, checked: field % 3 === 2} : {name: "form-text" as const, id: field / 3, fixed: false}) : citationId ? {name: "bibliography-mark" as const, id: citationId, fixed: false,
         identifier: new TextDecoder().decode(await this.storage.read(Number(await this.citations.get(BigInt(citationId * 2))), Number(await this.citations.get(BigInt(citationId * 2 + 1)))))} : undefined;
       const uriId = Number(await this.runs.get(at + 11n));
       const uriSize = uriId ? Number(await this.uris.get(BigInt(uriId * 2 + 1))) : 0;

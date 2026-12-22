@@ -97,7 +97,7 @@ for (const route of ["command", "sync"] as const) {
     assert.equal(actual.textInputs, 1);
   });
   it(`keeps unrelated and oversized instructions as cached text (${route})`, async () => {
-    const input = encode(String.raw`{\rtf1 ${["FORMCHECKBOX", "FORMDROPDOWN", "FORMTEXT extra", "FORMTEXT".padEnd(300)].map(instruction => field("Cache", instruction)).join("")}}`);
+    const input = encode(String.raw`{\rtf1 ${["FORMCHECKBOX extra", "FORMDROPDOWN", "FORMTEXT extra", "FORMTEXT".padEnd(300)].map(instruction => field("Cache", instruction)).join("")}}`);
     const actual = inspect(await convert(input, route));
     assert.deepEqual(actual.fields, []);
     assert.deepEqual(actual.paragraphs, ["Cache".repeat(4)]);

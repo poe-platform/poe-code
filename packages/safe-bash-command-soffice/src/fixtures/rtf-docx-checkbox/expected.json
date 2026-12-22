@@ -1,0 +1,102 @@
+[
+  {
+    "name": "minimal-checkbox-off",
+    "inputSHA256": "540447653a7d8d1ba1fdf941f21ebe86c5dc419ee9aff8793842e652155e10a1",
+    "referenceSHA256": "ba6c5b6277f301ed3e905ac3f48888cfb93a1de35c1bf0eb24b38840cc674dba",
+    "instructions": [
+      "FORMCHECKBOX"
+    ],
+    "markers": [
+      "begin",
+      "separate",
+      "end"
+    ],
+    "checked": [
+      false
+    ],
+    "paragraphs": [
+      "Before  After",
+      "Unchanged ordinary text."
+    ]
+  },
+  {
+    "name": "minimal-checkbox-on",
+    "inputSHA256": "d62d25333e0861dae46ab8542f5c8a9ad367f5a0e22723b15aa93551c4ac950d",
+    "referenceSHA256": "f929e6b08482ec624e9105c52c66651133dd41eb9c9a349aa8de516136e4f428",
+    "instructions": [
+      "FORMCHECKBOX"
+    ],
+    "markers": [
+      "begin",
+      "separate",
+      "end"
+    ],
+    "checked": [
+      true
+    ],
+    "paragraphs": [
+      "Before  After",
+      "Unchanged ordinary text."
+    ]
+  },
+  {
+    "name": "import-checkbox-off",
+    "inputSHA256": "f16e69297a0297b3521f73692de8ea0505d232a11ccb30fbbd2674113ef7ab95",
+    "referenceSHA256": "f78bccc78d939c23e219a583139fbe09065ccbbc3947f271ee0fff50e8394888",
+    "instructions": [
+      "FORMCHECKBOX"
+    ],
+    "markers": [
+      "begin",
+      "separate",
+      "end"
+    ],
+    "checked": [
+      false
+    ],
+    "paragraphs": [
+      "Before  After",
+      "Unchanged ordinary text."
+    ]
+  },
+  {
+    "name": "import-checkbox-on",
+    "inputSHA256": "f16e69297a0297b3521f73692de8ea0505d232a11ccb30fbbd2674113ef7ab95",
+    "referenceSHA256": "f78bccc78d939c23e219a583139fbe09065ccbbc3947f271ee0fff50e8394888",
+    "instructions": [
+      "FORMCHECKBOX"
+    ],
+    "markers": [
+      "begin",
+      "separate",
+      "end"
+    ],
+    "checked": [
+      false
+    ],
+    "paragraphs": [
+      "Before  After",
+      "Unchanged ordinary text."
+    ]
+  },
+  {
+    "name": "import-checkbox-default",
+    "inputSHA256": "f16e69297a0297b3521f73692de8ea0505d232a11ccb30fbbd2674113ef7ab95",
+    "referenceSHA256": "f78bccc78d939c23e219a583139fbe09065ccbbc3947f271ee0fff50e8394888",
+    "instructions": [
+      "FORMCHECKBOX"
+    ],
+    "markers": [
+      "begin",
+      "separate",
+      "end"
+    ],
+    "checked": [
+      false
+    ],
+    "paragraphs": [
+      "Before  After",
+      "Unchanged ordinary text."
+    ]
+  }
+]

@@ -1719,6 +1719,19 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   let layout = docxStoryLayout(width, height, stories, 1, storyPageCount, 1 + pageNumberOffset, currentSize.margins, 1, pageNumberFormat);
   let imageAdvance = 0, imageLineHeight = 0, imageLineAscent = 0, imageLineOffset = 0;
   const storyImages = new Map<Uint8Array, ReturnType<typeof doc.embedPng>>();
+  const pictureOpacity = (opacity: number | undefined) => {
+    if (opacity === undefined || opacity === 1) return;
+    const resources = page.getResourcesDict();
+    const states = doc.cos.resolveDict(dictGet(resources, "ExtGState")) ?? cosDict({});
+    const name = `PictureAlpha${Math.round(opacity * 100)}`;
+    dictSet(states, name, cosDict({ca: cosNumber(opacity)}));
+    dictSet(resources, "ExtGState", states);
+    const nodes = page.getContentAst(), image = nodes.pop()!;
+    nodes.push({kind: "graphics-group", ops: [
+      {kind: "state-op", operator: "gs", operands: [cosName(name)]}, image
+    ]});
+    page.setContentAst(nodes);
+  };
   let columnTop = layout.top, columnBottom = layout.top, lineNumber = currentSize.lineNumbering?.start ?? 0;
   const addPage = () => {
     if (doc.pageCount && currentSize.lineNumbering?.restart === "newPage") lineNumber = 0;
@@ -3667,26 +3680,29 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (active?.image) {
                 const {bytes, width, height, margins} = active.image;
                 const imageLeft = x + (margins?.left ?? 0), imageBottom = y + (margins?.bottom ?? 0);
-                const png = bytes[0] === 0x89 && bytes[1] === 0x50;
-                if (!png) decodeJpegImage(bytes);
-                const embedded = png ? doc.embedPng(bytes) : doc.embedJpg(bytes);
-                const crop = active.image.crop;
-                const imageWidth = (crop ? width * 100000 / (100000 - crop[0] - crop[2]) : width) * (active.image.flipHorizontal ? -1 : 1);
-                const imageHeight = crop ? height * 100000 / (100000 - crop[1] - crop[3]) : height;
-                page.drawImage(embedded, {x: imageLeft + (active.image.flipHorizontal ? width : 0) - imageWidth * (crop?.[0] ?? 0) / 100000, y: imageBottom - imageHeight * (crop?.[3] ?? 0) / 100000, width: imageWidth, height: imageHeight});
-                if (crop?.some(value => value !== 0)) {
-                  const nodes = page.getContentAst(), image = nodes.pop()!;
-                  nodes.push({kind: "graphics-group", ops: [
-                    {kind: "path-op", segments: [{kind: "rect", x: imageLeft, y: imageBottom, width, height}], paint: "n", clip: "W"}, image
-                  ]});
-                  page.setContentAst(nodes);
-                }
-                if (active.image.rotation) {
-                  const nodes = page.getContentAst(), drawing = nodes.pop()!;
-                  nodes.push({kind: "graphics-group", ops: [
-                    {kind: "state-op", operator: "cm", operands: docxImageRotationMatrix(active.image.rotation, imageLeft, imageBottom, width, height).map(value => cosNumber(value))}, drawing
-                  ]});
-                  page.setContentAst(nodes);
+                if (active.image.opacity !== 0) {
+                  const png = bytes[0] === 0x89 && bytes[1] === 0x50;
+                  if (!png) decodeJpegImage(bytes);
+                  const embedded = png ? doc.embedPng(bytes) : doc.embedJpg(bytes);
+                  const crop = active.image.crop;
+                  const imageWidth = (crop ? width * 100000 / (100000 - crop[0] - crop[2]) : width) * (active.image.flipHorizontal ? -1 : 1);
+                  const imageHeight = crop ? height * 100000 / (100000 - crop[1] - crop[3]) : height;
+                  page.drawImage(embedded, {x: imageLeft + (active.image.flipHorizontal ? width : 0) - imageWidth * (crop?.[0] ?? 0) / 100000, y: imageBottom - imageHeight * (crop?.[3] ?? 0) / 100000, width: imageWidth, height: imageHeight});
+                  if (crop?.some(value => value !== 0)) {
+                    const nodes = page.getContentAst(), image = nodes.pop()!;
+                    nodes.push({kind: "graphics-group", ops: [
+                      {kind: "path-op", segments: [{kind: "rect", x: imageLeft, y: imageBottom, width, height}], paint: "n", clip: "W"}, image
+                    ]});
+                    page.setContentAst(nodes);
+                  }
+                  if (active.image.rotation) {
+                    const nodes = page.getContentAst(), drawing = nodes.pop()!;
+                    nodes.push({kind: "graphics-group", ops: [
+                      {kind: "state-op", operator: "cm", operands: docxImageRotationMatrix(active.image.rotation, imageLeft, imageBottom, width, height).map(value => cosNumber(value))}, drawing
+                    ]});
+                    page.setContentAst(nodes);
+                  }
+                  pictureOpacity(active.image.opacity);
                 }
                 x += width + (margins?.left ?? 0) + (margins?.right ?? 0);
               } else if (active?.math) {
@@ -4673,7 +4689,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const isJpg = b.length > 3 && b[0] === 0xff && b[1] === 0xd8;
       if (!isPng && !isJpg) throw new Error("Unsupported DOCX image");
       if (isJpg) decodeJpegImage(b);
-      const embedded = isPng ? doc.embedPng(b) : doc.embedJpg(b);
+      const embedded = block.imageOpacity === 0 ? undefined : isPng ? doc.embedPng(b) : doc.embedJpg(b);
       const w = block.width ?? 400;
       const h = block.height ?? 210;
       const margins = block.imageMargins;
@@ -4723,21 +4739,24 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         imageX -= imageWidth * crop[0] / 100000;
         imageY -= imageHeight * crop[3] / 100000;
       }
-      page.drawImage(embedded, {x: imageX, y: imageY, width: imageWidth, height: imageHeight});
-      if (crop) {
-        const nodes = page.getContentAst(), image = nodes.pop()!;
-        nodes.push({kind: "graphics-group", ops: [
-          {kind: "path-op", segments: [{kind: "rect", x: imageLeft, y: imageTop - h, width: w, height: h}], paint: "n", clip: "W"},
-          image
-        ]});
-        page.setContentAst(nodes);
-      }
-      if (block.rotation) {
-        const content = page.getContentAst(), drawing = content.pop()!;
-        content.push({kind: "graphics-group", ops: [
-          {kind: "state-op", operator: "cm", operands: docxImageRotationMatrix(block.rotation, imageLeft, imageTop - h, w, h).map(value => cosNumber(value))}, drawing
-        ]});
-        page.setContentAst(content);
+      if (embedded) {
+        page.drawImage(embedded, {x: imageX, y: imageY, width: imageWidth, height: imageHeight});
+        if (crop) {
+          const nodes = page.getContentAst(), image = nodes.pop()!;
+          nodes.push({kind: "graphics-group", ops: [
+            {kind: "path-op", segments: [{kind: "rect", x: imageLeft, y: imageTop - h, width: w, height: h}], paint: "n", clip: "W"},
+            image
+          ]});
+          page.setContentAst(nodes);
+        }
+        if (block.rotation) {
+          const content = page.getContentAst(), drawing = content.pop()!;
+          content.push({kind: "graphics-group", ops: [
+            {kind: "state-op", operator: "cm", operands: docxImageRotationMatrix(block.rotation, imageLeft, imageTop - h, w, h).map(value => cosNumber(value))}, drawing
+          ]});
+          page.setContentAst(content);
+        }
+        pictureOpacity(block.imageOpacity);
       }
       tags?.add(page, blockIndex, "Figure", contentStart, block.alt);
       if (!block.pagePosition) {

@@ -539,13 +539,15 @@ export class RetainedPdf {
       }
     }
   }
-  async image(image: NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>, placement: {x: number; y: number; width: number; height: number; rotation?: number}, crop?: RetainedImage["crop"]): Promise<void> {
+  async image(image: NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>, placement: {x: number; y: number; width: number; height: number; rotation?: number}, crop?: RetainedImage["crop"], opacity = 1): Promise<void> {
+    if (opacity === 0) return;
     if (image.chart) { await renderDocxChart(this, this.storage, image, placement, this.context); return; }
     const values = [image.width, image.height, image.components, Number(image.jpeg), image.position, image.size, image.alpha];
     for (const [offset, value] of values.entries()) await this.images.set(BigInt(this.imageCount * 7 + offset), BigInt(value));
     const rotation = placement.rotation ? docxImageRotationMatrix(placement.rotation, placement.x, placement.y, placement.width, placement.height).map(formatPdfNumber).join(" ") + " cm\n" : "";
     let {x, y, width, height} = placement;
     await this.append(`q\n${rotation}`);
+    if (opacity < 1) await this.fillOpacity(opacity);
     if (crop?.some(value => value !== 0)) {
       await this.append(`${formatPdfNumber(x)} ${formatPdfNumber(y)} ${formatPdfNumber(width)} ${formatPdfNumber(height)} re\nW n\n`);
       width *= 100000 / (100000 - crop[0] - crop[2]);

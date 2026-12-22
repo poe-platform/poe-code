@@ -9,7 +9,7 @@ import type { OdtTextTransform } from "./retained-odt-fonts.js";
 import { docxDisplayUppercase } from "./docx-small-caps.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import type { DocBlock } from "./html.js";
-import { grayscalePicturePixels, watermarkPicturePixels, monochromePicturePixels, odtImagePath, odtImagePlacement, odtGraphicMargins, odtImageCrop, type OdtImageMargins } from "./odt-image.js";
+import { odtPictureOpacity, grayscalePicturePixels, watermarkPicturePixels, monochromePicturePixels, odtImagePath, odtImagePlacement, odtGraphicMargins, odtImageCrop, type OdtImageMargins } from "./odt-image.js";
 import { readImageMetadata, decodePngImage, decodeJpegImage, encodePngImage } from "@poe-code/image-ast";
 
 export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string, Uint8Array>): DocBlock[] {
@@ -298,6 +298,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     const crop = clip === undefined ? undefined : odtImageCrop(clip, readImageMetadata(imageBytes));
     const localName = attribute(element, "style-name");
     const local = word && localName !== undefined ? styles.get(`graphic:${localName}`)?.children.find(child => child.localName === "graphic-properties") : undefined;
+    const imageOpacity = odtPictureOpacity(local && attribute(local, "image-opacity"));
     const tone = local ? odtPictureTone(attribute(local, "luminance"), attribute(local, "contrast"), attribute(local, "green")) : undefined;
     if (tone || colorMode === "greyscale" || colorMode === "watermark" || colorMode?.trim() === "mono") {
       const decoded = imageBytes[0] === 137 ? decodePngImage(imageBytes) : decodeJpegImage(imageBytes);
@@ -309,7 +310,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     }
     const placement = odtImagePlacement(attribute(element, "width"), attribute(element, "height"), attribute(element, "anchor-type"), attribute(element, "x"), attribute(element, "y"));
     const rotation = word ? odtImageRotation(placement, properties.imageMargins, attribute(element, "transform")) : 0;
-    return {kind: "image", imageBytes, ...(crop ? {crop} : {}), ...properties, ...placement, rotation};
+    return {kind: "image", imageOpacity, imageBytes, ...(crop ? {crop} : {}), ...properties, ...placement, rotation};
   };
   const stylesByName = styles;
   const visit = (element: XmlElement, inBody = false) => {
@@ -416,7 +417,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
               const image = frame(part);
               if (image && mixed && attribute(part, "anchor-type") === "as-char") {
                 styles.push({start: text.length, end: text.length + 1, bold: false, italic: false,
-                  image: {bytes: image.imageBytes!, width: image.width!, height: image.height!, ...(image.rotation ? {rotation: image.rotation, margins: image.imageMargins} : {}), crop: image.crop, flipHorizontal: image.flipHorizontal}});
+                  image: {bytes: image.imageBytes!, opacity: image.imageOpacity, width: image.width!, height: image.height!, ...(image.rotation ? {rotation: image.rotation, margins: image.imageMargins} : {}), crop: image.crop, flipHorizontal: image.flipHorizontal}});
                 text += "\ufffc";
                 ignoreLeadingSpace = false;
               } else { flush(); if (image) blocks.push(image); }

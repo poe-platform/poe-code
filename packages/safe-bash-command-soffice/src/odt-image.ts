@@ -41,6 +41,16 @@ export function odtImagePlacement(width: string | undefined, height: string | un
 
 export type OdtImageMargins = {left?: number; top?: number; right?: number; bottom?: number};
 
+/** Writer quantizes transparency to a byte, then truncates PDF transparency percent. */
+export function odtPictureOpacity(value: string | undefined): number {
+  if (value === undefined) return 1;
+  value = value.trim();
+  const percent = value.endsWith("%") && value.slice(0, -1).trim() ? Number(value.slice(0, -1)) : NaN;
+  if (!Number.isFinite(percent) || percent < 0 || percent > 100) throw new Error("Invalid ODT picture opacity");
+  const transparency = Math.round(Math.trunc(100 - percent) * 2.55);
+  return (100 - Math.trunc(transparency * 100 / 255)) / 100;
+}
+
 export function odtGraphicMargins(attributes: ReadonlyMap<string, string>): OdtImageMargins {
   const margins: OdtImageMargins = {};
   for (const side of ["left", "top", "right", "bottom"] as const) {

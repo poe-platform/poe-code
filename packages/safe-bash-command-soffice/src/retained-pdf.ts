@@ -633,7 +633,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         width: image.flipHorizontal ? -image.width : image.width,
         height: image.flipVertical ? -image.height : image.height,
         rotation: image.rotation ?? 0
-      }, docxImagePdfCrop(image));
+      }, docxImagePdfCrop(image), image.opacity);
       if (clipImage) await pdf.append("Q\n");
       if (pdf.tags) await pdf.append(pdf.tags.end());
       if (!image.pagePosition) {
@@ -1215,7 +1215,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   width: image.flipHorizontal ? -image.width : image.width,
                   height: image.flipVertical ? -image.height : image.height,
                   rotation: image.rotation ?? 0
-                }, docxImagePdfCrop(image));
+                }, docxImagePdfCrop(image), image.opacity);
                 if (pdf.tags) { await pdf.append(pdf.tags.end()); await pdf.append(await pdf.tags.begin(0, undefined, cellTag)); }
                 runX += image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0);
                 previousSpacing = 0; previousCharacter = ""; trackedGlyphs = undefined; paintedX = undefined;
@@ -1374,7 +1374,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               width: image.flipHorizontal ? -imageWidth : imageWidth,
               height: image.flipVertical ? -imageHeight : imageHeight,
               rotation: image.rotation ?? 0
-            }, docxImagePdfCrop(image));
+            }, docxImagePdfCrop(image), image.opacity);
             await pdf.append("Q\n");
             imageTop -= imageHeight;
           }
@@ -3065,7 +3065,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               x: left + (image.flipHorizontal ? image.width : 0), y: bottom + (image.flipVertical ? image.height : 0),
               width: image.flipHorizontal ? -image.width : image.width, height: image.flipVertical ? -image.height : image.height,
               rotation: image.rotation ?? 0
-            }, docxImagePdfCrop(image));
+            }, docxImagePdfCrop(image), image.opacity);
             if (pdf.tags) await pdf.append(pdf.tags.end());
           }
           await pdf.append("BT\n");
@@ -3582,7 +3582,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 width: image.flipHorizontal ? -image.width : image.width,
                 height: image.flipVertical ? -image.height : image.height,
                 rotation: image.rotation ?? 0
-              }, docxImagePdfCrop(image));
+              }, docxImagePdfCrop(image), image.opacity);
               if (pdf.tags) await pdf.append(pdf.tags.end());
               x += image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0);
               await pdf.append(`BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);

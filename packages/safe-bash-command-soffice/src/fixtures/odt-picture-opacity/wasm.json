@@ -1,0 +1,582 @@
+[
+  {
+    "name": "png-baseline",
+    "kind": "png",
+    "alpha": 1,
+    "pixels": [
+      [
+        225,
+        35,
+        45
+      ],
+      [
+        30,
+        185,
+        65
+      ],
+      [
+        25,
+        70,
+        220
+      ],
+      [
+        240,
+        195,
+        25
+      ]
+    ],
+    "inputSha256": "6e6cb448cf9f2b1b2d6dc198eacc8cd1b898ea404a75108373b4aa7cce14b574",
+    "pdfSha256": "a41b85a2eb8104c8112f9ac42dd9da4a942fb3a1815ddd6ca120c6a395b99a27"
+  },
+  {
+    "name": "png-opacity25",
+    "kind": "png",
+    "alpha": 0.26,
+    "pixels": [
+      [
+        247,
+        198,
+        201
+      ],
+      [
+        197,
+        237,
+        206
+      ],
+      [
+        195,
+        207,
+        246
+      ],
+      [
+        251,
+        239,
+        195
+      ]
+    ],
+    "inputSha256": "5c42701969e8c50775893104cd37975fdfa8f44c30d97361fa3204b834166351",
+    "pdfSha256": "7c6cbf4becf49afc1cf2074e80ecb0077542c93d5147a22e45a855b67b123895"
+  },
+  {
+    "name": "png-opacity50",
+    "kind": "png",
+    "alpha": 0.51,
+    "pixels": [
+      [
+        239,
+        142,
+        147
+      ],
+      [
+        139,
+        218,
+        157
+      ],
+      [
+        137,
+        160,
+        236
+      ],
+      [
+        246,
+        223,
+        137
+      ]
+    ],
+    "inputSha256": "820c615ebf8e4178ee9f60f288aeaec4d1f82bfa8dd3081d2721789abef9c5aa",
+    "pdfSha256": "bcbac38156a6a50fe8483a980a20f227270501a9f81cac287cd8ab21598747f5"
+  },
+  {
+    "name": "png-opacity0",
+    "kind": "png",
+    "alpha": 0,
+    "pixels": [
+      [
+        255,
+        255,
+        255
+      ],
+      [
+        255,
+        255,
+        255
+      ],
+      [
+        255,
+        255,
+        255
+      ],
+      [
+        255,
+        255,
+        255
+      ]
+    ],
+    "inputSha256": "ecc32119396d863532d5918760c850064e9008c24d6e1516bbadef38953dd30b",
+    "pdfSha256": "c38045b2463fd296cb6e8ee419499de380059086f30347546d7b80dbfb019935"
+  },
+  {
+    "name": "png-opacity100",
+    "kind": "png",
+    "alpha": 1,
+    "pixels": [
+      [
+        225,
+        35,
+        45
+      ],
+      [
+        30,
+        185,
+        65
+      ],
+      [
+        25,
+        70,
+        220
+      ],
+      [
+        240,
+        195,
+        25
+      ]
+    ],
+    "inputSha256": "6e6cb448cf9f2b1b2d6dc198eacc8cd1b898ea404a75108373b4aa7cce14b574",
+    "pdfSha256": "eb2c3d08c1c223589194a843939e8b82e1a911ca28ad0f33ad02734f390e170d"
+  },
+  {
+    "name": "jpeg-baseline",
+    "kind": "jpeg",
+    "alpha": 1,
+    "pixels": [
+      [
+        225,
+        35,
+        45
+      ],
+      [
+        30,
+        185,
+        65
+      ],
+      [
+        25,
+        70,
+        221
+      ],
+      [
+        239,
+        195,
+        24
+      ]
+    ],
+    "inputSha256": "fb590ccae5637015a71e06788a1d76e4499c193edcc2ae15289237c34e263d7e",
+    "pdfSha256": "f398365ee46f0d219914fbb6185b2fc85845d32bf85f75cc53703ca8ff6ed9ba"
+  },
+  {
+    "name": "jpeg-opacity25",
+    "kind": "jpeg",
+    "alpha": 0.26,
+    "pixels": [
+      [
+        247,
+        198,
+        201
+      ],
+      [
+        197,
+        237,
+        206
+      ],
+      [
+        195,
+        207,
+        246
+      ],
+      [
+        251,
+        239,
+        195
+      ]
+    ],
+    "inputSha256": "8995798d5d13274b838743263030ece300f9c9d6171d97a3be59247301051d70",
+    "pdfSha256": "accde7b1d6948db06191ef6f540dfc165801e8816d07b8d1a40f5733c038abb4"
+  },
+  {
+    "name": "jpeg-opacity50",
+    "kind": "jpeg",
+    "alpha": 0.51,
+    "pixels": [
+      [
+        239,
+        142,
+        147
+      ],
+      [
+        139,
+        218,
+        157
+      ],
+      [
+        137,
+        160,
+        237
+      ],
+      [
+        246,
+        223,
+        136
+      ]
+    ],
+    "inputSha256": "c72acdef9a151490738b2c1830cf58f7daf2719d673b5f110187ba12edf832be",
+    "pdfSha256": "86ba34daf252ac30a09048b7960d88cc2ff7b3c01d136e24f290862836d639c9"
+  },
+  {
+    "name": "jpeg-opacity0",
+    "kind": "jpeg",
+    "alpha": 0,
+    "pixels": [
+      [
+        255,
+        255,
+        255
+      ],
+      [
+        255,
+        255,
+        255
+      ],
+      [
+        255,
+        255,
+        255
+      ],
+      [
+        255,
+        255,
+        255
+      ]
+    ],
+    "inputSha256": "2b4da888fe0ef01b7f85d089fc4a8d4295addbb40e4a2b4f680114b18175ca37",
+    "pdfSha256": "f8ab5ad4a65ff6184c27170d25936fc25321061cfcd872de9117b7551d432698"
+  },
+  {
+    "name": "jpeg-opacity100",
+    "kind": "jpeg",
+    "alpha": 1,
+    "pixels": [
+      [
+        225,
+        35,
+        45
+      ],
+      [
+        30,
+        185,
+        65
+      ],
+      [
+        25,
+        70,
+        221
+      ],
+      [
+        239,
+        195,
+        24
+      ]
+    ],
+    "inputSha256": "fb590ccae5637015a71e06788a1d76e4499c193edcc2ae15289237c34e263d7e",
+    "pdfSha256": "b8c13b8973ba64f9df582dbdf733884cd63bafdfddbc528976ede97d39a5cdaa"
+  },
+  {
+    "name": "png-tinted-opacity50",
+    "kind": "png",
+    "alpha": 0.51,
+    "pixels": [
+      [
+        217,
+        128,
+        141
+      ],
+      [
+        117,
+        204,
+        151
+      ],
+      [
+        115,
+        146,
+        230
+      ],
+      [
+        224,
+        209,
+        131
+      ]
+    ],
+    "inputSha256": "2f9ae785732915b612abe60bb7b6722641c9edaf6d827da6d1a13675b23f8a8a",
+    "pdfSha256": "c97329bf7291623523c6d8a0a03651c0cecad7cc06c93ce6653f187211c4c2b3"
+  },
+  {
+    "name": "png-tinted-opacity0",
+    "kind": "png",
+    "alpha": 0,
+    "pixels": [
+      [
+        208,
+        224,
+        240
+      ],
+      [
+        208,
+        224,
+        240
+      ],
+      [
+        208,
+        224,
+        240
+      ],
+      [
+        208,
+        224,
+        240
+      ]
+    ],
+    "inputSha256": "f4d0ba2496f3b41f9c1de25e8772c6727c6249acf12fb92eb9b33b4f4245fea2",
+    "pdfSha256": "83fb6c348f333240bf952f05cb8fcb65f7486bfec089261d092e4238c7a67ba1"
+  },
+  {
+    "name": "png-tinted-opacity100",
+    "kind": "png",
+    "alpha": 1,
+    "pixels": [
+      [
+        225,
+        35,
+        45
+      ],
+      [
+        30,
+        185,
+        65
+      ],
+      [
+        25,
+        70,
+        220
+      ],
+      [
+        240,
+        195,
+        25
+      ]
+    ],
+    "inputSha256": "6abe999e4bf800c9c6cbac59be36840480adcb2df15c43cf63c47fa1838b6543",
+    "pdfSha256": "ada5a3f8046963f59361e3f0da633b03bbb7a6c002edaf4c5db329aeebdaa5f0"
+  },
+  {
+    "name": "jpeg-tinted-opacity50",
+    "kind": "jpeg",
+    "alpha": 0.51,
+    "pixels": [
+      [
+        217,
+        128,
+        141
+      ],
+      [
+        117,
+        204,
+        151
+      ],
+      [
+        115,
+        146,
+        231
+      ],
+      [
+        224,
+        209,
+        130
+      ]
+    ],
+    "inputSha256": "5a8a58aa1f867f95c6d3984685220fc9a47d0a3fd84dba809db1e8b028b2be95",
+    "pdfSha256": "8d1dc42c1526eb78c4163215e15f7e3d8a128e675b77ef85e28f1871443813ea"
+  },
+  {
+    "name": "jpeg-tinted-opacity0",
+    "kind": "jpeg",
+    "alpha": 0,
+    "pixels": [
+      [
+        208,
+        224,
+        240
+      ],
+      [
+        208,
+        224,
+        240
+      ],
+      [
+        208,
+        224,
+        240
+      ],
+      [
+        208,
+        224,
+        240
+      ]
+    ],
+    "inputSha256": "29d4f9542e513116cce6df90c865a124d40b606b35a4787b421c7a17fa9d5e98",
+    "pdfSha256": "d1b06750434fe86876a0da055e82eb101f030f99112653b2b23b49e6ffc1beae"
+  },
+  {
+    "name": "jpeg-tinted-opacity100",
+    "kind": "jpeg",
+    "alpha": 1,
+    "pixels": [
+      [
+        225,
+        35,
+        45
+      ],
+      [
+        30,
+        185,
+        65
+      ],
+      [
+        25,
+        70,
+        221
+      ],
+      [
+        239,
+        195,
+        24
+      ]
+    ],
+    "inputSha256": "2cb5123e00e5a569257989d106aceb39aeff28f306e9966d622378180480681e",
+    "pdfSha256": "2b4f9b72dbdf72b95f04b5398e11c548e463aa9e8de00bc54f884ae5e191671f"
+  },
+  {
+    "name": "inheritance-baseline",
+    "kind": "png",
+    "alpha": 1,
+    "pixels": [
+      [
+        225,
+        35,
+        45
+      ],
+      [
+        30,
+        185,
+        65
+      ],
+      [
+        25,
+        70,
+        220
+      ],
+      [
+        240,
+        195,
+        25
+      ]
+    ],
+    "inputSha256": "f745314085f5197a46dc6b01a6069f4ee66f39d350499417d47c3bcad9b4b3e4",
+    "pdfSha256": "f4d321df1d7e2e83c4369824038a42f8792ee7a43bf90c650d9c0df0c97dcfec"
+  },
+  {
+    "name": "inheritance-image-opacity-inherited",
+    "kind": "png",
+    "alpha": 1,
+    "pixels": [
+      [
+        225,
+        35,
+        45
+      ],
+      [
+        30,
+        185,
+        65
+      ],
+      [
+        25,
+        70,
+        220
+      ],
+      [
+        240,
+        195,
+        25
+      ]
+    ],
+    "inputSha256": "5961724217bf60ae4be8ed7f918d59bce14e5d4ce328cdf82947d6ac1cd259df",
+    "pdfSha256": "bf6954904a7675c8816b52a02b42f628e39cfe77674435e0e2891f6dfe92c988"
+  },
+  {
+    "name": "inheritance-image-opacity-override",
+    "kind": "png",
+    "alpha": 0.51,
+    "pixels": [
+      [
+        239,
+        142,
+        147
+      ],
+      [
+        139,
+        218,
+        157
+      ],
+      [
+        137,
+        160,
+        236
+      ],
+      [
+        246,
+        223,
+        137
+      ]
+    ],
+    "inputSha256": "61efd789a26de642aebe1c956f62b371bd829b22d838f147ac8d18ecea6bc308",
+    "pdfSha256": "286bbf80eedbf65e6e1a0c97ce2f0af4cbdf9dc2a2c08c7c5a17d1f8641aa0ef"
+  },
+  {
+    "name": "inheritance-image-opacity-reset",
+    "kind": "png",
+    "alpha": 1,
+    "pixels": [
+      [
+        225,
+        35,
+        45
+      ],
+      [
+        30,
+        185,
+        65
+      ],
+      [
+        25,
+        70,
+        220
+      ],
+      [
+        240,
+        195,
+        25
+      ]
+    ],
+    "inputSha256": "f953004d7d8a8b5a8d8274ac37615f472a490a7d1dac1bc3554f791026bb0fc7",
+    "pdfSha256": "e662b2258da72cd521638b80f61e9ebe715a30931fbbeff7c878fe6c8abe85ba"
+  }
+]

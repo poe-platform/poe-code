@@ -2,6 +2,7 @@ import { decodeJpegToStorage } from "@poe-code/image-ast";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { DocxRuby } from "./docx-ruby.js";
+import type { FootnoteLine } from "./docx-footnotes.js";
 import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import { docxCustomProperties } from "./retained-docx-custom-properties.js";
 import { retainDocxText } from "./retained-docx-text.js";
@@ -43,8 +44,47 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     await names.set(BigInt(id * 2 + 1), BigInt(key.size));
     return id;
   };
+  async function* noteParagraphs(note: NonNullable<Exclude<FootnoteLine, string>["content"]>) {
+    const blocks = new RetainedOfficeBlocks(storage, signal);
+    let start = 0, styleOffset = 0, paragraph = 0;
+    const retain = async (end: number) => {
+      const firstStyle = styleOffset, block = blocks.snapshot().count;
+      while (styleOffset < note.styles.size) {
+        const bytes = await storage.read(note.styles.position + styleOffset, 8);
+        if (new DataView(bytes.buffer, bytes.byteOffset, 8).getFloat64(0) >= end) break;
+        styleOffset += 120;
+      }
+      await blocks.paragraph({position: note.text.position + start, size: end - start}, false,
+        {position: note.styles.position + firstStyle, size: styleOffset - firstStyle}, -start);
+      const bytes = await storage.read(note.paragraphs.position + paragraph++ * 104, 104), view = new DataView(bytes.buffer, bytes.byteOffset, 104);
+      const fontLength = view.getFloat64(96);
+      const sourceFontFamily = fontLength ? new TextDecoder().decode(await storage.read(view.getFloat64(88), fontLength)) : undefined;
+      async function* styles() {
+        // The content encoder resets character properties for every paragraph.
+        for await (const run of blocks.styles(blocks.snapshot(), block)) yield {...run, sourceFontFamily: run.sourceFontFamily ?? run.fontFamily ?? sourceFontFamily};
+      }
+      start = end + 1;
+      return {text: blocks.streamBlock(blocks.snapshot(), block), styles: styles(),
+        before: view.getFloat64(0), after: view.getFloat64(8), line: view.getFloat64(16), rule: view.getFloat64(24), alignment: view.getFloat64(32),
+        left: view.getFloat64(40), firstLine: view.getFloat64(48), right: view.getFloat64(56),
+        size: Number((view.getBigUint64(72) >> 5n) & 2047n) / 2,
+        sourceFontFamily};
+    };
+    for (let offset = 0; offset < note.text.size; offset += 16384) {
+      await yieldTurn(signal);
+      const bytes = await storage.read(note.text.position + offset, Math.min(16384, note.text.size - offset));
+      for (let at = 0; at < bytes.length; at++) if (bytes[at] === 30) yield await retain(offset + at);
+    }
+    if (start < note.text.size || !paragraph) yield await retain(note.text.size);
+  }
   for (let block = 0; block < snapshot.count; block++) {
     await yieldTurn(signal);
+    for (const note of await document.footnotes(snapshot, block)) if (typeof note !== "string" && note.content) {
+      for await (const paragraph of noteParagraphs(note.content)) {
+        if (paragraph.sourceFontFamily) await fontId(paragraph.sourceFontFamily);
+        for await (const run of paragraph.styles) if (run.sourceFontFamily) await fontId(run.sourceFontFamily);
+      }
+    }
     const table = await document.table(snapshot, block);
     if (table) {
       for (let row = 0; row < table.rows; row++) {
@@ -129,6 +169,8 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
   await append("{\\colortbl;");
   for (let block = 0; block < snapshot.count; block++) {
     await yieldTurn(signal);
+    for (const note of await document.footnotes(snapshot, block)) if (typeof note !== "string" && note.content)
+      for await (const paragraph of noteParagraphs(note.content)) await palette(paragraph.styles);
     const table = await document.table(snapshot, block);
     if (table) {
       for (let row = 0; row < table.rows; row++) {
@@ -180,10 +222,29 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     if ("alignment" in part && part.paragraphFont) await style(part.paragraphFont);
   await append("}\n");
   paragraphStyle = 0;
-  const content = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>) => {
+  const content = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, notes: FootnoteLine[] = []) => {
     await append("{\\plain\\kerning0 ");
     const iterator = styles[Symbol.asyncIterator]();
     let next = await iterator.next(), position = 0, closing = "";
+    const bodies = notes.flatMap(note => typeof note === "string" || !note.content ? [] : [note.content]);
+    let noteIndex = 0, noteReference = false, customNoteLabel: string | undefined;
+    const finishNote = async () => {
+      if (!noteReference) return;
+      const note = bodies[noteIndex++];
+      if (!note) throw new Error("Missing retained DOCX footnote body");
+      await append(`{\\*\\footnote ${customNoteLabel === undefined ? "\\chftn" : escape(customNoteLabel)}`);
+      for await (const paragraph of noteParagraphs(note)) {
+        await append(`\\pard\\plain\\kerning0\\${paragraph.alignment === 1 ? "qc" : paragraph.alignment === 2 ? "qr" : paragraph.alignment === 3 ? "qj" : "ql"}\\sb${paragraph.before ? paragraph.before - 1 : 0}\\sa${paragraph.after ? paragraph.after - 1 : 0}\\li${Math.round(paragraph.left * 20)}\\fi${Math.round(paragraph.firstLine * 20)}\\ri${Math.round(paragraph.right * 20)}`);
+        if (paragraph.line) await append(`\\sl${paragraph.rule === 1 ? -paragraph.line : paragraph.line}\\slmult${paragraph.rule === 1 || paragraph.rule === 2 ? 0 : 1}`);
+        if (paragraph.sourceFontFamily) await append(`\\f${await fontId(paragraph.sourceFontFamily)}`);
+        if (paragraph.size) await append(`\\fs${paragraph.size * 2}`);
+        await append(" ");
+        await content(paragraph.text, paragraph.styles);
+        await append("\\par\n");
+      }
+      await append("}");
+      noteReference = false;
+    };
     let uri: SofficeSnapshot | undefined;
     let field: number | undefined;
     let formResult: RetainedSpans | undefined;
@@ -221,7 +282,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     const advanceStyles = async () => {
       while (!next.done && position >= next.value.start + next.value.length) {
         if (ruby && !ruby.started) await text(decoder.decode());
-        if (closing) { await text(decoder.decode()); await append(closing, formResult); closing = ""; }
+        if (closing) { await text(decoder.decode()); await finishNote(); await append(closing, formResult); closing = ""; }
         if (next.value.start === position && next.value.documentField?.name === "form-dropdown") {
           const dropdown = next.value.documentField;
           // Writer keeps the list and selection in formfield, with an empty
@@ -326,19 +387,24 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
             await append(escape(target.decode(), true) + '"}{\\fldrslt ', formResult);
           }
           await append(`{${(ruby?.started || run.documentField?.name === "bibliography-mark") ? "\\plain" : ""}${properties} `, formResult);
+          if (run.footnoteReference) {
+            noteReference = true; customNoteLabel = run.customNoteLabel;
+            if (customNoteLabel === undefined) await append("\\chftn ");
+          }
           if (run.pageField === "NUMPAGES") await append("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt }}", formResult);
           if (run.pageField === "PAGE") await append("{\\field{\\*\\fldinst PAGE}{\\fldrslt ", formResult);
           closing = run.pageField === "PAGE" ? "}}}" : "}";
         }
         const end = Math.min(chunk.length, offset + (run ? (closing ? run.start + run.length : run.start) - position : chunk.length));
         // Writer exports AutoNr with an empty result; its cache is an ODT-only formula.
-        if (!closing || run?.pageField !== "NUMPAGES" && !(run?.documentField?.name === "sequence" && run.documentField.formulaFromCache))
+        if ((!noteReference || customNoteLabel !== undefined) && (!closing || run?.pageField !== "NUMPAGES" && !(run?.documentField?.name === "sequence" && run.documentField.formulaFromCache)))
           await text(decoder.decode(chunk.subarray(offset, end), {stream: true}));
         position += end - offset; offset = end;
       }
     }
     await advanceStyles();
     await text(decoder.decode());
+    await finishNote();
     await append(closing + (uri ? "}}" : ""), formResult);
     await finishRuby();
     if (field !== undefined) await closeField();
@@ -525,7 +591,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
       for (const stop of await document.tabStops(snapshot, block))
         if (stop.alignment === "left") await append(`\\tx${Math.round(stop.position * 20)}`);
       await append(" ");
-      await content(document.streamBlock(snapshot, block), document.styles(snapshot, block));
+      await content(document.streamBlock(snapshot, block), document.styles(snapshot, block), await document.footnotes(snapshot, block));
       await append("\\par}\n");
     }
   }

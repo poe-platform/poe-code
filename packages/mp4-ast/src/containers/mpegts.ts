@@ -474,6 +474,7 @@ export function serializeMpegTs(
     throw new Error("Invalid muxdelay: expected seconds from 0 to 2147.483647");
   }
   const delay90k = Math.round(Math.trunc(muxDelay * 1_000_000) * 90000 / 1_000_000);
+  const timestampOffset90k = options.mpegtsCopyTs ? 0 : 2 * delay90k;
   const startPid = options.mpegtsStartPid ?? 0x0100;
   if (!Number.isInteger(startPid) || startPid < 0x0020 || startPid > 0x1ffa) {
     throw new Error("Invalid mpegts_start_pid: expected an integer from 32 through 8186");
@@ -600,9 +601,9 @@ export function serializeMpegTs(
     withPcr: boolean,
     isKeyframe: boolean
   ) => {
-    // FFmpeg leaves two mux delays before presentation, with PCR one delay behind DTS.
-    pts90k += 2 * delay90k;
-    dts90k += 2 * delay90k;
+    // Copying timestamps skips the presentation offset; PCR still leads DTS by one delay.
+    pts90k += timestampOffset90k;
+    dts90k += timestampOffset90k;
     if (muxRate > 1) {
       const targetPackets = Math.ceil((dts90k - delay90k - clockOrigin90k) * muxRate / (90000 * 188 * 8));
       budget.checkOutputBytes(targetPackets * 188);
@@ -930,7 +931,7 @@ export function serializeMpegTs(
 
   // Merge by decode time, retaining track order and per-PID continuity.
   const pending = streams.map(stream => stream.next());
-  clockOrigin90k = pending.reduce((earliest, packet) => packet.done ? earliest : Math.min(earliest, packet.value[3]), Infinity) + delay90k;
+  clockOrigin90k = pending.reduce((earliest, packet) => packet.done ? earliest : Math.min(earliest, packet.value[3]), Infinity) + timestampOffset90k - delay90k;
   while (true) {
     let next = -1;
     for (let i = 0; i < pending.length; i++) {

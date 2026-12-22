@@ -15,6 +15,14 @@ await preloadFfmpegWasm();
 shell.use(ffmpegCommands({ limits: { memoryBytes: 256 * 1024 * 1024 } }));
 ```
 
+Use `-init_hw_device vulkan=sw:0,linear_images=1 -filter_hw_device sw`
+with `-vf "hwupload,hwdownload,format=rgba"` for a software RGBA round trip.
+It preserves every byte including alpha without host GPU access or extra frame
+storage. Use any unique device name; software filters such as `hflip` and `vflip`
+can run before upload and after download. This profile supports adjacent
+upload/download pairs in `-vf` or `-filter:v`, followed by `format=rgba`.
+Physical devices and direct mapping are unsupported.
+
 Use `-vf "convolution=0m=1 2 1:0rdiv=0.25:0bias=3:0mode=column"`
 to filter Y vertically while preserving Cb, Cr and alpha. Set `1m` through `3m`
 and their matching divisor, bias and mode options to filter those planes independently.

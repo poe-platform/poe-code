@@ -18,7 +18,7 @@ it("bounds retained frames, sample sorting and conversion scratch before allocat
   const source = inputs();
   const before = structuredClone(source);
   const retained = 16 * 16 * 7 * 2;
-  const limit = retained + 16 * 16 * 7 + 128 + 3;
+  const limit = retained + 16 * 16 * 7 + 128 + 3 * 5;
   const budget = new MediaBudgetTracker({ maxMemoryBytes: limit });
   const output = await xmedian(source, parseXmedianOptions(""), budget);
   assert.equal(output.length, 2);
@@ -73,7 +73,7 @@ it("validates xmedian options and incompatible inputs", async () => {
     "percentile=-0.1", "percentile=1.1", "percentile=NaN", "percentile=", "unknown=1"]) {
     assert.throws(() => parseXmedianOptions(argument), /xmedian:/);
   }
-  assert.deepEqual(parseXmedianOptions("3:4:1"), { inputs: 3, planes: 4, percentile: 1, eof_action: 0, shortest: 0 });
+  assert.deepEqual(parseXmedianOptions("3:4:1"), { inputs: 3, planes: 4, percentile: 1, eof_action: 0, shortest: 0, ts_sync_mode: 0 });
   for (const change of [
     (source: MediaVideoFrame[][]) => { source.pop(); },
     (source: MediaVideoFrame[][]) => { source[1]![0] = { ...source[1]![0]!, width: 17 }; },
@@ -100,7 +100,7 @@ it("stops at any shortest input without retaining or charging discarded frames",
       const source = inputs();
       source[shortest]!.pop();
       const retained = 16 * 16 * 7;
-      const limit = 2 * retained + 128 + 3;
+      const limit = 2 * retained + 128 + 3 * 5;
       const budget = new MediaBudgetTracker({ maxMemoryBytes: limit, maxFrames: 1 });
       const output = await xmedian(source, parseXmedianOptions(argument), budget);
       assert.equal(output.length, 1);
@@ -154,7 +154,7 @@ it("bounds repeated output and reuses secondary planes without modifying the ret
   source[2]!.pop();
   const before = structuredClone(source);
   const retained = 16 * 16 * 7 * 2;
-  const limit = retained + 16 * 16 * 7 + 128 + 3;
+  const limit = retained + 16 * 16 * 7 + 128 + 3 * 5;
   for (const planes of [0, 7]) {
     const options = parseXmedianOptions(`planes=${planes}:eof_action=repeat`);
     const budget = new MediaBudgetTracker({ maxMemoryBytes: limit, maxFrames: 2 });

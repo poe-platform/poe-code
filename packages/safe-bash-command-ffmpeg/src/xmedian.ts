@@ -4,7 +4,7 @@ import { parseFilterBoolean } from "./filter-boolean.js";
 import { parseFilterExpression } from "./filter-expression.js";
 
 export function parseXmedianOptions(argument: string) {
-  const defaults = { inputs: 3, planes: 15, percentile: 0.5, eof_action: 0, shortest: 0 };
+  const defaults = { inputs: 3, planes: 15, percentile: 0.5, eof_action: 0, shortest: 0, ts_sync_mode: 0 };
   const values = { ...defaults };
   const parts = argument ? argument.split(":") : [];
   if (parts.at(-1) === "") parts.pop();
@@ -15,13 +15,13 @@ export function parseXmedianOptions(argument: string) {
       values.shortest = Number(parseFilterBoolean(part.slice(equal + 1).trim(), "xmedian: invalid shortest"));
       continue;
     }
-    if (key !== "inputs" && key !== "planes" && key !== "percentile" && key !== "eof_action") throw new Error(`xmedian: unsupported option ${key}`);
+    if (key !== "inputs" && key !== "planes" && key !== "percentile" && key !== "eof_action" && key !== "ts_sync_mode") throw new Error(`xmedian: unsupported option ${key}`);
     const min = key === "inputs" ? 3 : 0;
     const max = key === "inputs" ? 255 : key === "planes" ? 15 : 1;
     const value = parseFilterExpression(equal < 0 ? part : part.slice(equal + 1), "xmedian", {
-      min, max, default: defaults[key], ...(key === "eof_action" ? { repeat: 0, endall: 1 } : {})
+      min, max, default: defaults[key], ...(key === "eof_action" ? { repeat: 0, endall: 1 } : key === "ts_sync_mode" ? { default: 0, nearest: 1 } : {})
     });
-    if (!Number.isFinite(value) || value < min || value > max || key === "eof_action" && !Number.isInteger(value)) throw new RangeError(`xmedian: ${key} must be between ${min} and ${max}`);
+    if (!Number.isFinite(value) || value < min || value > max || (key === "eof_action" || key === "ts_sync_mode") && !Number.isInteger(value)) throw new RangeError(`xmedian: ${key} must be between ${min} and ${max}`);
     values[key] = key === "percentile" ? Math.fround(value)
       : value % 1 === 0.5 ? 2 * Math.round(value / 2) : Math.round(value);
   }
@@ -35,36 +35,54 @@ export async function xmedian(
   signal?.throwIfAborted(); budget.checkCpu();
   const count = options.inputs;
   if (inputs.length !== count) throw new Error(`xmedian: expected ${count} video inputs`);
-  const main = inputs[0]!;
   const stop = options.shortest || options.eof_action === 1;
-  const frameCount = stop ? Math.min(...inputs.map(frames => frames.length)) : main.length;
   const output: MediaVideoFrame[] = [];
-  if (!frameCount || inputs.some(frames => !frames.length)) return output;
+  if (inputs.some(frames => !frames.length)) return output;
+  const end = stop ? Math.min(...inputs.map(frames => {
+    const last = frames.at(-1)!;
+    return last.ptsSeconds + last.durationSeconds;
+  })) : Infinity;
   const center = Math.floor(count / 2);
   const rank = Math.max(count % 2 ? 0 : 1, Math.min(count - 1, Math.trunc(Math.fround(2 * center * options.percentile))));
   const sampleWork = count * (1 + Math.ceil(Math.log2(count)));
+  const scratchBytes = count * (1 + Int32Array.BYTES_PER_ELEMENT);
   let retained = 0;
   try {
-    budget.allocateMemory(count);
+    budget.allocateMemory(scratchBytes);
     const samples = new Uint8Array(count);
+    const indices = new Int32Array(count).fill(-1);
     let work = 0;
-    for (let index = 0; index < frameCount; index++) {
-      const frame = main[index]!;
+    // Every input drives framesync, so both sync modes use the union of timestamps.
+    // Keep only one cursor per input instead of materializing a merged timeline.
+    while (true) {
       await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
+      let ptsSeconds = Infinity;
+      for (let input = 0; input < count; input++) {
+        const frames = inputs[input]!;
+        const next = frames[indices[input]! + 1];
+        if (!next) continue;
+        if (!Number.isFinite(next.ptsSeconds) || indices[input]! >= 0 && next.ptsSeconds < frames[indices[input]!]!.ptsSeconds) {
+          throw new Error("xmedian: input timestamps must be finite and ordered");
+        }
+        ptsSeconds = Math.min(ptsSeconds, next.ptsSeconds);
+      }
+      if (!Number.isFinite(ptsSeconds) || ptsSeconds >= end - 1e-9) break;
+      for (let input = 0; input < count; input++) {
+        const next = inputs[input]![indices[input]! + 1];
+        if (next && next.ptsSeconds <= ptsSeconds + 1e-9) indices[input] = indices[input]! + 1;
+      }
+      if (indices.some(index => index < 0)) continue;
+      const frame = inputs[0]![indices[0]!]!;
       const { width, height } = frame;
       const area = width * height;
       const native = frame.native;
       const planes = native?.format === 5 ? 3 : 1;
-      if (inputs.some(frames => {
-        const sourceIndex = Math.min(index, frames.length - 1);
-        const source = frames[sourceIndex]!;
-        return source.width !== width || source.height !== height ||
-          Math.abs(source.ptsSeconds + (index - sourceIndex) * source.durationSeconds - frame.ptsSeconds) > 1e-9 ||
-          Math.abs(source.durationSeconds - frame.durationSeconds) > 1e-9;
-      })) throw new Error("xmedian: inputs must have matching dimensions, timestamps and frame durations");
-      if (inputs.some(frames => {
-        const sourceIndex = Math.min(index, frames.length - 1);
-        const source = frames[sourceIndex]!;
+      if (inputs.some((frames, input) => {
+        const source = frames[indices[input]!]!;
+        return source.width !== width || source.height !== height;
+      })) throw new Error("xmedian: inputs must have matching dimensions");
+      if (inputs.some((frames, input) => {
+        const source = frames[indices[input]!]!;
         return !source.native || ![5, 8].includes(source.native.format) || source.native.format !== native?.format ||
           source.native.rgba !== source.data || source.native.width !== width || source.native.height !== height ||
           source.native.pixels.length !== area * planes;
@@ -78,8 +96,8 @@ export async function xmedian(
         for (let i = plane * area; i < (plane + 1) * area; i++) {
           if (work >= 4096) { work = 0; await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
           work += enabled ? sampleWork : 1;
-          if (!enabled) { pixels[i] = inputs[center]![Math.min(index, inputs[center]!.length - 1)]!.native!.pixels[i]!; continue; }
-          for (let input = 0; input < count; input++) samples[input] = inputs[input]![Math.min(index, inputs[input]!.length - 1)]!.native!.pixels[i]!;
+          if (!enabled) { pixels[i] = inputs[center]![indices[center]!]!.native!.pixels[i]!; continue; }
+          for (let input = 0; input < count; input++) samples[input] = inputs[input]![indices[input]!]!.native!.pixels[i]!;
           samples.sort();
           pixels[i] = count % 2 ? samples[rank]! : (samples[rank]! + samples[rank - 1]!) >> 1;
         }
@@ -94,9 +112,9 @@ export async function xmedian(
         data = scaleVideoPicture({ ...frame, native: filtered }, width, height)!;
         signal?.throwIfAborted(); budget.checkCpu();
       } finally { budget.releaseMemory(scratch); }
-      output.push({ ...frame, data, native: { ...filtered, rgba: data } });
+      output.push({ ...frame, ptsSeconds, data, native: { ...filtered, rgba: data } });
     }
     retained = 0;
     return output;
-  } finally { budget.releaseMemory(count + retained); }
+  } finally { budget.releaseMemory(scratchBytes + retained); }
 }

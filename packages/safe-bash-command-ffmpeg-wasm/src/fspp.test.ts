@@ -4,6 +4,7 @@ import { inflateSync } from "node:zlib";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand, preloadFfmpegWasm } from "./index.js";
 import fixtures from "./fixtures/ffmpeg-fspp.json" with { type: "json" };
+import bframeFixture from "./fixtures/fspp-bframe-qp.json" with { type: "json" };
 
 before(() => preloadFfmpegWasm(new URL("../dist/runtime/", import.meta.url)));
 
@@ -40,8 +41,8 @@ for (const limits of [{ maxInputBytes: 100 }, { maxFileBytes: 100 }]) {
   test(`fspp preserves ${Object.keys(limits)[0]}`, async t => {
     const fs = createMemoryFuseFileSystem();
     t.after(() => fs.destroy());
-    const fixture = fixtures[3]!;
-    await writeFuseFile(fs, "/in", inflateSync(Buffer.from(fixture.input, "base64")));
+    const fixture = bframeFixture.cases[1]!;
+    await writeFuseFile(fs, "/in", inflateSync(Buffer.from(bframeFixture.input, "base64")));
     let stderr = "";
     const result = await createFfmpegCommand({ limits }).execute({
       command: "ffmpeg", args: fixture.args, fs, cwd: "/", env: {},
@@ -57,8 +58,8 @@ for (const limits of [{ maxInputBytes: 100 }, { maxFileBytes: 100 }]) {
 test("fspp admits memory before allocating worker buffers", async t => {
   const fs = createMemoryFuseFileSystem();
   t.after(() => fs.destroy());
-  const fixture = fixtures[0]!;
-  await writeFuseFile(fs, "/in", inflateSync(Buffer.from(fixture.input, "base64")));
+  const fixture = bframeFixture.cases[1]!;
+  await writeFuseFile(fs, "/in", inflateSync(Buffer.from(bframeFixture.input, "base64")));
   const reason = new Error("fspp memory refused");
   let allocations = 0;
   t.mock.method(globalThis, "SharedArrayBuffer", new Proxy(SharedArrayBuffer, {
@@ -78,8 +79,8 @@ for (const stop of ["cancel", "budget"]) {
   test(`fspp stops active processing on ${stop} and releases memory`, async t => {
     const fs = createMemoryFuseFileSystem();
     t.after(() => fs.destroy());
-    const fixture = fixtures[0]!;
-    await writeFuseFile(fs, "/in", inflateSync(Buffer.from(fixture.input, "base64")));
+    const fixture = bframeFixture.cases[1]!;
+    await writeFuseFile(fs, "/in", inflateSync(Buffer.from(bframeFixture.input, "base64")));
     const controller = new AbortController();
     const reason = new Error(`stop fspp: ${stop}`);
     let reserved = 0;

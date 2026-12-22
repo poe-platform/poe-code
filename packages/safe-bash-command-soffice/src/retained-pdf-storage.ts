@@ -62,6 +62,7 @@ export class RetainedPdf {
   bitmapOriginOffset = 0;
   private readonly encoder = new TextEncoder();
   private readonly destinations: SpanMap;
+  private lastDestination = 0;
   private readonly links: IntegerTable;
   private readonly pageLinks: IntegerTable;
   private linkCount = 0;
@@ -473,9 +474,11 @@ export class RetainedPdf {
   }
   async bookmark(name: {position: number; size: number}, x: number, y: number): Promise<void> {
     if (await this.destinations.get(name)) return;
-    const bytes = new Uint8Array(24), view = new DataView(bytes.buffer);
+    const bytes = new Uint8Array(48), view = new DataView(bytes.buffer);
     view.setFloat64(0, this.pageCount); view.setFloat64(8, x); view.setFloat64(16, y);
-    await this.destinations.set(name, {position: await this.storage.append(bytes), size: bytes.length});
+    view.setFloat64(24, name.position); view.setFloat64(32, name.size); view.setFloat64(40, this.lastDestination);
+    this.lastDestination = await this.storage.append(bytes);
+    await this.destinations.set(name, {position: this.lastDestination, size: bytes.length});
   }
   async outline(level: number, title: AsyncIterable<Uint8Array>, y: number): Promise<void> {
     const bytes = new ByteChain(this.storage, this.signal), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
@@ -615,7 +618,7 @@ export class RetainedPdf {
   }
   async save(options: {writerPageGeometry?: boolean | undefined; subject?: {position: number; size: number} | undefined; keywords?: {position: number; size: number} | undefined; author?: {position: number; size: number} | undefined; title?: string | { position: number; size: number } | undefined; creator: string; width?: number; height?: number; filterOptions?: string | undefined; slidesAndNotes?: boolean | undefined}): Promise<{size: number; read(): AsyncGenerator<Uint8Array>}> {
     const pageSize = this.pageSize.bind(this);
-    const {destinations, links, pageLinks} = this;
+    const {destinations, lastDestination, links, pageLinks} = this;
     const {storage, context, signal, encoder, pages, forms, formCount, images, pageImages, imageCount, pageCount, unicodeMappings, annotations, pageAnnotations, pageGraphicsStates, pageShadings, standardFonts, embeddedFonts, outlines, tags} = this;
     let {outlineCount} = this;
     const unicode = unicodeMappings.size > 0;
@@ -630,6 +633,7 @@ export class RetainedPdf {
   let watermark: PdfWatermark | undefined;
   let pageMode: string | undefined;
   let pageLayout: string | undefined;
+  let exportNamedDestinations = false;
   let magnification: unknown, zoom: unknown;
   let outputPages = pageCount, version = "1.7", copied = false;
   if (filterOptions?.trim().startsWith("{")) {
@@ -648,6 +652,8 @@ export class RetainedPdf {
       watermark = PdfWatermark.fromFilter(filter, signal);
       const bookmarks = unwrap("ExportBookmarks");
       if (bookmarks === false || bookmarks === "false") outlineCount = 0;
+      const named = unwrap("ExportBookmarksToPDFDestination");
+      exportNamedDestinations = named === true || named === "true";
       const range = unwrap("PageRange"), requestedVersion = unwrap("SelectPdfVersion");
       if (typeof range === "string" && range.trim()) {
         const slides = options.slidesAndNotes ? pageCount / 2 : pageCount;
@@ -713,7 +719,8 @@ export class RetainedPdf {
     nextAnnotation += Number(await pageAnnotations.get(BigInt(source * 2 + 1))) - Number(await pageAnnotations.get(BigInt(source * 2)));
     nextAnnotation += Number(await pageLinks.get(BigInt(source * 2 + 1))) - Number(await pageLinks.get(BigInt(source * 2)));
   }
-  const structureRoot = nextAnnotation;
+  const namedDestinationRoot = exportNamedDestinations && lastDestination ? nextAnnotation : undefined;
+  const structureRoot = nextAnnotation + (namedDestinationRoot ? 1 : 0);
   const tree = new IntegerTable(storage), ancestors: {level: number; index: number}[] = [{level: 0, index: 0}];
   const getTree = async (index: number, field: number) => Number(await tree.get(BigInt(index * 7 + field)) ?? 0n);
   const setTree = async (index: number, field: number, value: number) => tree.set(BigInt(index * 7 + field), BigInt(value));
@@ -752,13 +759,43 @@ export class RetainedPdf {
     }
     yield encoder.encode(" >>");
   }
+  async function destination(position: number) {
+    const bytes = await storage.read(position, 24), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const sourcePage = view.getFloat64(0), outputPage = selectedPages ? selectedPages.indexOf(sourcePage) : sourcePage;
+    if (outputPage < 0) return;
+    return `[${6 + outputPage * 2} 0 R /XYZ ${formatPdfNumber(view.getFloat64(8))} ${formatPdfNumber(view.getFloat64(16) + (await pageGeometry(sourcePage)).offset)} null]`;
+  }
+  async function* namedDestinations() {
+    // A PDF destination dictionary needs no sorted, in-memory name tree.
+    yield encoder.encode("<<");
+    for (let position = lastDestination; position;) {
+      signal.throwIfAborted();
+      const target = await destination(position);
+      const bytes = await storage.read(position + 24, 24), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const name = view.getFloat64(0), size = view.getFloat64(8);
+      position = view.getFloat64(16);
+      if (!target) continue;
+      yield encoder.encode(" /");
+      for (let at = 0; at < size; at += 4096) {
+        signal.throwIfAborted();
+        let escaped = "";
+        for (const byte of await storage.read(name + at, Math.min(4096, size - at))) {
+          const char = String.fromCharCode(byte);
+          escaped += byte >= 33 && byte <= 126 && !"#%()/<>[]{}".includes(char) ? char : `#${byte.toString(16).padStart(2, "0")}`;
+        }
+        yield encoder.encode(escaped);
+      }
+      yield encoder.encode(` ${target}`);
+    }
+    yield encoder.encode(" >>");
+  }
   async function* linkAnnotations(page: number, firstObject: number) {
     const first = Number(await pageLinks.get(BigInt(page * 2))), end = Number(await pageLinks.get(BigInt(page * 2 + 1)));
     for (let row = first; row < end; row++) {
       signal.throwIfAborted();
       const position = Number(await links.get(BigInt(row * 6))), size = Number(await links.get(BigInt(row * 6 + 1)));
       const internal = (await storage.read(position, 1))[0] === 35;
-      let destination: string | undefined;
+      let targetDestination: string | undefined;
       if (internal) {
         const target = await destinations.get({position: position + 1, size: size - 1});
         if (!target) continue;
@@ -773,7 +810,7 @@ export class RetainedPdf {
         const offset = (await pageGeometry(page)).offset;
         rect[1]! += offset; rect[3]! += offset;
         yield encoder.encode(`<< /Type /Annot /Subtype /Link /Rect [${rect.map(formatPdfNumber).join(" ")}] /Border [0 0 0] /A << /Type /Action `);
-        if (destination) yield encoder.encode(`/S /GoTo /D ${destination}`);
+        if (targetDestination) yield encoder.encode(`/S /GoTo /D ${targetDestination}`);
         else {
           yield encoder.encode("/S /URI /URI <FEFF");
           const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
@@ -836,6 +873,7 @@ export class RetainedPdf {
   let kidsLength = 0; for await (const bytes of kids()) kidsLength += bytes.length;
   async function* objects(): AsyncGenerator<PdfRetainedOutputObject | PdfSerializedOutputObject> {
     yield object(1, cosDict({ Type: cosName("Catalog"), Pages: cosRef(2), ...(openingDestination ? {OpenAction: openingDestination} : {}), ...(pageMode ? {PageMode: cosName(pageMode)} : {}), ...(pageLayout ? {PageLayout: cosName(pageLayout)} : {}), ...metadata, ...(outlineSize ? {Outlines: cosRef(outlineRoot)} : {}),
+      ...(namedDestinationRoot ? {Dests: cosRef(namedDestinationRoot)} : {}),
       ...(tags ? {StructTreeRoot: cosRef(structureRoot), MarkInfo: cosDict({Marked: {kind: "boolean", value: true}})} : {}) }));
     yield { objectNumber: 2, generationNumber: 0, body: { length: kidsLength, chunks: kids() } };
     if ((typeof title === "object" || author || subject || keywords) && !copied) {
@@ -982,6 +1020,10 @@ export class RetainedPdf {
         let length = 0; for await (const bytes of link.body()) length += bytes.length;
         yield {objectNumber: link.objectNumber, generationNumber: 0, body: {length, chunks: link.body()}};
       }
+    }
+    if (namedDestinationRoot) {
+      let length = 0; for await (const bytes of namedDestinations()) length += bytes.length;
+      yield {objectNumber: namedDestinationRoot, generationNumber: 0, body: {length, chunks: namedDestinations()}};
     }
     if (tags) yield* tags.objects(structureRoot, outputPages, selectedPages);
   }

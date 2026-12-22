@@ -1,0 +1,203 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, recorded WASM conversion; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "kind": "docx",
+      "option": "default",
+      "inputSHA256": "1c78bbf0d4a7ba78299964b21f97bc8e9da26f3c672280240806501b66915bd5",
+      "outputSHA256": "ad126933c06745a921c413596859db933cb796e5488d0920d6ca403b94450744",
+      "namedDestinations": {},
+      "outlines": [
+        [
+          1,
+          "Section One",
+          1
+        ],
+        [
+          1,
+          "Section Two",
+          2
+        ]
+      ]
+    },
+    {
+      "kind": "docx",
+      "option": "named-true",
+      "inputSHA256": "1c78bbf0d4a7ba78299964b21f97bc8e9da26f3c672280240806501b66915bd5",
+      "outputSHA256": "8ef5868dd2ef8befd7a53608be64136423a6daf81fdf79be53a29a8d11652d9a",
+      "namedDestinations": {
+        "ChapterOne": {
+          "page": 0,
+          "to": [
+            72.0,
+            720.0
+          ],
+          "zoom": 0.0
+        },
+        "SecondPage": {
+          "page": 1,
+          "to": [
+            72.0,
+            720.0
+          ],
+          "zoom": 0.0
+        }
+      },
+      "outlines": [
+        [
+          1,
+          "Section One",
+          1
+        ],
+        [
+          1,
+          "Section Two",
+          2
+        ]
+      ]
+    },
+    {
+      "kind": "docx",
+      "option": "named-false",
+      "inputSHA256": "1c78bbf0d4a7ba78299964b21f97bc8e9da26f3c672280240806501b66915bd5",
+      "outputSHA256": "9bb7dcd90ee6c9e909621d6ed7a0d405a9d7206d3139c0472fcfc4a59c2a13b9",
+      "namedDestinations": {},
+      "outlines": [
+        [
+          1,
+          "Section One",
+          1
+        ],
+        [
+          1,
+          "Section Two",
+          2
+        ]
+      ]
+    },
+    {
+      "kind": "docx",
+      "option": "named-no-outline",
+      "inputSHA256": "1c78bbf0d4a7ba78299964b21f97bc8e9da26f3c672280240806501b66915bd5",
+      "outputSHA256": "1928c6fc32bc432dbd8ad337c07141385076e5956d08303976b56529163e6807",
+      "namedDestinations": {
+        "ChapterOne": {
+          "page": 0,
+          "to": [
+            72.0,
+            720.0
+          ],
+          "zoom": 0.0
+        },
+        "SecondPage": {
+          "page": 1,
+          "to": [
+            72.0,
+            720.0
+          ],
+          "zoom": 0.0
+        }
+      },
+      "outlines": []
+    },
+    {
+      "kind": "odt",
+      "option": "default",
+      "inputSHA256": "6faa5ed9bb0bad2941e926864d331cf30b4551320042c912fda96c72fa65842b",
+      "outputSHA256": "a577a1f33c2d48e05723060aa1c84565711789544c358a282f8e087ebf5d8b98",
+      "namedDestinations": {},
+      "outlines": [
+        [
+          1,
+          "Section One",
+          1
+        ],
+        [
+          1,
+          "Section Two",
+          2
+        ]
+      ]
+    },
+    {
+      "kind": "odt",
+      "option": "named-true",
+      "inputSHA256": "6faa5ed9bb0bad2941e926864d331cf30b4551320042c912fda96c72fa65842b",
+      "outputSHA256": "aed15d0b9f0c0e0b91082db5d8338e71535f56470404f9c886528ea83f154cc8",
+      "namedDestinations": {
+        "ChapterOne": {
+          "page": 0,
+          "to": [
+            72.0,
+            720.0
+          ],
+          "zoom": 0.0
+        },
+        "SecondPage": {
+          "page": 1,
+          "to": [
+            72.0,
+            720.0
+          ],
+          "zoom": 0.0
+        }
+      },
+      "outlines": [
+        [
+          1,
+          "Section One",
+          1
+        ],
+        [
+          1,
+          "Section Two",
+          2
+        ]
+      ]
+    },
+    {
+      "kind": "odt",
+      "option": "named-false",
+      "inputSHA256": "6faa5ed9bb0bad2941e926864d331cf30b4551320042c912fda96c72fa65842b",
+      "outputSHA256": "1d95fa719977c1c8db00f4eab2ca38ba934ddd9d75f642bfa8079d59440c915c",
+      "namedDestinations": {},
+      "outlines": [
+        [
+          1,
+          "Section One",
+          1
+        ],
+        [
+          1,
+          "Section Two",
+          2
+        ]
+      ]
+    },
+    {
+      "kind": "odt",
+      "option": "named-no-outline",
+      "inputSHA256": "6faa5ed9bb0bad2941e926864d331cf30b4551320042c912fda96c72fa65842b",
+      "outputSHA256": "511e15324f393f0c5cd1e54e88ff6fd4a1abf3dac12ede48e8b04f2126dfa164",
+      "namedDestinations": {
+        "ChapterOne": {
+          "page": 0,
+          "to": [
+            72.0,
+            720.0
+          ],
+          "zoom": 0.0
+        },
+        "SecondPage": {
+          "page": 1,
+          "to": [
+            72.0,
+            720.0
+          ],
+          "zoom": 0.0
+        }
+      },
+      "outlines": []
+    }
+  ]
+}

@@ -7,7 +7,7 @@ import { readAaiEntry, decodeAaiImage } from "./aai-input.js";
 import { isDpxBytes, readDpxHeader, decodeDpxImage } from "./dpx-input.js";
 import { isJp2Bytes, UnsupportedImageFormat } from "./unsupported-storage.js";
 import { isSgiBytes, readSgiHeader, decodeSgiImage } from "./sgi-input.js";
-import { isSunBytes, readSunHeader, decodeSunImage } from "./sun-input.js";
+import { isSunBytes, readSunEntry, decodeSunImage } from "./sun-input.js";
 import { encodeSunImage } from "./sun-output.js";
 import { isDdsBytes, readDdsMetadata, decodeDdsImage } from "./dds-input.js";
 import { isPalmBytes, readPalmHeader, decodePalmImage } from "./palm-input.js";
@@ -234,7 +234,7 @@ export function readImageMetadata(
     case "vips": meta = readVipsHeader(bytes).metadata; break;
     case "wpg": meta = readWpgHeader(bytes, options).metadata; break;
     case "pcx": meta = readPcxHeader(bytes).metadata; break;
-    case "sun": meta = readSunHeader(bytes).metadata; break;
+    case "sun": meta = readSunEntry(bytes, options).metadata; break;
     case "xwd": meta = readXwdHeader(bytes).metadata; break;
     case "dcx": meta = readDcxEntry(bytes, options).metadata; break;
     case "fits": meta = readFitsHeader(bytes).metadata; break;

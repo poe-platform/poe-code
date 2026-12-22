@@ -7,7 +7,7 @@ import { readAaiFromSource } from "./aai-input.js";
 import { isDpxBytes, readDpxFromSource } from "./dpx-input.js";
 import { isDdsBytes, readDdsMetadataFromSource } from "./dds-input.js";
 import { isSgiBytes, readSgiHeader } from "./sgi-input.js";
-import { isSunBytes, readSunHeader } from "./sun-input.js";
+import { isSunBytes, readSunFromSource } from "./sun-input.js";
 import { isPalmBytes, readPalmHeader } from "./palm-input.js";
 import { isWbmpBytes, readWbmpHeader } from "./wbmp-input.js";
 import { isFitsBytes, readFitsFromSource } from "./fits-input.js";
@@ -97,7 +97,7 @@ export async function readImageMetadataFromSource(source:ImageByteSource,signal:
  const prefix=new Uint8Array(borrowed);let metadata:RetainedImageMetadata;
  if(isJp2Bytes(prefix))throw new UnsupportedImageFormat();
  if(isMatBytes(prefix))metadata=(await readMatFromSource(source,signal,options)).metadata;
- else if(isSunBytes(prefix))metadata=readSunHeader(prefix,source.size).metadata;
+ else if(isSunBytes(prefix))metadata=(await readSunFromSource(source,signal,options)).metadata;
  else if(isFl32Bytes(prefix))metadata=readFl32Metadata(prefix,source.size);
  else if(isXwdBytes(prefix))metadata=readXwdHeader(prefix,source.size).metadata;
  else if(isSgiBytes(prefix))metadata=readSgiHeader(prefix,source.size).metadata;

@@ -1,0 +1,31 @@
+{
+  "source": "ImageMagick 7.1.2-35; two identical native runs, checked against independent RGBA concatenation",
+  "input": "59a66a9500000008000000020000001800000030000000030000000000000000f0111ef0111ef0111e2dbc802dbc802dbc803c2dd33c2dd3f0111e2dbc803c2dd303807ff0111e2dbc803c2dd303807f59a66a9500000008000000020000001800000030000000030000000000000000000000000000000000dadadadadadadadada808080808080000000dadada808080ffffff000000dadada808080ffffff59a66a95000000080000000200000018000000300000000300000000000000001c4b6c1c4b6c1c4b6c1c4b6c1c4b6c1c4b6c1c4b6c1c4b6c1c4b6c1c4b6c1c4b6c1c4b6c1c4b6c1c4b6c1c4b6c1c4b6c",
+  "cases": [
+    {
+      "selector": "",
+      "rgba": "f0111efff0111efff0111eff2dbc80ff2dbc80ff2dbc80ff3c2dd3ff3c2dd3fff0111eff2dbc80ff3c2dd3ff03807ffff0111eff2dbc80ff3c2dd3ff03807fff000000ff000000ff000000ffdadadaffdadadaffdadadaff808080ff808080ff000000ffdadadaff808080ffffffffff000000ffdadadaff808080ffffffffff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff",
+      "info": "0:8x2;1:8x2;2:8x2;"
+    },
+    {
+      "selector": "[0]",
+      "rgba": "f0111efff0111efff0111eff2dbc80ff2dbc80ff2dbc80ff3c2dd3ff3c2dd3fff0111eff2dbc80ff3c2dd3ff03807ffff0111eff2dbc80ff3c2dd3ff03807fff",
+      "info": "0:8x2;"
+    },
+    {
+      "selector": "[1]",
+      "rgba": "000000ff000000ff000000ffdadadaffdadadaffdadadaff808080ff808080ff000000ffdadadaff808080ffffffffff000000ffdadadaff808080ffffffffff",
+      "info": "1:8x2;"
+    },
+    {
+      "selector": "[1-2]",
+      "rgba": "000000ff000000ff000000ffdadadaffdadadaffdadadaff808080ff808080ff000000ffdadadaff808080ffffffffff000000ffdadadaff808080ffffffffff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff",
+      "info": "1:8x2;2:8x2;"
+    },
+    {
+      "selector": "[2,0]",
+      "rgba": "1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cff1c4b6cfff0111efff0111efff0111eff2dbc80ff2dbc80ff2dbc80ff3c2dd3ff3c2dd3fff0111eff2dbc80ff3c2dd3ff03807ffff0111eff2dbc80ff3c2dd3ff03807fff",
+      "info": "2:8x2;3:8x2;"
+    }
+  ]
+}

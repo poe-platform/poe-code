@@ -28,6 +28,48 @@ export function readSunHeader(bytes: Uint8Array, size = bytes.length) {
   return { metadata, stride, bgr, mono, pixelBytes, offset, mapLength, rle, length };
 }
 
+function* sunEntrySteps(size: number, page = 0): Generator<{ position: number; length: number }, ReturnType<typeof readSunHeader> & { position: number }, Uint8Array> {
+  if (!Number.isSafeInteger(size) || size < 32) throw new Error("Invalid SUN header");
+  if (!Number.isInteger(page) || page < 0) throw new Error("SUN page out of range");
+  let position = 0, pages = 0, selected: (ReturnType<typeof readSunHeader> & { position: number }) | undefined;
+  while (position < size) {
+    if (size - position < 32) throw new Error("Truncated SUN header");
+    const bytes = yield { position, length: 32 };
+    if (bytes.length !== 32) throw new Error("Truncated SUN header");
+    const header = readSunHeader(bytes, size - position);
+    if (pages === page) selected = { ...header, position };
+    position += header.offset + header.length;
+    pages++;
+  }
+  if (!selected) throw new Error("SUN page out of range");
+  return { ...selected, metadata: { ...selected.metadata, size, ...(pages > 1 ? { pages } : {}) } };
+}
+
+export function readSunEntry(bytes: Uint8Array, options?: SharpInputOptions) {
+  options?.signal?.throwIfAborted();
+  const steps = sunEntrySteps(bytes.length, options?.page);
+  let next = steps.next();
+  while (!next.done) {
+    options?.signal?.throwIfAborted();
+    const { position, length } = next.value;
+    next = steps.next(bytes.subarray(position, position + length));
+  }
+  return next.value;
+}
+
+export async function readSunFromSource(source: ImageByteSource, signal: AbortSignal, options?: SharpInputOptions) {
+  signal.throwIfAborted();
+  const steps = sunEntrySteps(source.size, options?.page);
+  let next = steps.next(), headers = 0;
+  while (!next.done) {
+    if (++headers % 128 === 0) await defaultRuntime.yieldTurn(signal);
+    const { position, length } = next.value, bytes = await source.read(position, length, { signal });
+    signal.throwIfAborted();
+    next = steps.next(bytes);
+  }
+  return next.value;
+}
+
 // Type 1 stores monochrome, grayscale, indices or BGR; type 3 stores RGB or ARGB. Rows are top-first and word-aligned.
 function* sunPixels(header: ReturnType<typeof readSunHeader>): Generator<{ position: number; length: number } | Uint8Array, void, Uint8Array> {
   const { metadata: { width, height, channels }, stride, bgr, mono, pixelBytes, offset, mapLength } = header;
@@ -102,21 +144,21 @@ function* sunPixels(header: ReturnType<typeof readSunHeader>): Generator<{ posit
 
 export function decodeSunImage(bytes: Uint8Array, options?: SharpInputOptions): RgbaImage {
   options?.signal?.throwIfAborted();
-  const header = readSunHeader(bytes), { metadata } = header;
+  const header = readSunEntry(bytes, options), { metadata } = header;
   checkLimitInputPixels(metadata.width, metadata.height, options);
   const data = new Uint8Array(metadata.width * metadata.height * 4), steps = sunPixels(header);
   let next = steps.next(), offset = 0;
   while (!next.done) {
     options?.signal?.throwIfAborted();
     if (next.value instanceof Uint8Array) { data.set(next.value, offset); offset += next.value.length; next = steps.next(); }
-    else next = steps.next(bytes.subarray(next.value.position, next.value.position + next.value.length));
+    else next = steps.next(bytes.subarray(header.position + next.value.position, header.position + next.value.position + next.value.length));
   }
   return { ...metadata, data };
 }
 
 export async function decodeSunToStorage(source: ImageByteSource, storage: ImageByteStorage, signal: AbortSignal, options?: SharpInputOptions): Promise<StoredRgbaImage> {
   signal.throwIfAborted();
-  const header = readSunHeader(await source.read(0, Math.min(32, source.size), { signal }), source.size), { metadata } = header;
+  const header = await readSunFromSource(source, signal, options), { metadata } = header;
   signal.throwIfAborted();
   checkLimitInputPixels(metadata.width, metadata.height, options);
   const position = storage.allocate(metadata.width * metadata.height * 4), steps = sunPixels(header);
@@ -128,7 +170,7 @@ export async function decodeSunToStorage(source: ImageByteSource, storage: Image
       await defaultRuntime.yieldTurn(signal);
       next = steps.next();
     } else {
-      const bytes = await source.read(next.value.position, next.value.length, { signal });
+      const bytes = await source.read(header.position + next.value.position, next.value.length, { signal });
       signal.throwIfAborted();
       if (!(bytes instanceof Uint8Array) || bytes.length !== next.value.length) throw new Error("Truncated SUN source");
       next = steps.next(bytes);

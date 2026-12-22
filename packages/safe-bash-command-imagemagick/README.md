@@ -19,6 +19,7 @@ flowchart LR
 | Apply an affine matrix    | `magick /input.png -affine 2,0,0,2,0,0 -transform /scaled.png`           |
 | Inspect dimensions        | `magick -ping /input.png -format "%w %h" info:`                         |
 | Create a canvas           | `magick -size 320x200 xc:white /canvas.png`                            |
+| Write a monochrome Sun raster | `magick /input.png -type Bilevel /output.sun` (packed 1-bit pixels) |
 
 ## Use it in Safe Bash
 

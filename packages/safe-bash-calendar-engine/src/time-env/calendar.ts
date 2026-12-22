@@ -340,6 +340,7 @@ function parseAbsoluteDate(value: string, zone: TimeZone, now: () => bigint, che
   let date: { year: string | undefined; month: number; day: number } | undefined;
   let time: { hour: number; minute: number; second: number; fraction: bigint } | undefined;
   let weekday = -1, ordinal = 0;
+  let leadingWeekday = false;
   let timezone: RegExpExecArray | undefined;
   let remaining = value;
   while (remaining) {
@@ -350,6 +351,7 @@ function parseAbsoluteDate(value: string, zone: TimeZone, now: () => bigint, che
     if (dayOfWeek >= 0) {
       if (weekday >= 0) throw new CommandFailure(`duplicate weekday: ${value}`);
       weekday = dayOfWeek;
+      leadingWeekday = date === undefined;
       const amount = prefix![1]?.toLowerCase();
       ordinal = amount === undefined ? 0 : weekdayOrdinals[amount] ?? Number(amount);
       if (!Number.isSafeInteger(ordinal)) throw new CommandFailure("relative date is outside the supported range");
@@ -432,7 +434,8 @@ function parseAbsoluteDate(value: string, zone: TimeZone, now: () => bigint, che
   }
   const fields: CalendarFields = { year, month, day, hour: time?.hour ?? 0, minute: time?.minute ?? 0, second: time?.second ?? 0 };
   const instant = sourceZone.instant(fields, time?.fraction ?? 0n);
-  if (weekday >= 0 && new Date(utcMilliseconds(fields)).getUTCDay() !== weekday) {
+  // An explicit date takes precedence over a trailing weekday item.
+  if (leadingWeekday && new Date(utcMilliseconds(fields)).getUTCDay() !== weekday) {
     throw new CommandFailure("weekday does not match calendar date");
   }
   return { instant, zone: sourceZone };

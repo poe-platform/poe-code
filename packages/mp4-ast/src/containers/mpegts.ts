@@ -764,7 +764,9 @@ export function serializeMpegTs(
   const streamEntries = tracks.map((track, index) => {
     budget.checkCpu();
     const pid = trackPids[index]!;
-    const isAc3 = track.type === "audio" && track.codecDescriptions[0]?.codecName === "ac3";
+    const desc = track.codecDescriptions[0];
+    const isAc3 = track.type === "audio" && desc?.codecName === "ac3";
+    const isMp3 = track.type === "audio" && desc?.codecName === "mp3";
     const dvbAc3 = isAc3 && options.mpegtsSystemB && !m2ts;
     let componentType: number | undefined;
     let bsid = 0;
@@ -788,7 +790,8 @@ export function serializeMpegTs(
     const descriptorLength = languageDescriptor.length + (isAc3 ? 6 : 0) + (dvbAc3 ? componentType === undefined ? 3 : 5 : 0);
     budget.allocateMemory(5 + descriptorLength);
     return new Uint8Array([
-      track.type === "video" ? 0x1b : track.type === "subtitle" ? 0x06 : isAc3 ? dvbAc3 ? 0x06 : 0x81 : m2ts ? 0x06 : options.mpegtsLatm ? 0x11 : 0x0f,
+      track.type === "video" ? 0x1b : track.type === "subtitle" ? 0x06 : isAc3 ? dvbAc3 ? 0x06 : 0x81 : m2ts ? 0x06 :
+        isMp3 ? (desc?.sampleRate ?? track.timescale) >= 32000 ? 0x03 : 0x04 : options.mpegtsLatm ? 0x11 : 0x0f,
       0xe0 | ((pid >>> 8) & 0x1f), pid & 0xff, 0xf0, descriptorLength,
       ...(isAc3 ? [0x05, 4, 0x41, 0x43, 0x2d, 0x33] : []), // AC-3 registration
       ...(dvbAc3 ? componentType === undefined ? [0x6a, 1, 0] : [0x6a, 3, 0xc0, componentType, bsid] : []),

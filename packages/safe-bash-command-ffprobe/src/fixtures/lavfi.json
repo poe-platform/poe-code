@@ -1,0 +1,161 @@
+[
+  {
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "sine=frequency=440:sample_rate=8000:duration=0.128",
+      "-count_frames",
+      "-show_entries",
+      "stream=codec_name,sample_rate,channels,nb_read_frames",
+      "-of",
+      "json"
+    ],
+    "expected": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "8000",
+          "channels": 1,
+          "nb_read_frames": "1"
+        }
+      ]
+    }
+  },
+  {
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "sine=frequency=440:sample_rate=8000:duration=0.128",
+      "-count_frames",
+      "-show_entries",
+      "stream=codec_name,sample_rate,channels,nb_read_frames",
+      "-of",
+      "json"
+    ],
+    "expected": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "codec_name": "pcm_s16le",
+          "sample_rate": "8000",
+          "channels": 1,
+          "nb_read_frames": "1"
+        }
+      ]
+    }
+  },
+  {
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=size=16x16:rate=25:duration=0.04",
+      "-count_frames",
+      "-show_entries",
+      "stream=width,height,pix_fmt,nb_read_frames",
+      "-of",
+      "json"
+    ],
+    "expected": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "width": 16,
+          "height": 16,
+          "pix_fmt": "yuv420p",
+          "nb_read_frames": "1"
+        }
+      ]
+    }
+  },
+  {
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "color=size=16x16:rate=25:duration=0.04",
+      "-count_frames",
+      "-show_entries",
+      "stream=width,height,pix_fmt,nb_read_frames",
+      "-of",
+      "json"
+    ],
+    "expected": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "width": 16,
+          "height": 16,
+          "pix_fmt": "yuv420p",
+          "nb_read_frames": "1"
+        }
+      ]
+    }
+  },
+  {
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "testsrc=size=16x12:rate=4:duration=0.5",
+      "-count_frames",
+      "-show_entries",
+      "stream=width,height,pix_fmt,nb_read_frames",
+      "-of",
+      "json"
+    ],
+    "expected": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "width": 16,
+          "height": 12,
+          "pix_fmt": "rgb24",
+          "nb_read_frames": "2"
+        }
+      ]
+    }
+  },
+  {
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "testsrc=size=16x12:rate=4:duration=0.5",
+      "-count_frames",
+      "-show_entries",
+      "stream=width,height,pix_fmt,nb_read_frames",
+      "-of",
+      "json"
+    ],
+    "expected": {
+      "programs": [],
+      "stream_groups": [],
+      "streams": [
+        {
+          "width": 16,
+          "height": 12,
+          "pix_fmt": "rgb24",
+          "nb_read_frames": "2"
+        }
+      ]
+    }
+  }
+]

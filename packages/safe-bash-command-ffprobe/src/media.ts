@@ -20,6 +20,7 @@ import { imagePathMetadata, imageSequenceFilename, probeImageSequence } from "./
 import { imageGlobPaths } from "./image-glob.js";
 import { applyImageFrameRate } from "./image-framerate.js";
 import { probeRawVideo } from "./rawvideo.js";
+import { probeLavfi } from "./lavfi.js";
 import { probeIrcamHeader } from "./ircam-header.js";
 import { probeGifLoops } from "./gif-loop.js";
 import { probeAuHeader } from "./au-header.js";
@@ -1720,7 +1721,13 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
           : [...automaticPlugins, ...(amrHeaderPlugin ? [amrHeaderPlugin] : []), ...(nistMetadata ? [nistMetadata] : []), ...(ircamHeaderPlugin ? [ircamHeaderPlugin] : []), ...(auHeaderPlugin ? [auHeaderPlugin] : []), ...(aiffFieldsPlugin ? [aiffFieldsPlugin] : [])];
         const imagePlugin = explicitFormat ? explicitPlugin : registry.findByFilename(inputTarget);
         const imageSequence = !inlineInput && imagePlugin?.id === "image2" && !isStdin(inputTarget) && (loop || patternType === "glob" || tsFromFile !== 0 || patternType !== "none" && imageSequenceFilename(inputTarget, 0) !== undefined);
-        let probeResult: SourceProbe | undefined = imageSequence
+        if (explicitFormat === "lavfi") {
+          if (options.features?.lavfiSources === false) throw new Error("lavfi sources are disabled");
+          if (showData || showDataHash) throw new Error("Unsupported lavfi packet data inspection");
+        }
+        let probeResult: SourceProbe | undefined = explicitFormat === "lavfi"
+          ? probeLavfi(inputTarget, budget, context.signal, !!countFrames || !!countPackets)
+          : imageSequence
           ? await probeImageSequence(inputTarget, imagePlugin, readInput, budget, context.signal, frameRate, startNumber, startNumberRange, showPackets, showFrames, exportPathMetadata, tsFromFile,
             async filename => (await statFusePath(context.fs,resolvePath(context.cwd, filename), { signal: context.signal })).mtimeNs ?? 0n,
             patternType === "glob" ? imageGlobPaths(context, inputTarget, budget) : undefined, patternType !== "none", loop && (showPackets || showFrames || countPackets || countFrames), readIntervals)
@@ -1974,7 +1981,7 @@ export function evalSyncFfprobe(
     if (parsed.showSections) return Array.from(formatProbeSections()).join("");
     const { findStreamInfo, printFormat, showPackets, showData, showDataHash, showFrames,
       countFrames, countPackets, webvttKind, useTfdt, exportXmp, ignoreLength, maxSize, explicitFormat, inputTarget, videoSize, pixelFormat, frameRate, patternType, tsFromFile, exportPathMetadata } = parsed;
-    if (new StringValidation(printFormat).requested) return undefined;
+    if (explicitFormat === "lavfi" || new StringValidation(printFormat).requested) return undefined;
     if (!inputTarget) return Array.from(formatFfprobeResultChunks({ streams: [], chapters: [] }, parsed)).join("");
     const imagePlugin = explicitFormat ? registry.findByFormatName(explicitFormat) : registry.findByFilename(inputTarget);
     if (inputTarget.startsWith("concat:") || tsFromFile !== 0 || imagePlugin?.id === "image2" && (parsed.patternType === "glob" || patternType !== "none" && imageSequenceFilename(inputTarget, 0) !== undefined)) return undefined;

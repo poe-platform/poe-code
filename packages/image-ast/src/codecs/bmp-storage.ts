@@ -122,7 +122,8 @@ export async function* encodeBmpFromStorage(image:StoredRgbaImage,storage:ImageB
   const value=await pixels.pixel(i);
   if(!palette.add(value&255,value>>>8&255,value>>>16&255,value>>>24)){palette=undefined;break;}
  }
- if(palette && options?.bmpCompression === "rle" && options.bmpFormat !== "bmp2") {
+ const layout = createBmpHeader(image,options,palette);
+ if(palette && layout.rle) {
   const indexed = palette;
   async function* chunks(): AsyncGenerator<Uint8Array> {
    const encoder = new BmpRleEncoder(), buffer = new Uint8Array(4096); let used = 0;
@@ -150,7 +151,7 @@ export async function* encodeBmpFromStorage(image:StoredRgbaImage,storage:ImageB
   if(icc) for(let offset=0;offset<icc.length;offset+=4096) {signal.throwIfAborted();yield icc.subarray(offset,offset+4096);}
   return;
  }
- const {data:header,rowStride,bytesPerPixel,bitDepth,masks,icc}=createBmpHeader(image,options,palette);
+ const {data:header,rowStride,bytesPerPixel,bitDepth,masks,icc}=layout;
  yield header;
  const buffer=new Uint8Array(4096);let used=0;
  for(let y=height-1;y>=0;y--) {

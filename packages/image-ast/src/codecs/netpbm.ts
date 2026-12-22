@@ -388,7 +388,8 @@ export function encodeBmpImage(img: RgbaImage, options?: Parameters<typeof creat
   if (palette) for(let i=0;i<data.length;i+=4) {
     if(!palette.add(data[i]!,data[i+1]!,data[i+2]!,data[i+3]!)){palette=undefined;break;}
   }
-  if (palette && options?.bmpCompression === "rle" && options.bmpFormat !== "bmp2") {
+  const layout = createBmpHeader(img, options, palette);
+  if (palette && layout.rle) {
     const encoder = new BmpRleEncoder(), payload = new Uint8Array((width + 1) * height * 2 + 2);
     let used = 0;
     for (let y = height - 1; y >= 0; y--) {
@@ -406,7 +407,7 @@ export function encodeBmpImage(img: RgbaImage, options?: Parameters<typeof creat
     if (icc) out.set(icc, header.length + used);
     return out;
   }
-  const {data:header,rowStride,pixelSize,bytesPerPixel,bitDepth,masks,icc}=createBmpHeader(img,options,palette);
+  const {data:header,rowStride,pixelSize,bytesPerPixel,bitDepth,masks,icc}=layout;
   const out=new Uint8Array(header.length+pixelSize+(icc?.length ?? 0));
   out.set(header);
   if (icc) out.set(icc, header.length+pixelSize);

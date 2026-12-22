@@ -12,8 +12,15 @@ export function createBmpHeader(img:Pick<RgbaImage,"width"|"height"|"resolution"
  if (dibSize === 12 && (width > 65535 || height > 65535)) throw new RangeError("BMP2 dimensions exceed 65535");
  const icc = dibSize === 124 && img.icc?.length ? img.icc : undefined;
  const bytesPerPixel = masks ? 2 : img.hasAlpha && (options?.bmpFormat === "dib" || dibSize === 124 || (version === "bmp3" && options?.bmp3Alpha === true)) ? 4 : 3;
- const rle = !!palette && version !== "bmp2" && options?.bmpCompression === "rle";
- const bitDepth = rle ? 8 : palette?.depth ?? bytesPerPixel * 8;
+ const dib = options?.bmpFormat === "dib";
+ // Standalone DIB uses 1-bit monochrome or 8-bit indexed storage.
+ const paletteDepth = dib && palette
+  ? [...palette.colors.keys()].every(color => color === 0 || color === 0xffffff) ? 1 : 8
+  : palette?.depth;
+ const rle = !!palette && version !== "bmp2" && (dib
+  ? paletteDepth === 8 && options?.bmpCompression !== "none"
+  : options?.bmpCompression === "rle");
+ const bitDepth = rle ? 8 : paletteDepth ?? bytesPerPixel * 8;
  const rowStride = Math.ceil(width * bitDepth / 32) * 4, pixelSize = rleSize ?? rowStride * height;
  const paletteBytes = palette?.bytes(dibSize === 12 ? 3 : 4, bitDepth);
  const out = new Uint8Array(14 + dibSize + (masks && dibSize === 40 ? 12 : 0) + (paletteBytes?.length ?? 0)), view = new DataView(out.buffer);
@@ -58,7 +65,7 @@ export function createBmpHeader(img:Pick<RgbaImage,"width"|"height"|"resolution"
   }
  }
  if (paletteBytes) out.set(paletteBytes, 14 + dibSize);
- return {data:options?.bmpFormat === "dib" ? out.subarray(14) : out,rowStride,pixelSize,bytesPerPixel,bitDepth,masks,icc};
+ return {data:dib ? out.subarray(14) : out,rowStride,pixelSize,bytesPerPixel,bitDepth,masks,icc,rle};
 }
 
 /** Read the shared bitmap header, with or without the 14-byte BMP file header. */

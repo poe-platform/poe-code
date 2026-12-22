@@ -517,7 +517,7 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
         }
         const grayscale = native && [29, 30].includes(native.format)
           ? new DataView(native.pixels.buffer, native.pixels.byteOffset, native.pixels.byteLength) : undefined;
-        const planar = native && [0, 4, 5, 12, 13, 14, 45, 49, 62, 68].includes(native.format) ? native : undefined;
+        const planar = native && [0, 4, 5, 12, 13, 14, 33, 45, 49, 62, 68, 79].includes(native.format) ? native : undefined;
         const planarDepth = planar && [62, 68].includes(planar.format) ? 10
           : planar && [45, 49].includes(planar.format) ? 16 : 8;
         const planar16 = planar && planarDepth > 8

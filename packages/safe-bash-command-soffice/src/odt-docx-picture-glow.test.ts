@@ -14,7 +14,7 @@ function* elements(node: XmlElement): Generator<XmlElement> {
 }
 const attribute = (node: XmlElement | undefined, name: string) => node?.attributes.find(a => a.localName === name)?.value;
 
-for (const expected of reference.cases) it(`preserves editable ODT picture glow (${expected.file})`, async () => {
+for (const expected of reference.cases) it(`preserves editable ODT picture effects (${expected.file})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-docx-picture-glow/${expected.file}`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), expected.sha256);
   const original = input.slice(), backing = createMemoryFuseFileSystem();
@@ -43,9 +43,9 @@ for (const expected of reference.cases) it(`preserves editable ODT picture glow 
     } : null, expected.glow);
     const effects = nodes.filter(node => node.localName === "effectLst");
     assert.ok(effects.length <= 1);
-    // Soft edges have separate ownership; emitted effects must retain reference order.
+    assert.equal(attribute(nodes.find(node => node.localName === "softEdge"), "rad") ?? null, expected.softEdgeRadius);
     const order = effects.flatMap(node => node.children.map(child => child.localName));
-    assert.deepEqual(order, expected.effectOrder.filter(name => order.includes(name)));
+    assert.deepEqual(order, expected.effectOrder);
     if (expected.glow) assert.equal(order[0], "glow");
     const effectExtent = nodes.find(node => node.localName === "effectExtent");
     for (const side of ["l", "t", "r", "b"]) assert.equal(attribute(effectExtent, side) ?? "0", "0");

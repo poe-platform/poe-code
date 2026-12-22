@@ -112,6 +112,14 @@ export async function retainOdtDocxPictureStyles(xml: RetainedXml, storage: Page
             const alpha = Math.round(percent) * 1000;
             effects += `<a:outerShdw dist="${distance}" dir="${direction}" blurRad="${blurRadius}" rotWithShape="0"><a:srgbClr val="${color.slice(1)}">${alpha === 100000 ? "" : `<a:alpha val="${alpha}"/>`}</a:srgbClr></a:outerShdw>`;
           }
+          const softEdge = await value("softedge-radius");
+          if (softEdge !== undefined) {
+            const points = odtLength(softEdge);
+            // Draw stores effect radii in hundredths of a millimeter before EMU export.
+            const radius = Math.round(points * 2540 / 72) * 360;
+            if (points < 0 || !Number.isSafeInteger(radius) || radius > 27273042316900) throw new Error("Invalid ODT soft-edge radius");
+            if (radius) effects += `<a:softEdge rad="${radius}"/>`;
+          }
           if (effects) {
             const effect = new TextEncoder().encode(`<a:effectLst>${effects}</a:effectLst>`);
             view.setFloat64(104, await storage.append(effect));

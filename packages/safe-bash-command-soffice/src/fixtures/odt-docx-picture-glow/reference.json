@@ -5,7 +5,8 @@
       "file": "odt-picture-draw-effects-jpeg-baseline.odt",
       "sha256": "f91eafa41a0ca0f538f8ee57998887a81cace18631e0703a52528f6952d849b4",
       "glow": null,
-      "effectOrder": []
+      "effectOrder": [],
+      "softEdgeRadius": null
     },
     {
       "file": "odt-picture-draw-effects-jpeg-combined.odt",
@@ -18,13 +19,15 @@
       "effectOrder": [
         "glow",
         "softEdge"
-      ]
+      ],
+      "softEdgeRadius": "25560"
     },
     {
       "file": "odt-picture-draw-effects-jpeg-glow0.odt",
       "sha256": "e0b1dad73cbe31a4f231a6841efe80beffe2708799ce003550585855d5f2b4cc",
       "glow": null,
-      "effectOrder": []
+      "effectOrder": [],
+      "softEdgeRadius": null
     },
     {
       "file": "odt-picture-draw-effects-jpeg-glow2.odt",
@@ -36,7 +39,8 @@
       },
       "effectOrder": [
         "glow"
-      ]
+      ],
+      "softEdgeRadius": null
     },
     {
       "file": "odt-picture-draw-effects-jpeg-glow4-blue.odt",
@@ -48,7 +52,8 @@
       },
       "effectOrder": [
         "glow"
-      ]
+      ],
+      "softEdgeRadius": null
     },
     {
       "file": "odt-picture-draw-effects-jpeg-glow4-trans100.odt",
@@ -60,7 +65,8 @@
       },
       "effectOrder": [
         "glow"
-      ]
+      ],
+      "softEdgeRadius": null
     },
     {
       "file": "odt-picture-draw-effects-jpeg-glow4-trans25.odt",
@@ -72,7 +78,8 @@
       },
       "effectOrder": [
         "glow"
-      ]
+      ],
+      "softEdgeRadius": null
     },
     {
       "file": "odt-picture-draw-effects-jpeg-glow4-trans50.odt",
@@ -84,7 +91,8 @@
       },
       "effectOrder": [
         "glow"
-      ]
+      ],
+      "softEdgeRadius": null
     },
     {
       "file": "odt-picture-draw-effects-jpeg-glow4.odt",
@@ -96,13 +104,15 @@
       },
       "effectOrder": [
         "glow"
-      ]
+      ],
+      "softEdgeRadius": null
     },
     {
       "file": "odt-picture-draw-effects-jpeg-soft0.odt",
       "sha256": "21e98c56e9872413e9e0c8d9c4ddcb7c33b2e0731515d59da5b6fba5eaef7f90",
       "glow": null,
-      "effectOrder": []
+      "effectOrder": [],
+      "softEdgeRadius": null
     },
     {
       "file": "odt-picture-draw-effects-jpeg-soft1.odt",
@@ -110,7 +120,8 @@
       "glow": null,
       "effectOrder": [
         "softEdge"
-      ]
+      ],
+      "softEdgeRadius": "12600"
     },
     {
       "file": "odt-picture-draw-effects-jpeg-soft2.odt",
@@ -118,7 +129,8 @@
       "glow": null,
       "effectOrder": [
         "softEdge"
-      ]
+      ],
+      "softEdgeRadius": "25560"
     },
     {
       "file": "odt-picture-draw-effects-jpeg-soft4.odt",
@@ -126,13 +138,15 @@
       "glow": null,
       "effectOrder": [
         "softEdge"
-      ]
+      ],
+      "softEdgeRadius": "50760"
     },
     {
       "file": "odt-picture-draw-effects-png-baseline.odt",
       "sha256": "464a2822d86a4ed1d540e3c7308b05015dfab27e32d0bcc6db84bc0175c55d1c",
       "glow": null,
-      "effectOrder": []
+      "effectOrder": [],
+      "softEdgeRadius": null
     },
     {
       "file": "odt-picture-draw-effects-png-combined.odt",
@@ -145,13 +159,15 @@
       "effectOrder": [
         "glow",
         "softEdge"
-      ]
+      ],
+      "softEdgeRadius": "25560"
     },
     {
       "file": "odt-picture-draw-effects-png-glow0.odt",
       "sha256": "378cc52c48f6a7b9ed26acabd1d4b31cf9c0a00b11daa380a5de123973bac0bc",
       "glow": null,
-      "effectOrder": []
+      "effectOrder": [],
+      "softEdgeRadius": null
     },
     {
       "file": "odt-picture-draw-effects-png-glow2.odt",
@@ -163,7 +179,8 @@
       },
       "effectOrder": [
         "glow"
-      ]
+      ],
+      "softEdgeRadius": null
     },
     {
       "file": "odt-picture-draw-effects-png-glow4-blue.odt",
@@ -175,7 +192,8 @@
       },
       "effectOrder": [
         "glow"
-      ]
+      ],
+      "softEdgeRadius": null
     },
     {
       "file": "odt-picture-draw-effects-png-glow4-trans100.odt",
@@ -187,7 +205,8 @@
       },
       "effectOrder": [
         "glow"
-      ]
+      ],
+      "softEdgeRadius": null
     },
     {
       "file": "odt-picture-draw-effects-png-glow4-trans25.odt",
@@ -199,7 +218,8 @@
       },
       "effectOrder": [
         "glow"
-      ]
+      ],
+      "softEdgeRadius": null
     },
     {
       "file": "odt-picture-draw-effects-png-glow4-trans50.odt",
@@ -211,7 +231,8 @@
       },
       "effectOrder": [
         "glow"
-      ]
+      ],
+      "softEdgeRadius": null
     },
     {
       "file": "odt-picture-draw-effects-png-glow4.odt",
@@ -223,13 +244,15 @@
       },
       "effectOrder": [
         "glow"
-      ]
+      ],
+      "softEdgeRadius": null
     },
     {
       "file": "odt-picture-draw-effects-png-soft0.odt",
       "sha256": "4e5f1fb2909a1d484583824c5c0bc01c750fd423092ff4bfb7499836e2ce44ec",
       "glow": null,
-      "effectOrder": []
+      "effectOrder": [],
+      "softEdgeRadius": null
     },
     {
       "file": "odt-picture-draw-effects-png-soft1.odt",
@@ -237,7 +260,8 @@
       "glow": null,
       "effectOrder": [
         "softEdge"
-      ]
+      ],
+      "softEdgeRadius": "12600"
     },
     {
       "file": "odt-picture-draw-effects-png-soft2.odt",
@@ -245,7 +269,8 @@
       "glow": null,
       "effectOrder": [
         "softEdge"
-      ]
+      ],
+      "softEdgeRadius": "25560"
     },
     {
       "file": "odt-picture-draw-effects-png-soft4.odt",
@@ -253,7 +278,8 @@
       "glow": null,
       "effectOrder": [
         "softEdge"
-      ]
+      ],
+      "softEdgeRadius": "50760"
     }
   ]
 }

@@ -36,6 +36,14 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+Grayscale PAM output preserves the full alpha sample at depths 9–15. For example,
+`magick /gray-alpha.pam -depth 12 pam:/out.pam` retains alpha `0x0157`, where
+ImageMagick 7.1.2-35 Q16-HDRI writes `0x0057` after truncating to eight bits.
+This is an intentional compatibility exception to preserve transparency precision;
+it applies to buffered, synchronous, and retained CLI calls, including
+`-compress None`. The general PAM encoder keeps full precision too. The 8- and
+16-bit grayscale controls and RGBA output are unaffected.
+
 Packed one-bit `graya:` output matches ImageMagick's trailing-byte behavior:
 when a row ends with three pixels in its final byte, only the first two gray/alpha
 pairs are written and the remaining bits are zero. Use `-interlace Line`,

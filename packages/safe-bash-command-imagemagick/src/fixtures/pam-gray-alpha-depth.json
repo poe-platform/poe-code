@@ -1,0 +1,85 @@
+{
+  "reference": "ImageMagick 7.1.2-35 Q16-HDRI recordings at depths 9\u201315; full-precision outputs and 8/16-bit controls verified with bundled ImageMagick WASM 0.0.31. RGBA control recorded with the same WASM runtime.",
+  "images": [
+    {
+      "tuple": "GRAYSCALE_ALPHA",
+      "channels": 2,
+      "input": "50370a574944544820330a48454947485420320a444550544820320a4d415856414c2036353533350a5455504c5459504520475241595343414c455f414c5048410a454e444844520a010f157029d13e32529366f47b558fb6a417b878ccd9e13a",
+      "cases": [
+        {
+          "depth": 8,
+          "raster": "01152a3e52677b8fa3b8cce0",
+          "options": []
+        },
+        {
+          "depth": 9,
+          "raster": "0002002b0053007c00a500ce00f6011f01480170019901c2",
+          "imageMagick71235Raster": "0002002b0053007c00a500ce00f6001f01480070019900c2",
+          "options": []
+        },
+        {
+          "depth": 10,
+          "raster": "0004005600a700f9014a019b01ed023e029002e103330384",
+          "imageMagick71235Raster": "0004005600a700f9014a009b01ed003e029000e103330084",
+          "options": []
+        },
+        {
+          "depth": 11,
+          "raster": "000800ab014e01f10294033703da047d052005c306660709",
+          "imageMagick71235Raster": "000800ab014e00f10294003703da007d052000c306660009",
+          "options": []
+        },
+        {
+          "depth": 12,
+          "raster": "00110157029d03e30529066f07b508fb0a410b870ccd0e13",
+          "imageMagick71235Raster": "00110057029d00e30529006f07b500fb0a4100870ccd0013",
+          "options": []
+        },
+        {
+          "depth": 13,
+          "raster": "002202ae053a07c60a520cde0f6a11f61482170e199a1c26",
+          "imageMagick71235Raster": "002200ae053a00c60a5200de0f6a00f61482000e199a0026",
+          "options": []
+        },
+        {
+          "depth": 14,
+          "raster": "0044055c0a740f8c14a519bd1ed523ed29052e1d3336384e",
+          "imageMagick71235Raster": "0044005c0a74008c14a500bd1ed500ed2905001d3336004e",
+          "options": []
+        },
+        {
+          "depth": 15,
+          "raster": "00870ab814e81f192949337a3daa47db520b5c3c666c709d",
+          "imageMagick71235Raster": "008700b814e800192949007a3daa00db520b003c666c009d",
+          "options": []
+        },
+        {
+          "depth": 16,
+          "raster": "010f157029d13e32529366f47b558fb6a417b878ccd9e13a",
+          "options": []
+        },
+        {
+          "depth": 12,
+          "raster": "00110157029d03e30529066f07b508fb0a410b870ccd0e13",
+          "imageMagick71235Raster": "00110057029d00e30529006f07b500fb0a4100870ccd0013",
+          "options": [
+            "-compress",
+            "None"
+          ]
+        }
+      ]
+    },
+    {
+      "tuple": "RGB_ALPHA",
+      "channels": 4,
+      "input": "50370a574944544820330a48454947485420320a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520a010f12345678157029d1123456783e3252931234567866f47b55123456788fb6a41712345678b878ccd912345678e13a",
+      "cases": [
+        {
+          "depth": 12,
+          "options": [],
+          "raster": "0011012305670157029d0123056703e3052901230567066f07b50123056708fb0a41012305670b870ccd012305670e13"
+        }
+      ]
+    }
+  ]
+}

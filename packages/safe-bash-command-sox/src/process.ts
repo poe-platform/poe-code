@@ -257,7 +257,7 @@ export function processAudio(
   };
   const rendered: PcmAudio[] = [];
   let parts: PcmAudio[] = [];
-  const runChain = (source: PcmAudio, args: readonly string[]) => {
+  const runChain = (source: PcmAudio, args: readonly string[], trimLengths: number[]) => {
     let pcm = source;
     let precision = options.guard || options.norm !== undefined ? 32 : inputPrecision;
     let consumed = source.channels[0]!.length;
@@ -415,7 +415,9 @@ export function processAudio(
         pcm = result.pcm;
         if (firstEffect) consumed = result.consumed;
       } else if (effect === "trim") {
-        const result = trimAudio(pcm, effectArgs(), memory);
+        // Restarts retain each trim's original position basis, but consume only remaining input.
+        const positionLength = trimLengths[i] ??= frames();
+        const result = trimAudio(pcm, effectArgs(), memory, positionLength);
         charge(result.consumed * pcm.channels.length);
         pcm = result.pcm;
         if (firstEffect) consumed = result.consumed;
@@ -796,6 +798,7 @@ export function processAudio(
   let outputSamples = 0;
   let outputFrames = 0;
   for (const stream of streams) {
+    const trimLengths = chains.map(() => [] as number[]);
     // A format change in sequence mode reopens a normal output file.
     if (!multiple) {
       rendered.length = 0;
@@ -832,7 +835,7 @@ export function processAudio(
         ...stream,
         channels: stream.channels.map((channel) => channel.subarray(offset))
       };
-      const result = runChain(source, chain);
+      const result = runChain(source, chain, trimLengths[chainIndex - 1]!);
       outputFrames += result.pcm.channels[0]!.length;
       outputSamples += result.pcm.channels[0]!.length * result.pcm.channels.length;
       bound(outputSamples, 1);

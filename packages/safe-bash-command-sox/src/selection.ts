@@ -66,7 +66,8 @@ export function padAudio(
 export function trimAudio(
   pcm: PcmAudio,
   args: readonly string[],
-  memory = new AudioMemory()
+  memory = new AudioMemory(),
+  positionLength = pcm.channels[0]!.length
 ): { pcm: PcmAudio; consumed: number; unreached: number } {
   if (!args.length) throw new Error("Missing trim position");
   const length = pcm.channels[0]!.length;
@@ -77,7 +78,7 @@ export function trimAudio(
       "=+-".includes(text[0] ?? "") ? text : "+" + text,
       pcm.sampleRate,
       previous,
-      length
+      positionLength
     );
     if (at < previous) throw new Error("Trim positions must be increasing");
     previous = at;

@@ -2898,7 +2898,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const bodySelection = bodyContinuation && !hasTab;
         while (block.hyperlinkRanges?.[hyperlinkRangeIndex] && block.hyperlinkRanges[hyperlinkRangeIndex]!.end <= start) hyperlinkRangeIndex++;
         const nativeLink = block.hyperlinkRanges?.[hyperlinkRangeIndex];
-        const interiorSource = bodySelection && line.length && !lastLine && nativeLink && nativeLink.start < start
+        const interiorSource = bodySelection && !lastLine && nativeLink && nativeLink.start < start
           && nativeLink.end > (hardBreakStyles.get(lineIndex)?.end ?? end) ? nativeLink.source : undefined;
         if (interiorSource === undefined) finishJoinedLink();
         const addBodyLink = (annotation: {uri: string; rect: [number, number, number, number]}) => {
@@ -4211,6 +4211,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           finishPatternUnderline();
           if (link && link.uri === continuationUri) link.right = Math.round((left() + contentWidth()) * 20) / 20 + (bodySelection ? 0 : 0.057);
           finishLink();
+        }
+        if (!line && bodySelection && continuationUri) {
+          // Proportional leading belongs above subsequent selection boxes;
+          // the first empty line selects only its natural font height.
+          const top = y + ascent + baselineOffset + (lineIndex ? leading : 0);
+          addBodyLink({uri: continuationUri, rect: [
+            Math.round(left() * 20) / 20 - 0.007, Math.round((top - advance + (lineIndex ? 0 : leading)) * 20) / 20,
+            Math.round((left() + contentWidth()) * 20) / 20 + 0.057, Math.round(top * 20) / 20
+          ]});
         }
         tags?.add(page, blockIndex, block.outline?.level ?? (heading ? 1 : 0), contentStart);
         if (border) {

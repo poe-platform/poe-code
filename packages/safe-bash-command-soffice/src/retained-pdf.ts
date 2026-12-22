@@ -2899,16 +2899,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const bodySelection = bodyFit && text instanceof RetainedOfficeBlocks && !!text.bodyTextOriginOffset
         && text.bodyGlyphOriginOffset === undefined && !rtl && !hasTab
         && (!shaped || !shaped.glyphs.some(glyph => glyph.rotation || (glyph.style?.horizontalScale ?? 100) !== 100)) && !hasInlineImages;
-      let interiorSource: number | undefined;
-      if (linkSources && bodySelection && end > first) {
+      const manualBreak = end < count && await words.get(BigInt(end * 9 + 1)) === 0n;
+      let interiorSource: number | undefined, emptyLinkUri: NonNullable<typeof paragraphStyle>["uri"];
+      if (linkSources && bodySelection && (end > first || manualBreak)) {
         const firstSource = await linkSourceAt(Number(await words.get(BigInt(first * 9))));
-        const lastSource = await linkSourceAt(Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1))) - 1);
+        if (first === end && firstSource !== undefined && linkSource && !linkSource.done) emptyLinkUri = linkSource.value.uri;
+        const lastSource = first === end ? firstSource
+          : await linkSourceAt(Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1))) - 1);
         const nextSource = following ? await linkSourceAt(Number(await words.get(BigInt(currentLine.next * 9)))) : undefined;
         if (firstSource !== undefined && firstSource === previousLinkSource && firstSource === lastSource && firstSource === nextSource) interiorSource = firstSource;
         previousLinkSource = lastSource;
       } else previousLinkSource = undefined;
       if (interiorSource === undefined) await finishJoinedLink();
-      const manualBreak = end < count && await words.get(BigInt(end * 9 + 1)) === 0n;
       // SwTextMargin::GetLineWidth includes the right endpoint; CalcNewBlock
       // distributes integer glue after rounding each complete layout portion.
       // Leave negative fitting allowances and non-Word layout unchanged.
@@ -2988,8 +2990,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const finishLink = async () => {
         if (link) {
           if (bodySelection && !shaped) {
-            link.bottom = Math.round((y - descent) * 20) / 20;
-            link.top = Math.round((y + ascent) * 20) / 20;
+            // The first empty selection excludes proportional leading;
+            // subsequent boxes include it above the painted baseline.
+            const top = y + ascent + (emptyLinkUri ? baselineOffset + (firstLine ? 0 : leading) : 0);
+            link.bottom = Math.round((emptyLinkUri ? top - advance + (firstLine ? leading : 0) : y - descent) * 20) / 20;
+            link.top = Math.round(top * 20) / 20;
             link.left = Math.round(link.left * 20) / 20 - 0.007;
             link.right = Math.round(link.right * 20) / 20 + 0.057;
           }
@@ -4530,6 +4535,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (owner?.uri?.position === link.uri.position && owner.uri.size === link.uri.size)
           link.right = Math.round((columnLeft() + contentWidth) * 20) / 20 + (bodySelection && !shaped ? 0 : 0.057);
       }
+      // An owned empty break selects the current line box without painting text.
+      if (emptyLinkUri) link = {uri: emptyLinkUri, left: columnLeft(), right: columnLeft() + contentWidth, bottom: y - descent, top: y + ascent};
       await finishLink();
       if (first === end) await pdf.append("() Tj\n");
       await pdf.append("ET\nQ\n");

@@ -13,8 +13,8 @@ export class SvgArtworkProbe {
   write(text: string): boolean {
     if (this.artwork) return true;
     for (const character of text) {
-      this.tail = (this.tail + character).slice(-4);
-      if (this.tail === "url(") return this.artwork = true;
+      this.tail = (this.tail + character).slice(-"stroke-miterlimit".length);
+      if (this.tail.endsWith("url(") || this.tail.endsWith("stroke-linejoin") || this.tail === "stroke-miterlimit") return this.artwork = true;
       if (character === "<") { this.inTag = true; this.tag = ""; continue; }
       if (!this.inTag) continue;
       if (character === ":") return this.artwork = true;

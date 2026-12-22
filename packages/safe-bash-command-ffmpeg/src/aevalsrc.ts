@@ -33,13 +33,13 @@ export function* expressionSourceSteps(argument: string, budget: MediaBudgetTrac
     if (!expression.trim() || expressions.length >= 64) throw new Error("aevalsrc: invalid expressions");
     expressions.push(yield* compileFilterExpressionSteps(expression, "aevalsrc"));
   }
-  const channels = expressions.length;
-  const layout = options.channel_layout || (channels <= 8 ? `${channels}c` : `${channels}C`);
+  const layout = options.channel_layout || (expressions.length <= 8 ? `${expressions.length}c` : `${expressions.length}C`);
   const names = parseAudioChannelLayout(layout);
+  const channels = parseAudioChannelCount(layout) ?? names.length;
   const channelMask = parseAudioChannelCount(layout) === undefined
     ? names.reduce((mask, name) => mask + (audioSpeakerMasks[name] ?? NaN), 0) : 0;
-  if ((parseAudioChannelCount(layout) ?? names.length) !== channels || !Number.isFinite(channelMask) || new Set(names).size !== names.length) {
-    throw new Error("aevalsrc: channel layout must match the expression count");
+  if (channels < expressions.length || channels > 64 || !Number.isFinite(channelMask) || new Set(names).size !== names.length) {
+    throw new Error("aevalsrc: invalid channel layout or too many expressions");
   }
   budget.checkDuration(totalSamples / sampleRate);
   budget.checkSamples(Math.ceil(totalSamples / frameSize));
@@ -67,7 +67,7 @@ export function* expressionSourceSteps(argument: string, budget: MediaBudgetTrac
         variables.t = variables.n / sampleRate;
         for (let channel = 0; channel < channels; channel++) {
           if (++work % 1024 === 0) { budget.checkCpu(); yield; }
-          const value = yield* parseFilterExpressionSteps(expressions[channel]!, "aevalsrc", variables,
+          const value = yield* parseFilterExpressionSteps(expressions[Math.min(channel, expressions.length - 1)]!, "aevalsrc", variables,
             undefined, registers[channel], randomStates[channel], undefined, undefined, undefined, budget);
           channelData[channel]![variables.n] = value;
           packet.setFloat64((offset * channels + channel) * 8, value, true);

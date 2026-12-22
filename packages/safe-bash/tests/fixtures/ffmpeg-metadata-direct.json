@@ -1,0 +1,25 @@
+{
+  "inputs": [
+    {
+      "size": "8x8",
+      "input": "eJxLSaEMNAwwEKAQjLp/ZLufwuQ/4OkfAKtMfhA="
+    },
+    {
+      "size": "12x12",
+      "input": "eJzt1SEBAAAIxMAKhCQI0fEvsJvgIuzFd7vMO5UM3cOO3ifRPezofRLdw47+q0T3sFt/gFuu"
+    }
+  ],
+  "report": "frame:0    pts:0       pts_time:0\nsample=11\nframe:1    pts:1       pts_time:0.25\nsample=11\nframe:2    pts:2       pts_time:0.5\nsample=11\nframe:3    pts:3       pts_time:0.75\nsample=11\nframe:4    pts:4       pts_time:1\nsample=11\n",
+  "writes": [
+    34,
+    10,
+    37,
+    10,
+    36,
+    10,
+    37,
+    10,
+    34,
+    10
+  ]
+}

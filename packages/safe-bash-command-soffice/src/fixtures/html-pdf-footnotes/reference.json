@@ -1,0 +1,171 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, actual HTML input to WASM PDF; top-origin baselines in points. Only note placement and reference styling are in scope.",
+  "cases": [
+    {
+      "file": "footnote-numbered-ids.html",
+      "inputSha256": "ac1b34dcd8e89dae6308876276af83bc2e0c51d92b2db34d206624f3e4d67280",
+      "referencePdfSha256": "ad2b5a176811e1333e26c263f38d98136d3b87f18a33f64c7f1ad50d69105712",
+      "rows": [
+        {
+          "baseline": 39.55,
+          "text": "Before "
+        },
+        {
+          "baseline": 34.85,
+          "text": "1"
+        },
+        {
+          "baseline": 39.55,
+          "text": "after."
+        },
+        {
+          "baseline": 69.55,
+          "text": "Second body paragraph."
+        },
+        {
+          "baseline": 761.05,
+          "text": "1Before Base after"
+        }
+      ]
+    },
+    {
+      "file": "footnote-ordinary-links.html",
+      "inputSha256": "707c773ea1210b6af397d932899e786fc56dff722c011721cf6aa6112262a8b4",
+      "referencePdfSha256": "9a9d338fa64ab82cfc4a68d2a6b1984c7f53daa7b81f7102f4d7c0820f7455fc",
+      "rows": [
+        {
+          "baseline": 41.85,
+          "text": "Before "
+        },
+        {
+          "baseline": 37.3,
+          "text": "1"
+        },
+        {
+          "baseline": 41.85,
+          "text": "after."
+        },
+        {
+          "baseline": 72.2,
+          "text": "Second body paragraph."
+        },
+        {
+          "baseline": 102.2,
+          "text": "1Before Base after"
+        }
+      ]
+    },
+    {
+      "file": "footnote-pair.html",
+      "inputSha256": "4a7e0da248366be2806794ca4b8fa79bceae0cc530960423fd2f65ea6e77ae02",
+      "referencePdfSha256": "10f805364707208dabd515c871b51673c09e693f4cdc52e0ad5b4e40de3d0097",
+      "rows": [
+        {
+          "baseline": 39.55,
+          "text": "Before "
+        },
+        {
+          "baseline": 34.85,
+          "text": "1"
+        },
+        {
+          "baseline": 39.55,
+          "text": "after."
+        },
+        {
+          "baseline": 69.55,
+          "text": "Second body paragraph."
+        },
+        {
+          "baseline": 99.55,
+          "text": "Second reference "
+        },
+        {
+          "baseline": 94.85,
+          "text": "2"
+        },
+        {
+          "baseline": 99.55,
+          "text": "."
+        },
+        {
+          "baseline": 731.05,
+          "text": "1Before Base after"
+        },
+        {
+          "baseline": 761.05,
+          "text": "2Second note."
+        }
+      ]
+    },
+    {
+      "file": "footnote-plain.html",
+      "inputSha256": "12c2675858c96640fb7efd98ca5a4ed393823a586aaa1158a7918d416c1359db",
+      "referencePdfSha256": "1110b5abd0da1de4a7841e17ed7e4c55facc8409516db5bedaf41328232a0dd5",
+      "rows": [
+        {
+          "baseline": 39.55,
+          "text": "Before "
+        },
+        {
+          "baseline": 34.85,
+          "text": "1"
+        },
+        {
+          "baseline": 39.55,
+          "text": "after."
+        },
+        {
+          "baseline": 69.55,
+          "text": "Second body paragraph."
+        },
+        {
+          "baseline": 761.05,
+          "text": "1Before Base after"
+        }
+      ]
+    },
+    {
+      "file": "footnote-uppercase-class.html",
+      "inputSha256": "2959287f4ef9e2ef6b045eccddd052ba92bd7247e6d10318269bca58f00d4734",
+      "referencePdfSha256": "94b5275cc38babb5b3c20ec341036a653e14d090b8241a20a234dfd8abff2b44",
+      "rows": [
+        {
+          "baseline": 39.55,
+          "text": "Before "
+        },
+        {
+          "baseline": 34.85,
+          "text": "1"
+        },
+        {
+          "baseline": 39.55,
+          "text": "after."
+        },
+        {
+          "baseline": 69.55,
+          "text": "Second body paragraph."
+        },
+        {
+          "baseline": 761.05,
+          "text": "1Before Base after"
+        }
+      ]
+    },
+    {
+      "file": "none-plain.html",
+      "inputSha256": "b399151421ea990ef2c6e7a51d953b1eb35b5439f26669c61003b064e76d2afd",
+      "referencePdfSha256": "226aae74f59b73ba888a11ee33c21f7034382a6aed639b3d9d5f149a77401964",
+      "rows": [
+        {
+          "baseline": 39.55,
+          "text": "Before after."
+        },
+        {
+          "baseline": 69.55,
+          "text": "Second body paragraph."
+        }
+      ]
+    }
+  ]
+}

@@ -4659,7 +4659,7 @@ async function applyVideoFilterChain(
       const options = visualizationOptions("waveform", argStr);
       const first = current[0];
       const components = [0, 1, 2].filter(c => options.components! & (1 << c)).length;
-      const bins = options.filter === 2 || options.filter === 6 ? 512 : 256;
+      const bins = options.filter === 2 || options.filter === 6 || options.filter === 7 ? 512 : 256;
       const ratio = options.fitmode && first
         ? options.mode ? bins * components / first.height : first.width / (bins * components) : 1;
       [diagnostics.sarWidth, diagnostics.sarHeight] = timingRatio(ratio);

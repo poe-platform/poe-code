@@ -109,18 +109,9 @@
           "uri": "https://example.org/help?a=1&b=2",
           "rect": [
             35.993,
-            333.25,
-            324.057,
-            347.05
-          ]
-        },
-        {
-          "uri": "https://example.org/help?a=1&b=2",
-          "rect": [
-            35.993,
             319.45,
             324.057,
-            333.25
+            347.05
           ]
         },
         {
@@ -331,18 +322,9 @@
           "uri": "https://example.org/help?a=1&b=2",
           "rect": [
             35.993,
-            333.25,
-            324.057,
-            347.05
-          ]
-        },
-        {
-          "uri": "https://example.org/help?a=1&b=2",
-          "rect": [
-            35.993,
             319.45,
             324.057,
-            333.25
+            347.05
           ]
         },
         {
@@ -374,18 +356,9 @@
           "uri": "https://example.org/help?a=1&b=2",
           "rect": [
             35.993,
-            331.55,
-            324.057,
-            346.2
-          ]
-        },
-        {
-          "uri": "https://example.org/help?a=1&b=2",
-          "rect": [
-            35.993,
             316.9,
             324.057,
-            331.55
+            346.2
           ]
         },
         {
@@ -596,18 +569,9 @@
           "uri": "https://example.org/help?a=1&b=2",
           "rect": [
             35.993,
-            331.55,
-            324.057,
-            346.2
-          ]
-        },
-        {
-          "uri": "https://example.org/help?a=1&b=2",
-          "rect": [
-            35.993,
             316.9,
             324.057,
-            331.55
+            346.2
           ]
         },
         {
@@ -698,36 +662,9 @@
           "uri": "https://example.org/help?a=1&b=2",
           "rect": [
             35.993,
-            319.45,
-            324.057,
-            340.15
-          ]
-        },
-        {
-          "uri": "https://example.org/help?a=1&b=2",
-          "rect": [
-            35.993,
-            298.75,
-            324.057,
-            319.45
-          ]
-        },
-        {
-          "uri": "https://example.org/help?a=1&b=2",
-          "rect": [
-            35.993,
-            278.05,
-            324.057,
-            298.75
-          ]
-        },
-        {
-          "uri": "https://example.org/help?a=1&b=2",
-          "rect": [
-            35.993,
             257.35,
             324.057,
-            278.05
+            340.15
           ]
         },
         {
@@ -843,27 +780,9 @@
           "uri": "https://example.org/help?a=1&b=2",
           "rect": [
             35.993,
-            316.85,
-            324.057,
-            338.85
-          ]
-        },
-        {
-          "uri": "https://example.org/help?a=1&b=2",
-          "rect": [
-            35.993,
-            294.85,
-            324.057,
-            316.85
-          ]
-        },
-        {
-          "uri": "https://example.org/help?a=1&b=2",
-          "rect": [
-            35.993,
             272.85,
             324.057,
-            294.85
+            338.85
           ]
         },
         {
@@ -979,27 +898,9 @@
           "uri": "https://example.org/help?a=1&b=2",
           "rect": [
             35.993,
-            319.45,
-            324.057,
-            340.15
-          ]
-        },
-        {
-          "uri": "https://example.org/help?a=1&b=2",
-          "rect": [
-            35.993,
-            298.75,
-            324.057,
-            319.45
-          ]
-        },
-        {
-          "uri": "https://example.org/help?a=1&b=2",
-          "rect": [
-            35.993,
             278.05,
             324.057,
-            298.75
+            340.15
           ]
         },
         {
@@ -1056,18 +957,9 @@
           "uri": "https://example.org/help?a=1&b=2",
           "rect": [
             35.993,
-            340.45,
-            324.057,
-            350.65
-          ]
-        },
-        {
-          "uri": "https://example.org/help?a=1&b=2",
-          "rect": [
-            35.993,
             330.25,
             324.057,
-            340.45
+            350.65
           ]
         },
         {
@@ -1124,45 +1016,9 @@
           "uri": "https://example.org/help?a=1&b=2",
           "rect": [
             35.993,
-            320.05,
-            324.057,
-            340.45
-          ]
-        },
-        {
-          "uri": "https://example.org/help?a=1&b=2",
-          "rect": [
-            35.993,
-            299.65,
-            324.057,
-            320.05
-          ]
-        },
-        {
-          "uri": "https://example.org/help?a=1&b=2",
-          "rect": [
-            35.993,
-            279.25,
-            324.057,
-            299.65
-          ]
-        },
-        {
-          "uri": "https://example.org/help?a=1&b=2",
-          "rect": [
-            35.993,
-            258.85,
-            324.057,
-            279.25
-          ]
-        },
-        {
-          "uri": "https://example.org/help?a=1&b=2",
-          "rect": [
-            35.993,
             238.45,
             324.057,
-            258.85
+            340.45
           ]
         },
         {
@@ -1197,6 +1053,466 @@
             320.05,
             133.257,
             340.45
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "id": "single-link-hard-full",
+    "pages": [
+      [
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            347.05,
+            66.057,
+            360.85
+          ]
+        },
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            333.25,
+            66.057,
+            347.05
+          ]
+        },
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            319.45,
+            66.057,
+            333.25
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "id": "single-link-soft-full",
+    "pages": [
+      [
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            347.05,
+            66.057,
+            360.85
+          ]
+        },
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            291.85,
+            66.057,
+            347.05
+          ]
+        },
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            278.05,
+            66.057,
+            291.85
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "id": "adjacent-paragraphs-same-uri",
+    "pages": [
+      [
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            347.05,
+            66.057,
+            360.85
+          ]
+        },
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            333.25,
+            66.057,
+            347.05
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "id": "adjacent-paragraphs-changed-uri",
+    "pages": [
+      [
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            347.05,
+            66.057,
+            360.85
+          ]
+        },
+        {
+          "uri": "https://example.org/next",
+          "rect": [
+            35.993,
+            333.25,
+            66.057,
+            347.05
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "id": "same-paragraph-changed-uri",
+    "pages": [
+      [
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            347.05,
+            66.057,
+            360.85
+          ]
+        },
+        {
+          "uri": "https://example.org/next",
+          "rect": [
+            35.993,
+            333.25,
+            66.057,
+            347.05
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "id": "same-paragraph-split-same-uri",
+    "pages": [
+      [
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            347.05,
+            66.057,
+            360.85
+          ]
+        },
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            333.25,
+            66.057,
+            347.05
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "id": "blank-paragraph-boundary",
+    "pages": [
+      [
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            347.05,
+            66.057,
+            360.85
+          ]
+        },
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            319.45,
+            66.057,
+            333.25
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "id": "page-boundary",
+    "pages": [
+      [
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            347.05,
+            66.057,
+            360.85
+          ]
+        }
+      ],
+      [
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            347.05,
+            66.057,
+            360.85
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "id": "one-link-hard-four",
+    "pages": [
+      [
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            347.05,
+            66.057,
+            360.85
+          ]
+        },
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            319.45,
+            66.057,
+            347.05
+          ]
+        },
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            305.65,
+            66.057,
+            319.45
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "id": "one-link-hard-five",
+    "pages": [
+      [
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            347.05,
+            66.057,
+            360.85
+          ]
+        },
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            305.65,
+            66.057,
+            347.05
+          ]
+        },
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            291.85,
+            66.057,
+            305.65
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "id": "split-same-uri-four",
+    "pages": [
+      [
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            347.05,
+            66.057,
+            360.85
+          ]
+        },
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            333.25,
+            66.057,
+            347.05
+          ]
+        },
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            319.45,
+            66.057,
+            333.25
+          ]
+        },
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            305.65,
+            66.057,
+            319.45
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "id": "split-changed-uri-four",
+    "pages": [
+      [
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            347.05,
+            66.057,
+            360.85
+          ]
+        },
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            333.25,
+            66.057,
+            347.05
+          ]
+        },
+        {
+          "uri": "https://example.org/next",
+          "rect": [
+            35.993,
+            319.45,
+            66.057,
+            333.25
+          ]
+        },
+        {
+          "uri": "https://example.org/next",
+          "rect": [
+            35.993,
+            305.65,
+            66.057,
+            319.45
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "id": "split-same-uri-owned-break-four",
+    "pages": [
+      [
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            347.05,
+            66.057,
+            360.85
+          ]
+        },
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            333.25,
+            66.057,
+            347.05
+          ]
+        },
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            319.45,
+            66.057,
+            333.25
+          ]
+        },
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            305.65,
+            66.057,
+            319.45
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "id": "split-changed-uri-owned-break-four",
+    "pages": [
+      [
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            347.05,
+            66.057,
+            360.85
+          ]
+        },
+        {
+          "uri": "https://example.org/help?a=1&b=2",
+          "rect": [
+            35.993,
+            333.25,
+            66.057,
+            347.05
+          ]
+        },
+        {
+          "uri": "https://example.org/next",
+          "rect": [
+            35.993,
+            319.45,
+            66.057,
+            333.25
+          ]
+        },
+        {
+          "uri": "https://example.org/next",
+          "rect": [
+            35.993,
+            305.65,
+            66.057,
+            319.45
           ]
         }
       ]

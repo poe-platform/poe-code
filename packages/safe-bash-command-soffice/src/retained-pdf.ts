@@ -2355,6 +2355,23 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const widowControl = !frame && await text.widowControl?.(snapshot, block);
     const suppressLineNumbers = dimensions?.lineNumbering && await text.suppressLineNumbers?.(snapshot, block);
     let fillRegion: {page: number; column: number; left: number; right: number; upper: number; lower: number; extend: (bottom: number) => Promise<void>} | undefined;
+    // Annotation-only native range identity stays outside font portions. This
+    // independent forward cursor retains one style, not a paragraph of runs.
+    const linkSources = !measuring && bodyFit && text instanceof RetainedOfficeBlocks && !!text.bodyTextOriginOffset
+      && text.bodyGlyphOriginOffset === undefined && !rtl && !frame ? text.styles?.(snapshot, block)[Symbol.asyncIterator]() : undefined;
+    let linkSource = await linkSources?.next(), previousLinkSource: number | undefined;
+    const linkSourceAt = async (offset: number) => {
+      while (linkSource && !linkSource.done && linkSource.value.start + linkSource.value.length <= offset) {
+        signal.throwIfAborted();
+        linkSource = await linkSources!.next();
+      }
+      return linkSource && !linkSource.done && linkSource.value.start <= offset ? linkSource.value.uri?.source : undefined;
+    };
+    let joinedLink: {source: number; uri: {position: number; size: number}; rect: [number, number, number, number]} | undefined;
+    const finishJoinedLink = async () => {
+      if (joinedLink) await pdf.link(joinedLink.uri, joinedLink.rect);
+      joinedLink = undefined;
+    };
     let first = 0, firstLine = true, measuredHeight = 0, measuredNeed = 0;
     let currentLine: Awaited<ReturnType<typeof measureLine>> | undefined = await measureLine(first, firstLine);
     while (currentLine) {
@@ -2394,7 +2411,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       if (balanceHeight !== undefined && balanceCursor > 0) {
         const at = BigInt(balanceCursor * 2), step = Number(await balanceLines.get(at)) / 1_000_000;
-        if (balanceUsed && balanceUsed + step > balanceHeight + 0.000001) { await nextColumn(); balanceUsed = 0; }
+        if (balanceUsed && balanceUsed + step > balanceHeight + 0.000001) { await finishJoinedLink(); previousLinkSource = undefined; await nextColumn(); balanceUsed = 0; }
         balanceUsed += step;
         balanceCursor = Number(await balanceLines.get(at + 1n));
       }
@@ -2404,6 +2421,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         for (const [edge, side] of dashedSides) await paintParagraphBorder(edge, side.x, side.top, side.x, side.bottom);
         dashedSides.clear();
         const previousWidth = contentWidth;
+        await finishJoinedLink(); previousLinkSource = undefined;
         await nextColumn();
         if (contentWidth !== previousWidth) {
           currentLine = await measureLine(first, firstLine);
@@ -2529,6 +2547,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const bodySelection = bodyFit && text instanceof RetainedOfficeBlocks && !!text.bodyTextOriginOffset
         && text.bodyGlyphOriginOffset === undefined && !rtl && !hasTab
         && (!shaped || !shaped.glyphs.some(glyph => glyph.rotation || (glyph.style?.horizontalScale ?? 100) !== 100)) && !hasInlineImages;
+      let interiorSource: number | undefined;
+      if (linkSources && bodySelection && end > first) {
+        const firstSource = await linkSourceAt(Number(await words.get(BigInt(first * 9))));
+        const lastSource = await linkSourceAt(Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1))) - 1);
+        const nextSource = following ? await linkSourceAt(Number(await words.get(BigInt(currentLine.next * 9)))) : undefined;
+        if (firstSource !== undefined && firstSource === previousLinkSource && firstSource === lastSource && firstSource === nextSource) interiorSource = firstSource;
+        previousLinkSource = lastSource;
+      } else previousLinkSource = undefined;
+      if (interiorSource === undefined) await finishJoinedLink();
       const manualBreak = end < count && await words.get(BigInt(end * 9 + 1)) === 0n;
       // SwTextMargin::GetLineWidth includes the right endpoint; CalcNewBlock
       // distributes integer glue after rounding each complete layout portion.
@@ -2547,7 +2574,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       let odtDecorationLoss = 0, odtFontLoss = 0;
       let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined;
       let justifiedSpaces: ReturnType<typeof docxJustifiedSpaces> | undefined;
-      let x = lineLeft, link: {uri: {position: number; size: number}; left: number; right: number; bottom: number; top: number} | undefined;
+      let x = lineLeft, link: {uri: {position: number; size: number; source?: number | undefined}; left: number; right: number; bottom: number; top: number} | undefined;
       let portionLeft = x, scriptWordLayout = 0, commentPortionStart = 0;
       let rtfWordStyle: NonNullable<typeof paragraphStyle> | undefined, rtfWordOffset = 0;
       let runBox: {border: DocxRunBorder; left: number; right: number; ascent: number; descent: number} | undefined;
@@ -2617,8 +2644,17 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const corners = [[link.left, link.bottom], [link.right, link.bottom], [link.right, link.top], [link.left, link.top]]
             .map(([x, y]) => frameTransform ? [frameTransform[0]! * x! + frameTransform[2]! * y! + frameTransform[4]!,
               frameTransform[1]! * x! + frameTransform[3]! * y! + frameTransform[5]!] : [x!, y!]);
-          await pdf.link(link.uri, [Math.min(...corners.map(p => p[0]!)), Math.min(...corners.map(p => p[1]!)),
-            Math.max(...corners.map(p => p[0]!)), Math.max(...corners.map(p => p[1]!))]);
+          const rect: [number, number, number, number] = [Math.min(...corners.map(p => p[0]!)), Math.min(...corners.map(p => p[1]!)),
+            Math.max(...corners.map(p => p[0]!)), Math.max(...corners.map(p => p[1]!))];
+          const full = interiorSource !== undefined && link.uri.source === interiorSource
+            && rect[0] === Math.round(columnLeft() * 20) / 20 - 0.007
+            && rect[2] === Math.round((columnLeft() + contentWidth) * 20) / 20 + 0.057;
+          if (joinedLink && (!full || joinedLink.source !== interiorSource || joinedLink.uri.position !== link.uri.position
+            || joinedLink.uri.size !== link.uri.size || joinedLink.rect[0] !== rect[0] || joinedLink.rect[2] !== rect[2]
+            || joinedLink.rect[1] !== rect[3])) await finishJoinedLink();
+          if (!full) await pdf.link(link.uri, rect);
+          else if (joinedLink) joinedLink.rect[1] = rect[1];
+          else joinedLink = {source: interiorSource!, uri: link.uri, rect};
         }
         link = undefined;
       };
@@ -4046,6 +4082,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       await yieldTurn(signal);
       // A consumed boundary still starts a line, even at the end of the block.
     }
+    await finishJoinedLink();
+    await linkSources?.return?.();
     if (measuring) {
       if (stories?.balanceColumns && balanceCount >= balanceFirst && !await balanceDisabled.get(BigInt(sectionIndex))) {
         await balanceLines.set(BigInt(balanceCount * 2 + 1), await balanceHeads.get(BigInt(sectionIndex)) ?? 0n);

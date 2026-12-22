@@ -863,6 +863,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
       const marker = outputFormat === "doc" ? undefined : list?.marker && labelCase?.caps ? docxDisplayUppercase(list.marker, labelCase.turkishCase) : list?.marker;
       let text = marker ? marker + (pdf ? list!.suffix : " ") : ""; pendingFootnotes = [];
       let portionBoundaries: number[] = [];
+      let hyperlinkRanges: NonNullable<DocBlock["hyperlinkRanges"]> = [], hyperlinkSource = 0;
       let styles: NonNullable<DocBlock["styles"]> = marker ? [{start: 0, end: text.length, ...styleFonts(element, element), fontFamily: fonts?.numbering(element, list!.definition)}] : [];
       if (pdf && marker) {
         styles[0]!.border = labelCase!.border;
@@ -969,10 +970,10 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
             }
             return {...comment, offset: value.length};
           });
-          blocks.push({...(anchors.length ? {comments: anchors} : {}),... (preserveText ? {kind, text, styles, portionBoundaries, ...(word97Deletions.length ? {word97Deletions} : {}), ...(word97Comment ? {word97Comment} : {}), ...(word97Fields.length ? {word97Fields} : {}), ...(word97Bookmarks.length ? {word97Bookmarks} : {}), ...(word97Footnotes.length ? {word97Footnotes} : {}), ...(word97Endnotes.length ? {word97Endnotes} : {})} : {kind, text: value, ...(trimmedStyles.length ? {styles: trimmedStyles} : {})}), alignment, decimalListId: outputFormat === "doc" ? list?.decimalListId : undefined, direction: properties?.direction, doNotExpandShiftReturn, justifyLinesWithShrinking, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
+          blocks.push({...(anchors.length ? {comments: anchors} : {}),... (preserveText ? {kind, text, styles, portionBoundaries, ...(hyperlinkRanges.length ? {hyperlinkRanges} : {}), ...(word97Deletions.length ? {word97Deletions} : {}), ...(word97Comment ? {word97Comment} : {}), ...(word97Fields.length ? {word97Fields} : {}), ...(word97Bookmarks.length ? {word97Bookmarks} : {}), ...(word97Footnotes.length ? {word97Footnotes} : {}), ...(word97Endnotes.length ? {word97Endnotes} : {})} : {kind, text: value, ...(trimmedStyles.length ? {styles: trimmedStyles} : {})}), alignment, decimalListId: outputFormat === "doc" ? list?.decimalListId : undefined, direction: properties?.direction, doNotExpandShiftReturn, justifyLinesWithShrinking, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
           if (indent) indent = {...indent, firstLine: 0};
         }
-        text = ""; styles = []; commentAnchors = []; portionBoundaries = []; word97Deletions = []; word97Comment = undefined; word97Fields = []; word97Bookmarks = []; bookmarkStarts.clear(); word97Footnotes = []; word97Endnotes = []; pendingFootnotes = []; fixedStyle = undefined;
+        text = ""; styles = []; hyperlinkRanges = []; commentAnchors = []; portionBoundaries = []; word97Deletions = []; word97Comment = undefined; word97Fields = []; word97Bookmarks = []; bookmarkStarts.clear(); word97Footnotes = []; word97Endnotes = []; pendingFootnotes = []; fixedStyle = undefined;
       };
       // Keep one empty owning line before page floats, including at page breaks.
       let anchorOnly = false;
@@ -987,9 +988,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
       const word97Complex: {instruction: string; field?: NonNullable<DocBlock["word97Fields"]>[number]}[] = [];
       let evaluatedConditional: ReturnType<typeof docxConditionalInstruction>;
       let fieldId = 0;
-      const runs = [...element.children].reverse().map(run => ({run, word97Insertion: undefined as NonNullable<DocBlock["styles"]>[number]["word97Insertion"], word97Field: undefined as NonNullable<DocBlock["word97Fields"]>[number] | undefined, characterStyle: undefined as number | undefined, hidden: undefined as false | undefined, documentField: undefined as typeof fields.document, owner: undefined as XmlElement | undefined, ruby: undefined as DocxRuby | undefined, combineBrackets: undefined as string | undefined, combine: false, rotation: false, autoKerning: false, bold: false, italic: false, caps: false, smallCaps: false, imprint: false, shadow: false, emboss: false, outline: false, border: undefined as DocxRunBorder | undefined, emphasis: undefined as number | undefined, horizontalScale: undefined as number | undefined, characterSpacing: undefined as number | undefined, fontFamily: undefined as DocxFontFamily | undefined, sourceFontFamily: undefined as string | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false as boolean | string, position: undefined as number | undefined, italicCs: false, fontFamilyCs: undefined as string | undefined, boldCs: false, sizeCs: undefined as number | undefined, size: undefined as number | undefined, baselineRise: undefined as number | undefined, baselineReset: undefined as boolean | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
+      const runs = [...element.children].reverse().map(run => ({run, word97Insertion: undefined as NonNullable<DocBlock["styles"]>[number]["word97Insertion"], word97Field: undefined as NonNullable<DocBlock["word97Fields"]>[number] | undefined, characterStyle: undefined as number | undefined, hidden: undefined as false | undefined, documentField: undefined as typeof fields.document, owner: undefined as XmlElement | undefined, ruby: undefined as DocxRuby | undefined, combineBrackets: undefined as string | undefined, combine: false, rotation: false, autoKerning: false, bold: false, italic: false, caps: false, smallCaps: false, imprint: false, shadow: false, emboss: false, outline: false, border: undefined as DocxRunBorder | undefined, emphasis: undefined as number | undefined, horizontalScale: undefined as number | undefined, characterSpacing: undefined as number | undefined, fontFamily: undefined as DocxFontFamily | undefined, sourceFontFamily: undefined as string | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false as boolean | string, position: undefined as number | undefined, italicCs: false, fontFamilyCs: undefined as string | undefined, boldCs: false, sizeCs: undefined as number | undefined, size: undefined as number | undefined, baselineRise: undefined as number | undefined, baselineReset: undefined as boolean | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined, linkSource: undefined as number | undefined}));
       while (runs.length) {
         const current = runs.pop()!;
+        const textStart = text.length;
+        let {linkSource} = current;
         let {run} = current;
         const {ruby} = current;
         let {word97Field, word97Insertion} = current;
@@ -1095,6 +1098,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
         if (pageField && run.localName === "fldSimple") run = [...pptxElements(run, "r")][0] ?? run;
         if (pdf && fields.suppress && ["t", "tab", "br", "cr", "drawing", "pict"].includes(run.localName)) continue;
         if (run.localName === "hyperlink") {
+          if (pdf) linkSource = ++hyperlinkSource;
           uri = hyperlinks.get(attribute(run, "id") ?? "");
           if (outputFormat === "doc" && uri) {
             if (uri.length > 8192) throw new Error("DOCX hyperlink URL exceeds supported size");
@@ -1325,7 +1329,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           flush();
           if (imageMargins && previousImage?.imageMargins) previousImage.imageContinues = true;
           blocks.push({kind: "image", imageBytes, width, height, rotation, flipHorizontal, flipVertical, crop, pagePosition, imageMargins, alt, alignment: inline ? alignment : undefined, ...(inline ? {paragraphFont, lineSpacing} : {})});
-        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(child => ({run: child, word97Insertion, word97Field, characterStyle, hidden, documentField, owner: run.localName === "r" ? run : current.owner, ruby, combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, sourceFontFamily, strike, underline, underlineColor, color, highlight, baselineRise, baselineReset, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri})));
+        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(child => ({run: child, word97Insertion, word97Field, characterStyle, hidden, documentField, owner: run.localName === "r" ? run : current.owner, ruby, combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, sourceFontFamily, strike, underline, underlineColor, color, highlight, baselineRise, baselineReset, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri, linkSource})));
+        if (pdf && uri && linkSource !== undefined && text.length > textStart) {
+          const previous = hyperlinkRanges.at(-1);
+          if (previous?.source === linkSource && previous.end === textStart) previous.end = text.length;
+          else hyperlinkRanges.push({start: textStart, end: text.length, source: linkSource});
+        }
       }
       flush();
       if (blocks.length === firstBlock) blocks.push({kind, text: "", indent, lineSpacing, keepLines, paragraphFill, ...(pdf && paragraphFont.size !== undefined ? {paragraphFont} : {})});
@@ -2725,6 +2734,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       };
       const bodyContinuation = bodyFit && !!bodyTextOriginOffset && !rtf && !odtFonts && block.direction !== "rtl"
         && styles.every(style => !style.image && !style.math && !style.rotation && (style.horizontalScale ?? 100) === 100);
+      // Native hyperlinks retain separate first/last selection bands. Only
+      // equal full-frame interior bands can share one PDF annotation.
+      let hyperlinkRangeIndex = 0;
+      let joinedLink: {source: number; page: PdfPage; uri: string; rect: [number, number, number, number]} | undefined;
+      const finishJoinedLink = () => {
+        if (joinedLink) joinedLink.page.addLinkAnnotation({uri: joinedLink.uri, rect: joinedLink.rect});
+        joinedLink = undefined;
+      };
       for (let lineIndex = 0; ; lineIndex++) {
         const next = flowingColumns ? wrapped.next() : {value: lines[lineIndex], done: lineIndex === lines.length};
         if (next.done) break;
@@ -2734,6 +2751,21 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         // Ordinary DOCX selections use each visual line's logical box.
         // Other stories retain their existing geometry.
         const bodySelection = bodyContinuation && !hasTab;
+        while (block.hyperlinkRanges?.[hyperlinkRangeIndex] && block.hyperlinkRanges[hyperlinkRangeIndex]!.end <= start) hyperlinkRangeIndex++;
+        const nativeLink = block.hyperlinkRanges?.[hyperlinkRangeIndex];
+        const interiorSource = bodySelection && line.length && !lastLine && nativeLink && nativeLink.start < start
+          && nativeLink.end > (hardBreakStyles.get(lineIndex)?.end ?? end) ? nativeLink.source : undefined;
+        if (interiorSource === undefined) finishJoinedLink();
+        const addBodyLink = (annotation: {uri: string; rect: [number, number, number, number]}) => {
+          const {uri, rect} = annotation;
+          const full = interiorSource !== undefined && rect[0] === Math.round(left() * 20) / 20 - 0.007
+            && rect[2] === Math.round((left() + contentWidth()) * 20) / 20 + 0.057;
+          if (joinedLink && (!full || joinedLink.source !== interiorSource || joinedLink.page !== page || joinedLink.uri !== uri
+            || joinedLink.rect[0] !== rect[0] || joinedLink.rect[2] !== rect[2] || joinedLink.rect[1] !== rect[3])) finishJoinedLink();
+          if (!full) page.addLinkAnnotation(annotation);
+          else if (joinedLink) joinedLink.rect[1] = rect[1];
+          else joinedLink = {source: interiorSource, page, uri, rect};
+        };
         // CalcFrameRects extends a selected line break to the text frame,
         // independently of the paragraph's right indent and painted glyphs.
         let continuationUri: string | undefined;
@@ -2890,7 +2922,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           for (const segment of "segments" in shaped ? shaped.segments() : [{line: shaped, left: 0, end: byteOffsets[end]!}]) {
             drawDocxBidiLine(doc, page, segment.line, lineLeft + segment.left, y, size, textOriginOffset, bodyFit && !!bodyTextOriginOffset, bodySelection && segment.line.glyphs.every(glyph => !glyph.cluster && glyph.paintIndex === undefined)
               ? {bottom: Math.round((y - descent) * 20) / 20, top: Math.round((y + ascent) * 20) / 20} : undefined,
-              continuationUri && segment.end >= byteOffsets[end]! ? {uri: continuationUri, right: Math.round((left() + contentWidth()) * 20) / 20 + 0.057} : undefined);
+              continuationUri && segment.end >= byteOffsets[end]! ? {uri: continuationUri, right: Math.round((left() + contentWidth()) * 20) / 20 + 0.057} : undefined, bodySelection ? addBodyLink : undefined);
             for (const object of segment.line.equations) paintMath(object.math, lineLeft + segment.left + object.x);
             while (comments[commentIndex] && byteOffsets[comments[commentIndex]!.offset]! <= segment.end) {
               const offset = comments[commentIndex]!.offset;
@@ -2906,7 +2938,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           let rotationPaint: {start: number; x: number; advance: number} | undefined;
           let selectionUri: string | undefined, selectionLoss = 0;
           const finishLink = () => {
-            if (link) page.addLinkAnnotation({uri: link.uri, rect: bodySelection ? [Math.round(link.left * 20) / 20 - 0.007, Math.round((y - descent) * 20) / 20, Math.round(link.right * 20) / 20 + 0.057, Math.round((y + ascent) * 20) / 20] : [link.left, y - descent, link.right, y + ascent]});
+            if (link) addBodyLink({uri: link.uri, rect: bodySelection ? [Math.round(link.left * 20) / 20 - 0.007, Math.round((y - descent) * 20) / 20, Math.round(link.right * 20) / 20 + 0.057, Math.round((y + ascent) * 20) / 20] : [link.left, y - descent, link.right, y + ascent]});
             link = undefined;
           };
           // CheckSpecialUnderline clips its selection to the current line.
@@ -3983,6 +4015,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         previousLeading = spacingRule?.rule === "auto" ? advance - docxLineAdvance(natural, undefined) : 0;
         y -= advance - extraAbove - baselineOffset + borderHeight;
       }
+      finishJoinedLink();
       if (measuring) {
         if (stories?.balanceColumns && balanceLines.length > balanceFirst && (balanceHeads.get(sectionIndex) ?? 0) >= 0) {
           balanceLines.at(-1)!.next = balanceHeads.get(sectionIndex) ?? 0;

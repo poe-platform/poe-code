@@ -15,7 +15,7 @@ import type {DocBlock} from "./html.js";
 
 /** Keep each shaped line in a form, as in the retained writer, so extraction
  * follows authored text rather than guessing columns from individual glyphs. */
-export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDecorations?: PdfContentNode[]; width: number; images: {image: NonNullable<NonNullable<DocBlock["styles"]>[number]["image"]>; x: number}[]; glyphs: DocxShapedGlyph<NonNullable<DocBlock["styles"]>[number]>[]; borders: DocxShapedBorder[]; tabs?: Parameters<typeof docxBidiTabPaths>[0]}, x: number, y: number, size: number, textOriginOffset = 0, bodyBidiOrigin = false, selectionBounds?: {bottom: number; top: number}, continuation?: {uri: string; right: number}): void {
+export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDecorations?: PdfContentNode[]; width: number; images: {image: NonNullable<NonNullable<DocBlock["styles"]>[number]["image"]>; x: number}[]; glyphs: DocxShapedGlyph<NonNullable<DocBlock["styles"]>[number]>[]; borders: DocxShapedBorder[]; tabs?: Parameters<typeof docxBidiTabPaths>[0]}, x: number, y: number, size: number, textOriginOffset = 0, bodyBidiOrigin = false, selectionBounds?: {bottom: number; top: number}, continuation?: {uri: string; right: number}, selection?: (annotation: {uri: string; rect: [number, number, number, number]}) => void): void {
   const fonts = new Map<ParsedTrueTypeFont, {name: string; glyphs: Map<number, string>}>();
   const content: PdfContentNode[] = [...docxBidiBorderPaths(line.borders, x, y), ...docxBidiTabPaths(line.tabs ?? [], x, y)];
   let reliefStart = 0, reliefStyle: (typeof line.glyphs)[number]["style"];
@@ -112,7 +112,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDe
     // Writer selects integer-twip cursor extents, including the right endpoint.
     // PDFWriter expands each horizontal edge by seven thousandths of a point.
     // Only the qualified body caller supplies selection bounds.
-    if (link && link.uri !== style?.uri) { page.addLinkAnnotation(link); link = undefined; }
+    if (link && link.uri !== style?.uri) { if (selection) selection(link); else page.addLinkAnnotation(link); link = undefined; }
     if (style?.uri) {
       const start = selectionBounds ? Math.round(selectionX * 20) / 20 - 0.007 : left + paintOffset + glyphOffset;
       const end = selectionBounds ? Math.round((selectionX + glyph.advance) * 20) / 20 + 0.057 : start + glyph.advance;
@@ -351,7 +351,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDe
   }
   if (link) {
     if (link.uri === continuation?.uri) link.rect[2] = continuation.right;
-    page.addLinkAnnotation(link);
+    if (selection) selection(link); else page.addLinkAnnotation(link);
   }
   if (deviceUnderline) {
     const metrics = docxSingleUnderline(first.size, false, false, underlineStyle.fontFamily, first.font);

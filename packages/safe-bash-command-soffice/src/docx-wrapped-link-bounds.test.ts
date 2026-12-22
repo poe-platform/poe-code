@@ -8,8 +8,8 @@ import {createSofficeCommand, runSofficeCliSync} from "./index.js";
 import reference from "./fixtures/docx-wrapped-link-bounds/reference.json" with {type: "json"};
 
 // Actual Matbee 2.7.2 / LibreOffice WASM 24.8.8 logical selection rectangles.
-// Equal-width middle lines share a reference annotation; record each visual
-// line within that band while preserving our independent per-line objects.
+// Interior full-width bands of one native hyperlink share an annotation.
+// First/last bands, distinct source ranges and layout boundaries stay separate.
 for (const route of ["command", "sync"] as const) for (const expected of reference)
 it(`preserves recorded wrapped DOCX link selection bounds (${expected.id}, ${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-wrapped-link-bounds/${expected.id}.docx`, import.meta.url)));

@@ -57,6 +57,7 @@ class _ProcessPipe(_process_io.RawIOBase):
                 self.process._call('close', stream=self.stream)
             finally:
                 super().close()
+                self.process._release_if_closed()
 
 class _Popen:
     def __init__(self, args, bufsize=-1, executable=None, stdin=None, stdout=None,
@@ -142,6 +143,7 @@ class _Popen:
     def poll(self):
         if self.returncode is None:
             self.returncode = self._call('poll')['returncode']
+        self._release_if_closed()
         return self.returncode
     def _timeout(self, timeout):
         if timeout is not None and (not isinstance(timeout, (int,float)) or not math.isfinite(timeout)):

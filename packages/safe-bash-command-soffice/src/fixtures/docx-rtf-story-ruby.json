@@ -1,0 +1,62 @@
+[
+  {
+    "name": "header-center",
+    "kind": "header",
+    "sha256": "fc3bcb3ae41a6713be6fd33d11d32e8e2e6ba1af7cd2d6879380285acb5c1bf5",
+    "instruction": "EQ \\\\* jc0 \\\\* \"Font:Arial\" \\\\* hps12 \\\\o(\\\\s\\\\up 11(hint),Base)"
+  },
+  {
+    "name": "header-left",
+    "kind": "header",
+    "sha256": "3a1e2abd62c700dec9c104e59f67d61b0e7a1b43dd8a3431c0e3615156c4bfd1",
+    "instruction": "EQ \\\\* jc3 \\\\* \"Font:Arial\" \\\\* hps12 \\\\o\\\\al(\\\\s\\\\up 11(hint),Base)"
+  },
+  {
+    "name": "header-right",
+    "kind": "header",
+    "sha256": "630bd59c3389d94015682882b90ae32a927b4d13d9f22bc6ef0d58f654ee8d49",
+    "instruction": "EQ \\\\* jc4 \\\\* \"Font:Arial\" \\\\* hps12 \\\\o\\\\ar(\\\\s\\\\up 11(hint),Base)"
+  },
+  {
+    "name": "header-distributeSpace",
+    "kind": "header",
+    "sha256": "3664643cd08d4a37b8d7a0a128609e3ca450796929d8fec165d337db44cf19e0",
+    "instruction": "EQ \\\\* jc2 \\\\* \"Font:Arial\" \\\\* hps12 \\\\o\\\\ad(\\\\s\\\\up 11(hint),Base)"
+  },
+  {
+    "name": "header-plain",
+    "kind": "header",
+    "sha256": "b5acbba2c781bc368210a73a5dfacbb65e71b74fa99eac3c843d62a611088bf2",
+    "instruction": null
+  },
+  {
+    "name": "footer-center",
+    "kind": "footer",
+    "sha256": "84e1442dbe2d4615c440d339df16e358191ed4218bbd0d34884cf229d272f798",
+    "instruction": "EQ \\\\* jc0 \\\\* \"Font:Arial\" \\\\* hps12 \\\\o(\\\\s\\\\up 11(hint),Base)"
+  },
+  {
+    "name": "footer-left",
+    "kind": "footer",
+    "sha256": "8fa3831f69c8662ef7edfa5dc44f92c03c23e7166d1523fd0e37b3b2df070242",
+    "instruction": "EQ \\\\* jc3 \\\\* \"Font:Arial\" \\\\* hps12 \\\\o\\\\al(\\\\s\\\\up 11(hint),Base)"
+  },
+  {
+    "name": "footer-right",
+    "kind": "footer",
+    "sha256": "013e253c2c49cfad069b29c9fe76e96f9978890dabed2ef5627488570fb3cb8f",
+    "instruction": "EQ \\\\* jc4 \\\\* \"Font:Arial\" \\\\* hps12 \\\\o\\\\ar(\\\\s\\\\up 11(hint),Base)"
+  },
+  {
+    "name": "footer-distributeSpace",
+    "kind": "footer",
+    "sha256": "85911ba7be30100320ee0c9144a9f9775166d1dc2896aed68fcc73868954babd",
+    "instruction": "EQ \\\\* jc2 \\\\* \"Font:Arial\" \\\\* hps12 \\\\o\\\\ad(\\\\s\\\\up 11(hint),Base)"
+  },
+  {
+    "name": "footer-plain",
+    "kind": "footer",
+    "sha256": "e623cd1cc6becc4c900b708f683b0177d5439b1efb88e8fbfd03de976fb7c7e0",
+    "instruction": null
+  }
+]

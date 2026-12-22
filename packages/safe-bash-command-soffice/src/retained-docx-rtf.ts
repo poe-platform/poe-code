@@ -143,8 +143,12 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
   }
   for (const kind of ["header", "footer"] as const) for (const part of stories?.[kind] ?? []) {
     await yieldTurn(signal);
-    if (!("text" in part || "field" in part) || !part.color) continue;
-    await addColor(part.color);
+    if (!("text" in part || "field" in part)) continue;
+    if (part.color) await addColor(part.color);
+    if (part.ruby) {
+      if (part.underlineColor) await addColor(part.underlineColor);
+      if (part.highlight) await addColor("FFFF00");
+    }
   }
   await append("}\n");
   // Writer derives paragraph-end and picture-line metrics from the paragraph
@@ -357,9 +361,39 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
   await section(0);
   for (const kind of ["header", "footer"] as const) if (stories?.[`${kind}Present`]) {
     await append(`\\${kind === "header" ? "headery" : "footery"}${Math.round(stories.margins[kind] * 20)}{\\${kind} \\pard\\plain `);
-    for (const part of stories[kind]) {
+    const parts = stories[kind];
+    for (let index = 0; index < parts.length; index++) {
+      const part = parts[index]!;
       await yieldTurn(signal);
-      if ("alignment" in part) {
+      if ("text" in part && part.ruby) {
+        const start = index;
+        while (index + 1 < parts.length) {
+          const next = parts[index + 1]!;
+          if (!("text" in next) || next.ruby?.id !== part.ruby.id) break;
+          index++;
+        }
+        const end = index;
+        // Use the body/table encoder so annotation and styled base runs form
+        // one editable EQ field inside the current header/footer destination.
+        async function* bytes() {
+          for (let at = start; at <= end; at++) {
+            const run = parts[at]!;
+            if ("text" in run) yield encoder.encode(run.text);
+          }
+        }
+        async function* styles(): ReturnType<NonNullable<RetainedTextBlocks["styles"]>> {
+          let position = 0;
+          for (let at = start; at <= end; at++) {
+            const run = parts[at]!;
+            if (!("text" in run)) continue;
+            const length = encoder.encode(run.text).length;
+            yield {...run, start: position, length, bold: !!run.bold, italic: !!run.italic, underline: Number(run.underline ?? 0)};
+            position += length;
+          }
+        }
+        await content(bytes(), styles());
+      }
+      else if ("alignment" in part) {
         await append(`\\pard\\plain${part.paragraphFont ? `\\s${++storyStyle}` : ""}\\${part.alignment === "center" ? "qc" : part.alignment === "right" ? "qr" : "ql"}${part.before === undefined ? "" : `\\sb${Math.round(part.before * 20)}`}${part.after === undefined ? "" : `\\sa${Math.round(part.after * 20)}`}`);
         if (part.lineSpacing) await append(`\\sl${part.lineSpacing.rule === "exact" ? -part.lineSpacing.line : part.lineSpacing.line}\\slmult${part.lineSpacing.rule === "auto" ? 1 : 0}`);
         for (const stop of part.tabStops ?? []) await append(`${stop.leader === "dot" ? "\\tldot" : stop.leader === "underscore" ? "\\tlul" : ""}${stop.alignment === "decimal" ? "\\tqdec" : stop.alignment === "right" ? "\\tqr" : stop.alignment === "center" ? "\\tqc" : ""}\\tx${Math.round(stop.position * 20)}`);

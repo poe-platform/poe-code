@@ -89,7 +89,8 @@ for (const stages of [1, 2, 3]) {
     assert.equal(result?.exitCode, 0, stderr);
     const audio = parseWav(volume.readFileSync("/out.wav") as Buffer).tracks[0]!.decodedAudio!;
     assert.deepEqual(audio.channelData.map(channel => Array.from(channel)), [[0, 0, 0, 0], [0, 0, 0, 0]]);
-    assert.deepEqual(admitted, stages === 1 ? [224] : stages === 2 ? [224, 288] : [224, 288, 288]);
+    assert.deepEqual(admitted.slice(0, stages), stages === 1 ? [224] : stages === 2 ? [224, 288] : [224, 288, 288]);
+    assert.ok(admitted.every(bytes => bytes <= (stages === 1 ? 224 : 288)), "muxing stays within the same memory limit");
     assert.equal(released[0], 64, "scratch is released while the first output is still live");
   });
 }

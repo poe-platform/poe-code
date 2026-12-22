@@ -46,7 +46,7 @@ it("bench preserves CPU failures and cancellation reasons and releases its state
     const reason = new Error("stop bench");
     const budget = new MediaBudgetTracker();
     budget.checkCpu = () => {
-      if (abort) setTimeout(() => controller.abort(reason), 0);
+      if (abort) controller.abort(reason);
       else throw reason;
     };
     await assert.rejects(bench([input], "start", budget, quiet, controller.signal).next(), error => error === reason);

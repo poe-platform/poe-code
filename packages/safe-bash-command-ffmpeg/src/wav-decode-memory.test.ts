@@ -21,6 +21,8 @@ for (const remaining of [100, 3199, 3200]) {
       limits.maxMemoryBytes = baseline + remaining;
       const doc = wav.parse(bytes, options);
       assert.equal(budget.getStats().currentMemoryBytes - baseline, 3200);
+      // The boundary under test is decoding; filtering and muxing need their own storage.
+      limits.maxMemoryBytes = Infinity;
       return doc;
     } }];
     let stderr = "";

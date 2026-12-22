@@ -23,7 +23,9 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       const indent = table ? undefined : await text.indent?.(snapshot, block);
       const leftIndent = indent?.left, firstLineIndent = indent?.firstLine, rightIndent = indent?.right;
       const before = table ? undefined : (await text.paragraphSpacing?.(snapshot, block))?.before;
-      yield encoder.encode(`<w:p>${heading || alignment || leftIndent || firstLineIndent || rightIndent || before ? `<w:pPr>${heading ? '<w:pStyle w:val="Heading1"/>' : ""}${before ? `<w:spacing w:before="${Math.round(before * 20)}"/>` : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${leftIndent || firstLineIndent || rightIndent ? `<w:ind${leftIndent ? ` w:left="${Math.round(leftIndent * 20)}"` : ""}${firstLineIndent ? ` w:${firstLineIndent < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}</w:pPr>` : ""}`);
+      const lineSpacing = table ? undefined : await text.lineSpacing?.(snapshot, block);
+      const line = lineSpacing?.rule === "auto" ? lineSpacing.line : undefined;
+      yield encoder.encode(`<w:p>${heading || alignment || leftIndent || firstLineIndent || rightIndent || before || line ? `<w:pPr>${heading ? '<w:pStyle w:val="Heading1"/>' : ""}${before || line ? `<w:spacing${before ? ` w:before="${Math.round(before * 20)}"` : ""}${line ? ` w:line="${line}" w:lineRule="auto"` : ""}/>` : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${leftIndent || firstLineIndent || rightIndent ? `<w:ind${leftIndent ? ` w:left="${Math.round(leftIndent * 20)}"` : ""}${firstLineIndent ? ` w:${firstLineIndent < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}</w:pPr>` : ""}`);
       const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
       // Table blocks retain their existing flattened text route; their styles use cell offsets.
       let hasStyle = false;

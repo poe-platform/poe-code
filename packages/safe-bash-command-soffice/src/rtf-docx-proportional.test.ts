@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {it} from "node:test";
+import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
+import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
+import {createCommandArguments, toByteSource} from "safe-bash-contracts";
+import {createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
+import recorded from "./rtf-docx-proportional-cases.json" with {type: "json"};
+
+// Recorded LibreOffice WASM exports and XML-only diagnostics, with provenance in the cases.
+// Diagnostic DOCX rereads matched reference pixels at 72, 144 and 288 DPI.
+const encode = (value: string) => new TextEncoder().encode(value);
+const decode = (value: Uint8Array) => new TextDecoder().decode(value);
+const hash = (value: Uint8Array) => createHash("sha256").update(value).digest("hex");
+const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(decode(bytes));}}};
+function* elements(node: XmlElement): Generator<XmlElement> {yield node; for (const child of node.children) yield* elements(child);}
+function inspect(bytes: Uint8Array) {
+  const parts = readZipArchiveEntries(bytes), root = parseXml(decode(parts.get("word/document.xml")!), {retainContent: true});
+  const paragraphs = [...elements(root)].filter(node => node.name === "w:p");
+  const spacing = paragraphs.map(node => {
+    const properties = node.children.find(node => node.name === "w:pPr")?.children.filter(node => node.name === "w:spacing") ?? [];
+    assert.ok(properties.length <= 1, "line and paragraph spacing share one element");
+    return Object.fromEntries((properties[0]?.attributes ?? []).map(attribute => [attribute.name.slice(2), attribute.value]));
+  });
+  return {parts, spacing, text: paragraphs.map(node => [...elements(node)].filter(node => node.name === "w:t").map(node => node.text).join(""))};
+}
+function verify(bytes: Uint8Array, sample: typeof recorded.cases[number]) {
+  const actual = inspect(bytes), proportional = sample.name.startsWith("auto");
+  assert.deepEqual(actual.spacing, proportional ? sample.spacing : [{}, {}]);
+  assert.equal(actual.text.length, 2);
+  assert.equal(actual.text[1], "LAST.");
+  assert.deepEqual([...actual.parts.keys()].sort(), Object.keys(recorded.baseline).sort());
+  for (const [name, value] of Object.entries(recorded.baseline)) {
+    if (name === "word/document.xml" && proportional) {
+      // Exact diagnostic XML also proves text, wraps, reset and every other property survive.
+      assert.equal(hash(actual.parts.get(name)!), sample.diagnosticDocumentSHA256);
+    } else assert.equal(decode(actual.parts.get(name)!), value, name);
+  }
+}
+
+for (const route of ["sync", "file"] as const) for (const sample of recorded.cases)
+it(`preserves recorded DOCX proportional spacing and reset: ${sample.name} (${route})`, async () => {
+  const input = encode(sample.rtf), files = new Map([["/input.rtf", input]]), fs = createMemoryFuseFileSystem();
+  assert.equal(hash(input), sample.inputSHA256);
+  try {
+    await writeFuseFile(fs, "/input.rtf", input);
+    const args = ["--headless", "--convert-to", "docx", "/input.rtf"];
+    const result = route === "sync" ? runSofficeCliSync(args, files) : await runSofficeFileCli(args, {filesystem: fs, ...sinks});
+    assert.equal(result.exitCode, 0);
+    verify(route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx"), sample);
+    assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), input);
+  } finally {await fs.destroy();}
+});
+
+for (const route of ["sync", "file"] as const)
+it(`preserves proportional state, plain, groups, and paragraph spacing (${route})`, async () => {
+  const input = encode(String.raw`{\rtf1\ansi\deff0{\fonttbl{\f0 Calibri;}}\fs22\sb120\sl360\slmult1 A\plain B\par{\sl480 C\par}D\par\sl241 E\par\sl0 F\par\sl-360\slmult1 G\par\pard LAST.}`);
+  const files = new Map([["/input.rtf", input]]), fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/input.rtf", input);
+    const args = ["--convert-to", "docx", "/input.rtf"];
+    const result = route === "sync" ? runSofficeCliSync(args, files) : await runSofficeFileCli(args, {filesystem: fs, ...sinks});
+    assert.equal(result.exitCode, 0);
+    const actual = inspect(route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx"));
+    assert.deepEqual(actual.text, ["AB", "C", "D", "E", "F", "G", "LAST."]);
+    assert.deepEqual(actual.spacing, [...[360, 480, 360, 241, 0, 360].map(line => ({before: "120", ...(line ? {line: String(line), lineRule: "auto"} : {})})), {}]);
+  } finally {await fs.destroy();}
+});
+
+for (const route of ["async", "command"] as const)
+it(`exposes proportional spacing through ${route}`, async () => {
+  const sample = recorded.cases.find(sample => sample.name === "auto-150")!, input = encode(sample.rtf);
+  const files = new Map([["/input.rtf", input]]), fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/input.rtf", input);
+    const args = ["--headless", "--convert-to", "docx", "/input.rtf"];
+    const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, signal: new AbortController().signal, ...createCommandArguments(args), stdin: toByteSource(""), ...sinks});
+    assert.equal(result.exitCode, 0);
+    verify(route === "async" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx"), sample);
+    assert.deepEqual(route === "async" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), input);
+  } finally {await fs.destroy();}
+});
+
+for (const mode of ["success", "input limit", "output limit", "cancel serialization", "publish"] as const)
+it(`bounds proportional DOCX IO and preserves atomic output on ${mode}`, async t => {
+  const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
+  const sample = recorded.cases.find(sample => sample.name === "auto-200")!, input = encode(sample.rtf), saved = encode("previous DOCX");
+  const scratch = new Set<unknown>(); let opened = 0, serializedProperty = false;
+  const write = PagedStorage.prototype.write;
+  t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
+    assert.ok(bytes.length <= 16384);
+    await this.prepare();
+    if (decode(bytes).includes('w:line="480" w:lineRule="auto"')) {
+      serializedProperty = true;
+      if (mode === "cancel serialization") controller.abort(failure);
+    }
+    return write.call(this, position, bytes);
+  });
+  const fs = {...backing,
+    async createAnonymous(...args: Parameters<NonNullable<typeof backing.createAnonymous>>) {const entry = await backing.createAnonymous!(...args); scratch.add(entry.fh); opened++; return entry;},
+    async release(...args: Parameters<typeof backing.release>) {scratch.delete(args[1]); return backing.release(...args);},
+    async read(...args: Parameters<typeof backing.read>) {assert.ok(args[3] <= 16384); return backing.read(...args);},
+    async write(...args: Parameters<NonNullable<typeof backing.write>>) {assert.ok(args[3].length <= 16384); return backing.write!(...args);},
+    async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {if (mode === "publish") throw failure; return backing.publish!(...args);}
+  };
+  try {
+    await writeFuseFile(backing, "/input.rtf", input); await writeFuseFile(backing, "/input.docx", saved);
+    const execution = runSofficeFileCli(["--convert-to", "docx", "/input.rtf"], {
+      filesystem: fs, signal: controller.signal, ...sinks,
+      limits: mode === "input limit" ? {maxInputBytes: input.length - 1} : mode === "output limit" ? {maxOutputBytes: 1} : {}
+    });
+    if (mode === "success") {assert.equal((await execution).exitCode, 0); verify(await readFuseFile(backing, "/input.docx"), sample);}
+    else {
+      await assert.rejects(execution, error => mode.endsWith("limit") ? error instanceof RangeError : error === failure);
+      assert.deepEqual(await readFuseFile(backing, "/input.docx"), saved);
+    }
+    assert.equal(serializedProperty, mode !== "input limit");
+    if (mode !== "input limit") assert.ok(opened > 0);
+    assert.equal(scratch.size, 0);
+    assert.deepEqual(await readFuseFile(backing, "/input.rtf"), input);
+    assert.deepEqual((await readFuseDirectory(backing, "/")).map(entry => decode(entry.name)).sort(), ["input.docx", "input.rtf"]);
+  } finally {await backing.destroy();}
+});

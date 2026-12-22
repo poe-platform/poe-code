@@ -337,7 +337,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     await yieldTurn(signal);
     const position = (await text.image(snapshot, block))?.pagePosition;
     hasTopAndBottomPictures ||= !!position?.wrapTopAndBottom;
-    hasSideWrappingPictures ||= !!(position?.wrapBothSides || position?.wrapLeft || position?.wrapRight);
+    hasSideWrappingPictures ||= !!(position?.wrapBothSides || position?.wrapLeft || position?.wrapRight || position?.wrapDynamic);
     const pageNumber = position?.pageNumber;
     if (pageNumber === undefined) continue;
     pageImages ??= new IntegerTable(storage);
@@ -684,7 +684,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // every inline picture above the same measured line baseline.
       const imageLeft = image.pagePosition?.x ?? columnLeft() + imageLineOffset + imageAdvance + (margins?.left ?? 0), imageTop = image.pagePosition ? height - image.pagePosition.y : y + (layout.baselineInset || docxParagraphAscent(11)) - (margins?.top ?? 0) + naturalHeight - imageLineAscent;
       if (image.pagePosition) {
-        if (image.pagePosition.wrapTopAndBottom || image.pagePosition.wrapBothSides || image.pagePosition.wrapLeft || image.pagePosition.wrapRight) {
+        if (image.pagePosition.wrapTopAndBottom || image.pagePosition.wrapBothSides || image.pagePosition.wrapLeft || image.pagePosition.wrapRight || image.pagePosition.wrapDynamic) {
           pageImages ??= new IntegerTable(storage);
           nextPageImage ??= new IntegerTable(storage);
           await nextPageImage.set(BigInt(block), await pageImages.get(BigInt(page)) ?? 0n);
@@ -2502,7 +2502,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               await yieldTurn(signal);
               const picture = (await text.image!(snapshot, Number(entry - 1n)))!;
               const position = picture.pagePosition!, margins = picture.margins;
-              if (!position.wrapBothSides && !position.wrapTopAndBottom && !position.wrapLeft && !position.wrapRight) continue;
+              if (!position.wrapBothSides && !position.wrapTopAndBottom && !position.wrapLeft && !position.wrapRight && !position.wrapDynamic) continue;
               const top = height - position.y + (margins?.top ?? 0);
               const bottom = height - position.y - picture.height - (margins?.bottom ?? 0);
               if (y + baselineInset <= bottom || y + baselineInset - band >= top) continue;
@@ -2510,8 +2510,20 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const pictureRight = position.x + picture.width + (margins?.right ?? 0) - columnLeft();
               if (pictureLeft >= right || pictureRight <= left) continue;
               // One-sided wrapping also excludes the opposite side of the row.
-              const from = position.wrapRight ? left : pictureLeft;
-              const to = position.wrapLeft ? right : pictureRight;
+              let from = position.wrapRight ? left : pictureLeft;
+              let to = position.wrapLeft ? right : pictureRight;
+              if (position.wrapDynamic) {
+                let leftSpace = Math.round((pictureLeft - left) * 20), rightSpace = Math.round((right - pictureRight) * 20);
+                // Writer's optimal wrap permits both sides through 850 twips,
+                // including margins, then keeps the larger side (left on ties).
+                // Each remaining side needs at least 1134 twips of text space.
+                if (Math.round((pictureRight - pictureLeft) * 20) > 850) {
+                  if (leftSpace < rightSpace) leftSpace = 0;
+                  else rightSpace = 0;
+                }
+                if (leftSpace < 1134) from = left;
+                if (rightSpace < 1134) to = right;
+              }
               touched = true; below = Math.max(below, bottom);
               if (position.wrapTopAndBottom) {start = right; break;}
               if (from <= start && to > start) start = to;

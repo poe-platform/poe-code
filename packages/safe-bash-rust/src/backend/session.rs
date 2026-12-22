@@ -17,6 +17,9 @@ const SET: &[&str] = &[
     "noexec",
     "pipefail",
     "errexit",
+    "errtrace",
+    "functrace",
+    "physical",
     "nounset",
     "emacs",
     "histexpand",
@@ -52,6 +55,7 @@ const SHOPT: &[&str] = &[
     "nocasematch",
     "xpg_echo",
     "extglob",
+    "extdebug",
 ];
 
 fn string(s: &str) -> Value {
@@ -225,6 +229,7 @@ impl HybridBackend {
                         .into(),
                 ),
             ),
+            ("variablesComplete", Value::Bool(true)),
             ("variables", object(variables)),
             ("aliases", Value::Object(aliases)),
             ("disabledBuiltins", Value::Array(vec![])),
@@ -286,6 +291,13 @@ impl HybridBackend {
         let mut optind_attributes = if optind_exported { "x" } else { "" }.to_string();
         if v.get("variableAttributes").is_none() { optind_attributes.push('i'); }
         env.insert("\0attr__OPTIND".into(), optind_attributes);
+        if v.get("variablesComplete") == Some(&Value::Bool(true)) {
+            env.retain(|key, _| !public_name(key)
+                && !key.starts_with("\0attr__")
+                && !key.starts_with("\0unexported__"));
+            env.insert("\0opterr_unset__".into(), "1".into());
+            env.insert("\0bash_argv0_initialized".into(), "1".into());
+        }
         for (k, s) in string_entries(v.get("variables")).filter(|(k, _)| public_name(k)) {
             if !exported.contains(&k) {
                 env.insert(format!("\0unexported__{k}"), "1".into());
@@ -492,6 +504,45 @@ mod tests {
             assert_eq!(result.stdout, format!("42:42:0:{expected}\n"), "{result:?}");
             let result = shell.exec("printf '%s\\n' \"$SHLVL\"").unwrap();
             assert_eq!(result.stdout, format!("{expected}\n"));
+        }
+    }
+
+    #[test]
+    fn cold_session_preserves_unset_defaults() {
+        let (mut original, fs) = Shell::with_memory_fs();
+        original.exec("unset IFS OPTERR PS4 HOSTNAME OPTIND").unwrap();
+        let snapshot = original.session_snapshot(0);
+        let mut restored = Shell::new(Arc::new(fs.fuse()), ShellOptions::default());
+        restored.restore_session(snapshot.as_bytes()).unwrap();
+        let result = restored.exec("printf '%s|%s|%s|%s|%s\\n' \"${IFS-unset}\" \"${OPTERR-unset}\" \"${PS4-unset}\" \"${HOSTNAME-unset}\" \"${OPTIND-unset}\"").unwrap();
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        assert_eq!(result.stdout, "unset|unset|unset|unset|unset\n");
+    }
+
+    #[test]
+    fn partial_session_keeps_default_variables() {
+        let (mut restored, _) = Shell::with_memory_fs();
+        restored.restore_session(br#"{"cwd":"/","variables":{"custom":"value"}}"#).unwrap();
+        let result = restored.exec("printf '%s|%s|%s\\n' \"${IFS+set}\" \"$OPTERR\" \"$custom\"").unwrap();
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        assert_eq!(result.stdout, "set|1|value\n");
+    }
+
+    #[test]
+    fn cold_session_retains_physical_and_trace_options() {
+        for option in ["physical", "errtrace", "functrace", "extdebug"] {
+            let (mut original, fs) = Shell::with_memory_fs();
+            let (enable, check) = if option == "extdebug" {
+                (format!("shopt -s {option}"), format!("shopt -q {option}"))
+            } else {
+                (format!("set -o {option}"), format!("test -o {option}"))
+            };
+            assert_eq!(original.exec(&enable).unwrap().exit_code, 0);
+            let snapshot = original.session_snapshot(0);
+            let mut restored = Shell::new(Arc::new(fs.fuse()), ShellOptions::default());
+            restored.restore_session(snapshot.as_bytes()).unwrap();
+            let result = restored.exec(&check).unwrap();
+            assert_eq!(result.exit_code, 0, "{option}: {}", result.stderr);
         }
     }
 

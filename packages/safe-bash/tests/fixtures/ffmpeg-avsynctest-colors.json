@@ -1,0 +1,128 @@
+[
+  {
+    "name": "fg/control",
+    "args": [
+      "-v",
+      "error",
+      "-y",
+      "-f",
+      "lavfi",
+      "-i",
+      "avsynctest=size=320x180:framerate=10:samplerate=8000:amplitude=0.5:period=1:delay=0:cycle=0:duration=0.2:bg=black:ag=gray:fg=white[out0][out1]",
+      "-map",
+      "0:v",
+      "-t",
+      "0.4",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "bytes": 172800,
+    "sha256": "f06afcc202f2560cff1d8367f6ae4292ccda01a0a449d0e7e942c58d45d98aa0"
+  },
+  {
+    "name": "fg/fg",
+    "args": [
+      "-v",
+      "error",
+      "-y",
+      "-f",
+      "lavfi",
+      "-i",
+      "avsynctest=size=320x180:framerate=10:samplerate=8000:amplitude=0.5:period=1:delay=0:cycle=0:duration=0.2:bg=black:ag=gray:fg=red[out0][out1]",
+      "-map",
+      "0:v",
+      "-t",
+      "0.4",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "bytes": 172800,
+    "sha256": "c1ff93da57c8c8ace235686661cb58600a1ad1c2eb2d4f3f3848f4c49a9c74e0"
+  },
+  {
+    "name": "bg/control",
+    "args": [
+      "-v",
+      "error",
+      "-y",
+      "-f",
+      "lavfi",
+      "-i",
+      "avsynctest=size=320x180:framerate=10:samplerate=8000:amplitude=0.5:period=1:delay=0:cycle=0:duration=0.2:fg=white:ag=gray:bg=black[out0][out1]",
+      "-map",
+      "0:v",
+      "-t",
+      "0.4",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "bytes": 172800,
+    "sha256": "f06afcc202f2560cff1d8367f6ae4292ccda01a0a449d0e7e942c58d45d98aa0"
+  },
+  {
+    "name": "bg/bg",
+    "args": [
+      "-v",
+      "error",
+      "-y",
+      "-f",
+      "lavfi",
+      "-i",
+      "avsynctest=size=320x180:framerate=10:samplerate=8000:amplitude=0.5:period=1:delay=0:cycle=0:duration=0.2:fg=white:ag=gray:bg=blue[out0][out1]",
+      "-map",
+      "0:v",
+      "-t",
+      "0.4",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "bytes": 172800,
+    "sha256": "594fa4114244cb8c10cf650e5ac88eabd9b2f36d465296107b2632ea0f019cb8"
+  },
+  {
+    "name": "ag/control",
+    "args": [
+      "-v",
+      "error",
+      "-y",
+      "-f",
+      "lavfi",
+      "-i",
+      "avsynctest=size=320x180:framerate=10:samplerate=8000:amplitude=0.5:period=1:delay=0:cycle=0:duration=0.2:fg=white:bg=black:ag=gray[out0][out1]",
+      "-map",
+      "0:v",
+      "-t",
+      "0.4",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "bytes": 172800,
+    "sha256": "f06afcc202f2560cff1d8367f6ae4292ccda01a0a449d0e7e942c58d45d98aa0"
+  },
+  {
+    "name": "ag/ag",
+    "args": [
+      "-v",
+      "error",
+      "-y",
+      "-f",
+      "lavfi",
+      "-i",
+      "avsynctest=size=320x180:framerate=10:samplerate=8000:amplitude=0.5:period=1:delay=0:cycle=0:duration=0.2:fg=white:bg=black:ag=yellow[out0][out1]",
+      "-map",
+      "0:v",
+      "-t",
+      "0.4",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "bytes": 172800,
+    "sha256": "6279f2565fb53a777b6debd1bd0b642194a89607a87f8a606553c93325d9cc48"
+  }
+]

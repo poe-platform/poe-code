@@ -3,6 +3,59 @@ import test from "node:test";
 import type { CommandContext } from "safe-bash-contracts";
 import { createAliasCommand } from "./index.js";
 
+for (const count of [32, 64, 128]) {
+  for (const [name, value] of [["a", "猫".repeat(count)], ["猫".repeat(count), "x"]]) {
+    test(`alias rejects oversized ${name === "a" ? "value" : "name"} storage without encoding (${count})`, async (t) => {
+      const aliases = new Map<string, string>();
+      const encode = t.mock.method(TextEncoder.prototype, "encode");
+      const write = t.mock.fn();
+      const context = {
+        args: [`${name}=${value}`], signal: new AbortController().signal,
+        stdout: { write }, stderr: { write },
+      } as CommandContext;
+      await assert.rejects(
+        async () => createAliasCommand({ aliases, limits: { maxAliasBytes: 8 } }).execute(context),
+        { name: "RangeError", message: "alias storage limit exceeded" },
+      );
+      assert.equal(aliases.size, 0);
+      assert.equal(write.mock.callCount(), 0);
+      assert.equal(encode.mock.callCount(), 0);
+    });
+  }
+}
+
+test("alias counts host state and shrinking replacements without encoding", async (t) => {
+  const aliases = new Map([["猫".repeat(32), "😀".repeat(32)]]);
+  const command = createAliasCommand({ aliases, limits: { maxAliasBytes: 8 } });
+  const context = { args: ["a=x"], signal: new AbortController().signal } as CommandContext;
+  const encode = t.mock.method(TextEncoder.prototype, "encode");
+  await assert.rejects(async () => command.execute(context), /alias storage limit exceeded/);
+  assert.equal(aliases.has("a"), false);
+  aliases.clear();
+  aliases.set("猫", "😀".repeat(32));
+  assert.deepEqual(await command.execute({ ...context, args: ["猫=é", "a=é"] }), { exitCode: 0 });
+  assert.deepEqual([...aliases], [["猫", "é"], ["a", "é"]]);
+  assert.equal(encode.mock.callCount(), 0);
+});
+
+for (const text of ["ascii", "é", "猫", "😀", "\ud800", "\udc00", "\ud800a", "\ud800\ud800", "😀\udc00", "é猫😀\ud800"]) {
+  test(`alias storage counts exact UTF-8 bytes for ${JSON.stringify(text)}`, async () => {
+    const bytes = new TextEncoder().encode(text).length * 2;
+    for (const maxAliasBytes of [bytes, bytes - 1]) {
+      const aliases = new Map<string, string>();
+      const command = createAliasCommand({ aliases, limits: { maxAliasBytes } });
+      const context = { args: [`${text}=${text}`], signal: new AbortController().signal } as CommandContext;
+      if (maxAliasBytes === bytes) {
+        assert.deepEqual(await command.execute(context), { exitCode: 0 });
+        assert.deepEqual([...aliases], [[text, text]]);
+      } else {
+        await assert.rejects(async () => command.execute(context), /alias storage limit exceeded/);
+        assert.equal(aliases.size, 0);
+      }
+    }
+  });
+}
+
 for (const count of [32, 64]) {
   test(`alias accounts initial state once for ${count} assignments`, async () => {
     let visits = 0;

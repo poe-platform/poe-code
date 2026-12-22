@@ -1,4 +1,4 @@
-import { writeText, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
+import { shellValueByteLength, writeText, type CommandDefinition, type VirtualShellPlugin } from "safe-bash-contracts";
 
 export interface AliasLimits { readonly maxArgumentBytes: number; readonly maxAliasBytes: number }
 export interface AliasCommandsOptions {
@@ -84,7 +84,11 @@ export function createAliasCommand(options: AliasCommandsOptions = {}): CommandD
         continue;
       }
       const name = arg.slice(0, equal);
-      if ([...name].some(char => " /$`=;|&()<>'\"\\\t\n".includes(char))) {
+      let valid = true;
+      for (const char of name) {
+        if (" /$`=;|&()<>'\"\\\t\n".includes(char)) { valid = false; break; }
+      }
+      if (!valid) {
         await writeText(context.stderr, `alias: \`${name}': invalid alias name\n`);
         exitCode = 1;
         continue;
@@ -94,12 +98,12 @@ export function createAliasCommand(options: AliasCommandsOptions = {}): CommandD
         aliasBytes = 0;
         for (const [key, existing] of aliases) {
           context.signal.throwIfAborted();
-          aliasBytes += encoder.encode(key).length + encoder.encode(existing).length;
+          aliasBytes += shellValueByteLength(key) + shellValueByteLength(existing);
         }
       }
       const existing = aliases.get(name);
-      const bytes = aliasBytes + encoder.encode(value).length
-        + (existing === undefined ? encoder.encode(name).length : -encoder.encode(existing).length);
+      const bytes = aliasBytes + shellValueByteLength(value)
+        + (existing === undefined ? shellValueByteLength(name) : -shellValueByteLength(existing));
       if (bytes > limits.maxAliasBytes) throw new RangeError("alias storage limit exceeded");
       aliases.set(name, value);
       aliasBytes = bytes;

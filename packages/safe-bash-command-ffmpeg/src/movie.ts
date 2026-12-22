@@ -1,3 +1,6 @@
+import type { MediaBudgetTracker, MediaVideoFrame } from "@poe-code/mp4-ast";
+import { yieldTurn } from "safe-bash-contracts/yield";
+
 /** Parse the option layer after the filtergraph layer has been unescaped. */
 export function parseMovie(argument: string) {
   const options: string[] = [];
@@ -19,12 +22,19 @@ export function parseMovie(argument: string) {
   let pixelFormat: string | undefined;
   let framerate: string | undefined;
   let loop = 1;
+  let discontinuity = 0;
   let seekPoint = 0;
   for (const [index, option] of options.entries()) {
     const equals = option.indexOf("=");
     const key = equals < 0 ? ["filename", "format_name", "stream_index", "seek_point"][index] : option.slice(0, equals);
     const value = equals < 0 ? option : option.slice(equals + 1);
-    if (key === "loop") {
+    if (key === "discontinuity") {
+      const duration = value.trim();
+      const divisor = duration.endsWith("ms") ? 1000 : duration.endsWith("us") ? 1_000_000 : 1;
+      const number = divisor !== 1 ? duration.slice(0, -2) : duration.endsWith("s") ? duration.slice(0, -1) : duration;
+      discontinuity = Number(number) / divisor;
+      if (!number.trim() || !Number.isFinite(discontinuity) || discontinuity < 0) throw new Error("movie: invalid discontinuity");
+    } else if (key === "loop") {
       loop = Number(value);
       if (!value.trim() || !Number.isInteger(loop) || loop < 1 || loop > 2147483647) {
         throw new Error("movie: loop requires a finite positive integer");
@@ -67,5 +77,28 @@ export function parseMovie(argument: string) {
   }
   // Movie reads only the command's virtual filesystem, never protocols or stdin.
   if (!path || path.includes(":") || path === "-") throw new Error("movie: expected a local virtual filename");
-  return { path, format, selector, videoSize, pixelFormat, framerate, loop, seekPoint };
+  return { path, format, selector, videoSize, pixelFormat, framerate, loop, seekPoint, discontinuity };
+}
+
+/** Charge each emitted frame, preserving the correction across source replays. */
+export async function repairMovieTimestamps(
+  frames: MediaVideoFrame[], threshold: number, timescale: number,
+  budget: MediaBudgetTracker, signal?: AbortSignal
+): Promise<void> {
+  budget.allocateMemory(frames.length * 96);
+  let offset = 0, previous: number | undefined;
+  for (let i = 0; i < frames.length; i++) {
+    await yieldTurn(signal);
+    signal?.throwIfAborted();
+    const frame = frames[i]!;
+    budget.recordFrame(frame.width, frame.height);
+    let pts = Math.round(frame.ptsSeconds * timescale) + offset;
+    const delta = previous === undefined ? 0 : pts - previous;
+    if (threshold > 0 && (delta < 0 || delta > threshold * timescale)) {
+      offset -= delta;
+      pts -= delta;
+    }
+    frames[i] = { ...frame, ptsSeconds: pts / timescale };
+    previous = pts;
+  }
 }

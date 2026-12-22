@@ -12,6 +12,7 @@ flowchart LR
 
 | Task                      | Use                                                     |
 | ------------------------- | ------------------------------------------------------- |
+| Repair video timestamp gaps | `-filter_complex "movie=filename=/clip.nut:f=nut:si=0:discontinuity=0.5,showinfo[v]" -map "[v]" -fps_mode passthrough` reads a local virtual video stream without `-i`. Jumps larger than the threshold are subtracted from that frame and later frames; `discontinuity=0` preserves timestamps. Supports a single source chain, `filename`, `format_name`/`f`, and `stream_index`/`si`. |
 | Start a WAV source at a chosen time | `-i /input.wav -filter_complex "amovie=filename=/clip.wav:seek_point=0.01[a]" -map "[a]" -f s16le /output.pcm` reads PCM WAV audio from the virtual filesystem, beginning at the requested time in seconds. `sp` aliases `seek_point`. |
 | Replay a virtual movie from a seek point | `-filter_complex "movie=filename=/in:f=yuv4mpegpipe:sp=0.5:loop=2[v]" -map "[v]" -fps_mode passthrough` repeats the selected suffix twice, keeping its original timestamps on every pass. `loop` must be a finite positive integer; all passes share the resource limits. |
 | Select a video from a virtual file | `-filter_complex "movie=filename=/clip.nut:f=nut:si=1:dec_threads=2,showinfo[v]" -map "[v]"` selects stream index 1 without requiring `-i`. Supports `stream_index`/`si`, escaped video ordinals through `streams`/`s`, and `format_name`/`f`. |

@@ -1,5 +1,5 @@
 import { openAmovie } from "./amovie.js";
-import { parseMovie } from "./movie.js";
+import { parseMovie, repairMovieTimestamps } from "./movie.js";
 import { excludeColors } from "./noformat-colors.js";
 import { applyFramePermissions } from "./perms.js";
 import { renderLife } from "./life.js";
@@ -11626,6 +11626,7 @@ function inputTrackEnabled(track: MediaTrack, input: InputSpec): boolean {
 
 interface InputSpec {
   readonly movieLoop?: number;
+  readonly movieDiscontinuity?: number;
   readonly movieSeekPoint?: number;
   readonly stripAudio: boolean;
   readonly stripVideo: boolean;
@@ -13958,7 +13959,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
           if (source.framerate !== undefined && fps === undefined) throw new Error("movie: invalid framerate");
           const inputIndex = inputs.length;
           inputs.push({ path: source.path, format: source.format,
-            videoSize: source.videoSize, pixelFormat: source.pixelFormat, fps, movieLoop: source.loop, movieSeekPoint: source.seekPoint,
+            videoSize: source.videoSize, pixelFormat: source.pixelFormat, fps, movieLoop: source.loop, movieSeekPoint: source.seekPoint, movieDiscontinuity: source.discontinuity,
             timestampScales: [], displayTransforms: [], autorotate: true,
             stripAudio: false, stripVideo: false, stripSubtitles: false, stripData: false });
           const tail = graph.slice(end);
@@ -14745,16 +14746,6 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               context.signal.throwIfAborted();
               concatInputSeek = false;
               let doc = await loadSingleDocument(inp.path, inp.format, inp.fps, inp);
-              if (inp.movieSeekPoint !== undefined && inp.format === "rawvideo") {
-                // Decoding and handing each source frame to the graph are separate work.
-                for (const track of doc.tracks) {
-                  for (const frame of track.decodedVideoFrames ?? []) {
-                    await yieldTurn(context.signal);
-                    context.signal.throwIfAborted();
-                    budget.recordFrame(frame.width, frame.height);
-                  }
-                }
-              }
               if (inp.movieSeekPoint) {
                 if (doc.containerFormat !== "yuv4mpegpipe") throw new Error("movie: seeking is supported for YUV4MPEG input only");
                 doc = { ...doc, tracks: doc.tracks.map(track => {
@@ -14784,7 +14775,6 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       await yieldTurn(context.signal);
                       context.signal.throwIfAborted();
                       budget.checkCpu();
-                      if (pass > 0) budget.recordFrame(frame.width, frame.height);
                       repeated.push(frame);
                     }
                   }
@@ -16340,6 +16330,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   if (!doc || !track || track.type !== "video") throw new Error(`Invalid video filter input: ${input}`);
                   if (!expression || expression.startsWith("[")) throw new Error("Unsupported video filter graph");
                   const frames = await ensureDecodedFrames(track, doc.timescale, budget, context.signal);
+                  const source = inputs[Number(index)];
+                  if (source?.movieDiscontinuity !== undefined) {
+                    await repairMovieTimestamps(frames, source.movieDiscontinuity, track.timescale, budget, context.signal);
+                  }
                   graphDoc = { ...doc, tracks: [{ ...track, samples: [], decodedVideoFrames: frames }] };
                   vfFilters.push(expression);
                 } else {

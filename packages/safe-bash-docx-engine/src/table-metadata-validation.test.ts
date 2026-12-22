@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { readArchive, validateDocumentArchive } from "./index.js";
+import { validateDocument } from "./inspection.js";
 import { textContext, textFixture, w } from "../tests/fixtures/text.js";
 
 const properties = "<w:tblPr/>";
@@ -63,9 +64,11 @@ it.each(["bookmark", "commentRange", "moveFromRange", "moveToRange", "customXmlI
 });
 
 it("reports the core-v1 compatibility allowance for absent tblPr without claiming schema validity", async () => {
-  const report = validateDocumentArchive(await readArchive(await textFixture(table(grid + row)), textContext));
+  const bytes = await textFixture(table(grid + row));
+  const report = validateDocumentArchive(await readArchive(bytes, textContext));
   expect(report.valid).toBe(true);
   expect(report.warnings).toContain("core-v1 accepts missing tblPr for compatibility; Strict and Transitional schemas require exactly one tblPr before tblGrid.");
+  expect((await validateDocument(bytes, textContext)).warnings).toContain(report.warnings[2]);
 });
 
 it("still requires exactly one grid", async () => {

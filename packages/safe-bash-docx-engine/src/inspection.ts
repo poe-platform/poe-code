@@ -267,5 +267,5 @@ export async function validateDocument(input: Uint8Array, context: ArchiveContex
   const archive = await readArchive(input, { limits, signal, budget });
   const report = validateDocumentArchive(archive, options, budget);
   return { ...report, checks: report.checks.map(c => c.id === "container" ? { id: c.id, status: "passed" } : c),
-    warnings: ["Partial schema and semantic validation only; no full conformance certification.", "Protection, signature cryptography, extension semantics and rendered layout are unvalidated."] };
+    warnings: ["Partial schema and semantic validation only; no full conformance certification.", "Protection, signature cryptography, extension semantics and rendered layout are unvalidated.", ...report.warnings.slice(2)] };
 }

@@ -21,12 +21,12 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   if (result.kind !== "binary") throw new Error("ODT writer did not return a package");
   const bytes = result.bytes, parts = readZipArchiveEntries(bytes);
   const root = parseXml(new TextDecoder().decode(parts.get("content.xml")), {retainContent: true});
-  const paragraphs: {inlines: readonly Inline[]; alignment: string | undefined; leftIndent: string | undefined; firstLineIndent: string | undefined; rightIndent: string | undefined; tabStops: string | undefined}[] = [];
-  const collect = (blocks: readonly Block[], alignment?: string, leftIndent?: string, firstLineIndent?: string, rightIndent?: string, tabStops?: string) => {
+  const paragraphs: {inlines: readonly Inline[]; alignment: string | undefined; leftIndent: string | undefined; firstLineIndent: string | undefined; rightIndent: string | undefined; tabStops: string | undefined; spaceAfter: string | undefined}[] = [];
+  const collect = (blocks: readonly Block[], alignment?: string, leftIndent?: string, firstLineIndent?: string, rightIndent?: string, tabStops?: string, spaceAfter?: string) => {
     for (const block of blocks) {
-      if (block.t === "Para" || block.t === "Plain") paragraphs.push({inlines: block.c, alignment, leftIndent, firstLineIndent, rightIndent, tabStops});
-      else if (block.t === "Header") paragraphs.push({inlines: block.c[2], alignment, leftIndent, firstLineIndent, rightIndent, tabStops});
-      else if (block.t === "Div") collect(block.c[1], block.c[0][2].find(([name]) => name === "data-rtf-alignment")?.[1] ?? alignment, block.c[0][2].find(([name]) => name === "data-rtf-left-indent")?.[1] ?? leftIndent, block.c[0][2].find(([name]) => name === "data-rtf-first-line-indent")?.[1] ?? firstLineIndent, block.c[0][2].find(([name]) => name === "data-rtf-right-indent")?.[1] ?? rightIndent, block.c[0][2].find(([name]) => name === "data-rtf-tab-stops")?.[1] ?? tabStops);
+      if (block.t === "Para" || block.t === "Plain") paragraphs.push({inlines: block.c, alignment, leftIndent, firstLineIndent, rightIndent, tabStops, spaceAfter});
+      else if (block.t === "Header") paragraphs.push({inlines: block.c[2], alignment, leftIndent, firstLineIndent, rightIndent, tabStops, spaceAfter});
+      else if (block.t === "Div") collect(block.c[1], block.c[0][2].find(([name]) => name === "data-rtf-alignment")?.[1] ?? alignment, block.c[0][2].find(([name]) => name === "data-rtf-left-indent")?.[1] ?? leftIndent, block.c[0][2].find(([name]) => name === "data-rtf-first-line-indent")?.[1] ?? firstLineIndent, block.c[0][2].find(([name]) => name === "data-rtf-right-indent")?.[1] ?? rightIndent, block.c[0][2].find(([name]) => name === "data-rtf-tab-stops")?.[1] ?? tabStops, block.c[0][2].find(([name]) => name === "data-rtf-space-after")?.[1] ?? spaceAfter);
       else if (block.t === "Table") {
         collect(block.c[1][1]);
         for (const row of [...block.c[3][1], ...block.c[4].flatMap(body => [...body[2], ...body[3]]), ...block.c[5][1]])
@@ -76,7 +76,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
       }
     };
     read(source.inlines);
-    const attributes = `${source.alignment ? ` fo:text-align="${source.alignment === "both" ? "justify" : escape(source.alignment)}"` : ""}${source.leftIndent ? ` fo:margin-left="${escape(source.leftIndent)}"` : ""}${source.firstLineIndent ? ` fo:text-indent="${escape(source.firstLineIndent)}"` : ""}${source.rightIndent ? ` fo:margin-right="${escape(source.rightIndent)}"` : ""}`;
+    const attributes = `${source.spaceAfter ? ` fo:margin-bottom="${escape(source.spaceAfter)}"` : ""}${source.alignment ? ` fo:text-align="${source.alignment === "both" ? "justify" : escape(source.alignment)}"` : ""}${source.leftIndent ? ` fo:margin-left="${escape(source.leftIndent)}"` : ""}${source.firstLineIndent ? ` fo:text-indent="${escape(source.firstLineIndent)}"` : ""}${source.rightIndent ? ` fo:margin-right="${escape(source.rightIndent)}"` : ""}`;
     const tabs = source.tabStops?.split(";").map(stop => {
       const [position, alignment, leader] = stop.split(",");
       return `<style:tab-stop style:position="${Math.round(Math.round(Number(position) * 2540 / 72) * 10000 / 2540) / 10000}in"${alignment === "decimal" ? ' style:type="char" style:char="."' : alignment === "left" ? "" : ` style:type="${escape(alignment!)}"`}${leader === "dot" ? ' style:leader-style="dotted" style:leader-text="."' : ""}/>`;
@@ -86,7 +86,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
       let name = paragraphFormats.get(properties);
       if (!name) {
         let serial = paragraphFormats.size;
-        do {name = `${source.leftIndent || source.firstLineIndent || source.rightIndent ? "RtfIndent" : tabs ? "RtfTabs" : "RtfAlignment"}${++serial}`;} while (names.has(name));
+        do {name = `${source.leftIndent || source.firstLineIndent || source.rightIndent ? "RtfIndent" : tabs ? "RtfTabs" : source.spaceAfter ? "RtfSpacing" : "RtfAlignment"}${++serial}`;} while (names.has(name));
         names.add(name); paragraphFormats.set(properties, name);
       }
       paragraphStyles.set(node, name);

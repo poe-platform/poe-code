@@ -10736,9 +10736,20 @@ function parseMpegtsTablesVersion(value: string): number {
 }
 
 function parseMpegtsServiceType(value: string): number {
-  const type = value === "digital_radio" ? 2 : value === "digital_tv" ? 1 : Number(value);
+  let type: number;
+  switch (value) {
+    case "digital_tv": type = 1; break;
+    case "digital_radio": type = 2; break;
+    case "teletext": type = 3; break;
+    case "advanced_codec_digital_radio": type = 10; break;
+    case "mpeg2_digital_hdtv": type = 17; break;
+    case "advanced_codec_digital_sdtv": type = 22; break;
+    case "advanced_codec_digital_hdtv": type = 25; break;
+    case "hevc_digital_hdtv": type = 31; break;
+    default: type = Number(value);
+  }
   if (!Number.isInteger(type) || type < 1 || type > 255) {
-    throw new Error("Invalid -mpegts_service_type: expected digital_tv, digital_radio, or an integer from 1 through 255");
+    throw new Error("Invalid -mpegts_service_type: expected a named MPEG-TS service type or an integer from 1 through 255");
   }
   return type;
 }

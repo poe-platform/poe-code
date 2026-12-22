@@ -8,7 +8,14 @@ import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
 const input = readFileSync(new URL("./fixtures/mpegts-service.m4a", import.meta.url));
 
-// Native FFmpeg 7.0.2 service audit: AAC payload hash is identical for TV and radio.
+// Native FFmpeg 7.0.2 service audit: named and numeric types have identical SDT
+// descriptors and AAC payloads, using the recorded mpegts-service.m4a input.
+const serviceTypes = [
+  ["digital_tv", 1], ["digital_radio", 2], ["teletext", 3],
+  ["advanced_codec_digital_radio", 10], ["mpeg2_digital_hdtv", 17],
+  ["advanced_codec_digital_sdtv", 22], ["advanced_codec_digital_hdtv", 25],
+  ["hevc_digital_hdtv", 31]
+] as const;
 function inspectTs(bytes: Buffer) {
   let pmtPid = -1, audioPid = -1, streamType = -1;
   let serviceType = -1;
@@ -33,7 +40,14 @@ function inspectTs(bytes: Buffer) {
       assert.equal(section.readUInt16BE(11), 1, "service matches PAT program");
       const end = 16 + (section.readUInt16BE(14) & 4095);
       for (let d = 16; d < end; d += 2 + section[d + 1]!) {
-        if (section[d] === 0x48) serviceType = section[d + 2]!;
+        if (section[d] === 0x48) {
+          const type = section[d + 2]!;
+          // Recorded native service descriptor, including provider and service names.
+          assert.equal(section.subarray(d, d + 2 + section[d + 1]!).toString("hex"),
+            `4812${type.toString(16).padStart(2, "0")}0646466d70656709536572766963653031`);
+          if (serviceType === -1) serviceType = type;
+          else assert.equal(type, serviceType);
+        }
       }
       continue;
     }
@@ -67,11 +81,15 @@ async function run(options: string[]) {
   return { volume, result, stderr };
 }
 
-for (const [value, expected] of [[undefined, 1], ["digital_tv", 1], ["digital_radio", 2], ["2", 2]] as const) {
+for (const [value, expected] of [[undefined, 1], ...serviceTypes, ["255", 255]] as const) {
   it(`writes the MPEG-TS service type ${value ?? "default"} without changing AAC`, async () => {
     const { result, volume, stderr } = await run([...(value ? ["-mpegts_service_type", value] : []), "/out.ts"]);
     assert.equal(result.exitCode, 0, stderr);
-    assert.deepEqual(inspectTs(volume.readFileSync("/out.ts") as Buffer), {
+    const output = volume.readFileSync("/out.ts") as Buffer;
+    const numeric = await run(["-mpegts_service_type", String(expected), "/out.ts"]);
+    assert.equal(numeric.result.exitCode, 0, numeric.stderr);
+    assert.deepEqual(output, numeric.volume.readFileSync("/out.ts"));
+    assert.deepEqual(inspectTs(output), {
       serviceType: expected, streamType: 15,
       hash: "62f7cae9d59c82f6a34706d5c2ade132898dbde47d8b482d4d69b57795431215"
     });
@@ -85,7 +103,7 @@ it("scopes the service type to each output", async () => {
   assert.equal(inspectTs(volume.readFileSync("/tv.ts") as Buffer).serviceType, 1);
 });
 
-for (const value of ["invalid", "0", "256", "1.5"]) {
+for (const value of ["invalid", "constructor", "toString", "0", "256", "1.5"]) {
   it(`rejects invalid service type ${value} before writing`, async () => {
     const { result, volume } = await run(["-mpegts_service_type", value, "/out.ts"]);
     assert.notEqual(result.exitCode, 0);
@@ -93,12 +111,20 @@ for (const value of ["invalid", "0", "256", "1.5"]) {
   });
 }
 
-for (const value of ["digital_tv", "digital_radio"]) {
+for (const [value, expected] of serviceTypes) {
   it(`writes service type ${value} through the synchronous API`, () => {
     const volume = Volume.fromJSON({ "/in.m4a": input });
     assert.equal(evalSyncFfmpeg(["-i", "/in.m4a", "-c:a", "copy", "-mpegts_service_type", value, "/out.ts"], undefined,
       path => volume.existsSync(path) ? volume.readFileSync(path) as Buffer : undefined,
       (path, bytes) => { volume.writeFileSync(path, bytes); return true; }), "");
-    assert.equal(inspectTs(volume.readFileSync("/out.ts") as Buffer).serviceType, value === "digital_radio" ? 2 : 1);
+    assert.equal(evalSyncFfmpeg(["-i", "/in.m4a", "-c:a", "copy", "-mpegts_service_type", String(expected), "/numeric.ts"], undefined,
+      path => volume.existsSync(path) ? volume.readFileSync(path) as Buffer : undefined,
+      (path, bytes) => { volume.writeFileSync(path, bytes); return true; }), "");
+    const output = volume.readFileSync("/out.ts") as Buffer;
+    assert.deepEqual(output, volume.readFileSync("/numeric.ts"));
+    assert.deepEqual(inspectTs(output), {
+      serviceType: expected, streamType: 15,
+      hash: "62f7cae9d59c82f6a34706d5c2ade132898dbde47d8b482d4d69b57795431215"
+    });
   });
 }

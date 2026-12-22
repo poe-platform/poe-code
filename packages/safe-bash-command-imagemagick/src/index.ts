@@ -3435,7 +3435,7 @@ function resolveMagickFrameGeometry(raw: string, image: Pick<RgbaImage, "width" 
     return { ...geometry, width, height };
 }
 
-function parseMagickBorderGeometry(raw: string): MagickGeometry {
+function parseMagickBorderGeometry(raw: string): MagickGeometry & { percentAxis?: "width" | "height" } {
     validateMagickTransformGeometry(raw, "-border");
     // Rectangle geometry ends at the first comma-separated field.
     raw = raw.split(",", 1)[0]!.replaceAll("(", "").replaceAll(")", "");
@@ -3447,17 +3447,28 @@ function parseMagickBorderGeometry(raw: string): MagickGeometry {
     if (scalarModifierOffset || (geometry.width === undefined && geometry.height === undefined && geometry.aspectRatio === undefined && geometry.areaLimit === undefined)) {
         throw new Error(`invalid argument for option '-border': ${raw}`);
     }
+    if (geometry.isPercent && raw.toLowerCase().includes("x")
+        && (geometry.width === undefined || geometry.height === undefined)) {
+        return { ...geometry, percentAxis: geometry.width === undefined ? "height" : "width" };
+    }
     return geometry.height === undefined && raw.toLowerCase().includes("x") ? { ...geometry, height: 0 } : geometry;
 }
 
-function resolveMagickBorderDimensions(geometry: MagickGeometry, image: Pick<RgbaImage, "width" | "height">) {
+function resolveMagickBorderDimensions(geometry: ReturnType<typeof parseMagickBorderGeometry>, image: Pick<RgbaImage, "width" | "height">) {
     // Native copies the unchanged height to both border axes for scalar
     // percentages with offsets, rather than applying the percentage.
-    if (geometry.isPercent && geometry.hasOffset && geometry.height === undefined) {
+    if (geometry.isPercent && geometry.hasOffset && geometry.height === undefined && !geometry.percentAxis) {
         return { width: image.height, height: image.height };
     }
-    const width = Math.max(0, Math.round(geometry.isPercent ? image.width * (geometry.percentX ?? 100) / 100 : geometry.width ?? 0));
-    const height = Math.max(0, Math.round(geometry.isPercent ? image.height * (geometry.percentY ?? 100) / 100 : geometry.height ?? width));
+    let width = Math.max(0, Math.round(geometry.isPercent ? image.width * (geometry.percentX ?? 100) / 100 : geometry.width ?? 0));
+    let height = Math.max(0, Math.round(geometry.isPercent ? image.height * (geometry.percentY ?? 100) / 100 : geometry.height ?? width));
+    // An omitted percentage axis reuses the specified axis after rounding to pixels.
+    if (geometry.percentAxis === "width") height = width;
+    if (geometry.percentAxis === "height") width = height;
+    // Every output plane, including Float64 RGBA samples, must be addressable.
+    if (!Number.isSafeInteger((image.width + width * 2) * (image.height + height * 2) * 32)) {
+        throw new Error("Border dimensions exceed resource limits");
+    }
     return { width, height };
 }
 

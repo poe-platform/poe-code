@@ -209,6 +209,25 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     const advanceStyles = async () => {
       while (!next.done && position >= next.value.start + next.value.length) {
         if (closing) { await text(decoder.decode()); await append(closing, formResult); closing = ""; }
+        if (next.value.start === position && next.value.documentField?.name === "form-dropdown") {
+          const dropdown = next.value.documentField;
+          // Writer keeps the list and selection in formfield, with an empty
+          // result. Stream each retained label through the usual RTF escaping.
+          await append("{\\field{\\*\\fldinst { FORMDROPDOWN {\\*\\formfield{\\fftype2\\ffhaslistbox1");
+          if (dropdown.selected < dropdown.entries.size / 16) await append(`\\ffres${dropdown.selected}`);
+          for (let offset = 0; offset < dropdown.entries.size; offset += 16) {
+            await yieldTurn(signal);
+            const bytes = await storage.read(dropdown.entries.position + offset, 16), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+            const start = view.getFloat64(0), size = view.getFloat64(8), label = new TextDecoder("utf-8", {ignoreBOM: true});
+            await append("{\\*\\ffl ");
+            for (let at = 0; at < size; at += 16384) {
+              await yieldTurn(signal);
+              await append(escape(label.decode(await storage.read(start + at, Math.min(16384, size - at)), {stream: true})));
+            }
+            await append(escape(label.decode()) + "}");
+          }
+          await append("}}}}{\\fldrslt {}}}");
+        }
         // Empty results retain a field boundary without placeholder text.
         if (next.value.start === position && next.value.length === 0 && (next.value.documentField?.name === "form-text" || next.value.documentField?.name === "text-input") && field === undefined) {
           field = next.value.documentField.id;

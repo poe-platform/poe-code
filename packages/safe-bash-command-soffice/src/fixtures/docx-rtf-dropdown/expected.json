@@ -1,0 +1,74 @@
+[
+  {
+    "name": "legacy-dropdown",
+    "fixture": "docx-legacy-dropdown/dropdown",
+    "inputSHA256": "a8b308eaf92885c234593cad61d24fb046b136a9697dbb696321e9eaea67c55e",
+    "rtfSHA256": "708ce86d4622cffd3b5042f2dfc89049ca21df14618cb0d91c2493c9b7a5c402",
+    "rereadSHA256": "6eadf7d956ee3deee55fadd79ac6484f53c156d3247578e6f8c7cf99cb46d543",
+    "rtfFields": [
+      "{\\field{\\*\\fldinst { FORMDROPDOWN {\\*\\formfield{\\fftype2\\ffhaslistbox1\\ffres1{\\*\\ffl Alex}{\\*\\ffl Sam}{\\*\\ffl Taylor}}}}}{\\fldrslt {}}}"
+    ],
+    "rereadFields": [
+      {
+        "selected": 1,
+        "entries": [
+          "Alex",
+          "Sam",
+          "Taylor"
+        ]
+      }
+    ],
+    "text": "Before  AfterUnchanged ordinary text."
+  },
+  {
+    "name": "legacy-dropdown-last",
+    "fixture": "docx-legacy-dropdown/dropdown-last",
+    "inputSHA256": "5bb63cdcdddbbcc642084beae0cd2b46c3806b906c426368852ffdb48f30bb6d",
+    "rtfSHA256": "8f02a4b8419f6a355fccb1e268edf3caf287cb95d98d1a7d0e9b6cd821e011fc",
+    "rereadSHA256": "b382925de2073c393add29320e6bb058fe948d47fab7ccc7e82744b0efbae6a3",
+    "rtfFields": [
+      "{\\field{\\*\\fldinst { FORMDROPDOWN {\\*\\formfield{\\fftype2\\ffhaslistbox1\\ffres2{\\*\\ffl Alex}{\\*\\ffl Sam}{\\*\\ffl Taylor}}}}}{\\fldrslt {}}}"
+    ],
+    "rereadFields": [
+      {
+        "selected": 2,
+        "entries": [
+          "Alex",
+          "Sam",
+          "Taylor"
+        ]
+      }
+    ],
+    "text": "Before  AfterUnchanged ordinary text."
+  },
+  {
+    "name": "legacy-plain",
+    "fixture": "docx-rtf-formtext/legacy-plain",
+    "inputSHA256": "85b6b7482b76720ff0ace008bb2451aff92039703f8dafc2a38f5e26b4f82a78",
+    "rtfSHA256": "a40ea2a3f903fad3997d3ace3351c5bd7d8f94aa707d8d64ebe5899dfe2dc017",
+    "rereadSHA256": "e9fd103faa0888d36b359412238d1e7d99b720cba361d2a2be32f807df49d802",
+    "rtfFields": [],
+    "rereadFields": [],
+    "text": "Before Alex AfterUnchanged ordinary text."
+  },
+  {
+    "name": "modern-dropdown",
+    "fixture": "docx-rtf-dropdown/modern-dropdown",
+    "inputSHA256": "f955dcef3ff79e5d87f05e1b64ccb5d8b411c4d5dd43fe459a38847eacee8c82",
+    "rtfSHA256": "5d43e0c4a896cc138ffa392138dbd25695f240ff52558a7878c31feea4ccce55",
+    "rereadSHA256": "3c99a7385b6525c32da203e01567a08e9c2c7b1d6777f7ca238a2ab04226b976",
+    "rtfFields": [],
+    "rereadFields": [],
+    "text": "Before Sam AfterUnchanged ordinary text."
+  },
+  {
+    "name": "modern-combo",
+    "fixture": "docx-rtf-dropdown/modern-combo",
+    "inputSHA256": "420cc4d6c92ffc386c6ff63876bf530a59e3d115b8027628f1a0d292ac549e9b",
+    "rtfSHA256": "c170ca79c41b3d68f1d489bd1d0755bc09240c712b5ad48aa81970d3e658e6c7",
+    "rereadSHA256": "0beec9f6f0c553f1db7e2b9c3c679f1b19c6fee93b2936bea3c8497c5540f1c4",
+    "rtfFields": [],
+    "rereadFields": [],
+    "text": "Before Robin AfterUnchanged ordinary text."
+  }
+]

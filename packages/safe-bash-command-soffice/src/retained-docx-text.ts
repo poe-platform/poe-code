@@ -904,7 +904,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (documentBlocks?.preserveTextCase && (type === "separate" || type === "end")) fieldEnd = fields.indexEntry;
         const previous = fields.document ?? (type === "end" ? fields.stringAssignment : undefined);
         pageField = fields.marker(type, run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
-        if (type === "separate" && fields.dropdown !== undefined && documentBlocks?.preserveTextCase) {
+        if (type === "separate" && fields.dropdown !== undefined && documentBlocks && !pdf) {
           // Replay only the owning field. Lists and prompts remain in paged storage.
           for await (const begin of xml.elements(fields.dropdown, run.first, ["fldChar"], true)) {
             for await (const data of xml.elements(begin.open + 1, begin.end, ["ffData"])) {

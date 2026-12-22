@@ -449,6 +449,10 @@ export function serializeMpegTs(
   // Include the 14-byte PES header, then round up to whole TS payloads.
   const pesPayloadSize = Math.ceil((requestedPayloadSize + 14) / 184) * 184 - 14;
   const serviceId = options.mpegtsServiceId ?? 1;
+  const transportStreamId = options.mpegtsTransportStreamId ?? 1;
+  if (!Number.isInteger(transportStreamId) || transportStreamId < 1 || transportStreamId > 65535) {
+    throw new Error("Invalid mpegts_transport_stream_id: expected an integer from 1 to 65535");
+  }
   const originalNetworkId = options.mpegtsOriginalNetworkId ?? 0xff01;
   if (!Number.isInteger(originalNetworkId) || originalNetworkId < 1 || originalNetworkId > 65535) {
     throw new Error("Invalid mpegts_original_network_id: expected an integer from 1 to 65535");
@@ -712,7 +716,7 @@ export function serializeMpegTs(
   const sdtBody = concatBytes([
     new Uint8Array([
       0x42, 0xf0 | (sdtLength >>> 8), sdtLength & 0xff,
-      0x00, 0x01, versionByte, 0x00, 0x00, originalNetworkId >>> 8, originalNetworkId & 0xff, 0xff,
+      transportStreamId >>> 8, transportStreamId & 0xff, versionByte, 0x00, 0x00, originalNetworkId >>> 8, originalNetworkId & 0xff, 0xff,
       serviceId >>> 8, serviceId & 0xff, 0xfc, 0x80 | (descriptor.length >>> 8), descriptor.length & 0xff
     ]), descriptor
   ]);
@@ -723,7 +727,7 @@ export function serializeMpegTs(
 
   // Build PAT (PID 0x0000 -> service/program -> PMT PID 0x1000)
   const patBody = new Uint8Array([
-    0x00, 0xb0, 0x0d, 0x00, 0x01, versionByte, 0x00, 0x00,
+    0x00, 0xb0, 0x0d, transportStreamId >>> 8, transportStreamId & 0xff, versionByte, 0x00, 0x00,
     serviceId >>> 8, serviceId & 0xff, 0xf0, 0x00
   ]);
   const patCrc = crc32Be(patBody, 0xffffffff);

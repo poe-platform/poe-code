@@ -46,6 +46,8 @@ The package also provides codec configuration parsers, audio and video helpers,
 subtitle readers, and adapters for containers such as Matroska, MPEG-TS, AVI,
 ASF, MXF, NUT, AIFF, and Ogg. MPEG-TS preserves AC-3 syncframes and private PES;
 `serializeMpegTs(document, { mpegtsSystemB: true })` selects DVB AC-3 signaling.
+Set `mpegtsTransportStreamId` to change the PAT and SDT transport ID together;
+the service and original network IDs remain unchanged.
 Set `mpegtsOriginalNetworkId: 513` to select the SDT original network ID (default: 65281).
 WAV input supports RIFF, RIFX, RF64, BW64,
 and Sony Wave64; RF64 and BW64 use `ds64` sizes for bounded retained and streaming

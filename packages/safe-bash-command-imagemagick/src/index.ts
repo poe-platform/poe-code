@@ -56,7 +56,7 @@ import { clahePixelSteps, parseClaheGeometry } from "./clahe-kernel.js";
 import { localThresholdPixelSteps, parseLocalThresholdGeometry } from "./local-threshold-kernel.js";
 import { automaticThreshold } from "./auto-threshold.js";
 import { identifyStatisticsSteps, identifyStoredStatistics } from "./identify-statistics.js";
-import { analyzeSaturationSteps } from "./analyze.js";
+import { analyzeImageSteps } from "./analyze.js";
 import { identifyHullSteps, formatIdentifyHull } from "./identify-hull.js";
 import { identifyImageFeaturesSteps, identifyStoredFeatures, parseFeatureDistance } from "./identify-features.js";
 import { identifyMomentsSteps } from "./identify-moments.js";
@@ -16140,8 +16140,8 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
             if (!stack.length) throw new Error("no images found for operation '-process'");
             for (let index = 0; index < stack.length; index++) {
                 const image = stack[index]!;
-                const mean = yield* analyzeSaturationSteps(image, state.precision);
-                stack[index] = { ...image, properties: { ...image.properties, "filter:saturation.mean": mean } };
+                const properties = yield* analyzeImageSteps(image, state.precision);
+                stack[index] = { ...image, properties: { ...image.properties, ...properties } };
             }
         }
         else if (t === "-format") {
@@ -20625,13 +20625,17 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
             if (name !== "analyze") throw new Error(`unsupported built-in process '${name}'`);
             stackStep(async (stack, backend) => {
                 if (!stack.length) throw new Error("no images found for operation '-process'");
-                for (let index = 0; index < stack.length; index++) {
-                    const image = (await stack.get(index))!;
-                    const load = loadIdentifyPixels.bind(undefined, { image, storage: backend.storage }, signal);
-                    const mean = await drainIdentifySteps(analyzeSaturationSteps(image, precision, load), signal);
-                    await stack.set(index, { ...image, properties: { ...image.properties, "filter:saturation.mean": mean } });
-                }
-                return stack;
+                // Pixel windows, original quanta, and aligned working-plane copies.
+                const release = backend.storage.memoryBudget?.reserve(5 * 16384);
+                try {
+                    for (let index = 0; index < stack.length; index++) {
+                        const image = (await stack.get(index))!;
+                        const load = loadIdentifyPixels.bind(undefined, { image, storage: backend.storage }, signal);
+                        const properties = await drainIdentifySteps(analyzeImageSteps(image, precision, load), signal);
+                        await stack.set(index, { ...image, properties: { ...image.properties, ...properties } });
+                    }
+                    return stack;
+                } finally { release?.(); }
             });
             continue;
         }

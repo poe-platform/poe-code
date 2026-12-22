@@ -1,7 +1,7 @@
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it, onTestFinished } from "vitest";
 import { runConvertCli, runMagickCli } from "./index.js";
-import { analyzeSaturationSteps } from "./analyze.js";
+import { analyzeImageSteps } from "./analyze.js";
 
 // Recorded with ImageMagick 7.1.2-35 Q16-HDRI: alpha does not weight HSL saturation.
 for (const retained of [false, true]) {
@@ -52,7 +52,7 @@ for (const retained of [false, true]) {
 
 it("bounds each analysis chunk and yields before reading more pixels", () => {
     let reads = 0, pixels = 0, turns = 0;
-    const steps = analyzeSaturationSteps({ width: 1026, height: 1 }, 6, function* (position, length) {
+    const steps = analyzeImageSteps({ width: 1026, height: 1 }, 6, function* (position, length) {
         expect(length).toBeLessThanOrEqual(2048);
         expect(position).toBe(pixels * 4);
         reads++;
@@ -66,13 +66,13 @@ it("bounds each analysis chunk and yields before reading more pixels", () => {
         if (next.value === undefined) { expect(reads).toBe(turns); turns++; }
         next = steps.next();
     }
-    expect([reads, turns, pixels, next.value]).toEqual([3, 3, 1026, "32767.5"]);
+    expect([reads, turns, pixels, next.value["filter:saturation.mean"]]).toEqual([3, 3, 1026, "32767.5"]);
 });
 
 it("uses fractional working samples before rounded pixel planes", () => {
-    const steps = analyzeSaturationSteps({ width: 1, height: 1,
+    const steps = analyzeImageSteps({ width: 1, height: 1,
         data: new Uint8Array(4), data16: new Uint16Array(4),
         evaluateSamples: new Float64Array([0.5, 0, 0, 0]) });
     expect(steps.next().done).toBe(false);
-    expect(steps.next()).toEqual({ done: true, value: "65535" });
+    expect(steps.next()).toEqual({ done: true, value: { "filter:saturation.mean": "65535", "filter:brightness.mean": "64.25" } });
 });

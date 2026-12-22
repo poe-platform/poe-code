@@ -34,8 +34,9 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-`-process analyze` records the mean HSL saturation in `%[filter:saturation.mean]`,
-on the Q16 scale from 0 to 65535, including fully transparent pixels. Analysis
+`-process analyze` records mean HSL saturation in `%[filter:saturation.mean]` and
+mean HSL lightness in `%[filter:brightness.mean]`, on the Q16 scale from 0 to
+65535, including fully transparent pixels. Analysis leaves pixels unchanged,
 uses bounded pixel chunks and supports cancellation. External process modules
 are not supported.
 

@@ -3,12 +3,12 @@ import { formatSignificantMetric } from "./compare-kernel.js";
 
 type Pixels = Pick<RgbaImage, "data"> & Partial<Pick<RgbaImage, "data16" | "evaluateSamples">>;
 
-export function* analyzeSaturationSteps<Step = never>(
+export function* analyzeImageSteps<Step = never>(
     image: Pick<RgbaImage, "width" | "height"> & Partial<Pixels>,
     precision = 6,
     load?: (position: number, length: number) => Generator<Step, Pixels, void>
-): Generator<Step | undefined, string, void> {
-    let mean = 0;
+): Generator<Step | undefined, Record<string, string>, void> {
+    let mean = 0, brightness = 0;
     for (let position = 0; position < image.width * image.height * 4; position += 2048) {
         yield;
         const length = Math.min(2048, image.width * image.height * 4 - position);
@@ -25,7 +25,11 @@ export function* analyzeSaturationSteps<Step = never>(
             // Analyze includes transparent pixels and measures HSL, not HSV, saturation.
             const saturation = max === min ? 0 : (max - min) / (sum <= 1 ? sum : 2 - sum);
             mean += (saturation - mean) / ((position + i) / 4 + 1);
+            brightness += (sum / 2 - brightness) / ((position + i) / 4 + 1);
         }
     }
-    return formatSignificantMetric(mean * 65535, precision);
+    return {
+        "filter:saturation.mean": formatSignificantMetric(mean * 65535, precision),
+        "filter:brightness.mean": formatSignificantMetric(brightness * 65535, precision)
+    };
 }

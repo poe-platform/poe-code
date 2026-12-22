@@ -1,0 +1,296 @@
+[
+  {
+    "name": "null/gray/0",
+    "args": [
+      "-v",
+      "info",
+      "-f",
+      "rawvideo",
+      "-pixel_format",
+      "gray",
+      "-video_size",
+      "16x16",
+      "-framerate",
+      "4",
+      "-i",
+      "/in",
+      "-vf",
+      "null",
+      "-pix_fmt",
+      "gray",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "trace": [],
+    "input": "eJxzcHRydnF1c/fw9PL28fXzDwgMCg4JDQuPiIyKjomNi09ITEpOSU1Lz8jMys7JzcsvKCwqLiktK6+orKquqa2rb2hsam5pbWvv6Ozq7unt658wcdLkKVOnTZ8xc9bsOXPnzV+wcNHiJUuXLV+xctXqNWvXrd+wcdPmLVu3bd+xc9fuPXv3OQy09QCNqn6E",
+    "expected": "eJxzcHRydnF1c/fw9PL28fXzDwgMCg4JDQuPiIyKjomNi09ITEpOSU1Lz8jMys7JzcsvKCwqLiktK6+orKquqa2rb2hsam5pbWvv6Ozq7unt658wcdLkKVOnTZ8xc9bsOXPnzV+wcNHiJUuXLV+xctXqNWvXrd+wcdPmLVu3bd+xc9fuPXv3OQy09QCNqn6E"
+  },
+  {
+    "name": "null/yuva444p/0",
+    "args": [
+      "-v",
+      "info",
+      "-f",
+      "rawvideo",
+      "-pixel_format",
+      "yuva444p",
+      "-video_size",
+      "16x16",
+      "-framerate",
+      "4",
+      "-i",
+      "/in",
+      "-vf",
+      "null",
+      "-pix_fmt",
+      "yuva444p",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "trace": [],
+    "input": "eJztzWdCAQAYANCryd4hm6xQZvaMIiM7eyt7b2U7m1P4970LPMQdEoXGYHF4ApFEplDvaXTGA5PF5nB5fIHwUSSWSGVPcoXy+UWl1mh1+leD0WS2WG12h9PlfvN43z98/s9AMBT+ikRj8UQy9Z3OZHP5QrFUrlRr9cbPb7PV7nR7/cFwNJ5MZ/PFcrXe/P1vd/vD8XS+IKCHHnrooYceeuihhx566KGHHvrb91f3Xep6",
+    "expected": "eJztzWdCAQAYANCryd4hm6xQZvaMIiM7eyt7b2U7m1P4970LPMQdEoXGYHF4ApFEplDvaXTGA5PF5nB5fIHwUSSWSGVPcoXy+UWl1mh1+leD0WS2WG12h9PlfvN43z98/s9AMBT+ikRj8UQy9Z3OZHP5QrFUrlRr9cbPb7PV7nR7/cFwNJ5MZ/PFcrXe/P1vd/vD8XS+IKCHHnrooYceeuihhx566KGHHvrb91f3Xep6"
+  },
+  {
+    "name": "addroi/x/0",
+    "args": [
+      "-v",
+      "info",
+      "-f",
+      "rawvideo",
+      "-pixel_format",
+      "gray",
+      "-video_size",
+      "16x16",
+      "-framerate",
+      "4",
+      "-i",
+      "/in",
+      "-vf",
+      "addroi=0:0:1:1,addroi=x=2:y=3:w=8:h=7:qoffset=1/3:clear=0,showinfo",
+      "-pix_fmt",
+      "gray",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "trace": [
+      "0, region: (0, 0) -> (1, 1), qp offset: -1/10.",
+      "1, region: (2, 3) -> (10, 10), qp offset: 1/3."
+    ],
+    "input": "eJxzcHRydnF1c/fw9PL28fXzDwgMCg4JDQuPiIyKjomNi09ITEpOSU1Lz8jMys7JzcsvKCwqLiktK6+orKquqa2rb2hsam5pbWvv6Ozq7unt658wcdLkKVOnTZ8xc9bsOXPnzV+wcNHiJUuXLV+xctXqNWvXrd+wcdPmLVu3bd+xc9fuPXv3OQy09QCNqn6E",
+    "expected": "eJxzcHRydnF1c/fw9PL28fXzDwgMCg4JDQuPiIyKjomNi09ITEpOSU1Lz8jMys7JzcsvKCwqLiktK6+orKquqa2rb2hsam5pbWvv6Ozq7unt658wcdLkKVOnTZ8xc9bsOXPnzV+wcNHiJUuXLV+xctXqNWvXrd+wcdPmLVu3bd+xc9fuPXv3OQy09QCNqn6E"
+  },
+  {
+    "name": "addroi/x/1",
+    "args": [
+      "-v",
+      "info",
+      "-f",
+      "rawvideo",
+      "-pixel_format",
+      "gray",
+      "-video_size",
+      "16x16",
+      "-framerate",
+      "4",
+      "-i",
+      "/in",
+      "-vf",
+      "addroi=0:0:1:1,addroi=x=10:y=3:w=8:h=7:qoffset=1/3:clear=0,showinfo",
+      "-pix_fmt",
+      "gray",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "trace": [
+      "0, region: (0, 0) -> (1, 1), qp offset: -1/10.",
+      "1, region: (10, 3) -> (16, 10), qp offset: 1/3."
+    ],
+    "input": "eJxzcHRydnF1c/fw9PL28fXzDwgMCg4JDQuPiIyKjomNi09ITEpOSU1Lz8jMys7JzcsvKCwqLiktK6+orKquqa2rb2hsam5pbWvv6Ozq7unt658wcdLkKVOnTZ8xc9bsOXPnzV+wcNHiJUuXLV+xctXqNWvXrd+wcdPmLVu3bd+xc9fuPXv3OQy09QCNqn6E",
+    "expected": "eJxzcHRydnF1c/fw9PL28fXzDwgMCg4JDQuPiIyKjomNi09ITEpOSU1Lz8jMys7JzcsvKCwqLiktK6+orKquqa2rb2hsam5pbWvv6Ozq7unt658wcdLkKVOnTZ8xc9bsOXPnzV+wcNHiJUuXLV+xctXqNWvXrd+wcdPmLVu3bd+xc9fuPXv3OQy09QCNqn6E"
+  },
+  {
+    "name": "addroi/y/0",
+    "args": [
+      "-v",
+      "info",
+      "-f",
+      "rawvideo",
+      "-pixel_format",
+      "gray",
+      "-video_size",
+      "16x16",
+      "-framerate",
+      "4",
+      "-i",
+      "/in",
+      "-vf",
+      "addroi=0:0:1:1,addroi=x=2:y=3:w=8:h=7:qoffset=1/3:clear=0,showinfo",
+      "-pix_fmt",
+      "gray",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "trace": [
+      "0, region: (0, 0) -> (1, 1), qp offset: -1/10.",
+      "1, region: (2, 3) -> (10, 10), qp offset: 1/3."
+    ],
+    "input": "eJxzcHRydnF1c/fw9PL28fXzDwgMCg4JDQuPiIyKjomNi09ITEpOSU1Lz8jMys7JzcsvKCwqLiktK6+orKquqa2rb2hsam5pbWvv6Ozq7unt658wcdLkKVOnTZ8xc9bsOXPnzV+wcNHiJUuXLV+xctXqNWvXrd+wcdPmLVu3bd+xc9fuPXv3OQy09QCNqn6E",
+    "expected": "eJxzcHRydnF1c/fw9PL28fXzDwgMCg4JDQuPiIyKjomNi09ITEpOSU1Lz8jMys7JzcsvKCwqLiktK6+orKquqa2rb2hsam5pbWvv6Ozq7unt658wcdLkKVOnTZ8xc9bsOXPnzV+wcNHiJUuXLV+xctXqNWvXrd+wcdPmLVu3bd+xc9fuPXv3OQy09QCNqn6E"
+  },
+  {
+    "name": "addroi/y/1",
+    "args": [
+      "-v",
+      "info",
+      "-f",
+      "rawvideo",
+      "-pixel_format",
+      "gray",
+      "-video_size",
+      "16x16",
+      "-framerate",
+      "4",
+      "-i",
+      "/in",
+      "-vf",
+      "addroi=0:0:1:1,addroi=x=2:y=12:w=8:h=7:qoffset=1/3:clear=0,showinfo",
+      "-pix_fmt",
+      "gray",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "trace": [
+      "0, region: (0, 0) -> (1, 1), qp offset: -1/10.",
+      "1, region: (2, 12) -> (10, 16), qp offset: 1/3."
+    ],
+    "input": "eJxzcHRydnF1c/fw9PL28fXzDwgMCg4JDQuPiIyKjomNi09ITEpOSU1Lz8jMys7JzcsvKCwqLiktK6+orKquqa2rb2hsam5pbWvv6Ozq7unt658wcdLkKVOnTZ8xc9bsOXPnzV+wcNHiJUuXLV+xctXqNWvXrd+wcdPmLVu3bd+xc9fuPXv3OQy09QCNqn6E",
+    "expected": "eJxzcHRydnF1c/fw9PL28fXzDwgMCg4JDQuPiIyKjomNi09ITEpOSU1Lz8jMys7JzcsvKCwqLiktK6+orKquqa2rb2hsam5pbWvv6Ozq7unt658wcdLkKVOnTZ8xc9bsOXPnzV+wcNHiJUuXLV+xctXqNWvXrd+wcdPmLVu3bd+xc9fuPXv3OQy09QCNqn6E"
+  },
+  {
+    "name": "addroi/w/0",
+    "args": [
+      "-v",
+      "info",
+      "-f",
+      "rawvideo",
+      "-pixel_format",
+      "gray",
+      "-video_size",
+      "16x16",
+      "-framerate",
+      "4",
+      "-i",
+      "/in",
+      "-vf",
+      "addroi=0:0:1:1,addroi=x=2:y=3:w=8:h=7:qoffset=1/3:clear=0,showinfo",
+      "-pix_fmt",
+      "gray",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "trace": [
+      "0, region: (0, 0) -> (1, 1), qp offset: -1/10.",
+      "1, region: (2, 3) -> (10, 10), qp offset: 1/3."
+    ],
+    "input": "eJxzcHRydnF1c/fw9PL28fXzDwgMCg4JDQuPiIyKjomNi09ITEpOSU1Lz8jMys7JzcsvKCwqLiktK6+orKquqa2rb2hsam5pbWvv6Ozq7unt658wcdLkKVOnTZ8xc9bsOXPnzV+wcNHiJUuXLV+xctXqNWvXrd+wcdPmLVu3bd+xc9fuPXv3OQy09QCNqn6E",
+    "expected": "eJxzcHRydnF1c/fw9PL28fXzDwgMCg4JDQuPiIyKjomNi09ITEpOSU1Lz8jMys7JzcsvKCwqLiktK6+orKquqa2rb2hsam5pbWvv6Ozq7unt658wcdLkKVOnTZ8xc9bsOXPnzV+wcNHiJUuXLV+xctXqNWvXrd+wcdPmLVu3bd+xc9fuPXv3OQy09QCNqn6E"
+  },
+  {
+    "name": "addroi/w/1",
+    "args": [
+      "-v",
+      "info",
+      "-f",
+      "rawvideo",
+      "-pixel_format",
+      "gray",
+      "-video_size",
+      "16x16",
+      "-framerate",
+      "4",
+      "-i",
+      "/in",
+      "-vf",
+      "addroi=0:0:1:1,addroi=x=2:y=3:w=14:h=7:qoffset=1/3:clear=0,showinfo",
+      "-pix_fmt",
+      "gray",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "trace": [
+      "0, region: (0, 0) -> (1, 1), qp offset: -1/10.",
+      "1, region: (2, 3) -> (16, 10), qp offset: 1/3."
+    ],
+    "input": "eJxzcHRydnF1c/fw9PL28fXzDwgMCg4JDQuPiIyKjomNi09ITEpOSU1Lz8jMys7JzcsvKCwqLiktK6+orKquqa2rb2hsam5pbWvv6Ozq7unt658wcdLkKVOnTZ8xc9bsOXPnzV+wcNHiJUuXLV+xctXqNWvXrd+wcdPmLVu3bd+xc9fuPXv3OQy09QCNqn6E",
+    "expected": "eJxzcHRydnF1c/fw9PL28fXzDwgMCg4JDQuPiIyKjomNi09ITEpOSU1Lz8jMys7JzcsvKCwqLiktK6+orKquqa2rb2hsam5pbWvv6Ozq7unt658wcdLkKVOnTZ8xc9bsOXPnzV+wcNHiJUuXLV+xctXqNWvXrd+wcdPmLVu3bd+xc9fuPXv3OQy09QCNqn6E"
+  },
+  {
+    "name": "addroi/h/0",
+    "args": [
+      "-v",
+      "info",
+      "-f",
+      "rawvideo",
+      "-pixel_format",
+      "gray",
+      "-video_size",
+      "16x16",
+      "-framerate",
+      "4",
+      "-i",
+      "/in",
+      "-vf",
+      "addroi=0:0:1:1,addroi=x=2:y=3:w=8:h=7:qoffset=1/3:clear=0,showinfo",
+      "-pix_fmt",
+      "gray",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "trace": [
+      "0, region: (0, 0) -> (1, 1), qp offset: -1/10.",
+      "1, region: (2, 3) -> (10, 10), qp offset: 1/3."
+    ],
+    "input": "eJxzcHRydnF1c/fw9PL28fXzDwgMCg4JDQuPiIyKjomNi09ITEpOSU1Lz8jMys7JzcsvKCwqLiktK6+orKquqa2rb2hsam5pbWvv6Ozq7unt658wcdLkKVOnTZ8xc9bsOXPnzV+wcNHiJUuXLV+xctXqNWvXrd+wcdPmLVu3bd+xc9fuPXv3OQy09QCNqn6E",
+    "expected": "eJxzcHRydnF1c/fw9PL28fXzDwgMCg4JDQuPiIyKjomNi09ITEpOSU1Lz8jMys7JzcsvKCwqLiktK6+orKquqa2rb2hsam5pbWvv6Ozq7unt658wcdLkKVOnTZ8xc9bsOXPnzV+wcNHiJUuXLV+xctXqNWvXrd+wcdPmLVu3bd+xc9fuPXv3OQy09QCNqn6E"
+  },
+  {
+    "name": "addroi/h/1",
+    "args": [
+      "-v",
+      "info",
+      "-f",
+      "rawvideo",
+      "-pixel_format",
+      "gray",
+      "-video_size",
+      "16x16",
+      "-framerate",
+      "4",
+      "-i",
+      "/in",
+      "-vf",
+      "addroi=0:0:1:1,addroi=x=2:y=3:w=8:h=15:qoffset=1/3:clear=0,showinfo",
+      "-pix_fmt",
+      "gray",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "trace": [
+      "0, region: (0, 0) -> (1, 1), qp offset: -1/10.",
+      "1, region: (2, 3) -> (10, 16), qp offset: 1/3."
+    ],
+    "input": "eJxzcHRydnF1c/fw9PL28fXzDwgMCg4JDQuPiIyKjomNi09ITEpOSU1Lz8jMys7JzcsvKCwqLiktK6+orKquqa2rb2hsam5pbWvv6Ozq7unt658wcdLkKVOnTZ8xc9bsOXPnzV+wcNHiJUuXLV+xctXqNWvXrd+wcdPmLVu3bd+xc9fuPXv3OQy09QCNqn6E",
+    "expected": "eJxzcHRydnF1c/fw9PL28fXzDwgMCg4JDQuPiIyKjomNi09ITEpOSU1Lz8jMys7JzcsvKCwqLiktK6+orKquqa2rb2hsam5pbWvv6Ozq7unt658wcdLkKVOnTZ8xc9bsOXPnzV+wcNHiJUuXLV+xctXqNWvXrd+wcdPmLVu3bd+xc9fuPXv3OQy09QCNqn6E"
+  }
+]

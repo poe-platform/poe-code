@@ -475,6 +475,10 @@ export function serializeMpegTs(
   }
   const delay90k = Math.round(Math.trunc(muxDelay * 1_000_000) * 90000 / 1_000_000);
   const timestampOffset90k = options.mpegtsCopyTs ? 0 : 2 * delay90k;
+  const pmtPid = options.mpegtsPmtStartPid ?? 0x1000;
+  if (!Number.isInteger(pmtPid) || pmtPid < 0x0020 || pmtPid > 0x1ffa) {
+    throw new Error("Invalid mpegts_pmt_start_pid: expected an integer from 32 through 8186");
+  }
   const startPid = options.mpegtsStartPid ?? 0x0100;
   if (!Number.isInteger(startPid) || startPid < 0x0020 || startPid > 0x1ffa) {
     throw new Error("Invalid mpegts_start_pid: expected an integer from 32 through 8186");
@@ -482,8 +486,8 @@ export function serializeMpegTs(
   const videoTrack = doc.tracks.find((t) => t.type === "video");
   const tracks = doc.tracks.filter((t) => t.type === "video" || t.type === "audio"
     || (t.type === "subtitle" && t.codecDescriptions[0]?.codecName === "subrip"));
-  if (tracks.some((_, index) => startPid + index === 0x1000)) {
-    throw new Error("MPEG-TS elementary PID conflicts with PMT PID 4096");
+  if (tracks.some((_, index) => startPid + index === pmtPid)) {
+    throw new Error(`MPEG-TS elementary PID conflicts with PMT PID ${pmtPid}`);
   }
   if (startPid + tracks.length > 0x1fff) {
     throw new Error("MPEG-TS elementary PID exceeds 8190");
@@ -647,7 +651,7 @@ export function serializeMpegTs(
         lastPatDts = dts90k;
       } else if ((first && streamId === 0xe0 && options.patPmtAtFrames) || dts90k - lastPatDts >= patPeriod90k) {
         emitSectionPacket(0x0000, patSection);
-        emitSectionPacket(0x1000, pmtSection);
+        emitSectionPacket(pmtPid, pmtSection);
         lastPatDts = dts90k;
       }
       if (muxRate > 1 && pid !== pcrPid && pcrPeriod !== 0 && tsPackets.length - lastPcrPacket >= pcrInterval) emitPcrPacket();
@@ -735,10 +739,10 @@ export function serializeMpegTs(
   new DataView(sdtSection.buffer).setUint32(sdtBody.length, crc32Be(sdtBody, 0xffffffff), false);
   emitSectionPacket(0x0011, sdtSection);
 
-  // Build PAT (PID 0x0000 -> service/program -> PMT PID 0x1000)
+  // Build PAT (PID 0x0000 -> service/program -> PMT PID)
   const patBody = new Uint8Array([
     0x00, 0xb0, 0x0d, transportStreamId >>> 8, transportStreamId & 0xff, versionByte, 0x00, 0x00,
-    serviceId >>> 8, serviceId & 0xff, 0xf0, 0x00
+    serviceId >>> 8, serviceId & 0xff, 0xe0 | (pmtPid >>> 8), pmtPid & 0xff
   ]);
   const patCrc = crc32Be(patBody, 0xffffffff);
   const patSection = new Uint8Array(patBody.byteLength + 4);
@@ -746,7 +750,7 @@ export function serializeMpegTs(
   new DataView(patSection.buffer).setUint32(patBody.byteLength, patCrc, false);
   emitSectionPacket(0x0000, patSection);
 
-  // Build PMT (PID 0x1000)
+  // Build PMT
   const streamEntries = tracks.map((track, index) => {
     budget.checkCpu();
     const pid = startPid + index;
@@ -802,7 +806,7 @@ export function serializeMpegTs(
   const pmtSection = new Uint8Array(pmtWithoutCrc.byteLength + 4);
   pmtSection.set(pmtWithoutCrc, 0);
   new DataView(pmtSection.buffer).setUint32(pmtWithoutCrc.byteLength, pmtCrc, false);
-  emitSectionPacket(0x1000, pmtSection);
+  emitSectionPacket(pmtPid, pmtSection);
 
   const streams: Generator<Parameters<typeof emitPesPackets>>[] = [];
 

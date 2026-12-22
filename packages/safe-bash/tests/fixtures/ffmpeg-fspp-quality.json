@@ -1,0 +1,27 @@
+{
+  "source": "FFmpeg n8.1.4-42-g989534991c-20261217; quality=5:qp=8; two 192x64 YUV420P frames",
+  "args": [
+    "-v",
+    "error",
+    "-f",
+    "rawvideo",
+    "-pixel_format",
+    "yuv420p",
+    "-video_size",
+    "192x64",
+    "-framerate",
+    "5",
+    "-i",
+    "/in",
+    "-vf",
+    "fspp=quality=5:qp=8",
+    "-pix_fmt",
+    "yuv420p",
+    "-f",
+    "rawvideo",
+    "/out"
+  ],
+  "input": "eJzV1OPXEAYYhvFcy7ZtL7uWbS27Zdtetm0sb9VqC1vGlrdsW0vrax87V/We6/0Tfud57itI6Igx4idLmyVXweLlqtZp1LJ9t75Dfpw4Y/6ynzZv33Pw77OXbj54/jZ42CixE6XMkD1vkVIVa9Rr+kOnngOGj50ye9HK9Vt+33vk5Lmrdx6/+j9UhOjxkqbJnLPAd2Wr1G7Yol3XPoNHTZg+b+maTb/uPvDXmYs37j97E+ybyLESpkifLU/hkhWqf9+kdcce/YeNmTxr4Yp1v/z25+ET/165/ejl+5Dho8VNkjpTjvzFylSu1aB52y69B40cP23uktUbt+3af+z0hev3nr4OGiZSzATJ02XNXalm/WZtOvcaOGLc1DmLV23YunPf0VPnr9198l+QwAFbsHztzzv+OHT8n8u3Hr54FyJc1DiJU2X8Nl/R0oEE9tEpCpUoX61u41YduvcbOnrSzEAC+5QfM8M+azwC2NepQsDBAjh3Xxxm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xRm6TiFWTpOYZaOU5il4xT2AdSDuCo=",
+  "outputBytes": 36864,
+  "sha256": "f86e2cde6c743e318f3a71eb195a76bf6ac15362486a0ae697bfa16dcf25f85a"
+}

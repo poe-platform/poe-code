@@ -4,12 +4,12 @@ import { inflateSync } from "node:zlib";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
 
-// Recorded FFmpeg 7.0.2 output for four moving gray rectangles at 4 fps.
+// FFmpeg n8.1.4-42-g989534991c: stable across 13 single-thread recordings.
 test("bundled fspp retains native threshold rounding through EOF", async t => {
   const fs = createMemoryFuseFileSystem();
   t.after(() => fs.destroy());
   const input = inflateSync(Buffer.from("eNrt1LENAEAIAzH2n+zH+glQSiTwte5SpGq+18T5BT9f2ofzze4Awj6cb3YHEPbhfLOP9QHGDJfb", "base64"));
-  const expected = inflateSync(Buffer.from("eNrtluEKwCAIhK/3f7DqrQYbxLJUXKEMMqIfxzrw+GbAXYls1ypPVXIWog+1Ua9ke/sfPVbX88/j7vTaLZP/zRxdFg7nX1s4DuUfCv/Q+reui/k7+B89Xhfzz4Xnv93P8I+s+KdF/sc7/sU/FP6h/T+36Hz+Pv5Hj9X1/Dn+xxeA0X+Z/9X5j1j+uwZN+g+tfzt0IX8X/6PH6e/ZM82/jfAp/5DnP/MC2Mg/0kf+L6ySmGA=", "base64"));
+  const expected = inflateSync(Buffer.from("eJztltsKwCAIQO3/P6z6q7FblJfCFcogI3o4bIJyMoArAtqmke7I6EyIk1jIM9rW+Tf35eP+R7obnpulyg+nc3hpPOS/1njs6v9TINF/qYALebf/Bvk39+fd/p/KS/6X/wv+Qxzkp/7qPfyz/+8NmpozIS7Xbw2X+2+Tf3NfPu6/5D99ASjzT/s/O/8BXP1vCsTUny/gYt7pv0n+zf14PXvY/pcRzvpfXhCC//wLoOLT8z989P8ArJKYYA==", "base64"));
   await writeFuseFile(fs, "/in", input);
   let stderr = "";
   const result = await createFfmpegCommand().execute({

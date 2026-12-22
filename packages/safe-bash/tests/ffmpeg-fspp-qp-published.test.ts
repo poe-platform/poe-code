@@ -6,7 +6,7 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-co
 import { createFfmpegCommand, ffmpegCommands } from "../src/commands/ffmpeg/index.js";
 import { Shell } from "../src/shell/index.js";
 
-// FFmpeg 7.0.2 recordings: ten 64x64 YUV420P frames at 5 fps, qp=8 and qp=40.
+// FFmpeg n8.1.4-42-g989534991c recordings: ten 64x64 YUV420P frames at 5 fps, qp=8 and qp=40.
 const fixture = JSON.parse(gunzipSync(readFileSync(new URL(
   "./fixtures/ffmpeg-fspp-qp.json.gz", import.meta.url
 ))).toString()) as {
@@ -46,7 +46,7 @@ test("bundled fspp applies fixed quantizers to every YUV420P plane through EOF",
     assert.equal(reserved, 0, "releases runtime memory");
     outputs.push(output);
   }
-  assert.equal(outputs[0]!.reduce((count, byte, index) => count + Number(byte !== outputs[1]![index]), 0), 39831);
+  assert.equal(outputs[0]!.reduce((count, byte, index) => count + Number(byte !== outputs[1]![index]), 0), 39829);
 });
 
 test("bundled fspp stops active transform work on budget exhaustion and releases memory", async t => {

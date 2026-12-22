@@ -69,7 +69,7 @@ export class RetainedRtfText {
     this.storySections = new IntegerTable(storage);
     this.groups = new IntegerTable(storage); this.pages = new IntegerTable(storage); this.blocks = new IntegerTable(storage); this.runs = new IntegerTable(storage);
   }
-  async retain(position: number, size: number, pdf = false, html = false, docx = false): Promise<RetainedTextSnapshot> {
+  async retain(position: number, size: number, pdf = false, html = false, docx = false, txt = false): Promise<RetainedTextSnapshot> {
     const { storage, signal, groups, pages, blocks, runs } = this;
     if (docx) this.defaultTabStop = 36;
     else delete this.defaultTabStop;
@@ -162,7 +162,7 @@ export class RetainedRtfText {
       await target.set(row + 5n, alignment === "both" ? 3n : alignment === "right" ? 2n : alignment === "center" ? 1n : 0n);
       firstRun = this.runCount; start = undefined;
     };
-    const steps = rtfTextSteps(size, pdf, docx ? "docx" : undefined);
+    const steps = rtfTextSteps(size, pdf, docx ? "docx" : undefined, txt);
     let next = steps.next();
     while (!next.done) {
       signal.throwIfAborted();

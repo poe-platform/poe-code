@@ -5411,7 +5411,7 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false, plainText = false): D
   return blocks.length > 0 ? blocks : [{ kind: "paragraph", text: stripTags(xml) }];
 }
 
-function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editable?: "docx" | "odt"): {blocks: DocBlock[]; stories: DocxStories[]} {
+function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editable?: "docx" | "odt", txt = false): {blocks: DocBlock[]; stories: DocxStories[]} {
   const fontNames = new Map<number, string>();
   const fonts = new Map<number, number>(), colors = new Map<number, number>();
   const uris = new Map<number, string>();
@@ -5420,7 +5420,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   let uriText = "";
   const dropdownFields = new Map<number, {selection: number; choices: string[]}>();
   let choices: string[] = [], choice = "";
-  const groups: number[] = [], steps = rtfTextSteps(rtfBytes.length, pdf, editable), blocks: DocBlock[] = [];
+  const groups: number[] = [], steps = rtfTextSteps(rtfBytes.length, pdf, editable, txt), blocks: DocBlock[] = [];
   const pageSize = {width: 612, height: 792, margins: {left: 72, right: 72, top: 72, bottom: 72, header: 36, footer: 36}};
   const stories: DocxStories = {bodyFontMetrics: true, header: [], footer: [], margins: pageSize.margins};
   let story: DocxStoryContent | undefined, storyFirstLine = true, footerLineDescent = 0;
@@ -6011,7 +6011,7 @@ function* runSofficeSteps(
       } else if ((lowerIn.endsWith(".csv") && targetExt === "pdf" && singlePageSheets(filterOpts)) || (lowerIn.endsWith(".xls") && targetExt === "pdf") || (lowerIn.endsWith(".ods") && (targetExt === "csv" || targetExt === "xlsx" || targetExt === "pdf" || targetExt === "html")) || (lowerIn.endsWith(".xlsx") && (targetExt === "xlsx" || targetExt === "ods" || targetExt === "pdf"))) {
         outBytes = (yield () => convertSpreadsheet(inputBytes!, lowerIn, targetExt, filterOpts, signal))!;
       } else if (isWordPackage(lowerIn) || [".odt", ".ods", ".odp", ".rtf"].some(ext => lowerIn.endsWith(ext))) {
-        const docx = isWordPackage(lowerIn) ? parseDocxBlocks(inputBytes, targetExt === "pdf" || targetExt === "doc" || targetExt === "txt" || targetExt === "html" ? targetExt : undefined) : lowerIn.endsWith(".rtf") ? parseRtfBlocks(inputBytes, targetExt === "pdf", targetExt === "html", targetExt === "docx" || targetExt === "odt" ? targetExt : undefined) : undefined;
+        const docx = isWordPackage(lowerIn) ? parseDocxBlocks(inputBytes, targetExt === "pdf" || targetExt === "doc" || targetExt === "txt" || targetExt === "html" ? targetExt : undefined) : lowerIn.endsWith(".rtf") ? parseRtfBlocks(inputBytes, targetExt === "pdf", targetExt === "html", targetExt === "docx" || targetExt === "odt" ? targetExt : undefined, targetExt === "txt") : undefined;
         const blocks = docx?.blocks ?? parseOdtBlocks(inputBytes, targetExt === "pdf" && [".odt", ".odp"].some(ext => lowerIn.endsWith(ext)), targetExt === "txt");
         if (targetExt === "pdf") {
           let skipEmptyPages = true, exportNotes = true;

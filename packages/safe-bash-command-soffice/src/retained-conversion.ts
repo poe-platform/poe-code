@@ -219,7 +219,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         let retained = parsed.get(source);
         try {
           if (!retained) {
-            retained = rtf ? await rtf.retain(source.position, source.size, format === "pdf", format === "html", format === "docx")
+            retained = rtf ? await rtf.retain(source.position, source.size, format === "pdf", format === "html", format === "docx", format === "txt")
               : await text.retain(source.position, source.size, writerText, input.toLowerCase().endsWith(".md"));
             parsed.set(source, retained);
           }

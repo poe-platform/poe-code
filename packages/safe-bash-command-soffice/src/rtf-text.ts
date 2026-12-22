@@ -38,7 +38,7 @@ const letter = (byte: number | undefined): boolean => byte !== undefined && (byt
 const digit = (byte: number | undefined): boolean => byte !== undefined && byte >= 48 && byte <= 57;
 const hex = (byte: number | undefined): number => byte === undefined ? -1 : "0123456789abcdef".indexOf(String.fromCharCode(byte).toLowerCase());
 
-export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "odt"): Generator<RtfTextStep, void, number | undefined> {
+export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "odt", txt = false): Generator<RtfTextStep, void, number | undefined> {
   let position = 0, depth = 0, hidden = false, bold = false, italic = false, strikeState = 0, underline = 0, script = 0, fontSize = 24, font = 0, defaultFont = 0, fontTableDepth = 0, fontName = "", fontClass = 0;
   // Zero means no highlight; RGB + 1 keeps black distinct in retained storage.
   let highlight = 0, autoKerning = true, nonzeroTracking = false;
@@ -66,7 +66,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   function* instructionText(value: string): Generator<RtfTextStep, void, number | undefined> {
     // Match the existing bounded DOCX field grammar; oversized instructions stay opaque.
     if (citationInstruction.length <= 256) citationInstruction += value;
-    if ((pdf || editable === "docx") && rubyInstruction.length <= 65536) rubyInstruction += value;
+    if ((pdf || editable === "docx" || txt) && rubyInstruction.length <= 65536) rubyInstruction += value;
     const whitespace = value.trim().length === 0;
     if (instructionState === "keyword") {
       if (!keywordLength && whitespace) return;
@@ -238,7 +238,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         yield { kind: storyKind, active: false }; storyDepth = 0;
       }
       if (uriInstructionDepth && depth === uriInstructionDepth) {
-        if ((pdf || editable === "docx") && fieldDepth && !storyDepth && !inRow) completedRuby = rtfRubyInstruction(rubyInstruction);
+        if (((pdf || editable === "docx") && fieldDepth || txt && field) && !storyDepth && !inRow) completedRuby = rtfRubyInstruction(rubyInstruction);
         yield* finishUri(); uriInstructionDepth = 0; uriText = ""; rubyInstruction = "";
       }
       if (depth === colorTableDepth) colorTableDepth = 0;
@@ -276,7 +276,9 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         leftIndent = Math.floor(left / 2) * (left % 2 ? -1 : 1);
         firstLineIndent = Math.floor(first / 2) * (first % 2 ? -1 : 1);
       } else { autoKerning = true; nonzeroTracking = false; keepLines = keepNext = widowControl = false; lineSpace = 0; lineMultiple = false; before = after = 0; leftIndent = firstLineIndent = rightIndent = 0; field = uri = 0; alignment = undefined; hidden = false; bold = false; italic = false; strikeState = 0; underline = 0; script = 0; fontSize = 24; font = defaultFont; color = highlight = 0; unicodeFallback = 1; }
-      if (completedRuby) {
+      if (completedRuby && txt && !hidden) {
+        for (const character of completedRuby.base) yield* text(character);
+      } else if (completedRuby && !txt) {
         const {annotation, base, alignment, size} = completedRuby;
         for (const [isAnnotation, value] of [[true, annotation], [false, base]] as const) {
           const ruby: DocxRuby = {id: field, annotation: isAnnotation, alignment, size: isAnnotation ? size : fontSize / 2, baseSize: fontSize / 2};

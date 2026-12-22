@@ -5,6 +5,7 @@ import { retainOdfPageLayouts } from "./retained-odf-page-layout.js";
 import {odtLength} from "./odt-length.js";
 import type { RetainedXml } from "@poe-code/office-xml";
 import type { PagedStorage } from "@poe-code/safe-fs/storage";
+import { yieldTurn } from "safe-bash-contracts/yield";
 import { DocxStoryContent, type DocxStories } from "./docx-stories.js";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
 import type { RetainedOfficeBlocks } from "./retained-office-blocks.js";
@@ -272,7 +273,26 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
           }
           if (!hidden && name === "line-break") story.add("\n", style);
           if (!hidden && name === "tab") story.add("\t", style);
-          if (!hidden && name === "s") story.add(" ", style);
+          if (!hidden && name === "s") {
+            const range = await styles.attribute({name: token.range, first, open: index, end: index, body: {start: 0, length: 0}}, "c");
+            let count = 1;
+            if (range) {
+              if (range.length > 32) throw new Error("Invalid ODT space count");
+              let value = "";
+              for await (const bytes of styles.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+              count = Number(value);
+              if (!Number.isSafeInteger(count) || count < 1) throw new Error("Invalid ODT space count");
+            }
+            // Charge expanded text to retained storage, just like body spaces.
+            const position = storage.allocate(count);
+            const buffer = new Uint8Array(Math.min(count, 16384)).fill(32);
+            for (let offset = 0; offset < count; offset += buffer.length) {
+              await yieldTurn(signal);
+              const chunk = buffer.subarray(0, Math.min(buffer.length, count - offset));
+              await storage.write(position + offset, chunk);
+              story.add(" ".repeat(chunk.length), style);
+            }
+          }
         } else if (token.kind === "end-name" && scope >= 0) {
           const bytes = await storage.read(scope, 20), saved = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
           scope = saved.getFloat64(0); size = saved.getFloat64(8); bold = Boolean(saved.getUint8(16)); underline = saved.getUint8(17) > 1 ? saved.getUint8(17) : Boolean(saved.getUint8(17)); italic = Boolean(saved.getUint8(18)); strike = saved.getUint8(19) & 8 ? "double" : Boolean(saved.getUint8(19) & 1); hidden = Boolean(saved.getUint8(19) & 2); smallCaps = Boolean(saved.getUint8(19) & 16);

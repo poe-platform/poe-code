@@ -1,0 +1,98 @@
+[
+  {
+    "name": "plain",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "2e7016ccfd17e9f8627a43bfdeba5bfc34b944f7b583ddf2abe669c52e564ae3",
+    "referenceSHA256": "fc428eff1bd74f7e3e4192c9e4b3fdf2dded72cf9f0d8a770df2b6f4d1471cd4",
+    "runs": [
+      {
+        "text": "BEFORE SAMPLE AFTER.",
+        "highlight": null
+      },
+      {
+        "text": "SECOND.",
+        "highlight": null
+      }
+    ]
+  },
+  {
+    "name": "highlight-off",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\highlight0 BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "c5cf9f6ad6d738a8a13c02fe9c0af3cb4b994dd7988734312b6403515b5180a2",
+    "referenceSHA256": "4513de33d95aa581de366dabcbabed19b2a269fdf4ebd9a4c64a9d8c9412ced4",
+    "runs": [
+      {
+        "text": "BEFORE SAMPLE AFTER.",
+        "highlight": null
+      },
+      {
+        "text": "SECOND.",
+        "highlight": null
+      }
+    ]
+  },
+  {
+    "name": "highlight-on",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\highlight1 BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "0bdea6faa12783084ab45b28cebc3149436dca082a519635a4620428da515c0f",
+    "referenceSHA256": "fb80680ee149a6051f1af4f5755113d82049a8c2079307bcb5853756da435214",
+    "runs": [
+      {
+        "text": "BEFORE SAMPLE AFTER.",
+        "highlight": "#ffff00"
+      },
+      {
+        "text": "SECOND.",
+        "highlight": null
+      }
+    ]
+  },
+  {
+    "name": "highlight-mixed-on",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE {\\highlight1 SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "9b08a8a1052fa4bc745cd707398507ed352eda4ece37a5421c46e6157f43cd93",
+    "referenceSHA256": "e600a7689ace6d00aa2da39966c319e7566a6bdf56197cd42d23844547970c83",
+    "runs": [
+      {
+        "text": "BEFORE ",
+        "highlight": null
+      },
+      {
+        "text": "SAMPLE",
+        "highlight": "#ffff00"
+      },
+      {
+        "text": " AFTER.",
+        "highlight": null
+      },
+      {
+        "text": "SECOND.",
+        "highlight": null
+      }
+    ]
+  },
+  {
+    "name": "highlight-mixed-off",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\highlight1 BEFORE {\\highlight0 SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "765445b9266d0d6a8792f7f939df4c5a1ea75c568a7e999be8c903af886332df",
+    "referenceSHA256": "6be34c176320954eda17666b23cf41b7875fada335c8e85d60e9c88fb67cefed",
+    "runs": [
+      {
+        "text": "BEFORE ",
+        "highlight": "#ffff00"
+      },
+      {
+        "text": "SAMPLE",
+        "highlight": null
+      },
+      {
+        "text": " AFTER.",
+        "highlight": "#ffff00"
+      },
+      {
+        "text": "SECOND.",
+        "highlight": null
+      }
+    ]
+  }
+]

@@ -35,7 +35,7 @@ for (const fixture of fixtures) {
   });
 }
 
-for (const fixture of [fixtures[0]!, fixtures.find(item => item.name === "16/v360/in_forder/active")!]) {
+for (const fixture of [fixtures.find(item => item.name === "16/v360/h/active")!, fixtures.find(item => item.name === "16/v360/in_forder/active")!]) {
   test(`bundled v360 admits memory before allocating worker buffers: ${fixture.name}`, async t => {
     const fs = createMemoryFuseFileSystem();
     t.after(() => fs.destroy());

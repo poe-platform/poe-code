@@ -10967,6 +10967,7 @@ export function evalSyncFfmpeg(
         arg === "-help" ||
         arg === "--help" ||
         arg === "-formats" ||
+        (arg === "-sinks" && args[i + 1] === "lavfi") ||
         arg === "-devices" ||
         arg === "-colors" ||
         arg === "-hwaccels" ||
@@ -10983,7 +10984,7 @@ export function evalSyncFfmpeg(
       ) {
         if ((arg === "-h" || arg === "-?" || arg === "-help" || arg === "--help") && args[i + 1] === "filter=atempo")
           return tempoHelp;
-        return formatIntrospectionOutput(arg, astPlugins);
+        return arg === "-sinks" ? "" : formatIntrospectionOutput(arg, astPlugins);
       }
       if (arg === "-y" || arg === "-n") {
         if (noOverwrite !== undefined && noOverwrite !== (arg === "-n")) return undefined;
@@ -12507,6 +12508,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             arg === "-help" ||
             arg === "--help" ||
             arg === "-formats" ||
+            (arg === "-sinks" && args[i + 1] === "lavfi") ||
             arg === "-devices" ||
             arg === "-colors" ||
             arg === "-hwaccels" ||
@@ -12522,7 +12524,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             arg === "-bsfs"
           ) {
             const output = (arg === "-h" || arg === "-?" || arg === "-help" || arg === "--help") && args[i + 1] === "filter=atempo"
-              ? tempoHelp : formatIntrospectionOutput(arg, astPlugins);
+              ? tempoHelp : arg === "-sinks" ? "" : formatIntrospectionOutput(arg, astPlugins);
             try {
               budget.checkCpu();
               // UTF-8 needs at most three bytes per UTF-16 code unit.

@@ -1045,6 +1045,7 @@ function parseProbeArguments(args: readonly string[]) {
   let tsFromFile = 0, startNumber = 0, startNumberRange = 5;
   let patternType = "sequence", loop = false;
   let maxSize: number | undefined;
+  let listSinks = false;
   let maxAlloc: number | undefined;
   let showOptionalFields: "auto" | "always" | "never" = "auto";
   let showDataHash: ReturnType<typeof packetHashAlgorithm> | undefined;
@@ -1064,6 +1065,12 @@ function parseProbeArguments(args: readonly string[]) {
       return next;
     };
     if (arg === "-v" || arg === "-loglevel") value();
+    else if (arg === "-sinks") {
+      const device = value();
+      if (device !== "lavfi") throw new Error(`Unsupported sink device ${device}`);
+      listSinks = true;
+      break;
+    }
     else if (arg === "-max_alloc") maxAlloc = parseMaxAlloc(value());
     else if (booleanArg === "-sections") showSections = enabled;
     else if (arg === "-find_stream_info" || arg === "-nofind_stream_info") findStreamInfo = arg === "-find_stream_info";
@@ -1283,10 +1290,10 @@ You need to disable such option with '-no${option}'`);
   showLibraryVersions ||= includesEntries(entryFilter, "library_versions");
   if (bitexact && (showProgramVersion || showLibraryVersions))
     throw new Error("-bitexact and -show_program_version or -show_library_versions options are incompatible");
-  if (!inputTarget && !showSections && !showProgramVersion && !showLibraryVersions && !showPixelFormats && !includesEntries(entryFilter, "pixel_formats"))
+  if (!inputTarget && !listSinks && !showSections && !showProgramVersion && !showLibraryVersions && !showPixelFormats && !includesEntries(entryFilter, "pixel_formats"))
     throw new Error("must specify an input file");
   return { maxAlloc, advancedEditList, ignoreEditList, findStreamInfo, ignoreLoop, bitexact, showSections, showProgramVersion, showLibraryVersions, showPixelFormats, showStreamGroups, showLog, printFormat, printFilename, showError, showPrivateData, showOptionalFields, sexagesimal, prefix, byteBinaryPrefix, unit, showFormat, showStreams, showData, showDataHash, showPackets, showFrames, showChapters, showPrograms,
-    selectStreams, showEntries, countFrames, countPackets, webvttKind, useTfdt, exportXmp, ignoreLength, maxSize, explicitFormat, outputTarget, inputTarget: inputTarget ?? "", readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, startNumber, startNumberRange, patternType, loop, exportPathMetadata, segmentTimeMetadata, safe };
+    listSinks, selectStreams, showEntries, countFrames, countPackets, webvttKind, useTfdt, exportXmp, ignoreLength, maxSize, explicitFormat, outputTarget, inputTarget: inputTarget ?? "", readIntervals, allowedExtensions, videoSize, pixelFormat, frameRate, tsFromFile, startNumber, startNumberRange, patternType, loop, exportPathMetadata, segmentTimeMetadata, safe };
 }
 
 type SourceProbe = ProbeSourceRows | { oggRows: (args: readonly string[]) => AsyncIterable<TaggedAudioRow> };
@@ -1645,6 +1652,11 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         }
 
         parsed = parseProbeArguments(args);
+        if (parsed.listSinks) {
+          context.signal.throwIfAborted();
+          budget.checkCpu();
+          return { exitCode: 0 };
+        }
         maxAlloc = parsed.maxAlloc;
         if (parsed.showSections) {
           await writeProbeOutput(context, formatProbeSections(), checkOutput, async () => { publishing = true; }, parsed.outputTarget, budget);
@@ -1954,6 +1966,7 @@ export function evalSyncFfprobe(
     }
 
     const parsed = parseProbeArguments(args);
+    if (parsed.listSinks) return "";
     if (parsed.outputTarget !== undefined || !parsed.ignoreLoop || parsed.loop || parsed.maxAlloc !== undefined) return undefined;
     if (parsed.showSections) return Array.from(formatProbeSections()).join("");
     const { findStreamInfo, printFormat, showPackets, showData, showDataHash, showFrames,

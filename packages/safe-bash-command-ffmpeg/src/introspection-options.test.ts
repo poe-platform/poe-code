@@ -34,6 +34,31 @@ async function run(args: string[], sync = false, options: FfmpegCommandsOptions 
 }
 
 for (const sync of [false, true]) {
+  it(`lists no lavfi sinks (${sync ? "sync" : "async"})`, async () => {
+    // Recorded FFmpeg 7.0.2 result: lavfi is input-only.
+    const result = await run(["-hide_banner", "-sinks", "lavfi"], sync, {
+      limits: { maxOutputBytes: 0, maxMemoryBytes: 1, maxCpuMs: 2000 }
+    });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr, "");
+    if (sync) assert.equal(result.syncResult, "");
+    assert.deepEqual(result.reads, []);
+    assert.deepEqual(result.writes, []);
+    assert.equal(result.volume.readFileSync("/out.wav", "utf8"), "KEEP");
+  });
+
+  for (const args of [["-sinks"], ["-sinks", "unsupported-device"]]) {
+    it(`rejects unsupported sink requests (${sync ? "fallback" : "async"}, ${args.join(" ")})`, async () => {
+      const result = await run(args, sync);
+      assert.notEqual(result.exitCode, 0);
+      assert.equal(result.stdout, "");
+      assert.equal(result.syncResult, undefined);
+      assert.deepEqual(result.reads, []);
+      assert.deepEqual(result.writes, []);
+    });
+  }
+
   it(`lists portable bitstream filters without input (${sync ? "sync" : "async"})`, async () => {
     const result = await run(["-hide_banner", "-bsfs"], sync);
     assert.equal(result.exitCode, 0, result.stderr);

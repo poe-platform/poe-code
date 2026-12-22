@@ -449,6 +449,10 @@ export function serializeMpegTs(
   // Include the 14-byte PES header, then round up to whole TS payloads.
   const pesPayloadSize = Math.ceil((requestedPayloadSize + 14) / 184) * 184 - 14;
   const serviceId = options.mpegtsServiceId ?? 1;
+  const originalNetworkId = options.mpegtsOriginalNetworkId ?? 0xff01;
+  if (!Number.isInteger(originalNetworkId) || originalNetworkId < 1 || originalNetworkId > 65535) {
+    throw new Error("Invalid mpegts_original_network_id: expected an integer from 1 to 65535");
+  }
   if (!Number.isInteger(serviceId) || serviceId < 1 || serviceId > 65535) {
     throw new Error("Invalid mpegts_service_id: expected an integer from 1 to 65535");
   }
@@ -689,7 +693,7 @@ export function serializeMpegTs(
   if (!Number.isInteger(serviceType) || serviceType < 1 || serviceType > 255) {
     throw new Error("MPEG-TS service type must be an integer from 1 through 255");
   }
-  // SDT: transport 1, selected service/program, original network 0xff01, running service.
+  // SDT: transport 1, selected service/program, selected original network, running service.
   const metadata = { ...doc.metadata.custom, ...options.metadata?.custom };
   const encodeServiceText = (value: string): Uint8Array => {
     const bytes = new TextEncoder().encode(value);
@@ -708,7 +712,7 @@ export function serializeMpegTs(
   const sdtBody = concatBytes([
     new Uint8Array([
       0x42, 0xf0 | (sdtLength >>> 8), sdtLength & 0xff,
-      0x00, 0x01, versionByte, 0x00, 0x00, 0xff, 0x01, 0xff,
+      0x00, 0x01, versionByte, 0x00, 0x00, originalNetworkId >>> 8, originalNetworkId & 0xff, 0xff,
       serviceId >>> 8, serviceId & 0xff, 0xfc, 0x80 | (descriptor.length >>> 8), descriptor.length & 0xff
     ]), descriptor
   ]);

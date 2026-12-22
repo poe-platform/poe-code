@@ -769,6 +769,8 @@ export interface SerializeMediaOptions {
   readonly sdtPeriod?: number | undefined;
   /** MPEG-TS program/service ID in PAT, PMT and SDT (1–65535; default: 1). */
   readonly mpegtsServiceId?: number | undefined;
+  /** MPEG-TS SDT original network ID (1–65535; default: 65281). */
+  readonly mpegtsOriginalNetworkId?: number | undefined;
   /** First MPEG-TS elementary PID (32–8186, default: 256); must not collide with PMT PID 4096. */
   readonly mpegtsStartPid?: number | undefined;
   /** MPEG-TS mux delay in seconds (default: 0.7); PTS/DTS gain twice this delay. */

@@ -57044,7 +57044,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             &vfs,
             &ExecutionBudget::default(),
         );
-        assert_eq!(result.exit_code, 1);
+        assert_eq!(result.exit_code, 4);
         assert!(result.stdout.is_empty());
         assert_eq!(
             collect_operand(&vfs, &ExecutionBudget::default(), "/work/out.xml").unwrap(),

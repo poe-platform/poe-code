@@ -55,3 +55,53 @@ for (const font of ["DejaVuSans", "DejaVuSansMono"]) {
     assert.deepEqual(await readFuseFile(fs, "/in"), input);
   });
 }
+
+for (const fontfile of ["", "fontfile=/font.ttf:"]) test(`bundled drawtext keeps HELLO complete at sizes 12 and 15 (${fontfile || "default font"})`, async t => {
+  const fs = createMemoryFuseFileSystem();
+  t.after(() => fs.destroy());
+  await writeFuseFile(fs, "/font.ttf", readFileSync(new URL(
+    "../../safe-bash-command-imagemagick/src/fixtures/DejaVuSans.ttf", import.meta.url)));
+  const rightEdges: number[] = [];
+  const frames: Uint8Array[] = [];
+  for (const size of [12, 15]) {
+    let narrow: Uint8Array | undefined;
+    for (const width of [64, 128]) {
+      await writeFuseFile(fs, "/in", new Uint8Array(width * 48 * 3));
+      let stderr = "", reserved = 0, checks = 0;
+      const result = await createFfmpegCommand().execute({
+        command: "ffmpeg", fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
+        args: ["-v", "error", "-y", "-f", "rawvideo", "-pixel_format", "rgb24",
+          "-video_size", `${width}x48`, "-framerate", "1", "-i", "/in", "-vf",
+          `drawtext=${fontfile}text=HELLO:fontsize=${size}:fontcolor=white:x=8:y=8`,
+          "-frames:v", "1", "-fps_mode", "passthrough", "-pix_fmt", "rgb24", "-f", "rawvideo", "/out"],
+        stdin: (async function* () {})(), stdout: { async write() {} },
+        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+        checkBudget() { checks++; },
+        memoryBudget: { reserve(bytes) { reserved += bytes; return () => { reserved -= bytes; }; } }
+      });
+      assert.equal(result.exitCode, 0, stderr);
+      assert.equal(reserved, 0, "release runtime memory reservations");
+      assert.ok(checks > 1, "check the caller budget during rendering");
+      const output = await readFuseFile(fs, "/out");
+      assert.equal(output.length, width * 48 * 3);
+      let right = -1;
+      for (let offset = 0; offset < output.length; offset += 3) {
+        if (output[offset]! > 0) right = Math.max(right, offset / 3 % width);
+      }
+      assert.ok(right > 8 && right < 63, "the entire word fits with a black right margin");
+      if (width === 64) {
+        narrow = output;
+        frames.push(output);
+        rightEdges.push(right);
+      } else {
+        for (let row = 0; row < 48; row++) {
+          assert.deepEqual(output.subarray(row * width * 3, (row * width + 64) * 3),
+            narrow!.subarray(row * 64 * 3, (row + 1) * 64 * 3), "wider canvas preserves every glyph pixel");
+        }
+      }
+    }
+  }
+  assert.notDeepEqual(frames[0], frames[1], "literal sizes must not share a rounded bitmap scale");
+  assert.ok(rightEdges[1]! > rightEdges[0]!, "fontsize 15 increases the word width");
+  t.diagnostic(`HELLO rightmost ink columns: ${rightEdges.join(", ")}`);
+});

@@ -3477,6 +3477,7 @@ export class Runtime {
     } finally { allocation.close(); }
   }
   async writeVariable(state: State, name: string, value: ShellValue, io: IO, origin: "assignment" | "arithmetic" | "getopts" | "read" = "assignment", dereference = true): Promise<void> {
+    const suppliedName = name;
     if (dereference) name = this.referenceName(state, name);
     const target = name.includes("[") ? variableTarget(name) : undefined;
     if (target?.subscript !== undefined) {
@@ -3490,7 +3491,8 @@ export class Runtime {
     if (state.variableAttributes?.get(name)) value = await this.attributeValue(state, name, value, io, origin);
     publishVariable(state, name, value);
     if (state.allexport) state.exported.add(name);
-    if (name === "OPTIND" && origin !== "getopts") this.syncGetopts(state);
+    // read through a nameref changes OPTIND without moving the scanner.
+    if (name === "OPTIND" && origin !== "getopts" && (origin !== "read" || suppliedName === "OPTIND")) this.syncGetopts(state);
   }
   private declareAttributes(state: State, name: string, enabled: Set<string>, disabled: Set<string>): void {
     let attributes = state.variableAttributes?.get(name) ?? "";
@@ -3856,8 +3858,8 @@ export class Runtime {
         throw new PublicDiagnostic(`${resolved}: bad array subscript`);
       }
     }
+    if (!arrayStore(state)?.get(resolved)) { await this.writeVariable(state, name, value, io, origin); return; }
     name = resolved;
-    if (!arrayStore(state)?.get(name)) { await this.writeVariable(state, name, value, io, origin); return; }
     await this.arrayZero(state, name, io, async () => value, false, false, origin === "read" ? "assignment" : origin);
     if (state.allexport) state.exported.add(name);
   }
@@ -4599,7 +4601,7 @@ export class Runtime {
       }, assign: async (name: string, value: ShellValue) => {
         assertOpen();
         if (typeof name !== "string" || !variableTarget(name)) throw new TypeError("Invalid binding name");
-        await scope.run(() => this.assignVariable(state, name, value, io));
+        await scope.run(() => this.assignVariable(state, name, value, io, command === "read" ? "read" : "assignment"));
         assertOpen();
       }, prepareReference: async (reference: ShellValue): Promise<ShellBindingResult<ShellBindingReference>> => {
         assertOpen();

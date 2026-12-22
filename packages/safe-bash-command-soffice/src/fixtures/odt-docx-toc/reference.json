@@ -1,0 +1,87 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 (LibreOffice WASM)",
+  "cases": [
+    {
+      "base": "odt-toc-plain-cache",
+      "paragraphs": [
+        "BEFORE contents.",
+        "Contents",
+        "Alpha1",
+        "Beta1",
+        "AFTER contents.",
+        "Alpha",
+        "Alpha body text.",
+        "Beta",
+        "Beta body text."
+      ],
+      "fields": []
+    },
+    {
+      "base": "odt-toc-one-level",
+      "paragraphs": [
+        "BEFORE contents.",
+        "Contents",
+        "Alpha1",
+        "AFTER contents.",
+        "Alpha",
+        "Alpha body text.",
+        "Beta",
+        "Beta body text."
+      ],
+      "fields": [
+        " TOC \\f \\o \"1-1\" "
+      ]
+    },
+    {
+      "base": "odt-toc-two-level",
+      "paragraphs": [
+        "BEFORE contents.",
+        "Contents",
+        "Alpha1",
+        "Beta1",
+        "AFTER contents.",
+        "Alpha",
+        "Alpha body text.",
+        "Beta",
+        "Beta body text."
+      ],
+      "fields": [
+        " TOC \\f \\o \"1-2\" "
+      ]
+    },
+    {
+      "base": "odt-toc-hyperlinks",
+      "paragraphs": [
+        "BEFORE contents.",
+        "Contents",
+        "Alpha1",
+        "Beta1",
+        "AFTER contents.",
+        "Alpha",
+        "Alpha body text.",
+        "Beta",
+        "Beta body text."
+      ],
+      "fields": [
+        " TOC \\f \\o \"1-2\" \\h"
+      ]
+    },
+    {
+      "base": "odt-toc-stale-cache",
+      "paragraphs": [
+        "BEFORE contents.",
+        "Contents",
+        "Stale Alpha7",
+        "Stale Beta7",
+        "AFTER contents.",
+        "Alpha",
+        "Alpha body text.",
+        "Beta",
+        "Beta body text."
+      ],
+      "fields": [
+        " TOC \\f \\o \"1-2\" "
+      ]
+    }
+  ]
+}

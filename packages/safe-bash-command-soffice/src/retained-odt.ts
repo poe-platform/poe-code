@@ -433,7 +433,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const name = async (token: XmlLexicalToken): Promise<string> => {
     const tableName = await tableNames?.get(BigInt(token.range.start));
     if (tableName !== undefined) return odtTableNames[Number(tableName)]!;
-    if (token.range.length > 26) return "";
+    if (token.range.length > 36) return "";
     let result = "";
     for await (const bytes of xml.read(token.range)) result += decoder.decode(bytes);
     return result;
@@ -1472,6 +1472,73 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     }
     await markup("</w:p>");
   };
+  const tableOfContents = async () => {
+    let level = 9, outline = true, marks = true, links = false;
+    let body = false, title = false, started = false, lastParagraph = -1;
+    const fieldStart = () => `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TOC${marks ? " \\f" : ""}${outline ? ` \\o &quot;1-${level}&quot;` : ""}${links ? " \\h" : ""} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`;
+    await markup('<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/><w:docPartUnique w:val="true"/></w:docPartObj></w:sdtPr><w:sdtContent>');
+    for (;;) {
+      signal.throwIfAborted();
+      const next = await tokens.next();
+      if (next.done) break;
+      const token = next.value, tag = token.kind === "start-name" || token.kind === "end-name" ? await name(token) : "";
+      if (token.kind === "end-name" && tag === "text:table-of-content") break;
+      if (tag === "text:index-body") {body = token.kind === "start-name" && await opening(); continue;}
+      if (tag === "text:index-title") {title = token.kind === "start-name" && await opening(); continue;}
+      if (token.kind !== "start-name") continue;
+      if (tag === "text:table-of-content-source") {
+        let attribute = "", attributes = true;
+        for (;;) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done) break;
+          const part = next.value;
+          if (part.kind === "end-name" && await name(part) === tag) break;
+          if (attributes && part.kind === "start-end") {attributes = false; if (part.empty) break;}
+          if (attributes && part.kind === "attribute-name") attribute = await name(part);
+          if (attributes && part.kind === "attribute-value" && part.range.length <= 32) {
+            let value = "";
+            for await (const bytes of xml.value(part.range, true)) value += decoder.decode(bytes);
+            if (attribute === "text:outline-level") {
+              if (value === "none") outline = false;
+              else if (Number.isInteger(Number(value)) && Number(value) >= 1 && Number(value) <= 10) level = Math.min(Number(value), 9);
+            }
+            if (attribute === "text:use-outline-level" && ["true", "false", "1", "0"].includes(value)) outline = value === "true" || value === "1";
+            if (attribute === "text:use-index-marks" && ["true", "false", "1", "0"].includes(value)) marks = value === "true" || value === "1";
+          }
+          if (part.kind === "start-name" && await name(part) === "text:index-entry-link-start") links = true;
+        }
+        continue;
+      }
+      if (!body || tag !== "text:p" && tag !== "text:h") continue;
+      const opened = await opening(tag === "text:h");
+      await paragraphStart(tag, token);
+      if (!title && !started) {await markup(fieldStart()); started = true;}
+      if (opened) {
+        if (hasRuns) await docxRuns(tag);
+        else {
+          const text = await retainXmlText(storage, textUntil(tag), signal);
+          await markup("<w:r>");
+          if (ordinaryParagraph) await runProperties(token.range.start);
+          await markup("<w:t>"); await add(await escaped(text)); await markup("</w:t></w:r>");
+        }
+      }
+      await paragraphEnd(token);
+      if (!title) lastParagraph = count - 1;
+      blocks++;
+    }
+    const end = '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+    if (lastParagraph >= 0) {
+      // Replace only the last paragraph's closing span. Cached content stays in
+      // paged storage; neither the index nor its paragraph list is buffered.
+      const bytes = encoder.encode(end + "</w:p>");
+      size += bytes.length - Number(await spans.get(BigInt(lastParagraph * 2 + 1)));
+      await spans.set(BigInt(lastParagraph * 2), BigInt(await storage.append(bytes)));
+      await spans.set(BigInt(lastParagraph * 2 + 1), BigInt(bytes.length));
+    } else {await markup(`<w:p>${fieldStart()}${end}</w:p>`); blocks++;}
+    await markup("</w:sdtContent></w:sdt>");
+    terminalTable = false;
+  };
   const table = async (offset: number): Promise<void> => {
     ordinaryParagraph = false;
     let rows = 0, header = false;
@@ -1655,6 +1722,10 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
 
       if (docx && tag === "text:tracked-changes") {
         if (await opening()) for await (const ignoredBytes of textUntil(tag)) { /* Revision definitions are not body paragraphs. */ }
+        continue;
+      }
+      if (docx && tag === "text:table-of-content") {
+        if (await opening()) await tableOfContents();
         continue;
       }
       if (!["text:h", "text:p", "table:table"].includes(tag)) continue;

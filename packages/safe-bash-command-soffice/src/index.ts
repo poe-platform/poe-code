@@ -5306,6 +5306,12 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false): Uint8Arr
       bodyParts.push(`<w:p>${b.kind === "heading" || alignment || leftIndent || firstLineIndent || rightIndent ? `<w:pPr>${b.kind === "heading" ? '<w:pStyle w:val="Heading1"/>' : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${leftIndent || firstLineIndent || rightIndent ? `<w:ind${leftIndent ? ` w:left="${Math.round(leftIndent * 20)}"` : ""}${firstLineIndent ? ` w:${firstLineIndent < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}</w:pPr>` : ""}${runs}</w:p>`);
     }
   }
+  const pageSize = rtf ? blocks[0]?.pageSize : undefined;
+  if (pageSize) {
+    const width = Math.round(docxPageDimension(String(Math.round(pageSize.width * 20)), 612) * 20);
+    const height = Math.round(docxPageDimension(String(Math.round(pageSize.height * 20)), 792) * 20);
+    if (width !== 12240 || height !== 15840) bodyParts.push(`<w:sectPr><w:pgSz w:w="${width}" w:h="${height}"/></w:sectPr>`);
+  }
   const enc = new TextEncoder();
   return createStoredZipArchive({
     ...Object.fromEntries(Object.entries(docxMetadata).map(([name, text]) => [name, enc.encode(text)])),

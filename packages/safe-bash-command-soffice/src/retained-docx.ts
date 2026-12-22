@@ -2,6 +2,7 @@ import { createZipCodec, type ZipSealedArchive } from "@poe-code/office-package"
 import type { PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedTextSnapshot, RetainedTextBlocks } from "./retained-blocks.js";
 import { docxMetadata, docxDocumentPrefix, docxDocumentSuffix } from "./docx-parts.js";
+import { docxPageDimension } from "./docx-page-size.js";
 
 /** XML and ZIP records remain in the same caller-owned backing as their text. */
 export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBlocks, snapshot: RetainedTextSnapshot, signal: AbortSignal): Promise<ZipSealedArchive> {
@@ -45,6 +46,12 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
         for await (const bytes of text.streamBlock(snapshot, block)) yield encoder.encode(escape(decoder.decode(bytes, { stream: true })));
       }
       yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r></w:p>");
+    }
+    const pageSize = await text.pageSizeAt?.(snapshot, 0);
+    if (pageSize) {
+      const width = Math.round(docxPageDimension(String(Math.round(pageSize.width * 20)), 612) * 20);
+      const height = Math.round(docxPageDimension(String(Math.round(pageSize.height * 20)), 792) * 20);
+      if (width !== 12240 || height !== 15840) yield encoder.encode(`<w:sectPr><w:pgSz w:w="${width}" w:h="${height}"/></w:sectPr>`);
     }
     yield encoder.encode(docxDocumentSuffix);
   })(), signal);

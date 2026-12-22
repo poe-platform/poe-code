@@ -499,7 +499,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const insertions = docx ? await retainOdtDocxInsertions(xml, storage, signal) : undefined;
   let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
-    if (token.kind === "start-name" && ["field:fieldmark", "text:bibliography-mark", "text:alphabetical-index-mark", "text:alphabetical-index-mark-start", "text:chapter", "text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:text-input", "text:drop-down", "text:placeholder", "text:variable-set", "text:variable-get", "text:word-count", "text:sequence", "text:sequence-ref", "text:bookmark-ref", "text:reference-ref", "text:reference-mark", "text:page-number", "text:page-count", "text:character-count", "text:paragraph-count", "text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator", "text:user-defined", "text:editing-cycles", "text:editing-duration", "text:time", "text:date", "text:creation-date", "text:modification-date", "text:print-date", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
+    if (token.kind === "start-name" && ["field:fieldmark-start", "field:fieldmark", "text:bibliography-mark", "text:alphabetical-index-mark", "text:alphabetical-index-mark-start", "text:chapter", "text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:text-input", "text:drop-down", "text:placeholder", "text:variable-set", "text:variable-get", "text:word-count", "text:sequence", "text:sequence-ref", "text:bookmark-ref", "text:reference-ref", "text:reference-mark", "text:page-number", "text:page-count", "text:character-count", "text:paragraph-count", "text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator", "text:user-defined", "text:editing-cycles", "text:editing-duration", "text:time", "text:date", "text:creation-date", "text:modification-date", "text:print-date", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
   }
   const indexMarks = docx ? await retainOdtIndexMarks(xml, storage, signal) : undefined;
   const referenceMarks = docx ? await retainOdtReferenceMarks(xml, storage, signal) : undefined;
@@ -536,7 +536,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   let bookmarkCount = 0, inNote = false, inComment = false, inTextFrame = false;
   const docxRuns = async (end: string, deleted = false) => {
     wordStart = true;
-    let hyperlink = false, dateField = 0, pageField = false, cachedPropertyField = false, conditionalField = false, collapseSpace = false;
+    let formText = false, hyperlink = false, dateField = 0, pageField = false, cachedPropertyField = false, conditionalField = false, collapseSpace = false;
     let pictureLink = "";
     let sequenceField: number | undefined, sequenceBookmark: number | undefined, inputField: number | undefined;
     let insertion: SofficeSnapshot | undefined;
@@ -1042,6 +1042,56 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         if (selected) await add(await escaped(selected));
         await markup(`</w:${deleted ? "delText" : "t"}></w:r></w:sdtContent></w:sdt>`);
         collapseSpace = false;
+      } else if (token.kind === "start-name" && await name(token) === "field:fieldmark-start") {
+        let attribute = "", type = "", empty = false;
+        let fieldName: SofficeSnapshot | undefined, help: SofficeSnapshot | undefined, status: SofficeSnapshot | undefined, defaultValue: SofficeSnapshot | undefined;
+        for (;;) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done) return;
+          const part = next.value;
+          if (part.kind === "start-end") { empty = Boolean(part.empty); break; }
+          if (part.kind === "attribute-name") attribute = await name(part);
+          if (part.kind === "attribute-value" && attribute === "text:name") fieldName = await retainXmlText(storage, xml.read(part.range), signal, false);
+          if (part.kind === "attribute-value" && attribute === "field:type" && part.range.length <= 64)
+            for await (const bytes of xml.value(part.range, true)) type += decoder.decode(bytes);
+        }
+        // Only bounded descriptors stay live; field metadata remains in caller storage.
+        let depth = empty ? 0 : 1, parameter = "", value: SofficeSnapshot | undefined;
+        while (depth) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done) return;
+          const part = next.value;
+          if (part.kind === "start-name") { parameter = ""; value = undefined; }
+          if (part.kind === "attribute-name") attribute = await name(part);
+          if (part.kind === "attribute-value" && attribute === "field:name" && part.range.length <= 32)
+            for await (const bytes of xml.value(part.range, true)) parameter += decoder.decode(bytes);
+          if (part.kind === "attribute-value" && attribute === "field:value") value = await retainXmlText(storage, xml.read(part.range), signal, false);
+          if (part.kind === "start-end") {
+            if (parameter === "Content") defaultValue = value;
+            if (parameter === "Help") help = value;
+            if (parameter === "Hint") status = value;
+            if (!part.empty) depth++;
+          } else if (part.kind === "end-name") depth--;
+        }
+        if (type !== "vnd.oasis.opendocument.field.FORMTEXT") continue;
+        formText = true;
+        await markup('<w:r><w:fldChar w:fldCharType="begin"><w:ffData>');
+        if (fieldName) { await markup('<w:name w:val="'); await add(await escaped(fieldName, true)); await markup('"/>'); }
+        await markup('<w:enabled/><w:calcOnExit w:val="0"/>');
+        if (help) { await markup('<w:helpText w:type="text" w:val="'); await add(await escaped(help, true)); await markup('"/>'); }
+        if (status) { await markup('<w:statusText w:type="text" w:val="'); await add(await escaped(status, true)); await markup('"/>'); }
+        await markup('<w:textInput><w:type w:val="regular"/>');
+        if (defaultValue) { await markup('<w:default w:val="'); await add(await escaped(defaultValue, true)); await markup('"/>'); }
+        await markup('</w:textInput></w:ffData></w:fldChar></w:r><w:r><w:instrText xml:space="preserve"> FORMTEXT </w:instrText></w:r>');
+      } else if (token.kind === "start-name" && await name(token) === "field:fieldmark-separator") {
+        if (formText) await markup('<w:r><w:fldChar w:fldCharType="separate"/></w:r>');
+        await opening();
+      } else if (token.kind === "start-name" && await name(token) === "field:fieldmark-end") {
+        if (formText) await markup('<w:r><w:fldChar w:fldCharType="end"/></w:r>');
+        formText = false;
+        await opening();
       } else if (token.kind === "start-name" && await name(token) === "text:text-input") {
         let attribute = "", empty = false, prompt: SofficeSnapshot | undefined;
         for (;;) {

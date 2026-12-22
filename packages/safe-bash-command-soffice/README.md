@@ -175,6 +175,7 @@ retain their original names through paragraph defaults, named style inheritance,
 font-face declarations, and nested inline overrides. Body total-page fields remain editable
 `NUMPAGES` fields, retaining their cached text and recalculating when opened in Word or LibreOffice.
 Default-page footer text stays in a separate DOCX footer and repeats across body pages.
+Legacy ODT text fields remain editable in DOCX, including empty fields, with their names, help and status text, defaults, and independent current values.
 Legacy ODT dropdown fields remain editable in DOCX through the command, file and asynchronous byte APIs, preserving their names, ordered choices and selected index. Editing one dropdown keeps adjacent fields independent.
 Footer font sizes retain paragraph inheritance, nested span overrides, and half-point sizes
 without changing body fonts.

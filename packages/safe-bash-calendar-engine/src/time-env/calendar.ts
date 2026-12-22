@@ -1,4 +1,5 @@
-import moment from "moment-timezone";
+import type moment from "moment-timezone";
+import { zone } from "#iana-zone";
 import { CommandFailure } from "./shared.js";
 
 export const nanosecondsPerSecond = 1000000000n;
@@ -145,8 +146,8 @@ export class TimeZone {
           this.formatter = new Intl.DateTimeFormat("en-US-u-ca-gregory-nu-latn", { timeZone: name,
             year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
             era: "short", hourCycle: "h23", timeZoneName: "short" });
-          this.ianaZone = moment.tz.zone(name) ?? moment.tz.zone(this.formatter.resolvedOptions().timeZone);
         } catch { this.fixedOffset = 0; }
+        if (this.formatter) this.ianaZone = zone(name) ?? zone(this.formatter.resolvedOptions().timeZone);
       }
     }
   }

@@ -45,5 +45,11 @@
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.148.tgz",
     "safe-bash-byte-engine": "npm:@poe-platform/safe-bash-byte-engine@0.0.1",
     "moment-timezone": "^0.6.6"
+  },
+  "imports": {
+    "#iana-zone": {
+      "bun": "./dist/time-env/iana-zone.bun.js",
+      "default": "./dist/time-env/iana-zone.js"
+    }
   }
 }

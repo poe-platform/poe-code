@@ -1,3 +1,52 @@
+// Conjugate-pair split radix follows FFmpeg 7's float FFT (tx_template.c,
+// LGPL-2.1-or-later). Its addition order matters at PCM rounding boundaries.
+// Input planes share caller-owned scratch; recursion allocates no sample buffers.
+export function splitRadixTransform(
+  real: Float32Array, imaginary: Float32Array, inverse: boolean, workspace: Float32Array
+): void {
+  const length = real.length;
+  if ((length & (length - 1)) !== 0) { transform(real, imaginary, inverse, workspace); return; }
+  if (workspace.length < 2 * length) throw new Error("FFT workspace is too small");
+  workspace.set(real); workspace.set(imaginary, length);
+  const f = Math.fround;
+  function fft(start: number, size: number, offset: number, stride: number): void {
+    if (size === 1) {
+      real[start] = workspace[offset & (length - 1)]!;
+      imaginary[start] = workspace[length + (offset & (length - 1))]!;
+      return;
+    }
+    if (size === 2) {
+      const a = offset & (length - 1), b = (offset + stride) & (length - 1);
+      real[start] = workspace[a]! + workspace[b]!;
+      imaginary[start] = workspace[length + a]! + workspace[length + b]!;
+      real[start + 1] = workspace[a]! - workspace[b]!;
+      imaginary[start + 1] = workspace[length + a]! - workspace[length + b]!;
+      return;
+    }
+    const half = size / 2, quarter = size / 4;
+    fft(start, half, offset, stride * 2);
+    fft(start + half, quarter, offset + stride, stride * 4);
+    fft(start + half + quarter, quarter, offset - stride, stride * 4);
+    for (let k = 0; k < quarter; k++) {
+      const a = start + k, b = a + quarter, c = a + half, d = c + quarter;
+      const wr = f(Math.cos(2 * Math.PI * k / size));
+      const wi = (inverse ? -1 : 1) * (k === 0 ? 0 : f(Math.cos(2 * Math.PI * (quarter - k) / size)));
+      const ar = f(f(real[c]! * wr) + f(imaginary[c]! * wi));
+      const ai = f(f(imaginary[c]! * wr) - f(real[c]! * wi));
+      const br = f(f(real[d]! * wr) - f(imaginary[d]! * wi));
+      const bi = f(f(imaginary[d]! * wr) + f(real[d]! * wi));
+      const sr = f(ar + br), si = f(ai + bi);
+      const dr = (inverse ? -1 : 1) * f(ar - br), di = (inverse ? -1 : 1) * f(ai - bi);
+      const er = real[a]!, ei = imaginary[a]!, qr = real[b]!, qi = imaginary[b]!;
+      real[a] = er + sr; imaginary[a] = ei + si;
+      real[c] = er - sr; imaginary[c] = ei - si;
+      real[b] = qr + di; imaginary[b] = qi - dr;
+      real[d] = qr - di; imaginary[d] = qi + dr;
+    }
+  }
+  if (length > 0) fft(0, length, 0, 1);
+}
+
 // In-place transform; the inverse is unnormalized. Non-power-of-two lengths
 // use Bluestein convolution with four caller-owned, power-of-two scratch planes.
 // Butterfly stores round to the caller's buffer precision.

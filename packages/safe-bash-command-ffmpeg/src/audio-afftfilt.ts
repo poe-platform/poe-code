@@ -1,6 +1,6 @@
 import type { MediaBudgetTracker } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { transform } from "./audio-fft.js";
+import { splitRadixTransform } from "./audio-fft.js";
 import { parseFilterExpression } from "./filter-expression.js";
 
 // Windows, normalization and overlap-add follow FFmpeg 7's window_func.h and af_afftfilt.c
@@ -50,7 +50,7 @@ export async function filterFft(
   const hop = Math.trunc(Math.fround(size * Math.fround(1 - overlap)));
   if (hop <= 0) throw new Error("afftfilt: invalid overlap");
   const length = channels[0]?.length ?? 0;
-  const scratchLength = (size & (size - 1)) === 0 ? 0 : 4 * 2 ** Math.ceil(Math.log2(2 * size - 1));
+  const scratchLength = (size & (size - 1)) === 0 ? 2 * size : 4 * 2 ** Math.ceil(Math.log2(2 * size - 1));
   const bins = Math.floor(size / 2) + 1;
   budget.allocateMemory(channels.length * (length * 4 + size * 4 + bins * 8 + 160)
     + size * 12 + scratchLength * 4 + Math.ceil(length / hop) * 32 + 80);
@@ -107,7 +107,7 @@ export async function filterFft(
       for (let i = 0; i < size; i++) {
         real[i] = Math.fround(Math.fround(channel[frame.start - (size - hop) + i] ?? 0) * window[i]!);
       }
-      transform(real, imaginary, false, scratch);
+      splitRadixTransform(real, imaginary, false, scratch);
       states[c]!.real.set(real.subarray(0, bins));
       states[c]!.imag.set(imaginary.subarray(0, bins));
     }
@@ -125,7 +125,7 @@ export async function filterFft(
         const mirror = (enabled ? 2 * Math.floor(size / 2) : size) - i;
         real[i] = real[mirror]!; imaginary[i] = -imaginary[mirror]!;
       }
-      transform(real, imaginary, true, scratch);
+      splitRadixTransform(real, imaginary, true, scratch);
       buffer.copyWithin(0, hop); buffer.fill(0, size - hop);
       for (let i = 0; i < size; i++) {
         buffer[i] = buffer[i]! + Math.fround(Math.fround(Math.fround(real[i]!) * window[i]!) * factor);

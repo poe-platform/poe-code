@@ -1,6 +1,31 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { transform } from "./audio-fft.js";
+import { splitRadixTransform, transform } from "./audio-fft.js";
+
+for (const size of [4, 16, 64, 256]) {
+  it(`matches complex DFT bins and reconstructs ${size} split-radix samples`, () => {
+    const real = Float32Array.from({ length: size }, (_, i) => Math.sin(i * 0.31));
+    const imaginary = Float32Array.from({ length: size }, (_, i) => Math.cos(i * 0.27));
+    const originalReal = real.slice(), originalImaginary = imaginary.slice();
+    const workspace = new Float32Array(2 * size);
+    splitRadixTransform(real, imaginary, false, workspace);
+    for (const k of [0, 1, size / 2, size - 1]) {
+      let expectedReal = 0, expectedImaginary = 0;
+      for (let i = 0; i < size; i++) {
+        const angle = -2 * Math.PI * k * i / size;
+        expectedReal += originalReal[i]! * Math.cos(angle) - originalImaginary[i]! * Math.sin(angle);
+        expectedImaginary += originalReal[i]! * Math.sin(angle) + originalImaginary[i]! * Math.cos(angle);
+      }
+      assert.ok(Math.abs(real[k]! - expectedReal) < 1e-5, `real bin ${k}`);
+      assert.ok(Math.abs(imaginary[k]! - expectedImaginary) < 1e-5, `imaginary bin ${k}`);
+    }
+    splitRadixTransform(real, imaginary, true, workspace);
+    for (let i = 0; i < size; i++) {
+      assert.ok(Math.abs(real[i]! / size - originalReal[i]!) < 1e-6, `real sample ${i}`);
+      assert.ok(Math.abs(imaginary[i]! / size - originalImaginary[i]!) < 1e-6, `imaginary sample ${i}`);
+    }
+  });
+}
 
 for (const size of [16, 64, 256]) for (const inverse of [false, true]) {
   it(`preserves exact quadrants and small signals for ${size} samples, inverse=${inverse}`, () => {

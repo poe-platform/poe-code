@@ -7,6 +7,7 @@ export async function ssim360(
   main: MediaVideoFrame[], reference: MediaVideoFrame[], argument: string, budget: MediaBudgetTracker, signal?: AbortSignal,
   writeReport?: (file: string, text: string) => Promise<void>, writeLog?: (text: string) => Promise<void>
 ): Promise<MediaVideoFrame[]> {
+  let frameSkipRatio = 0, measured = 0;
   let file: string | undefined, tape = false, chroma = true, nearest = false;
   let heatmapText: string | undefined, heatmapWidth = 32, heatmapHeight = 16;
   for (const [index, option] of (argument ? argument.split(":") : []).entries()) {
@@ -20,6 +21,11 @@ export async function ssim360(
       if (value !== "0" && value !== "1") throw new Error(`ssim360: invalid ${key}`);
       if (key === "use_tape") tape = value === "1";
       else chroma = value === "1";
+    } else if (key === "frame_skip_ratio") {
+      frameSkipRatio = Number(value);
+      if (!value.trim() || !Number.isInteger(frameSkipRatio) || frameSkipRatio < 0 || frameSkipRatio > 1000000) {
+        throw new Error("ssim360: frame_skip_ratio must be an integer between 0 and 1000000");
+      }
     } else if (key === "ts_sync_mode") {
       if (!["default", "nearest", "0", "1"].includes(value)) throw new Error("ssim360: unsupported ts_sync_mode");
       nearest = value === "nearest" || value === "1";
@@ -56,6 +62,9 @@ export async function ssim360(
       }
       const other = reference[tape ? referenceIndex : index];
       if (!other) continue;
+      // Keep the main frame and its timing; skip only sample work and reporting.
+      if (index % (frameSkipRatio + 1)) continue;
+      measured++;
       if (frame.width !== other.width || frame.height !== other.height) {
         throw new Error("ssim360: inputs must have matching dimensions");
       }
@@ -85,7 +94,7 @@ export async function ssim360(
           const all = scores[3]!;
           const db = all === 1 ? "inf" : (10 * Math.log10(1 / (1 - all))).toFixed(6);
           const color = chroma ? ` U:${scores[1]!.toFixed(6)} V:${scores[2]!.toFixed(6)}` : "";
-          const row = `n:${index + 1} Y:${scores[0]!.toFixed(6)}${color} All:${all.toFixed(6)} (${db})\n`;
+          const row = `n:${measured} Y:${scores[0]!.toFixed(6)}${color} All:${all.toFixed(6)} (${db})\n`;
           outputBytes += row.length;
           budget.checkOutputBytes(outputBytes);
           rows.push(row);

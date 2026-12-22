@@ -1,0 +1,38 @@
+[
+  {
+    "width": 64,
+    "height": 32,
+    "skip": 1,
+    "inputSha256": "8f496244ac14c5a121d6baa7cbd2c9e66f73f3b2b6bcfbe2ce5ecffde14801f2",
+    "referenceSha256": "ed327a693c3929282b7520d1f4c415cfb3d687ac6a5bd753c0a5999e336156e9",
+    "framecrc": "#tb 0: 1/4\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 64x32\n#sar 0: 0/1\n0,          0,          0,        1,     6144, 0x8e828b25\n0,          1,          1,        1,     6144, 0x16378b6f\n0,          2,          2,        1,     6144, 0x6cf08bb9\n0,          3,          3,        1,     6144, 0x68588c03\n",
+    "stats": "n:1 Y:0.673226 U:0.605572 V:0.521886 All:0.607884 (4.065857)\nn:2 Y:0.568386 U:0.487244 V:0.386167 All:0.491505 (2.937130)\n"
+  },
+  {
+    "width": 64,
+    "height": 32,
+    "skip": 0,
+    "inputSha256": "8f496244ac14c5a121d6baa7cbd2c9e66f73f3b2b6bcfbe2ce5ecffde14801f2",
+    "referenceSha256": "ed327a693c3929282b7520d1f4c415cfb3d687ac6a5bd753c0a5999e336156e9",
+    "framecrc": "#tb 0: 1/4\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 64x32\n#sar 0: 0/1\n0,          0,          0,        1,     6144, 0x8e828b25\n0,          1,          1,        1,     6144, 0x16378b6f\n0,          2,          2,        1,     6144, 0x6cf08bb9\n0,          3,          3,        1,     6144, 0x68588c03\n",
+    "stats": "n:1 Y:0.673226 U:0.605572 V:0.521886 All:0.607884 (4.065857)\nn:2 Y:0.626738 U:0.544579 V:0.456733 All:0.536615 (3.340580)\nn:3 Y:0.568386 U:0.487244 V:0.386167 All:0.491505 (2.937130)\nn:4 Y:0.504601 U:0.408804 V:0.311760 All:0.401467 (2.229118)\n"
+  },
+  {
+    "width": 96,
+    "height": 48,
+    "skip": 1,
+    "inputSha256": "113e19ae70178bd583a19d24eacf6f519b776622c64eacf30756ed8eb5d07a5c",
+    "referenceSha256": "fed3e6cd6773345c5be0d24a24752cbde01bd138f943522b203d4e4e46482cc4",
+    "framecrc": "#tb 0: 1/4\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 96x48\n#sar 0: 0/1\n0,          0,          0,        1,    13824, 0xbf7bf764\n0,          1,          1,        1,    13824, 0xf1a2f94d\n0,          2,          2,        1,    13824, 0x46def7da\n0,          3,          3,        1,    13824, 0xaba4f8ec\n",
+    "stats": "n:1 Y:0.686286 U:0.610639 V:0.524583 All:0.574935 (3.715449)\nn:2 Y:0.564041 U:0.481998 V:0.396658 All:0.480526 (2.844360)\n"
+  },
+  {
+    "width": 96,
+    "height": 48,
+    "skip": 0,
+    "inputSha256": "113e19ae70178bd583a19d24eacf6f519b776622c64eacf30756ed8eb5d07a5c",
+    "referenceSha256": "fed3e6cd6773345c5be0d24a24752cbde01bd138f943522b203d4e4e46482cc4",
+    "framecrc": "#tb 0: 1/4\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 96x48\n#sar 0: 0/1\n0,          0,          0,        1,    13824, 0xbf7bf764\n0,          1,          1,        1,    13824, 0xf1a2f94d\n0,          2,          2,        1,    13824, 0x46def7da\n0,          3,          3,        1,    13824, 0xaba4f8ec\n",
+    "stats": "n:1 Y:0.686286 U:0.610639 V:0.524583 All:0.574935 (3.715449)\nn:2 Y:0.627331 U:0.553428 V:0.460678 All:0.560594 (3.571344)\nn:3 Y:0.564041 U:0.481998 V:0.396658 All:0.480526 (2.844360)\nn:4 Y:0.497303 U:0.410442 V:0.318699 All:0.404989 (2.254751)\n"
+  }
+]

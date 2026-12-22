@@ -12,8 +12,17 @@ vi.doMock(join(dirname(dependency), "dist/index.js"), () => import("../packages/
 const { createPdftkCommand, runPdftkCli } = await import("../packages/safe-bash-command-pdftk/src/index.js");
 const input = new Uint8Array(readFileSync(new URL("../packages/pdf-ast/src/fixtures/shared-image-eight-pages.pdf", import.meta.url)));
 
-for (const route of ["retained", "buffered"]) for (const order of [[1, 2, 3, 4, 5, 6, 7, 8], [8, 2, 1, 8, 1]]) {
-  it(`${route} preserves shared image payloads for ${order}`, async () => {
+const sharingCases = [
+  { name: "eight pages", input, order: [1, 2, 3, 4, 5, 6, 7, 8] },
+  { name: "repeated pages", input, order: [8, 2, 1, 8, 1] },
+  ...["direct", "indirect"].map(length => ({
+    name: `${length} image Length`,
+    input: new Uint8Array(readFileSync(new URL(`../packages/pdf-ast/src/fixtures/shared-image-length/${length}.pdf`, import.meta.url))),
+    order: [1, 2],
+  })),
+];
+for (const route of ["retained", "buffered"]) for (const { name, input, order } of sharingCases) {
+  it(`${route} preserves shared image payloads for ${name}`, async () => {
     const memoryBudget = new PdfMemoryBudget(64 * 1024 * 1024);
     const args = ["input.pdf", "cat", ...(order.length === 8 ? ["1-8"] : order.map(String)), "output", "copied.pdf"];
     let output: Uint8Array;
@@ -41,6 +50,17 @@ for (const route of ["retained", "buffered"]) for (const order of [[1, 2, 3, 4, 
       return subtype?.kind === "name" && subtype.decoded === "Image";
     });
     expect(images).toHaveLength(1);
+    const image = images[0]!.value;
+    const originalImage = [...source.cos.objects.values()].find(object => object.value.kind === "stream" && dictGet(object.value.dict, "Subtype")?.kind === "name")!.value;
+    if (image.kind !== "stream" || originalImage.kind !== "stream") throw new Error("Missing image stream");
+    expect(image.rawBytes).toEqual(originalImage.rawBytes);
+    for (const key of ["Width", "Height", "BitsPerComponent"]) {
+      const expected = dictGet(originalImage.dict, key);
+      expect(expected?.kind).toBe("number");
+      if (expected?.kind === "number") expect(dictGet(image.dict, key)).toMatchObject({ kind: "number", value: expected.value });
+    }
+    expect(dictGet(image.dict, "ColorSpace")).toMatchObject({ kind: "name", decoded: "DeviceRGB" });
+    expect(new Set(document.getPages().map(page => page.ref.objectNumber)).size).toBe(order.length);
     expect(output.length).toBeLessThan(input.length + 16_384);
     expect(document.pageCount).toBe(order.length);
     for (const [index, page] of order.entries()) {
@@ -51,15 +71,19 @@ for (const route of ["retained", "buffered"]) for (const order of [[1, 2, 3, 4, 
   });
 }
 
-for (const mode of ["forms", "encrypted", "indirect", "inputs"]) it(`shares images without sharing ${mode} identities`, async () => {
+for (const mode of ["forms", "encrypted", "indirect", "nested-length", "SMask", "Mask", "OC", "inputs"]) it(`shares images without sharing ${mode} identities`, async () => {
   const source = PdfDocument.load(input);
   const first = source.getPage(0), second = source.getPage(1);
   const widget = source.cos.allocateObject(cosDict({ Subtype: cosName("Widget"), FT: cosName("Tx"), T: cosString("answer"), V: cosString("original"), P: first.ref, Rect: cosArray([0, 0, 20, 20].map(value => cosNumber(value))) }));
   dictSet(first.pageDict, "Annots", cosArray([widget, source.cos.allocateObject(cosDict({ Subtype: cosName("Link"), Dest: cosArray([second.ref, cosName("Fit")]) }))]));
   dictSet(source.cos.resolveDict(source.cos.rootRef)!, "AcroForm", cosDict({ Fields: cosArray([widget]) }));
-  if (mode === "indirect") for (const object of source.cos.objects.values()) {
+  const dependent = ["indirect", "nested-length", "SMask", "Mask", "OC"].includes(mode);
+  if (dependent) for (const object of source.cos.objects.values()) {
     if (object.value.kind === "stream" && dictGet(object.value.dict, "Subtype")?.kind === "name") {
-      dictSet(object.value.dict, "ColorSpace", source.cos.allocateObject(cosName("DeviceRGB"))); break;
+      const reference = source.cos.allocateObject(cosName("DeviceRGB"));
+      dictSet(object.value.dict, mode === "indirect" ? "ColorSpace" : mode === "nested-length" ? "DecodeParms" : mode,
+        mode === "nested-length" ? cosDict({ Length: reference }) : reference);
+      break;
     }
   }
   const bytes = source.save(mode === "encrypted" ? { encrypt: { userPassword: "reader", ownerPassword: "owner" } } : {});
@@ -73,7 +97,7 @@ for (const mode of ["forms", "encrypted", "indirect", "inputs"]) it(`shares imag
     expect(result.exitCode, stderr).toBe(0);
     const output = PdfDocument.load(await readFuseFile(fs, "/out.pdf"));
     const imageReferences = output.getPages().map(page => output.cos.resolve(output.cos.resolveDict(dictGet(page.getResourcesDict(), "XObject"))!.entries[0]!.value));
-    if (mode === "indirect") expect(imageReferences[0]).not.toBe(imageReferences.at(-1));
+    if (dependent) expect(imageReferences[0]).not.toBe(imageReferences.at(-1));
     else expect(imageReferences[0]).toBe(imageReferences.at(-1));
     if (mode === "inputs") expect(imageReferences[0]).not.toBe(imageReferences[1]);
     const annotations = [output.getPage(0), output.getPages().at(-1)!].map(page => output.cos.resolveArray(dictGet(page.pageDict, "Annots"))!);

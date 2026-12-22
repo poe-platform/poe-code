@@ -10,7 +10,12 @@ export function* sharedImageSteps(dict: PdfCosDict): Generator<void, boolean, vo
     yield;
     if (depth >= 64 || node.kind === "ref" || node.kind === "stream") return false;
     if (node.kind === "dict") {
-      for (const entry of node.entries) if (!(yield* direct(entry.value, depth + 1))) return false;
+      for (const entry of node.entries) {
+        // Stream writers replace only this top-level operand with the byte count.
+        // Parsing and copying have already validated/resolved the source stream.
+        if (depth === 0 && entry.key.decoded === "Length") { yield; continue; }
+        if (!(yield* direct(entry.value, depth + 1))) return false;
+      }
     } else if (node.kind === "array") {
       for (const item of node.items) if (!(yield* direct(item, depth + 1))) return false;
     }

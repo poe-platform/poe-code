@@ -421,7 +421,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const insertions = docx ? await retainOdtDocxInsertions(xml, storage, signal) : undefined;
   let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
-    if (token.kind === "start-name" && ["text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:variable-set", "text:variable-get", "text:word-count", "text:sequence", "text:sequence-ref", "text:bookmark-ref", "text:reference-ref", "text:reference-mark", "text:page-number", "text:page-count", "text:character-count", "text:paragraph-count", "text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator", "text:user-defined", "text:editing-cycles", "text:editing-duration", "text:time", "text:date", "text:creation-date", "text:modification-date", "text:print-date", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
+    if (token.kind === "start-name" && ["text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:text-input", "text:variable-set", "text:variable-get", "text:word-count", "text:sequence", "text:sequence-ref", "text:bookmark-ref", "text:reference-ref", "text:reference-mark", "text:page-number", "text:page-count", "text:character-count", "text:paragraph-count", "text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator", "text:user-defined", "text:editing-cycles", "text:editing-duration", "text:time", "text:date", "text:creation-date", "text:modification-date", "text:print-date", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
   }
   const referenceMarks = docx ? await retainOdtReferenceMarks(xml, storage, signal) : undefined;
   const sequenceReferences = docx ? await retainOdtSequenceReferences(xml, storage, signal) : undefined;
@@ -458,7 +458,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const docxRuns = async (end: string, deleted = false) => {
     wordStart = true;
     let hyperlink = false, dateField = 0, pageField = false, cachedPropertyField = false, conditionalField = false, collapseSpace = false;
-    let sequenceField: number | undefined, sequenceBookmark: number | undefined;
+    let sequenceField: number | undefined, sequenceBookmark: number | undefined, inputField: number | undefined;
     let insertion: SofficeSnapshot | undefined;
     for (;;) {
       signal.throwIfAborted();
@@ -713,6 +713,41 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           await markup('<w:fldChar w:fldCharType="end"/></w:r>');
         }
         collapseSpace = false;
+      } else if (token.kind === "start-name" && await name(token) === "text:text-input") {
+        let attribute = "", empty = false, prompt: SofficeSnapshot | undefined;
+        for (;;) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done) return;
+          const part = next.value;
+          if (part.kind === "start-end") { empty = Boolean(part.empty); break; }
+          if (part.kind === "attribute-name") attribute = await name(part);
+          if (part.kind === "attribute-value" && attribute === "text:description") prompt = await retainXmlText(storage, xml.read(part.range), signal, false);
+        }
+        inputField = token.range.start;
+        await markup("<w:r>"); await runProperties(inputField);
+        await markup('<w:fldChar w:fldCharType="begin"/></w:r><w:r>');
+        await runProperties(inputField);
+        await markup('<w:instrText xml:space="preserve"> FILLIN "');
+        const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+        for (let offset = 0; prompt && offset < prompt.size; offset += 2048) {
+          await yieldTurn(signal);
+          const text = decoder.decode(await storage.read(prompt.position + offset, Math.min(2048, prompt.size - offset)), {stream: true});
+          await markup(escapeHtmlText(text.replaceAll("\\", "\\\\").replaceAll('"', '\\"')));
+        }
+        await markup(escapeHtmlText(decoder.decode()));
+        await markup('" </w:instrText></w:r><w:r>'); await runProperties(inputField);
+        await markup('<w:fldChar w:fldCharType="separate"/></w:r>');
+        if (empty) {
+          await markup("<w:r>"); await runProperties(inputField);
+          await markup('<w:fldChar w:fldCharType="end"/></w:r>'); inputField = undefined;
+        }
+        collapseSpace = false;
+      } else if (token.kind === "end-name" && await name(token) === "text:text-input") {
+        if (inputField !== undefined) {
+          await markup("<w:r>"); await runProperties(inputField);
+          await markup('<w:fldChar w:fldCharType="end"/></w:r>'); inputField = undefined;
+        }
       } else if (token.kind === "start-name" && await name(token) === "text:conditional-text") {
         const values: (SofficeSnapshot | undefined)[] = [];
         let attribute = "", empty = false;

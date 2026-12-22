@@ -1,0 +1,217 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "wrapper": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "quotedPromptLimitation": "The oracle writes unescaped quotes; DOCX-to-ODT recovers only Enter . Quoted cases are not semantic parity acceptance cases.",
+  "cases": [
+    {
+      "id": "arial-plain",
+      "kind": "plain",
+      "font": "Arial",
+      "sha256": "0e0082e8ed163573c7bccf18f803dd4bd20045623bc81dd326f7faf764ef0228",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "prompt": "",
+      "fields": []
+    },
+    {
+      "id": "arial-prompt",
+      "kind": "prompt",
+      "font": "Arial",
+      "sha256": "8409ba4d481a081e66f0fb2f44814e21597552abab4e7b0a63c619e413e3838c",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "prompt": "Enter client name",
+      "fields": [
+        {
+          "instruction": " FILLIN \"Enter client name\"",
+          "result": "Acme Ltd",
+          "start": 7
+        }
+      ]
+    },
+    {
+      "id": "arial-empty-prompt",
+      "kind": "empty-prompt",
+      "font": "Arial",
+      "sha256": "37731a244cfe1af88c3892a8714c06df0ab85293cd807e8fea550687ea811dc4",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "prompt": "",
+      "fields": [
+        {
+          "instruction": " FILLIN \"\"",
+          "result": "Acme Ltd",
+          "start": 7
+        }
+      ]
+    },
+    {
+      "id": "arial-quoted-prompt",
+      "kind": "quoted-prompt",
+      "font": "Arial",
+      "sha256": "aeac43ac2cce597caf8b0bf53013b50556b80c3dc8bf7dabddd077cf3a0ba60b",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "prompt": "Enter \"client\" name",
+      "fields": [
+        {
+          "instruction": " FILLIN \"Enter \"client\" name\"",
+          "result": "Acme Ltd",
+          "start": 7
+        }
+      ]
+    },
+    {
+      "id": "times-plain",
+      "kind": "plain",
+      "font": "Times New Roman",
+      "sha256": "9f21bd36196c2958d2cd2b02a96a93f2ae5cddbdff0c6dd197e8283771adf5c4",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "prompt": "",
+      "fields": []
+    },
+    {
+      "id": "times-prompt",
+      "kind": "prompt",
+      "font": "Times New Roman",
+      "sha256": "daefbd2eee3e3e60fc875ed535155e5ef5b15e05229fdaf33054daae7a0a983a",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "prompt": "Enter client name",
+      "fields": [
+        {
+          "instruction": " FILLIN \"Enter client name\"",
+          "result": "Acme Ltd",
+          "start": 7
+        }
+      ]
+    },
+    {
+      "id": "times-empty-prompt",
+      "kind": "empty-prompt",
+      "font": "Times New Roman",
+      "sha256": "8152f804d07cba7499b53daea5db33840f3c0ffa0acf2295d9a43b9750a085d0",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "prompt": "",
+      "fields": [
+        {
+          "instruction": " FILLIN \"\"",
+          "result": "Acme Ltd",
+          "start": 7
+        }
+      ]
+    },
+    {
+      "id": "times-quoted-prompt",
+      "kind": "quoted-prompt",
+      "font": "Times New Roman",
+      "sha256": "09681c5355557d37e61b859ddf49e9377ee651298d0176c63a0069e5a16994e6",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "prompt": "Enter \"client\" name",
+      "fields": [
+        {
+          "instruction": " FILLIN \"Enter \"client\" name\"",
+          "result": "Acme Ltd",
+          "start": 7
+        }
+      ]
+    },
+    {
+      "id": "courier-plain",
+      "kind": "plain",
+      "font": "Courier New",
+      "sha256": "86fca79caeacf1d0ec382d7f91bcfebc93fcdd09f93f0902556f806cf6f277e3",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "prompt": "",
+      "fields": []
+    },
+    {
+      "id": "courier-prompt",
+      "kind": "prompt",
+      "font": "Courier New",
+      "sha256": "aefd971c2aa25e332a650e4c155e66e3c6ed31fd664ee04d673c48bdd1d83155",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "prompt": "Enter client name",
+      "fields": [
+        {
+          "instruction": " FILLIN \"Enter client name\"",
+          "result": "Acme Ltd",
+          "start": 7
+        }
+      ]
+    },
+    {
+      "id": "courier-empty-prompt",
+      "kind": "empty-prompt",
+      "font": "Courier New",
+      "sha256": "ac5fd8534ef7a642ccae58a8d5d7f4c4c1feb57b8ed4dc2f8d4d5e8aee43d108",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "prompt": "",
+      "fields": [
+        {
+          "instruction": " FILLIN \"\"",
+          "result": "Acme Ltd",
+          "start": 7
+        }
+      ]
+    },
+    {
+      "id": "courier-quoted-prompt",
+      "kind": "quoted-prompt",
+      "font": "Courier New",
+      "sha256": "2b3d8529b9675fe68bdf2f0ad8728905fc4c3dfa907340b3e9994bb69ae4c123",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "prompt": "Enter \"client\" name",
+      "fields": [
+        {
+          "instruction": " FILLIN \"Enter \"client\" name\"",
+          "result": "Acme Ltd",
+          "start": 7
+        }
+      ]
+    }
+  ]
+}

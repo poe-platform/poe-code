@@ -287,6 +287,7 @@ import { entropy } from "./entropy.js";
 import { codecview, qp } from "./codecview.js";
 import { freezedetect } from "./freezedetect.js";
 import { vfrdet } from "./vfrdet.js";
+import { realtime } from "./realtime.js";
 import { randomFrames } from "./random.js";
 import { siti } from "./siti.js";
 import { vmafmotion } from "./vmafmotion.js";
@@ -3495,7 +3496,7 @@ async function applyVideoFilterChain(
     // A final pixel conversion preserves frame counts and timestamps, so output limits can stop replay first.
     if (pending && (name === "format" || name === "noformat") && filterIndex === filters.length - 1) {
       await materializePending(output);
-    } else if (pending && !["select", "framestep", "trim", "null", "latency", "noformat", "setrange", "setparams", "metadata", "bench", "entropy", "qp", "codecview", "freezedetect", "vfrdet", "random", "vmafmotion", "siti", "blurdetect", "idet", "blockdetect", "cover_rect", "find_rect", "removelogo", "cropdetect", "photosensitivity"].includes(name)) {
+    } else if (pending && !["select", "framestep", "trim", "null", "latency", "realtime", "noformat", "setrange", "setparams", "metadata", "bench", "entropy", "qp", "codecview", "freezedetect", "vfrdet", "random", "vmafmotion", "siti", "blurdetect", "idet", "blockdetect", "cover_rect", "find_rect", "removelogo", "cropdetect", "photosensitivity"].includes(name)) {
       // Keep replay lazy through filters that can discard frames or stop the source.
       if (!pendingBounded) throw new Error("loop: infinite replay requires a downstream trim before buffered filters");
       await materializePending();
@@ -3714,6 +3715,9 @@ async function applyVideoFilterChain(
     } else if (name === "random") {
       if (!pending) pendingBounded = true;
       pending = randomFrames(pending ?? current, argStr, budget, signal);
+    } else if (name === "realtime") {
+      pendingBounded = pending ? pendingBounded : true;
+      pending = realtime(pending ?? current, argStr, budget, signal);
     } else if (name === "vfrdet") {
       if (argStr) throw new Error("vfrdet: this filter takes no options");
       pendingBounded = pending ? pendingBounded : true;

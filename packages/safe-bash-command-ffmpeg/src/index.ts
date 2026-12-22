@@ -11010,7 +11010,7 @@ export function evalSyncFfmpeg(
       }
       else if (arg === "-b:v") return undefined;
       else if (arg.startsWith("-q:") || arg.startsWith("-qscale:") || arg === "-aq") return undefined;
-      else if (arg === "-b:a") {
+      else if (arg === "-b:a" || arg === "-ab") {
         audioBitrate = parseBitrate(args[++i]);
         if (audioBitrate === undefined) return undefined;
       }
@@ -12665,7 +12665,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               return { exitCode: 1 };
             }
             audioQualityOptions.push([specifier, audioQuality]);
-          } else if (arg === "-b:a") {
+          } else if (arg === "-b:a" || arg === "-ab") {
             audioBitrate = parseBitrate(args[++i]);
             if (audioBitrate === undefined) {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: Invalid audio bitrate\n"), context.signal);

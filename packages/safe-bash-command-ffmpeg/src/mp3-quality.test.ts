@@ -67,6 +67,20 @@ for (const option of ["-q:a", "-aq"]) {
 }
 
 for (const sync of [false, true]) {
+  it(`accepts the audio bitrate alias with ${sync ? "sync/fallback" : "async"} conversion`, async () => {
+    const outputs = [];
+    for (const rate of ["32000", "64000"]) {
+      const control = await convert(["-c:a", "libmp3lame", "-b:a", rate], sync, 2);
+      const alias = await convert(["-c:a", "libmp3lame", "-ab", rate], sync, 2);
+      assert.equal(control.exitCode, 0, control.stderr);
+      assert.equal(alias.exitCode, 0, alias.stderr);
+      const bytes = alias.volume.readFileSync("/out.mp3") as Buffer;
+      assert.deepEqual(bytes, control.volume.readFileSync("/out.mp3"));
+      outputs.push(bytes);
+    }
+    assert.ok(outputs[1]!.length > outputs[0]!.length);
+  });
+
   it(`honors fixed MP3 bitrate with ${sync ? "sync/fallback" : "async"} conversion`, async () => {
     for (const [rate, bitrateIndex] of [["128k", 9], ["192k", 11]] as const) {
       const { volume, exitCode, stderr } = await convert(["-c:a", "libmp3lame", "-b:a", rate], sync);
@@ -87,6 +101,15 @@ for (const option of ["-q:a", "-aq"]) {
     const { volume, exitCode, stderr } = await convert([option], true, 1, false);
     assert.notEqual(exitCode, 0);
     assert.match(stderr, /quality|value/i);
+    assert.equal(volume.existsSync("/out.mp3"), false);
+  });
+}
+
+for (const value of [undefined, "", "garbage"]) {
+  it(`rejects invalid audio bitrate alias ${JSON.stringify(value)} without output`, async () => {
+    const { volume, exitCode, stderr } = await convert(["-ab", ...(value === undefined ? [] : [value])], true, 1, value !== undefined);
+    assert.notEqual(exitCode, 0);
+    assert.match(stderr, /Invalid audio bitrate/);
     assert.equal(volume.existsSync("/out.mp3"), false);
   });
 }

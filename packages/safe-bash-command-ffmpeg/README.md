@@ -12,6 +12,7 @@ flowchart LR
 
 | Task                      | Use                                                     |
 | ------------------------- | ------------------------------------------------------- |
+| Reconstruct a grayscale logo area | `-vf "delogo=x=3:y=3:w=6:h=5:show=1"` blends samples from the surrounding edges and draws a black outline inside the rectangle. Use `show=0` (the default) to hide the outline; exterior pixels and frame timing stay unchanged. Requires 8-bit grayscale and a one-pixel margin around the rectangle. |
 | Visualize quantization blocks | `-vf "qp=8+4*x,codecview=qp=1"` paints both YUV420P chroma planes from QP values in 16×16 luma blocks and preserves luma. `qp` also accepts `y`, `w`, `h`, `known`, and the incoming `qp`; without QP data, `codecview=qp=1` leaves pixels unchanged. |
 | Average two videos through the longer input | `-filter_complex "[0:v][1:v]mix=inputs=2:duration=longest[v]" -map "[v]" -fps_mode passthrough` averages matching 8-bit gray or YUV444P samples, holding the shorter input's last frame. |
 | Adapt an audio prediction against a desired signal | `-filter_complex "[0:a][1:a]aap=order=16:projection=2:mu=0.5:delta=0.5:out_mode=o:precision=double[a]" -map "[a]"` emits the residual before each coefficient update. Supports two-row projection, float/double precision, and input, desired, residual, noise, or prediction output; use positive `delta` to keep the projection matrix nonsingular. |

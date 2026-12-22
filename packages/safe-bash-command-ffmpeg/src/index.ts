@@ -48,6 +48,7 @@ import { vignette } from "./vignette.js";
 import { unsharp } from "./unsharp.js";
 import { bilateral } from "./bilateral.js";
 import { gblur } from "./gblur.js";
+import { delogo } from "./delogo.js";
 import { smartblur } from "./smartblur.js";
 import { sab } from "./sab.js";
 import { roberts } from "./roberts.js";
@@ -7840,6 +7841,8 @@ async function applyVideoFilterChain(
         }
       }
       current = output;
+    } else if (name === "delogo") {
+      current = await delogo(current, argStr, pixelFormat, budget, signal, diagnostics.sar || 1);
     } else if (name === "gblur") {
       current = await gblur(current, argStr, pixelFormat, budget, signal);
       if (pixelFormat === "rgba" || pixelFormat === "bgra") pixelFormat = diagnostics.pixelFormat = "gbrap";

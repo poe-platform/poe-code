@@ -1158,11 +1158,11 @@ async function* lavfiSteps(
 
 // FFmpeg retains the last decoded AAC frame beyond the container's presentation
 // duration. Decode before user time cuts so explicit -t/-to still trim PCM exactly.
-function decodeAacInput(doc: MediaDocument): MediaDocument {
+function decodeAacInput(doc: MediaDocument, budget: MediaBudgetTracker): MediaDocument {
   if (!doc.tracks.some(track => track.codecDescriptions[0]?.codecName === "aac" && !track.decodedAudio)) return doc;
   const tracks = doc.tracks.map(track => {
     if (track.codecDescriptions[0]?.codecName !== "aac" || track.decodedAudio) return track;
-    const decodedAudio = decodeAacTrack(doc, track, true);
+    const decodedAudio = decodeAacTrack(doc, track, true, budget);
     return { ...track, decodedAudio,
       duration: decodedAudio.channelData[0]!.length * track.timescale / decodedAudio.sampleRate };
   });
@@ -11848,7 +11848,7 @@ export function evalSyncFfmpeg(
       const startSeconds = inp.startSeconds ?? (inp.endRelativeSeconds === undefined || durationUnknown
         ? undefined : Math.max(0, doc.durationSeconds + inp.endRelativeSeconds));
       inputChapterOffsets.push((inp.timestampOffset ?? 0) - (copyTimestamps ? 0 : startSeconds ?? 0));
-      if (audioCodec !== "copy" && !stripAudio) doc = decodeAacInput(doc);
+      if (audioCodec !== "copy" && !stripAudio) doc = decodeAacInput(doc, budget);
       if (audioCodec === "copy" && (startSeconds !== undefined || outputSs !== undefined) &&
           doc.tracks.some(track => track.codecDescriptions[0]?.codecName === `pcm_${doc.containerFormat}`)) return undefined;
       if ((inp.streamLoop === -1 || (inp.streamLoop ?? 0) > 0) &&
@@ -12317,6 +12317,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
           super.checkOutputBytes(bytes + videoStatsBytes + streamGroupReportBytes);
         }
         override checkCpu(): void {
+          context.signal?.throwIfAborted();
           if (parentFailure) throw parentFailure.reason;
           try { context.checkBudget?.(); }
           catch (reason) { parentFailure = { reason }; throw reason; }
@@ -16008,7 +16009,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               const startSeconds = inp.startSeconds ?? (inp.endRelativeSeconds === undefined || durationUnknown
                 ? undefined : Math.max(0, doc.durationSeconds + inp.endRelativeSeconds));
               inputChapterOffsets.push((inp.timestampOffset ?? 0) - (copyTimestamps ? 0 : startSeconds ?? 0));
-              if (features.audioTranscode !== false && audioCodec !== "copy" && !stripAudio) doc = decodeAacInput(doc);
+              if (features.audioTranscode !== false && audioCodec !== "copy" && !stripAudio) doc = decodeAacInput(doc, budget);
               const loopSourceDuration = doc.durationSeconds;
               const subtitleLoopFailure = (inp.streamLoop === -1 || (inp.streamLoop ?? 0) > 0) &&
                 ["srt", "webvtt"].includes(doc.containerFormat);
@@ -16593,7 +16594,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 if (visualization === "showwavespic" || visualization === "showwaves") upstream.push("aformat=sample_fmts=s16");
                 const filteredTrack = await filterAudio(track, serializeFilterChain(upstream));
                 const audio = filteredTrack.decodedAudio ?? (filteredTrack.codecDescriptions[0]?.codecName === "aac"
-                  ? decodeAacTrack(doc, filteredTrack) : undefined);
+                  ? decodeAacTrack(doc, filteredTrack, false, budget) : undefined);
                 if (!audio) throw new Error(`${visualization} requires decoded PCM audio`);
                 const spec = filters.shift() ?? "";
                 const waveform = visualization === "adrawgraph"
@@ -18100,7 +18101,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   if (autoConversionFilters && audioRate === undefined && audioChannels === undefined && rematrixVolume === 1 && !filter && !outputCut && maxAudioFrames === undefined && audioCodec !== "adpcm_ima_wav" && audioCodec !== "adpcm_ms" && !(frameChecksumOutput && t.codecDescriptions[0]?.codecName === "mp3")) return t;
                   const doc = index === undefined ? loadedDocs.find(doc => doc.tracks.includes(t)) ?? loadedDocs[0]! : workingDoc;
                   const audio = t.decodedAudio ?? (t.codecDescriptions[0]?.codecName === "aac"
-                    ? decodeAacTrack(doc, t) : t.codecDescriptions[0]?.codecName === "mp3"
+                    ? decodeAacTrack(doc, t, false, budget) : t.codecDescriptions[0]?.codecName === "mp3"
                       ? decodeMp3Track(t) : undefined);
                   if (!audio) throw new Error("Audio filtering requires decoded PCM audio");
                   let matrixMaxval = rematrixMaxval;

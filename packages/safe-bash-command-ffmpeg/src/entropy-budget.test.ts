@@ -63,3 +63,41 @@ it("releases the histogram when the consumer stops early", async () => {
   await frames.return(undefined);
   assert.ok(budget.getStats().currentMemoryBytes < retained);
 });
+
+for (const format of ["yuv444p", "gbrp"]) {
+  it(`charges each ${format} plane and retains the original frame buffers`, async () => {
+    const input = frame(16);
+    input.native.format = format === "yuv444p" ? 5 : 71;
+    input.native.pixels = new Uint8Array(48);
+    const budget = new MediaBudgetTracker();
+    let checks = 0;
+    budget.checkCpu = () => { checks++; };
+    const [output] = await collect(entropy([input], "mode=normal", format, budget));
+    assert.equal(checks, 3);
+    assert.equal(output!.data, input.data);
+    assert.equal(output!.native, input.native);
+    assert.equal(Object.keys(output!.filterMetadata!).length, 6);
+    assert.ok(budget.getStats().currentMemoryBytes >= 3 * 384);
+  });
+
+  it(`reserves ${format} metadata before allocation and releases the histogram on rejection`, async () => {
+    const input = frame(16);
+    input.native.format = format === "yuv444p" ? 5 : 71;
+    input.native.pixels = new Uint8Array(48);
+    const budget = new MediaBudgetTracker({ maxMemoryBytes: 2048 });
+    await assert.rejects(collect(entropy([input], "mode=normal", format, budget)), { limitName: "maxMemoryBytes" });
+    assert.equal(budget.getStats().currentMemoryBytes, 0);
+  });
+
+  it(`honors cancellation between ${format} planes`, async () => {
+    const input = frame(16);
+    input.native.format = format === "yuv444p" ? 5 : 71;
+    input.native.pixels = new Uint8Array(48);
+    const controller = new AbortController();
+    const reason = new Error("stop after first plane");
+    const budget = new MediaBudgetTracker();
+    budget.checkCpu = () => controller.abort(reason);
+    await assert.rejects(collect(entropy([input], "mode=normal", format, budget, controller.signal)), error => error === reason);
+    assert.equal(budget.getStats().currentMemoryBytes, 0);
+  });
+}

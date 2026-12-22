@@ -11,8 +11,9 @@ export function isPcxBytes(bytes: Uint8Array): boolean {
 export function readPcxHeader(bytes: Uint8Array, size = bytes.length) {
   if (!isPcxBytes(bytes) || bytes.length < 128) throw new Error("Invalid PCX header");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const width = view.getUint16(8, true) - view.getUint16(4, true) + 1;
-  const height = view.getUint16(10, true) - view.getUint16(6, true) + 1;
+  const left = view.getUint16(4, true), top = view.getUint16(6, true);
+  const width = view.getUint16(8, true) - left + 1;
+  const height = view.getUint16(10, true) - top + 1;
   const stride = view.getUint16(66, true), encoding = bytes[2]!, planes = bytes[65]!;
   const bilevel = bytes[3] === 1 && planes === 1;
   const indexed = bytes[3] === 8 && planes === 1;
@@ -20,6 +21,7 @@ export function readPcxHeader(bytes: Uint8Array, size = bytes.length) {
   if (encoding > 1 || (!bilevel && (bytes[3] !== 8 || (planes !== 1 && planes !== 3 && planes !== 4)))) throw new Error("Unsupported PCX pixel layout");
   const x = view.getUint16(12, true), y = view.getUint16(14, true);
   const metadata: ImageMetadata = { format: "pcx", width, height, channels: indexed ? 3 : planes, space: "srgb", depth: "uchar",
+    ...(left || top ? { virtualCanvas: { width, height, x: left, y: top } } : {}),
     density: x || 72, resolution: { x, y, unit: "inch" }, hasAlpha: planes === 4, size };
   return { metadata, stride, encoding, size, planes, bilevel, indexed };
 }

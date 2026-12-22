@@ -1,0 +1,200 @@
+[
+  {
+    "name": "1-8-None",
+    "input": "50350a3320320a3235350a0012c9ff8140",
+    "depth": null,
+    "cards": {
+      "BITPIX": 8,
+      "NAXIS": 2,
+      "NAXIS1": 3,
+      "NAXIS2": 2,
+      "BSCALE": 1,
+      "BZERO": 0,
+      "DATAMAX": 255,
+      "DATAMIN": 0
+    },
+    "raster": "ff81400012c9"
+  },
+  {
+    "name": "1-8-8",
+    "input": "50350a3320320a3235350a0012c9ff8140",
+    "depth": 8,
+    "cards": {
+      "BITPIX": 8,
+      "NAXIS": 2,
+      "NAXIS1": 3,
+      "NAXIS2": 2,
+      "BSCALE": 1,
+      "BZERO": 0,
+      "DATAMAX": 255,
+      "DATAMIN": 0
+    },
+    "raster": "ff81400012c9"
+  },
+  {
+    "name": "1-8-16",
+    "input": "50350a3320320a3235350a0012c9ff8140",
+    "depth": 16,
+    "cards": {
+      "BITPIX": 16,
+      "NAXIS": 2,
+      "NAXIS1": 3,
+      "NAXIS2": 2,
+      "BSCALE": 1,
+      "BZERO": 32768,
+      "DATAMAX": 65535,
+      "DATAMIN": 0
+    },
+    "raster": "7fff0181c0408000921249c9"
+  },
+  {
+    "name": "1-16-None",
+    "input": "50350a3320320a36353533350a00001201c902ff0381044005",
+    "depth": null,
+    "cards": {
+      "BITPIX": 16,
+      "NAXIS": 2,
+      "NAXIS1": 3,
+      "NAXIS2": 2,
+      "BSCALE": 1,
+      "BZERO": 32768,
+      "DATAMAX": 65535,
+      "DATAMIN": 0
+    },
+    "raster": "7f030104c005800092014902"
+  },
+  {
+    "name": "1-16-8",
+    "input": "50350a3320320a36353533350a00001201c902ff0381044005",
+    "depth": 8,
+    "cards": {
+      "BITPIX": 8,
+      "NAXIS": 2,
+      "NAXIS1": 3,
+      "NAXIS2": 2,
+      "BSCALE": 1,
+      "BZERO": 0,
+      "DATAMAX": 255,
+      "DATAMIN": 0
+    },
+    "raster": "fe81400012c8"
+  },
+  {
+    "name": "1-16-16",
+    "input": "50350a3320320a36353533350a00001201c902ff0381044005",
+    "depth": 16,
+    "cards": {
+      "BITPIX": 16,
+      "NAXIS": 2,
+      "NAXIS1": 3,
+      "NAXIS2": 2,
+      "BSCALE": 1,
+      "BZERO": 32768,
+      "DATAMAX": 65535,
+      "DATAMIN": 0
+    },
+    "raster": "7f030104c005800092014902"
+  },
+  {
+    "name": "3-8-None",
+    "input": "50360a3320320a3235350a000102038105dc04ff445c63aa6f0c64c838",
+    "depth": null,
+    "cards": {
+      "BITPIX": 8,
+      "NAXIS": 3,
+      "NAXIS1": 3,
+      "NAXIS2": 2,
+      "NAXIS3": 3,
+      "BSCALE": 1,
+      "BZERO": 0,
+      "DATAMAX": 255,
+      "DATAMIN": 0
+    },
+    "raster": "44aa640003dc5c6fc8018104630c380205ff"
+  },
+  {
+    "name": "3-8-8",
+    "input": "50360a3320320a3235350a000102038105dc04ff445c63aa6f0c64c838",
+    "depth": 8,
+    "cards": {
+      "BITPIX": 8,
+      "NAXIS": 3,
+      "NAXIS1": 3,
+      "NAXIS2": 2,
+      "NAXIS3": 3,
+      "BSCALE": 1,
+      "BZERO": 0,
+      "DATAMAX": 255,
+      "DATAMIN": 0
+    },
+    "raster": "44aa640003dc5c6fc8018104630c380205ff"
+  },
+  {
+    "name": "3-8-16",
+    "input": "50360a3320320a3235350a000102038105dc04ff445c63aa6f0c64c838",
+    "depth": 16,
+    "cards": {
+      "BITPIX": 16,
+      "NAXIS": 3,
+      "NAXIS1": 3,
+      "NAXIS2": 2,
+      "NAXIS3": 3,
+      "BSCALE": 1,
+      "BZERO": 32768,
+      "DATAMAX": 65535,
+      "DATAMIN": 0
+    },
+    "raster": "c4442aaae464800083035cdcdc5cef6f48c8810101818404e3638c0cb838820285057fff"
+  },
+  {
+    "name": "3-16-None",
+    "input": "50360a3320320a36353533350a000001010202030381040505dc060407ff0844095c0a630baa0c6f0d0c0e640fc8103811",
+    "depth": null,
+    "cards": {
+      "BITPIX": 16,
+      "NAXIS": 3,
+      "NAXIS1": 3,
+      "NAXIS2": 2,
+      "NAXIS3": 3,
+      "BSCALE": 1,
+      "BZERO": 32768,
+      "DATAMAX": 65535,
+      "DATAMIN": 0
+    },
+    "raster": "c4092a0ce40f800083035c06dc0aef0d4810810101048407e30b8c0eb811820285057f08"
+  },
+  {
+    "name": "3-16-8",
+    "input": "50360a3320320a36353533350a000001010202030381040505dc060407ff0844095c0a630baa0c6f0d0c0e640fc8103811",
+    "depth": 8,
+    "cards": {
+      "BITPIX": 8,
+      "NAXIS": 3,
+      "NAXIS1": 3,
+      "NAXIS2": 2,
+      "NAXIS3": 3,
+      "BSCALE": 1,
+      "BZERO": 0,
+      "DATAMAX": 255,
+      "DATAMIN": 0
+    },
+    "raster": "44a9640003db5c6fc7018104630c380205fe"
+  },
+  {
+    "name": "3-16-16",
+    "input": "50360a3320320a36353533350a000001010202030381040505dc060407ff0844095c0a630baa0c6f0d0c0e640fc8103811",
+    "depth": 16,
+    "cards": {
+      "BITPIX": 16,
+      "NAXIS": 3,
+      "NAXIS1": 3,
+      "NAXIS2": 2,
+      "NAXIS3": 3,
+      "BSCALE": 1,
+      "BZERO": 32768,
+      "DATAMAX": 65535,
+      "DATAMIN": 0
+    },
+    "raster": "c4092a0ce40f800083035c06dc0aef0d4810810101048407e30b8c0eb811820285057f08"
+  }
+]

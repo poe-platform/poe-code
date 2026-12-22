@@ -5,7 +5,7 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-co
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
 import fixtures from "./fixtures/ffmpeg-ahistogram.json" with { type: "json" };
 
-// Recorded FFmpeg 7.0.2 RGB24 bytes; reference execution stays outside CI.
+// Recorded FFmpeg 7.0.2 RGB24 and YUVA444P bytes; reference execution stays outside CI.
 for (const fixture of fixtures) {
   test(`bundled ${fixture.name} matches native pixels and frame count`, async t => {
     const fs = createMemoryFuseFileSystem();
@@ -23,7 +23,7 @@ for (const fixture of fixtures) {
     assert.equal(result.exitCode, 0, stderr);
     const output = Buffer.from(await readFuseFile(fs, "/out"));
     assert.equal(output.length, expected.length);
-    assert.equal(Buffer.compare(output, expected), 0, "native RGB24 bytes");
+    assert.equal(Buffer.compare(output, expected), 0, "native output bytes");
     assert.equal(Buffer.compare(Buffer.from(await readFuseFile(fs, "/in")), input), 0);
   });
 }

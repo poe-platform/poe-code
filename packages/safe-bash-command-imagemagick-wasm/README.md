@@ -19,7 +19,9 @@ shell.use(imagemagickCommands({ limits: { memoryBytes: 256 * 1024 * 1024 } }));
 ```
 
 Includes PNG, JPEG, WebP, TIFF, HEIF/AVIF, GIF, BMP, SVG, OpenEXR, portable pixel formats,
-color management, FreeType, and a fallback font. HEIC encoding uses 8-bit output.
+color management, FreeType, FFTW 3.3.10, and a fallback font. Fourier transforms
+(`-fft`, `+fft`, `-ift`, `+ift`) run inside the module without host libraries.
+HEIC encoding uses 8-bit output.
 Use `-define heic:chroma=444` for full HEIC/AVIF color resolution, or
 `-define heic:chroma=420` for subsampled color.
 Ghostscript 10.08.1 renders PDF pages inside the same Wasm module, including page
@@ -56,7 +58,7 @@ URL to `preloadImageMagickWasm` before sealing host filesystem access. Assets ar
 loaded once per process; the engine compiles only on its first command. Requires Node or Bun worker threads.
 
 The JavaScript integration is MIT licensed. The native runtime includes AGPLv3
-Ghostscript. Dependency and font licenses are included in
+Ghostscript and GPLv2-or-later FFTW. Dependency and font licenses are included in
 `dist/runtime/THIRD_PARTY_LICENSES.txt`.
 
 Browser hosts must serve the runtime assets, enable cross-origin isolation

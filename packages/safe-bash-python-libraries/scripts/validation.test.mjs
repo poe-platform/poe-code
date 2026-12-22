@@ -83,11 +83,19 @@ for (const requirement of ['dependency>=banana', 'dependency[extra]>=2', 'depend
   });
 }
 
-for (const requirement of ['missing; extra == "test"', "missing; python_version < '3.11'"]) {
+for (const requirement of ['missing; extra == "test"', "missing; python_version < '3.11'", "missing; python_full_version < '3.11'", "missing; python_full_version == '3.8.*' and platform_python_implementation != 'PyPy'"]) {
   test(`builder preserves excluded optional requirements: ${requirement}`, async t => {
     const { result, volume, output } = await runBuild(t, { requirement });
     await result;
     assert.doesNotMatch(volume.readFileSync(output, 'utf8'), /import dependency/);
+  });
+}
+
+for (const marker of ["python_full_version >= '3.9' and platform_python_implementation != 'PyPy'", 'implementation_name != "PyPy"']) {
+  test(`builder retains dependencies required by Pyodide CPython: ${marker}`, async t => {
+    const { result, volume, output } = await runBuild(t, { requirement: `dependency>=2; ${marker}` });
+    await result;
+    assert.match(volume.readFileSync(output, 'utf8'), /import dependency0/);
   });
 }
 
@@ -99,6 +107,11 @@ test('builder still rejects an unbundled dependency', async t => {
 test('builder checks the hash before trusting metadata', async t => {
   const { result } = await runBuild(t, { sha256: '0'.repeat(64), metadataName: 'wrong' });
   await assert.rejects(result, /Wheel integrity mismatch/);
+});
+
+test('builder rejects native wheels outside the pinned Pyodide ABI', async t => {
+  const { result } = await runBuild(t, { file: 'example-1.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl' });
+  await assert.rejects(result, /Native wheel does not match Pyodide: example/);
 });
 
 for (const metadata of [

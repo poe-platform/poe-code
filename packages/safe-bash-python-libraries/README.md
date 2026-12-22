@@ -24,6 +24,7 @@ flowchart LR
 | `defusedxml`       | 0.7.1   | Parse XML with restricted entities |
 | `etXmlfile`        | 2.0.0   | Excel XML dependency               |
 | `typingExtensions` | 4.16.0  | Typing compatibility dependency    |
+| `msoffcryptoTool`   | 6.1.0   | Decrypt and encrypt Office files   |
 
 ## Select the libraries your script needs
 
@@ -39,6 +40,42 @@ await shell.exec("python /report.py");
 Supply a Pyodide **314.0.6** worker or compatible executor through the Python command's runtime configuration. This package contains wheels, not an interpreter. The default minimal WASI Python command does not support these wheels.
 
 `libraries: baseline` selects all packages. Selections include their runtime dependencies and share loaders. Individual default exports such as `/python-docx` and `/openpyxl` let bundlers omit unused payloads. Optional extras, fonts, and other data files are not included.
+
+## Password-encrypted Excel files
+
+Select `msoffcryptoTool` (or the default export from `/msoffcrypto-tool`) with the existing Python command. Its loaders include the exact `msoffcrypto-tool`, `olefile`, `cryptography`, `cffi`, `pycparser`, and `six` wheels. The cryptography and CFFI wheels match Pyodide **314.0.6**; bundle the loaders with your worker assets. No pip installation, host Python, or runtime wheel downloads are needed.
+
+```ts
+import { pythonCommands } from "@poe-platform/safe-bash/commands/python";
+import msoffcryptoTool from "@poe-platform/safe-bash-python-libraries/msoffcrypto-tool";
+
+shell.use(pythonCommands({ createWorker, libraries: [msoffcryptoTool] }));
+await shell.exec("python /edit-encrypted.py");
+```
+
+The qualified route is ECMA-376 Agile AES-256/SHA-512, including password verification and payload integrity. Use the library API to enable both checks; the upstream `python -m msoffcrypto` CLI does not enable integrity verification. Reject other encryption variants when using this route.
+
+```python
+from io import BytesIO
+from pathlib import Path
+from msoffcrypto import OfficeFile
+
+# password is supplied by the caller; keep it out of command arguments and logs.
+office = OfficeFile(BytesIO(Path('/source.xlsx').read_bytes()))
+if office.type != 'agile':
+    raise ValueError('Expected ECMA-376 Agile encryption')
+office.load_key(password=password, verify_password=True)
+plain = BytesIO()
+office.decrypt(plain, verify_integrity=True)
+
+# Edit the needed ZIP/XML parts without rebuilding the workbook model.
+# edited_ooxml is the complete OOXML ZIP byte string produced by that edit.
+encrypted = BytesIO()
+OfficeFile(BytesIO(edited_ooxml)).encrypt(password, encrypted)
+Path('/output.xlsx').write_bytes(encrypted.getvalue())
+```
+
+Encryption preserves the supplied OOXML package bytes; it does not reconstruct sheets, formulas, styles, or unrelated parts. The output is an encrypted Office compound container, not worksheet protection. Keep intermediate results in memory and publish output only after the operation succeeds. This route works with Python command **0.0.56** and later compatible versions; the library selection is a consumer build-time asset, independent of Safe Bash's bundled command pin.
 
 ## Loading and limits
 

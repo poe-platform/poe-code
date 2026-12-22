@@ -52,6 +52,14 @@ test('selections contain pinned wheels and share dependency loaders', async () =
   assert.deepEqual([...asset.bytes.subarray(0, 4)], [80, 75, 3, 4]);
 });
 
+test('Office encryption includes the complete offline native dependency closure', async () => {
+  const { msoffcryptoTool } = await import('../dist/index.js');
+  assert.ok(msoffcryptoTool, 'Office encryption wheel selection is available');
+  assert.deepEqual(Object.keys(msoffcryptoTool).sort(), ['cffi', 'cryptography', 'msoffcrypto-tool', 'olefile', 'pycparser', 'six']);
+  const loaders = Object.assign({}, ...baseline);
+  for (const [name, load] of Object.entries(msoffcryptoTool)) assert.equal(load, loaders[name]);
+});
+
 test('selecting openpyxl excludes unselected native wheel payloads', async () => {
   const result = await build({ stdin: { contents: "export { openpyxl } from './dist/index.js'", resolveDir: fileURLToPath(new URL('../', import.meta.url)) },
     bundle: true, write: false, format: 'esm', platform: 'browser', metafile: true });

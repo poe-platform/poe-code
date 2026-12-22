@@ -64,5 +64,41 @@
     "file": "typing_extensions-4.16.0-py3-none-any.whl",
     "url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
     "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8"
+  },
+  "msoffcrypto-tool": {
+    "version": "6.1.0",
+    "file": "msoffcrypto_tool-6.1.0-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/95/9e/d6a7b1e343d8cea4ac63a1b672ca7eed491ef5fce1813308942d96fca8e1/msoffcrypto_tool-6.1.0-py3-none-any.whl",
+    "sha256": "32ced1299858018e6c1ca3d0007127335dbcff90e777a77eb52f92d5112869f8"
+  },
+  "olefile": {
+    "version": "0.47",
+    "file": "olefile-0.47-py2.py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/17/d3/b64c356a907242d719fc668b71befd73324e47ab46c8ebbbede252c154b2/olefile-0.47-py2.py3-none-any.whl",
+    "sha256": "543c7da2a7adadf21214938bb79c83ea12b473a4b6ee4ad4bf854e7715e13d1f"
+  },
+  "cryptography": {
+    "version": "47.0.0",
+    "file": "cryptography-47.0.0-cp314-abi3-pyemscripten_2026_0_wasm32.whl",
+    "url": "https://cdn.jsdelivr.net/pyodide/v314.0.6/full/cryptography-47.0.0-cp314-abi3-pyemscripten_2026_0_wasm32.whl",
+    "sha256": "024e379cdb8bcd25cfe818ea12da5752074868b02b067f0af9b1e28b98086844"
+  },
+  "cffi": {
+    "version": "2.0.0",
+    "file": "cffi-2.0.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+    "url": "https://cdn.jsdelivr.net/pyodide/v314.0.6/full/cffi-2.0.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl",
+    "sha256": "257317126fa036cd90ad5d14a603cb636127bbdd90a89cd39c7cffbb5f762b30"
+  },
+  "pycparser": {
+    "version": "3.0",
+    "file": "pycparser-3.0-py3-none-any.whl",
+    "url": "https://cdn.jsdelivr.net/pyodide/v314.0.6/full/pycparser-3.0-py3-none-any.whl",
+    "sha256": "0977ba3a753c001213dccc66c11957d7b0437a0b69885e380376c256cde7759c"
+  },
+  "six": {
+    "version": "1.17.0",
+    "file": "six-1.17.0-py2.py3-none-any.whl",
+    "url": "https://cdn.jsdelivr.net/pyodide/v314.0.6/full/six-1.17.0-py2.py3-none-any.whl",
+    "sha256": "29edb1e328c61cad6ac21a2ff92c7d274a2b662eb7c12b2d147f04917b765ad6"
   }
 }

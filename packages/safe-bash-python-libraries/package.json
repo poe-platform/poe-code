@@ -54,6 +54,30 @@
     "./typing-extensions": {
       "types": "./dist/typing-extensions.d.ts",
       "import": "./dist/typing-extensions.js"
+    },
+    "./msoffcrypto-tool": {
+      "types": "./dist/msoffcrypto-tool.d.ts",
+      "import": "./dist/msoffcrypto-tool.js"
+    },
+    "./olefile": {
+      "types": "./dist/olefile.d.ts",
+      "import": "./dist/olefile.js"
+    },
+    "./cryptography": {
+      "types": "./dist/cryptography.d.ts",
+      "import": "./dist/cryptography.js"
+    },
+    "./cffi": {
+      "types": "./dist/cffi.d.ts",
+      "import": "./dist/cffi.js"
+    },
+    "./pycparser": {
+      "types": "./dist/pycparser.d.ts",
+      "import": "./dist/pycparser.js"
+    },
+    "./six": {
+      "types": "./dist/six.d.ts",
+      "import": "./dist/six.js"
     }
   },
   "files": [
@@ -71,7 +95,10 @@
     "esbuild": "0.28.1",
     "pyodide": "https://registry.npmjs.org/pyodide/-/pyodide-314.0.6.tgz",
     "@renovatebot/pep440": "https://registry.npmjs.org/@renovatebot/pep440/-/pep440-6.0.1.tgz",
-    "memfs": "https://registry.npmjs.org/memfs/-/memfs-4.56.10.tgz"
+    "memfs": "https://registry.npmjs.org/memfs/-/memfs-4.56.10.tgz",
+    "safe-bash-command-python": "npm:@poe-platform/safe-bash-command-python@0.0.56",
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.59",
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.449.tgz"
   },
   "publishConfig": {
     "registry": "https://npm.pkg.github.com"

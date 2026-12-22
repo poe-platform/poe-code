@@ -40,10 +40,12 @@ export function wheelDependencies(name, pin, files, catalog) {
   return [...new Set((headers.get('requires-dist') ?? []).flatMap(line => {
     const [requirement, marker, ...rest] = line.split(';');
     if (rest.length) throw new Error(`Unrecognized wheel dependency: ${line}`);
-    // Optional extras are separate features. This bundle targets Python 3.14.
+    // Optional extras are separate features. These markers target Pyodide's CPython 3.14.
     if (marker) {
-      if (marker.includes('extra ==') || marker.trim() === "python_version < '3.11'") return [];
-      throw new Error(`Unrecognized wheel dependency marker: ${line}`);
+      if (marker.includes('extra ==') || ["python_version < '3.11'", "python_full_version < '3.11'",
+        "python_full_version == '3.8.*' and platform_python_implementation != 'PyPy'"].includes(marker.trim())) return [];
+      if (!["python_full_version >= '3.9' and platform_python_implementation != 'PyPy'",
+        'implementation_name != "PyPy"'].includes(marker.trim())) throw new Error(`Unrecognized wheel dependency marker: ${line}`);
     }
     const value = requirement.trim();
     const end = [...value].findIndex(character => !'abcdefghijklmnopqrstuvwxyz0123456789._-'.includes(character.toLowerCase()));

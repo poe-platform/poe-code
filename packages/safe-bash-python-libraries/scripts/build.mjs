@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { unzipSync } from 'fflate';
 import { wheelDependencies } from './wheel-metadata.mjs';
 
 const output = new URL('../dist/', import.meta.url);
 const catalog = JSON.parse(await readFile(new URL('../wheels.json', import.meta.url), 'utf8'));
+const runtime = createRequire(import.meta.url)('pyodide/pyodide-lock.json');
 await mkdir(new URL('sources/', output), { recursive: true });
 const dependencies = new Map();
 const licenses = [];
@@ -15,7 +17,16 @@ for (const [name, pin] of Object.entries(catalog)) {
   const bytes = Buffer.from(await response.arrayBuffer());
   if (createHash('sha256').update(bytes).digest('hex') !== pin.sha256) throw new Error(`Wheel integrity mismatch: ${name}`);
   const files = unzipSync(bytes);
-  dependencies.set(name, wheelDependencies(name, pin, files, catalog));
+  const required = wheelDependencies(name, pin, files, catalog);
+  if (!pin.file.endsWith('-none-any.whl')) {
+    const native = runtime.packages[name];
+    if (native?.file_name !== pin.file || native.sha256 !== pin.sha256) throw new Error(`Native wheel does not match Pyodide: ${name}`);
+    for (const dependency of native.depends) {
+      if (!catalog[dependency]) throw new Error(`Unbundled native dependency: ${name} requires ${dependency}`);
+      required.push(dependency);
+    }
+  }
+  dependencies.set(name, [...new Set(required)]);
   for (const [path, data] of Object.entries(files)) {
     const filename = path.split('/').at(-1).toLowerCase();
     if (['license', 'copying', 'notice', 'copyright'].some(prefix => filename.startsWith(prefix))) licenses.push(`${name}@${pin.version} — ${path}\n\n${new TextDecoder().decode(data)}`);

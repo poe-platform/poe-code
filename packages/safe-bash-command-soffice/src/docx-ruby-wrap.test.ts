@@ -12,10 +12,10 @@ import reference from "./fixtures/docx-ruby-wrap/reference.json" with { type: "j
 it("charges only the candidate ruby's precise width across repeated completed portions", () => {
   const text = Array(100).fill("hintBase").join(" ");
   const styles = Array.from({length: 100}, (_, id) => [
-    {start: id * 9, length: 4, size: 6, fontFamily: "Arial", ruby: {id, annotation: true, alignment: "center" as const}},
-    {start: id * 9 + 4, length: 4, size: 12, fontFamily: "Arial", ruby: {id, annotation: false, alignment: "center" as const}},
-    {start: id * 9 + 8, length: 1, size: 12, fontFamily: "Arial"}
-  ]).flat();
+    {start: id * 9, length: 4, size: 6, fontFamily: "Arial", bold: false, italic: false, ruby: {id, annotation: true, alignment: "center"}},
+    {start: id * 9 + 4, length: 4, size: 12, fontFamily: "Arial", bold: false, italic: false, ruby: {id, annotation: false, alignment: "center"}},
+    {start: id * 9 + 8, length: 1, size: 12, fontFamily: "Arial", bold: false, italic: false}
+  ] as const).flat();
   const shaped = docxBidiText(text, styles, false, new AbortController().signal)!;
   let width = 0;
   for (let byte = 0; byte < text.length; byte++) {

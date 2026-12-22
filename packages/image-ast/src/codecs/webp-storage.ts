@@ -1,4 +1,4 @@
-import { nearLosslessPixels } from "./webp-near-lossless.js";
+import { webpFrameBounds, webpFramePixels, type WebpRectangle } from "./webp-animation-bounds.js";
 import { losslessAnalysis } from "./webp-lossless.js";
 import { assembleLossyWebp, encodeLossyWebp } from "./webp-lossy.js";
 import type { StoredRgbaImage, ImageByteStorage } from "./png-storage.js";
@@ -81,8 +81,9 @@ export async function* encodeWebpFromStorage(
   if (!Number.isInteger(height) || height <= 0 || height > 16384 || image.height % height !== 0)
     throw new RangeError("Invalid WebP page height");
   const frameLength = image.width * height * 4;
-  async function* framePixels(frame: number) {
-    const steps = nearLosslessPixels(image.width, height, options?.webpNearLossless, options?.effort, options?.webpExact);
+  const pages = image.height / height;
+  async function* framePixels(frame: number, bounds?: WebpRectangle) {
+    const steps = webpFramePixels(image.width, height, options?.webpNearLossless, options?.effort, options?.webpExact, bounds);
     let next = steps.next(), work = 0;
     while (!next.done) {
       signal.throwIfAborted();
@@ -96,25 +97,33 @@ export async function* encodeWebpFromStorage(
     }
   }
   const analyze = async (frame: number) => {
-    const analysis = losslessAnalysis(image.width, options?.effort ?? 4, options?.webpExact !== false);
-    for await (const bytes of framePixels(frame)) analysis.pixels(bytes);
-    return analysis.finish();
+    let bounds: WebpRectangle | undefined;
+    if (pages > 1) {
+      const scan = webpFrameBounds(image.width, options?.webpExact !== false);
+      for await (const bytes of framePixels(frame)) scan.pixels(bytes);
+      bounds = scan.finish();
+    }
+    const analysis = losslessAnalysis(bounds?.width ?? image.width, options?.effort ?? 4, options?.webpExact !== false);
+    for await (const bytes of framePixels(frame, bounds)) analysis.pixels(bytes);
+    return { bounds, analysis: analysis.finish() };
   };
-  const first = await analyze(0), pages = image.height / height;
-  let frameBytes = 8 + first.length + (first.length & 1);
+  // Size every frame through caller reads before emitting RIFF. Re-scan later
+  // frames instead of retaining a frame table or another animation raster.
+  const first = await analyze(0);
+  let frameBytes = 8 + first.analysis.length + (first.analysis.length & 1);
   for (let frame = 1; frame < pages; frame++) {
-    const size = (await analyze(frame)).length;
+    const size = (await analyze(frame)).analysis.length;
     frameBytes += 8 + size + (size & 1);
   }
   const animation = createWebpAnimation(image, hasAlpha, options, frameBytes);
   if (animation) yield animation.header;
   for (let frame = 0; frame < pages; frame++) {
     const delay = typeof options?.delay === "number" ? options.delay : options?.delay?.[frame] ?? await image.storedDelay?.at(frame, { signal }) ?? image.delay?.[frame] ?? 0;
-    const analysis = frame === 0 ? first : await analyze(frame);
-    const encoder = animation ? animation.frame(delay, analysis) : createWebpEncoder(image, hasAlpha, options, analysis);
+    const { bounds, analysis } = frame === 0 ? first : await analyze(frame);
+    const encoder = animation ? animation.frame(delay, analysis, bounds!) : createWebpEncoder(image, hasAlpha, options, analysis);
     signal.throwIfAborted();
     yield encoder.header;
-    for await (const bytes of framePixels(frame)) yield encoder.pixels(bytes);
+    for await (const bytes of framePixels(frame, bounds)) yield encoder.pixels(bytes);
     signal.throwIfAborted();
     yield encoder.finish();
   }

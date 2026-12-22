@@ -1,0 +1,148 @@
+{
+  "files": {
+    "in": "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",
+    "in2": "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"
+  },
+  "cases": [
+    {
+      "name": "feature/baseline",
+      "args": [
+        "-v",
+        "info",
+        "-f",
+        "rawvideo",
+        "-pixel_format",
+        "yuv420p",
+        "-video_size",
+        "128x128",
+        "-framerate",
+        "4",
+        "-i",
+        "/in",
+        "-f",
+        "rawvideo",
+        "-pixel_format",
+        "yuv420p",
+        "-video_size",
+        "128x128",
+        "-framerate",
+        "4",
+        "-i",
+        "/in2",
+        "-filter_complex",
+        "[0:v][1:v]libvmaf=n_threads=1:log_fmt=json:log_path=/stats:feature=name=psnr",
+        "-fps_mode",
+        "passthrough",
+        "-pix_fmt",
+        "yuv420p",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "frames": [
+        {
+          "frameNum": 0,
+          "metrics": {
+            "psnr_y": 60.0,
+            "psnr_cb": 60.0,
+            "psnr_cr": 60.0,
+            "vmaf": 97.4286
+          }
+        },
+        {
+          "frameNum": 1,
+          "metrics": {
+            "psnr_y": 35.764511,
+            "psnr_cb": 38.588379,
+            "psnr_cr": 48.130804,
+            "vmaf": 100.0
+          }
+        },
+        {
+          "frameNum": 2,
+          "metrics": {
+            "psnr_y": 29.347151,
+            "psnr_cb": 42.110204,
+            "psnr_cr": 42.110204,
+            "vmaf": 100.0
+          }
+        },
+        {
+          "frameNum": 3,
+          "metrics": {
+            "psnr_y": 22.969732,
+            "psnr_cb": 20.172003,
+            "psnr_cr": 27.30295,
+            "vmaf": 100.0
+          }
+        }
+      ]
+    },
+    {
+      "name": "feature/active",
+      "args": [
+        "-v",
+        "info",
+        "-f",
+        "rawvideo",
+        "-pixel_format",
+        "yuv420p",
+        "-video_size",
+        "128x128",
+        "-framerate",
+        "4",
+        "-i",
+        "/in",
+        "-f",
+        "rawvideo",
+        "-pixel_format",
+        "yuv420p",
+        "-video_size",
+        "128x128",
+        "-framerate",
+        "4",
+        "-i",
+        "/in2",
+        "-filter_complex",
+        "[0:v][1:v]libvmaf=n_threads=1:log_fmt=json:log_path=/stats:feature=name=float_ssim",
+        "-fps_mode",
+        "passthrough",
+        "-pix_fmt",
+        "yuv420p",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "frames": [
+        {
+          "frameNum": 0,
+          "metrics": {
+            "float_ssim": 1.0,
+            "vmaf": 97.4286
+          }
+        },
+        {
+          "frameNum": 1,
+          "metrics": {
+            "float_ssim": 0.996302,
+            "vmaf": 100.0
+          }
+        },
+        {
+          "frameNum": 2,
+          "metrics": {
+            "float_ssim": 0.984837,
+            "vmaf": 100.0
+          }
+        },
+        {
+          "frameNum": 3,
+          "metrics": {
+            "float_ssim": 0.940073,
+            "vmaf": 100.0
+          }
+        }
+      ]
+    }
+  ]
+}

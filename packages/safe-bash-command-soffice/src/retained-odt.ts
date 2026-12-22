@@ -238,7 +238,10 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
             const lines = part.text.split("\n");
             for (const [index, text] of lines.entries()) {
               if (index) paragraph += `<w:r>${properties}<w:br/></w:r>`;
-              if (text) paragraph += `<w:r>${properties}<w:t xml:space="preserve">${escapeHtmlText(text)}</w:t></w:r>`;
+              for (const [tab, chunk] of text.split("\t").entries()) {
+                if (tab) paragraph += `<w:r>${properties}<w:tab/></w:r>`;
+                if (chunk) paragraph += `<w:r>${properties}<w:t xml:space="preserve">${escapeHtmlText(chunk)}</w:t></w:r>`;
+              }
             }
           }
         }

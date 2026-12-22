@@ -271,7 +271,8 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
             }
           }
           if (!hidden && name === "line-break") story.add("\n", style);
-          if (!hidden && (name === "tab" || name === "s")) story.add(" ", style);
+          if (!hidden && name === "tab") story.add("\t", style);
+          if (!hidden && name === "s") story.add(" ", style);
         } else if (token.kind === "end-name" && scope >= 0) {
           const bytes = await storage.read(scope, 20), saved = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
           scope = saved.getFloat64(0); size = saved.getFloat64(8); bold = Boolean(saved.getUint8(16)); underline = saved.getUint8(17) > 1 ? saved.getUint8(17) : Boolean(saved.getUint8(17)); italic = Boolean(saved.getUint8(18)); strike = saved.getUint8(19) & 8 ? "double" : Boolean(saved.getUint8(19) & 1); hidden = Boolean(saved.getUint8(19) & 2); smallCaps = Boolean(saved.getUint8(19) & 16);

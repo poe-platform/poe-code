@@ -1,0 +1,151 @@
+{
+  "oracle": "@matbee/libreoffice-converter@2.7.2 WASM",
+  "docxEvidenceSHA256": "68214a0dfeb27f02bf35baac171b753687699ba6f33644dd60396806c8a2504b",
+  "rtfEvidenceSHA256": "b8381e25778c95cf0de5645c426d8b67c2a920fcddb450b10b3b0f6fde1ff38f",
+  "cases": [
+    {
+      "file": "header-arial-plain.odt",
+      "story": "header",
+      "font": "Arial",
+      "text": "Alpha Beta"
+    },
+    {
+      "file": "header-arial-one.odt",
+      "story": "header",
+      "font": "Arial",
+      "text": "Alpha\tBeta"
+    },
+    {
+      "file": "header-arial-two.odt",
+      "story": "header",
+      "font": "Arial",
+      "text": "Alpha\t\tBeta"
+    },
+    {
+      "file": "header-arial-leading.odt",
+      "story": "header",
+      "font": "Arial",
+      "text": "\tBeta"
+    },
+    {
+      "file": "footer-arial-plain.odt",
+      "story": "footer",
+      "font": "Arial",
+      "text": "Alpha Beta"
+    },
+    {
+      "file": "footer-arial-one.odt",
+      "story": "footer",
+      "font": "Arial",
+      "text": "Alpha\tBeta"
+    },
+    {
+      "file": "footer-arial-two.odt",
+      "story": "footer",
+      "font": "Arial",
+      "text": "Alpha\t\tBeta"
+    },
+    {
+      "file": "footer-arial-leading.odt",
+      "story": "footer",
+      "font": "Arial",
+      "text": "\tBeta"
+    },
+    {
+      "file": "header-times-plain.odt",
+      "story": "header",
+      "font": "Times New Roman",
+      "text": "Alpha Beta"
+    },
+    {
+      "file": "header-times-one.odt",
+      "story": "header",
+      "font": "Times New Roman",
+      "text": "Alpha\tBeta"
+    },
+    {
+      "file": "header-times-two.odt",
+      "story": "header",
+      "font": "Times New Roman",
+      "text": "Alpha\t\tBeta"
+    },
+    {
+      "file": "header-times-leading.odt",
+      "story": "header",
+      "font": "Times New Roman",
+      "text": "\tBeta"
+    },
+    {
+      "file": "footer-times-plain.odt",
+      "story": "footer",
+      "font": "Times New Roman",
+      "text": "Alpha Beta"
+    },
+    {
+      "file": "footer-times-one.odt",
+      "story": "footer",
+      "font": "Times New Roman",
+      "text": "Alpha\tBeta"
+    },
+    {
+      "file": "footer-times-two.odt",
+      "story": "footer",
+      "font": "Times New Roman",
+      "text": "Alpha\t\tBeta"
+    },
+    {
+      "file": "footer-times-leading.odt",
+      "story": "footer",
+      "font": "Times New Roman",
+      "text": "\tBeta"
+    },
+    {
+      "file": "header-courier-plain.odt",
+      "story": "header",
+      "font": "Courier New",
+      "text": "Alpha Beta"
+    },
+    {
+      "file": "header-courier-one.odt",
+      "story": "header",
+      "font": "Courier New",
+      "text": "Alpha\tBeta"
+    },
+    {
+      "file": "header-courier-two.odt",
+      "story": "header",
+      "font": "Courier New",
+      "text": "Alpha\t\tBeta"
+    },
+    {
+      "file": "header-courier-leading.odt",
+      "story": "header",
+      "font": "Courier New",
+      "text": "\tBeta"
+    },
+    {
+      "file": "footer-courier-plain.odt",
+      "story": "footer",
+      "font": "Courier New",
+      "text": "Alpha Beta"
+    },
+    {
+      "file": "footer-courier-one.odt",
+      "story": "footer",
+      "font": "Courier New",
+      "text": "Alpha\tBeta"
+    },
+    {
+      "file": "footer-courier-two.odt",
+      "story": "footer",
+      "font": "Courier New",
+      "text": "Alpha\t\tBeta"
+    },
+    {
+      "file": "footer-courier-leading.odt",
+      "story": "footer",
+      "font": "Courier New",
+      "text": "\tBeta"
+    }
+  ]
+}

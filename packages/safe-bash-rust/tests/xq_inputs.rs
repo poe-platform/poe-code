@@ -4,6 +4,47 @@ use safe_bash_rust::{MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
+fn xq_owns_xml_input_diagnostics_but_keeps_jq_filter_diagnostics() {
+    let fs = MemoryVfs::new();
+    let mut sh = Shell::new(Arc::new(fs.fuse()), ShellOptions::default());
+    for (bytes, diagnostic) in [
+        (&b""[..], "Invalid XML: incomplete document"),
+        (&[0xff][..], "XML input must be valid UTF-8"),
+        (&[0xff, 0xfe, 0x3c][..], "XML input must be valid UTF-16LE"),
+        (
+            &[0xfe, 0xff, 0xd8, 0][..],
+            "XML input must be valid UTF-16BE",
+        ),
+    ] {
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input",
+            bytes,
+            &Default::default(),
+        ))
+        .unwrap();
+        for (source, stdout) in [("xq -c . /input", ""), ("xq -nc 7 /input", "7\n")] {
+            let result = sh.exec(source).unwrap();
+            assert_eq!(result.exit_code, 1, "{source}: {result:?}");
+            assert_eq!(result.stdout, stdout, "{source}");
+            assert_eq!(result.stderr, format!("xq: {diagnostic}\n"), "{source}");
+        }
+    }
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input",
+        b"<r>ok</r>",
+        &Default::default(),
+    ))
+    .unwrap();
+    for source in ["xq '. |' /input", "xq 'error(\"failure\")' /input"] {
+        let result = sh.exec(source).unwrap();
+        assert_ne!(result.exit_code, 0, "{source}");
+        assert!(result.stderr.starts_with("jq: "), "{source}: {result:?}");
+    }
+}
+
+#[test]
 fn xq_input_reads_one_document_without_draining_later_operands() {
     let fs = MemoryVfs::new();
     run_fuse_future(write_fuse_file(
@@ -42,7 +83,7 @@ fn xq_reports_missing_file_before_xml_conversion_failure() {
             "xq -c . xml missing",
             1,
             "{\"r\":\"ok\"}\n",
-            "jq: Invalid XML: incomplete document\n",
+            "xq: Invalid XML: incomplete document\n",
         ),
         (
             "xq -nc input missing",
@@ -60,7 +101,7 @@ fn xq_reports_missing_file_before_xml_conversion_failure() {
             "xq -nc 7 missing",
             1,
             "7\n",
-            "jq: Invalid XML: incomplete document\n",
+            "xq: Invalid XML: incomplete document\n",
         ),
         ("xq -nc 'try input catch halt' missing", 0, "", ""),
     ] {
@@ -127,7 +168,7 @@ fn xq_reports_open_errors_without_suppressing_the_conversion_failure() {
         assert_eq!(
             result.stderr,
             format!(
-                "jq: error: Could not open file {path}: {description}\njq: Invalid XML: incomplete document\n"
+                "jq: error: Could not open file {path}: {description}\nxq: Invalid XML: incomplete document\n"
             )
         );
     }

@@ -1210,6 +1210,8 @@ fn cmd_jq_core(
     };
     const JQ_HELP: &str = "jq - commandline JSON processor [version 1.7.1]\n\nUsage:\tjq [options] <jq filter> [file...]\n\tjq [options] --args <jq filter> [strings...]\n\tjq [options] --jsonargs <jq filter> [JSON_TEXTS...]\n";
     let diagnostic = |message: &str| format!("jq: {}\n", jq_input::diagnostic(message, 1000));
+    let input_diagnostic = |message: &str| format!("{}: {}\n",
+        if xml_input { "xq" } else { "jq" }, jq_input::diagnostic(message, 1000));
     let mut raw_output = false;
     let mut raw_output0 = false;
     let mut ascii_output = false;
@@ -1532,7 +1534,7 @@ fn cmd_jq_core(
                             Ok(Some(_)) => {}
                             Ok(None) => break,
                             Err((code, msg)) => {
-                                terminal = diagnostic(&msg);
+                                terminal = input_diagnostic(&msg);
                                 status = code;
                                 break;
                             }
@@ -1559,7 +1561,7 @@ fn cmd_jq_core(
                     break;
                 }
                 Err((code, msg)) => {
-                    terminal = diagnostic(&msg);
+                    terminal = input_diagnostic(&msg);
                     status = code;
                     break;
                 }
@@ -57087,7 +57089,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             try_run_structured_command("xq", &args(&["."]), "<a></b>", "/work", &env, &vfs, &ExecutionBudget::default())
                 .unwrap();
         assert_eq!(xq_bad_xml.exit_code, 1);
-        assert!(xq_bad_xml.stderr.starts_with("jq: Invalid XML:"));
+        assert!(xq_bad_xml.stderr.starts_with("xq: Invalid XML:"));
 
         let yq_bad =
             try_run_structured_command("yq", &args(&["--bogus"]), "", "/work", &env, &vfs, &ExecutionBudget::default()).unwrap();

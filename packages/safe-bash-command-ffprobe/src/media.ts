@@ -1146,7 +1146,10 @@ function parseProbeArguments(args: readonly string[]) {
     else if (arg === "-show_data_hash") showDataHash = packetHashAlgorithm(value());
     else if (booleanArg === "-unit") unit = enabled;
     else if (booleanArg === "-show_data") showData = enabled;
-    else if (booleanArg === "-show_packets") showPackets = enabled;
+    else if (booleanArg === "-show_packets") {
+      showPackets = enabled;
+      if (enabled) showEntries?.push("packets");
+    }
     else if (booleanArg === "-show_frames") showFrames = enabled;
     else if (booleanArg === "-show_chapters") showChapters = enabled;
     else if (booleanArg === "-show_programs") showPrograms = enabled;

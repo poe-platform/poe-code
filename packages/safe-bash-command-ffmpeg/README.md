@@ -12,6 +12,7 @@ flowchart LR
 
 | Task                      | Use                                                     |
 | ------------------------- | ------------------------------------------------------- |
+| Apply a pyramid 3D cube lookup | `-vf "lut3d=file=/map.cube:interp=pyramid:clut=first"` interpolates the cube face selected by the two largest RGB fractions, then adds the remaining corner contribution; `interp=3` is equivalent and `clut=all` gives the same static-file result. RGB clips and truncates to bytes while alpha and frame timing stay unchanged. |
 | Apply a nearest 3D cube lookup | `-vf "lut3d=file=/map.cube:interp=nearest:clut=first"` selects the nearest RGB corner from normalized, red-fastest `LUT_3D_SIZE` cube rows; `interp=0` is equivalent and `clut=all` gives the same static-file result. RGB clips and truncates to bytes; alpha and frame timing are preserved. |
 | Apply a trilinear 3D cube lookup | `-vf "lut3d=file=/map.cube:interp=trilinear:clut=first"` blends all eight neighboring RGB corners; `interp=1` is equivalent and `clut=all` gives the same static-file result. RGB clips and truncates to bytes; alpha and frame timing are preserved. |
 | Apply a nearest 1D cube lookup | `-vf "lut1d=file=/map.cube:interp=nearest"` (8-bit RGB/RGBA; `interp=0` is equivalent; normalized `LUT_1D_SIZE` cube rows; RGB values are clipped and truncated to bytes, alpha and timing are preserved) |

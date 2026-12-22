@@ -16,8 +16,9 @@ export async function lut3d(
     else throw new Error(`lut3d: unsupported option ${option}`);
   }
   if (!filename) throw new Error("lut3d: requires a cube file");
-  if (!["nearest", "0", "trilinear", "1"].includes(interpolation)) throw new Error("lut3d: unsupported interpolation");
+  if (!["nearest", "0", "trilinear", "1", "pyramid", "3"].includes(interpolation)) throw new Error("lut3d: unsupported interpolation");
   if (!["first", "0", "all", "1"].includes(clut)) throw new Error("lut3d: unsupported clut mode");
+  const pyramid = interpolation === "pyramid" || interpolation === "3";
   const nearest = interpolation === "nearest" || interpolation === "0";
   await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
   let scratchBytes = 0, outputBytes = 0;
@@ -83,7 +84,38 @@ export async function lut3d(
           for (let channel = 0; channel < 3; channel++) {
             const index = corner + channel;
             let value = lut[index]!;
-            if (!nearest) {
+            if (pyramid) {
+              const x = Math.fround(red - r), y = Math.fround(green - g), z = Math.fround(blue - b);
+              const white = lut[index + dr + dg + db]!;
+              let cr: number, cg: number, cb: number, cross: number;
+              if (y > x && z > x) {
+                const c001 = lut[index + db]!, c010 = lut[index + dg]!, c011 = lut[index + dg + db]!;
+                cr = Math.fround(white - c011);
+                cg = Math.fround(c010 - value);
+                cb = Math.fround(c001 - value);
+                cross = Math.fround(Math.fround(Math.fround(c011 - c001) - c010) + value);
+                cross = Math.fround(Math.fround(cross * y) * z);
+              } else if (x > y && z > y) {
+                const c001 = lut[index + db]!, c100 = lut[index + dr]!, c101 = lut[index + dr + db]!;
+                cr = Math.fround(c100 - value);
+                cg = Math.fround(white - c101);
+                cb = Math.fround(c001 - value);
+                cross = Math.fround(Math.fround(Math.fround(c101 - c001) - c100) + value);
+                cross = Math.fround(Math.fround(cross * x) * z);
+              } else {
+                const c100 = lut[index + dr]!, c010 = lut[index + dg]!, c110 = lut[index + dr + dg]!;
+                cr = Math.fround(c100 - value);
+                cg = Math.fround(c010 - value);
+                cb = Math.fround(white - c110);
+                cross = Math.fround(Math.fround(Math.fround(c110 - c100) - c010) + value);
+                cross = Math.fround(Math.fround(cross * x) * y);
+              }
+              // Preserve FFmpeg's float32 sum order, including its face selection on ties.
+              value = Math.fround(value + Math.fround(cr * x));
+              value = Math.fround(value + Math.fround(cg * y));
+              value = Math.fround(value + Math.fround(cb * z));
+              value = Math.fround(value + cross);
+            } else if (!nearest) {
               // Blend red, green, then blue in FFmpeg's float32 operation order.
               const c00 = mix(value, lut[index + dr]!, red - r);
               const c10 = mix(lut[index + dg]!, lut[index + dg + dr]!, red - r);

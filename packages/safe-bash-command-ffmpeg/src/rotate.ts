@@ -24,7 +24,7 @@ export async function rotateYuvFrame(
   if (!source || source.rgba !== frame.data || source.width !== frame.width || source.height !== frame.height) return undefined;
   // AVPixelFormat's planar 8-bit YUV layouts and little-endian 10-bit YUV420.
   const subsampling: Record<number, readonly [number, number]> = {
-    0: [2, 2], 4: [2, 1], 5: [1, 1], 12: [2, 2], 13: [2, 1], 14: [1, 1], 62: [2, 2]
+    0: [2, 2], 4: [2, 1], 5: [1, 1], 12: [2, 2], 13: [2, 1], 14: [1, 1], 62: [2, 2], 79: [1, 1]
   };
   const sampling = subsampling[source.format];
   if (!sampling) return undefined;
@@ -33,7 +33,8 @@ export async function rotateYuvFrame(
   const outputChromaWidth = Math.ceil(outputWidth / sampling[0]);
   const outputChromaHeight = Math.ceil(outputHeight / sampling[1]);
   const tenBit = source.format === 62;
-  const size = (outputWidth * outputHeight + 2 * outputChromaWidth * outputChromaHeight) * (tenBit ? 2 : 1);
+  const alpha = source.format === 79;
+  const size = ((alpha ? 2 : 1) * outputWidth * outputHeight + 2 * outputChromaWidth * outputChromaHeight) * (tenBit ? 2 : 1);
   budget.allocateMemory(size + outputWidth * outputHeight * 4);
   const pixels = new Uint8Array(size);
   const input10 = tenBit ? new DataView(source.pixels.buffer, source.pixels.byteOffset, source.pixels.byteLength) : undefined;
@@ -44,13 +45,13 @@ export async function rotateYuvFrame(
   const cos = fixedSin(fixedAngle + Math.trunc(3294199 / 2));
   let offset = 0;
   let outputOffset = 0;
-  for (let plane = 0; plane < 3; plane++) {
+  for (let plane = 0; plane < (alpha ? 4 : 3); plane++) {
     const width = plane === 0 ? frame.width : chromaWidth;
     const height = plane === 0 ? frame.height : chromaHeight;
     const destWidth = plane === 0 ? outputWidth : outputChromaWidth;
     const destHeight = plane === 0 ? outputHeight : outputChromaHeight;
     // FFmpeg scales normalized fill colors across the entire sample range.
-    const fill = Math.round((source.fullRange ? (plane === 0 ? 0 : 0.5)
+    const fill = plane === 3 ? 255 : Math.round((source.fullRange ? (plane === 0 ? 0 : 0.5)
       : (plane === 0 ? 16 : 128) / 255) * (tenBit ? 1023 : 255));
     const xi = Math.trunc(-(destWidth - 1) * cos / 2);
     const yi = Math.trunc((destWidth - 1) * sin / 2);

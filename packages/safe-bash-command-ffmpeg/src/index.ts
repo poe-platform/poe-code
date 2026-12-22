@@ -4315,7 +4315,7 @@ async function applyVideoFilterChain(
           const format = next?.startsWith("format=")
             ? next.slice("format=".length).replace("pix_fmts=", "")
             : next === undefined ? output?.pixelFormat : undefined;
-          if (format === "yuv420p" || format === "yuv422p") {
+          if (format === "yuv420p" || format === "yuv422p" || (format === "yuv444p" && named.flags === "bilinear")) {
             const scaled = await scaleYuv444(f, targetW, targetH, format, named.flags, budget, signal);
             if (scaled) return scaled;
           }

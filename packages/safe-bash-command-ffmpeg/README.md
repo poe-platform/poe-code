@@ -237,7 +237,7 @@ Stereo modes also accept FFmpeg numeric values: `stereo3d=in=18:out=14` matches 
 
 `-layouts` lists portable individual audio channels and standard channel decompositions without opening media or reading stdin. `aformat=channel_layouts=5.1` and `aresample=ochl=5.1` accept named 7.1 input, preserving front speakers and LFE while mixing each side speaker into its back speaker at √½ gain. `aformat=channel_layouts=5.1` and `aresample=ochl=5.1` also downmix named 6.1 input: front speakers and LFE remain intact, side speakers become back speakers, and the back-center channel is split between them.
 
-`scale=640:360:flags=bicubic:param0=0.5:param1=0.25` tunes the bicubic kernel. `param0` (B) and `param1` (C) accept floating-point values independently; omitted values default to 0 and 0.6. Unchanged dimensions preserve the original samples.
+`scale=640:360:flags=bicubic:param0=0.5:param1=0.25` tunes the bicubic kernel. `param0` (B) and `param1` (C) accept floating-point values independently; omitted values default to 0 and 0.6. Unchanged dimensions preserve the original samples. `scale=12:12:flags=bilinear` resamples 8-bit YUV444P planes directly when keeping YUV444P output, preserving native luma and chroma.
 
 `zscale=w=12:h=8` resizes native 8-bit YUV444P planes with bilinear filtering. `width`/`height` and `size=12x8`/`s=12x8` are aliases; dimension expressions accept `iw` and `ih`. Use `filter=point` (or `f=point`) for nearest sampling. Unchanged dimensions preserve the original samples.
 

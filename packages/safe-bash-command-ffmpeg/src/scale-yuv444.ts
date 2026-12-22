@@ -3,7 +3,7 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { scaleWeights } from "./scale.js";
 
 export async function scaleYuv444(
-  frame: MediaVideoFrame, width: number, height: number, format: "yuv420p" | "yuv422p",
+  frame: MediaVideoFrame, width: number, height: number, format: "yuv420p" | "yuv422p" | "yuv444p",
   algorithm: "area" | "bilinear" | "lanczos", budget: MediaBudgetTracker, signal?: AbortSignal
 ): Promise<MediaVideoFrame | undefined> {
   const source = frame.native;
@@ -11,7 +11,7 @@ export async function scaleYuv444(
       source.width !== frame.width || source.height !== frame.height) return undefined;
   signal?.throwIfAborted();
   budget.checkCpu();
-  const chromaWidth = Math.ceil(width / 2);
+  const chromaWidth = format === "yuv444p" ? width : Math.ceil(width / 2);
   const chromaHeight = format === "yuv420p" ? Math.ceil(height / 2) : height;
   const pixelBytes = width * height + 2 * chromaWidth * chromaHeight;
   const outputBytes = pixelBytes + width * height * 4;
@@ -36,6 +36,15 @@ export async function scaleYuv444(
       // swscale carries coefficient rounding error across each filter row.
       for (const [weights, precision] of [[horizontal, 16384], [vertical, 4096]] as const) {
         for (const taps of weights) {
+          // Edge samples share one coefficient in swscale's planar kernel.
+          if (format === "yuv444p") {
+            for (let i = taps.length - 1; i > 0; i--) {
+              if (taps[i]!.index === taps[i - 1]!.index) {
+                taps[i - 1]!.weight += taps[i]!.weight;
+                taps.splice(i, 1);
+              }
+            }
+          }
           let error = 0;
           for (const tap of taps) {
             const value = tap.weight * precision + error;
@@ -44,9 +53,15 @@ export async function scaleYuv444(
           }
         }
       }
+      const verticalTaps = vertical.reduce((max, taps) => Math.max(max,
+        taps.reduce((count, tap) => count + Number(tap.weight !== 0), 0)), 0);
+      const verticalSize = verticalTaps === 1 ? 1 : Math.ceil(verticalTaps / 2) * 2;
       for (let y = 0; y < outputHeight; y++) {
+        // FFmpeg's default x86 planar kernel truncates each vertical product.
+        // Its last two rows and single-tap filters use full-precision rounding.
+        const truncate = format === "yuv444p" && verticalSize > 1 && y < outputHeight - 2;
         for (let x = 0; x < outputWidth; x++) {
-          let value = 0;
+          let value = truncate ? 4 + Math.floor((verticalSize - 1) / 2) : 262144;
           for (const row of vertical[y]!) {
             let horizontalValue = 0;
             for (const column of horizontal[x]!) {
@@ -58,16 +73,17 @@ export async function scaleYuv444(
               horizontalValue += source.pixels[inputOffset + row.index * frame.width + column.index]! * column.weight;
             }
             // Keep signed 15-bit intermediates until the final 8-bit clipping.
-            value += Math.min(32767, Math.floor(horizontalValue / 128)) * row.weight;
+            const product = Math.min(32767, Math.floor(horizontalValue / 128)) * row.weight;
+            value += truncate ? Math.floor(product / 65536) : product;
           }
-          pixels[outputOffset + y * outputWidth + x] = Math.max(0, Math.min(255, Math.floor((value + 262144) / 524288)));
+          pixels[outputOffset + y * outputWidth + x] = Math.max(0, Math.min(255, Math.floor(value / (truncate ? 8 : 524288))));
         }
       }
       outputOffset += outputWidth * outputHeight;
     }
     signal?.throwIfAborted();
     budget.checkCpu();
-    const native = { ...source, width, height, pixels, format: format === "yuv420p" ? 0 : 4 };
+    const native = { ...source, width, height, pixels, format: format === "yuv420p" ? 0 : format === "yuv422p" ? 4 : 5 };
     const data = scaleVideoPicture({ ...frame, width, height, native }, width, height)!;
     completed = true;
     return { ...frame, width, height, data, native: { ...native, rgba: data } };

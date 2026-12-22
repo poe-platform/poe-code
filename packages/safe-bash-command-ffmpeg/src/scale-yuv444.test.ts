@@ -18,7 +18,8 @@ async function resize(reference: typeof references[number], options: FfmpegComma
   return { result, stderr, bytes: volume.readFileSync("/out") as Buffer };
 }
 
-// Complete two-frame outputs recorded with FFmpeg 7.0.2 -cpuflags 0.
+// Complete two-frame FFmpeg 7.0.2 recordings: default x86 for same-format
+// bilinear scaling, -cpuflags 0 for YUV420P/YUV422P conversion.
 for (const reference of references) {
   it(`scales native YUV444 ${reference.name}`, async () => {
     const { result, stderr, bytes } = await resize(reference);
@@ -40,9 +41,9 @@ for (const limits of [{ maxPixelsPerFrame: 255 }, { maxOutputBytes: 767 }, { max
   });
 }
 
-for (const format of ["yuv420p", "yuv422p"]) {
+for (const format of ["yuv420p", "yuv422p", "yuv444p"]) {
   it(`negotiates ${format} through an explicit format filter`, async () => {
-    const reference = references.find(reference => reference.name === `1/${format}/checker/up-lanczos`)!;
+    const reference = references.find(reference => reference.name === (format === "yuv444p" ? "yuv444p/8/bilinear" : `1/${format}/checker/up-lanczos`))!;
     const args = [...reference.args];
     const index = args.indexOf("-vf") + 1;
     args[index] += `,format=pix_fmts=${format}`;
@@ -67,3 +68,14 @@ it("keeps unchanged geometry on the existing format conversion path", async () =
     assert.deepEqual(scaled.bytes, control.bytes);
   }
 });
+
+for (const limits of [{ maxPixelsPerFrame: 143 }, { maxOutputBytes: 863 },
+  { maxMemoryBytes: 1 }, { maxFrames: 1 }, { maxSamplesPerTrack: 1 }]) {
+  it(`same-format bilinear scaling bounds ${Object.keys(limits)[0]} before publishing`, async () => {
+    const reference = references.find(reference => reference.name === "yuv444p/8/bilinear")!;
+    const { result, bytes, stderr } = await resize(reference, { limits });
+    assert.notEqual(result.exitCode, 0, stderr);
+    assert.ok(stderr.includes(Object.keys(limits)[0]!), stderr);
+    assert.equal(bytes.toString(), "KEEP");
+  });
+}

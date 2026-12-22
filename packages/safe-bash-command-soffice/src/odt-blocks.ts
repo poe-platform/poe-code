@@ -299,7 +299,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     const localName = attribute(element, "style-name");
     const local = word && localName !== undefined ? styles.get(`graphic:${localName}`)?.children.find(child => child.localName === "graphic-properties") : undefined;
     const imageOpacity = odtPictureOpacity(local && attribute(local, "image-opacity"));
-    const tone = local ? odtPictureTone(attribute(local, "luminance"), attribute(local, "contrast"), attribute(local, "green")) : undefined;
+    const tone = local ? odtPictureTone(attribute(local, "luminance"), attribute(local, "contrast"), attribute(local, "green"), attribute(local, "red")) : undefined;
     if (tone || colorMode === "greyscale" || colorMode === "watermark" || colorMode?.trim() === "mono") {
       const decoded = imageBytes[0] === 137 ? decodePngImage(imageBytes) : decodeJpegImage(imageBytes);
       if (tone) applyPictureTone(decoded.data, tone);

@@ -1,0 +1,92 @@
+[
+  {
+    "name": "png-baseline",
+    "kind": "png",
+    "sha256": "e1483562cd7cf045b6a4773f17a43dc0279e6627baf382271ec07e78d44e569e",
+    "size": [
+      24,
+      12
+    ],
+    "rgbSHA256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+  },
+  {
+    "name": "png-red-plus25",
+    "kind": "png",
+    "sha256": "d3bd0352299d9dbd768886c714b84bf586cfa2578a485cbaa4df74535722dc07",
+    "size": [
+      24,
+      12
+    ],
+    "rgbSHA256": "6da7df47993d736e648acaca97fd5f210f12353ea0769b6f166ea137a79df056"
+  },
+  {
+    "name": "png-red-minus25",
+    "kind": "png",
+    "sha256": "7e405c55a092070df4f1ffca202ac20ea6d1d2b3be90870a9dc0e758d8fafa1b",
+    "size": [
+      24,
+      12
+    ],
+    "rgbSHA256": "84e575f3271c95175ac447c68c5ad97bedb6c82fe465c4f6f8ebd71c5f0d509f"
+  },
+  {
+    "name": "jpeg-baseline",
+    "kind": "jpeg",
+    "sha256": "91038d95824e6c1b51fdd24dab02d5cff9173559c41367f46903cc4c4d0d6d80",
+    "size": [
+      24,
+      12
+    ],
+    "rgbSHA256": "5036dabfe1709a38a684ca9ae1cecc84067d530fabef6444edc691a0c4a68f21"
+  },
+  {
+    "name": "jpeg-red-plus25",
+    "kind": "jpeg",
+    "sha256": "f4aa723552d4ebbf2ee13db2964c49c1171434d5b703d9bc13222078fe548774",
+    "size": [
+      24,
+      12
+    ],
+    "rgbSHA256": "033fbda755c9bc95067481ac731d0b214ba75fbcdd583939830debe684523b40"
+  },
+  {
+    "name": "jpeg-red-minus25",
+    "kind": "jpeg",
+    "sha256": "dbbf5b3dd9db1785df680e2dc6c70ab0cabd2d49194463b9442499c08a0c1051",
+    "size": [
+      24,
+      12
+    ],
+    "rgbSHA256": "3a0a764b15da21678b7d404591c123cc3eadb4657242c972e85dce0774138140"
+  },
+  {
+    "name": "png-red-inherited",
+    "kind": "png",
+    "sha256": "4021a8ec97228b8cfeb3339e79d662f1baef9e9f322374f6b176169a640cfcb0",
+    "size": [
+      24,
+      12
+    ],
+    "rgbSHA256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+  },
+  {
+    "name": "png-red-override",
+    "kind": "png",
+    "sha256": "8d3b8495cf8bb8c0708617a4c927cfc0943a07e62394d1d35510a3befb99930c",
+    "size": [
+      24,
+      12
+    ],
+    "rgbSHA256": "84e575f3271c95175ac447c68c5ad97bedb6c82fe465c4f6f8ebd71c5f0d509f"
+  },
+  {
+    "name": "png-red-reset",
+    "kind": "png",
+    "sha256": "1028e5a16268ce202ea0ecdea4d905864e057ee962c82bc256d937e797a1a2dc",
+    "size": [
+      24,
+      12
+    ],
+    "rgbSHA256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+  }
+]

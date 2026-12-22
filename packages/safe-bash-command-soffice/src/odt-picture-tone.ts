@@ -4,8 +4,8 @@ import {yieldTurn} from "safe-bash-contracts/yield";
 import type {SofficeSnapshot} from "./retained-input.js";
 import {RetainedSpans} from "./retained-spans.js";
 
-export function odtPictureTone(luminance?: string, contrast?: string, green?: string): Uint8Array | undefined {
-  const [brightness, amount, greenAmount] = [luminance, contrast, green].map(value => {
+export function odtPictureTone(luminance?: string, contrast?: string, green?: string, red?: string): Uint8Array | undefined {
+  const [brightness, amount, greenAmount, redAmount] = [luminance, contrast, green, red].map(value => {
     if (value === undefined) return 0;
     const text = value.trim(), number = Number(text.slice(0, -1));
     if (text.length > 64 || !text.endsWith("%") || !text.slice(0, -1).trim()
@@ -13,13 +13,13 @@ export function odtPictureTone(luminance?: string, contrast?: string, green?: st
       throw new Error("Invalid ODT picture tone");
     return number;
   });
-  if (!brightness && !amount && !greenAmount) return undefined;
+  if (!brightness && !amount && !greenAmount && !redAmount) return undefined;
   // Writer adds brightness and channel offsets after contrast, then rounds/clamps once.
   const slope = amount! >= 0 ? 128 / (128 - 1.27 * amount!) : (128 + 1.27 * amount!) / 128;
   const offset = brightness! * 2.55 + 128 - slope * 128;
   // Retain one 256-entry lookup per RGB channel; alpha is unchanged.
   return Uint8Array.from({length: 3 * 256}, (_, index) => {
-    const channelOffset = index >= 256 && index < 512 ? greenAmount! * 2.55 : 0;
+    const channelOffset = index < 256 ? redAmount! * 2.55 : index < 512 ? greenAmount! * 2.55 : 0;
     return Math.max(0, Math.min(255, Math.round(index % 256 * slope + (offset + channelOffset))));
   });
 }

@@ -7,6 +7,11 @@ import { ProviderResolutionError } from "@poe-code/poe-agent";
 import { resolveConfigPath, resolveProjectConfigPath } from "@poe-code/poe-code-config/core";
 import { createPoeAgentProgram, normalizePoeAgentArgv } from "./poe-agent-main.js";
 
+vi.mock("../../packages/poe-agent/src/platform.js", async importOriginal => ({
+  ...await importOriginal<typeof import("../../packages/poe-agent/src/platform.js")>(),
+  openRealFuseFileSystem: async () => (await import("@poe-code/safe-fs/fs/memory")).createMemoryFuseFileSystem()
+}));
+
 vi.mock("@poe-code/agent-spawn", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@poe-code/agent-spawn")>();
   return {

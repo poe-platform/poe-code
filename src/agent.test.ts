@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { readFileSync } from "node:fs";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
@@ -57,9 +58,13 @@ describe("public composable agent API", () => {
       ]
     };
 
-    const result = await agent().model("application/model").use(plugin).run("Respond");
-
-    expect(result.output).toBe("ready");
+    const fs = createMemoryFuseFileSystem();
+    try {
+      const result = await agent({ fs }).model("application/model").use(plugin).run("Respond");
+      expect(result.output).toBe("ready");
+    } finally {
+      await fs.destroy();
+    }
   });
 
   it("publishes a focused agent subpath", () => {

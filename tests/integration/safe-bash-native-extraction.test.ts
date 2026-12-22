@@ -6,12 +6,14 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { createMountFuseFileSystem } from "@poe-code/safe-fs";
 import { mkdirFusePath, renameFusePath, symlinkFusePath } from "@poe-code/safe-fs";
 import { readFuseDirectory, readFuseFile, resolveFusePath, statFusePath, writeFuseFile } from "@poe-code/safe-fs";
-import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
-import { loadNativeSeekBinding } from "@poe-code/safe-fs/testing/native";
+import { openRealFuseFileSystem } from "../../packages/safe-fs/src/fs/real/fuse.js";
+import { loadNativeSeekBinding } from "../../packages/safe-fs/src/node/native-seek.js";
 import { nativeRealBinding } from "./helpers/native-real-binding.js";
 
 
 
+
+vi.mock("../../packages/safe-fs/src/node/native-seek.js", () => ({ loadNativeSeekBinding: vi.fn() }));
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -96,9 +98,7 @@ it.each(["file", "directory", "symlink"])("preserves a competing %s during CLI p
 it("refuses archive extraction on a native workspace before creating a host entry", async () => {
   const { backing } = await archiveFixture();
   const binding = nativeRealBinding();
-  const installedBinding = await loadNativeSeekBinding();
-  const originalBinding = { ...installedBinding };
-  Object.assign(installedBinding, binding);
+  vi.mocked(loadNativeSeekBinding).mockResolvedValue(binding);
   try {
     const fs = await openRealFuseFileSystem("/machine");
     const mount = createMountFuseFileSystem([
@@ -114,7 +114,7 @@ it("refuses archive extraction on a native workspace before creating a host entr
       expect(stderr).toContain("filesystem does not support atomic file publication");
       expect(binding.realLookup).not.toHaveBeenCalled();
     } finally { await mount.destroy(); await fs.destroy(); await backing.destroy(); }
-  } finally { Object.assign(installedBinding, originalBinding); }
+  } finally { vi.mocked(loadNativeSeekBinding).mockReset(); }
 });
 
 

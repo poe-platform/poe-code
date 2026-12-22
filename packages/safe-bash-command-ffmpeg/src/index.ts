@@ -17379,6 +17379,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                           const supported = action === "enable" && ["tremolo", "vibrato", "dcshift", "deesser", "adecorrelate"].some(name => target === name || target?.startsWith(`${name}@`))
                             || ["f", "frequency", "g", "gain"].includes(action!)
                               && ["lowpass", "highpass", "bandpass", "bandreject", "allpass", "equalizer", "bass", "lowshelf", "treble", "highshelf", "tiltshelf"].includes(target?.split("@", 1)[0] ?? "")
+                            || ["a0", "a1", "a2", "b0", "b1", "b2"].includes(action!) && (target === "biquad" || target?.startsWith("biquad@"))
                             || ["n", "nb_out_samples", "p", "pad"].includes(action!) && (target === "asetnsamples" || target?.startsWith("asetnsamples@"))
                             || target === "silenceremove" || target?.startsWith("silenceremove@")
                             || ["sigma", "softness", "profile", "adaptive", "percent"].includes(action!) && (target === "afwtdn" || target?.startsWith("afwtdn@"))

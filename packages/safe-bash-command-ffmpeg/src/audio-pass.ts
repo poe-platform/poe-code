@@ -179,6 +179,7 @@ export async function passAudio(
   budget.checkCpu();
   const initialFrequency = options.frequency;
   const initialGain = options.gain;
+  const initialCoefficients = coefficients && { ...coefficients };
   let a0 = 1, a1 = 0, a2 = 0, b0 = 0, b1 = 0, b2 = 0;
   let bypass = false;
   const configure = () => {
@@ -398,6 +399,7 @@ export async function passAudio(
   for (const [index, channel] of channels.entries()) {
     options.frequency = initialFrequency;
     options.gain = initialGain;
+    if (coefficients) Object.assign(coefficients, initialCoefficients);
     configure();
     let nextCommand = 0;
     const applyCommands = (sample: number) => {
@@ -406,8 +408,14 @@ export async function passAudio(
         const command = commands[nextCommand++]!;
         const key = command.action === "f" || command.action === "frequency" ? "frequency"
           : (command.action === "g" || command.action === "gain") && (shelf || equalizer) ? "gain" : undefined;
-        if (!key) continue;
         try {
+          if (coefficients && Object.hasOwn(coefficients, command.action)) {
+            const key = command.action as keyof typeof coefficients;
+            coefficients[key] = parsePassOptions(`${name}=${key}=${command.expression}`).coefficients![key];
+            configure();
+            continue;
+          }
+          if (!key) continue;
           const value = parseFilterExpression(command.expression, name, { PI: Math.PI, E: Math.E, PHI: (1 + Math.sqrt(5)) / 2 });
           if (!Number.isFinite(value) || (key === "frequency" ? value < 0 || value > 999999 : value < -900 || value > 900)) continue;
           options[key] = value;

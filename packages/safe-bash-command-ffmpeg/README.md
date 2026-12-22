@@ -66,7 +66,7 @@ flowchart LR
 | Write raw G.726 audio | `ffmpeg -i /mono.wav -c:a g726 -b:a 32000 -f g726 /out.g726` (8000 Hz mono) |
 | Cut subsonic audio after one second | `ffmpeg -i /input.wav -af "asubcut=enable='gte(t,1)'" /output.wav` (frame-based bypass preserves filter history) |
 | Change subsonic input level during playback | `ffmpeg -i /input.wav -af "asendcmd=c='1 asubcut@cut level 1',asubcut@cut=level=0" /output.wav` (applies at the first eligible audio frame) |
-| Apply an IIR filter | `ffmpeg -i /input.wav -af biquad=a0=1:a1=-0.25:a2=0.125:b0=0.5:b1=0.25:b2=0.125 /output.wav` (independent channel history across audio frames) |
+| Apply an IIR filter | `ffmpeg -i /input.wav -af biquad=a0=1:a1=-0.25:a2=0.125:b0=0.5:b1=0.25:b2=0.125 /output.wav` (independent channel history across audio frames; `asendcmd` can update `a0`–`a2` and `b0`–`b2` at frame boundaries without clearing history) |
 | Adjust spectral audio gain | `ffmpeg -i /input.wav -af "adrc=transfer=p+6:attack=50:release=100" /output.wav` (transfer expressions in dB; `p` preserves gain and `p-6` attenuates; 192-frame delay at 8 kHz, with the original frame count retained) |
 | Tilt the audio spectrum | `ffmpeg -i /input.wav -af tiltshelf=f=1000:t=q:w=0.5:g=6 /output.wav` (boost lows and cut highs around the center frequency) |
 | Shift audio phase | `ffmpeg -i /input.wav -af allpass=f=1000:t=q:w=0.5 /output.wav` (one- or two-pole filtering with per-channel history) |

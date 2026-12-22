@@ -19,6 +19,7 @@ for (const [value, fraction] of [
     const volume = Volume.fromJSON({ "/in": Buffer.from(input) });
     const errors: Uint8Array[] = [];
     const result = await executeWithVolume(createFfmpegCommand(), {
+      command: "ffmpeg",
       args: ["-v", "error", "-f", "rawvideo", "-pixel_format", "rgb24", "-video_size", "8x8", "-framerate", "4", "-i", "/in",
         "-fps_mode", "passthrough", "-c:v", "apng", "-pix_fmt", "rgb24", "-plays", "2",
         ...(value === undefined ? [] : ["-final_delay", value]), "-f", "apng", "/out"],
@@ -53,6 +54,7 @@ for (const value of ["-1", "65536", "1/0", "1/2/3", "bad", ""]) {
     const volume = Volume.fromJSON({ "/in": Buffer.from(input), "/out": "keep" });
     const errors: Uint8Array[] = [];
     const result = await executeWithVolume(createFfmpegCommand(), {
+      command: "ffmpeg",
       args: ["-y", "-f", "rawvideo", "-pixel_format", "rgb24", "-video_size", "8x8", "-i", "/in", "-final_delay", value, "-f", "apng", "/out"],
       cwd: "/", env: {}, signal: new AbortController().signal,
       stdin: (async function* () {})(), stdout: { async write() {} },
@@ -68,7 +70,7 @@ for (const value of ["-1", "65536", "1/0", "1/2/3", "bad", ""]) {
 async function inspectAnimation(bytes: Buffer) {
   const delays: number[][] = [];
   const frames: Buffer[][] = [];
-  let header = Buffer.alloc(0), end = Buffer.alloc(0), plays = 0;
+  let header: Buffer = Buffer.alloc(0), end: Buffer = Buffer.alloc(0), plays = 0;
   for (let offset = 8; offset < bytes.length;) {
     const size = bytes.readUInt32BE(offset);
     const chunk = bytes.subarray(offset, offset + size + 12);

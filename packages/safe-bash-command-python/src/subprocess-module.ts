@@ -227,6 +227,19 @@ class _Popen:
             if self.stdin is not None and not self.stdin.closed:
                 self.stdin.flush()
             self._communicating = True
+            if timeout is None and self.stdin is None and (self.stdout is None) != (self.stderr is None) and self._output_fd is None and self._diagnostic_fd is None:
+                # A lone pipe needs no multiplexing. Preserve bytes or decoded
+                # text already buffered by an earlier public stream read.
+                stream = self.stdout if self.stdout is not None else self.stderr
+                output = stream.read()
+                stream.close()
+                self.wait()
+                if stream is self.stdout:
+                    self._output = output
+                else:
+                    self._diagnostic = output
+                self._communicated = True
+                return self._communication_result()
         deadline = None if timeout is None else _process_time.monotonic() + timeout
         while not self._released:
             remaining = None if deadline is None else deadline - _process_time.monotonic()
@@ -258,6 +271,8 @@ class _Popen:
         def decode(value, capture):
             if not capture:
                 return None
+            if isinstance(value, str):
+                return value
             data = bytes(value)
             return data.decode(self.encoding,self.errors).replace('\r\n','\n').replace('\r','\n') if self.text_mode else data
         return decode(self._output,self._capture_stdout), decode(self._diagnostic,self._capture_stderr)

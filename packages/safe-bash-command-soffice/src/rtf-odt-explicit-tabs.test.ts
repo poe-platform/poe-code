@@ -38,7 +38,12 @@ for (const sample of recorded.records) it(`preserves recorded authored ODT parag
   assert.equal((await runSofficeCli(["--convert-to", "odt", "/input.rtf"], files)).exitCode, 0);
   assert.deepEqual(files.get("/input.rtf"), input);
   const parts = readZipArchiveEntries(files.get("/input.odt")!), actual = inspect(new TextDecoder().decode(parts.get("content.xml"))), before = inspect(sample.before.xml);
-  // PAGE/image structural residuals are explicit in this record; no paragraphs are added here.
+  // Check the restored blank page separately from the authored-stop matrix.
+  if (sample.id === "page-first-authored-stops") {
+    assert.deepEqual(actual.shift(), {characters: [], attributes: [], stops: []});
+    assert.equal(actual[0]!.attributes.find(a => a.name === "fo:break-before")?.value, "page");
+    actual[0]!.attributes = actual[0]!.attributes.filter(a => a.name !== "fo:break-before");
+  }
   assert.deepEqual(actual.map(p => p.stops), sample.expectedStops);
   if (sample.id === "authored-empty-paragraph") {
     const root = parseXml(new TextDecoder().decode(parts.get("content.xml")));

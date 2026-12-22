@@ -42,8 +42,12 @@ for (const sample of recorded.records) it(`preserves recorded body PNG ownership
   const actual = inspect(decode(parts.get("content.xml")!), decode(parts.get("styles.xml")!));
   const before = inspect(sample.before.xml, sample.before.stylesXml), reference = inspect(sample.reference.xml, sample.reference.stylesXml);
   assert.equal(actual.frames.length, sample.pngs.length);
-  assert.deepEqual(actual.styles, before.styles, "all paragraph, tab, text and other style definitions remain exact");
-  assert.deepEqual(actual.nodes.filter(n => n.name === "text:p").map(n => Object.fromEntries(n.attributes.map(a => [a.name, a.value]))), sample.expectedParagraphAttributes);
+  const breakStyles = new Set([...actual.styles].filter(([, style]) => style.children.length === 1 && style.children[0]!.name === "style:paragraph-properties" && style.children[0]!.attributes.length === 1 && attr(style.children[0], "fo:break-before") === "page").map(([name]) => name));
+  const breaks = (document: ReturnType<typeof inspect>) => document.nodes.filter(n => n.name === "text:p").map(n =>
+    document.styles.get(attr(n, "text:style-name"))?.children.some(p => attr(p, "fo:break-before") === "page") ?? false);
+  assert.deepEqual(breaks(actual), breaks(reference), "page breaks retain image paragraph ownership");
+  assert.deepEqual(new Map([...actual.styles].filter(([name]) => !breakStyles.has(name))), before.styles, "all non-break paragraph, tab, text and other style definitions remain exact");
+  assert.deepEqual(actual.nodes.filter(n => n.name === "text:p").map(n => Object.fromEntries(n.attributes.filter(a => a.name !== "text:style-name" || !breakStyles.has(a.value)).map(a => [a.name, a.value]))), sample.expectedParagraphAttributes);
   assert.deepEqual(actual.paragraphs.map(p => p.map(c => c.text).join("")), sample.expectedParagraphs);
   assert.deepEqual(reference.paragraphs.map(p => p.map(c => c.text).join("")), sample.reference.paragraphs);
   if (!sample.residual) assert.deepEqual(sample.expectedParagraphs, sample.reference.paragraphs);

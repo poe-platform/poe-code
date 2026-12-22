@@ -1,0 +1,122 @@
+[
+  {
+    "name": "plain",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 FIRST. MIDDLE.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "e066fb314d5a12bc0a6fb1cc8ca67792f253dfd5e28168410adbdf3aeb102941",
+    "referenceSHA256": "7ad4ece2b710061e064abef4f45e9e21fb4919dbbb6c29eb03c188d71413e959",
+    "paragraphs": [
+      {
+        "text": "FIRST. MIDDLE.",
+        "page": false
+      },
+      {
+        "text": "SECOND.",
+        "page": false
+      }
+    ]
+  },
+  {
+    "name": "middle",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 FIRST.\\page MIDDLE.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "85d5796d4d8947644f1bd10169e11ed3dcd6c125d5693e180bb58a910297073a",
+    "referenceSHA256": "107f1fc6e34111b4139313a2fb2d40a0e4ee8bc629f4313b21857b4c7f7c89ab",
+    "paragraphs": [
+      {
+        "text": "FIRST.",
+        "page": false
+      },
+      {
+        "text": "MIDDLE.",
+        "page": true
+      },
+      {
+        "text": "SECOND.",
+        "page": false
+      }
+    ]
+  },
+  {
+    "name": "paragraph",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 FIRST.\\par\\page MIDDLE.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "5c449c24166fef18b1eb6fccfff6e2670e6271dc1ae4fdef056313b3996a5841",
+    "referenceSHA256": "85b4fb0b92c75f14a156c2fd08595c78ccf1365f6b1b16c7f97f2d8a05bb8544",
+    "paragraphs": [
+      {
+        "text": "FIRST.",
+        "page": false
+      },
+      {
+        "text": "MIDDLE.",
+        "page": true
+      },
+      {
+        "text": "SECOND.",
+        "page": false
+      }
+    ]
+  },
+  {
+    "name": "leading",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\page FIRST. MIDDLE.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "a33e89da32f7faf17ce88e0b750a2a15802b9684f3cb57a4c173cecc4e47c768",
+    "referenceSHA256": "1e5a0fb5873c22e017b78d2c387ab97c63bf0691a8e7d1446b65b578c430a7e9",
+    "paragraphs": [
+      {
+        "text": "",
+        "page": false
+      },
+      {
+        "text": "FIRST. MIDDLE.",
+        "page": true
+      },
+      {
+        "text": "SECOND.",
+        "page": false
+      }
+    ]
+  },
+  {
+    "name": "trailing",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 FIRST. MIDDLE.\\page\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "528ad0491ce48cb77b3151f908ba93b2573b01f5d96750102a637666a9318b3d",
+    "referenceSHA256": "3ac6552e2b25a3aa8f343f894d22f12f8709356ff2922bf4e9f14af002d0c460",
+    "paragraphs": [
+      {
+        "text": "FIRST. MIDDLE.",
+        "page": false
+      },
+      {
+        "text": "",
+        "page": true
+      },
+      {
+        "text": "SECOND.",
+        "page": false
+      }
+    ]
+  },
+  {
+    "name": "repeat",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 FIRST.\\page\\page MIDDLE.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "ec63bb5816229b286b175671258f10aa71bbac0679b32e21fafe74ea37405ce5",
+    "referenceSHA256": "aa6e0e487bd14d276a8fc8f7cf5250cf9cb358ec3248ef2c3652fbaf04954d29",
+    "paragraphs": [
+      {
+        "text": "FIRST.",
+        "page": false
+      },
+      {
+        "text": "",
+        "page": true
+      },
+      {
+        "text": "MIDDLE.",
+        "page": true
+      },
+      {
+        "text": "SECOND.",
+        "page": false
+      }
+    ]
+  }
+]

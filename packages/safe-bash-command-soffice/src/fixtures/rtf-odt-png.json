@@ -578,6 +578,7 @@
     },
     {
       "expectedParagraphAttributes": [
+        {},
         {}
       ],
       "name": "png-then-page",
@@ -593,10 +594,11 @@
         }
       ],
       "expectedParagraphs": [
-        "￼"
+        "￼",
+        ""
       ],
       "restoredSpaceIndices": [],
-      "residual": "PAGE remains unsupported: reference has two pages and an extra empty paragraph; this PNG-only change admits the image without restoring PAGE.",
+      "residual": null,
       "before": {
         "sha256": "ac5d4267a5f59c0ff3863ad94c3c5202cdc877acdbb2b4df39b16311a872bcac",
         "parts": {
@@ -672,6 +674,7 @@
     },
     {
       "expectedParagraphAttributes": [
+        {},
         {}
       ],
       "name": "page-then-png",
@@ -687,10 +690,11 @@
         }
       ],
       "expectedParagraphs": [
+        "",
         "￼"
       ],
       "restoredSpaceIndices": [],
-      "residual": "PAGE remains unsupported: reference has two pages and an extra empty paragraph; this PNG-only change admits the image without restoring PAGE.",
+      "residual": null,
       "before": {
         "sha256": "ac5d4267a5f59c0ff3863ad94c3c5202cdc877acdbb2b4df39b16311a872bcac",
         "parts": {

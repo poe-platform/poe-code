@@ -46,6 +46,40 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   const automatic = elements.find(node => node.name === "office:automatic-styles")!;
   const tag = (node: XmlElement, content: string) => `<${node.name}${node.attributes.map(attribute => ` ${attribute.name}="${escape(attribute.value)}"`).join("")}${paragraphStyles.has(node) ? ` text:style-name="${paragraphStyles.get(node)}"` : ""}${content ? `>${content}</${node.name}>` : "/>"}`;
   const serialize = (node: XmlElement): string => replacements.get(node) ?? tag(node, node.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" || child.kind === "cdata" ? escape(child.text) : "").join(""));
+  const body = elements.find(node => node.name === "office:text")!;
+  const pageBreaks = new Set<XmlElement>(), bodyParts: (XmlElement | boolean)[] = [];
+  let blankPageStyle: string | undefined;
+  if (blocks.some(block => block.kind === "pageBreak")) {
+    let index = 0, pendingBreak = false;
+    for (const block of blocks) {
+      signal.throwIfAborted();
+      if (block.kind === "pageBreak") {
+        if (!bodyParts.length || pendingBreak) bodyParts.push(pendingBreak);
+        pendingBreak = true;
+      } else if (block.kind === "paragraph" || block.kind === "heading" || block.kind === "table") {
+        if (block.kind === "paragraph" && !block.text) bodyParts.push(pendingBreak);
+        else {
+          const node = body.children[index++];
+          if (!node) throw new Error("RTF ODT page-break paragraph mismatch");
+          if (pendingBreak) {
+            let paragraph = node;
+            while (paragraph.name === "text:section" && paragraph.children.length === 1) paragraph = paragraph.children[0]!;
+            pageBreaks.add(paragraph);
+          }
+          bodyParts.push(node);
+        }
+        pendingBreak = false;
+      }
+    }
+    if (pendingBreak) bodyParts.push(true);
+    if (index !== body.children.length) throw new Error("RTF ODT page-break paragraph mismatch");
+    if (bodyParts.includes(true)) {
+      let serial = 0;
+      do {blankPageStyle = `RtfPageBreak${++serial}`;} while (names.has(blankPageStyle));
+      names.add(blankPageStyle);
+      paragraphFormats.set('<style:paragraph-properties fo:break-before="page"/>', blankPageStyle);
+    }
+  }
   let paragraph = 0, doubleUnderline: string | undefined, wordUnderline: string | undefined, waveUnderline: string | undefined, doubleStrike: string | undefined;
   for (const node of elements) {
     if (node.name !== "text:p" && node.name !== "text:h") continue;
@@ -76,7 +110,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
       }
     };
     read(source.inlines);
-    const attributes = `${source.minimumLineHeight ? ` style:line-height-at-least="${escape(source.minimumLineHeight)}"` : ""}${source.lineHeight ? ` fo:line-height="${escape(source.lineHeight)}"` : ""}${source.spaceBefore ? ` fo:margin-top="${escape(source.spaceBefore)}"` : ""}${source.spaceAfter ? ` fo:margin-bottom="${escape(source.spaceAfter)}"` : ""}${source.alignment ? ` fo:text-align="${source.alignment === "both" ? "justify" : escape(source.alignment)}"` : ""}${source.leftIndent ? ` fo:margin-left="${escape(source.leftIndent)}"` : ""}${source.firstLineIndent ? ` fo:text-indent="${escape(source.firstLineIndent)}"` : ""}${source.rightIndent ? ` fo:margin-right="${escape(source.rightIndent)}"` : ""}`;
+    const attributes = `${pageBreaks.has(node) ? ' fo:break-before="page"' : ""}${source.minimumLineHeight ? ` style:line-height-at-least="${escape(source.minimumLineHeight)}"` : ""}${source.lineHeight ? ` fo:line-height="${escape(source.lineHeight)}"` : ""}${source.spaceBefore ? ` fo:margin-top="${escape(source.spaceBefore)}"` : ""}${source.spaceAfter ? ` fo:margin-bottom="${escape(source.spaceAfter)}"` : ""}${source.alignment ? ` fo:text-align="${source.alignment === "both" ? "justify" : escape(source.alignment)}"` : ""}${source.leftIndent ? ` fo:margin-left="${escape(source.leftIndent)}"` : ""}${source.firstLineIndent ? ` fo:text-indent="${escape(source.firstLineIndent)}"` : ""}${source.rightIndent ? ` fo:margin-right="${escape(source.rightIndent)}"` : ""}`;
     const tabs = source.tabStops?.split(";").map(stop => {
       const [position, alignment, leader] = stop.split(",");
       return `<style:tab-stop style:position="${Math.round(Math.round(Number(position) * 2540 / 72) * 10000 / 2540) / 10000}in"${alignment === "decimal" ? ' style:type="char" style:char="."' : alignment === "left" ? "" : ` style:type="${escape(alignment!)}"`}${leader === "dot" ? ' style:leader-style="dotted" style:leader-text="."' : ""}/>`;
@@ -201,6 +235,9 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
     if (offset !== text.length) throw new Error("RTF ODT text mismatch");
   }
   if (paragraph !== paragraphs.length) throw new Error("RTF ODT paragraph mismatch");
+  if (bodyParts.length) replacements.set(body, tag(body, bodyParts.map(part => typeof part === "boolean"
+    ? part ? `<text:p text:style-name="${blankPageStyle}"/>` : "<text:p/>"
+    : serialize(part)).join("")));
   const width = pageSize && docxPageDimension(String(Math.round(pageSize.width * 20)), 612);
   const height = pageSize && docxPageDimension(String(Math.round(pageSize.height * 20)), 792);
   const sized = width !== undefined && height !== undefined && (width !== 612 || height !== 792);

@@ -5203,6 +5203,8 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
   const spacedAfter = authoredFonts && blocks.some(block => block.kind === "paragraph" && block.spaceAfter);
   let html = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(title)}</title></head><body>\n`;
   for (const [blockIndex, b] of blocks.entries()) {
+    // Empty paragraphs after hard breaks are emitted directly by the ODT writer.
+    if (authoredFonts && b.kind === "paragraph" && b.text === "" && blocks[blockIndex - 1]?.kind === "pageBreak") continue;
     let leadingSpaces = 0;
     if (authoredFonts && b.kind === "paragraph") while (b.text?.[leadingSpaces] === " ") leadingSpaces++;
     const escapeText = (value: string, start: number, citation = false) => {
@@ -5461,7 +5463,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         text += "\ufffc";
         if (!inline) paragraph();
       }
-      else if (step.kind === "text" && step.value === "\n" && (!(pdf || html || editable) || step.paragraphEnd) && !inRow) { table = undefined; paragraph(editable === "docx" && blocks.at(-1)?.kind === "pageBreak"); }
+      else if (step.kind === "text" && step.value === "\n" && (!(pdf || html || editable) || step.paragraphEnd) && !inRow) { table = undefined; paragraph(editable !== undefined && blocks.at(-1)?.kind === "pageBreak"); }
       else if (step.kind === "text" && (text.length || step.value.trim() || (pdf || html || editable && !inRow) && step.value === "\n" || editable && !inRow && step.value === "\t" || editable === "odt" && !inRow && step.value === " ")) {
         if (!inRow) table = undefined;
         const start = text.length;

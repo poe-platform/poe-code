@@ -3231,7 +3231,7 @@ async function applyVideoFilterChain(
   frames: MediaVideoFrame[],
   filterChainStr: string,
   budget: MediaBudgetTracker,
-  diagnostics: { codec?: MediaTrack["codecDescriptions"][number] | undefined; commands?: { time: number; target: string; action: string; expression: string }[]; sharedPixels?: WeakSet<Uint8Array>; frameDuration: number; endTimeSeconds?: number | undefined; frameRateScale?: number; frameRateKnown?: boolean; sar: number; sarWidth: number; sarHeight: number; timescale: number; pixelFormat: string | undefined; chromaLocation: string | undefined; logLevel: number; write: (text: string) => Promise<void>; writeReport: (file: string, text: string) => Promise<void> },
+  diagnostics: { codec?: MediaTrack["codecDescriptions"][number] | undefined; commands?: { time: number; target: string; action: string; expression: string }[]; sharedPixels?: WeakSet<Uint8Array>; frameDuration: number; endTimeSeconds?: number | undefined; frameRateScale?: number; frameRateKnown?: boolean; preserveFrameDurations?: boolean; sar: number; sarWidth: number; sarHeight: number; timescale: number; pixelFormat: string | undefined; chromaLocation: string | undefined; logLevel: number; write: (text: string) => Promise<void>; writeReport: (file: string, text: string) => Promise<void> },
   readFilterFile: (filename: string) => Promise<Uint8Array>,
   registry: ReturnType<typeof createMediaAstRegistry>,
   signal?: AbortSignal,
@@ -7849,7 +7849,11 @@ async function applyVideoFilterChain(
       current = await w3fdif(current, argStr, pixelFormat, budget, signal);
       timescale *= 2;
     } else if (name === "bwdif") {
-      current = await bwdif(current, argStr, pixelFormat, budget, signal);
+      const result = await bwdif(current, argStr, pixelFormat, budget, signal);
+      current = result.frames;
+      frameRateScale *= frameDuration / ((current[0]?.durationSeconds || frameDuration) * result.frameRateFactor);
+      // Bypassed progressive frames retain full duration on the doubled output clock.
+      diagnostics.preserveFrameDurations = true;
       timescale *= 2;
     } else if (name === "tmix") {
       const instance = (eqIdx >= 0 ? filterSpec.slice(0, eqIdx) : filterSpec).trim();
@@ -16531,6 +16535,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     endTimeSeconds: videoEndTimeSeconds === undefined ? undefined : videoEndTimeSeconds - offsetTicks / t.timescale,
                     frameRateKnown: true,
                     frameRateScale: 1,
+                    preserveFrameDurations: false,
                     timescale: workingDoc.containerFormat === "image2" && decoded[0]?.durationSeconds
                       ? 1 / decoded[0].durationSeconds : t.timescale,
                     sarWidth: t.codecDescriptions[0]?.sarWidth ?? 1,
@@ -16581,6 +16586,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       ptsSeconds: (Math.round(frame.ptsSeconds * diagnostics.timescale) - startTick) / diagnostics.timescale }));
                   }
                   if (encoderTimeBaseModes.get(index) === "filter") encoderTimeBases.set(index, 1 / diagnostics.timescale);
+                  if (!encoderTimeBases.has(index) && diagnostics.preserveFrameDurations && diagnostics.frameRateKnown) {
+                    encoderTimeBases.set(index, (filtered[0]?.durationSeconds || diagnostics.frameDuration) * diagnostics.frameRateScale);
+                  }
                   const rawTimeBase = outputFormat === "rawvideo" && diagnostics.frameRateKnown
                     ? encoderTimeBases.get(index) ?? (filtered[0]?.durationSeconds || diagnostics.frameDuration) * diagnostics.frameRateScale
                     : undefined;

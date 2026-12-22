@@ -68,7 +68,7 @@ it("reports progressive frames with unchanged timestamps and frame rate", async 
 });
 
 it("rejects unsupported bwdif options without replacing output", async () => {
-  for (const argument of ["", "mode=send_field", "mode=2", "mode=send_frame:parity=wrong",
+  for (const argument of ["mode=-1", "mode=0.5", "mode=2", "mode=send_frame:parity=wrong",
     "mode=send_frame:parity=2", "mode=send_frame:deint=2", "mode=send_frame:unknown=1", "0:0:0:extra"]) {
     const { result, stderr, output } = await run(Buffer.alloc(16), 4, 4, `bwdif=${argument}`);
     assert.notEqual(result.exitCode, 0);

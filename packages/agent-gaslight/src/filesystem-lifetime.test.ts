@@ -90,14 +90,12 @@ it("preserves analysis failure over scratch cleanup failure", async () => {
   ).rejects.toBe(failure);
 });
 
-it("closes the owned ingest host after early validation failure", async () => {
-  const fs = await createFs();
-  host.open.mockResolvedValue(fs);
-  const destroy = vi.spyOn(fs, "destroy");
+it("rejects invalid ingest options before opening a host", async () => {
+  host.open.mockRejectedValue(new Error("Native filesystem unavailable"));
   await expect(
     ingestGaslight({ cwd: "/repo", homeDir: "/home/test", analysisAgent: "" })
   ).rejects.toThrow("analysisAgent");
-  expect(destroy).toHaveBeenCalledOnce();
+  expect(host.open).not.toHaveBeenCalled();
 });
 
 it("removes partial analysis scratch after its write fails", async () => {

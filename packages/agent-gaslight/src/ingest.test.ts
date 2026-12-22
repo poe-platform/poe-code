@@ -2,6 +2,11 @@ import { mkdirFusePath, symlinkFusePath } from "@poe-platform/safe-fs/runtime-co
 import { createFs, readText, directoryNames } from "../testing/filesystem.js";
 import { describe, expect, it, vi } from "vitest";
 import { ingestGaslight } from "./ingest.js";
+vi.mock("#gaslight-platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("#gaslight-platform")>()),
+  openDefaultFileSystem: vi.fn(() => { throw new Error("Native filesystem unavailable"); })
+}));
+
 describe("ingestGaslight", () => {
   it("writes prompt data, sends the selected agent the data file path, and creates a prefixed variant when gaslight.yaml exists", async () => {
     const fs = await createFs({

@@ -550,17 +550,17 @@ export async function ingestGaslight(
 ): Promise<GaslightIngestResult> {
   const cwd = options.cwd ?? hostCwd();
   const homeDir = options.homeDir ?? hostEnvironment.homedir();
+  const analysisAgent = requireNonEmptyString(options.analysisAgent, "analysisAgent");
+  const model = resolveOptionalNonEmptyString(options.model, "model");
+  const limit = resolveLimit(options.limit);
+  const outputPathOption = resolveOptionalNonEmptyString(options.outputPath, "outputPath");
+  const since = resolveSince(options.since);
   const fs = options.fs ?? (await openDefaultFileSystem("/"));
   let failed = false;
   try {
     const spawn: GaslightSpawn = options.spawn ?? defaultSpawn;
     const collectHumanPrompts: GaslightCollectHumanPrompts =
       options.collectHumanPrompts ?? collectHumanPromptsWithStats;
-    const analysisAgent = requireNonEmptyString(options.analysisAgent, "analysisAgent");
-    const model = resolveOptionalNonEmptyString(options.model, "model");
-    const limit = resolveLimit(options.limit);
-    const outputPathOption = resolveOptionalNonEmptyString(options.outputPath, "outputPath");
-    const since = resolveSince(options.since);
     const collection = await collectHumanPrompts({
       sources: options.sources,
       cwd,

@@ -121,10 +121,10 @@ it("does not restart the input clock for a second output", async t => {
 
 it("bounds long waits and releases pacing memory on budget failure", async t => {
   const waits = clock(t);
-  const doc = parseWav(encodeWav({ sampleRate: 8000, channels: [new Float64Array(12000)] }));
-  const track = doc.tracks[0]!;
+  const source = parseWav(encodeWav({ sampleRate: 8000, channels: [new Float64Array(12000)] }));
+  const track = source.tracks[0]!;
   // A sparse audio packet forces a long sleep without allocating a long fixture.
-  doc.tracks = [{ ...track, samples: [track.samples[0]!, { ...track.samples[1]!, dts: 80000 }] }];
+  const doc = { ...source, tracks: [{ ...track, samples: [track.samples[0]!, { ...track.samples[1]!, dts: 80000 }] }] };
   const budget = new MediaBudgetTracker({ maxMemoryBytes: 128, maxCpuMs: 500 });
   await assert.rejects(paceAudioInput(doc, 1, 0, Infinity, budget), { limitName: "maxCpuMs" });
   assert.deepEqual(waits, [1000]);

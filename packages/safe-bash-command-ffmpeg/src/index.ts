@@ -20710,6 +20710,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         }
                       } else if (trimmed === "aresample" || trimmed.startsWith("aresample=")) {
                         let rate: number | undefined = trimmed === "aresample" ? 0 : undefined;
+                        let stageKaiserBeta: number | undefined;
                         let stageFilterSize: number | undefined;
                         let stagePhaseShift: number | undefined;
                         let stageLinearInterp: number | undefined;
@@ -20731,6 +20732,14 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                             if (extra !== undefined || rate < 0 || rate > 2147483647) {
                               throw new Error("aresample: invalid sample rate");
                             }
+                            continue;
+                          }
+                          if (key === "kaiser_beta") {
+                            stageKaiserBeta = Number(raw);
+                            if (!raw?.trim() || extra !== undefined || !Number.isFinite(stageKaiserBeta) || stageKaiserBeta < 2 || stageKaiserBeta > 16) {
+                              throw new Error("aresample: kaiser_beta must be a number between 2 and 16");
+                            }
+                            rate ??= 0;
                             continue;
                           }
                           if (key === "filter_type") {
@@ -20916,7 +20925,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                               stretched = await convertAudioSampleFormat(stretched, filteredSampleFormat, internalFormat, budget, context.signal);
                             }
                             stretched = await resampleAudio(stretched, length, origRate, targetRate, budget, context.signal,
-                              window, undefined, stageFilterSize, cutoff, stagePhaseShift, stageLinearInterp, stageExactRational,
+                              window, stageKaiserBeta, stageFilterSize, cutoff, stagePhaseShift, stageLinearInterp, stageExactRational,
                               { ends, timestamps: audioTimestamps, outputEnds, outputPts }, internalFormat);
                             // Resampling produces floats; later filters and encoders must round
                             // these samples rather than narrow the original integer PCM.

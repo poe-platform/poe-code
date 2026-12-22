@@ -4305,6 +4305,9 @@ async function applyVideoFilterChain(
       const nextFilter = filters[filterIndex + 1];
       const planar420 = nextFilter === "format=yuv420p" || nextFilter === "format=pix_fmts=yuv420p" ||
         nextFilter === undefined && output?.pixelFormat === "yuv420p";
+      const rgbToYuv444 = pixelFormat === "rgb24" &&
+        (nextFilter === "format=yuv444p" || nextFilter === "format=pix_fmts=yuv444p" ||
+          nextFilter === undefined && output?.pixelFormat === "yuv444p");
       const expandChroma = named.flags === "neighbor" && (pixelFormat === "yuv420p" || pixelFormat === "yuv422p") &&
         (nextFilter === "format=yuv444p" || nextFilter === "format=pix_fmts=yuv444p" ||
           nextFilter === undefined && output?.pixelFormat === "yuv444p");
@@ -4377,7 +4380,7 @@ async function applyVideoFilterChain(
         // Retain native samples when scaling leaves the frame dimensions unchanged.
         if (targetW === f.width && targetH === f.height && (!negotiatedRange || f.native?.fullRange === outputRange)) return f;
         if (!named.flags || named.flags === "bicubic") {
-          if (b === 0 && c === 0.6) {
+          if (b === 0 && c === 0.6 && (f.native || rgbToYuv444)) {
             const scaled = await scalePlanarYuv(f, targetW, targetH, f.native?.format === 0 && planar420 ? "yuv420p" : "yuv444p", "bicubic", budget, signal, outputRange);
             if (scaled) return scaled;
           }

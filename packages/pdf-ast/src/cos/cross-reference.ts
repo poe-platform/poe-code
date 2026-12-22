@@ -1,4 +1,4 @@
-import { dictGet, type PdfCosArray, type PdfCosDict, type PdfCosRef, type PdfXRefEntry } from "../ast.js";
+import { dictGet, type PdfCosArray, type PdfCosDict, type PdfCosNull, type PdfCosRef, type PdfXRefEntry } from "../ast.js";
 import { PdfError } from "../errors.js";
 import type { PdfFileSource } from "../source.js";
 import { CosRangeLexer } from "./lexer.js";
@@ -99,7 +99,7 @@ export async function openPdfCrossReference(source: PdfFileSource, storage: PdfI
   let revisionCount = 0, highestObject = 0;
   let newest: PdfCosDict | undefined;
   let rootRef: PdfCosRef | undefined;
-  let infoRef: PdfCosRef | undefined;
+  let infoNode: PdfCosRef | PdfCosNull | undefined;
   let encryptNode: PdfCosRef | PdfCosDict | undefined;
   let idArray: PdfCosArray | undefined;
 
@@ -109,7 +109,8 @@ export async function openPdfCrossReference(source: PdfFileSource, storage: PdfI
     const encrypt = dictGet(trailer, "Encrypt");
     const id = dictGet(trailer, "ID");
     if (!rootRef && root?.kind === "ref") rootRef = root;
-    if (!infoRef && info?.kind === "ref") infoRef = info;
+    // Remember explicit null so older trailers cannot revive removed Info.
+    if (!infoNode && (info?.kind === "ref" || info?.kind === "null")) infoNode = info;
     if (!encryptNode && (encrypt?.kind === "ref" || encrypt?.kind === "dict")) encryptNode = encrypt;
     if (!idArray && id?.kind === "array") idArray = id;
   }
@@ -182,7 +183,7 @@ export async function openPdfCrossReference(source: PdfFileSource, storage: PdfI
     }
     return {
       version, xrefOffset, revisionCount, trailer: newest, rootRef, index,
-      ...(infoRef ? { infoRef } : {}), ...(encryptNode ? { encryptNode } : {}), ...(idArray ? { idArray } : {}),
+      ...(infoNode?.kind === "ref" ? { infoRef: infoNode } : {}), ...(encryptNode ? { encryptNode } : {}), ...(idArray ? { idArray } : {}),
     };
   } catch (error) {
     for (const owned of [revision, visited, index]) {

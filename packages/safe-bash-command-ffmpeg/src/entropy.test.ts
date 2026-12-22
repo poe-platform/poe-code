@@ -76,11 +76,11 @@ for (const mode of ["normal", "0", "mode=normal", "mode=0"]) {
 }
 
 it("rejects unsupported options before replacing output", async () => {
-  for (const option of ["mode=diff", "mode=2", "unknown=1", "normal:normal"]) {
+  for (const option of ["mode=2", "unknown=1", "normal:normal"]) {
     const { result, output, stderr } = await run(Buffer.alloc(4), 2, 2, `entropy=${option}`);
     assert.notEqual(result.exitCode, 0);
     assert.equal(output.toString(), "KEEP");
-    assert.ok(stderr.includes("entropy: supported mode is normal"), stderr);
+    assert.ok(stderr.includes("entropy: supported modes are normal and diff"), stderr);
   }
 });
 
@@ -92,4 +92,23 @@ it("counts diagnostics cumulatively across frames", async () => {
   assert.notEqual(multiple.result.exitCode, 0);
   assert.equal(multiple.output.toString(), "KEEP");
   assert.ok(multiple.stderr.includes("maxOutputBytes"), multiple.stderr);
+});
+
+for (const mode of ["diff", "1"]) {
+  it(`accepts positional diff mode ${mode} and preserves upstream metadata and timestamps`, async () => {
+    const input = Buffer.from([0, 0, 255, 255]);
+    const { result, output, stderr } = await run(input, 2, 2,
+      `setpts=PTS+4,metadata=add:key=origin:value=test,entropy=${mode},metadata=print`);
+    assert.equal(result.exitCode, 0, stderr);
+    assert.deepEqual(output, input);
+    assert.equal(stderr, "frame:0    pts:4       pts_time:1\norigin=test\nlavfi.entropy.entropy.diff.Y=1.000000\nlavfi.entropy.normalized_entropy.diff.Y=0.125000\n");
+  });
+}
+
+it("skips equal adjacent histogram counts in diff mode", async () => {
+  const input = Buffer.from(Array.from({ length: 256 }, (_, i) => i));
+  const { result, output, stderr } = await run(input, 16, 16, "entropy=mode=diff,metadata=print");
+  assert.equal(result.exitCode, 0, stderr);
+  assert.deepEqual(output, input);
+  assert.equal(stderr, "frame:0    pts:0       pts_time:0\nlavfi.entropy.entropy.diff.Y=0.000000\nlavfi.entropy.normalized_entropy.diff.Y=0.000000\n");
 });

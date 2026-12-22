@@ -7,9 +7,11 @@ export async function* entropy(
   frames: Iterable<EntropyFrame> | AsyncIterable<EntropyFrame>, argument: string,
   pixelFormat: string | undefined, budget: MediaBudgetTracker, signal?: AbortSignal
 ): AsyncGenerator<EntropyFrame> {
-  if (!["", "normal", "0", "mode=normal", "mode=0"].includes(argument)) {
-    throw new Error("entropy: supported mode is normal");
+  const diff = ["diff", "1", "mode=diff", "mode=1"].includes(argument);
+  if (!diff && !["", "normal", "0", "mode=normal", "mode=0"].includes(argument)) {
+    throw new Error("entropy: supported modes are normal and diff");
   }
+  const mode = diff ? "diff" : "normal";
   budget.allocateMemory(256 * Uint32Array.BYTES_PER_ELEMENT);
   let metadataBytes = 0;
   try {
@@ -38,15 +40,16 @@ export async function* entropy(
           histogram[pixels[offset + pixel * stride]!]!++;
         }
         let value = 0;
-        for (const count of histogram) {
+        for (let bin = diff ? 1 : 0; bin < histogram.length; bin++) {
+          const count = diff ? Math.abs(histogram[bin]! - histogram[bin - 1]!) : histogram[bin]!;
           if (count) {
             // FFmpeg stores both probability and the accumulated entropy as floats.
             const probability = Math.fround(count / Math.fround(size));
             value = Math.fround(value - probability * Math.log2(probability));
           }
         }
-        metadata[`lavfi.entropy.entropy.normal.${names[plane]}`] = value.toFixed(6);
-        metadata[`lavfi.entropy.normalized_entropy.normal.${names[plane]}`] = (value / 8).toFixed(6);
+        metadata[`lavfi.entropy.entropy.${mode}.${names[plane]}`] = value.toFixed(6);
+        metadata[`lavfi.entropy.normalized_entropy.${mode}.${names[plane]}`] = (value / 8).toFixed(6);
       }
       metadataBytes = 0; // The emitted frame retains its metadata reservation.
       yield { ...frame, filterMetadata: metadata };

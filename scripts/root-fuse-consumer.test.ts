@@ -87,7 +87,7 @@ it("rejects ordinary rm that invokes trash integration", async () => {
       ...original,
       Shell: class extends original.Shell {
         override async exec(...args: Parameters<InstanceType<typeof original.Shell>["exec"]>) {
-          if (args[0] === "rm /remove-file") await super.exec("trash-list");
+          if (args[0] === "rm /remove-file") await super.exec("trash-list", { cwd: "/trash" });
           return super.exec(...args);
         }
       }

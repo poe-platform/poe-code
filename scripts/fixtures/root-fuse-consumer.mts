@@ -132,6 +132,9 @@ try {
   }
   // The host owns trash storage. Ordinary rm must never invoke these hooks,
   // even while the explicit trash plugin is installed on the same shell.
+  // Restore through a backing directory, outside the shell's virtual device root.
+  await mkdirFusePath(publicFs, "/trash");
+  const trashDirectory = await publicFs.lookup(publicFs.root, new TextEncoder().encode("trash"));
   const trashCalls: string[] = [];
   publicFs.trashPut = async (parent, name) => {
     assert.equal(parent, publicFs.root);
@@ -140,12 +143,12 @@ try {
     await renameFusePath(publicFs, "/trash-file", "/trashed-file");
   };
   publicFs.trashList = async directory => {
-    assert.equal(directory, publicFs.root);
+    assert.equal(directory, trashDirectory.ino);
     trashCalls.push("list");
     return [{ item: "trashed-file", path: "/trash-file", deletionDate: "2026-12-01" }];
   };
   publicFs.trashRestore = async (directory, item) => {
-    assert.equal(directory, publicFs.root);
+    assert.equal(directory, trashDirectory.ino);
     assert.equal(item, "trashed-file");
     trashCalls.push("restore");
     await renameFusePath(publicFs, "/trashed-file", "/trash-file");
@@ -181,24 +184,25 @@ try {
     await assert.rejects(publicRead(publicFs, "/trash-file"),
       error => error instanceof PublicFsError && error.code === "ENOENT");
     assert.equal(new TextDecoder().decode(await publicRead(publicFs, "/trashed-file")), "restore me");
-    const listed = await shell.exec("trash-list");
+    const listed = await shell.exec("trash-list", { cwd: "/trash" });
     assert.equal(listed.exitCode, 0, listed.stderr);
     assert.ok(listed.stdout.includes("2026-12-01") && listed.stdout.includes("/trash-file"),
       "Trash listing must expose the retained entry");
-    const restored = await shell.exec("trash-restore trashed-file");
+    const restored = await shell.exec("trash-restore trashed-file", { cwd: "/trash" });
     assert.equal(restored.exitCode, 0, restored.stderr);
     assert.deepEqual(trashCalls, ["put", "list", "restore"]);
     assert.equal(new TextDecoder().decode(await publicRead(publicFs, "/trash-file")), "restore me");
     await removeFusePath(publicFs, "/trash-file");
   } finally {
     await shell.dispose();
+    await publicFs.forget(trashDirectory.ino, 1);
   }
   // Disposing a shell must leave its caller-owned filesystem usable.
   if ((await publicRead(publicFs, "/shell-created")).byteLength !== 0) {
     throw new Error("Shell redirection did not create an empty file on public SafeFS");
   }
 
-  const expectedNames = ["after", "config.json", "safejs-created", "shell-created"];
+  const expectedNames = ["after", "config.json", "safejs-created", "shell-created", "trash"];
   const directory = await fs.opendir(fs.root);
   try {
     assert.deepEqual(await publicFs.readdir(fs.root, directory, 0n, 0), { entries: [], eof: false },

@@ -15,8 +15,8 @@ for (const lossless of [true, false]) for (const alpha of [false, true]) {
     });
     const encode = (text: string) => new TextEncoder().encode(text);
     const input = createStoredZipArchive({
-      "word/document.xml": encode('<w:p><w:drawing><wp:extent cx="1828800" cy="914400"/><a:blip r:embed="pic"/></w:drawing></w:p>'),
-      "word/_rels/document.xml.rels": encode('<Relationship Id="pic" Target="media/pic.png"/>'),
+      "word/document.xml": encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p><w:drawing><wp:extent cx="1828800" cy="914400"/><a:blip r:embed="pic"/></w:drawing></w:p></w:body></w:document>'),
+      "word/_rels/document.xml.rels": encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="pic" Target="media/pic.png"/></Relationships>'),
       "word/media/pic.png": encodePng({width, height, data: pixels.slice()})
     });
     const fs = createMemoryFuseFileSystem();

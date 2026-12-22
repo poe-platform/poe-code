@@ -78,7 +78,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       before: previous?.context?.style === spacing.context.style && (!text.addParaTableSpacing || previous.context.enabled) ? 0 : spacing.before,
       after: next?.context?.style === spacing.context.style && (!text.addParaTableSpacing || next.context.enabled) ? 0 : spacing.after};
   };
-  let skipEmptyPages = true, exportNotes = true, losslessImages = true, imageQuality = 90, maxImageResolution = 0;
+  let skipEmptyPages = true, exportNotes = true, losslessImages = false, imageQuality = 90, maxImageResolution = 0;
   if (filterOptions?.trim().startsWith("{")) {
     try {
       const options = JSON.parse(filterOptions);
@@ -86,7 +86,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       skipEmptyPages = skip !== false && skip !== "false";
       const compression = options.UseLosslessCompression;
       const lossless = compression && typeof compression === "object" ? compression.value : compression;
-      losslessImages = lossless !== false && lossless !== "false";
+      losslessImages = lossless === true || lossless === "true";
       const qualityOption = options.Quality;
       const quality = qualityOption && typeof qualityOption === "object" ? qualityOption.value : qualityOption;
       const requestedQuality = typeof quality === "string" ? Number(quality) : quality;

@@ -17,8 +17,8 @@ for (const source of [source10, source95]) for (const quality of [0, 90, 10]) {
   it(`exports source ${source.length} bytes at ${quality || "lossless"} with WASM JPEG retention semantics`, async () => {
     const encode = (text: string) => new TextEncoder().encode(text);
     const input = createStoredZipArchive({
-      "word/document.xml": encode('<w:p><w:r><w:t>Before image</w:t></w:r></w:p><w:p><w:drawing><wp:extent cx="1828800" cy="914400"/><a:blip r:embed="pic"/></w:drawing></w:p><w:p><w:r><w:t>After image</w:t></w:r></w:p>'),
-      "word/_rels/document.xml.rels": encode('<Relationship Id="pic" Target="media/pic.jpg"/>'),
+      "word/document.xml": encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p><w:r><w:t>Before image</w:t></w:r></w:p><w:p><w:drawing><wp:extent cx="1828800" cy="914400"/><a:blip r:embed="pic"/></w:drawing></w:p><w:p><w:r><w:t>After image</w:t></w:r></w:p></w:body></w:document>'),
+      "word/_rels/document.xml.rels": encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="pic" Target="media/pic.jpg"/></Relationships>'),
       "word/media/pic.jpg": source
     });
     const fs = createMemoryFuseFileSystem();

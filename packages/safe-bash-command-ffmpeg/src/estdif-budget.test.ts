@@ -82,3 +82,26 @@ it("bypasses progressive frames without allocating output and rejects unsupporte
   await assert.rejects(estdif([frame(4, 2)], "frame", "gray", budget), /at least 3 rows/);
   await assert.rejects(estdif([input], "frame", "rgb24", budget), /only 8-bit gray/);
 });
+
+it("checks the budget before reading each row, including narrow frames", async () => {
+  const input = frame(1, 5);
+  const budget = new MediaBudgetTracker();
+  const reason = new Error("row budget exhausted");
+  let reads = 0;
+  input.native.pixels = new Proxy(input.native.pixels, {
+    get(target, key) { reads++; return Reflect.get(target, key, target); }
+  });
+  budget.checkCpu = () => { if (reads > 0) throw reason; };
+  await assert.rejects(estdif([input], "frame:tff", "gray", budget), error => error === reason);
+  assert.equal(reads, 1);
+  assert.equal(budget.getStats().currentMemoryBytes, 0);
+});
+
+it("validates middle cost and accepts its bounds and positional form", async () => {
+  for (const argument of ["frame:mcost=0", "frame:mcost=50", "0:0:0:1:2:2:30:1:1"]) {
+    await estdif([frame()], argument, "gray", new MediaBudgetTracker());
+  }
+  for (const value of ["-1", "51", "NaN", "Infinity", "0.5"]) {
+    await assert.rejects(estdif([frame()], `frame:mcost=${value}`, "gray", new MediaBudgetTracker()), /estdif/);
+  }
+});

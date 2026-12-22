@@ -7,16 +7,21 @@ export async function estdif(
   frames: MediaVideoFrame[], argument: string, pixelFormat: string | undefined,
   budget: MediaBudgetTracker, signal?: AbortSignal
 ): Promise<MediaVideoFrame[]> {
-  const options = { mode: "field", parity: "auto", deint: "all" };
+  const options = { mode: "field", parity: "auto", deint: "all", mcost: "1" };
   const parts = argument ? argument.split(":") : [];
   if (parts.at(-1) === "") parts.pop();
   for (const [index, part] of parts.entries()) {
     const separator = part.indexOf("=");
-    const key = separator < 0 ? ["mode", "parity", "deint"][index] : part.slice(0, separator).trim();
+    const key = separator < 0 ? ["mode", "parity", "deint", "rslope", "redge", "ecost", "mcost", "dcost", "interp"][index] : part.slice(0, separator).trim();
     const value = (separator < 0 ? part : part.slice(separator + 1)).trim();
     if (key === "threads" || key === "thread_type" || key === "extra_hw_frames") {
       validateWeaveGenericOption(key, value, "estdif");
-    } else if (key === "mode" || key === "parity" || key === "deint") options[key] = value;
+    } else if (key === "mode" || key === "parity" || key === "deint" || key === "mcost") options[key] = value;
+    else if (key === "rslope" || key === "redge" || key === "ecost" || key === "dcost" || key === "interp") {
+      const expected = key === "redge" || key === "ecost" ? 2 : 1;
+      const parsed = parseFilterExpression(value, "estdif", key === "interp" ? { "2p": 0, "4p": 1, "6p": 2 } : {});
+      if (parsed !== expected) throw new Error(`estdif: only ${key}=${expected} is supported`);
+    }
     else throw new Error(`estdif: unsupported option ${key ?? part}`);
   }
   const mode = parseFilterExpression(options.mode, "estdif", { frame: 0, field: 1 });
@@ -25,6 +30,8 @@ export async function estdif(
   if (!Number.isInteger(parity) || parity < -1 || parity > 1) throw new Error("estdif: parity must be auto, tff or bff");
   const deint = parseFilterExpression(options.deint, "estdif", { all: 0, interlaced: 1 });
   if (deint !== 0 && deint !== 1) throw new Error("estdif: deint must be all or interlaced");
+  const mcost = parseFilterExpression(options.mcost, "estdif", {});
+  if (!Number.isInteger(mcost) || mcost < 0 || mcost > 50) throw new Error("estdif: mcost must be an integer from 0 to 50");
   if (pixelFormat !== "gray") throw new Error("estdif: only 8-bit gray video is supported");
 
   const output: MediaVideoFrame[] = [];
@@ -48,6 +55,8 @@ export async function estdif(
       budget.allocateMemory(bytes);
       const pixels = new Uint8Array(width * height), data = new Uint8Array(width * height * 4);
       for (let y = 0; y < height; y++) {
+        signal?.throwIfAborted();
+        budget.checkCpu();
         // Clamp vertically to the nearest row of the retained field.
         const first = 1 - y % 2, last = height - 1 - ((height - 1 - first) % 2);
         const above = Math.max(first, y - 1), below = Math.min(last, y + 1);
@@ -73,8 +82,8 @@ export async function estdif(
                     + Math.abs(sample(left, below) - sample(right, below3));
                 }
                 const middle = (sample(x + candidate, above) + sample(x - candidate, below) + 1) >> 1;
-                const cost = 2 * difference + Math.abs(sample(x, above) - middle)
-                  + Math.abs(sample(x, below) - middle) + Math.abs(candidate);
+                const cost = 2 * difference + mcost * (Math.abs(sample(x, above) - middle)
+                  + Math.abs(sample(x, below) - middle)) + Math.abs(candidate);
                 if (cost < best) { best = cost; nextSlope = candidate; }
                 work += 19;
               }

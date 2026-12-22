@@ -23,6 +23,7 @@ flowchart LR
 | Discover available readers                    | `engine.listServices("read")`            |
 | Adopt an independently edited workbook        | `engine.adoptWorkbook(book, { signal })` |
 | Convert without recalculating cached formulas | `engine.transcode(...)`                  |
+| Replace exact names in a retained package      | `engine.replaceText({ input, destination, search, replacement }, { signal })` |
 | Release resources                             | `engine.dispose()`                       |
 
 Read, edit, merge, and recalculate workbook models with live formulas, typed
@@ -33,6 +34,11 @@ recalculation; unsupported functions and format features have explicit limits. S
 functions from CSV export with interoperable XLSX names. Native coercion remains
 in effect before export; recalculating the exported formulas uses the destination
 application's text and argument rules.
+
+Package text replacement uses the selected reader's `replaceText` handler. It
+preserves the input format and rejects formats without that capability. The XLSX
+handler edits whole names with case-sensitive matching, including print headers
+and footers, without recalculation or discarding unknown package parts.
 
 CSV/text imports infer common dates and times. Workbook merges preserve calendar
 dates across the 1900 and 1904 date systems. Formula recalculation accepts

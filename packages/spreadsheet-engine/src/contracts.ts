@@ -215,6 +215,15 @@ export type Input =
 export type Destination =
   | { readonly kind: "stream"; readonly sink: ByteSink }
   | { readonly kind: "resource"; readonly uri: string };
+export interface TextReplacement {
+  readonly search: string;
+  readonly replacement: string;
+}
+export interface TextReplacementRequest extends TextReplacement {
+  readonly input: Input;
+  readonly destination: Destination;
+  readonly importType?: string;
+}
 /** Import and export unchanged values, without formula evaluation or conversion transforms. */
 export interface TranscodeRequest {
   readonly input: Input;
@@ -271,6 +280,8 @@ export interface Engine {
   readonly cwd: string;
   readonly limits: RuntimeLimits;
   listServices(direction: "read" | "write"): readonly import("./codecs.js").ServiceDescriptor[];
+  /** Replace case-sensitive whole names while retaining the input package. No recalculation or conversion. */
+  replaceText(request: TextReplacementRequest, operation: Operation): Promise<OperationResult>;
   /** Validate and own a model created or edited independently of this engine. */
   adoptWorkbook(book: Workbook, operation: Operation): Promise<Workbook>;
   readWorkbook(

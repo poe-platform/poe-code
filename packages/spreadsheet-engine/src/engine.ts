@@ -730,6 +730,45 @@ export function createEngine(supplied: EngineOptions = {}): Engine {
     cwd: config.environment.cwd,
     limits: config.limits,
     listServices: registry.list,
+    async replaceText(supplied, operation) {
+      const request = { ...supplied, input: { ...supplied.input }, destination: { ...supplied.destination } };
+      return session(operation, async context => {
+        if (!request.search) throw new SsconvertError("invalid-request", "Text replacement requires a nonempty search");
+        const input = request.input, filename = input.kind === "resource" ? input.uri : input.filename;
+        let bytes: Uint8Array;
+        if (input.kind === "resource" && !config.filesystem)
+          throw new SsconvertError("capability-denied", "Filesystem read capability is required");
+        const range = input.kind === "range" ? input.source : input.kind === "resource"
+          ? await config.filesystem!.openInput?.(input.uri, context) : undefined;
+        check(context);
+        if (range) {
+          bounded(range.size, config.limits.inputBytes, "input bytes");
+          bytes = await bufferRangeInput(ownedRangeSource(range, context.signal, () => check(context), context.own), context.signal);
+        } else {
+          const source = input.kind === "stream" ? input.source : input.kind === "resource"
+            ? await config.filesystem!.read(input.uri, context.signal) : [];
+          check(context);
+          const iterator = Symbol.asyncIterator in source ? source[Symbol.asyncIterator]() : source[Symbol.iterator]();
+          let finished = false;
+          context.own(async () => { if (!finished) { finished = true; await iterator.return?.(); } });
+          const chunks: Uint8Array[] = []; let size = 0, work = 0;
+          while (true) {
+            check(context); const next = await iterator.next(); check(context);
+            if (next.done) { finished = true; break; }
+            bounded(++work, config.limits.workbookWork ?? config.limits.inputBytes, "input chunks");
+            size += next.value.byteLength; bounded(size, config.limits.inputBytes, "input bytes");
+            chunks.push(new Uint8Array(next.value));
+          }
+          bytes = new Uint8Array(size); let offset = 0;
+          for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+        }
+        const codec = request.importType === undefined ? await registry.probe(bytes, filename, context) : registry.select("read", request.importType);
+        check(context);
+        if (!codec?.replaceText) throw new SsconvertError("unsupported-feature", "This format does not support package-preserving text replacement");
+        const output = await codec.replaceText(bytes, { search: request.search, replacement: request.replacement }, context);
+        return publishBytes(request.destination, output, context, bytes.length, config.limits.outputBytes);
+      });
+    },
     async adoptWorkbook(book, operation) {
       if (disposed) throw new SsconvertError("invalid-request", "ssconvert engine is disposed");
       operation.signal.throwIfAborted();

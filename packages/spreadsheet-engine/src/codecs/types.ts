@@ -48,6 +48,8 @@ export interface WorkbookSource {
  * with context.own even when decoding never starts. Boolean probes are unchanged. */
 export type SourceProbe = boolean | (Required<Pick<Codec, "readSource">> & Pick<Codec, "readWorkbookSource">);
 export interface Codec extends ServiceDescriptor {
+  /** Package-preserving exact-name replacement, independent of workbook conversion. */
+  replaceText?(bytes: Uint8Array, replacement: import("../contracts.js").TextReplacement, context: CapabilityContext): Promise<Uint8Array>;
   /** Handles label metadata explicitly; other writers report its omission. */
   readonly labelRanges?: true;
   /** Consumes source axes explicitly, or produces a format that has no axis metadata. */

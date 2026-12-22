@@ -1609,6 +1609,8 @@ function containsBackdropGroup(operations: readonly PdfPaintOperation[]): boolea
 type RetainedImageSampler = Awaited<ReturnType<typeof prepareRetainedImageSampler>>;
 /** One sampler (16 KiB of pixel cache) shared by sequential page windows. */
 export interface RetainedImageSamplerCache {
+  /** Private to one retained pixel iterator; nested layers never borrow it. */
+  windowScratch?: { rgba?: Uint8Array };
   current?: { image: PdfEvaluatedImage; widthScale: number; heightScale: number; sampler: RetainedImageSampler };
 }
 interface RasterImageInput {
@@ -1618,6 +1620,7 @@ interface RasterImageInput {
   sampler?: RetainedImageSampler | undefined;
 }
 interface RasterOperationInput {
+  windowScratch?: { rgba?: Uint8Array } | undefined;
   requested: boolean;
   next: IteratorResult<PdfPaintOperation> | undefined;
   compositing: boolean;
@@ -1786,7 +1789,15 @@ function *renderDisplayListLayerSteps(
   if (typeof (globalThis as { gc?: () => void }).gc === "function") {
     try { const gc = (globalThis as { gc?: () => void }).gc!; gc(); gc(); } catch { /* Optional host GC hints must not interrupt rendering. */ }
   }
-  const rgba = backdrop && !knockout ? backdrop.slice() : new Uint8Array(new ArrayBuffer(width * height * 4 + height), 0, width * height * 4);
+  const scratch = !backdrop && !options.overprint ? input?.windowScratch : undefined;
+  const size = width * height * 4;
+  const previous = scratch?.rgba;
+  const rgba = previous?.length === size && previous.buffer.byteLength === size + height
+    ? previous : backdrop && !knockout ? backdrop.slice() : new Uint8Array(new ArrayBuffer(size + height), 0, size);
+  if (scratch) {
+    scratch.rgba = rgba;
+    if (previous === rgba) new Uint8Array(rgba.buffer, size).fill(0);
+  }
   if (options.overprint) createInkSurface(rgba, options.colorProfiles);
   // PDFBox GroupGraphics keeps the group's alpha separate from its backdrop.
   const groupAlpha = backdrop && !knockout ? new Float32Array(width * height) : undefined;
@@ -2134,7 +2145,7 @@ export async function renderOperationStreamWindow(page: Pick<PdfDisplayList, "wi
     } catch (error) { failed = true; throw error; }
     finally { try { await source.return?.(); } catch (error) { if (!failed) await Promise.reject(error); } }
   }
-  const input: RasterOperationInput = { requested: false, next: undefined, compositing: typeof operations !== "function" && !!(operations.effects & 1) };
+  const input: RasterOperationInput = { windowScratch: samplerCache.windowScratch, requested: false, next: undefined, compositing: typeof operations !== "function" && !!(operations.effects & 1) };
   if (!options.transparent && typeof operations === "function") for await (const operation of cursor(operations)) {
     if (hasCompositingEffects([operation])) { input.compositing = true; break; }
   }

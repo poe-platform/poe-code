@@ -64,7 +64,7 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
     let failed = false;
     async function* bands() {
       let work = 0, yieldedAt = performance.now(), yieldedAfter = 0;
-      const samplerCache: RetainedImageSamplerCache = {};
+      const samplerCache: RetainedImageSamplerCache = { windowScratch: {} };
       const paints = options.imageStorage ? new StoredOperationsWriter(options.imageStorage, signal) : undefined;
       if (paints) for await (const event of page.evaluateSteps(shared, { ...options, glyphsAsPaths: true, chunkBytes, ...(options.splashImageSampling ? { imageRasterScale: scaleX } : {}) })) {
         const operation = event.operation;

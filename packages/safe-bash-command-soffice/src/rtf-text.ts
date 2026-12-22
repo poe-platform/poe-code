@@ -296,6 +296,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
           }
         }
         if (word === "uc" && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) unicodeFallback = parameter;
+        if (word === "emdash" && (!hidden || uriInstructionDepth)) yield* text("\u2014");
         if (word === "u" && hasParameter && Number.isInteger(parameter) && parameter >= -32768 && parameter <= 65535) {
           if (!hidden || uriInstructionDepth) yield* text(String.fromCharCode(parameter & 0xffff));
           skip = unicodeFallback;

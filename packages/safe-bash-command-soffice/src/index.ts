@@ -3749,6 +3749,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     patternUnderline.right += kern;
                     if (deviceUnderline) patternUnderline.width += kern;
                   }
+                  // Keep a pending continuous RTF strike joined across the incoming pair.
+                  if (rtf && bodyPaint && !block.alignment && block.direction !== "rtl" && kern < 0
+                    && active?.strike === true && !active.strikeWords && joinedStrike?.style === active
+                    && !joinedStrike.local && !joinedStrike.physical && Math.abs(joinedStrike.right - x - bodyGlyphOriginOffset) < 0.001) {
+                    joinedStrike.right += kern;
+                    joinedStrike.width += kern;
+                  }
                   x += kern;
                   if (joinedUnderline && sameDocxRunProperties(joinedUnderline.style, active)) underlineGap += kern;
                   previousStyle = active;

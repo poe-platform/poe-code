@@ -785,7 +785,25 @@ function encodeIcoFrames(frames: readonly MediaVideoFrame[], budget: MediaBudget
   return bytes;
 }
 
-function encodeApngFrames(frames: readonly MediaVideoFrame[], plays: number, budget: MediaBudgetTracker): Uint8Array {
+function parseFinalDelay(value: string | undefined, apng: boolean): number | undefined {
+  if (value === undefined) return undefined;
+  if (apng) {
+    const [numerator, denominator = "1", extra] = value.split("/");
+    const delay = numerator?.trim() && denominator.trim() && extra === undefined
+      ? Number(numerator) / Number(denominator) : NaN;
+    if (!Number.isFinite(delay) || delay < 0 || delay > 65535) {
+      throw new Error("Invalid final_delay: expected rational seconds from 0 to 65535");
+    }
+    return delay;
+  }
+  const delay = value.trim() ? Number(value) : NaN;
+  if (!Number.isInteger(delay) || delay < -1 || delay > 65535) {
+    throw new Error("Invalid final_delay: expected an integer from -1 to 65535");
+  }
+  return delay;
+}
+
+function encodeApngFrames(frames: readonly MediaVideoFrame[], plays: number, finalDelay: number | undefined, budget: MediaBudgetTracker): Uint8Array {
   const first = frames[0];
   if (!first) throw new Error("No video frame in the requested presentation interval");
   const { width, height } = first;
@@ -800,10 +818,10 @@ function encodeApngFrames(frames: readonly MediaVideoFrame[], plays: number, bud
       budget.checkCpu();
       if (frame.width !== width || frame.height !== height) throw new Error("APNG frames must have the same dimensions");
       data.set(frame.data, index * frameSize);
-      // The muxer uses timestamp intervals and repeats the last interval at EOF.
+      // At EOF, a positive APNG final_delay overrides the preceding interval.
       delay.push(index + 1 < frames.length
         ? (frames[index + 1]!.ptsSeconds - frame.ptsSeconds) * 1000
-        : delay[index - 1] ?? frame.durationSeconds * 1000);
+        : finalDelay ? finalDelay * 1000 : delay[index - 1] ?? frame.durationSeconds * 1000);
     }
     budget.checkDuration(delay.reduce((total, value) => total + value, 0) / 1000);
     const bytes = encodeImage(makeRgbaImg(width, height * frames.length, data), {
@@ -10999,7 +11017,7 @@ export function evalSyncFfmpeg(
     let apngPlays = 1;
     let pngDpi = 0;
     let pngDpm = 0;
-    let finalDelay: number | undefined;
+    let finalDelayArg: string | undefined;
     let pngPrediction = 0;
     let rle: boolean | undefined;
     let globalPalette: boolean | undefined;
@@ -11513,9 +11531,7 @@ export function evalSyncFfmpeg(
         if (value !== "0" && value !== "1") throw new Error("global_palette must be 0 or 1");
         globalPalette = value === "1";
       } else if (arg === "-final_delay") {
-        const value = args[++i];
-        finalDelay = value?.trim() ? Number(value) : NaN;
-        if (!Number.isInteger(finalDelay) || finalDelay < -1 || finalDelay > 65535) throw new Error("Invalid final_delay: expected an integer from -1 to 65535");
+        finalDelayArg = args[++i] ?? "";
       } else if (arg === "-dpi" || arg === "-dpm") {
         const value = args[++i];
         const density = value?.trim() ? Number(value) : NaN;
@@ -11737,6 +11753,7 @@ export function evalSyncFfmpeg(
       }
     }
 
+    const finalDelay = parseFinalDelay(finalDelayArg, (outputFormat ?? outputTarget?.split(".").pop()?.toLowerCase()) === "apng");
     const writeColr = movflags.has("write_colr");
     const useMetadataTags = movflags.has("use_metadata_tags");
     const disableChpl = movflags.has("disable_chpl");
@@ -11973,7 +11990,7 @@ export function evalSyncFfmpeg(
       if (maxVideoFrames === 0) return "";
       const track = workingDoc.tracks.find(track => track.type === "video");
       if (!track?.decodedVideoFrames || track.editList?.length) return undefined;
-      const bytes = encodeApngFrames(track.decodedVideoFrames.slice(0, maxVideoFrames), apngPlays, budget);
+      const bytes = encodeApngFrames(track.decodedVideoFrames.slice(0, maxVideoFrames), apngPlays, finalDelay, budget);
       return writeFileSync(outputTarget, bytes) ? "" : undefined;
     }
     if (formatImageSequence(outputTarget, outputStartNumber ?? 1) !== undefined ||
@@ -12644,7 +12661,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         let apngPlays = 1;
         let pngDpi = 0;
         let pngDpm = 0;
-        let finalDelay: number | undefined;
+        let finalDelayArg: string | undefined;
         let pngPrediction = 0;
         let rle: boolean | undefined;
         let globalPalette: boolean | undefined;
@@ -14400,12 +14417,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             }
             globalPalette = value === "1";
           } else if (arg === "-final_delay") {
-            const value = args[++i];
-            finalDelay = value?.trim() ? Number(value) : NaN;
-            if (!Number.isInteger(finalDelay) || finalDelay < -1 || finalDelay > 65535) {
-              await writeBytes(context.stderr, encodeUtf8("ffmpeg: invalid final_delay: expected an integer from -1 to 65535\n"), context.signal);
-              return { exitCode: 1 };
-            }
+            finalDelayArg = args[++i] ?? "";
           } else if (arg === "-dpi" || arg === "-dpm") {
             const value = args[++i];
             const density = value?.trim() ? Number(value) : NaN;
@@ -14886,6 +14898,14 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             stripAudio: false, stripVideo: false, stripSubtitles: false, stripData: false });
           const tail = graph.slice(end);
           filterComplex = `[${inputIndex}:${source.selector}]${tail.startsWith(",") ? tail.slice(1) : `null${tail}`}`;
+        }
+
+        let finalDelay: number | undefined;
+        try {
+          finalDelay = parseFinalDelay(finalDelayArg, (outputFormat ?? outputTarget?.split(".").pop()?.toLowerCase()) === "apng");
+        } catch (error) {
+          await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${(error as Error).message}\n`), context.signal);
+          return { exitCode: 1 };
         }
 
         if (inputs.length === 0) {
@@ -25586,7 +25606,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               if (maxVideoFrames === 0) return { exitCode: decodeExitCode };
               const track = workingDoc.tracks.find(track => track.type === "video");
               const frames = track ? await ensureDecodedFrames(track, workingDoc.timescale, budget, context.signal, maxVideoFrames) : [];
-              const bytes = encodeApngFrames(frames, apngPlays, budget);
+              const bytes = encodeApngFrames(frames, apngPlays, finalDelay, budget);
               if (firstOutput) progressSize = bytes.byteLength;
               context.signal?.throwIfAborted();
               await writeMediaOutput(context, outputTarget, bytes, budget);

@@ -5,7 +5,8 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-co
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
 import fixtures from "./fixtures/ffmpeg-nlmeans.json" with { type: "json" };
 
-// Recorded FFmpeg 7.0.2 bytes for moving rectangles and textured gray frames.
+// Recorded FFmpeg 7.0.2 bytes for moving rectangles, textured gray frames, and
+// YUV444 p=1/p=5 patches. With pc omitted, chroma inherits the luma patch width.
 for (const fixture of fixtures) {
   test(`bundled nlmeans matches native pixels through EOF: ${fixture.name}`, async t => {
     const fs = createMemoryFuseFileSystem();

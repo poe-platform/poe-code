@@ -528,6 +528,18 @@ describe("acp/renderer", () => {
     expect(acp.renderToolComplete).toHaveBeenCalledWith("read");
   });
 
+  it.each(["failed", "cancelled"] as const)("renders %s tools without a success mark", async (status) => {
+    const { renderAcpEvent, renderSessionUpdateStream } = await import("./renderer.js");
+    const { acp } = await import("toolcraft-design");
+    renderAcpEvent({ event: "tool_complete", kind: "exec", status } as any);
+    await renderSessionUpdateStream((async function* () {
+      yield { sessionUpdate: "tool_call_update", toolCallId: "shell", kind: "execute", status } as any;
+    })());
+    expect(acp.renderToolComplete).not.toHaveBeenCalled();
+    expect(acp.renderError).toHaveBeenCalledTimes(2);
+    expect(acp.renderError).toHaveBeenCalledWith(`exec ${status}`);
+  });
+
   it("renders reasoning via design-system", async () => {
     const { renderAcpEvent } = await import("./renderer.js");
     const { acp } = await import("toolcraft-design");

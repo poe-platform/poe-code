@@ -1,6 +1,6 @@
 import { acp, resolveOutputFormat, text } from "toolcraft-design";
 import type { SessionUpdate } from "@poe-code/poe-acp-client";
-import type { AcpEvent, PlanEvent, SpawnResultEvent } from "./types.js";
+import type { AcpEvent, PlanEvent, SpawnResultEvent, ToolCompleteEvent } from "./types.js";
 import { toRenderKind } from "./session-update-converter.js";
 
 function writeLine(line: string): void {
@@ -26,9 +26,15 @@ export function renderAcpEvent(event: AcpEvent): void {
         (event as { title: string }).title
       );
       return;
-    case "tool_complete":
-      acp.renderToolComplete((event as { kind: string }).kind);
+    case "tool_complete": {
+      const { kind, status } = event as ToolCompleteEvent;
+      if (status === "failed" || status === "cancelled") {
+        acp.renderError(`${kind} ${status}`);
+      } else {
+        acp.renderToolComplete(kind);
+      }
       return;
+    }
     case "reasoning":
       acp.renderReasoning((event as { text: string }).text);
       return;
@@ -141,7 +147,9 @@ function renderSessionUpdate(update: SessionUpdate): void {
 
   if (update.sessionUpdate === "tool_call_update") {
     const status = update.status;
-    if (status === "completed" || status === "failed" || status === "cancelled") {
+    if (status === "failed" || status === "cancelled") {
+      acp.renderError(`${toRenderKind(update.kind ?? undefined)} ${status}`);
+    } else if (status === "completed") {
       acp.renderToolComplete(toRenderKind(update.kind ?? undefined));
     }
     return;

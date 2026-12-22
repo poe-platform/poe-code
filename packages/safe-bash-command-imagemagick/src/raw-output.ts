@@ -343,9 +343,9 @@ function encodeRawPixels(image: RgbaImage & HueMetadata, options: OutputEncodeOp
                 ? image.channels <= 2 ? samples[pixel * 4]!
                     : 0.212656 * samples[pixel * 4]! + 0.715158 * samples[pixel * 4 + 1]! + 0.072186 * samples[pixel * 4 + 2]!
                 : format === "rgbo" && channel === 3 ? 0 : index === 3 && !image.hasAlpha ? scale : samples[pixel * 4 + index]!;
-            // The 4-bit gray exporter takes the high nibble of the rounded 8-bit luma.
+            // The 4-bit GRAY and GRAYA exporters take the high nibble of the rounded 8-bit luma.
             let quantum = format === "farbfeld" ? Math.round(Math.max(0, Math.min(1, value / scale)) * 65535)
-                : format === "gray" && depth === 4
+                : format.startsWith("gray") && channel === 0 && depth === 4
                 ? Math.round(value * 255 / scale) >> 4
                 // Q16-HDRI converts grayscale luma to a float quantum before widening it.
                 : format.startsWith("gray") && channel === 0 && depth > 16

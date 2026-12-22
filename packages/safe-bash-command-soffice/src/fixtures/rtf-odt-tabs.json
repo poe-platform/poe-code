@@ -12243,10 +12243,15 @@
       "inputSHA256": "c72c55b16b0d9c37f4e07426527745d71f09e15181543cf5853543b928ce5924",
       "byteControl": false,
       "expectedParagraphs": [
-        "BEFORE \tSAMPLE\tAFTER.",
+        " BEFORE \tSAMPLE\tAFTER.",
         "SECOND."
       ],
       "textEdits": [
+        {
+          "start": 0,
+          "before": "",
+          "after": " "
+        },
         {
           "start": 7,
           "before": "",

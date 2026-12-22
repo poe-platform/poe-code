@@ -87,6 +87,8 @@ it(`preserves normalized color ownership for ${sample.name}`, async () => {
   const files = new Map([["/input.rtf", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/input.rtf"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(colors(files.get("/input.odt")!), sample.paragraphs.map(runs => runs.flatMap(([text, family]) => [...text!].map(character => [character, family ? rgb.get(family) : "auto"]))));
+  const expected = sample.paragraphs.map(runs => runs.flatMap(([text, family]) => [...text!].map(character => [character, family ? rgb.get(family) : "auto"])));
+  if (sample.name === "no-font-table") expected[0]!.unshift([" ", "auto"]);
+  assert.deepEqual(colors(files.get("/input.odt")!), expected);
   assert.deepEqual(files.get("/input.rtf"), input);
 });

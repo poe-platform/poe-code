@@ -171,8 +171,8 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, pageSiz
       if (element.name === "text:line-break") return styled("\n", serialize(element));
       if (element.name === "text:tab") return styled("\t", serialize(element));
       const content = element.content.map(child => child.kind === "element" ? render(child) : child.kind === "text" ? styled(child.text) : "").join("");
-      // The HTML bridge uses Code only to carry body tabs through normalization.
-      if (element.name === "text:span" && element.attributes.some(attribute => attribute.name === "text:style-name" && attribute.value === "Source_20_Text") && element.content.length && element.content.every(child => child.kind === "element" && child.name === "text:tab")) return content;
+      // The HTML bridge uses Code to carry body tabs and leading spaces through normalization.
+      if (element.name === "text:span" && element.attributes.some(attribute => attribute.name === "text:style-name" && attribute.value === "Source_20_Text") && element.content.length && element.content.every(child => child.kind === "element" && (child.name === "text:tab" || child.name === "text:s" && !child.attributes.length && !child.content.length))) return content;
       return tag(element, content);
     };
     replacements.set(node, render(node));

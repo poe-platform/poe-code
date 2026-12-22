@@ -1,0 +1,75 @@
+import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
+import type { RetainedXml } from "@poe-code/office-xml";
+import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
+import { odtLength } from "./odt-length.js";
+
+/** Body picture crops resolve graphic styles without retaining images in memory. */
+export async function retainOdtImageCrops(xml: RetainedXml, stylesXml: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal): Promise<IntegerTable> {
+  const content = new OfficeXml(xml, storage, signal), definitions = stylesXml ? new OfficeXml(stylesXml, storage, signal) : undefined;
+  await content.retain();
+  if (definitions) await definitions.retain();
+  const styles = new SpanMap(storage, signal), crops = new IntegerTable(storage);
+  let count = 0, fallback: string | undefined;
+  const attribute = async (source: OfficeXml, element: OfficeElement, name: string, maximum = 4096) => {
+    const range = await source.attribute(element, name);
+    if (!range) return undefined;
+    if (range.length > maximum) throw new Error("Invalid ODT picture crop attribute");
+    let value = "";
+    const decoder = new TextDecoder();
+    for await (const bytes of source.xml.value(range, true)) value += decoder.decode(bytes, {stream: true});
+    return value + decoder.decode();
+  };
+  const retain = async (value: string) => {
+    const bytes = new TextEncoder().encode(value);
+    return {position: await storage.append(bytes), size: bytes.length};
+  };
+  for (const source of [definitions, content]) if (source) {
+    // styles.xml automatic styles belong to page stories, not the document body.
+    for await (const scope of source.elements(0, source.count, source === content ? ["automatic-styles"] : ["styles"])) {
+      for await (const style of source.elements(scope.open + 1, scope.end, ["style", "default-style"], true)) {
+        if (await attribute(source, style, "family", 64) !== "graphic") continue;
+        let clip: string | undefined;
+        for await (const properties of source.elements(style.open + 1, style.end, ["graphic-properties"], true)) {
+          clip = await attribute(source, properties, "clip", 512) ?? clip;
+        }
+        if (await source.name(style.name) === "default-style") { fallback = clip ?? fallback; continue; }
+        const name = await attribute(source, style, "name");
+        if (name === undefined) continue;
+        const parent = await attribute(source, style, "parent-style-name");
+        await styles.set(await retain(name), await retain(JSON.stringify({clip, parent})));
+        count++;
+      }
+    }
+  }
+  for await (const frame of content.elements(0, content.count, ["frame"], true)) {
+    let name = await attribute(content, frame, "style-name"), clip: string | undefined, remaining = count;
+    while (name !== undefined) {
+      signal.throwIfAborted();
+      const span = await styles.get(await retain(name));
+      if (!span) break;
+      if (!remaining--) throw new Error("Cyclic ODT picture crop style inheritance");
+      const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {clip?: string; parent?: string};
+      clip = style.clip;
+      if (clip !== undefined) break;
+      name = style.parent;
+    }
+    clip = (clip ?? fallback)?.trim();
+    if (!clip || clip === "auto") continue;
+    if (!clip.startsWith("rect(") || !clip.endsWith(")")) throw new Error("Invalid ODT picture crop");
+    const edges = clip.slice(5, -1).replaceAll(",", " ").replaceAll("\t", " ").replaceAll("\n", " ").replaceAll("\r", " ").split(" ").filter(Boolean);
+    if (edges.length !== 4) throw new Error("Invalid ODT picture crop");
+    const values = edges.map(edge => {
+      const value = edge === "auto" ? 0 : odtLength(edge) * 2540 / 72;
+      // Writer stores authored physical crop distances in hundredths of a mm.
+      const rounded = Math.trunc(value + (value < 0 ? -0.5 : 0.5));
+      if (!Number.isSafeInteger(rounded)) throw new Error("Invalid ODT picture crop distance");
+      return rounded;
+    });
+    if (values.every(value => value === 0)) continue;
+    const bytes = new Uint8Array(32), view = new DataView(bytes.buffer);
+    // ODF rect is top/right/bottom/left; DrawingML is left/top/right/bottom.
+    for (const [index, value] of [values[3]!, values[0]!, values[1]!, values[2]!].entries()) view.setFloat64(index * 8, value);
+    await crops.set(BigInt(frame.name.start), BigInt(await storage.append(bytes)));
+  }
+  return crops;
+}

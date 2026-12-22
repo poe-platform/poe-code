@@ -1,0 +1,163 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 WASM, saved DOCX output; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "file": "odt-docx-picture-transforms-local-jpeg-crop-bottom.odt",
+      "sha256": "24ed8419ca2d1aa0422ffdcac56c11ba4bb2d723fc29e8a75d47c18080754d19",
+      "crop": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "16667"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "file": "odt-docx-picture-transforms-local-jpeg-crop-left.odt",
+      "sha256": "49140ecfd89041a43706ca18a2d6812e8ac6f08bf3e17279981f978b76efc916",
+      "crop": {
+        "l": "16693",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "file": "odt-docx-picture-transforms-local-jpeg-crop-mixed.odt",
+      "sha256": "071e08659ebbe0f675555cc5ee6773f6d2ebcd09aff61975a8b5318a0f7666a0",
+      "crop": {
+        "l": "8346",
+        "t": "16667",
+        "r": "16693",
+        "b": "8176"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "file": "odt-docx-picture-transforms-local-jpeg-crop-right.odt",
+      "sha256": "166a22de54ba1ccc04fdb0f48712d28fd9c1d5d48311af7ad59b87973b886869",
+      "crop": {
+        "l": "0",
+        "t": "0",
+        "r": "16693",
+        "b": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "file": "odt-docx-picture-transforms-local-jpeg-crop-top.odt",
+      "sha256": "b7802ffb7ca7faa339b621e9757e3a2d40d4eeab2bce78ca11153899a3432ca0",
+      "crop": {
+        "l": "0",
+        "t": "16667",
+        "r": "0",
+        "b": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "file": "odt-docx-picture-transforms-local-jpeg-plain.odt",
+      "sha256": "63e3c5764b456263c88655fe3548dba84bf678d43f9bc562bb00e63866ac219d",
+      "crop": null,
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "file": "odt-docx-picture-transforms-local-png-crop-bottom.odt",
+      "sha256": "4ab21ead00b8e1f8f2575b11e03e9f4d8900c56e298d8810ab6cebd45c784405",
+      "crop": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "16667"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "file": "odt-docx-picture-transforms-local-png-crop-left.odt",
+      "sha256": "2a4f4eb9963b4c9ae08f5aca3332ec4c14d03f82ae2902980105021fbf525e03",
+      "crop": {
+        "l": "16693",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "file": "odt-docx-picture-transforms-local-png-crop-mixed.odt",
+      "sha256": "301dcb475b10bc61b07a2f576f6925a0bb965e8ee6be339ef9e9dbc034f9b5bf",
+      "crop": {
+        "l": "8346",
+        "t": "16667",
+        "r": "16693",
+        "b": "8176"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "file": "odt-docx-picture-transforms-local-png-crop-right.odt",
+      "sha256": "017daf30770f6fa938d1c5ebccf8e0501bd24e5ccb6ef9ec18769bb2fc68596d",
+      "crop": {
+        "l": "0",
+        "t": "0",
+        "r": "16693",
+        "b": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "file": "odt-docx-picture-transforms-local-png-crop-top.odt",
+      "sha256": "ac12bd008778ca8a4d9d9e379712b57b3934253fc4ae28fd8895e2bddf227425",
+      "crop": {
+        "l": "0",
+        "t": "16667",
+        "r": "0",
+        "b": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    },
+    {
+      "file": "odt-docx-picture-transforms-local-png-plain.odt",
+      "sha256": "f9383c10de15fc77f0ae786392341c214b87212b8d311e9a518f8ef9e3cc46bc",
+      "crop": null,
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      }
+    }
+  ]
+}

@@ -1,3 +1,4 @@
+import { readImageMetadataFromSource } from "@poe-code/image-ast";
 import { escapeHtmlText } from "./html.js";
 import type { OdtListElement } from "./retained-odt-lists.js";
 import { docxMetadata } from "./docx-parts.js";
@@ -14,6 +15,7 @@ export class OdtDocxParts {
   /** Link occurrences are bounded by page-story content; targets stay in storage. */
   readonly storyLinks = new Map<"header" | "footer", SofficeSnapshot[]>();
   chapterStyles?: AsyncIterable<Uint8Array>;
+  imageCrops?: IntegerTable;
   documentCustom?: SofficeSnapshot | undefined;
   readonly userVariables: SpanMap;
   documentSettings?: SofficeSnapshot | undefined;
@@ -134,7 +136,7 @@ export class OdtDocxParts {
     return id;
   }
 
-  async frame(xml: RetainedXml, tokens: AsyncIterator<XmlLexicalToken>, resources: SpanMap, flipHorizontal = false): Promise<string> {
+  async frame(xml: RetainedXml, tokens: AsyncIterator<XmlLexicalToken>, resources: SpanMap, start: number, flipHorizontal = false): Promise<string> {
     const attributes = new Map<string, string>(), metadata = new Map<string, string>();
     let attribute = "", element = "draw:frame", image = false;
     for (;;) {
@@ -175,14 +177,36 @@ export class OdtDocxParts {
     const resource = await resources.get({ position: await this.storage.append(path), size: path.length });
     if (!resource?.size) throw new Error("Missing referenced ODT image");
     const placement = odtImagePlacement(attributes.get("svg:width"), attributes.get("svg:height"), attributes.get("text:anchor-type"), attributes.get("svg:x"), attributes.get("svg:y"));
+    const cropPosition = await this.imageCrops?.get(BigInt(start));
+    let crop: number[] | undefined;
+    if (cropPosition !== undefined) {
+      const bytes = await this.storage.read(Number(cropPosition), 32), view = new DataView(bytes.buffer, bytes.byteOffset, 32);
+      crop = [0, 1, 2, 3].map(index => view.getFloat64(index * 8));
+    }
     const title = metadata.get("svg:title"), description = metadata.get("svg:desc");
-    return this.image(resource, placement.width, placement.height, undefined, attributes.get("draw:name"), title ? title + (description ? "\n" + description : "") : description, flipHorizontal);
+    return this.image(resource, placement.width, placement.height, undefined, attributes.get("draw:name"), title ? title + (description ? "\n" + description : "") : description, flipHorizontal, crop);
   }
 
-  async image(resource: SofficeSnapshot, width: number, height: number, story?: "header" | "footer", sourceName?: string, description?: string, flipHorizontal = false): Promise<string> {
+  async image(resource: SofficeSnapshot, width: number, height: number, story?: "header" | "footer", sourceName?: string, description?: string, flipHorizontal = false, crop?: number[]): Promise<string> {
     const header = await this.storage.read(resource.position, Math.min(8, resource.size));
     const png = header.length === 8 && [137, 80, 78, 71, 13, 10, 26, 10].every((value, index) => header[index] === value);
     if (!png && !(header[0] === 255 && header[1] === 216 && header[2] === 255)) throw new Error("Unsupported ODT image format");
+    let sourceRect = "";
+    if (crop) {
+      const metadata = await readImageMetadataFromSource({size: resource.size, read: (offset, length) => this.storage.read(resource.position + offset, length)}, this.signal);
+      const resolution = metadata.resolution;
+      const inches = resolution?.unit === "inch" ? 1 : resolution?.unit === "cm" ? 2.54 : resolution?.unit === "meter" ? 0.0254 : 0;
+      // Natural size uses authored resolution, or Writer's 96 dpi default.
+      const naturalWidth = Math.round(metadata.width * 2540 / (inches && resolution!.x > 0 ? resolution!.x * inches : 96));
+      const naturalHeight = Math.round(metadata.height * 2540 / (inches && resolution!.y > 0 ? resolution!.y * inches : 96));
+      const edges = crop.map((value, index) => {
+        const normalized = value * 100000 / (index % 2 === 0 ? naturalWidth : naturalHeight);
+        const rounded = Math.trunc(normalized + (normalized < 0 ? -0.5 : 0.5));
+        if (!Number.isSafeInteger(rounded) || rounded < -2147483648 || rounded > 2147483647) throw new Error("Invalid DOCX picture crop");
+        return rounded;
+      });
+      sourceRect = `<a:srcRect l="${edges[0]}" t="${edges[1]}" r="${edges[2]}" b="${edges[3]}"/>`;
+    }
     const id = ++this.count, cx = Math.round(width * 12700), cy = Math.round(height * 12700);
     const name = escapeHtmlText(sourceName ?? `Image ${id}`);
     for (const [field, value] of [resource.position, resource.size, Number(png)].entries()) await this.records.set(BigInt(id * 3 + field), BigInt(value));
@@ -192,7 +216,7 @@ export class OdtDocxParts {
       this.storyImages.set(story, images);
     }
     const alternative = description ? ` descr="${escapeHtmlText(description).replaceAll("\n", "&#10;").replaceAll("\r", "&#13;").replaceAll("\t", "&#9;")}"` : "";
-    return `<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="${name}"${alternative}/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}"${alternative}/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="image${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm${flipHorizontal ? ' flipH="1"' : ""}><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+    return `<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="${name}"${alternative}/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}"${alternative}/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="image${id}"/>${sourceRect}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm${flipHorizontal ? ' flipH="1"' : ""}><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
   }
 
   async *parts(): AsyncGenerator<{ name: string; source: AsyncIterable<Uint8Array> }> {

@@ -5554,7 +5554,7 @@ async function applyVideoFilterChain(
               }
             } else {
               // Preserve packed storage order: summing squared errors is order-sensitive.
-              const bgr = pixelFormat === "bgra";
+              const bgr = pixelFormat === "bgra" || pixelFormat === "bgr24";
               for (let i = 0; i < frame.data.length; i += 4) {
                 if (i % 16384 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
                 for (let channel = 0; channel < 3; channel++) bins[channel * 256 + frame.data[i + (bgr ? 2 - channel : channel)]!]!++;

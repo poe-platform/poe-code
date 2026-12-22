@@ -1,0 +1,150 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "attachmentSHA256": "44affd15eefc8a586fef2f3dae2469be956d6a4d027bcfefa19fa7e6eadbbcac",
+  "cases": [
+    {
+      "file": "odt-picture-wrap-controls-jpeg-through-back-last.odt",
+      "sha256": "33b615c5ca74cdd887e49710aebb6ae5aba2ec15c19782d493b66d15824d3bc4",
+      "behindDoc": "1",
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "914400",
+        "cy": "914400"
+      },
+      "order": [
+        "\ufffc",
+        "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48",
+        "B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+      ]
+    },
+    {
+      "file": "odt-picture-wrap-controls-jpeg-through-front-last.odt",
+      "sha256": "829da4eebffca1cdf696b15084bee3dfb94bb1dd13518f91d571b5d3c1729627",
+      "behindDoc": "0",
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "914400",
+        "cy": "914400"
+      },
+      "order": [
+        "\ufffc",
+        "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48",
+        "B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+      ]
+    },
+    {
+      "file": "odt-picture-wrap-controls-png-through-back-last.odt",
+      "sha256": "a8db7f9fc5d7d1e9bdb0194f12165696655a0a4231e287c4087a5c35ac993793",
+      "behindDoc": "1",
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "914400",
+        "cy": "914400"
+      },
+      "order": [
+        "\ufffc",
+        "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48",
+        "B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+      ]
+    },
+    {
+      "file": "odt-picture-wrap-controls-png-through-front-last.odt",
+      "sha256": "f814823a1fe927e881418145c628f371343c2107564b7e10b2e83d5ab0efefc2",
+      "behindDoc": "0",
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "914400",
+        "cy": "914400"
+      },
+      "order": [
+        "\ufffc",
+        "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48",
+        "B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+      ]
+    },
+    {
+      "file": "odt-picture-wrap-jpeg-through-back.odt",
+      "sha256": "c827cf98221cbf9a8a06d220d247c992eda51888cc79028669e5a4fa60c4357a",
+      "behindDoc": "1",
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "914400",
+        "cy": "914400"
+      },
+      "order": [
+        "\ufffc",
+        "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48",
+        "B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+      ]
+    },
+    {
+      "file": "odt-picture-wrap-jpeg-through-front.odt",
+      "sha256": "289813dc0a9157ffc703d5e96d8f7880a315096dce3bd6d49fa839becc67b691",
+      "behindDoc": "0",
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "914400",
+        "cy": "914400"
+      },
+      "order": [
+        "\ufffc",
+        "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48",
+        "B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+      ]
+    },
+    {
+      "file": "odt-picture-wrap-png-through-back.odt",
+      "sha256": "eb89d837178b0cc94d4fbe99adb1a8298939dd19ca1ec6ecb7b3151372ab546e",
+      "behindDoc": "1",
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "914400",
+        "cy": "914400"
+      },
+      "order": [
+        "\ufffc",
+        "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48",
+        "B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+      ]
+    },
+    {
+      "file": "odt-picture-wrap-png-through-front.odt",
+      "sha256": "b20ef6dfe8b43597ca4efeae4429ba9f684c00f24bdaae3c06f097d8818392d0",
+      "behindDoc": "0",
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "914400",
+        "cy": "914400"
+      },
+      "order": [
+        "\ufffc",
+        "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48",
+        "B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+      ]
+    }
+  ]
+}

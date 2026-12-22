@@ -2526,6 +2526,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       let justifiedSpaces: ReturnType<typeof docxJustifiedSpaces> | undefined;
       let x = lineLeft, link: {uri: {position: number; size: number}; left: number; right: number; bottom: number; top: number} | undefined;
       let portionLeft = x, scriptWordLayout = 0, commentPortionStart = 0;
+      let rtfWordStyle: NonNullable<typeof paragraphStyle> | undefined, rtfWordOffset = 0;
       let runBox: {border: DocxRunBorder; left: number; right: number; ascent: number; descent: number} | undefined;
       const finishRunBorder = async () => {
         if (!runBox) return;
@@ -3081,6 +3082,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               precedingStyle = style.value; style = followingStyle; followingStyle = await styles!.next();
             }
             const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
+            if (active?.underline !== 3) rtfWordStyle = undefined;
             while (controlUnderline && active && active.start >= commonEnd && commonIndex < commonCount) {
               commonStart = Number(await commonUnderlines.get(BigInt(commonIndex * 3)));
               commonEnd = Number(await commonUnderlines.get(BigInt(commonIndex * 3 + 1)));
@@ -3601,6 +3603,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                   }
                   const isolatedWords = active?.underline === 3 && await isolatedUnderline(active);
+                  const rtfWords = bodyPaint && text instanceof RetainedRtfText && active?.underline === 3
+                    && !active.verticalAlign && !active.characterSpacing && !active.smallCaps && !active.rotation && (active.horizontalScale ?? 100) === 100;
                   // Capture the positioned layout origin before painting advances the glyph cursor.
                   const scriptWords = active?.underline === 3 && active.verticalAlign && (deviceUnderline || isolatedWords);
                   const wordLeft = scriptWords ? portionLeft + Math.round(Math.round(scriptWordLayout * 120) / 6) / 20
@@ -3729,14 +3733,26 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   if (active?.underline === 3) {
                     const metrics = docxSingleUnderline(part.size, active.bold ?? heading, !!active.italic, active.fontFamily);
                     const linePaint = active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
-                    if (isolatedWords && active.autoKerning) {
+                    if (rtfWords || isolatedWords && active.autoKerning) {
                       // The shaped advance includes real pairs and layout loss. An
                       // incoming pair positions a new word but belongs to the
                       // preceding portion; outgoing pairs are added at its boundary.
                       const width = x + layoutLoss - underlineLeft;
+                      let wordOrigin = underlineLeft + wordLeadingKern;
+                      if (rtfWords) {
+                        // Expanded legacy spaces suppress glyph-paint pairs. Their
+                        // final ordinary space still owns the logical word-line pair.
+                        const leading = previousPaintedStyle?.spaceExpansion && previousPaintedStyle.autoKerning
+                          ? runKerning(" ", String.fromCodePoint(part.text.codePointAt(0)!), previousPaintedStyle.bold ?? heading, !!previousPaintedStyle.italic, previousPaintedStyle.fontFamily) * (previousPaintedStyle.size ?? size) : 0;
+                        if (!sameDocxRunProperties(rtfWordStyle, active)) {
+                          rtfWordOffset = Math.round((wordOrigin + leading) * 20) / 20 - wordOrigin;
+                          rtfWordStyle = active;
+                        } else rtfWordOffset += leading;
+                        wordOrigin += rtfWordOffset;
+                      }
                       if (joinedUnderline) { joinedUnderline.right = x; joinedUnderline.width += width; }
                       else joinedUnderline = {active,
-                        left: Math.round(Math.round((underlineLeft + wordLeadingKern) * 120) / 6) / 20,
+                        left: Math.round(Math.round(wordOrigin * 120) / 6) / 20,
                         right: x, width: width - wordLeadingKern, rise, size: part.size,
                         offset: -metrics.offset, thickness: metrics.width, paint: linePaint, local: true};
                     } else {

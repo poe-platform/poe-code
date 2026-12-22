@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
@@ -33,6 +34,53 @@ async function convert(source: string, mode: typeof modes[number] | "file" | "as
   assert.equal(pdf.pageCount, 1);
   return pdf.getPage(0).evaluateDisplayList();
 }
+
+// Recorded LibreOffice WASM 24.8.8.0.0: word strokes use logical layout
+// spans, independently of glyph paint. The existing RTF x origin is 0.1pt lower.
+for (const mode of modes) it(`matches recorded RTF body word-stroke spans (${mode})`, async () => {
+  const actual = await convert(prefix + "\\pard \\f0\\fs48 Before {\\ulw Two   Words} After\\par}", mode);
+  assert.equal(actual.paths.length, 2);
+  for (const [index, [left, right]] of [[148.95, 192.95], [224.95, 293.85]].entries()) {
+    const line = actual.paths[index]!, [start, end] = line.segments;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    assert.ok(Math.abs(start.x - left!) < 0.001, `${start.x} vs ${left}`);
+    assert.ok(Math.abs(end.x - right!) < 0.001, `${end.x} vs ${right}`);
+    assert.ok(Math.abs(start.y - 694.85) < 0.001);
+    assert.equal(end.y, start.y);
+    assert.equal(line.strokeWidth, 1.3);
+  }
+});
+
+// Exact literal PDF stroke origins/widths, recorded with the same WASM build.
+// These complete inputs retain the legacy three-space text layout.
+for (const mode of modes) for (const [id, starts, widths, y, thickness] of [
+  ["arial9", [100.95, 129.45], [16.5, 25.8], 710.55, 0.5],
+  ["arial12", [110.55, 148.55], [22, 34.4], 707.45, 0.6],
+  ["arial13_5", [115.4, 158.15], [24.7, 38.7], 705.8, 0.7],
+  ["calibri12", [106.95, 141.25], [20.1, 31.5], 707.05, 1.2],
+  ["calibri24", [141.8, 210.35], [40.2, 63], 694.3, 2.3],
+  ["times12", [107.55, 143.5], [21.1, 31], 707.4, 0.7],
+  ["courier12", [122.5, 165.7], [21.6, 36], 708.1, 0.8],
+  ["arial-bolditalic12", [113.45, 153], [23.5, 37.1], 707.45, 0.6],
+  ["times12-repeat", [107.55, 143.5, 177.3, 213.25], [21.1, 31, 21.1, 31], 707.4, 0.7],
+  ["times12-split", [107.55, 143.5], [21.1, 31], 707.4, 0.7],
+  ["arial12-split", [110.55, 148.55], [22, 34.4], 707.45, 0.6],
+  ["arial12-reset", [110.55, 148.55, 216.15, 254.15], [22, 34.4, 22, 34.4], 707.45, 0.6]
+] as const) it(`matches recorded RTF word strokes for ${id} (${mode})`, async () => {
+  const source = await readFile(new URL(`./fixtures/rtf-word-underline/${id}-word.rtf`, import.meta.url), "utf8");
+  const actual = await convert(source, mode);
+  assert.equal(actual.paths.length, starts.length);
+  for (const [index, line] of actual.paths.entries()) {
+    const [start, end] = line.segments;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    assert.ok(Math.abs(start.x - (starts[index]! - 0.1)) < 0.001, `${start.x} vs ${starts[index]! - 0.1}`);
+    assert.ok(Math.abs(end.x - start.x - widths[index]!) < 0.001, `${end.x - start.x} vs ${widths[index]}`);
+    assert.ok(Math.abs(start.y - y) < 0.001);
+    assert.equal(end.y, start.y);
+    assert.equal(line.strokeWidth, thickness);
+    assert.deepEqual(line.strokeColor, actual.glyphs[0]!.color);
+  }
+});
 
 // Recorded LibreOffice WASM 24.8.8.0.0: Arial 24pt word underlines
 // have 1.3pt strokes 2.6pt below the baseline; Courier 12pt uses 0.8/1.9pt.
@@ -108,6 +156,14 @@ it(`renders RTF word-only underline in ${kind}, face ${family}, ${scenario} (${m
     assert.ok(start?.kind === "move" && end?.kind === "line" && start.y === end.y);
     const covered = glyphs.filter(g => Math.abs(g.baselineY - start.y - offset) < 0.001 && g.matrix[4] + g.advanceWidth / 2 > start.x && g.matrix[4] + g.advanceWidth / 2 < end.x);
     assert.ok(covered.length, "every stroke covers visible text");
+    if (kind === "body" && scenario !== "scopes") {
+      // Both recorded wrapped and single-line Arial inputs use these logical
+      // word spans. Wrapping and painted glyph endpoints are separate contracts.
+      const word = covered.map(g => g.unicode).join("");
+      assert.ok(word === "Two" || word === "Words", word);
+      assert.ok(Math.abs(end.x - start.x - (word === "Two" ? 44 : 68.9)) < 0.001);
+      continue;
+    }
     if (scenario === "scopes" && covered.every(g => "P Q".includes(g.unicode))) continue;
     assert.ok(Math.abs(start.x - covered[0]!.matrix[4]) < 0.001, `stroke ${start.x} starts at ${covered[0]!.matrix[4]} for ${covered.map(g => g.unicode).join("")}`);
     assert.ok(Math.abs(end.x - covered.at(-1)!.matrix[4] - covered.at(-1)!.advanceWidth) < 0.001);

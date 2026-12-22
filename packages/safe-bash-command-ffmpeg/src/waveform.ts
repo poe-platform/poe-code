@@ -4,8 +4,8 @@ import glyphs from "./oscilloscope-font.json" with { type: "json" };
 
 export function createWaveform(options: Record<string, number>, budget: MediaBudgetTracker, signal?: AbortSignal) {
   const { mode, display, mirror, envelope, filter } = options;
-  if (filter !== 0 && filter !== 2 && filter !== 3 && filter !== 4 && filter !== 5 && filter !== 6) throw new Error("waveform: this filter requires YUV input; the portable scope supports RGB lowpass, color and acolor");
-  const additive = filter === 2 || filter === 6;
+  if (filter !== 0 && filter !== 2 && filter !== 3 && filter !== 4 && filter !== 5 && filter !== 6 && filter !== 7) throw new Error("waveform: this filter requires YUV input; the portable scope supports RGB lowpass, color and acolor");
+  const additive = filter === 2 || filter === 6 || filter === 7;
   const bins = additive ? 512 : 256;
   const components = [0, 1, 2].filter(c => options.components! & (1 << c));
   if (!components.length) throw new Error("waveform: no selected component exists in RGB input");
@@ -19,7 +19,7 @@ export function createWaveform(options: Record<string, number>, budget: MediaBud
     const retained = frame.native;
     const native = (filter === 0 || additive || filter === 3) && !options.graticule && retained?.format === 5 &&
       retained.rgba === frame.data && retained.width === frame.width && retained.height === frame.height ? retained : undefined;
-    if (additive && !native) throw new Error("waveform: aflat and xflat require retained YUV444P input without a graticule");
+    if (additive && !native) throw new Error("waveform: this filter requires retained YUV444P input without a graticule");
     if (filter === 3 && !native) throw new Error("waveform: chroma requires retained YUV444P input without a graticule");
     const length = mode ? frame.width : frame.height;
     const width = mode ? length * (display === 2 ? components.length : 1) : bins * (display === 1 ? components.length : 1);
@@ -66,7 +66,8 @@ export function createWaveform(options: Record<string, number>, budget: MediaBud
             const targetPlane = (component + c) % 3;
             const bin = value + (c === 0 ? 128 : native.pixels[targetPlane * frame.width * frame.height + pixel]!);
             const out = offset(position, mirror ? bins - 1 - bin : bin, targetPlane);
-            data[out] = filter === 6 && c === 2 ? Math.max(0, data[out]! - intensity) : Math.min(255, data[out]! + intensity);
+            data[out] = (filter === 6 && c === 2) || (filter === 7 && c !== 0)
+              ? Math.max(0, data[out]! - intensity) : Math.min(255, data[out]! + intensity);
           }
           continue;
         }

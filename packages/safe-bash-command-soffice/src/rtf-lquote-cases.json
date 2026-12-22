@@ -1,0 +1,46 @@
+[
+  {
+    "format": "docx",
+    "spelling": "control",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 BEFORE\\lquote AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "5603296f3947c2c444f94086ddfba38267273eb1a54449653c82f0c8e67904da",
+    "referenceSHA256": "27c75d726f2e9676ba3a52929a77b5f21aa14b6dec6d2106e1b35cb7e19e5a86",
+    "paragraphs": [
+      "BEFORE‘AFTER.",
+      "SECOND."
+    ]
+  },
+  {
+    "format": "docx",
+    "spelling": "unicode",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 BEFORE\\u8216?AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "35dbc77ceb92bc6ecf07e763acae4b42b5d8798620e67fe06b0eaf01666252c9",
+    "referenceSHA256": "27c75d726f2e9676ba3a52929a77b5f21aa14b6dec6d2106e1b35cb7e19e5a86",
+    "paragraphs": [
+      "BEFORE‘AFTER.",
+      "SECOND."
+    ]
+  },
+  {
+    "format": "odt",
+    "spelling": "control",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE\\lquote AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "74574cd4a5be6aa2a64b8b7c6ffc8c18bb5ae5099fb794ab28287d0cab2fb74c",
+    "referenceSHA256": "83a573c414935600f1994ecfa227d945305f5d062def64fd64c1215d3218555d",
+    "paragraphs": [
+      "BEFORE‘AFTER.",
+      "SECOND."
+    ]
+  },
+  {
+    "format": "odt",
+    "spelling": "unicode",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE\\u8216?AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "91a605aa058c26dcf3e37938146463d6f4a8d6a29fc1b05c2c3aeb8f3f6780ef",
+    "referenceSHA256": "4c7bb3c30e9f0dd881e272d468751a02db69e85cfa08ea43b9e09c2519c320ca",
+    "paragraphs": [
+      "BEFORE‘AFTER.",
+      "SECOND."
+    ]
+  }
+]

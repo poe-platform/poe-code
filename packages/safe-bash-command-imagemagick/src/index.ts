@@ -2819,8 +2819,17 @@ function parseMagickShaveGeometry(raw: string, image: Pick<RgbaImage, "width" | 
     const geometry = parseMagickGeometry(raw.replace(":", "x").replaceAll("@", "").replaceAll("#", ""));
     // A modifier before scalar offsets leaves the native page rectangle unchanged.
     if (hasMagickScalarModifierOffsets(raw)) return { ...geometry, isPercent: false, width: image.width, height: image.virtualCanvas?.height || image.height };
-    if (!raw.includes("@")) return geometry;
     const hasDimensions = raw.toLowerCase().includes("x") || raw.includes(":");
+    if (!raw.includes("@")) {
+        if (geometry.isPercent && hasDimensions && !hasSignedMagickShaveDimensions(raw)
+            && (geometry.width === undefined) !== (geometry.height === undefined)) {
+            // An omitted percentage axis copies the rounded pixel thickness, not the percentage.
+            const thickness = Math.max(0, Math.round(geometry.width !== undefined
+                ? image.width * geometry.width / 100 : image.height * geometry.height! / 100));
+            return { ...geometry, isPercent: false, width: thickness, height: thickness };
+        }
+        return geometry;
+    }
     let width = Math.max(0, Math.round(geometry.isPercent ? image.width * (geometry.percentX ?? 100) / 100 : geometry.width ?? 0));
     let height = Math.max(0, Math.round(geometry.isPercent ? image.height * (geometry.percentY ?? 100) / 100 : geometry.height ?? (hasDimensions ? 0 : image.virtualCanvas?.height || image.height)));
     // ParsePageGeometry applies the area to the requested border dimensions,

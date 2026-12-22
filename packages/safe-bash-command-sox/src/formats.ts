@@ -7,7 +7,7 @@ import {
   type MediaDocument,
   type MediaAudioData
 } from "@poe-code/mp4-ast";
-import type { PcmAudio } from "@poe-code/audio-ast";
+import { parseAudio, readOgg, type PcmAudio } from "@poe-code/audio-ast";
 import type { FormatOptions } from "./process.js";
 
 const formats = allMediaAsts();
@@ -129,7 +129,21 @@ export function readFormat(
     throw new Error("Input channel override disagrees with audio header");
   if (options.bits !== undefined && options.bits !== description.bitsPerSample)
     throw new Error("Input precision override disagrees with audio header");
+  // Retain encoded records: normalized tags merge repeats and split embedded LF.
+  let comments: Uint8Array | undefined;
+  if (format.id === "flac") {
+    charge(data.length);
+    comments = parseAudio(data).nodes.find(node => node.type === "VORBIS_COMMENT" &&
+      (node.fields?.comments as string[]).length > 0)?.data;
+  } else if (format.id === "ogg" && codec === "vorbis") {
+    charge(data.length);
+    const { packets } = readOgg(data);
+    const packet = packets.find((packet, index) => index > 0 && packet.serial === packets[0]!.serial)!;
+    // The container parser already validated the Vorbis prefix and framing byte.
+    comments = packet.data.subarray(7, packet.data.length - 1);
+  }
   const result = {
+    comments,
     pcm: {
       sampleRate: options.rate ?? sampleRate,
       channels: audio.channelData.map((channel) => memory.allocate(channel.length * 8, () => Float64Array.from(channel)))
@@ -156,9 +170,12 @@ export function writeFormat(
   floating: boolean,
   memory: AudioMemory,
   maxOutputBytes: number,
-  charge: (samples: number) => void
+  charge: (samples: number) => void,
+  comments?: Uint8Array
 ): Uint8Array {
   const type = options.type ?? "wav";
+  if (type !== "flac") comments = undefined;
+  if (comments && comments.length > 0xffffff) throw new Error("FLAC metadata block too large");
   const id = formatId({
     ...options,
     type,
@@ -216,7 +233,7 @@ export function writeFormat(
     timescale: pcm.sampleRate,
     duration,
     durationSeconds: duration / pcm.sampleRate,
-    metadata: tags,
+    metadata: comments ? {} : tags,
     tracks: [
       {
         id: 1,
@@ -265,6 +282,23 @@ export function writeFormat(
       audioCodec: codec, sampleFormat: bits > 16 ? "s32" : "s16"
     });
   });
+  if (comments) {
+    // With no normalized tags the encoder emits only STREAMINFO and audio frames.
+    // Insert the original length-prefixed block without decoding/re-encoding it.
+    const size = bytes.length + 4 + comments.length;
+    if (size > maxOutputBytes) throw new Error("Output byte limit exceeded");
+    charge(size);
+    const result = memory.allocate(size, () => new Uint8Array(size));
+    const end = 42;
+    result.set(bytes.subarray(0, end));
+    result[4] = 0; // STREAMINFO is no longer the last metadata block.
+    result.set([0x84, comments.length >>> 16, (comments.length >>> 8) & 255, comments.length & 255], end);
+    result.set(comments, end + 4);
+    result.set(bytes.subarray(end), end + 4 + comments.length);
+    memory.free([bytes]);
+    releaseEncoding();
+    return result;
+  }
   releaseEncoding();
   return bytes;
 }

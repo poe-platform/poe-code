@@ -204,6 +204,8 @@ async function prefix(source: ByteSource, budget: SharedBudget, signal: AbortSig
   const maximum = Math.min(budget.limits.maxSniffBytes, format.parameters.bytes ?? Infinity);
   if (maximum === 0) return { bytes: new Uint8Array(), complete: true };
   const chunks: Uint8Array[] = [];
+  let tail = new Uint8Array();
+  let used = 0;
   // Check the usual 33-byte prefix first, then 49 bytes for CgBI PNG or WAVE metadata. Never treat
   // partial text, ZIP/Office or DOS/PE results as definitive.
   let signature = new Uint8Array(49);
@@ -214,7 +216,8 @@ async function prefix(source: ByteSource, budget: SharedBudget, signal: AbortSig
     for await (const chunk of readBytes(source, signal)) {
       await budget.step();
       budget.input(chunk.length);
-      const retained = chunk.subarray(0, maximum - size);
+      const remaining = maximum - size;
+      const retained = chunk.length <= remaining ? chunk : chunk.subarray(0, remaining);
       if (!format.keepGoing && !format.exclude.has("soft") && size < signature.length) {
         let copied = size;
         for (const length of [33, 49]) {
@@ -243,7 +246,14 @@ async function prefix(source: ByteSource, budget: SharedBudget, signal: AbortSig
       }
       if (!conclusive && retained.length) {
         await budget.step(retained.length);
-        chunks.push(new Uint8Array(retained));
+        // Own borrowed bytes before the next read; coalesce short reads into pages.
+        if (retained.length > tail.length - used) {
+          if (used) chunks.push(tail.subarray(0, used));
+          tail = new Uint8Array(size ? Math.max(4096, retained.length) : retained.length);
+          used = 0;
+        }
+        tail.set(retained, used);
+        used += retained.length;
         size += retained.length;
       }
       if (conclusive || size === maximum) {
@@ -258,9 +268,11 @@ async function prefix(source: ByteSource, budget: SharedBudget, signal: AbortSig
   }
   if (conclusive) return { bytes: signature, complete: false };
   await budget.step(size);
+  if (!chunks.length) return { bytes: tail, complete };
   const bytes = new Uint8Array(size);
   let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+  bytes.set(tail.subarray(0, used), offset);
   return { bytes, complete };
 }
 

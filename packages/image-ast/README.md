@@ -41,7 +41,7 @@ Lossy WebP accepts `segments` (1–4, default 4) to adapt quantization to local 
 Lossy WebP accepts `partitionLimit` (0–100, default 0) to reduce 4×4 prediction headers; 100 uses only 16×16 prediction.
 
 WPG level-1 inputs support 1-, 2-, 4-, and 8-bit indexed bitmaps and 24-bit RGB, including repeated rows and page selection with `{ page }`. Metadata reads skip palettes and pixels. Encrypted, level-2, and rotated bitmaps are unsupported.
-PCX inputs support 1-bit monochrome, four 1-bit indexed planes with a 16-color header palette, and 8-bit RGB or RGBA planes. DCX inputs support multiple PCX pages; select a page with `{ page }`. Metadata inspection reads only the directory and selected page header.
+PCX inputs support 1-bit monochrome, four 1-bit indexed planes with a 16-color header palette, and 8-bit RGB or RGBA planes. PCX output preserves page offsets without resizing the raster, clamps negative offsets to zero, and rejects bounds beyond the format's 16-bit coordinates. DCX inputs support multiple PCX pages; select a page with `{ page }`. Metadata inspection reads only the directory and selected page header.
 VIPS inputs support uncoded unsigned 8-bit and 16-bit grayscale, grayscale/alpha, sRGB, and RGBA samples in either byte order. Retained decoding reads bounded chunks and reserves decoded storage before reading pixels.
 
 DPX inputs support one uncompressed unsigned grayscale, RGB, RGBA, or ABGR element in either byte order: 8-bit and 16-bit samples, plus 10-bit and 12-bit filled samples. Metadata reads only the fixed header; retained decoding bounds chunk size and reserves decoded storage before reading pixels.

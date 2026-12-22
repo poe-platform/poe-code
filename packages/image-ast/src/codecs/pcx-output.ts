@@ -4,9 +4,11 @@ import { defaultRuntime } from "@poe-code/compression";
 import { netpbmFormat } from "./netpbm-format.js";
 
 /** Version-5 PCX with packed monochrome or 8-bit RGB(A) planes and even scanline lengths. */
-function* pcxChunks(image: Pick<RgbaImage, "width" | "height" | "resolution" | "hasAlpha">, options: OutputEncodeOptions): Generator<number | Uint8Array, void, Uint8Array> {
+function* pcxChunks(image: Pick<RgbaImage, "width" | "height" | "resolution" | "hasAlpha" | "virtualCanvas">, options: OutputEncodeOptions): Generator<number | Uint8Array, void, Uint8Array> {
   const { width, height, resolution } = image;
   if (!Number.isInteger(width) || width < 1 || width > 65534 || !Number.isInteger(height) || height < 1 || height > 65536) throw new RangeError("Invalid PCX dimensions");
+  const left = Math.max(0, image.virtualCanvas?.x ?? 0), top = Math.max(0, image.virtualCanvas?.y ?? 0);
+  if (!Number.isInteger(left) || !Number.isInteger(top) || left + width > 65536 || top + height > 65536) throw new RangeError("Invalid PCX page bounds");
   let monochrome = !image.hasAlpha;
   for (let offset = 0; monochrome && offset < width * height * 4; offset += Math.min(1024, width - offset / 4 % width) * 4) {
     if (netpbmFormat(yield offset) !== "pbm") monochrome = false;
@@ -16,8 +18,10 @@ function* pcxChunks(image: Pick<RgbaImage, "width" | "height" | "resolution" | "
   const header = new Uint8Array(128), view = new DataView(header.buffer);
   header.set([10, 5, 1, monochrome ? 1 : 8]);
   if (monochrome) header.set([255, 255, 255], 19);
-  view.setUint16(8, width - 1, true);
-  view.setUint16(10, height - 1, true);
+  view.setUint16(4, left, true);
+  view.setUint16(6, top, true);
+  view.setUint16(8, left + width - 1, true);
+  view.setUint16(10, top + height - 1, true);
   const scale = resolution?.unit === "cm" ? 2.54 : resolution?.unit === "meter" ? 0.0254 : 1;
   view.setUint16(12, Math.min(65535, Math.max(0, Math.round(options.density ?? (resolution?.x ?? 0) * scale))), true);
   view.setUint16(14, Math.min(65535, Math.max(0, Math.round(options.density ?? (resolution?.y ?? 0) * scale))), true);

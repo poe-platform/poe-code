@@ -50,6 +50,11 @@ for (const flag of ["-h", "-?", "-help", "--help"]) {
     const args = [...plain, "filter=volume"];
     expect(evalSyncFfprobe(undefined, args)).toBe(reference.examples.volume);
     expect(await run(args)).toEqual({ exitCode: 0, stdout: reference.examples.volume, stderr: "" });
+    // Recorded FFprobe 7.0.2 diagnostic: successful stdout with no stderr.
+    const unknown = [...plain, "filter=absent_filter"];
+    const diagnostic = "Unknown filter 'absent_filter'.\n";
+    expect(evalSyncFfprobe(undefined, unknown)).toBe(diagnostic);
+    expect(await run(unknown)).toEqual({ exitCode: 0, stdout: diagnostic, stderr: "" });
   });
 }
 
@@ -62,9 +67,13 @@ it("does not expose filters outside the portable inventory", async () => {
   }
 });
 
-it("enforces the filter help output limit before writing", async () => {
-  const args = ["-h", "filter=volume"];
-  const stdout = reference.examples.volume;
+it.each([
+  ["volume", reference.examples.volume],
+  ["absent_filter", "Unknown filter 'absent_filter'.\n"],
+  ["absent_滤", "Unknown filter 'absent_滤'.\n"]
+])("enforces the %s filter help output limit before writing", async (name, stdout) => {
+  const args = ["-hide_banner", "-h", `filter=${name}`];
+  expect(evalSyncFfprobe(undefined, args)).toBe(stdout);
   const maxOutputBytes = new TextEncoder().encode(stdout).byteLength;
   expect(await run(args, { limits: { maxOutputBytes } })).toEqual({ exitCode: 0, stdout, stderr: "" });
   const limited = await run(args, { limits: { maxOutputBytes: maxOutputBytes - 1 } });

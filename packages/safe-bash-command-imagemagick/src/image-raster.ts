@@ -32,8 +32,8 @@ export async function decodeFileImage(source: ImageByteSource, storage: ImageByt
         const image = pngInputMetadata(jpegPalette(webpMetadata && !options.raw && !options.text && !options.create
             ? await decodeWebpToStorage(source, storage, signal, options, webpMetadata)
             : await decodeImageToStorage(source, storage, signal, { ...options, hdrPreserveScanlineOrder: true })));
-        // Native WBMP admission compares each dimension with the entire file size.
-        if (image.format === "wbmp" && (image.width > source.size || image.height > source.size)) throw new Error("insufficient image data in file");
+        // Native WBMP/OTB admission compares each dimension with the entire file size.
+        if ((image.format === "wbmp" || image.format === "otb") && (image.width > source.size || image.height > source.size)) throw new Error("insufficient image data in file");
         // ImageMagick 7.1.2-37 retains WebP's millisecond clock.
         if (image.format === "webp") return { ...image, ticksPerSecond: image.ticksPerSecond ?? 1000 };
         if (image.format === "exr" && image.storedDataFloat) {
@@ -77,8 +77,8 @@ function roundExrSamples(samples: Float32Array, data: Uint8Array, data16?: Uint1
 
 export function decodeMagickImage(bytes: Uint8Array, options?: SharpInputOptions): RgbaImage {
     const image = pngInputMetadata(jpegPalette(decodeImage(bytes, options)));
-    // Native WBMP admission compares each dimension with the entire file size.
-    if (image.format === "wbmp" && (image.width > bytes.length || image.height > bytes.length)) throw new Error("insufficient image data in file");
+    // Native WBMP/OTB admission compares each dimension with the entire file size.
+    if ((image.format === "wbmp" || image.format === "otb") && (image.width > bytes.length || image.height > bytes.length)) throw new Error("insufficient image data in file");
     if (image.format === "webp") return { ...image, ticksPerSecond: image.ticksPerSecond ?? 1000 };
     if (image.format === "exr" && image.dataFloat) roundExrSamples(image.dataFloat, image.data, image.data16);
     return image;

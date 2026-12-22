@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { expect, it, onTestFinished } from "vitest";
 
-import { runConvertCliSync } from "./index.js";
+import { runConvertCliSync, runMagickCli, runMagickCliSync } from "./index.js";
 
 // Native ImageMagick 7.1.2-35 OTB bytes and gray-output SHA-256 values.
 // Generated from P4 PBM input, independently of the image-ast encoders.
@@ -27,3 +28,46 @@ const fixtures = [
       expect(createHash("sha256").update(output).digest("hex")).toBe(sha256);
     });
   }
+
+// Recorded ImageMagick 7.1.2-35 Q16-HDRI black OTB inputs and exit statuses.
+// Packed rows can be complete yet fail native file-size admission.
+const compactFixtures = [
+  { width: 8, height: 1, hex: "00080101ff", exitCode: 1 },
+  { width: 8, height: 3, hex: "00080301ffffff", exitCode: 1 },
+  { width: 8, height: 4, hex: "00080401ffffffff", exitCode: 0 },
+  { width: 16, height: 4, hex: "00100401ffffffffffffffff", exitCode: 1 },
+  { width: 16, height: 7, hex: "00100701ffffffffffffffffffffffffffff", exitCode: 0 },
+  { width: 17, height: 4, hex: "00110401ffff80ffff80ffff80ffff80", exitCode: 1 },
+  { width: 17, height: 7, hex: "00110701ffff80ffff80ffff80ffff80ffff80ffff80ffff80", exitCode: 0 }
+];
+
+for (const mode of ["sync", "buffered", "retained"] as const) {
+  it.each(compactFixtures)(`${mode}: matches native compact OTB $width x $height`, async ({ width, height, hex, exitCode }) => {
+    const input = Buffer.from(hex, "hex"), original = new TextEncoder().encode("KEEP");
+    const files = new Map([["/in.otb", input], ["/out.raw", original]]);
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/in.otb", input);
+    await writeFuseFile(filesystem, "/out.raw", original);
+    const args = ["/in.otb", "-depth", "8", "gray:/out.raw"];
+    const result = mode === "sync" ? runMagickCliSync(args, files)
+      : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+    expect(result.exitCode).toBe(exitCode);
+    expect(result.stdout).toBe("");
+    if (exitCode) expect(result.stderr).toContain("insufficient image data in file");
+    else expect(result.stderr).toBe("");
+    const output = mode === "retained" ? await readFuseFile(filesystem, "/out.raw") : files.get("/out.raw")!;
+    expect(output).toEqual(exitCode ? original : new Uint8Array(width * height));
+  });
+
+  it(`${mode}: preserves ping metadata for compact OTB`, async () => {
+    const input = Buffer.from("00080101ff", "hex"), files = new Map([["/in.otb", input]]);
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/in.otb", input);
+    const args = ["-ping", "/in.otb", "-format", "%m %w %h", "info:"];
+    const result = mode === "sync" ? runMagickCliSync(args, files)
+      : await runMagickCli(args, mode === "buffered" ? files : { filesystem, cwd: "/" });
+    expect(result).toMatchObject({ exitCode: 0, stdout: "OTB 8 1", stderr: "" });
+  });
+}

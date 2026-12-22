@@ -44,6 +44,11 @@ it applies to buffered, synchronous, and retained CLI calls, including
 `-compress None`. The general PAM encoder keeps full precision too. The 8- and
 16-bit grayscale controls and RGBA output are unaffected.
 
+OTB decoding follows native ImageMagick's file-size check: a width or height
+greater than the total input bytes fails with `insufficient image data in file`,
+even when the packed bitmap is complete. Existing output is preserved on failure;
+`-ping` still reads the image's metadata.
+
 Packed one-bit `graya:` output matches ImageMagick's trailing-byte behavior:
 when a row ends with three pixels in its final byte, only the first two gray/alpha
 pairs are written and the remaining bits are zero. Use `-interlace Line`,

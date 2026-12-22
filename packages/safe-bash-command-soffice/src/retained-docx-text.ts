@@ -806,6 +806,30 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           if (dropdownDisplay) fields.suppress = true;
         }
+        if (type === "separate" && fields.document?.name === "form-text" && documentBlocks?.preserveTextCase) {
+          const field = fields.document;
+          // Replay the owning begin marker only after its instruction is known.
+          // Attribute values stay in paged storage even for very large prompts.
+          for await (const begin of xml.elements(field.id, run.first, ["fldChar"], true)) {
+            for await (const data of xml.elements(begin.open + 1, begin.end, ["ffData"])) {
+              const form: NonNullable<typeof field.form> = {};
+              for await (const property of xml.elements(data.open + 1, data.end, ["name", "helpText", "statusText", "textInput"], true)) {
+                const name = await xml.name(property.name);
+                if (name === "textInput") {
+                  for await (const input of xml.elements(property.open + 1, property.end, ["default", "type"], true)) {
+                    const value = await xml.attribute(input, "val");
+                    if (value) form[await xml.name(input.name) === "default" ? "Content" : "Type"] = await retain(xml.xml.value(value, true));
+                  }
+                } else {
+                  const value = await xml.attribute(property, "val");
+                  if (value) form[name === "name" ? "name" : name === "helpText" ? "Help" : "Hint"] = await retain(xml.xml.value(value, true));
+                }
+              }
+              field.form = form;
+            }
+            break;
+          }
+        }
         if (documentBlocks?.preserveTextCase && type === "separate" && !previous && fields.document?.name === "variable-set" && fields.document.value === "")
           setCacheStart = run.end + 1;
         if (type === "end" && previous?.name === "variable-set" && !fields.document && setCacheStart !== undefined) {

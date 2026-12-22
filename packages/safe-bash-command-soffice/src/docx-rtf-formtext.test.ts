@@ -130,13 +130,14 @@ it("keeps unsupported form instructions as cached text", async () => {
   assert.equal(inspect(output).text, "Cache".repeat(instructions.length) + "\n");
 });
 
-it("keeps legacy form caches as ordinary text in ODT", async () => {
+it("keeps the legacy form result in ODT without using a FILLIN element", async () => {
   const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-rtf-formtext/legacy-text.docx", import.meta.url)));
   const files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const content = decode(readZipArchiveEntries(files.get("/source.odt")!).get("content.xml"));
   assert.ok(content.includes("Alex"));
+  assert.ok(content.includes("<field:fieldmark-start"));
   assert.ok(!content.includes("text:form-text"));
   assert.ok(!content.includes("text:text-input"));
 });

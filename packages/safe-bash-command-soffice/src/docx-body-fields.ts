@@ -6,7 +6,7 @@ export interface DocxConditionalInstruction {
 
 export type DocxDocumentField = {id: number; fixed: boolean} & (
   {name: "title" | "keywords" | "subject" | "editing-cycles" | "description" | "initial-creator" | "creator"} |
-  {name: "form-text"} |
+  {name: "form-text"; form?: Partial<Record<"name" | "Content" | "Help" | "Hint" | "Type", import("./retained-input.js").SofficeSnapshot>>} |
   {name: "alphabetical-index-mark"; key: string} |
   {name: "bibliography-mark"; identifier: string} |
   {name: "table-formula"; formula: string; result?: string} |
@@ -466,8 +466,7 @@ export class DocxBodyFields {
       this.result = true;
       const assignment = this.stringAssignment;
       if (assignment) { this.document = assignment; this.suppress = true; return false; }
-      // RtfExport::WriteFormData leaves enhanced FORMTEXT metadata unimplemented;
-      // retain only the legacy boundary/type and stream its current result.
+      // Keep the current result separate from the form's default and prompts.
       if (this.instruction.length <= 256 && this.instruction.trim().toUpperCase() === "FORMTEXT") { this.document = {name: "form-text", id: this.id, fixed: false}; return false; }
       const field = docxBodyField(this.instruction);
       if (field === "CITATION") { this.document = {name: "bibliography-mark", id: this.id, fixed: false, identifier: this.instruction}; return false; }

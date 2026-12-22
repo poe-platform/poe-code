@@ -20,7 +20,7 @@ import type {DocxStories, DocxStoryStyle} from "./docx-stories.js";
 import {docxPageNumberFormats, sameDocxPageSize, type DocxPageSize} from "./docx-page-size.js";
 
 const mime = "application/vnd.oasis.opendocument.text";
-const namespaces = 'xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:ooow="http://openoffice.org/2004/writer" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"';
+const namespaces = 'xmlns:field="urn:openoffice:names:experimental:ooo-ms-interop:xmlns:field:1.0" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:ooow="http://openoffice.org/2004/writer" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"';
 // XML readers normalize literal CR/CRLF; character references preserve authored CR.
 const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("\r", "&#13;");
 const text = (value: string) => escape(value).replaceAll(" ", "<text:s/>").replaceAll("\t", "<text:tab/>").replaceAll("\n", "<text:line-break/>");
@@ -415,10 +415,33 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           !current?.footnoteReference && !active?.footnoteReference && !current?.endnote && !active?.endnote;
         if (!coalesced) await close();
         if (documentField?.id !== active?.documentField?.id) {
-          if (documentField) await append(output, `</text:${documentField.name}>`);
-          // Legacy form boundaries are currently retained for RTF only.
-          documentField = active?.documentField?.name === "form-text" ? undefined : active?.documentField;
-          if (documentField && !documentField.fixed && documentField.name !== "bibliography-mark" && documentField.name !== "conditional-text" && documentField.name !== "database-display" && documentField.name !== "text-input" && documentField.name !== "sequence" && documentField.name !== "user-defined" && documentField.name !== "table-formula" && documentField.name !== "variable-set" && documentField.name !== "variable-input" && documentField.name !== "variable-get") await append(output, `<text:${documentField.name}>`);
+          if (documentField) await append(output, documentField.name === "form-text" ? "<field:fieldmark-end/>" : `</text:${documentField.name}>`);
+          documentField = active?.documentField;
+          if (documentField?.name === "form-text") {
+            await append(output, '<field:fieldmark-start field:type="vnd.oasis.opendocument.field.FORMTEXT"');
+            const attribute = async (value: SofficeSnapshot) => {
+              const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+              for await (const bytes of read(value)) {
+                await append(output, escape(decoder.decode(bytes, {stream: true})).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;"));
+                await yieldTurn(signal);
+              }
+              await append(output, escape(decoder.decode()));
+            };
+            if (documentField.form?.name?.size) {
+              await append(output, ' text:name="');
+              await attribute(documentField.form.name);
+              await append(output, '"');
+            }
+            await append(output, ">");
+            for (const name of ["Content", "Help", "Hint", "Type"] as const) {
+              const value = documentField.form?.[name];
+              if (!value?.size) continue;
+              await append(output, `<field:param field:name="${name}" field:value="`);
+              await attribute(value);
+              await append(output, '"/>');
+            }
+            await append(output, "</field:fieldmark-start><field:fieldmark-separator/>");
+          } else if (documentField && !documentField.fixed && documentField.name !== "bibliography-mark" && documentField.name !== "conditional-text" && documentField.name !== "database-display" && documentField.name !== "text-input" && documentField.name !== "sequence" && documentField.name !== "user-defined" && documentField.name !== "table-formula" && documentField.name !== "variable-set" && documentField.name !== "variable-input" && documentField.name !== "variable-get") await append(output, `<text:${documentField.name}>`);
         }
         if (bodyRuby && ruby && ruby.id !== active?.ruby?.id) await finishRuby();
         current = active;
@@ -551,6 +574,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     };
     const advanceRuns = async () => {
       while (!run.done && run.value.start + run.value.length <= position) {
+        if (run.value.start === position && run.value.length === 0 && run.value.documentField?.name === "form-text") await activate(run.value);
         if (run.value.start === position && run.value.documentField?.name === "alphabetical-index-mark") {
           await close(); current = undefined; repeatedEndnote = false;
           const key = escape(run.value.documentField.key).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;").replaceAll("\r", "&#13;");
@@ -617,7 +641,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       await insertPictures();
       await close();
       await finishRuby();
-      if (documentField) await append(output, `</text:${documentField.name}>`);
+      if (documentField) await append(output, documentField.name === "form-text" ? "<field:fieldmark-end/>" : `</text:${documentField.name}>`);
       if (pictures) pictures.offset += position;
     } finally { try { await iterator.return?.(); } finally { await marks?.return?.(); } }
   };

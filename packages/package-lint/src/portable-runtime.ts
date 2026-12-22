@@ -80,7 +80,7 @@ function ambientBuffer(text: string, filename: string): boolean {
 }
 
 /** Inspect actual portable artifacts, including conditional and transitive imports. */
-export async function scanPortableRuntime(fs: LintFs, rootDir: string): Promise<PortableRuntimeIssue[]> {
+export async function scanPortableRuntime(fs: LintFs, rootDir: string, workspaces?: readonly string[]): Promise<PortableRuntimeIssue[]> {
   const owners = new Map<string, Owner>();
   const manifests = new Map<string, Owner | undefined>();
   const readOwner = async (directory: string): Promise<Owner | undefined> => {
@@ -100,6 +100,11 @@ export async function scanPortableRuntime(fs: LintFs, rootDir: string): Promise<
     if (owner) owners.set(owner.manifest.name, owner);
   }
   const workspaceOwners = [...owners.values()].sort((a, b) => b.directory.length - a.directory.length);
+  const selected = workspaces?.map(name => {
+    const owner = name === "." ? root : owners.get(name);
+    if (!owner) throw new Error(`Unknown workspace: ${name}`);
+    return owner;
+  });
   const issues = new Map<string, PortableRuntimeIssue>();
   const sources = new Map<string, { refs: ReturnType<typeof extractRelevantImports>; buffer: boolean } | undefined>();
   const visited = new Set<string>();
@@ -192,7 +197,7 @@ export async function scanPortableRuntime(fs: LintFs, rootDir: string): Promise<
       await visit(path.resolve(dependency.directory, target), dependency, profile);
     }
   };
-  for (const owner of owners.values()) {
+  for (const owner of selected ?? owners.values()) {
     const name = owner.manifest.name.split("/").at(-1)!;
     if (!(name.startsWith("safe-bash") || name.endsWith("-ast") || name === "safe-fs" || name === "safe-js" || name.startsWith("safe-playwright"))) continue;
     const exports = owner.manifest.exports;

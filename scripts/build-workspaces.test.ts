@@ -346,6 +346,24 @@ describe("finite workspace range matching", () => {
 });
 
 describe("native npm execution and cleanup", () => {
+  it("builds only the root package's local dependency closure", async () => {
+    const mock = mockExecution();
+    const fileSystem = createFsFromVolume(Volume.fromJSON({
+      "/repo/package.json": JSON.stringify({
+        name: "root", workspaces: ["packages/*"],
+        dependencies: { app: "*", native: "npm:@published/native@1.0.0" }
+      }),
+      "/repo/turbo.json": JSON.stringify({ tasks: { build: { dependsOn: ["^build"] } } }),
+      "/repo/packages/app/package.json": JSON.stringify({ name: "app", scripts: { build: "build" }, dependencies: { leaf: "*" } }),
+      "/repo/packages/leaf/package.json": JSON.stringify({ name: "leaf", scripts: { build: "build" } }),
+      "/repo/packages/native/package.json": JSON.stringify({ name: "native", version: "1.0.0", scripts: { build: "cargo build" } }),
+      "/repo/packages/unrelated/package.json": JSON.stringify({ name: "unrelated", scripts: { build: "build" } })
+    }));
+    await expect(buildWorkspaces("/repo", { ...mock, fileSystem, workspace: "." })).resolves.toMatchObject({ builds: 2 });
+    expect(mock.start.mock.calls.map(([, args]) => args.find(value => value.startsWith("--workspace="))))
+      .toEqual(["--workspace=packages/leaf", "--workspace=packages/app"]);
+  });
+
   it("accepts explicit false lifecycle settings without changing their environment", async () => {
     const owned = fixture(), mock = mockExecution();
     const environment = { ...mock.environment, npm_config_ignore_scripts: "false", NPM_CONFIG_IF_PRESENT: "false", npm_config_include_workspace_root: "false" };

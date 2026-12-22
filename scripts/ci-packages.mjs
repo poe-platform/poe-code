@@ -42,7 +42,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const checks = packageChecks(plan, files);
   for (const [name, value] of Object.entries(checks)) fs.appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${JSON.stringify(value)}\n`);
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-    `Package checks include changed workspaces and their consumers since ${before || "the last unavailable successful run (full validation)"}. Isolated test edits select only their owner and root tests.\n\n`
+    `Package checks include changed workspaces and their consumers since ${before || "an unavailable comparison commit (full validation)"}. Root source edits select root tests and declared consumers; isolated test edits select only their owner and root tests.\n\n`
     + [...checks.packages, ...checks.safe].map(item => `- ${item.group}: ${item.workspaces.join(", ")}\n`).join("")
     + (checks.bash ? "- @poe-platform/safe-bash (four shards)\n" : ""));
 }

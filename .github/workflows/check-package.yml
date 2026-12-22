@@ -59,8 +59,44 @@ jobs:
       - name: Verify WebAssembly Promise Integration
         run: node -e 'const assert = require("node:assert/strict"); assert.equal(typeof WebAssembly.Suspending, "function"); assert.equal(typeof WebAssembly.promising, "function");'
       - run: npm clean-install
+      - name: Plan selected package prerequisites
+        id: prerequisites
+        env:
+          WORKSPACES: ${{ inputs.workspaces }}
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import { createWorkspaceTestPlan, selectBuildStages } from './scripts/build-workspaces.mjs';
+          const workspaces = JSON.parse(process.env.WORKSPACES);
+          const plan = createWorkspaceTestPlan(process.cwd(), { workspaces });
+          // Root outputs come from the checked archive. Unit tasks build their
+          // declared prerequisites; build any remaining selected owners here.
+          const builds = workspaces.filter(name => name !== '.'
+            && plan.workspaces.some(stage => stage.name === name && stage.build)
+            && !plan.buildStages.some(stage => stage.name === name && (!stage.event || stage.event === 'build')));
+          const extra = selectBuildStages(plan, builds);
+          const rust = [...extra.stages, ...plan.buildStages, ...plan.testStages].some(stage => stage.path && fs.existsSync(`${stage.path}/Cargo.toml`));
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `rust=${rust}\nbuilds=${JSON.stringify(builds)}\n`);
+          JS
       - name: Install Rust WebAssembly target
+        if: steps.prerequisites.outputs.rust == 'true'
         run: rustup target add wasm32-unknown-unknown
+      - name: Identify native compiler
+        if: steps.prerequisites.outputs.rust == 'true'
+        id: rust
+        run: echo "version=$(rustc --version --verbose | sha256sum | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - name: Restore Cargo compiler cache
+        if: steps.prerequisites.outputs.rust == 'true' && !inputs.cold_cache
+        id: cargo-cache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            out/rust-mcp-target/release
+            out/rust-mcp-target/*/release
+          key: ${{ runner.os }}-${{ runner.arch }}-cargo-v1-${{ steps.rust.outputs.version }}-${{ inputs.group }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-cargo-v1-${{ steps.rust.outputs.version }}-
       - name: Restore cached build archive
         id: build-archive-cache
         uses: actions/cache/restore@v6.1.0
@@ -86,7 +122,6 @@ jobs:
         run: |
           printf '%s  %s\n' "$BUILD_SHA256" "$RUNNER_TEMP/poe-build/build.tar" | sha256sum --check --status
           tar -xf "$RUNNER_TEMP/poe-build/build.tar"
-          printf 'POE_SAFE_BASH_VERIFIED_BUILD_REUSE=%s:%s:%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" >> "$GITHUB_ENV"
       - name: Install Zsh for native completion tests
         run: |
           sudo apt-get update
@@ -103,6 +138,7 @@ jobs:
             ${{ runner.os }}-${{ runner.arch }}-package-group-v1-${{ inputs.group }}-node${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}-
             ${{ runner.os }}-${{ runner.arch }}-package-group-v1-${{ inputs.group }}-node${{ steps.node.outputs.node-version }}-
       - name: Install Linux FUSE build headers
+        if: steps.prerequisites.outputs.rust == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install --yes libfuse3-dev
@@ -115,16 +151,22 @@ jobs:
           mkfs.xfs -f -m reflink=1 out/safe-rust-reflink.img
           sudo mount -o loop out/safe-rust-reflink.img out/fuse-real-tests
           sudo chown "$(id -u):$(id -g)" out/fuse-real-tests
-      - name: Test selected packages once
+      - name: Build and test selected packages
         env:
           POE_CHECK_CACHE_DIR: .turbo/ci-cache/checks-v1
           TURBO_FORCE: ${{ inputs.cold_cache && 'true' || 'false' }}
           WORKSPACES: ${{ inputs.workspaces }}
+          BUILDS: ${{ steps.prerequisites.outputs.builds }}
         run: |
+          mapfile -t builds < <(jq -r '.[]' <<< "$BUILDS")
+          for workspace in "${builds[@]}"; do
+            npm run build:workspaces -- "--workspace=$workspace"
+          done
           mapfile -t workspaces < <(jq -r '.[]' <<< "$WORKSPACES")
           args=()
           for workspace in "${workspaces[@]}"; do args+=("--workspace=$workspace"); done
           npm test -- "${args[@]}"
+          npm run lint:packages -- --rule=portable-runtime "${args[@]}"
       - name: Remove native test filesystem
         if: always() && contains(fromJSON(inputs.workspaces), '@poe-code/safe-bash-rust')
         run: |
@@ -132,6 +174,16 @@ jobs:
             sudo umount out/fuse-real-tests
           fi
           rm -f out/safe-rust-reflink.img
+      - name: Save Cargo compiler cache
+        if: always() && steps.prerequisites.outputs.rust == 'true' && !inputs.cold_cache && steps.cargo-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            out/rust-mcp-target/release
+            out/rust-mcp-target/*/release
+          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
       - name: Save package check cache
         if: always() && steps.package-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6.1.0

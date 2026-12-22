@@ -24,6 +24,7 @@ The package bin is `poe-package-lint`.
 | `--json`       | Emit violations as JSON instead of the rendered report.     |
 | `--quiet`      | Print only violations, suppress the per-rule "clean" lines. |
 | `--rule <id>`  | Run a single rule by id (repeatable); default runs all.     |
+| `--workspace <name>` | Inspect portable outputs of selected built workspaces; repeat for multiple packages or use `.` for root. Manifest and bundle checks still cover the repository. |
 | `-h`, `--help` | Show help.                                                  |
 
 Exit codes: `0` clean · `1` violations found · `2` tool error (unreadable or

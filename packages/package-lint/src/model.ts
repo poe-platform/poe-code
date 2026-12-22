@@ -679,7 +679,7 @@ export function parseMetafile(meta: BundleMetafile): BuildView {
   return { inlinedDirs, externals, externalImports, metafile: meta };
 }
 
-export async function loadBuildView(fs: LintFs, rootDir: string): Promise<BuildView | undefined> {
+export async function loadBuildView(fs: LintFs, rootDir: string, workspaces?: readonly string[]): Promise<BuildView | undefined> {
   let raw: string;
   try {
     raw = await fs.readFile(path.join(rootDir, "dist", "metafile.json"));
@@ -753,7 +753,7 @@ export async function loadBuildView(fs: LintFs, rootDir: string): Promise<BuildV
   if (metafile.canonicalNativeAssets) {
     Object.assign(metafile, await collectCanonicalNativeAssets(rootDir, fs));
   }
-  return { ...parseMetafile(metafile), portableRuntime: await scanPortableRuntime(fs, rootDir) };
+  return { ...parseMetafile(metafile), portableRuntime: await scanPortableRuntime(fs, rootDir, workspaces) };
 }
 
 /** All workspace packages plus the root package. */

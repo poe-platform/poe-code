@@ -57,45 +57,14 @@ jobs:
             ${{ runner.os }}-${{ runner.arch }}-build-v1-
             ${{ runner.os }}-${{ runner.arch }}-unit-fresh-v1-${{ hashFiles('package-lock.json') }}-
         if: "!inputs.cold_cache"
-      - name: Install Rust WebAssembly target
-        run: rustup target add wasm32-unknown-unknown
-      - name: Install Linux FUSE build headers
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes libfuse3-dev
       - name: Identify build cache runtime
         run: |
-          node -e 'console.log("POE_CI_RUNTIME=" + JSON.stringify({versions:process.versions,platform:process.platform,arch:process.arch,image:process.env.ImageOS,imageVersion:process.env.ImageVersion,rust:require("node:child_process").execFileSync("rustc",["--version","--verbose"],{encoding:"utf8"})}))' >> "$GITHUB_ENV"
-          echo "rust=$(rustc --version --verbose | sha256sum | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
-        id: runtime
-      - name: Restore Cargo compiler cache
-        id: cargo-cache
-        if: "!inputs.cold_cache"
-        uses: actions/cache/restore@v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            out/rust-mcp-target/release
-            out/rust-mcp-target/*/release
-          key: ${{ runner.os }}-${{ runner.arch }}-cargo-v1-${{ steps.runtime.outputs.rust }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: ${{ runner.os }}-${{ runner.arch }}-cargo-v1-${{ steps.runtime.outputs.rust }}-
-      - name: Build workspace and CLI outputs
+          node -e 'console.log("POE_CI_RUNTIME=" + JSON.stringify({versions:process.versions,platform:process.platform,arch:process.arch,image:process.env.ImageOS,imageVersion:process.env.ImageVersion}))' >> "$GITHUB_ENV"
+      - name: Build CLI and its local dependencies
         env:
-          CARGO_TARGET_DIR: ${{ github.workspace }}/out/rust-mcp-target
           POE_CHECK_CACHE_DIR: .turbo/ci-cache/checks-v1
           TURBO_FORCE: ${{ inputs.cold_cache && 'true' || 'false' }}
         run: npm run build
-      - name: Save Cargo compiler cache
-        if: always() && !inputs.cold_cache && steps.cargo-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            out/rust-mcp-target/release
-            out/rust-mcp-target/*/release
-          key: ${{ steps.cargo-cache.outputs.cache-primary-key }}
       - name: Save workspace build cache
         if: always() && !inputs.cold_cache && steps.build-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6.1.0
@@ -180,7 +149,7 @@ jobs:
           bun-version: 1.4.2
       - name: Smoke-test freshly built packed CLI
         run: npm run smoke -- --prebuilt
-      - run: npm run lint:packages
+      - run: npm run lint:packages -- --workspace=.
       - run: npm run lint:workflows
     env:
       NODE_AUTH_TOKEN: ${{ github.token }}
@@ -204,12 +173,14 @@ jobs:
       - uses: actions/setup-node@v7.0.0
         with:
           node-version-file: .nvmrc
-      - name: Find the last successful CI commit
+      - name: Find the previous completed CI commit
         if: github.workflow == 'Package CI' && !inputs.cold_cache
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""')
+          # Failed checks stay attached to their own revision. Skip canceled runs
+          # so changes in replaced queued runs remain in the next comparison.
+          base=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&status=completed&per_page=100" --jq '[.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure")][0].head_sha // ""')
           if [ -n "$base" ] && git merge-base --is-ancestor "$base" "$GITHUB_SHA"; then
             echo "TURBO_SCM_BASE=$base" >> "$GITHUB_ENV"
           fi

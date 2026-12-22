@@ -25,10 +25,12 @@ const HELP = `poe-package-lint — verify workspace packages are configured for 
 Usage: poe-package-lint [options]
 
 Options:
-  --json          Emit violations as JSON instead of the rendered report.
-  --quiet         Print only violations, suppress the per-rule "clean" lines.
-  --rule <id>     Run a single rule by id (repeatable); default runs all.
-  -h, --help      Show this help.
+  --json              Emit violations as JSON instead of the rendered report.
+  --quiet             Print only violations, suppress the per-rule "clean" lines.
+  --rule <id>         Run a single rule by id (repeatable); default runs all.
+  --workspace <name>  Inspect portable outputs of a built workspace.
+                      Repeat for multiple workspaces; . selects root.
+  -h, --help          Show this help.
 
 Exit codes: 0 clean · 1 violations found · 2 tool error.`;
 
@@ -38,6 +40,7 @@ async function main(): Promise<void> {
       json: { type: "boolean", default: false },
       quiet: { type: "boolean", default: false },
       rule: { type: "string", multiple: true },
+      workspace: { type: "string", multiple: true },
       help: { type: "boolean", short: "h", default: false }
     },
     allowPositionals: false
@@ -53,7 +56,7 @@ async function main(): Promise<void> {
     const model = await loadWorkspace(nodeFs, rootDir, {
       packlistProvider: createNpmPacklistProvider(nodeFs)
     });
-    const build = await loadBuildView(nodeFs, rootDir);
+    const build = await loadBuildView(nodeFs, rootDir, values.workspace);
     const result = runRules(model, build, values.rule);
     process.stdout.write(
       `${formatReport(result, { json: Boolean(values.json), quiet: Boolean(values.quiet) })}\n`

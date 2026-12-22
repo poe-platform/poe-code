@@ -15,6 +15,26 @@ function fixture(source: string, extra: Record<string, string> = {}) {
 }
 
 describe("portable runtime dependency policy", () => {
+  it("checks selected built owners without requiring unrelated outputs", async () => {
+    const fs = fixture("export const value = 1;", {
+      "/repo/packages/safe-js/package.json": pkgJson({ name: "safe-js", exports: { ".": { browser: "./dist/index.js" } } })
+    });
+    expect(await scanPortableRuntime(fs, "/repo", ["safe-bash-command-example"])).toEqual([]);
+    expect(await scanPortableRuntime(fs, "/repo", ["."])).toEqual([]);
+    expect(await scanPortableRuntime(fs, "/repo", ["safe-js"])).toContainEqual(expect.objectContaining({ package: "safe-js", reason: "unresolved-import" }));
+    expect(await scanPortableRuntime(fs, "/repo")).toContainEqual(expect.objectContaining({ package: "safe-js", reason: "unresolved-import" }));
+    await expect(scanPortableRuntime(fs, "/repo", ["missing"])).rejects.toThrow("Unknown workspace: missing");
+  });
+
+  it("still checks transitive imports outside the selected owners", async () => {
+    const fs = fixture('import "safe-js";', {
+      "/repo/packages/safe-js/package.json": pkgJson({ name: "safe-js", exports: { ".": { browser: "./dist/index.js", workerd: "./dist/index.js" } } }),
+      "/repo/packages/safe-js/dist/index.js": 'import "node:fs";'
+    });
+    expect(await scanPortableRuntime(fs, "/repo", ["safe-bash-command-example"]))
+      .toContainEqual(expect.objectContaining({ package: "safe-js", reason: "forbidden-dependency", specifier: "node:fs" }));
+  });
+
   it.each(["node:fs", "fs/promises", "node:path", "buffer", "graceful-fs", "fs-extra"])("rejects runtime dependency %s", async name => {
     const issues = await scanPortableRuntime(fixture(`import ${JSON.stringify(name)};`), "/repo");
     expect(issues).toContainEqual(expect.objectContaining({ reason: "forbidden-dependency", specifier: name }));

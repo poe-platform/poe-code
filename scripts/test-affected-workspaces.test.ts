@@ -139,9 +139,26 @@ describe("change-based unit scope", () => {
     }
   });
 
-  it("keeps root test edits scoped but treats root production code as shared", () => {
+  it("keeps root source and test edits scoped to their owner", () => {
     expect(selected(["src/cli/command.test.ts"])).toEqual(["root"]);
-    expect(selected(["src/cli/command.ts"])).toEqual(["root", "virtual-bash", "consumer", "safe-js", "safe-bash-docx-engine"]);
+    expect(selected(["src/cli/command.ts"])).toEqual(["root"]);
+  });
+
+  it("retains consumers that explicitly declare root source inputs", () => {
+    const options = fixture();
+    options.fileSystem.writeFileSync("/repo/turbo.json", JSON.stringify({ tasks: {
+      build: { dependsOn: ["^build"] },
+      "portable#build": { dependsOn: ["^build"], inputs: ["$TURBO_DEFAULT$", "$TURBO_ROOT$/src/shared/**"] }
+    } }));
+    expect(createWorkspaceTestPlan("/repo", { ...options, changedFiles: ["src/shared/schema.ts"] }).testStages.map(stage => stage.name))
+      .toEqual(["root", "virtual-bash", "consumer", "safe-bash-docx-engine"]);
+  });
+
+  it("does not schedule unrelated Rust or Safe package suites for provider changes", () => {
+    const plan = createWorkspaceTestPlan(path.resolve(import.meta.dirname, ".."));
+    expect(packageChecks(plan, ["src/providers/goose.ts"])).toEqual({
+      packages: [{ group: "root", workspaces: ["."] }], safe: [], bash: false
+    });
   });
 
   it("keeps root script test edits scoped and treats package test helpers as shared", () => {

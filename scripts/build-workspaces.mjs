@@ -126,7 +126,8 @@ export function createWorkspaceBuildPlan(rootDirectory, fileSystem = fs) {
   ) };
   validateBuildConfiguration(configuration, byName);
   const edges = [], dependencies = new Map(workspaces.map(workspace => [workspace.name, new Set()]));
-  for (const workspace of workspaces) {
+  dependencies.set(".", new Set());
+  for (const workspace of [...workspaces, { name: ".", path: ".", manifest: rootManifest }]) {
     const references = new Map();
     for (const field of dependencyFields) {
       const entries = workspace.manifest[field] ?? {};
@@ -156,8 +157,10 @@ export function createWorkspaceBuildPlan(rootDirectory, fileSystem = fs) {
         dependencies.get(workspace.name).add(name);
       }
     }
-    for (const name of dependencies.get(workspace.name)) edges.push({ from: workspace.name, to: name });
+    if (workspace.name !== ".") for (const name of dependencies.get(workspace.name)) edges.push({ from: workspace.name, to: name });
   }
+  const rootDependencies = [...dependencies.get(".")];
+  dependencies.delete(".");
   const dependencyBuildEvents = new Map();
   for (const workspace of workspaces) {
     const declaration = workspace.manifest.poeCode?.build;
@@ -193,7 +196,7 @@ export function createWorkspaceBuildPlan(rootDirectory, fileSystem = fs) {
     assert.ok(workspace);
     return workspace;
   }).filter(workspace => workspace.build !== null);
-  return { root, rootManifest, configuration, workspaces, edges, dependencyBuildEvents, layers, stages, manifestless, noBuild: workspaces.filter(workspace => workspace.build === null).map(workspace => ({ name: workspace.name, path: workspace.path, status: "NO_DECLARED_BUILD_NOT_A_PASS" })) };
+  return { root, rootManifest, rootDependencies, configuration, workspaces, edges, dependencyBuildEvents, layers, stages, manifestless, noBuild: workspaces.filter(workspace => workspace.build === null).map(workspace => ({ name: workspace.name, path: workspace.path, status: "NO_DECLARED_BUILD_NOT_A_PASS" })) };
 }
 
 function taskError(message, exitCode = 1) {
@@ -211,7 +214,7 @@ function validateEnvironment(environment) {
   }
 }
 
-function selectBuildStages(plan, roots) {
+export function selectBuildStages(plan, roots) {
   const names = new Set(plan.workspaces.map(workspace => workspace.name));
   const selected = new Set(), requests = new Map();
   const visit = (name, event) => {
@@ -309,7 +312,7 @@ export function affectedUnitWorkspaces(plan, changedFiles) {
       changed.add(workspace.name);
       if (!isTest(filename)) propagate.add(workspace.name);
       root = true;
-    } else if (isTest(filename) && ["src/", "scripts/", "tests/"].some(prefix => filename.startsWith(prefix))) root = true;
+    } else if (filename.startsWith("src/") || isTest(filename) && ["scripts/", "tests/"].some(prefix => filename.startsWith(prefix))) root = true;
     else return undefined;
   }
   const queue = [...propagate];
@@ -615,7 +618,8 @@ export async function buildWorkspaces(rootDirectory, options = {}) {
   validateEnvironment(environment);
   const plan = createWorkspaceBuildPlan(rootDirectory, fileSystem);
   assert.ok(workspace === undefined || affected === undefined, "Select a workspace or affected reference");
-  const selected = { ...plan, ...selectBuildStages(plan, affected === undefined ? (workspace === undefined ? plan.workspaces.map(stage => stage.name) : [workspace]) : affectedWorkspaceNames(plan, affected, affectedFiles)) };
+  const roots = workspace === "." ? plan.rootDependencies : workspace === undefined ? plan.workspaces.map(stage => stage.name) : [workspace];
+  const selected = { ...plan, ...selectBuildStages(plan, affected === undefined ? roots : affectedWorkspaceNames(plan, affected, affectedFiles)) };
   const caching = cache !== false && environment.TURBO_FORCE !== "true" && (cacheStore || (spawn === spawnChild && fileSystem === fs));
   let buildCache;
   if (caching && selected.stages.some(stage => stage.manifest.scripts.build.split(" ").includes("tsc") || stage.manifest.scripts.build.includes("cargo.mjs build") || stage.manifest.scripts.build === "node scripts/build.mjs")) {

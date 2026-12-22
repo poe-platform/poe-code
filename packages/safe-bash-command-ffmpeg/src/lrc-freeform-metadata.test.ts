@@ -4,10 +4,10 @@ import { it } from "node:test";
 import { Volume } from "memfs";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
-// Exact FFmpeg 7.0.2 output for LRC input headers.
+// LRC headers require a lowercase first character (see mp4-ast's recorded header cases).
 const cases = [
   { header: "[custom:Alpha]\n[language:eng]\n", metadata: "custom=Alpha\nlanguage=eng\n" },
-  { header: "[Custom:Alpha]\n[Language:eng]\n", metadata: "Custom=Alpha\nLanguage=eng\n" }
+  { header: "[Custom:Alpha]\n[Language:eng]\n", metadata: "" }
 ];
 
 for (const sync of [false, true]) {

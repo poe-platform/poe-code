@@ -215,8 +215,12 @@ impl Word {
                 height as i32 - y
             ),
             9 => format!(
-                "WordStr {x} {} {right} {} {page} #{text}\n",
+                "WordStr {x} {} {right} {} {page} #{text} \n\t {} {} {} {} {page}\n",
                 height as i32 - bottom,
+                height as i32 - y,
+                right + 1,
+                height as i32 - bottom,
+                right + 5,
                 height as i32 - y
             ),
             _ => unreachable!(),

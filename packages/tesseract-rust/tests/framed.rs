@@ -200,7 +200,7 @@ fn recovered_digits_are_in_every_requested_text_renderer() {
         (
             "tessedit_create_wordstrbox",
             "box",
-            "WordStr 454 630 474 675 0 #1\n",
+            "WordStr 454 630 474 675 0 #1 \n\t 475 630 479 675 0\n",
         ),
         ("tessedit_write_unlv", "unlv", "\n1\n"),
     ] {

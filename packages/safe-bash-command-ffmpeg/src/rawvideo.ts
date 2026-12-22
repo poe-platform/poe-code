@@ -595,8 +595,8 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
           append(native.pixels);
           continue;
         }
-        const gray = channels > 1 && native?.format === 8 && native.rgba === frame.data &&
-          native.width === frame.width && native.height === frame.height ? native.pixels : undefined;
+        const gray = channels > 1 && native && [8, 30].includes(native.format) && native.rgba === frame.data &&
+          native.width === frame.width && native.height === frame.height ? native : undefined;
         const planar = channels === 1 && native?.rgba === frame.data &&
           native.width === frame.width && native.height === frame.height &&
           [0, 4, 5, 8, 12, 13, 14, 29, 30, 33, 79, 62, 68, 45, 49].includes(native.format) ? native : undefined;
@@ -605,6 +605,8 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
         const expandedGray10 = planar?.format === 30 && track.codecDescriptions[0]?.pixFmt === "gray10le";
         const source = planar && depth > 8
           ? new DataView(planar.pixels.buffer, planar.pixels.byteOffset, planar.pixels.byteLength) : undefined;
+        const gray16 = gray?.format === 30
+          ? new DataView(gray.pixels.buffer, gray.pixels.byteOffset, gray.pixels.byteLength) : undefined;
         const packed = channels > 1 && native?.rgba === frame.data &&
           native.width === frame.width && native.height === frame.height &&
           [34, 35, 104, 105].includes(native.format) ? native : undefined;
@@ -618,8 +620,8 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
         for (let pixel = 0; pixel < planeSize; pixel++) {
           if (pixel % 4096 === 0) budget.checkCpu();
           if (gray) {
-            // Widen native gray8 directly into RGB16 before float normalization.
-            const sample = (gray[pixel]! << 8) * normalize;
+            // Keep native gray16 levels; widen gray8 before float normalization.
+            const sample = (gray16 ? gray16.getUint16(pixel * 2, true) : gray.pixels[pixel]! << 8) * normalize;
             for (let channel = 0; channel < 3; channel++) {
               view.setFloat32((planeSize * channel + pixel) * 4, sample, true);
             }

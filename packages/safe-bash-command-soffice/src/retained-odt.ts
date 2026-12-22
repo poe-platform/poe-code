@@ -1538,16 +1538,17 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   };
   const generatedIndex = async (kind: string) => {
     const alphabetical = kind === "text:alphabetical-index";
+    const contents = kind === "text:table-of-content";
     let level = 9, outline = true, marks = true, links = false;
     let separators = false, runIn = false, entrySeparator = "\t";
     let body = false, title = false, started = false, lastParagraph = -1;
     const fieldStart = () => {
-      const instruction = alphabetical
+      const instruction = kind === "text:bibliography" ? "BIBLIOGRAPHY" : alphabetical
         ? `INDEX${runIn ? " \\r" : ""}${separators ? ' \\h "A"' : ""}${runIn ? "" : ` \\e "${entrySeparator.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`}`
         : `TOC${marks ? " \\f" : ""}${outline ? ` \\o "1-${level}"` : ""}${links ? " \\h" : ""}`;
       return `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ${escapeHtmlText(instruction)} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`;
     };
-    if (!alphabetical) await markup('<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/><w:docPartUnique w:val="true"/></w:docPartObj></w:sdtPr><w:sdtContent>');
+    if (contents) await markup('<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/><w:docPartUnique w:val="true"/></w:docPartObj></w:sdtPr><w:sdtContent>');
     for (;;) {
       signal.throwIfAborted();
       const next = await tokens.next();
@@ -1637,8 +1638,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       size += bytes.length - Number(await spans.get(BigInt(lastParagraph * 2 + 1)));
       await spans.set(BigInt(lastParagraph * 2), BigInt(await storage.append(bytes)));
       await spans.set(BigInt(lastParagraph * 2 + 1), BigInt(bytes.length));
-    } else if (!alphabetical) {await markup(`<w:p>${fieldStart()}${end}</w:p>`); blocks++;}
-    if (!alphabetical) await markup("</w:sdtContent></w:sdt>");
+    } else if (contents) {await markup(`<w:p>${fieldStart()}${end}</w:p>`); blocks++;}
+    if (contents) await markup("</w:sdtContent></w:sdt>");
     terminalTable = false;
   };
   const table = async (offset: number): Promise<void> => {
@@ -1826,7 +1827,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         if (await opening()) for await (const ignoredBytes of textUntil(tag)) { /* Revision definitions are not body paragraphs. */ }
         continue;
       }
-      if (docx && (tag === "text:table-of-content" || tag === "text:alphabetical-index")) {
+      if (docx && (tag === "text:table-of-content" || tag === "text:alphabetical-index" || tag === "text:bibliography")) {
         if (await opening()) await generatedIndex(tag);
         continue;
       }

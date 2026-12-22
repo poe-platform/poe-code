@@ -1,0 +1,100 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 WASM",
+  "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "base": "generated-bibliography-plain-cache",
+      "inputSHA256": "9ecffbc5ef8e8b56dc19a3a7f190ef6041317981d907f74c91d29e9ef6752f16",
+      "fields": [],
+      "paragraphs": [
+        "BEFORE bibliography.",
+        "References",
+        "Ada Example. Analytical Notes. 2020",
+        "Grace Example. Compiler Notes. 2021",
+        "AFTER bibliography.",
+        "BODY SECOND."
+      ],
+      "fieldParagraphs": [
+        [],
+        [],
+        [],
+        [],
+        [],
+        []
+      ]
+    },
+    {
+      "base": "generated-bibliography-basic",
+      "inputSHA256": "8668fc873120ee5f96461bfee5e0e1a13a9602b319bca291651ae0b86573ac8a",
+      "fields": [
+        " BIBLIOGRAPHY "
+      ],
+      "paragraphs": [
+        "BEFORE bibliography.",
+        "References",
+        "Ada Example. Analytical Notes. 2020",
+        "Grace Example. Compiler Notes. 2021",
+        "AFTER bibliography.",
+        "BODY SECOND."
+      ],
+      "fieldParagraphs": [
+        [],
+        [],
+        [
+          "begin",
+          "separate"
+        ],
+        [
+          "end"
+        ],
+        [],
+        []
+      ]
+    },
+    {
+      "base": "generated-bibliography-stale-cache",
+      "inputSHA256": "304d55b96f52767ab88f364008a21a07b7fa44905893db48334e981e99dacae7",
+      "fields": [
+        " BIBLIOGRAPHY "
+      ],
+      "paragraphs": [
+        "BEFORE bibliography.",
+        "References",
+        "Old Author. Old Title. 1999",
+        "Old Editor. Old Report. 1998",
+        "AFTER bibliography.",
+        "BODY SECOND."
+      ],
+      "fieldParagraphs": [
+        [],
+        [],
+        [
+          "begin",
+          "separate"
+        ],
+        [
+          "end"
+        ],
+        [],
+        []
+      ]
+    },
+    {
+      "base": "generated-bibliography-empty-cache",
+      "inputSHA256": "c6b13bebf9c8f87f3c57d587a0eca16a28c6969981fdf10d4e3117e3ea229c57",
+      "fields": [],
+      "paragraphs": [
+        "BEFORE bibliography.",
+        "References",
+        "AFTER bibliography.",
+        "BODY SECOND."
+      ],
+      "fieldParagraphs": [
+        [],
+        [],
+        [],
+        []
+      ]
+    }
+  ]
+}

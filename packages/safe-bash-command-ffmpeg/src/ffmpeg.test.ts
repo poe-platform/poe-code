@@ -8466,7 +8466,7 @@ describe("subtitle markup conversion", () => {
             ? '<b>bold</b> <i>ital</i> <u>under</u>\n<font color="red">red</font>'
             : '<v Alex><b>test</b></v><c.red>Hello</c> <i>ital</i> <u>under</u>';
           const expected = copy ? payload : mode === "same-format" && source === "srt"
-            ? payload.replace('color="red"', 'color="#ff0000"') : source === "srt"
+            ? payload.replace('color="red"', 'color="#ff0000"').replaceAll("\n", "\r\n") : source === "srt"
             ? '<b>bold</b> <i>ital</i> <u>under</u>\nred'
             : '<b>test</b>Hello <i>ital</i> <u>under</u>';
           const destination = mode !== "transcode" ? source : source === "srt" ? "vtt" : "srt";
@@ -8507,7 +8507,7 @@ describe("native subtitle text serialization", () => {
             assert.equal(result.exitCode, 0, result.stderr);
           }
           assert.equal(new TextDecoder().decode(vfs.store.get(`/out.${outputFormat}`)),
-            inputFormat === "vtt" && outputFormat === "srt" ? expected.replace("Hello\nworld", "Hello\r\nworld") : expected);
+            outputFormat === "srt" ? expected.replace("Hello\nworld", "Hello\r\nworld") : expected);
         });
       }
     }

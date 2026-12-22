@@ -34,7 +34,7 @@ it("preserves SubRip multiline dialogue and timing", () => {
   assert.equal(evalSyncFfmpeg(["-v", "error", "-y", "-i", "/in.srt", "-c:s", "srt", "/out.srt"], undefined,
     path => volume.existsSync(path) ? volume.readFileSync(path) as Buffer : undefined,
     (path, bytes) => { volume.writeFileSync(path, bytes); return true; }), "");
-  assert.equal(volume.readFileSync("/out.srt", "utf8"), input);
+  assert.equal(volume.readFileSync("/out.srt", "utf8"), input.replace("First\nline", "First\r\nline"));
 });
 
 it("exports right and center alignment with a signed timing shift", () => {

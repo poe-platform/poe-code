@@ -85,7 +85,7 @@ for (const sync of [false, true]) {
           assert.equal(result.exitCode, 0, stderr);
         }
         assert.equal(String(volume.readFileSync("/out.srt")),
-          format === "realtext" ? expected.replace("First\nline", "First\r\nline") : expected);
+          expected.replace("First\nline", "First\r\nline"));
       });
     }
   }

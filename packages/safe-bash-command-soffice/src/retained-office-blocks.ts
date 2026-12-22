@@ -341,7 +341,10 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   async addFootnotes(lines: FootnoteLine[]): Promise<void> {
     if (!lines.length) return;
     const bytes = new TextEncoder().encode(JSON.stringify(lines)), position = this.storage.allocate(bytes.length);
-    await this.storage.write(position, bytes);
+    for (let offset = 0; offset < bytes.length; offset += 16384) {
+      this.signal.throwIfAborted();
+      await this.storage.write(position + offset, bytes.subarray(offset, offset + 16384));
+    }
     await this.notes.set(BigInt(this.count * 2), BigInt(position));
     await this.notes.set(BigInt(this.count * 2 + 1), BigInt(bytes.length));
   }

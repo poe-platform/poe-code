@@ -63,3 +63,32 @@ export function odtPictureContour(attributes: Map<string, string>): {x: number; 
   }
   return points;
 }
+
+/** Occupied horizontal intervals across the entire text line, in picture points. */
+export function pictureContourIntervals(points: readonly {x: number; y: number}[], top: number, bottom: number, full: boolean): [number, number][] {
+  const intervals: [number, number][] = [], crossings: number[] = [];
+  // Project each clipped edge, then fill between crossings at the band's top.
+  // Together these cover the polygon's intersection with the whole line band,
+  // including horizontal edges and openings that narrow within the band.
+  // The parser limits contours to 512 vertices, bounding both working arrays.
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]!, b = points[i]!;
+    if (Math.max(a.y, b.y) < top || Math.min(a.y, b.y) > bottom) continue;
+    const from = a.y === b.y ? a.x : a.x + Math.max(0, Math.min(1, (top - a.y) / (b.y - a.y))) * (b.x - a.x);
+    const to = a.y === b.y ? b.x : a.x + Math.max(0, Math.min(1, (bottom - a.y) / (b.y - a.y))) * (b.x - a.x);
+    intervals.push([Math.min(from, to), Math.max(from, to)]);
+    if ((a.y > top) !== (b.y > top)) crossings.push(from);
+  }
+  if (!intervals.length) return [];
+  if (!full) return [[Math.min(...intervals.map(interval => interval[0])), Math.max(...intervals.map(interval => interval[1]))]];
+  crossings.sort((a, b) => a - b);
+  for (let i = 1; i < crossings.length; i += 2) intervals.push([crossings[i - 1]!, crossings[i]!]);
+  intervals.sort((a, b) => a[0] - b[0]);
+  const merged: [number, number][] = [];
+  for (const interval of intervals) {
+    const previous = merged.at(-1);
+    if (previous && interval[0] <= previous[1]) previous[1] = Math.max(previous[1], interval[1]);
+    else merged.push(interval);
+  }
+  return merged;
+}

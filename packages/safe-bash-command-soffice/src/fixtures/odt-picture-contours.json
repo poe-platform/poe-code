@@ -1,5 +1,5 @@
 {
-  "source": "Recorded original-ODT PDFs from @matbee/libreoffice-converter 2.7.2; manual pixel contours, outside mode. Full interior wrapping and image clipping are separate.",
+  "source": "Recorded original-ODT PDFs from @matbee/libreoffice-converter 2.7.2; qualified manual pixel contours, outside and full modes. Image clipping is separate.",
   "cases": [
     {
       "file": "odt-picture-contours-png-plain.odt",
@@ -1802,6 +1802,822 @@
             }
           ],
           "shift": 144.9
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-contours-png-notch-full.odt",
+      "sha256": "ebdc5731345075629b8ee8d9ba06764f641c3a769779c7d059ab266d12c35301",
+      "rows": [
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A01 A02 A03 A04"
+            },
+            {
+              "x": 360.1,
+              "text": "A05 A06 A07 A08 A09"
+            }
+          ],
+          "shift": 0.0
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A10 A11 A12 A13"
+            },
+            {
+              "x": 360.1,
+              "text": "A14 A15 A16 A17 A18"
+            }
+          ],
+          "shift": 20.7
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A19 A20 A21 A22"
+            },
+            {
+              "x": 360.1,
+              "text": "A23 A24 A25 A26 A27"
+            }
+          ],
+          "shift": 41.4
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A28 A29 A30 A31"
+            },
+            {
+              "x": 240.15,
+              "text": "A32 A33"
+            },
+            {
+              "x": 360.1,
+              "text": "A34 A35 A36 A37 A38"
+            }
+          ],
+          "shift": 62.1
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A39 A40 A41 A42"
+            },
+            {
+              "x": 240.15,
+              "text": "A43 A44"
+            },
+            {
+              "x": 360.1,
+              "text": "A45 A46 A47 A48"
+            }
+          ],
+          "shift": 82.8
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "B01 B02 B03 B04"
+            },
+            {
+              "x": 240.15,
+              "text": "B05 B06"
+            },
+            {
+              "x": 360.1,
+              "text": "B07 B08 B09 B10 B11"
+            }
+          ],
+          "shift": 103.5
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+            }
+          ],
+          "shift": 124.2
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-contours-png-triangle-full.odt",
+      "sha256": "b7230c61efc3898a434bfcb3e0162fe7884e3e45e1ba67eacd49ffec9d532dc3",
+      "rows": [
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A01 A02 A03 A04"
+            },
+            {
+              "x": 360.1,
+              "text": "A05 A06 A07 A08 A09"
+            }
+          ],
+          "shift": 0.0
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A10 A11 A12 A13"
+            },
+            {
+              "x": 348.5,
+              "text": "A14 A15 A16 A17 A18"
+            }
+          ],
+          "shift": 20.7
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A19 A20 A21 A22"
+            },
+            {
+              "x": 320.9,
+              "text": "A23 A24 A25 A26 A27 A28"
+            }
+          ],
+          "shift": 41.4
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A29 A30 A31 A32"
+            },
+            {
+              "x": 293.3,
+              "text": "A33 A34 A35 A36 A37 A38 A39"
+            }
+          ],
+          "shift": 62.1
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A40 A41 A42 A43"
+            },
+            {
+              "x": 265.75,
+              "text": "A44 A45 A46 A47 A48"
+            }
+          ],
+          "shift": 82.8
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "B01 B02 B03 B04"
+            },
+            {
+              "x": 238.15,
+              "text": "B05 B06 B07 B08 B09 B10 B11 B12"
+            }
+          ],
+          "shift": 103.5
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+            }
+          ],
+          "shift": 124.2
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-contours-png-notch-path-full.odt",
+      "sha256": "178198e4c3f657be1e53ed0f855d02000a3a5a13f4faba2fedf7e750837e4ed1",
+      "rows": [
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A01 A02 A03 A04"
+            },
+            {
+              "x": 360.1,
+              "text": "A05 A06 A07 A08 A09"
+            }
+          ],
+          "shift": 0.0
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A10 A11 A12 A13"
+            },
+            {
+              "x": 360.1,
+              "text": "A14 A15 A16 A17 A18"
+            }
+          ],
+          "shift": 20.7
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A19 A20 A21 A22"
+            },
+            {
+              "x": 360.1,
+              "text": "A23 A24 A25 A26 A27"
+            }
+          ],
+          "shift": 41.4
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A28 A29 A30 A31"
+            },
+            {
+              "x": 240.15,
+              "text": "A32 A33"
+            },
+            {
+              "x": 360.1,
+              "text": "A34 A35 A36 A37 A38"
+            }
+          ],
+          "shift": 62.1
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A39 A40 A41 A42"
+            },
+            {
+              "x": 240.15,
+              "text": "A43 A44"
+            },
+            {
+              "x": 360.1,
+              "text": "A45 A46 A47 A48"
+            }
+          ],
+          "shift": 82.8
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "B01 B02 B03 B04"
+            },
+            {
+              "x": 240.15,
+              "text": "B05 B06"
+            },
+            {
+              "x": 360.1,
+              "text": "B07 B08 B09 B10 B11"
+            }
+          ],
+          "shift": 103.5
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+            }
+          ],
+          "shift": 124.2
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-contours-jpeg-notch-full.odt",
+      "sha256": "1200077f7d30603052649927fd270bb8286754b3b171b1145498ef10ecd99505",
+      "rows": [
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A01 A02 A03 A04"
+            },
+            {
+              "x": 360.1,
+              "text": "A05 A06 A07 A08 A09"
+            }
+          ],
+          "shift": 0.0
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A10 A11 A12 A13"
+            },
+            {
+              "x": 360.1,
+              "text": "A14 A15 A16 A17 A18"
+            }
+          ],
+          "shift": 20.7
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A19 A20 A21 A22"
+            },
+            {
+              "x": 360.1,
+              "text": "A23 A24 A25 A26 A27"
+            }
+          ],
+          "shift": 41.4
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A28 A29 A30 A31"
+            },
+            {
+              "x": 240.15,
+              "text": "A32 A33"
+            },
+            {
+              "x": 360.1,
+              "text": "A34 A35 A36 A37 A38"
+            }
+          ],
+          "shift": 62.1
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A39 A40 A41 A42"
+            },
+            {
+              "x": 240.15,
+              "text": "A43 A44"
+            },
+            {
+              "x": 360.1,
+              "text": "A45 A46 A47 A48"
+            }
+          ],
+          "shift": 82.8
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "B01 B02 B03 B04"
+            },
+            {
+              "x": 240.15,
+              "text": "B05 B06"
+            },
+            {
+              "x": 360.1,
+              "text": "B07 B08 B09 B10 B11"
+            }
+          ],
+          "shift": 103.5
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+            }
+          ],
+          "shift": 124.2
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-contours-jpeg-triangle-full.odt",
+      "sha256": "a4bdd95b164389ba881040f885021390a4120713dd0d22a85adbb9ac66ebd9c2",
+      "rows": [
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A01 A02 A03 A04"
+            },
+            {
+              "x": 360.1,
+              "text": "A05 A06 A07 A08 A09"
+            }
+          ],
+          "shift": 0.0
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A10 A11 A12 A13"
+            },
+            {
+              "x": 348.5,
+              "text": "A14 A15 A16 A17 A18"
+            }
+          ],
+          "shift": 20.7
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A19 A20 A21 A22"
+            },
+            {
+              "x": 320.9,
+              "text": "A23 A24 A25 A26 A27 A28"
+            }
+          ],
+          "shift": 41.4
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A29 A30 A31 A32"
+            },
+            {
+              "x": 293.3,
+              "text": "A33 A34 A35 A36 A37 A38 A39"
+            }
+          ],
+          "shift": 62.1
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A40 A41 A42 A43"
+            },
+            {
+              "x": 265.75,
+              "text": "A44 A45 A46 A47 A48"
+            }
+          ],
+          "shift": 82.8
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "B01 B02 B03 B04"
+            },
+            {
+              "x": 238.15,
+              "text": "B05 B06 B07 B08 B09 B10 B11 B12"
+            }
+          ],
+          "shift": 103.5
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+            }
+          ],
+          "shift": 124.2
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-contours-jpeg-notch-path-full.odt",
+      "sha256": "ac1f8ddac13f33b78e971a34b3644b1a7d7eb66dd38f80b7a3ff6b688fc9e2af",
+      "rows": [
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A01 A02 A03 A04"
+            },
+            {
+              "x": 360.1,
+              "text": "A05 A06 A07 A08 A09"
+            }
+          ],
+          "shift": 0.0
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A10 A11 A12 A13"
+            },
+            {
+              "x": 360.1,
+              "text": "A14 A15 A16 A17 A18"
+            }
+          ],
+          "shift": 20.7
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A19 A20 A21 A22"
+            },
+            {
+              "x": 360.1,
+              "text": "A23 A24 A25 A26 A27"
+            }
+          ],
+          "shift": 41.4
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A28 A29 A30 A31"
+            },
+            {
+              "x": 240.15,
+              "text": "A32 A33"
+            },
+            {
+              "x": 360.1,
+              "text": "A34 A35 A36 A37 A38"
+            }
+          ],
+          "shift": 62.1
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A39 A40 A41 A42"
+            },
+            {
+              "x": 240.15,
+              "text": "A43 A44"
+            },
+            {
+              "x": 360.1,
+              "text": "A45 A46 A47 A48"
+            }
+          ],
+          "shift": 82.8
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "B01 B02 B03 B04"
+            },
+            {
+              "x": 240.15,
+              "text": "B05 B06"
+            },
+            {
+              "x": 360.1,
+              "text": "B07 B08 B09 B10 B11"
+            }
+          ],
+          "shift": 103.5
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+            }
+          ],
+          "shift": 124.2
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-contour-alpha-png-notch-full.odt",
+      "sha256": "327d52066a1436e0d3c2af3070b7fd235dd7760c7cce26d10599272bc3dd7a4c",
+      "rows": [
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A01 A02 A03 A04"
+            },
+            {
+              "x": 360.1,
+              "text": "A05 A06 A07 A08 A09"
+            }
+          ],
+          "shift": 0.0
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A10 A11 A12 A13"
+            },
+            {
+              "x": 360.1,
+              "text": "A14 A15 A16 A17 A18"
+            }
+          ],
+          "shift": 20.7
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A19 A20 A21 A22"
+            },
+            {
+              "x": 360.1,
+              "text": "A23 A24 A25 A26 A27"
+            }
+          ],
+          "shift": 41.4
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A28 A29 A30 A31"
+            },
+            {
+              "x": 240.15,
+              "text": "A32 A33"
+            },
+            {
+              "x": 360.1,
+              "text": "A34 A35 A36 A37 A38"
+            }
+          ],
+          "shift": 62.1
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A39 A40 A41 A42"
+            },
+            {
+              "x": 240.15,
+              "text": "A43 A44"
+            },
+            {
+              "x": 360.1,
+              "text": "A45 A46 A47 A48"
+            }
+          ],
+          "shift": 82.8
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "B01 B02 B03 B04"
+            },
+            {
+              "x": 240.15,
+              "text": "B05 B06"
+            },
+            {
+              "x": 360.1,
+              "text": "B07 B08 B09 B10 B11"
+            }
+          ],
+          "shift": 103.5
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+            }
+          ],
+          "shift": 124.2
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-contour-alpha-png-notch-path-full.odt",
+      "sha256": "51c214eb13cbdaf2236e3c242fa0255f91ebc0cffa91a29fdd54abf3a6ec04c8",
+      "rows": [
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A01 A02 A03 A04"
+            },
+            {
+              "x": 360.1,
+              "text": "A05 A06 A07 A08 A09"
+            }
+          ],
+          "shift": 0.0
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A10 A11 A12 A13"
+            },
+            {
+              "x": 360.1,
+              "text": "A14 A15 A16 A17 A18"
+            }
+          ],
+          "shift": 20.7
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A19 A20 A21 A22"
+            },
+            {
+              "x": 360.1,
+              "text": "A23 A24 A25 A26 A27"
+            }
+          ],
+          "shift": 41.4
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A28 A29 A30 A31"
+            },
+            {
+              "x": 240.15,
+              "text": "A32 A33"
+            },
+            {
+              "x": 360.1,
+              "text": "A34 A35 A36 A37 A38"
+            }
+          ],
+          "shift": 62.1
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A39 A40 A41 A42"
+            },
+            {
+              "x": 240.15,
+              "text": "A43 A44"
+            },
+            {
+              "x": 360.1,
+              "text": "A45 A46 A47 A48"
+            }
+          ],
+          "shift": 82.8
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "B01 B02 B03 B04"
+            },
+            {
+              "x": 240.15,
+              "text": "B05 B06"
+            },
+            {
+              "x": 360.1,
+              "text": "B07 B08 B09 B10 B11"
+            }
+          ],
+          "shift": 103.5
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+            }
+          ],
+          "shift": 124.2
         }
       ]
     }

@@ -1,4 +1,5 @@
 import {dropCapCharacters, retainDropCap} from "./retained-drop-cap.js";
+import {pictureContourIntervals} from "./odt-picture-contour.js";
 import {docxHighlightBounds} from "./docx-highlight.js";
 import { docxJustifiedSpaces } from "./docx-justified-spaces.js";
 import { docxHardBlankGlyphs, docxTrackedGlyphs } from "./docx-tracked-glyphs.js";
@@ -2518,45 +2519,37 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const top = height - position.y + (margins?.top ?? 0);
               const bottom = height - position.y - picture.height - (margins?.bottom ?? 0);
               if (y + baselineInset <= bottom || y + baselineInset - band >= top) continue;
-              let pictureLeft = position.x - (margins?.left ?? 0) - columnLeft();
-              let pictureRight = position.x + picture.width + (margins?.right ?? 0) - columnLeft();
+              let intervals: [number, number][] = [[0, picture.width]];
               if (position.contour) {
-                // Outside wrapping fills interior notches: exclude the outer
-                // envelope of every edge intersecting this entire line band.
                 const bandTop = height - position.y - y - baselineInset - (margins?.bottom ?? 0);
                 const bandBottom = bandTop + band + (margins?.top ?? 0) + (margins?.bottom ?? 0);
-                let min = Infinity, max = -Infinity;
-                for (let i = 1; i < position.contour.length; i++) {
-                  const a = position.contour[i - 1]!, b = position.contour[i]!;
-                  if (Math.max(a.y, b.y) < bandTop || Math.min(a.y, b.y) > bandBottom) continue;
-                  const from = a.y === b.y ? a.x : a.x + Math.max(0, Math.min(1, (bandTop - a.y) / (b.y - a.y))) * (b.x - a.x);
-                  const to = a.y === b.y ? b.x : a.x + Math.max(0, Math.min(1, (bandBottom - a.y) / (b.y - a.y))) * (b.x - a.x);
-                  min = Math.min(min, from, to); max = Math.max(max, from, to);
-                }
-                if (min > max) continue;
-                pictureLeft = position.x + min - (margins?.left ?? 0) - columnLeft();
-                pictureRight = position.x + max + (margins?.right ?? 0) - columnLeft();
+                intervals = pictureContourIntervals(position.contour, bandTop, bandBottom, !!position.fullContour);
               }
-              if (pictureLeft >= right || pictureRight <= left) continue;
-              // One-sided wrapping also excludes the opposite side of the row.
-              let from = position.wrapRight ? left : pictureLeft;
-              let to = position.wrapLeft ? right : pictureRight;
-              if (position.wrapDynamic) {
-                let leftSpace = Math.round((pictureLeft - left) * 20), rightSpace = Math.round((right - pictureRight) * 20);
-                // Writer's optimal wrap permits both sides through 850 twips,
-                // including margins, then keeps the larger side (left on ties).
-                // Each remaining side needs at least 1134 twips of text space.
-                if (Math.round((pictureRight - pictureLeft) * 20) > 850) {
-                  if (leftSpace < rightSpace) leftSpace = 0;
-                  else rightSpace = 0;
+              for (const [min, max] of intervals) {
+                const pictureLeft = position.x + min - (margins?.left ?? 0) - columnLeft();
+                const pictureRight = position.x + max + (margins?.right ?? 0) - columnLeft();
+                if (pictureLeft >= right || pictureRight <= left) continue;
+                // One-sided wrapping also excludes the opposite side of the row.
+                let from = position.wrapRight ? left : pictureLeft;
+                let to = position.wrapLeft ? right : pictureRight;
+                if (position.wrapDynamic) {
+                  let leftSpace = Math.round((pictureLeft - left) * 20), rightSpace = Math.round((right - pictureRight) * 20);
+                  // Writer's optimal wrap permits both sides through 850 twips,
+                  // including margins, then keeps the larger side (left on ties).
+                  // Each remaining side needs at least 1134 twips of text space.
+                  if (Math.round((pictureRight - pictureLeft) * 20) > 850) {
+                    if (leftSpace < rightSpace) leftSpace = 0;
+                    else rightSpace = 0;
+                  }
+                  if (leftSpace < 1134) from = left;
+                  if (rightSpace < 1134) to = right;
                 }
-                if (leftSpace < 1134) from = left;
-                if (rightSpace < 1134) to = right;
+                touched = true; below = Math.max(below, bottom);
+                if (position.wrapTopAndBottom) {start = right; break;}
+                if (from <= start && to > start) start = to;
+                else if (from > start) end = Math.min(end, from);
               }
-              touched = true; below = Math.max(below, bottom);
-              if (position.wrapTopAndBottom) {start = right; break;}
-              if (from <= start && to > start) start = to;
-              else if (from > start) end = Math.min(end, from);
+              if (start >= right) break;
             }
           } while (start > previous && start < right);
           if (!touched) return undefined;

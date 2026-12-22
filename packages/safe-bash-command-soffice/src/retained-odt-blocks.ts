@@ -1118,7 +1118,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       let pagePosition: import("./retained-blocks.js").RetainedImage["pagePosition"] = anchor === "paragraph" && placement.pagePosition
         ? {...placement.pagePosition, horizontalRelativeFrom: "paragraph" as const, verticalRelativeFrom: "paragraph" as const}
         : !presentation && placement.pagePosition ? {...placement.pagePosition, wrapTopAndBottom: positioning.wrap?.trim() === "none", wrapBothSides: positioning.wrap?.trim() === "parallel", wrapLeft: positioning.wrap?.trim() === "left", wrapRight: positioning.wrap?.trim() === "right", wrapDynamic: positioning.wrap?.trim() === "dynamic", behindText: positioning.wrap?.trim() === "run-through" && positioning["run-through"]?.trim() === "background"} : placement.pagePosition;
-      if (!presentation && pagePosition && positioning["wrap-contour"]?.trim() === "true" && positioning["wrap-contour-mode"]?.trim() === "outside"
+      if (!presentation && pagePosition && positioning["wrap-contour"]?.trim() === "true"
         && (pagePosition.wrapBothSides || pagePosition.wrapLeft || pagePosition.wrapRight || pagePosition.wrapDynamic)) {
         for await (const shape of index.elements(element.open + 1, element.end, ["contour-polygon", "contour-path"], true)) {
           const attributes = new Map<string, string>();
@@ -1133,7 +1133,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
               point.x = point.x * placement.width / metadata.width;
               point.y = point.y * placement.height / metadata.height;
             }
-            pagePosition = {...pagePosition, contour};
+            pagePosition = {...pagePosition, contour, fullContour: positioning["wrap-contour-mode"]?.trim() === "full"};
           }
           break;
         }

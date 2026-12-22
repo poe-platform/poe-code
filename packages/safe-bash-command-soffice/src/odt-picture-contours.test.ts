@@ -63,7 +63,7 @@ for (const expected of reference.cases) it(`wraps around the original ODT pictur
       assert.ok(stream?.kind === "stream");
       assert.deepEqual(stream.rawBytes, media);
     } else assert.deepEqual(display.images[0]!.decodedRgba, decodePngImage(media).data, "retain original PNG pixels and alpha");
-    if (expected.file === "odt-picture-contours-png-triangle-outside.odt") {
+    if (expected.file === "odt-picture-contour-alpha-png-notch-full.odt") {
       const files = new Map([["/input.odt", input]]);
       const sdk = await runSofficeCli(["--convert-to", "pdf", "/input.odt"], files);
       assert.equal(sdk.exitCode, 0, sdk.stderr);
@@ -102,5 +102,33 @@ it("resolves inherited contour styles and rejects unbounded geometry through the
       const glyphs = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs;
       assert.ok(Math.abs(glyphs.find(glyph => glyph.matrix[4] >= 216)!.matrix[4] - glyphs[0]!.matrix[4] - (right - 36)) < 0.001, name);
     }
+  }
+});
+
+it("resolves default, inherited and overridden full wrapping through the SDK", async () => {
+  const media = [...readZipArchiveEntries(inputs.get("odt-picture-contour-alpha-png-notch-full.odt")!)].find(([name]) => name.startsWith("Pictures/"))![1];
+  const ns = 'xmlns:office="office" xmlns:style="style" xmlns:text="text" xmlns:draw="draw" xmlns:svg="svg" xmlns:xlink="xlink" xmlns:fo="fo"';
+  const encode = (value: string) => new TextEncoder().encode(value);
+  const labels = (prefix: string, count: number) => Array.from({length: count}, (_, i) => `${prefix}${String(i + 1).padStart(2, "0")}`).join(" ");
+  for (const [defaults, parent, own, full] of [
+    ["full", "", "", true],
+    ["outside", "full", "", true],
+    ["full", "outside", "", false],
+    ["outside", "full", "outside", false],
+    ["full", "outside", "full", true]
+  ] as const) {
+    const input = createStoredZipArchive({
+      "styles.xml": encode(`<office ${ns}><style:default-style style:family="graphic"><style:graphic-properties style:wrap="parallel" style:wrap-contour="true" style:wrap-contour-mode="${defaults}"/></style:default-style><style:style style:name="Base" style:family="graphic"><style:graphic-properties${parent ? ` style:wrap-contour-mode="${parent}"` : ""}/></style:style><style:page-layout style:name="Page"><style:page-layout-properties fo:page-width="612pt" fo:page-height="792pt" fo:margin-left="54pt" fo:margin-right="54pt" fo:margin-top="36pt" fo:margin-bottom="36pt"/></style:page-layout><style:master-page style:name="Standard" style:page-layout-name="Page"/></office>`),
+      "content.xml": encode(`<office ${ns}><style:style style:name="Picture" style:family="graphic" style:parent-style-name="Base"><style:graphic-properties${own ? ` style:wrap-contour-mode="${own}"` : ""}/></style:style><style:style style:name="P" style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="18pt"/></style:style><text:p text:style-name="P"><draw:frame draw:style-name="Picture" text:anchor-type="page" svg:width="144pt" svg:height="108pt" svg:x="216pt" svg:y="48pt"><draw:image xlink:href="image.png"/><draw:contour-polygon svg:width="24px" svg:height="12px" svg:viewBox="0 0 2400 1200" draw:points="0,0 2400,0 2400,1200 2000,1200 2000,400 400,400 400,1200 0,1200 0,0"/></draw:frame>${labels("A", 48)}</text:p><text:p text:style-name="P">${labels("B", 24)}</text:p></office>`),
+      "image.png": media
+    });
+    const files = new Map([["/input.odt", input]]);
+    const result = await runSofficeCli(["--convert-to", "pdf", "/input.odt"], files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(files.get("/input.odt"), input);
+    const glyphs = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs;
+    assert.equal(glyphs.map(glyph => glyph.unicode.trim()).join(""), (labels("A", 48) + labels("B", 24)).replaceAll(" ", ""));
+    const inside = glyphs.filter(glyph => glyph.unicode.trim()).slice(0, 48 * 3).filter(glyph => glyph.matrix[4] > 216 && glyph.matrix[4] < 360);
+    assert.equal(inside.map(glyph => glyph.unicode).join(""), full ? "A32A33A43A44" : "", `${defaults}/${parent}/${own}`);
   }
 });

@@ -1152,7 +1152,10 @@ function parseProbeArguments(args: readonly string[]) {
       showPackets = enabled;
       if (enabled) showEntries?.push("packets");
     }
-    else if (booleanArg === "-show_frames") showFrames = enabled;
+    else if (booleanArg === "-show_frames") {
+      showFrames = enabled;
+      if (enabled) showEntries?.push("frames");
+    }
     else if (booleanArg === "-show_chapters") showChapters = enabled;
     else if (booleanArg === "-show_programs") showPrograms = enabled;
     else if (booleanArg === "-show_program_version") showProgramVersion = enabled;

@@ -1,0 +1,22 @@
+{
+  "case": {
+    "name": "read/palette/8/retained",
+    "mode": "retained",
+    "args": [
+      "/in.sun",
+      "-depth",
+      "8",
+      "rgba:/out.raw"
+    ],
+    "files": {
+      "/in.sun": "59a66a950000000800000002000000080000001000000001000000010000000cf0033c2d11802dbc1e7fd38000000003030302020003020100030201"
+    }
+  },
+  "native": [
+    0,
+    "f0111efff0111efff0111eff2dbc80ff2dbc80ff2dbc80ff3c2dd3ff3c2dd3fff0111eff2dbc80ff3c2dd3ff03807ffff0111eff2dbc80ff3c2dd3ff03807fff",
+    ""
+  ],
+  "expectedRGBA": "f0111efff0111efff0111eff2dbc80ff2dbc80ff2dbc80ff3c2dd3ff3c2dd3fff0111eff2dbc80ff3c2dd3ff03807ffff0111eff2dbc80ff3c2dd3ff03807fff",
+  "recording": "ImageMagick 7.1.2-35 Q16-HDRI; repeated twice; RGBA also verified with ffmpeg"
+}

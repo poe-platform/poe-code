@@ -12,28 +12,44 @@ export function readSunHeader(bytes: Uint8Array, size = bytes.length) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const width = view.getUint32(4), height = view.getUint32(8);
   if (!width || !height || !Number.isSafeInteger(width * height * 4)) throw new Error("Invalid SUN dimensions");
-  const depth = view.getUint32(12), type = view.getUint32(20);
-  const mono = type === 1 && depth === 1, channels = mono ? 1 : depth / 8;
-  const bgr = type === 1 && channels === 3;
-  if (!(type === 1 ? channels === 1 || channels === 3 : type === 3 && (channels === 3 || channels === 4)) || view.getUint32(24) !== 0 || view.getUint32(28) !== 0)
+  const depth = view.getUint32(12), pixelBytes = depth / 8, type = view.getUint32(20);
+  const mono = type === 1 && depth === 1;
+  const mapType = view.getUint32(24), mapLength = view.getUint32(28);
+  const indexed = type === 1 && pixelBytes === 1 && mapType === 1;
+  const bgr = type === 1 && pixelBytes === 3;
+  if (indexed ? !mapLength || mapLength > 768 || mapLength % 3 !== 0
+    : !(type === 1 ? mono || pixelBytes === 1 || pixelBytes === 3 : type === 3 && (pixelBytes === 3 || pixelBytes === 4)) || mapType !== 0 || mapLength !== 0)
     throw new Error("Unsupported SUN pixel layout");
-  const stride = Math.ceil(width * depth / 16) * 2;
-  if (size - 32 < stride * height) throw new Error("Truncated SUN pixels");
-  const metadata: ImageMetadata = { format: "sun", width, height, channels, space: channels === 1 ? "b-w" : "srgb", depth: "uchar", bitsPerSample: mono ? 1 : 8, density: 72, hasAlpha: channels === 4, size };
-  return { metadata, stride, bgr, mono };
+  const stride = Math.ceil(width * depth / 16) * 2, offset = 32 + mapLength;
+  if (size - offset < stride * height) throw new Error("Truncated SUN pixels or palette");
+  const channels = !indexed && (mono || pixelBytes === 1) ? 1 : pixelBytes === 4 ? 4 : 3;
+  const metadata: ImageMetadata = { format: "sun", width, height, channels, space: channels === 1 ? "b-w" : "srgb", depth: "uchar", bitsPerSample: mono ? 1 : 8, density: 72, hasAlpha: channels === 4, size, ...(indexed ? { isPalette: true } : {}) };
+  return { metadata, stride, bgr, mono, pixelBytes, offset, mapLength };
 }
 
-// Type 1 stores grayscale or BGR; type 3 stores RGB or ARGB. Rows are top-first and word-aligned.
+// Type 1 stores monochrome, grayscale, indices or BGR; type 3 stores RGB or ARGB. Rows are top-first and word-aligned.
 function* sunPixels(header: ReturnType<typeof readSunHeader>): Generator<{ position: number; length: number } | Uint8Array, void, Uint8Array> {
-  const { metadata: { width, height, channels }, stride, bgr, mono } = header;
+  const { metadata: { width, height, channels }, stride, bgr, mono, pixelBytes, offset, mapLength } = header;
+  // Copy the component planes: retained sources may reuse their read buffer.
+  const palette = mapLength ? new Uint8Array(yield { position: 32, length: mapLength }) : undefined;
+  const colors = mapLength / 3;
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x += 1024) {
     const count = Math.min(1024, width - x), data = new Uint8Array(count * 4);
-    const bytes = yield { position: 32 + y * stride + (mono ? x / 8 : x * channels), length: mono ? Math.ceil(count / 8) : count * channels };
+    const bytes = yield { position: offset + y * stride + (mono ? x / 8 : x * pixelBytes), length: mono ? Math.ceil(count / 8) : count * pixelBytes };
     for (let i = 0; i < count; i++) {
       if (mono) {
         // Most-significant bit first; a set bit is black, a clear bit is white.
         const gray = bytes[i >> 3]! & (0x80 >> (i % 8)) ? 0 : 255;
         data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = gray;
+        data[i * 4 + 3] = 255;
+        continue;
+      }
+      if (palette) {
+        const index = bytes[i]!;
+        if (index >= colors) throw new Error("Invalid SUN palette index");
+        data[i * 4] = palette[index]!;
+        data[i * 4 + 1] = palette[colors + index]!;
+        data[i * 4 + 2] = palette[colors * 2 + index]!;
         data[i * 4 + 3] = 255;
         continue;
       }
@@ -49,11 +65,13 @@ function* sunPixels(header: ReturnType<typeof readSunHeader>): Generator<{ posit
 
 export function decodeSunImage(bytes: Uint8Array, options?: SharpInputOptions): RgbaImage {
   options?.signal?.throwIfAborted();
+  options?.signal?.throwIfAborted();
   const header = readSunHeader(bytes), { metadata } = header;
   checkLimitInputPixels(metadata.width, metadata.height, options);
   const data = new Uint8Array(metadata.width * metadata.height * 4), steps = sunPixels(header);
   let next = steps.next(), offset = 0;
   while (!next.done) {
+    options?.signal?.throwIfAborted();
     options?.signal?.throwIfAborted();
     if (next.value instanceof Uint8Array) { data.set(next.value, offset); offset += next.value.length; next = steps.next(); }
     else next = steps.next(bytes.subarray(next.value.position, next.value.position + next.value.length));

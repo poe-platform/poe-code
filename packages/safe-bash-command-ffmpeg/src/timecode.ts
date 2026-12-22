@@ -9,7 +9,9 @@ export function authorTimecode(tracks: readonly MediaTrack[], globalTimecode: st
     if (track.type !== "video" || !value) return track;
     const fields = value.replace(";", ":").split(":");
     const [hours, minutes, seconds, frames] = fields.map(Number);
-    const duration = track.samples[0]?.duration ?? 0;
+    const duration = track.decodedVideoFrames?.[0]
+      ? track.decodedVideoFrames[0].durationSeconds * track.timescale
+      : track.samples[0]?.duration ?? 0;
     const rate = track.timescale / duration;
     const fps = Math.round(rate);
     const drop = value.includes(";");

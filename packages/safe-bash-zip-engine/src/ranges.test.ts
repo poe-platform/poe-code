@@ -54,3 +54,40 @@ test("ZIP metadata windows own exact-sized buffers even when source reads are bo
   assert.notEqual(field.buffer, bytes.buffer);
   assert.deepEqual(new Uint8Array(field.buffer), bytes.subarray(512, 1032));
 });
+
+test("ZIP cached little-endian fields preserve unsigned values, overlap order and eviction", async () => {
+  const bytes = new Uint8Array(16384).fill(0xff);
+  const reads: number[] = [];
+  const ranges = new ZipRanges({ size: bytes.length, async read(offset, length) {
+    reads.push(offset);
+    return bytes.slice(offset, offset + length);
+  } }, new AbortController().signal, 65536);
+  assert.equal(ranges.cachedUint32(4096), undefined);
+  assert.deepEqual(reads, []);
+  await ranges.getUint32(0, true);
+  bytes.fill(0, 4096, 4104);
+  await ranges.getUint32(4101, true);
+  // Both windows cover this field. The older window must win, then become newest.
+  assert.equal(ranges.cachedUint32(4096), 0xffffffff);
+  assert.equal(ranges.cachedUint32(4096), 0);
+  assert.equal(ranges.cachedUint32(4096), 0xffffffff);
+  await ranges.getUint32(12288, true);
+  assert.equal(ranges.cachedUint32(0), 0xffffffff);
+  assert.equal(ranges.cachedUint32(4101), undefined);
+  assert.equal(ranges.cachedUint32(-1), undefined);
+  assert.equal(ranges.cachedUint32(bytes.length - 3), undefined);
+  assert.deepEqual(reads, [0, 4096, 12288]);
+});
+
+test("ZIP cached little-endian fields reject cancellation without another read", async () => {
+  const controller = new AbortController();
+  let reads = 0;
+  const ranges = new ZipRanges({ size: 16, async read(_offset, length) {
+    reads++;
+    return new Uint8Array(length);
+  } }, controller.signal, 512);
+  await ranges.getUint32(0, true);
+  controller.abort(false);
+  assert.throws(() => ranges.cachedUint32(0), reason => reason === false);
+  assert.equal(reads, 1);
+});

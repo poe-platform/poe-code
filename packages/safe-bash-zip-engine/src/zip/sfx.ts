@@ -25,7 +25,7 @@ export async function readZipSfx(input: Uint8Array | ZipReadSource, limits: Arch
     for (let offset = 1; offset + 22 <= bytes.length; offset++) {
       if (offset > limits.maxPatternSteps) fail("ZIP SFX scan work limit exceeded");
       if (offset % 4096 === 0) await yieldTurn(signal);
-      const signature = await view.getUint32(offset, true);
+      const signature = view.cachedUint32(offset) ?? await view.getUint32(offset, true);
       if (signature !== 0x04034b50 && signature !== 0x06054b50) continue;
       let candidate: ZipArchive | ZipIndexedArchive;
       try { candidate = await read(bytes.slice(offset)); }

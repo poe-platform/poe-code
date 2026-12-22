@@ -102,7 +102,7 @@ export async function repairZip(input: Uint8Array | ZipReadSource, mode: "F" | "
     for (let offset = 0; offset + 30 <= prefixLength; offset++) {
       charge(1);
       if (offset % 4096 === 0) await yieldTurn(signal);
-      if ((await view.getUint32(offset, true)) !== 0x04034b50) continue;
+      if ((view.cachedUint32(offset) ?? await view.getUint32(offset, true)) !== 0x04034b50) continue;
       const payload = offset + 30 + (await view.getUint16(offset + 26, true)) + (await view.getUint16(offset + 28, true));
       if ((await view.getUint16(offset + 26, true)) && payload <= prefixLength) { if ("close" in complete) await complete.close(); complete = undefined; break; }
     }
@@ -116,7 +116,7 @@ export async function repairZip(input: Uint8Array | ZipReadSource, mode: "F" | "
     for (let start = 0; start + 46 <= bytes.length; start++) {
       charge(1);
       if (start % 4096 === 0) await yieldTurn(signal);
-      if (start + 30 <= bytes.length && (await view.getUint32(start, true)) === 0x04034b50) {
+      if (start + 30 <= bytes.length && (view.cachedUint32(start) ?? await view.getUint32(start, true)) === 0x04034b50) {
         if (firstLocal < 0) firstLocal = start;
         const payload = start + 30 + (await view.getUint16(start + 26, true)) + (await view.getUint16(start + 28, true));
         let compressed = (await view.getUint32(start + 18, true));
@@ -129,7 +129,7 @@ export async function repairZip(input: Uint8Array | ZipReadSource, mode: "F" | "
         const end = payload + compressed;
         if (compressed !== 0xffffffff && compressed && end <= bytes.length) { start = end - 1; continue; }
       }
-      if ((await view.getUint32(start, true)) !== 0x02014b50) continue;
+      if ((view.cachedUint32(start) ?? await view.getUint32(start, true)) !== 0x02014b50) continue;
       let end = start, members = 0, minimumLocal = Infinity;
       while (end + 46 <= bytes.length && (await view.getUint32(end, true)) === 0x02014b50) {
         charge(46);
@@ -164,7 +164,7 @@ export async function repairZip(input: Uint8Array | ZipReadSource, mode: "F" | "
   for (let start = 0; start + 4 <= bytes.length; start++) {
     charge(1);
     if (start % 4096 === 0) await yieldTurn(signal);
-    if ((await view.getUint32(start, true)) !== 0x04034b50) continue;
+    if ((view.cachedUint32(start) ?? await view.getUint32(start, true)) !== 0x04034b50) continue;
     if (start + 30 > bytes.length) { partial = true; break; }
     const flags = (await view.getUint16(start + 6, true));
     const nameLength = (await view.getUint16(start + 26, true)), extraLength = (await view.getUint16(start + 28, true));
@@ -242,11 +242,11 @@ export async function repairZip(input: Uint8Array | ZipReadSource, mode: "F" | "
       for (let offset = payload; offset + length <= bytes.length; offset++) {
         charge(1);
         if ((offset - payload) % 4096 === 0) await yieldTurn(signal);
-        const signed = (await view.getUint32(offset, true)) === 0x08074b50;
+        const signed = (view.cachedUint32(offset) ?? await view.getUint32(offset, true)) === 0x08074b50;
         const base = offset + (signed ? 4 : 0), next = base + length;
         if (next > bytes.length) continue;
-        const packed = wide ? (await view.getBigUint64(base + 4, true)) : BigInt((await view.getUint32(base + 4, true)));
-        const expanded = wide ? (await view.getBigUint64(base + 12, true)) : BigInt((await view.getUint32(base + 8, true)));
+        const packed = wide ? (await view.getBigUint64(base + 4, true)) : BigInt((view.cachedUint32(base + 4) ?? await view.getUint32(base + 4, true)));
+        const expanded = wide ? (await view.getBigUint64(base + 12, true)) : BigInt((view.cachedUint32(base + 8) ?? await view.getUint32(base + 8, true)));
         if (packed !== BigInt(offset - payload) || Number.isFinite(limits.maxEntryBytes) && expanded > BigInt(limits.maxEntryBytes)) continue;
         if (compressed && packed !== BigInt(compressed) || size && expanded !== BigInt(size) || checksum && checksum !== (await view.getUint32(base, true))) continue;
         // An unknown-size descriptor needs a record boundary, not arbitrary

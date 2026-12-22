@@ -7,7 +7,8 @@ import type { OdtTextTransform } from "./retained-odt-fonts.js";
 import { docxDisplayUppercase } from "./docx-small-caps.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import type { DocBlock } from "./html.js";
-import { odtImagePath, odtImagePlacement, odtGraphicMargins, type OdtImageMargins } from "./odt-image.js";
+import { odtImagePath, odtImagePlacement, odtGraphicMargins, odtImageCrop, type OdtImageMargins } from "./odt-image.js";
+import { readImageMetadata } from "@poe-code/image-ast";
 
 export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string, Uint8Array>): DocBlock[] {
   const source = new TextDecoder().decode(content);
@@ -66,7 +67,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     }
   }
   const graphic = (name: string | undefined) => {
-    let mirror: string | undefined;
+    let mirror: string | undefined, clip: string | undefined;
     let result: OdtImageMargins = {}, remaining = styles.size + 1;
     while (name !== undefined) {
       if (!remaining--) throw new Error("Cyclic ODT graphic style inheritance");
@@ -74,11 +75,13 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       if (!style) break;
       const properties = style.children.find(child => child.localName === "graphic-properties");
       mirror ??= properties && attribute(properties, "mirror");
+      clip ??= properties && attribute(properties, "clip");
       result = {...odtGraphicMargins(new Map(properties?.attributes.map(item => [item.localName, item.value]))), ...result};
       name = attribute(style, "parent-style-name");
     }
     const defaults = styles.get("graphic:")?.children.find(child => child.localName === "graphic-properties");
     return {
+      clip: clip ?? (defaults && attribute(defaults, "clip")),
       imageMargins: {...odtGraphicMargins(new Map(defaults?.attributes.map(item => [item.localName, item.value]))), ...result},
       flipHorizontal: (mirror ?? (defaults && attribute(defaults, "mirror"))) === "horizontal"
     };
@@ -287,7 +290,9 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     if (!image) return;
     const imageBytes = resources.get(odtImagePath(attribute(image, "href")));
     if (!imageBytes?.length) throw new Error("Missing referenced ODT image");
-    return {kind: "image", imageBytes, ...graphic(attribute(element, "style-name")), ...odtImagePlacement(attribute(element, "width"), attribute(element, "height"), attribute(element, "anchor-type"), attribute(element, "x"), attribute(element, "y"))};
+    const {clip, ...properties} = graphic(attribute(element, "style-name"));
+    const crop = clip === undefined ? undefined : odtImageCrop(clip, readImageMetadata(imageBytes));
+    return {kind: "image", imageBytes, ...(crop ? {crop} : {}), ...properties, ...odtImagePlacement(attribute(element, "width"), attribute(element, "height"), attribute(element, "anchor-type"), attribute(element, "x"), attribute(element, "y"))};
   };
   const stylesByName = styles;
   const visit = (element: XmlElement, inBody = false) => {
@@ -394,7 +399,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
               const image = frame(part);
               if (image && mixed && attribute(part, "anchor-type") === "as-char") {
                 styles.push({start: text.length, end: text.length + 1, bold: false, italic: false,
-                  image: {bytes: image.imageBytes!, width: image.width!, height: image.height!, flipHorizontal: image.flipHorizontal}});
+                  image: {bytes: image.imageBytes!, width: image.width!, height: image.height!, crop: image.crop, flipHorizontal: image.flipHorizontal}});
                 text += "\ufffc";
                 ignoreLeadingSpace = false;
               } else { flush(); if (image) blocks.push(image); }

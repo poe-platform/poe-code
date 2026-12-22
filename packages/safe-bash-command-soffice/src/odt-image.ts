@@ -1,4 +1,25 @@
 import {odtLength} from "./odt-length.js";
+import type {ImageMetadata} from "@poe-code/image-ast";
+import type {RetainedImage} from "./retained-blocks.js";
+
+/** ODF clips the natural bitmap in physical units before fitting its frame. */
+export function odtImageCrop(clip: string, metadata: Pick<ImageMetadata, "width" | "height" | "resolution">): RetainedImage["crop"] {
+  clip = clip.trim();
+  if (clip === "auto") return undefined;
+  if (clip.length > 280 || !clip.startsWith("rect(") || !clip.endsWith(")")) throw new Error("Invalid ODT image crop");
+  const values = clip.slice(5, -1).replaceAll(",", " ").replaceAll("\t", " ").replaceAll("\r", " ").replaceAll("\n", " ").split(" ").filter(Boolean);
+  if (values.length !== 4) throw new Error("Invalid ODT image crop");
+  const [top, right, bottom, left] = values.map(value => odtLength(value));
+  // Match Writer's 96 dpi fallback for bitmaps without physical resolution.
+  const resolution = metadata.resolution;
+  const inches = resolution?.unit === "inch" ? 1 : resolution?.unit === "cm" ? 2.54 : resolution?.unit === "meter" ? 0.0254 : 0;
+  const width = metadata.width * 72 / (inches && resolution!.x > 0 ? resolution!.x * inches : 96);
+  const height = metadata.height * 72 / (inches && resolution!.y > 0 ? resolution!.y * inches : 96);
+  const crop: NonNullable<RetainedImage["crop"]> = [left! / width * 100000, top! / height * 100000, right! / width * 100000, bottom! / height * 100000];
+  if (crop.some(edge => !Number.isFinite(edge)) || crop[0] + crop[2] >= 100000 || crop[1] + crop[3] >= 100000)
+    throw new Error("Invalid ODT image crop: empty source rectangle");
+  return crop.some(edge => edge !== 0) ? crop : undefined;
+}
 
 /** ODF package references never grant access to host files or remote URLs. */
 export function odtImagePath(href: string | undefined): string {

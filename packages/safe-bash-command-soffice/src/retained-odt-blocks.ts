@@ -31,7 +31,8 @@ import { odtLength } from "./odt-length.js";
 import { odtFramePosition } from "./odt-frame-position.js";
 import { ellipseArc } from "./ellipse-arc.js";
 import { odfDrawTransform } from "./odf-draw-transform.js";
-import { odtImagePath, odtImagePlacement, odtGraphicMargins, type OdtImageMargins } from "./odt-image.js";
+import { odtImagePath, odtImagePlacement, odtGraphicMargins, odtImageCrop, type OdtImageMargins } from "./odt-image.js";
+import { readImageMetadataFromSource } from "@poe-code/image-ast";
 
 /** ODT PDF blocks retain text, frame order and packaged media in caller storage. */
 export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, blocks: RetainedOfficeBlocks, resources: SpanMap, stylesXml?: RetainedXml, bodyFontSize = 11, filterOptions?: string): Promise<void> {
@@ -75,6 +76,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   const graphicStyles = new SpanMap(storage, signal), cellStyles = new SpanMap(storage, signal), tableStyles = new SpanMap(storage, signal), columnStyles = new SpanMap(storage, signal);
   let defaultCellBorders = new Map<string, string>();
   let defaultVerticalAlign: string | undefined, defaultCellVerticalAlign: string | undefined, defaultMirror: string | undefined;
+  let defaultClip: string | undefined;
   let defaultMinimumRowHeight: number | undefined;
   let defaultFill: {fill?: string | undefined; fillColor?: string | undefined; opacity?: string | undefined} = {};
   let defaultCellFill: typeof defaultFill = {};
@@ -153,7 +155,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
       if (family !== "graphic" && family !== "table-cell" && family !== "drawing-page") continue;
       const attributes = new Map<string, string>();
+      let clip: string | undefined;
       for await (const properties of source.elements(style.open + 1, style.end, family === "table-cell" ? ["table-cell-properties", "graphic-properties"] : [`${family}-properties`], true)) {
+        if (family === "graphic") clip = await attribute(properties, "clip", 280, source) ?? clip;
         for (const name of ["margin", "margin-left", "margin-top", "margin-right", "margin-bottom", "padding", "padding-left", "padding-top", "padding-right", "padding-bottom", "fill", "fill-color", "background-color", "opacity", "stroke", "stroke-color", "stroke-width", "stroke-opacity", "stroke-dash", "stroke-linejoin", "stroke-linecap", "marker-start", "marker-end", "marker-start-width", "marker-end-width", "marker-start-center", "marker-end-center", "textarea-vertical-align", "vertical-align", "border", "border-top", "border-right", "border-bottom", "border-left", "visibility", "mirror"]) {
           const value = await attribute(properties, name, ["stroke-dash", "marker-start", "marker-end"].includes(name) ? 4096 : 64, source);
           if (value !== undefined) attributes.set(name, value);
@@ -174,14 +178,14 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (await source.name(style.name) === "default-style") {
         if (family === "drawing-page") continue;
         if (family === "table-cell") { defaultCellVerticalAlign = verticalAlign; defaultCellPadding = padding; defaultCellFill = fill; defaultCellBorders = new Map(Object.entries(borders ?? {})); }
-        else { defaultMirror = mirror; defaultVerticalAlign = verticalAlign; defaults = margins; defaultPadding = padding; defaultFill = fill; defaultStroke = stroke; }
+        else { defaultClip = clip; defaultMirror = mirror; defaultVerticalAlign = verticalAlign; defaults = margins; defaultPadding = padding; defaultFill = fill; defaultStroke = stroke; }
         continue;
       }
       const name = await attribute(style, "name", 4096, source);
       if (name === undefined) continue;
       const parent = await attribute(style, "parent-style-name", 4096, source);
       const visibility = family === "drawing-page" ? attributes.get("visibility") : undefined;
-      const value = new TextEncoder().encode(JSON.stringify({borders, margins, padding, parent, verticalAlign, visibility, mirror, ...fill, ...stroke}));
+      const value = new TextEncoder().encode(JSON.stringify({clip, borders, margins, padding, parent, verticalAlign, visibility, mirror, ...fill, ...stroke}));
       const position = await storage.append(value);
       await (family === "drawing-page" ? pageStyles : family === "graphic" ? graphicStyles : cellStyles).set(await key(name), {position, size: value.length}); styleCount++;
     }
@@ -1047,24 +1051,29 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       const placement = odtImagePlacement(await attribute(element, "width"), await attribute(element, "height"), presentation ? "page" : await attribute(element, "anchor-type"), await attribute(element, "x"), await attribute(element, "y"));
       let name = await attribute(element, "style-name", 4096), remaining = styleCount + 1;
       const imageMargins = await margins(name);
-      let mirror: string | undefined;
-      while (name !== undefined && mirror === undefined) {
+      let mirror: string | undefined, clip: string | undefined;
+      while (name !== undefined) {
         signal.throwIfAborted();
         if (!remaining--) throw new Error("Cyclic ODT style inheritance");
         const span = await graphicStyles.get(await key(name));
         if (!span) break;
-        const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {mirror?: string; parent?: string};
-        mirror = style.mirror; name = style.parent;
+        const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {mirror?: string; clip?: string; parent?: string};
+        mirror ??= style.mirror; clip ??= style.clip;
+        if (mirror !== undefined && clip !== undefined) break;
+        name = style.parent;
       }
       const flipHorizontal = (mirror ?? defaultMirror) === "horizontal";
+      clip ??= defaultClip;
+      const crop = clip === undefined ? undefined : odtImageCrop(clip, await readImageMetadataFromSource({size: resource.size,
+        read: (offset, length) => storage.read(resource.position + offset, length)}, signal));
       if (inline) {
-        const payload = new TextEncoder().encode(JSON.stringify({...resource, ...placement, margins: imageMargins, flipHorizontal}));
+        const payload = new TextEncoder().encode(JSON.stringify({...resource, ...placement, crop, margins: imageMargins, flipHorizontal}));
         const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
         view.setFloat64(0, inline.offset); view.setFloat64(8, 3);
         view.setFloat64(48, await storage.append(payload)); view.setFloat64(56, payload.length);
         bytes[88] = 3; // Retained image payload, sharing the math payload slots.
         await inline.formats.add({position: await storage.append(bytes), size: bytes.length});
-      } else await blocks.addImage(resource, placement.width, placement.height, 0, flipHorizontal, false, undefined, placement.pagePosition, cellTextOffset, imageMargins, continues);
+      } else await blocks.addImage(resource, placement.width, placement.height, 0, flipHorizontal, false, crop, placement.pagePosition, cellTextOffset, imageMargins, continues);
       // ODF permits alternate representations in one frame. Use its first image.
       return true;
     }

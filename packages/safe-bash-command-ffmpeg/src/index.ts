@@ -10962,6 +10962,7 @@ export function evalSyncFfmpeg(
         arg === "--help" ||
         arg === "-formats" ||
         arg === "-devices" ||
+        arg === "-colors" ||
         arg === "-layouts" ||
         arg === "-demuxers" ||
         arg === "-muxers" ||
@@ -12491,6 +12492,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             arg === "--help" ||
             arg === "-formats" ||
             arg === "-devices" ||
+            arg === "-colors" ||
             arg === "-layouts" ||
             arg === "-demuxers" ||
             arg === "-muxers" ||

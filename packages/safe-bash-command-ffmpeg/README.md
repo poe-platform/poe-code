@@ -12,6 +12,7 @@ flowchart LR
 
 | Task                      | Use                                                     |
 | ------------------------- | ------------------------------------------------------- |
+| List named colors | `ffmpeg -hide_banner -colors` (140 supported names with their `#RRGGBB` values) |
 | List portable bitstream filters | `ffmpeg -hide_banner -bsfs` (packet filters, separate from the audio/video `-filters` catalog) |
 | List portable devices | `ffmpeg -hide_banner -devices` (empty inventory; no host device access) |
 | Show the portable package license | `ffmpeg -hide_banner -L` |

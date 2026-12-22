@@ -17,6 +17,69 @@ async function run(source:string){
   }finally{await fs.destroy();}
 }
 
+test('variable-width Buffer integers encode the recovered 24-bit PCM and FLAC fields',async()=>{
+  const result=await run(`
+    const assert=require('node:assert/strict');
+    const samples=[-524288,-1,0,1,524287,12345],payload=Buffer.alloc(18);
+    samples.forEach((value,index)=>assert.equal(payload.writeIntLE(value*16,index*3,3),index*3+3));
+    assert.equal(payload.toString('hex'),'000080f0ffff000000100000f0ff7f900303');
+    assert.deepEqual(samples.map((_,index)=>payload.readIntLE(index*3,3)/16),samples);
+    const header=Buffer.from('66000123ff','hex');
+    assert.equal(header.readUIntBE(1,3),291);
+    const storage=Buffer.alloc(8,127),view=storage.subarray(1,7);
+    assert.equal(view.writeUIntBE(0x010203040506,0,6),6);
+    assert.equal(storage.toString('hex'),'7f0102030405067f');
+    assert.equal(view.readUIntBE(0,6),0x010203040506);
+    assert.equal(view.readUIntLE(0,6),0x060504030201);
+    console.log('binary fields passed');
+  `);
+  assert.equal(result.exitCode,0,result.stderr);
+  assert.equal(result.stdout,'binary fields passed\n');
+});
+
+test('variable-width Buffer integer bounds, aliases and signed values stay within the selected view',async()=>{
+  const result=await run(`
+    const assert=require('node:assert/strict');
+    for(const endian of ['LE','BE']) {
+      assert.equal(Buffer.prototype['readUint'+endian],Buffer.prototype['readUInt'+endian]);
+      assert.equal(Buffer.prototype['writeUint'+endian],Buffer.prototype['writeUInt'+endian]);
+      for(const [width,min,max] of [[1,-128,127],[2,-32768,32767],[3,-8388608,8388607],[4,-2147483648,2147483647],[5,-549755813888,549755813887],[6,-140737488355328,140737488355327]]) {
+        const bytes=Buffer.alloc(width);
+        for(const value of [min,-1,0,max]) {
+          bytes['writeInt'+endian](value,0,width);
+          assert.equal(bytes['readInt'+endian](0,width),value);
+        }
+        bytes['writeUInt'+endian](max*2+1,0,width);
+        assert.equal(bytes.toString('hex'),'ff'.repeat(width));
+        assert.equal(bytes['readUInt'+endian](0,width),max*2+1);
+        for(const value of [min-1,max+1]) assert.throws(()=>bytes['writeInt'+endian](value,0,width),{code:'ERR_OUT_OF_RANGE'});
+        for(const value of [-1,max*2+2]) assert.throws(()=>bytes['writeUInt'+endian](value,0,width),{code:'ERR_OUT_OF_RANGE'});
+        assert.equal(bytes.toString('hex'),'ff'.repeat(width));
+      }
+    }
+    const bytes=Buffer.alloc(3,127);
+    for(const name of ['UIntLE','UIntBE','IntLE','IntBE']) {
+      for(const [offset,width,code] of [[undefined,3,'ERR_INVALID_ARG_TYPE'],['0',3,'ERR_INVALID_ARG_TYPE'],[0,undefined,'ERR_INVALID_ARG_TYPE'],[0,'3','ERR_INVALID_ARG_TYPE'],[0,0,'ERR_OUT_OF_RANGE'],[0,7,'ERR_OUT_OF_RANGE'],[0,1.5,'ERR_OUT_OF_RANGE'],[-1,3,'ERR_OUT_OF_RANGE'],[1,3,'ERR_OUT_OF_RANGE'],[0,4,'ERR_BUFFER_OUT_OF_BOUNDS']]) {
+        assert.throws(()=>bytes['read'+name](offset,width),{code});
+        assert.throws(()=>bytes['write'+name](42,offset,width),{code});
+        assert.equal(bytes.toString('hex'),'7f7f7f');
+      }
+    }
+    bytes.writeIntLE(-1.9,0,3);assert.equal(bytes.toString('hex'),'ffffff');
+    bytes.writeIntLE(-0.9,0,3);assert.equal(bytes.toString('hex'),'000000');
+    bytes.writeUIntBE('42',0,3);assert.equal(bytes.toString('hex'),'00002a');
+    bytes.writeIntLE(NaN,0,3);assert.equal(bytes.toString('hex'),'000000');
+    const wide=Buffer.alloc(6);
+    wide.writeIntLE(-0.5,0,6);assert.equal(wide.toString('hex'),'00000000ffff');
+    wide.writeIntBE(-0.5,0,6);assert.equal(wide.toString('hex'),'ffff00000000');
+    wide.writeIntLE(-(2**33)-0.5,0,6);assert.equal(wide.toString('hex'),'00000000fdff');
+    wide.fill(0);wide.writeIntLE(-0.5,0,5);assert.equal(wide.toString('hex'),'00000000ff00');
+    console.log('integer bounds passed');
+  `);
+  assert.equal(result.exitCode,0,result.stderr);
+  assert.equal(result.stdout,'integer bounds passed\n');
+});
+
 test('fixed-width Buffer integer methods match native Node values and overflow behavior',async()=>{
   function probe(){
     const rows=[];

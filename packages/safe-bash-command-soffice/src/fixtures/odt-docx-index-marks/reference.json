@@ -1,0 +1,149 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 (LibreOffice WASM)",
+  "cases": [
+    {
+      "base": "odt-index-marks-plain",
+      "paragraphs": [
+        "BEFORE Alpha AFTER.",
+        "BODY SECOND."
+      ],
+      "fields": [],
+      "boundaries": []
+    },
+    {
+      "base": "odt-index-marks-point",
+      "paragraphs": [
+        "BEFORE Alpha AFTER.",
+        "BODY SECOND."
+      ],
+      "fields": [
+        " XE \"Apricot\" "
+      ],
+      "boundaries": [
+        {
+          "kind": "begin",
+          "paragraph": 0,
+          "offset": 7
+        },
+        {
+          "kind": "separate",
+          "paragraph": 0,
+          "offset": 7
+        },
+        {
+          "kind": "end",
+          "paragraph": 0,
+          "offset": 7
+        }
+      ]
+    },
+    {
+      "base": "odt-index-marks-main-entry",
+      "paragraphs": [
+        "BEFORE Alpha AFTER.",
+        "BODY SECOND."
+      ],
+      "fields": [
+        " XE \"Apricot\" "
+      ],
+      "boundaries": [
+        {
+          "kind": "begin",
+          "paragraph": 0,
+          "offset": 7
+        },
+        {
+          "kind": "separate",
+          "paragraph": 0,
+          "offset": 7
+        },
+        {
+          "kind": "end",
+          "paragraph": 0,
+          "offset": 7
+        }
+      ]
+    },
+    {
+      "base": "odt-index-marks-key1",
+      "paragraphs": [
+        "BEFORE Alpha AFTER.",
+        "BODY SECOND."
+      ],
+      "fields": [
+        " XE \"Fruit:Apricot\" "
+      ],
+      "boundaries": [
+        {
+          "kind": "begin",
+          "paragraph": 0,
+          "offset": 7
+        },
+        {
+          "kind": "separate",
+          "paragraph": 0,
+          "offset": 7
+        },
+        {
+          "kind": "end",
+          "paragraph": 0,
+          "offset": 7
+        }
+      ]
+    },
+    {
+      "base": "odt-index-marks-key2",
+      "paragraphs": [
+        "BEFORE Alpha AFTER.",
+        "BODY SECOND."
+      ],
+      "fields": [
+        " XE \"Fruit:Fresh:Apricot\" "
+      ],
+      "boundaries": [
+        {
+          "kind": "begin",
+          "paragraph": 0,
+          "offset": 7
+        },
+        {
+          "kind": "separate",
+          "paragraph": 0,
+          "offset": 7
+        },
+        {
+          "kind": "end",
+          "paragraph": 0,
+          "offset": 7
+        }
+      ]
+    },
+    {
+      "base": "odt-index-marks-range",
+      "paragraphs": [
+        "BEFORE Alpha AFTER.",
+        "BODY SECOND."
+      ],
+      "fields": [
+        " XE \"Alpha\" "
+      ],
+      "boundaries": [
+        {
+          "kind": "begin",
+          "paragraph": 0,
+          "offset": 7
+        },
+        {
+          "kind": "separate",
+          "paragraph": 0,
+          "offset": 7
+        },
+        {
+          "kind": "end",
+          "paragraph": 0,
+          "offset": 12
+        }
+      ]
+    }
+  ]
+}

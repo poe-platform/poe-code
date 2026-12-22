@@ -21,6 +21,7 @@ import { retainTextPdf } from "./retained-pdf.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { OdtDocxParts } from "./retained-odt-docx-parts.js";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
+import {retainOdtIndexMarks} from "./retained-odt-index-marks.js";
 import { retainOdtReferenceMarks } from "./retained-odt-reference-marks.js";
 import { retainOdtSequenceReferences } from "./retained-odt-sequence-references.js";
 import { retainOdtLists } from "./retained-odt-lists.js";
@@ -498,8 +499,9 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const insertions = docx ? await retainOdtDocxInsertions(xml, storage, signal) : undefined;
   let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
-    if (token.kind === "start-name" && ["text:chapter", "text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:text-input", "text:drop-down", "text:placeholder", "text:variable-set", "text:variable-get", "text:word-count", "text:sequence", "text:sequence-ref", "text:bookmark-ref", "text:reference-ref", "text:reference-mark", "text:page-number", "text:page-count", "text:character-count", "text:paragraph-count", "text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator", "text:user-defined", "text:editing-cycles", "text:editing-duration", "text:time", "text:date", "text:creation-date", "text:modification-date", "text:print-date", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
+    if (token.kind === "start-name" && ["text:alphabetical-index-mark", "text:alphabetical-index-mark-start", "text:chapter", "text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:text-input", "text:drop-down", "text:placeholder", "text:variable-set", "text:variable-get", "text:word-count", "text:sequence", "text:sequence-ref", "text:bookmark-ref", "text:reference-ref", "text:reference-mark", "text:page-number", "text:page-count", "text:character-count", "text:paragraph-count", "text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator", "text:user-defined", "text:editing-cycles", "text:editing-duration", "text:time", "text:date", "text:creation-date", "text:modification-date", "text:print-date", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
   }
+  const indexMarks = docx ? await retainOdtIndexMarks(xml, storage, signal) : undefined;
   const referenceMarks = docx ? await retainOdtReferenceMarks(xml, storage, signal) : undefined;
   const sequenceReferences = docx ? await retainOdtSequenceReferences(xml, storage, signal) : undefined;
   const bookmarkEnds = new SpanMap(storage, signal);
@@ -686,6 +688,35 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         const id = await options.docx!.note(kind, await collect(first, size - bodySize));
         count = first; size = bodySize; wordStart = bodyWordStart; ordinaryParagraph = bodyOrdinaryParagraph; inNote = false;
         await markup(`<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:${kind}Reference w:id="${id}"/></w:r>`);
+      } else if (token.kind === "start-name" && ["text:alphabetical-index-mark", "text:alphabetical-index-mark-start", "text:alphabetical-index-mark-end"].includes(await name(token))) {
+        const kind = await name(token), offset = token.range.start;
+        await opening();
+        if (kind === "text:alphabetical-index-mark-end") {
+          if (await indexMarks?.fieldEnds.get(BigInt(offset))) {
+            await markup("<w:r>"); await runProperties(offset);
+            await markup('<w:fldChar w:fldCharType="end"/></w:r>');
+          }
+          continue;
+        }
+        const position = await indexMarks?.fields.get(BigInt(offset * 2));
+        if (position === undefined) continue;
+        const length = Number(await indexMarks!.fields.get(BigInt(offset * 2 + 1)));
+        await markup("<w:r>"); await runProperties(offset);
+        await markup('<w:fldChar w:fldCharType="begin"/></w:r><w:r>'); await runProperties(offset);
+        await markup('<w:instrText xml:space="preserve"> XE "');
+        const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+        for (let at = 0; at < length; at += 2048) {
+          await yieldTurn(signal);
+          const text = decoder.decode(await storage.read(Number(position) + at, Math.min(2048, length - at)), {stream: true});
+          await markup(escapeHtmlText(text.replaceAll("\\", "\\\\").replaceAll('"', '\\"')));
+        }
+        await markup(escapeHtmlText(decoder.decode()));
+        await markup('" </w:instrText></w:r><w:r>'); await runProperties(offset);
+        await markup('<w:fldChar w:fldCharType="separate"/></w:r>');
+        if (kind === "text:alphabetical-index-mark") {
+          await markup("<w:r>"); await runProperties(offset);
+          await markup('<w:fldChar w:fldCharType="end"/></w:r>');
+        }
       } else if (token.kind === "start-name" && ["text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:reference-mark"].includes(await name(token))) {
         const kind = await name(token);
         let attribute = "", bookmark: SofficeSnapshot | undefined;

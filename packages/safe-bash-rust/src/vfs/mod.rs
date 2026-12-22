@@ -8,7 +8,7 @@ pub mod memory;
 pub mod mount;
 pub mod overlay;
 pub mod path;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
 pub mod real;
 
 pub use memory::{MemoryFuse, MemoryVfs, MemoryVfsLimits};

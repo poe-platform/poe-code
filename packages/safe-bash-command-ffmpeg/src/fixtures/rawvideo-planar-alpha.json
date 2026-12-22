@@ -1,0 +1,52 @@
+[
+  {
+    "size": "8x8",
+    "pattern": "high",
+    "input": "eJz7/38UjGQAAB7x/hA=",
+    "alphaFloatLE": {
+      "255": "ff007f3f"
+    }
+  },
+  {
+    "size": "8x8",
+    "pattern": "ramp",
+    "input": "eJxjZGTit69vOPDv3///DEDASCKffJ0QPvk6IXyKHE8FPqUmUeoGSj0DACemwWE=",
+    "alphaFloatLE": {
+      "15": "f000703d",
+      "63": "fc007c3e",
+      "127": "fe00fe3e",
+      "128": "8000003f",
+      "192": "c000403f",
+      "254": "fe007e3f",
+      "255": "ff007f3f",
+      "0": "00000000",
+      "1": "8000803b",
+      "2": "8000003c"
+    }
+  },
+  {
+    "size": "16x16",
+    "pattern": "high",
+    "input": "eJz7/38UjIJRMApGwSgYBSMNAADia/hq",
+    "alphaFloatLE": {
+      "255": "ff007f3f"
+    }
+  },
+  {
+    "size": "16x16",
+    "pattern": "ramp",
+    "input": "eJxjZGTit69vOPDv3///DEDAOML4g8clA8MfPC4ZGP6gccgof0D4g8clA8MfPC4ZGP6gccgA8QGmlwWu",
+    "alphaFloatLE": {
+      "15": "f000703d",
+      "63": "fc007c3e",
+      "127": "fe00fe3e",
+      "128": "8000003f",
+      "192": "c000403f",
+      "254": "fe007e3f",
+      "255": "ff007f3f",
+      "0": "00000000",
+      "1": "8000803b",
+      "2": "8000003c"
+    }
+  }
+]

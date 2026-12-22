@@ -625,9 +625,11 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
           view.setFloat32((planeSize + pixel) * 4, Math.max(0, Math.min(65535, (y + u * 16525) >> 14)) * normalize, true);
           view.setFloat32((planeSize * 2 + pixel) * 4, Math.max(0, Math.min(65535, (y + v * 13075) >> 14)) * normalize, true);
           if (channels === 4) {
-            // Only existing alpha uses packed expansion; an absent channel is exactly opaque.
+            // Planar alpha widens into the high byte; packed alpha first expands to 14 bits.
             const alpha = frame.data[pixel * 4 + 3]!;
-            view.setFloat32((planeSize * 3 + pixel) * 4, hasAlpha ? ((alpha << 6) | (alpha >> 2)) * 4 * normalize : 1, true);
+            const expanded = track.codecDescriptions[0]?.pixFmt === "gbrap"
+              ? alpha << 8 : ((alpha << 6) | (alpha >> 2)) * 4;
+            view.setFloat32((planeSize * 3 + pixel) * 4, hasAlpha ? expanded * normalize : 1, true);
           }
         }
         append(bytes);

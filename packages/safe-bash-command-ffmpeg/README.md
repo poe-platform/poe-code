@@ -15,6 +15,7 @@ flowchart LR
 | List named colors | `ffmpeg -hide_banner -colors` (140 supported names with their `#RRGGBB` values) |
 | Set the initial audio input burst | `-readrate 1 -readrate_initial_burst 0.25 -i /input.wav` allows a quarter-second of audio before pacing. Zero selects the default half-second allowance; without `-readrate` or `-re`, the burst is ignored. |
 | Accept legacy audio drift options | `-adrift_threshold 0.1` consumes its argument without changing audio, matching FFmpeg 7's deprecated option; it does not enable drift correction. |
+| Accept legacy QP histogram options | `-qphist` emits a deprecation warning without changing media output, matching FFmpeg 7's no-effect option. |
 | List portable bitstream filters | `ffmpeg -hide_banner -bsfs` (packet filters, separate from the audio/video `-filters` catalog) |
 | List portable devices | `ffmpeg -hide_banner -devices` (empty inventory; no host device access) |
 | Show the portable package license | `ffmpeg -hide_banner -L` |

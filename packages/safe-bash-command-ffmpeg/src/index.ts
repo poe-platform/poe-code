@@ -12668,6 +12668,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: -max_alloc requires a nonnegative safe integer\n"), context.signal);
               return { exitCode: 1 };
             }
+          } else if (arg === "-qphist") {
+            if (logLevel >= 24) await writeBytes(context.stderr,
+              encodeUtf8("Option -qphist is deprecated and has no effect\n"), context.signal);
           } else if (arg === "-adrift_threshold") {
             // FFmpeg 7 consumes this deprecated option without interpreting its value.
             if (args[++i] === undefined) {

@@ -3417,6 +3417,11 @@ function resolveMagickFrameGeometry(raw: string, image: Pick<RgbaImage, "width" 
     const hasAxes = raw.toLowerCase().includes("x");
     let width = Math.max(0, Math.round(geometry.isPercent ? image.width * (geometry.percentX ?? 100) / 100 : geometry.width ?? (hasAxes ? 0 : image.width)));
     let height = Math.max(0, Math.round(geometry.isPercent ? image.height * (geometry.percentY ?? 100) / 100 : geometry.height ?? (hasAxes ? 0 : area ? image.virtualCanvas?.height || image.height : geometry.width ?? image.height)));
+    if (geometry.isPercent && hasAxes) {
+        // Reuse the rounded pixel thickness when exactly one percentage axis is omitted.
+        if (geometry.width === undefined && geometry.height !== undefined) width = height;
+        if (geometry.height === undefined && geometry.width !== undefined) height = width;
+    }
     if (area) {
         // ParsePageGeometry limits the requested frame rectangle, then copies a
         // scalar width to height. The second explicit axis is not an area limit.

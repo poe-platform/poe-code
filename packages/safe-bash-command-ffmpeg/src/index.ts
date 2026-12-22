@@ -17505,7 +17505,13 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const streamSpecifier = type || selector === "t" ? specifier.slice(1) : specifier;
                 const [index, key, ...valueParts] = streamSpecifier;
                 if (index?.startsWith("#") || index === "i") {
-                  const id = Number(index === "i" ? key : index.slice(1));
+                  const value = (index === "i" ? key : index.slice(1)) ?? "";
+                  const unsigned = value.startsWith("+") || value.startsWith("-") ? value.slice(1) : value;
+                  const hex = unsigned.startsWith("0x") || unsigned.startsWith("0X");
+                  const radix = hex ? 16 : unsigned.startsWith("0") ? 8 : 10;
+                  const digits = hex ? unsigned.slice(2).toLowerCase() : unsigned;
+                  const id = digits && [...digits].every(char => "0123456789abcdef".slice(0, radix).includes(char))
+                    ? parseInt(value, radix) : NaN;
                   // WAV and Matroska demuxers expose zero IDs, independently of internal track IDs.
                   const zeroStreamIds = srcDoc.containerFormat === "wav" ||
                     srcDoc.containerFormat === "matroska" || srcDoc.containerFormat === "webm";

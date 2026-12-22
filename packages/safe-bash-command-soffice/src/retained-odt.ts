@@ -434,7 +434,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const name = async (token: XmlLexicalToken): Promise<string> => {
     const tableName = await tableNames?.get(BigInt(token.range.start));
     if (tableName !== undefined) return odtTableNames[Number(tableName)]!;
-    if (token.range.length > 36) return "";
+    if (token.range.length > 38) return "";
     let result = "";
     for await (const bytes of xml.read(token.range)) result += decoder.decode(bytes);
     return result;
@@ -1503,21 +1503,28 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     }
     await markup("</w:p>");
   };
-  const tableOfContents = async () => {
+  const generatedIndex = async (kind: string) => {
+    const alphabetical = kind === "text:alphabetical-index";
     let level = 9, outline = true, marks = true, links = false;
+    let separators = false, runIn = false, entrySeparator = "\t";
     let body = false, title = false, started = false, lastParagraph = -1;
-    const fieldStart = () => `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TOC${marks ? " \\f" : ""}${outline ? ` \\o &quot;1-${level}&quot;` : ""}${links ? " \\h" : ""} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`;
-    await markup('<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/><w:docPartUnique w:val="true"/></w:docPartObj></w:sdtPr><w:sdtContent>');
+    const fieldStart = () => {
+      const instruction = alphabetical
+        ? `INDEX${runIn ? " \\r" : ""}${separators ? ' \\h "A"' : ""}${runIn ? "" : ` \\e "${entrySeparator.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`}`
+        : `TOC${marks ? " \\f" : ""}${outline ? ` \\o "1-${level}"` : ""}${links ? " \\h" : ""}`;
+      return `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ${escapeHtmlText(instruction)} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`;
+    };
+    if (!alphabetical) await markup('<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/><w:docPartUnique w:val="true"/></w:docPartObj></w:sdtPr><w:sdtContent>');
     for (;;) {
       signal.throwIfAborted();
       const next = await tokens.next();
       if (next.done) break;
       const token = next.value, tag = token.kind === "start-name" || token.kind === "end-name" ? await name(token) : "";
-      if (token.kind === "end-name" && tag === "text:table-of-content") break;
+      if (token.kind === "end-name" && tag === kind) break;
       if (tag === "text:index-body") {body = token.kind === "start-name" && await opening(); continue;}
       if (tag === "text:index-title") {title = token.kind === "start-name" && await opening(); continue;}
       if (token.kind !== "start-name") continue;
-      if (tag === "text:table-of-content-source") {
+      if (tag === `${kind}-source`) {
         let attribute = "", attributes = true;
         for (;;) {
           signal.throwIfAborted();
@@ -1536,8 +1543,39 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
             }
             if (attribute === "text:use-outline-level" && ["true", "false", "1", "0"].includes(value)) outline = value === "true" || value === "1";
             if (attribute === "text:use-index-marks" && ["true", "false", "1", "0"].includes(value)) marks = value === "true" || value === "1";
+            if (attribute === "text:alphabetical-separators") separators = value === "true" || value === "1";
+            if (attribute === "text:comma-separated") runIn = value === "true" || value === "1";
           }
           if (part.kind === "start-name" && await name(part) === "text:index-entry-link-start") links = true;
+          if (alphabetical && part.kind === "start-name" && await name(part) === "text:alphabetical-index-entry-template") {
+            let selected = false, opened = false;
+            for (;;) {
+              const next = await tokens.next();
+              if (next.done) break;
+              if (next.value.kind === "start-end") {opened = !next.value.empty; break;}
+              if (next.value.kind === "attribute-name") attribute = await name(next.value);
+              if (next.value.kind === "attribute-value" && attribute === "text:outline-level" && next.value.range.length === 1) {
+                for await (const bytes of xml.value(next.value.range, true)) selected = decoder.decode(bytes) === "3";
+              }
+            }
+            // Writer's final (third-level) template determines the INDEX separator.
+            let separator = "\t", pageNumber = false;
+            if (opened) for (;;) {
+              signal.throwIfAborted();
+              const next = await tokens.next();
+              if (next.done) break;
+              const part = next.value, tag = await name(part);
+              if (part.kind === "end-name" && tag === "text:alphabetical-index-entry-template") break;
+              if (part.kind !== "start-name" || !selected || pageNumber) continue;
+              if (tag === "text:index-entry-page-number") pageNumber = true;
+              else if (tag === "text:index-entry-span") {
+                const text = await opening() ? await retainXmlText(storage, textUntil(tag), signal, false) : undefined;
+                // Writer exports at most five UTF-16 code units from a literal separator.
+                separator = text ? decoder.decode(await storage.read(text.position, Math.min(text.size, 20))).slice(0, 5) : "";
+              } else if (tag !== "text:index-entry-link-start" && tag !== "text:index-entry-link-end") separator = "\t";
+            }
+            if (selected) entrySeparator = pageNumber ? separator : "";
+          }
         }
         continue;
       }
@@ -1566,8 +1604,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       size += bytes.length - Number(await spans.get(BigInt(lastParagraph * 2 + 1)));
       await spans.set(BigInt(lastParagraph * 2), BigInt(await storage.append(bytes)));
       await spans.set(BigInt(lastParagraph * 2 + 1), BigInt(bytes.length));
-    } else {await markup(`<w:p>${fieldStart()}${end}</w:p>`); blocks++;}
-    await markup("</w:sdtContent></w:sdt>");
+    } else if (!alphabetical) {await markup(`<w:p>${fieldStart()}${end}</w:p>`); blocks++;}
+    if (!alphabetical) await markup("</w:sdtContent></w:sdt>");
     terminalTable = false;
   };
   const table = async (offset: number): Promise<void> => {
@@ -1755,8 +1793,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         if (await opening()) for await (const ignoredBytes of textUntil(tag)) { /* Revision definitions are not body paragraphs. */ }
         continue;
       }
-      if (docx && tag === "text:table-of-content") {
-        if (await opening()) await tableOfContents();
+      if (docx && (tag === "text:table-of-content" || tag === "text:alphabetical-index")) {
+        if (await opening()) await generatedIndex(tag);
         continue;
       }
       if (!["text:h", "text:p", "table:table"].includes(tag)) continue;

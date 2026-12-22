@@ -1,0 +1,92 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 WASM",
+  "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "base": "generated-index-plain-cache",
+      "inputSHA256": "ad9f1f44870dce7467957beb22b5bde9dade42742b0e20ce8c4f9654226685e8",
+      "fields": [],
+      "paragraphs": [
+        "BEFORE index.",
+        "Alphabetical Index",
+        "Apple, 1",
+        "Banana, 1",
+        "AFTER index.",
+        "Apple and Banana body text."
+      ]
+    },
+    {
+      "base": "generated-index-basic",
+      "inputSHA256": "8a1b156cad7072ad77bdd5db55a151da0751788ca4875a02205de88749434dae",
+      "fields": [
+        " INDEX \\e \", \" "
+      ],
+      "paragraphs": [
+        "BEFORE index.",
+        "Alphabetical Index",
+        "Apple, 1",
+        "Banana, 1",
+        "AFTER index.",
+        "Apple and Banana body text."
+      ]
+    },
+    {
+      "base": "generated-index-separators",
+      "inputSHA256": "bedfae25336ad56752cac92024fb2d9814eeb4ce9dea0586ddd0d919eed69a47",
+      "fields": [
+        " INDEX \\h \"A\" \\e \", \" "
+      ],
+      "paragraphs": [
+        "BEFORE index.",
+        "Alphabetical Index",
+        "A",
+        "Apple, 1",
+        "B",
+        "Banana, 1",
+        "AFTER index.",
+        "Apple and Banana body text."
+      ]
+    },
+    {
+      "base": "generated-index-run-in",
+      "inputSHA256": "19d650de4fc2666a26a507837a93ed905455534f0147c03baee259b002983b2b",
+      "fields": [
+        " INDEX \\r "
+      ],
+      "paragraphs": [
+        "BEFORE index.",
+        "Alphabetical Index",
+        "Apple, 1",
+        "Banana, 1",
+        "AFTER index.",
+        "Apple and Banana body text."
+      ]
+    },
+    {
+      "base": "generated-index-stale-cache",
+      "inputSHA256": "32dc52b1f55d9dbb528fc7cba8c5150ef8e974ac832883b579edf86ea328859e",
+      "fields": [
+        " INDEX \\e \", \" "
+      ],
+      "paragraphs": [
+        "BEFORE index.",
+        "Alphabetical Index",
+        "Stale Apple, 7",
+        "Stale Banana, 9",
+        "AFTER index.",
+        "Apple and Banana body text."
+      ]
+    },
+    {
+      "base": "generated-index-empty-cache",
+      "inputSHA256": "7e443cfd1826506c88fe6c340b19c6e01a9025994bf5c2c8cfa425e3865d5de3",
+      "fields": [],
+      "paragraphs": [
+        "BEFORE index.",
+        "Alphabetical Index",
+        "AFTER index.",
+        "Apple and Banana body text."
+      ]
+    }
+  ]
+}

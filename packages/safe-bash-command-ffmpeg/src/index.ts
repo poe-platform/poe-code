@@ -115,6 +115,7 @@ import { lut1d } from "./lut1d.js";
 import { lut3d } from "./lut3d.js";
 import { pseudocolor } from "./pseudocolor.js";
 import { thistogram } from "./thistogram.js";
+import { audioPermissions } from "./audio-aperms.js";
 import { createAudioSideDataSelection } from "./audio-asidedata.js";
 import { hdcdAudio } from "./audio-hdcd.js";
 import { deessAudio } from "./audio-deesser.js";
@@ -2359,7 +2360,7 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
     const filters = parseFilterChain(expression);
     for (const filter of filters) {
       const name = filter.split("=", 1)[0]!.split("@", 1)[0]!;
-      if (name !== "amovie" && name !== "arls" && name !== "aap" && name !== "adrc" && name !== "tiltshelf" && name !== "biquad" && name !== "allpass" && name !== "asidedata" && name !== "firequalizer" && name !== "afir" && !audioGraphFilterNames.has(name)) unsupportedFilter ??= name;
+      if (name !== "amovie" && name !== "arls" && name !== "aap" && name !== "adrc" && name !== "tiltshelf" && name !== "biquad" && name !== "allpass" && name !== "asidedata" && name !== "aperms" && name !== "firequalizer" && name !== "afir" && !audioGraphFilterNames.has(name)) unsupportedFilter ??= name;
     }
     const last = filters.at(-1)!;
     const split = last === "channelsplit" || last.startsWith("channelsplit=") || last.startsWith("channelsplit@") ? parseChannelSplit(last) : undefined;
@@ -17541,7 +17542,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       if (!["anull", "acopy", "ametadata", "arealtime", "asendcmd", "asetrate",
                         "asetnsamples", "ashowinfo", "afade", "silencedetect", "astats", "volume",
                         "aloop", "aresample", "apad", "adelay", "atempo", "aformat", "pan",
-                        "channelmap", "channelsplit", "asettb", "asetpts", "aselect", "asidedata", "atrim", "areverse", "earwax"
+                        "channelmap", "channelsplit", "asettb", "asetpts", "aselect", "asidedata", "aperms", "atrim", "areverse", "earwax"
                       ].includes(filterName)) panSampleFormat = "flt";
                       if (filterName === "stereotools" &&
                         (!filteredChannelMask && filteredChannelNames?.some(name => name !== "") || filteredChannelMask === 0x30)) {
@@ -18322,6 +18323,20 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                             return output;
                           });
                         }
+                      } else if (filterName === "aperms") {
+                        let frameCount = audioTimestamps?.length ?? 0;
+                        if (!audioTimestamps) {
+                          const length = stretched[0]?.length ?? 0;
+                          for (let start = 0; start < length; frameCount++) {
+                            if (frameCount % 1024 === 0) { budget.checkCpu(); await yieldTurn(context.signal); }
+                            const packet = t.samples[frameCount];
+                            start += packet ? Math.max(1, Math.round(packet.duration * origRate / t.timescale)) : 1024;
+                          }
+                        }
+                        await audioPermissions(trimmed.includes("=") ? trimmed.slice(trimmed.indexOf("=") + 1) : "",
+                          frameCount, budget, { logLevel,
+                            write: text => writeBytes(context.stderr, encodeUtf8(text), context.signal)
+                          }, context.signal);
                       } else if (trimmed === "ashowinfo") {
                         if (logLevel < 32) continue;
                         const format = filteredSampleFormat;

@@ -150,6 +150,7 @@ function streamHost(x) {
         frame.status = job.done ? 0 : 1;
       } catch {
         if (ms === 0) { frame.timerFailed = true; return; }
+        job.readFailed = true;
         frame.status = -1;
         frame.data = job.shell._allocBytes(encoder.encode("internal error"));
       }
@@ -634,7 +635,7 @@ async function execAsyncStdin(shell, script, source, signal, cleanupFailures) {
       if (signal?.aborted) closed.catch(()=>{});
       else {
         await (signal ? untilAbort(closed,signal) : closed).catch(error => {
-          if (signal?.aborted || job.status !== -1) throw error;
+          if (signal?.aborted || !job.readFailed) throw error;
         });
       }
     }

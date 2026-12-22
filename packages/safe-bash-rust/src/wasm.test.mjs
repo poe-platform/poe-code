@@ -2317,6 +2317,12 @@ test("async Rust commands pull stdin on demand and resume independently", {skip:
     };}};
     const invalid = await bash.exec("cat",{stdin:malformed});
     assert.deepEqual([invalid.exitCode,invalid.stderr],[1,"cat: internal error\n"]);
+    const cleanupError = new Error("cleanup without a read failure");
+    const unread = {[Symbol.asyncIterator](){ return {
+      next(){throw Error("stdin must remain unread");}, return(){throw cleanupError;},
+    };}};
+    await assert.rejects(bash.exec("echo ok",{stdin:unread}), error => error === cleanupError);
+    assert.equal((await bash.exec("echo reusable")).stdout, "reusable\n");
   } finally { await bash.dispose(); }
 });
 

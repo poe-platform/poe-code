@@ -102,7 +102,7 @@ export function compandAudio(
   }
   segments.push({ ...points.at(-1)!, a: 0, b: 0 });
   const gain = args[2] === undefined ? 0 : numeric(args[2], "compand gain");
-  const initial = args[3] === undefined ? 0 : numeric(args[3], "initial volume");
+  const initial = args[3] === "-inf" ? -Infinity : args[3] === undefined ? 0 : numeric(args[3], "initial volume");
   const delay = Math.floor(
     (args[4] === undefined ? 0 : numeric(args[4], "delay")) * pcm.sampleRate
   );

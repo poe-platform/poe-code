@@ -1037,7 +1037,7 @@
     "@poe-code/spreadsheet-ast"
   ],
   "peerDependencies": {
-    "@poe-platform/safe-fs": "1.0.115",
-    "@poe-platform/safe-bash": "1.0.115"
+    "@poe-platform/safe-fs": "1.0.674",
+    "@poe-platform/safe-bash": "1.0.674"
   }
 }

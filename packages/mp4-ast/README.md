@@ -82,6 +82,9 @@ WAV serialization admits PCM storage, metadata, and output buffers under
 `maxMemoryBytes` before allocating them. Temporary storage is released on success
 or failure. A shared `budget` retains the returned bytes; call
 `budget.releaseMemory(output.byteLength)` when you discard the output.
+AAC decoding accepts the same budget as the fourth argument to `decodeAacTrack`.
+Decoder scratch and PCM copies are admitted before allocation; returned channel
+arrays remain charged until you release their combined `byteLength`.
 
 HLS supports MPEG-TS and fragmented MP4 media with initialization and byte-range
 segments. Encrypted HLS and multi-variant or nested master playlists are

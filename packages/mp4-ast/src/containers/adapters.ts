@@ -1033,7 +1033,7 @@ export function serializeWav(doc: MediaDocument, options: SerializeMediaOptions 
     let factBytes = formatBytes ? audioTrack?.codecDescriptions[0]?.rawWavFactBytes : undefined;
     let pcmBytes: Uint8Array;
     const decodedAudio = options.audioCodec === "copy" ? undefined : audioTrack?.decodedAudio ?? (audioTrack?.samples.length &&
-      (audioTrack.codecDescriptions[0]?.codecName === "aac" ? decodeAacTrack(doc, audioTrack) :
+      (audioTrack.codecDescriptions[0]?.codecName === "aac" ? decodeAacTrack(doc, audioTrack, false, budget) :
         audioTrack.codecDescriptions[0]?.codecName === "mp3" ? decodeMp3Track(audioTrack) :
         audioTrack.codecDescriptions[0]?.codecName === "vorbis" ? decodeVorbisTrack(audioTrack) : undefined));
     if (decodedAudio && (options.audioCodec === "aac" || options.audioCodec === "mp3")) {
@@ -1869,7 +1869,7 @@ export function mp3Ast(): MediaAstPlugin {
           payload = writeMp3Frames(track.samples, options.writeXing, options.audioBitrate, budget);
         } else {
           const audio = track.decodedAudio ?? (codec === "mp3" ? decodeMp3Track(track)
-            : codec === "aac" ? decodeAacTrack(doc, track)
+            : codec === "aac" ? decodeAacTrack(doc, track, false, budget)
               : codec === "vorbis" ? decodeVorbisTrack(track) : undefined);
           if (!audio) throw new Error(`Cannot decode ${codec} for MP3 encoding`);
           payload = encodeMp3(audio, options.writeXing, options.audioQuality, budget, options.audioBitrate);

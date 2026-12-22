@@ -85,5 +85,5 @@ export function parseLoas(bytes: Uint8Array, options: ParseMediaOptions = {}): M
   const doc: MediaDocument = { containerFormat: "loas", timescale, duration: pts,
     durationSeconds: pts / timescale, byteLength: bytes.length, metadata: {}, tracks: [track] };
   return options.decodeAudio === false ? doc : { ...doc, tracks: [{ ...track,
-    decodedAudio: decodeAacTrack(doc, { ...track, samples: aac }) }] };
+    decodedAudio: decodeAacTrack(doc, { ...track, samples: aac }, false, budget) }] };
 }

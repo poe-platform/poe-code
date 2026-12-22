@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { decodeAudio } from "./index.js";
 
-// Recorded AAC-LC stereo access unit at 48 kHz (1024 samples).
+// Recorded AAC-LC stereo access unit at 44.1 kHz (1024 samples).
 const packet = { data: Buffer.from("3ABMYXZjNjEuMy4xMDAAQlWYSf/4AAEba6fsX2zzp5y+fNFXSCSR8SSSSIEAkxBFD+dpNB3vO6ieVrEJeMIY0OCRpkuyg+pY2Vj2aD0qzTf6so46+R+1d49xfe+5dZ610Hj3C7VtuVZTjp2tTsdYbFYZ6NbPrZ9bKVSlU1VKVSlUpVKTSk0ZNGSjJRkokokokokokokokokokokokokokokokokokokokokokokokqNtjGI/h2KsrfEz254hV0gklvlJJJEIB6HW4CQ0EUHJEEREvHzCIKNnTiGKy0tyJTDQEmTGUITzb2vdfiujv0vtXovZ0AfjcVZt2zfs38SYb5bJb6kJCnJCYfC++CCAy7770wQGXfesQQGXfeOA", "base64"), pts: 0, dts: 0, duration: 1024 };
 const extra = Uint8Array.of(18, 16);
 

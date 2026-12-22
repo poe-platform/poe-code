@@ -192,24 +192,24 @@ export function rawAudioAsts(): MediaAstPlugin[] {
           (!Object.hasOwn(formats, codec) || codec === "sln")) {
         throw new Error(`Unsupported raw audio encoder '${options.audioCodec}'`);
       }
-      const sourceCodec = track.codecDescriptions[0]?.codecName;
-      const audio = track.decodedAudio ?? (sourceCodec === "aac" ? decodeAacTrack(doc, track)
-        : sourceCodec === "mp3" ? decodeMp3Track(track)
-        : sourceCodec === "vorbis" ? decodeVorbisTrack(track) : undefined);
-      if (!audio) throw new Error("Raw audio encoding requires decoded PCM audio");
-      const companded = codec === "mulaw" || codec === "alaw";
-      const bits = companded ? 8 : Number.parseInt(codec.slice(1), 10);
-      // G.711 decodes to PCM16 despite its 8-bit compressed storage width.
-      const truncate = (sourceCodec === "pcm_alaw" || sourceCodec === "pcm_mulaw") ? !companded && bits < 16
-        : (sourceCodec === "alac" || sourceCodec?.startsWith("pcm_s") || sourceCodec?.startsWith("pcm_u")) &&
-          (track.codecDescriptions[0]?.bitsPerSample ?? 0) > (companded ? 16 : bits);
-      const bytesPerSample = bits / 8;
-      const channels = audio.channelData.length;
-      const frames = audio.channelData[0]?.length ?? 0;
-      const size = frames * channels * bytesPerSample;
-      budget.checkOutputBytes(size);
       const retained = budget.getStats().currentMemoryBytes;
       try {
+        const sourceCodec = track.codecDescriptions[0]?.codecName;
+        const audio = track.decodedAudio ?? (sourceCodec === "aac" ? decodeAacTrack(doc, track, false, budget)
+          : sourceCodec === "mp3" ? decodeMp3Track(track)
+          : sourceCodec === "vorbis" ? decodeVorbisTrack(track) : undefined);
+        if (!audio) throw new Error("Raw audio encoding requires decoded PCM audio");
+        const companded = codec === "mulaw" || codec === "alaw";
+        const bits = companded ? 8 : Number.parseInt(codec.slice(1), 10);
+        // G.711 decodes to PCM16 despite its 8-bit compressed storage width.
+        const truncate = (sourceCodec === "pcm_alaw" || sourceCodec === "pcm_mulaw") ? !companded && bits < 16
+          : (sourceCodec === "alac" || sourceCodec?.startsWith("pcm_s") || sourceCodec?.startsWith("pcm_u")) &&
+            (track.codecDescriptions[0]?.bitsPerSample ?? 0) > (companded ? 16 : bits);
+        const bytesPerSample = bits / 8;
+        const channels = audio.channelData.length;
+        const frames = audio.channelData[0]?.length ?? 0;
+        const size = frames * channels * bytesPerSample;
+        budget.checkOutputBytes(size);
         budget.allocateMemory(size);
         const bytes = new Uint8Array(size);
         const view = new DataView(bytes.buffer);
@@ -251,6 +251,7 @@ export function rawAudioAsts(): MediaAstPlugin[] {
           }
         }
         budget.checkCpu();
+        budget.releaseMemory(budget.getStats().currentMemoryBytes - retained - size);
         return bytes;
       } catch (error) {
         budget.releaseMemory(budget.getStats().currentMemoryBytes - retained);

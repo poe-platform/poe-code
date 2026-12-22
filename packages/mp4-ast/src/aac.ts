@@ -1,14 +1,14 @@
 import { decodeAudio } from "@poe-code/media-codecs";
-import type { MediaAudioData, MediaDocument, MediaTrack } from "./types.js";
+import type { MediaAudioData, MediaBudgetTracker, MediaDocument, MediaTrack } from "./types.js";
 
 /** Decode complete AAC frames, including preroll, in the track time base. */
-export function* decodeAacFrames(track: MediaTrack) {
+export function* decodeAacFrames(track: MediaTrack, budget?: MediaBudgetTracker) {
   const description = track.codecDescriptions[0];
   const extra = description?.esds?.decoderSpecificInfo;
   if (!extra || track.codecDescriptions.length !== 1 || track.samples.some(sample => sample.sampleDescriptionIndex !== 1)) {
     throw new Error("Unsupported AAC sample description");
   }
-  for (const frame of decodeAudio("AAC", track.samples, extra)) {
+  for (const frame of decodeAudio("AAC", track.samples, extra, budget)) {
     if (frame.sampleRate !== description.sampleRate || frame.channelData.length !== description.channels) {
       throw new Error("AAC decoded dimensions differ from sample description");
     }
@@ -17,7 +17,8 @@ export function* decodeAacFrames(track: MediaTrack) {
 }
 
 /** Apply presentation edits after preroll; FFmpeg may retain the final decoded frame tail. */
-export function decodeAacTrack(doc: MediaDocument, track: MediaTrack, preserveFinalFrame = false): MediaAudioData {
+export function decodeAacTrack(doc: MediaDocument, track: MediaTrack, preserveFinalFrame = false, budget?: MediaBudgetTracker): MediaAudioData {
+  budget?.checkCpu();
   const description = track.codecDescriptions[0];
   if (!description) throw new Error("Unsupported AAC sample description");
   const sampleRate = description.sampleRate!;
@@ -41,46 +42,58 @@ export function decodeAacTrack(doc: MediaDocument, track: MediaTrack, preserveFi
       !Number.isSafeInteger(count) || count * channels * 4 > 128 * 1024 * 1024) {
     throw new Error("Unsupported AAC PCM dimensions");
   }
-  const channelData = Array.from({ length: channels }, () => new Float32Array(count));
-  const covered = regions.map(() => 0);
-  let tail: readonly Float32Array[] | undefined;
-  let previousEnd = -Infinity;
-  for (const frame of decodeAacFrames(track)) {
-    const start = Math.round(frame.pts / track.timescale * sampleRate);
-    const end = start + frame.channelData[0]!.length;
-    if (!Number.isSafeInteger(start) || start < previousEnd) throw new Error("Overlapping AAC frames");
-    previousEnd = end;
-    let offset = 0;
-    for (let index = 0; index < regions.length; index++) {
-      const region = regions[index]!;
-      if (region.start !== -1) {
-        const left = Math.max(start, region.start);
-        const right = Math.min(end, region.start + region.count);
-        if (right > left) {
-          for (let channel = 0; channel < channels; channel++) {
-            channelData[channel]!.set(frame.channelData[channel]!.subarray(left - start, right - start), offset + left - region.start);
-          }
-          covered[index]! += right - left;
-          if (preserveFinalFrame && index === regions.length - 1 && right === region.start + region.count && end > right) {
-            tail = frame.channelData.map(channel => channel.slice(right - start));
+  const baseline = budget?.getStats().currentMemoryBytes ?? 0;
+  let retainedBytes = 0;
+  try {
+    budget?.allocateMemory(count * channels * Float32Array.BYTES_PER_ELEMENT);
+    const channelData = Array.from({ length: channels }, () => new Float32Array(count));
+    const covered = regions.map(() => 0);
+    let tail: readonly Float32Array[] | undefined;
+    let previousEnd = -Infinity;
+    for (const frame of decodeAacFrames(track, budget)) {
+      const start = Math.round(frame.pts / track.timescale * sampleRate);
+      const end = start + frame.channelData[0]!.length;
+      if (!Number.isSafeInteger(start) || start < previousEnd) throw new Error("Overlapping AAC frames");
+      previousEnd = end;
+      let offset = 0;
+      for (let index = 0; index < regions.length; index++) {
+        const region = regions[index]!;
+        if (region.start !== -1) {
+          const left = Math.max(start, region.start);
+          const right = Math.min(end, region.start + region.count);
+          if (right > left) {
+            for (let channel = 0; channel < channels; channel++) {
+              channelData[channel]!.set(frame.channelData[channel]!.subarray(left - start, right - start), offset + left - region.start);
+            }
+            covered[index]! += right - left;
+            if (preserveFinalFrame && index === regions.length - 1 && right === region.start + region.count && end > right) {
+              budget?.allocateMemory((end - right) * channels * Float32Array.BYTES_PER_ELEMENT);
+              tail = frame.channelData.map(channel => channel.slice(right - start));
+            }
           }
         }
+        offset += region.count;
       }
-      offset += region.count;
     }
-  }
-  if (regions.some((region, index) => region.start !== -1 && covered[index] !== region.count)) {
-    throw new Error("AAC stream did not decode the complete presentation interval");
-  }
-  if (tail) {
-    const length = count + tail[0]!.length;
-    if (length * channels * 4 > 128 * 1024 * 1024) throw new Error("Unsupported AAC PCM dimensions");
-    for (let channel = 0; channel < channels; channel++) {
-      const extended = new Float32Array(length);
-      extended.set(channelData[channel]!);
-      extended.set(tail[channel]!, count);
-      channelData[channel] = extended;
+    if (regions.some((region, index) => region.start !== -1 && covered[index] !== region.count)) {
+      throw new Error("AAC stream did not decode the complete presentation interval");
     }
+    if (tail) {
+      const length = count + tail[0]!.length;
+      if (length * channels * 4 > 128 * 1024 * 1024) throw new Error("Unsupported AAC PCM dimensions");
+      for (let channel = 0; channel < channels; channel++) {
+        budget?.checkCpu();
+        budget?.allocateMemory(length * Float32Array.BYTES_PER_ELEMENT);
+        const extended = new Float32Array(length);
+        extended.set(channelData[channel]!);
+        extended.set(tail[channel]!, count);
+        channelData[channel] = extended;
+        budget?.releaseMemory(count * Float32Array.BYTES_PER_ELEMENT);
+      }
+    }
+    retainedBytes = channelData.reduce((bytes, channel) => bytes + channel.byteLength, 0);
+    return { sampleRate, channels, channelData };
+  } finally {
+    if (budget) budget.releaseMemory(budget.getStats().currentMemoryBytes - baseline - retainedBytes);
   }
-  return { sampleRate, channels, channelData };
 }

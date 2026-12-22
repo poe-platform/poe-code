@@ -60,3 +60,59 @@ it("retains the final decoded frame only when requested by the caller", () => {
     mediaRateInteger: 1, mediaRateFraction: 0 }] };
   assert.equal(decodeAacTrack(doc, aligned, true).channelData[0]!.length, 1024);
 });
+
+it("admits AAC channels and tail copies, retaining only returned PCM ownership", async () => {
+  const { MediaBudgetTracker } = await import("./types.js");
+  const doc = parseMp4(source);
+  const track = doc.tracks.find(track => track.type === "audio")!;
+  for (const preserveTail of [false, true]) {
+    const budget = new MediaBudgetTracker();
+    budget.allocateMemory(17);
+    const audio = decodeAacTrack(doc, track, preserveTail, budget);
+    const bytes = audio.channelData.reduce((total, channel) => total + channel.byteLength, 0);
+    assert.equal(budget.getStats().currentMemoryBytes, 17 + bytes);
+    assert.ok(budget.getStats().peakMemoryBytes > 17 + bytes);
+    for (const maxMemoryBytes of [64, bytes, budget.getStats().peakMemoryBytes - 1]) {
+      const limited = new MediaBudgetTracker({ maxMemoryBytes });
+      limited.allocateMemory(17);
+      assert.throws(() => decodeAacTrack(doc, track, preserveTail, limited), /maxMemoryBytes/);
+      assert.equal(limited.getStats().currentMemoryBytes, 17);
+    }
+  }
+});
+
+it("releases AAC ownership on corrupt packets and cancellation between frames", async () => {
+  const { MediaBudgetTracker } = await import("./types.js");
+  const doc = parseMp4(source);
+  const track = doc.tracks.find(track => track.type === "audio")!;
+  for (const cancel of [false, true]) {
+    let checks = 0;
+    const reason = new Error("cancelled AAC");
+    const budget = new class extends MediaBudgetTracker {
+      override checkCpu() { if (cancel && ++checks === 6) throw reason; }
+    }();
+    budget.allocateMemory(17);
+    const samples = cancel ? track.samples : track.samples.map((sample, index) =>
+      index === 2 ? { ...sample, data: Uint8Array.of(255) } : sample);
+    assert.throws(() => decodeAacTrack(doc, { ...track, samples }, true, budget),
+      cancel ? error => error === reason : /AAC/);
+    assert.equal(budget.getStats().currentMemoryBytes, 17);
+  }
+});
+
+it("releases temporary AAC channels when serializing raw PCM or WAV", async () => {
+  const { MediaBudgetTracker } = await import("./types.js");
+  const { rawAudioAsts } = await import("./containers/raw-audio.js");
+  const doc = parseMp4(source);
+  const raw = rawAudioAsts().find(ast => ast.formatName === "f32le")!;
+  for (const serialize of [serializeWav, raw.serialize]) {
+    const budget = new MediaBudgetTracker();
+    budget.allocateMemory(17);
+    const output = serialize(doc, { budget });
+    assert.equal(budget.getStats().currentMemoryBytes, 17 + output.byteLength);
+    const limited = new MediaBudgetTracker({ maxMemoryBytes: 64 });
+    limited.allocateMemory(17);
+    assert.throws(() => serialize(doc, { budget: limited }), /maxMemoryBytes/);
+    assert.equal(limited.getStats().currentMemoryBytes, 17);
+  }
+});

@@ -33,7 +33,7 @@ export async function retainOdtDocxPictureStyles(xml: RetainedXml, storage: Page
       if (!family || !name || new TextDecoder().decode(await storage.read(family.position, family.size)) !== "graphic") continue;
       for await (const properties of content.elements(style.open + 1, style.end, ["graphic-properties"], true)) {
         const mirror = await attribute(properties, "mirror");
-        const bytes = new Uint8Array(104), view = new DataView(bytes.buffer);
+        const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
         view.setFloat64(0, Number(!!mirror && new TextDecoder().decode(await storage.read(mirror.position, mirror.size)) === "horizontal"));
         const margin = await attribute(properties, "margin"), padding = await attribute(properties, "padding");
         for (const [index, side] of ["left", "top", "right", "bottom"].entries()) {
@@ -66,6 +66,34 @@ export async function retainOdtDocxPictureStyles(xml: RetainedXml, storage: Page
             // Saved DrawingML truncates alpha percent after eight-bit transparency.
             const alpha = 255 - Math.round((100 - amount) * 255 / 100);
             view.setFloat64(96, alpha === 255 ? 100000 : Math.trunc(alpha / 2.55) * 1000);
+          }
+        }
+        // Parentless automatic graphic styles identify Draw pictures, whose shadows
+        // retain independent offsets and opacity without reserving Writer frame space.
+        if (!(await attribute(style, "parent-style-name"))?.size) {
+          const value = async (name: string) => {
+            const span = await attribute(properties, name);
+            return span && new TextDecoder().decode(await storage.read(span.position, span.size));
+          };
+          const blur = await value("shadow-blur");
+          if (await value("draw:shadow") === "visible" && (!blur || odtLength(blur) === 0)) {
+            const offsets = [];
+            for (const axis of ["x", "y"]) {
+              const points = odtLength(await value(`draw:shadow-offset-${axis}`) ?? "0pt");
+              offsets.push(Math.sign(points) * Math.round(Math.abs(points) * 2540 / 72));
+            }
+            const distance = Math.trunc(Math.hypot(offsets[0]!, offsets[1]!) * 360);
+            if (!Number.isSafeInteger(distance) || distance > 2147483647) throw new Error("Invalid ODT shadow offset");
+            const direction = (Math.trunc(Math.atan2(offsets[1]!, offsets[0]!) * 10800000 / Math.PI) + 21600000) % 21600000;
+            const color = (await value("draw:shadow-color") ?? "#808080").toLowerCase();
+            if (color.length !== 7 || color[0] !== "#" || [...color.slice(1)].some(c => !"0123456789abcdef".includes(c))) throw new Error("Invalid ODT shadow color");
+            const opacity = await value("draw:shadow-opacity") ?? "100%";
+            const percent = Number(opacity.slice(0, -1));
+            if (!opacity.endsWith("%") || !Number.isFinite(percent) || percent < 0 || percent > 100) throw new Error("Invalid ODT shadow opacity");
+            const alpha = Math.round(percent) * 1000;
+            const effect = new TextEncoder().encode(`<a:effectLst><a:outerShdw dist="${distance}" dir="${direction}" blurRad="0" rotWithShape="0"><a:srgbClr val="${color.slice(1)}">${alpha === 100000 ? "" : `<a:alpha val="${alpha}"/>`}</a:srgbClr></a:outerShdw></a:effectLst>`);
+            view.setFloat64(104, await storage.append(effect));
+            view.setFloat64(112, effect.length);
           }
         }
         await styles.set(name, {position: await storage.append(bytes), size: bytes.length});

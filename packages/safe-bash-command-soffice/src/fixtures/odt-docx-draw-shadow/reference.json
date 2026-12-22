@@ -1,0 +1,409 @@
+{
+  "oracle": "@matbee/libreoffice-converter@2.7.2",
+  "cases": [
+    {
+      "file": "odt-picture-draw-shadow-jpeg-baseline.odt",
+      "sha256": "ce9b4aa68f738d839042d8354a88a850b2aaeede9b4b38425735f3f11ed1050b",
+      "shadow": null,
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      }
+    },
+    {
+      "file": "odt-picture-draw-shadow-jpeg-down6.odt",
+      "sha256": "723eb815f4b8cf4faaa74eea3b614c082804284b339951326570a504c3278429",
+      "shadow": {
+        "attributes": {
+          "dist": "76320",
+          "dir": "5400000",
+          "blurRad": "0",
+          "rotWithShape": "0"
+        },
+        "color": "303030",
+        "alpha": null
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      }
+    },
+    {
+      "file": "odt-picture-draw-shadow-jpeg-hidden.odt",
+      "sha256": "1463e792774c00a9a5f941d34406f39b38c37d25f0173ab641d9b4e0dccc7e36",
+      "shadow": null,
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      }
+    },
+    {
+      "file": "odt-picture-draw-shadow-jpeg-left6.odt",
+      "sha256": "6c9c7db703dc8c0e58f2028f7c73c10c472d40b5d4ed11fa12b6efdcf19fc212",
+      "shadow": {
+        "attributes": {
+          "dist": "76320",
+          "dir": "10800000",
+          "blurRad": "0",
+          "rotWithShape": "0"
+        },
+        "color": "303030",
+        "alpha": null
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      }
+    },
+    {
+      "file": "odt-picture-draw-shadow-jpeg-opacity0.odt",
+      "sha256": "4709719d88ecb8ef6f3c61030e24768d949d8fc90e36f96175676285b00cc9fd",
+      "shadow": {
+        "attributes": {
+          "dist": "85328",
+          "dir": "3806096",
+          "blurRad": "0",
+          "rotWithShape": "0"
+        },
+        "color": "c02040",
+        "alpha": "0"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      }
+    },
+    {
+      "file": "odt-picture-draw-shadow-jpeg-opacity100.odt",
+      "sha256": "8555f64a16b4519a2f5299035072bd7f166d122cae38ede2b29a51ee6ccc92a7",
+      "shadow": {
+        "attributes": {
+          "dist": "85328",
+          "dir": "3806096",
+          "blurRad": "0",
+          "rotWithShape": "0"
+        },
+        "color": "c02040",
+        "alpha": null
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      }
+    },
+    {
+      "file": "odt-picture-draw-shadow-jpeg-opacity25.odt",
+      "sha256": "ca6c8b18819083ce80bc0ace2fb3387281ba5a70943f6136840dd0054aca2957",
+      "shadow": {
+        "attributes": {
+          "dist": "85328",
+          "dir": "3806096",
+          "blurRad": "0",
+          "rotWithShape": "0"
+        },
+        "color": "c02040",
+        "alpha": "25000"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      }
+    },
+    {
+      "file": "odt-picture-draw-shadow-jpeg-opacity50.odt",
+      "sha256": "e085db691c2e845eda43e800101e2455e8366bd429cbb2a83a64e544ab4842e5",
+      "shadow": {
+        "attributes": {
+          "dist": "85328",
+          "dir": "3806096",
+          "blurRad": "0",
+          "rotWithShape": "0"
+        },
+        "color": "c02040",
+        "alpha": "50000"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      }
+    },
+    {
+      "file": "odt-picture-draw-shadow-jpeg-right6.odt",
+      "sha256": "2da287ae67798ac97a2b1f6222ece972998534da6e7f0ba40fe2628fc2f69501",
+      "shadow": {
+        "attributes": {
+          "dist": "76320",
+          "dir": "0",
+          "blurRad": "0",
+          "rotWithShape": "0"
+        },
+        "color": "303030",
+        "alpha": null
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      }
+    },
+    {
+      "file": "odt-picture-draw-shadow-jpeg-unequal.odt",
+      "sha256": "d6a3de875b74f67f9dbdb20fae825407d58e34f3b35c0ad94b9bad18ea864463",
+      "shadow": {
+        "attributes": {
+          "dist": "85328",
+          "dir": "3806096",
+          "blurRad": "0",
+          "rotWithShape": "0"
+        },
+        "color": "303030",
+        "alpha": null
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      }
+    },
+    {
+      "file": "odt-picture-draw-shadow-jpeg-up6.odt",
+      "sha256": "392c594038724704acbbda2f3d325ac03558900624cd5735c6123f8344e06ba6",
+      "shadow": {
+        "attributes": {
+          "dist": "76320",
+          "dir": "16200000",
+          "blurRad": "0",
+          "rotWithShape": "0"
+        },
+        "color": "303030",
+        "alpha": null
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      }
+    },
+    {
+      "file": "odt-picture-draw-shadow-png-baseline.odt",
+      "sha256": "4a8c255a340b56f7acf044ba51b051657adbbdf7e3105f67da63c91e3ec056a7",
+      "shadow": null,
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      }
+    },
+    {
+      "file": "odt-picture-draw-shadow-png-down6.odt",
+      "sha256": "118825587f693596a51815b4ace33f12ca520b9274e853853cc326e8cd8704e0",
+      "shadow": {
+        "attributes": {
+          "dist": "76320",
+          "dir": "5400000",
+          "blurRad": "0",
+          "rotWithShape": "0"
+        },
+        "color": "303030",
+        "alpha": null
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      }
+    },
+    {
+      "file": "odt-picture-draw-shadow-png-hidden.odt",
+      "sha256": "0b4f7547bd0ac0ce460ade9a720930091b9e89e14c628327ad13e9ff88bb2400",
+      "shadow": null,
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      }
+    },
+    {
+      "file": "odt-picture-draw-shadow-png-left6.odt",
+      "sha256": "06b596f83396caa7e603da406c36997b40fbc808ba22696ae2eb1d6772b22dc1",
+      "shadow": {
+        "attributes": {
+          "dist": "76320",
+          "dir": "10800000",
+          "blurRad": "0",
+          "rotWithShape": "0"
+        },
+        "color": "303030",
+        "alpha": null
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      }
+    },
+    {
+      "file": "odt-picture-draw-shadow-png-opacity0.odt",
+      "sha256": "a6063d890b6b2b14a6099a6c4512775c39d069709c3c5e679ba7db06e1c596d7",
+      "shadow": {
+        "attributes": {
+          "dist": "85328",
+          "dir": "3806096",
+          "blurRad": "0",
+          "rotWithShape": "0"
+        },
+        "color": "c02040",
+        "alpha": "0"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      }
+    },
+    {
+      "file": "odt-picture-draw-shadow-png-opacity100.odt",
+      "sha256": "15a52ec6c5b4c3adec16b8ce5b5043d70e3d3d035019ccacdc891a06f7e00166",
+      "shadow": {
+        "attributes": {
+          "dist": "85328",
+          "dir": "3806096",
+          "blurRad": "0",
+          "rotWithShape": "0"
+        },
+        "color": "c02040",
+        "alpha": null
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      }
+    },
+    {
+      "file": "odt-picture-draw-shadow-png-opacity25.odt",
+      "sha256": "368e09499bdbecac531b7aa4055f4f5260a37c42eb5d78daae93b86ab2ede3f4",
+      "shadow": {
+        "attributes": {
+          "dist": "85328",
+          "dir": "3806096",
+          "blurRad": "0",
+          "rotWithShape": "0"
+        },
+        "color": "c02040",
+        "alpha": "25000"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      }
+    },
+    {
+      "file": "odt-picture-draw-shadow-png-opacity50.odt",
+      "sha256": "86da7758d9ec2224c43edef7e5cd0b0038e146c7f5001f6b3f8bed9301fc8ad7",
+      "shadow": {
+        "attributes": {
+          "dist": "85328",
+          "dir": "3806096",
+          "blurRad": "0",
+          "rotWithShape": "0"
+        },
+        "color": "c02040",
+        "alpha": "50000"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      }
+    },
+    {
+      "file": "odt-picture-draw-shadow-png-right6.odt",
+      "sha256": "b480494539bfb1693e1727eab428e9dc66e47ef43a46882e36ba07fe594ff9ef",
+      "shadow": {
+        "attributes": {
+          "dist": "76320",
+          "dir": "0",
+          "blurRad": "0",
+          "rotWithShape": "0"
+        },
+        "color": "303030",
+        "alpha": null
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      }
+    },
+    {
+      "file": "odt-picture-draw-shadow-png-unequal.odt",
+      "sha256": "aa5e2704acb01d8c7fbe33aa40ffdb89eced098dd89de4041134c06dd20c18e7",
+      "shadow": {
+        "attributes": {
+          "dist": "85328",
+          "dir": "3806096",
+          "blurRad": "0",
+          "rotWithShape": "0"
+        },
+        "color": "303030",
+        "alpha": null
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      }
+    },
+    {
+      "file": "odt-picture-draw-shadow-png-up6.odt",
+      "sha256": "b04febb4cc14fb6a6340ccbe65aa2a83a0d3672e82f2c0fdd6f6fa5b608e5360",
+      "shadow": {
+        "attributes": {
+          "dist": "76320",
+          "dir": "16200000",
+          "blurRad": "0",
+          "rotWithShape": "0"
+        },
+        "color": "303030",
+        "alpha": null
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      }
+    }
+  ]
+}

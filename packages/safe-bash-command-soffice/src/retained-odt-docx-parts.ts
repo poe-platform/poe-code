@@ -186,12 +186,13 @@ export class OdtDocxParts {
       crop = [0, 1, 2, 3].map(index => view.getFloat64(index * 8));
     }
     const stylePosition = await this.imageStyles?.get(BigInt(start));
-    let flipHorizontal = false;
+    let flipHorizontal = false, drawShadow = "";
     let shadow: {width: number; direction: number; color: string; alpha: number} | undefined;
     const margins = [0, 0, 0, 0];
     if (stylePosition !== undefined) {
-      const bytes = await this.storage.read(Number(stylePosition), 104), view = new DataView(bytes.buffer, bytes.byteOffset, 104);
+      const bytes = await this.storage.read(Number(stylePosition), 120), view = new DataView(bytes.buffer, bytes.byteOffset, 120);
       flipHorizontal = view.getFloat64(0) === 1;
+      if (view.getFloat64(112)) drawShadow = new TextDecoder().decode(await this.storage.read(view.getFloat64(104), view.getFloat64(112)));
       for (let index = 0; index < 4; index++) {
         margins[index] = view.getFloat64((index + 1) * 8);
         const padding = view.getFloat64((index + 5) * 8);
@@ -217,10 +218,10 @@ export class OdtDocxParts {
     const key = new TextEncoder().encode(String(start));
     const span = await this.imageProperties?.outlines.get({position: await this.storage.append(key), size: key.length});
     const outline = span ? JSON.parse(new TextDecoder().decode(await this.storage.read(span.position, span.size))) as {width: number; color: string} : undefined;
-    return this.image(resource, placement.width, placement.height, undefined, attributes.get("draw:name"), title ? title + (description ? "\n" + description : "") : description, flipHorizontal, crop, rotation ? {rotation, margins} : undefined, await this.imageProperties?.monochrome.get(BigInt(start)) === 1n, await this.imageProperties?.grayscale.get(BigInt(start)) === 1n, await this.imageProperties?.watermark.get(BigInt(start)) === 1n, outline, shadow);
+    return this.image(resource, placement.width, placement.height, undefined, attributes.get("draw:name"), title ? title + (description ? "\n" + description : "") : description, flipHorizontal, crop, rotation ? {rotation, margins} : undefined, await this.imageProperties?.monochrome.get(BigInt(start)) === 1n, await this.imageProperties?.grayscale.get(BigInt(start)) === 1n, await this.imageProperties?.watermark.get(BigInt(start)) === 1n, outline, shadow, drawShadow);
   }
 
-  async image(resource: SofficeSnapshot, width: number, height: number, story?: "header" | "footer", sourceName?: string, description?: string, flipHorizontal = false, crop?: number[], transform?: {rotation: number; margins: number[]}, monochrome = false, grayscale = false, watermark = false, outline?: {width: number; color: string}, shadow?: {width: number; direction: number; color: string; alpha: number}): Promise<string> {
+  async image(resource: SofficeSnapshot, width: number, height: number, story?: "header" | "footer", sourceName?: string, description?: string, flipHorizontal = false, crop?: number[], transform?: {rotation: number; margins: number[]}, monochrome = false, grayscale = false, watermark = false, outline?: {width: number; color: string}, shadow?: {width: number; direction: number; color: string; alpha: number}, drawShadow = ""): Promise<string> {
     const header = await this.storage.read(resource.position, Math.min(8, resource.size));
     const png = header.length === 8 && [137, 80, 78, 71, 13, 10, 26, 10].every((value, index) => header[index] === value);
     if (!png && !(header[0] === 255 && header[1] === 216 && header[2] === 255)) throw new Error("Unsupported ODT image format");
@@ -240,7 +241,7 @@ export class OdtDocxParts {
       });
       sourceRect = `<a:srcRect l="${edges[0]}" t="${edges[1]}" r="${edges[2]}" b="${edges[3]}"/>`;
     }
-    let effectExtent = "";
+    let effectExtent = drawShadow ? '<wp:effectExtent l="0" t="0" r="0" b="0"/>' : "";
     if (transform) {
       // Undo Writer's inclusive shape extent: ODF export subtracts one hundredth-mm,
       // and import restores it before converting back to the unrotated twip size.
@@ -259,8 +260,8 @@ export class OdtDocxParts {
       effectExtent = `<wp:effectExtent l="${effects[0]}" t="${effects[1]}" r="${effects[2]}" b="${effects[3]}"/>`;
     }
     const id = ++this.count, cx = Math.round(width * 12700), cy = Math.round(height * 12700);
-    let extentX = cx, extentY = cy, shadowEffect = "";
-    if (shadow) {
+    let extentX = cx, extentY = cy, shadowEffect = drawShadow;
+    if (shadow && !drawShadow) {
       const reserve = shadow.width * 635;
       extentX -= reserve; extentY -= reserve;
       const left = shadow.direction === 13500000 || shadow.direction === 8100000;

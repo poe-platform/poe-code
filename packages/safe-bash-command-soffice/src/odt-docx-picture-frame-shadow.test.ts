@@ -56,6 +56,7 @@ for (const expected of reference.cases) it(`retains editable frame shadow and oc
   } finally {await backing.destroy();}
 });
 
+// These namespace controls are Writer frames; Draw pictures have no parent style.
 for (const [name, shadow] of [
   ["Draw shadow alone", 'draw:shadow="visible" draw:shadow-offset-x="3pt" draw:shadow-offset-y="3pt"'],
   ["Draw shadow before Writer frame shadow", 'draw:shadow="visible" style:shadow="#303030 3pt 3pt"'],
@@ -66,7 +67,7 @@ for (const [name, shadow] of [
   const encode = (value: string) => new TextEncoder().encode(value);
   const input = createStoredZipArchive({
     "mimetype": encode("application/vnd.oasis.opendocument.text"),
-    "content.xml": encode(`<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:automatic-styles><style:style style:name="Picture" style:family="graphic"><style:graphic-properties ${shadow}/></style:style></office:automatic-styles><office:body><office:text><text:p><draw:frame draw:style-name="Picture" text:anchor-type="as-char" svg:width="72pt" svg:height="36pt"><draw:image xlink:href="Pictures/picture.png"/></draw:frame></text:p></office:text></office:body></office:document-content>`),
+    "content.xml": encode(`<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:automatic-styles><style:style style:name="Picture" style:family="graphic" style:parent-style-name="Graphics"><style:graphic-properties ${shadow}/></style:style></office:automatic-styles><office:body><office:text><text:p><draw:frame draw:style-name="Picture" text:anchor-type="as-char" svg:width="72pt" svg:height="36pt"><draw:image xlink:href="Pictures/picture.png"/></draw:frame></text:p></office:text></office:body></office:document-content>`),
     "Pictures/picture.png": image
   });
   const files = new Map([["/input.odt", input]]);

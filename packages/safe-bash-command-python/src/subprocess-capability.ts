@@ -4,7 +4,7 @@ import { createBytePipe, readBytes, type BytePipe, type ByteSink } from 'safe-ba
 import { resolvePath } from 'safe-bash-contracts/path';
 import { VirtualChild } from 'safe-bash-io-engine/virtual-child';
 import type { PythonHostCapability, PythonHostValue } from './host-capabilities.js';
-import { enterPythonShellDispatch } from './shell-capability.js';
+import { enterPythonShellDispatch, pythonShellInvocationReservation } from './shell-capability.js';
 
 export interface PythonSubprocessOptions {
   readonly maxChildren?: number;
@@ -49,6 +49,7 @@ export function createPythonSubprocessCapability(context: CommandContext, option
   const maxCapture = options.maxCaptureBytes ?? Infinity;
   for (const limit of [maxChildren, chunkSize, maxInput, maxOutput, maxCapture]) if (limit !== Infinity && (!Number.isSafeInteger(limit) || limit < 1)) throw new RangeError('Invalid Python subprocess limit');
   if (!Number.isSafeInteger(chunkSize)) throw new RangeError('Subprocess transfer size must be finite');
+  const reserve = pythonShellInvocationReservation(context);
   const processes = new Map<number, Process>();
   let nextPid = 1;
   let closed = false;
@@ -159,34 +160,44 @@ export function createPythonSubprocessCapability(context: CommandContext, option
       }
       if (closed) throw new Error('Python subprocess capability closed');
       context.signal.throwIfAborted();
+      signal.throwIfAborted();
       if (processes.size >= maxChildren) return {error:{code:'EAGAIN',message:'Python subprocess child limit exceeded'}};
-      const free = context.memoryBudget?.reserve(chunkSize * 8);
+      const releaseInvocation = reserve();
+      if (!releaseInvocation) return {error:{code:'EAGAIN',message:'Python nested shell concurrency limit exceeded'}};
+      let free: (() => void) | undefined;
       let released = false;
-      const release = () => { if (!released) {released=true;captured-=process.captured;process.captured=0;free?.();} };
-      const child = new VirtualChild({signal:context.signal});
-      const process: Process = {child, inputClosed:false, inputBytes:0, written:0, captured:0, release,
-        ...(request.stdin === 'pipe' ? {input:createBytePipe({highWaterMark:chunkSize,signal:context.signal})} : {}),
-        ...(request.stdout === 'pipe' ? {stdout:output()} : {}),
-        ...(request.stderr === 'pipe' ? {stderr:output()} : {}),
+      const release = () => {
+        if (released) return;
+        released = true;
+        const process = processes.get(pid);
+        if (process) { captured -= process.captured; process.captured = 0; }
+        try { free?.(); } finally { releaseInvocation(); }
       };
       const pid = nextPid++;
-      processes.set(pid,process);
-      let outputBytes = 0;
-      let outputFailure: RangeError | undefined;
-      const badOutput = Object.assign(new Error('Bad file descriptor'), { code: 'EBADF' });
-      const unwritable: ByteSink = { async write() { throw badOutput; } };
-      const sink = (target: ByteSink): ByteSink => ({async write(bytes) {
-        outputBytes += bytes.length;
-        if (outputBytes > maxOutput) throw outputFailure ??= new RangeError('Python subprocess output limit exceeded');
-        // A command may emit one large chunk. Retain only bounded pipe fragments.
-        for (let offset=0;offset<bytes.length;offset+=chunkSize) {
-          child.controller.signal.throwIfAborted();
-          await target.write(bytes.subarray(offset,offset+chunkSize));
-        }
-      }});
-      const stdout = sink(process.stdout?.pipe.writable ?? (request.stdout === 'unwritable' ? unwritable : request.stdout === 'null' ? discard : context.stdout));
-      const stderr = request.stderr === 'stdout' ? stdout : sink(process.stderr?.pipe.writable ?? (request.stderr === 'unwritable' ? unwritable : request.stderr === 'null' ? discard : context.stderr));
       try {
+        free = context.memoryBudget?.reserve(chunkSize * 8);
+        const child = new VirtualChild({signal:context.signal});
+        const process: Process = {child, inputClosed:false, inputBytes:0, written:0, captured:0, release,
+          ...(request.stdin === 'pipe' ? {input:createBytePipe({highWaterMark:chunkSize,signal:context.signal})} : {}),
+          ...(request.stdout === 'pipe' ? {stdout:output()} : {}),
+          ...(request.stderr === 'pipe' ? {stderr:output()} : {}),
+        };
+        processes.set(pid,process);
+        let outputBytes = 0;
+        let outputFailure: RangeError | undefined;
+        const badOutput = Object.assign(new Error('Bad file descriptor'), { code: 'EBADF' });
+        const unwritable: ByteSink = { async write() { throw badOutput; } };
+        const sink = (target: ByteSink): ByteSink => ({async write(bytes) {
+          outputBytes += bytes.length;
+          if (outputBytes > maxOutput) throw outputFailure ??= new RangeError('Python subprocess output limit exceeded');
+          // A command may emit one large chunk. Retain only bounded pipe fragments.
+          for (let offset=0;offset<bytes.length;offset+=chunkSize) {
+            child.controller.signal.throwIfAborted();
+            await target.write(bytes.subarray(offset,offset+chunkSize));
+          }
+        }});
+        const stdout = sink(process.stdout?.pipe.writable ?? (request.stdout === 'unwritable' ? unwritable : request.stdout === 'null' ? discard : context.stdout));
+        const stderr = request.stderr === 'stdout' ? stdout : sink(process.stderr?.pipe.writable ?? (request.stderr === 'unwritable' ? unwritable : request.stderr === 'null' ? discard : context.stderr));
         await child.prepare(task => {
           task.registerCleanup(async () => {
             process.inputClosed = true;
@@ -209,8 +220,9 @@ export function createPythonSubprocessCapability(context: CommandContext, option
           }};
         });
         child.start();
+        return {pid,chunkSize,captureLimited:maxCapture !== Infinity};
       } catch (reason) { processes.delete(pid); release(); throw reason; }
-      return {pid,chunkSize,captureLimited:maxCapture !== Infinity};
+
     }
     const process = typeof request.pid === 'number' ? processes.get(request.pid) : undefined;
     if (!process) throw new Error('Unknown Python subprocess');

@@ -2,6 +2,21 @@ import type { CommandContext } from "safe-bash-contracts";
 import type { PythonHostCapability, PythonHostValue } from './host-capabilities.js';
 
 const dispatching = new WeakMap<object, number>();
+const invocationCapacity = new WeakMap<CommandContext, { maximum: number; active: number }>();
+
+/** Factories receive the same context for one Python invocation. */
+export function pythonShellInvocationReservation(context: CommandContext, maximum = Infinity): () => (() => void) | undefined {
+  const capacity = invocationCapacity.get(context) ?? {maximum:Infinity, active:0};
+  capacity.maximum = Math.min(capacity.maximum, maximum);
+  invocationCapacity.set(context, capacity);
+  return () => {
+    if (capacity.active >= capacity.maximum) return undefined;
+    capacity.active++;
+    let released = false;
+    return () => { if (!released) { released = true; capacity.active--; } };
+  };
+}
+
 export function pythonShellDispatchActive(scope: object | undefined): boolean {
   return scope !== undefined && (dispatching.get(scope) ?? 0) > 0;
 }
@@ -14,7 +29,8 @@ export function enterPythonShellDispatch(scope: object): () => void {
   };
 }
 
-/** Uses the parent's invoker, filesystem and execution budget, never an OS process. */
+/** Uses the parent's invoker, filesystem and execution budget, never an OS process.
+ * maxConcurrentCalls also bounds subprocess capabilities created from this same invocation context. */
 export function createPythonShellCapability(context: CommandContext, options: { readonly maxInputBytes?: number; readonly maxOutputBytes?: number; readonly maxBufferedOutputBytes?: number; readonly maxConcurrentCalls?: number; readonly maxStreamChunkBytes?: number } = {}): PythonHostCapability {
   if (!context.invoke || !context.executionScope) throw new TypeError('Python shell capability requires a parent shell invocation');
   const maxInputBytes = options.maxInputBytes ?? Infinity;
@@ -26,10 +42,9 @@ export function createPythonShellCapability(context: CommandContext, options: { 
   if (!Number.isSafeInteger(chunkBytes) || chunkBytes < 1) throw new RangeError('Invalid Python shell stream chunk limit');
   const scope = context.executionScope;
   const invoke = context.invoke;
-  let running = 0;
+  const reserve = pythonShellInvocationReservation(context, maxConcurrentCalls);
   const execute = async (value: PythonHostValue, { signal }: { signal: AbortSignal }, publish?: (event: PythonHostValue) => Promise<void>): Promise<PythonHostValue> => {
     signal.throwIfAborted();
-    if (running >= maxConcurrentCalls) throw new Error('Python nested shell concurrency limit exceeded');
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new TypeError('Expected a Python shell request');
     const request = value as Record<string, PythonHostValue>;
     const requestedOutput = request.maxOutputBytes;
@@ -96,7 +111,8 @@ export function createPythonShellCapability(context: CommandContext, options: { 
       }
       else for (const byte of chunk) target.push(byte);
     } });
-    running++;
+    const release = reserve();
+    if (!release) throw new Error('Python nested shell concurrency limit exceeded');
     const leave = enterPythonShellDispatch(scope);
     try {
       const args = argv as string[] | undefined;
@@ -115,7 +131,7 @@ export function createPythonShellCapability(context: CommandContext, options: { 
       }
       throw error;
     } finally {
-      running--;
+      release();
       leave();
     }
   };

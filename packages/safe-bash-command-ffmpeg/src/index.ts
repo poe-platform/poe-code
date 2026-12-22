@@ -41,6 +41,7 @@ import { hqdn3d } from "./hqdn3d.js";
 import { dctdnoiz } from "./dctdnoiz.js";
 import { fftfilt } from "./fftfilt.js";
 import { owdenoise } from "./owdenoise.js";
+import { nlmeans } from "./nlmeans.js";
 import { bm3d } from "./bm3d.js";
 import { vaguedenoiser } from "./vaguedenoiser.js";
 import { fftdnoiz } from "./fftdnoiz.js";
@@ -7904,6 +7905,8 @@ async function applyVideoFilterChain(
       current = await bm3d(current, argStr, budget, signal);
     } else if (name === "owdenoise") {
       current = await owdenoise(current, argStr, budget, signal);
+    } else if (name === "nlmeans") {
+      current = await nlmeans(current, argStr, budget, signal);
     } else if (name === "hqdn3d") {
       current = await hqdn3d(current, argStr, pixelFormat, budget, signal);
     } else if (name === "chromanr") {

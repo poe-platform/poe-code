@@ -39,14 +39,14 @@ for (const { frames, mu, delta, expectedHex } of [
 }
 
 it("aap zero adaptation emits the desired signal", async () => {
-  const actual = await run(64, "order=16:mu=0:delta=0.5:precision=double");
+  const actual = await run(64, "order=16:projection=3:mu=0:delta=0.5:precision=double");
   assert.equal(actual.exitCode, 0, actual.stderr);
   const desired = Buffer.from(fixture.desiredHex, "hex");
   assert.deepEqual(Array.from({ length: 64 }, (_, i) => actual.output.readInt16LE(i * 2)),
     Array.from({ length: 64 }, (_, i) => desired.readDoubleLE(i * 8) * 32768));
 });
 
-for (const option of ["order=0", "mu=-1", "mu=2", "projection=3", "delta=-1", "precision=3", "unknown=1"]) {
+for (const option of ["order=0", "mu=-1", "mu=2", "projection=4", "delta=-1", "precision=3", "unknown=1"]) {
   it(`aap rejects ${option} without replacing output`, async () => {
     const actual = await run(64, option);
     assert.notEqual(actual.exitCode, 0);

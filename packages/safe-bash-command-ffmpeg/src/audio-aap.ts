@@ -31,7 +31,7 @@ export async function affineProjectionAudio(
     }
     options[key] = value;
   }
-  if (options.projection !== 2) throw new Error("aap: only projection=2 is supported");
+  if (options.projection !== 2 && options.projection !== 3) throw new Error("aap: only projection=2 or 3 is supported");
   const a = first.decodedAudio, b = desired.decodedAudio;
   if (!a || !b) throw new Error("aap requires decoded PCM audio");
   if (a.sampleRate !== b.sampleRate || a.channels !== b.channels || a.channelMask !== b.channelMask) {
@@ -44,73 +44,106 @@ export async function affineProjectionAudio(
   const double = options.precision === 2 || (options.precision === 0 && a.channelData[0] instanceof Float64Array);
   const ArrayType = double ? Float64Array : Float32Array;
   const round = double ? (value: number) => value : Math.fround;
-  const { order, mu, delta, out_mode: mode } = options;
-  // One extra history sample supplies the previous projection row. Channels
-  // reuse the same zeroed scratch; only their output remains allocated.
-  const scratchBytes = (2 * order + 1 + 4) * ArrayType.BYTES_PER_ELEMENT;
+  const { order, projection, mu, delta, out_mode: mode } = options;
+  // Delayed rows share one history buffer. Channels reuse scratch; only
+  // output remains allocated. The row map preserves native LUP pivot order.
+  const scratchBytes = (2 * order + projection - 1 + 2 * projection * projection + 2 * projection)
+    * ArrayType.BYTES_PER_ELEMENT + 2 * projection * Int32Array.BYTES_PER_ELEMENT;
   let outputBytes = 0;
   try {
     budget.allocateMemory(scratchBytes);
-    const history = new ArrayType(order + 1);
+    const history = new ArrayType(order + projection - 1);
     const coefficients = new ArrayType(order);
-    const matrix = new ArrayType(4);
+    const matrix = new ArrayType(projection * projection);
+    const inverse = new ArrayType(projection * projection);
+    const errors = new ArrayType(projection);
+    const weights = new ArrayType(projection);
+    const rows = new Int32Array(projection);
+    const permutation = new Int32Array(projection);
     outputBytes = length * a.channels * ArrayType.BYTES_PER_ELEMENT;
     budget.allocateMemory(outputBytes);
     const channelData = a.channelData.map(() => new ArrayType(length));
     let work = 0;
     for (let channel = 0; channel < a.channels; channel++) {
-      history.fill(0); coefficients.fill(0);
-      let offset = 0, previousError = 0, row = 0;
+      history.fill(0); coefficients.fill(0); errors.fill(0);
+      for (let row = 0; row < projection; row++) rows[row] = row * projection;
+      let offset = 0;
       for (let sample = 0; sample < length; sample++) {
         if (work++ % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
         const input = round(a.channelData[channel]![sample]!);
         const target = round(b.channelData[channel]![sample]!);
         history[offset] = input;
         let prediction = 0;
-        matrix.fill(0);
         for (let tap = 0; tap < order; tap++) {
           if (work++ % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
           const x = history[(offset + tap) % history.length]!;
-          const y = history[(offset + tap + 1) % history.length]!;
           prediction = round(prediction + round(coefficients[tap]! * x));
-          matrix[0] = round(matrix[0]! + round(x * x));
-          matrix[1] = round(matrix[1]! + round(x * y));
-          matrix[3] = round(matrix[3]! + round(y * y));
         }
         const error = round(target - prediction);
         channelData[channel]![sample] = mode === 0 ? input : mode === 1 ? target
           : mode === 2 ? error : mode === 3 ? round(input - prediction) : prediction;
         if (mu !== 0) {
-          matrix[0] = round(matrix[0]! + delta);
-          matrix[3] = round(matrix[3]! + delta);
-          matrix[2] = matrix[1]!;
-          // Match FFmpeg's pivoted LU inversion, including float rounding and
-          // row pointers retained between samples; a determinant-based solve
-          // changes the response for short, strongly correlated histories.
-          let pivot = false;
-          if (Math.abs(matrix[2 - row]!) > Math.abs(matrix[row]!)) {
-            row = 2 - row;
-            pivot = true;
+          errors.copyWithin(1, 0, projection - 1);
+          errors[0] = error;
+          for (let i = 0; i < projection; i++) {
+            for (let j = i; j < projection; j++) {
+              let sum = 0;
+              for (let tap = 0; tap < order; tap++) {
+                if (work++ % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+                sum = round(sum + round(history[(offset + i + tap) % history.length]!
+                  * history[(offset + j + tap) % history.length]!));
+              }
+              matrix[i * projection + j] = matrix[j * projection + i] = sum;
+            }
+            matrix[i * projection + i] = round(matrix[i * projection + i]! + delta);
+            permutation[i] = i;
           }
-          const upper = matrix[row]!, right = matrix[row + 1]!;
-          const lower = round(matrix[2 - row]! / upper);
-          const diagonal = round(matrix[3 - row]! - round(lower * right));
-          if (upper === 0 || diagonal === 0) throw new Error("aap: singular projection matrix; use a positive delta");
-          const inverse10 = round((pivot ? 1 : -lower) / diagonal);
-          const inverse11 = round((pivot ? -lower : 1) / diagonal);
-          const inverse00 = round(round((pivot ? 0 : 1) - round(right * inverse10)) / upper);
-          const inverse01 = round(round((pivot ? 1 : 0) - round(right * inverse11)) / upper);
-          const w0 = round(round(inverse00 * error) + round(inverse01 * previousError));
-          const w1 = round(round(inverse10 * error) + round(inverse11 * previousError));
+          // Pivoted LU inversion follows FFmpeg's arithmetic and retained row
+          // order, including float rounding at every operation.
+          for (let i = 0; i < projection; i++) {
+            let pivot = i;
+            for (let j = i + 1; j < projection; j++) {
+              if (Math.abs(matrix[rows[j]! + i]!) > Math.abs(matrix[rows[pivot]! + i]!)) pivot = j;
+            }
+            if (matrix[rows[pivot]! + i] === 0) throw new Error("aap: singular projection matrix; use a positive delta");
+            const previousRow = rows[i]!, previousPermutation = permutation[i]!;
+            rows[i] = rows[pivot]!; rows[pivot] = previousRow;
+            permutation[i] = permutation[pivot]!; permutation[pivot] = previousPermutation;
+            for (let j = i + 1; j < projection; j++) {
+              matrix[rows[j]! + i] = round(matrix[rows[j]! + i]! / matrix[rows[i]! + i]!);
+              for (let k = i + 1; k < projection; k++) {
+                matrix[rows[j]! + k] = round(matrix[rows[j]! + k]!
+                  - round(matrix[rows[j]! + i]! * matrix[rows[i]! + k]!));
+              }
+            }
+          }
+          for (let j = 0; j < projection; j++) {
+            for (let i = 0; i < projection; i++) {
+              let value = permutation[i] === j ? 1 : 0;
+              for (let k = 0; k < i; k++) value = round(value - round(matrix[rows[i]! + k]! * inverse[k * projection + j]!));
+              inverse[i * projection + j] = value;
+            }
+            for (let i = projection - 1; i >= 0; i--) {
+              let value = inverse[i * projection + j]!;
+              for (let k = i + 1; k < projection; k++) value = round(value - round(matrix[rows[i]! + k]! * inverse[k * projection + j]!));
+              inverse[i * projection + j] = round(value / matrix[rows[i]! + i]!);
+            }
+          }
+          for (let i = 0; i < projection; i++) {
+            let sum = 0;
+            for (let j = 0; j < projection; j++) sum = round(sum + round(inverse[i * projection + j]! * errors[j]!));
+            weights[i] = sum;
+          }
           for (let tap = 0; tap < order; tap++) {
             if (work++ % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
-            const correction = round(round(history[(offset + tap) % history.length]! * w0)
-              + round(history[(offset + tap + 1) % history.length]! * w1));
+            let correction = 0;
+            for (let row = 0; row < projection; row++) {
+              correction = round(correction + round(history[(offset + tap + row) % history.length]! * weights[row]!));
+            }
             coefficients[tap] = round(coefficients[tap]! + round(mu * correction));
           }
         }
-        previousError = error;
-        offset = offset === 0 ? order : offset - 1;
+        offset = offset === 0 ? history.length - 1 : offset - 1;
       }
     }
     const samples: MediaTrack["samples"][number][] = [];

@@ -39,6 +39,8 @@ export async function renderDrawgraph(
   const frames: MediaVideoFrame[] = [];
   let canvas: Uint8Array | undefined;
   let x = 0;
+  let updates = 0;
+  let lastPts: number | undefined;
   let work = 0;
   try {
     for (const frame of input) {
@@ -49,12 +51,12 @@ export async function renderDrawgraph(
         canvas = new Uint8Array(bytes);
       }
       // Clear on wrap, overwrite one column, or shift the existing history.
-      const clear = frames.length === 0 || (slide === 0 && x === width);
+      const clear = updates === 0 || (slide === 0 && x === width);
       if (x === width) x = slide === 2 ? width - 1 : 0;
       if (slide === 3) x = 0;
       for (let y = 0; y < height; y++) {
         const row = y * width * 4;
-        if (slide === 2 && frames.length >= width) {
+        if (slide === 2 && updates >= width) {
           for (let offset = row; offset < row + (width - 1) * 4; offset += 65536) {
             canvas.copyWithin(offset, offset + 4, Math.min(offset + 65540, row + width * 4));
             await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
@@ -106,6 +108,11 @@ export async function renderDrawgraph(
         }
       }
       const pts = Math.round(frame.ptsSeconds * rate);
+      x++;
+      updates++;
+      budget.checkCpu();
+      // Every input updates the history, including those sharing an output timestamp.
+      if (pts === lastPts) continue;
       const duration = (pts + 1) / rate;
       budget.checkDuration(duration);
       budget.allocateMemory(bytes + 128);
@@ -115,7 +122,7 @@ export async function renderDrawgraph(
         data.set(canvas.subarray(offset, offset + 65536), offset);
       }
       frames.push({ width, height, data, ptsSeconds: pts / rate, durationSeconds: 1 / rate, keyframe: true });
-      x++;
+      lastPts = pts;
     }
   } finally {
     if (canvas) budget.releaseMemory(bytes);

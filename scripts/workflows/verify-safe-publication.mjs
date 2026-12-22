@@ -307,7 +307,7 @@ try {
     assert.equal(new TextDecoder().decode(await safeFs.readFuseFile(removalFs, "/trashed-file")), "restore me");
     const listed = await removalShell.exec("trash-list");
     assert.equal(listed.exitCode, 0, listed.stderr);
-    assert.equal(listed.stdout, "2026-12-01 /trash-file\\n");
+    assert.equal(listed.stdout, "trashed-file\\t2026-12-01\\t/trash-file\\n");
     const restored = await removalShell.exec("trash-restore trashed-file");
     assert.equal(restored.exitCode, 0, restored.stderr);
     assert.deepEqual(trashCalls, ["put", "list", "restore"]);

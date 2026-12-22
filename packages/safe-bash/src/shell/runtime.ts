@@ -11961,7 +11961,16 @@ export class Runtime {
                 else state.exported.delete(name);
                 if (readOnly) { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(name); }
               } finally { value.release(); }
-            } else await this.discardVariable(previous);
+            } else {
+              try {
+                if (previous.attributes && !previous.attributes.includes("n") && !arrayStore(state)?.get(name)) {
+                  // Promotion keeps the caller's scalar conversion as well as the new value.
+                  this.declareAttributes(state, name, new Set(previous.attributes), new Set());
+                  const value = stateMonitor(state)?.values.get(name, state.variables[name] ?? "") ?? state.variables[name] ?? "";
+                  publishVariable(state, name, await this.attributeValue(state, name, value, context));
+                }
+              } finally { await this.discardVariable(previous); }
+            }
           }
         }
         } finally {

@@ -11,6 +11,30 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { Shell } from "../../src/shell/shell.js";
 import { ShellLimitError } from "../../src/shell/index.js";
 
+for (const extensions of [[], [arraysExtension()]]) for (const [flag, initial, prefix, promotedPrefix, assigned, first, later, second] of [
+  ["i", "10", "9", "9", "2+3", "5", "3+4", "7"],
+  ["u", "old", "temp", "TEMP", "first", "FIRST", "next", "NEXT"],
+  ["l", "OLD", "TEMP", "temp", "FIRST", "first", "NEXT", "next"],
+] as const) for (const [declaration, expected] of [
+  [`value=${prefix} export value=${assigned}`, first],
+  [`export value=${assigned}`, first],
+  [`value=${prefix} export value`, promotedPrefix],
+  [`value=${prefix} declare -x value=${assigned}`, first],
+  [`value=${assigned} export value`, first],
+]) {
+  test(`export promotion retains -${flag} scalar conversion (arrays=${extensions.length}): ${declaration}`, async t => {
+    const { shell, commands } = setup({ env: { LC_ALL: "C" }, extensions });
+    for (const command of basicCommands()) commands.register(command);
+    t.after(() => shell.dispose());
+    const result = await shell.exec(`declare -${flag} value=${initial}; ${declaration};
+      echo "first $value"; value=${later}; echo "second $value";
+      bash -c 'echo "child $value"'`);
+    assert.equal(result.stdout, `first ${expected}\nsecond ${second}\nchild ${second}\n`);
+    assert.equal(result.stderr, "");
+    assert.equal(result.exitCode, 0);
+  });
+}
+
 for (const locale of ["C", "C.UTF-8"]) for (const flag of ["u", "l"]) for (const maximumBytes of [8192, Infinity]) {
   test(`case attributes use simple locale mappings (${locale}, ${flag}, ${maximumBytes})`, async t => {
     const { shell, commands } = setup({ env: { LC_ALL: locale, input: "ᾀßİΣé" }, limits: { maxExpansionBytes: maximumBytes } });

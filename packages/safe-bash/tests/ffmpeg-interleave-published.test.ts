@@ -7,6 +7,7 @@ import fixtures from "./fixtures/ffmpeg-interleave.json" with { type: "json" };
 import longestFixtures from "./fixtures/ffmpeg-interleave-longest.json" with { type: "json" };
 import shortestFixtures from "./fixtures/ffmpeg-interleave-shortest.json" with { type: "json" };
 import firstFixtures from "./fixtures/ffmpeg-interleave-first.json" with { type: "json" };
+import threeInputFixtures from "./fixtures/ffmpeg-interleave-n.json" with { type: "json" };
 
 // Recorded FFmpeg 7.0.2 outputs use equal timestamps on both inputs.
 // Reversing the pads must also reverse each pair of output frames.
@@ -18,14 +19,15 @@ const reversed = Buffer.concat(Array.from({ length: recorded.length / 256 }, (_,
 }));
 // Unequal lengths and rates: longest drains all inputs; shortest stops at the first EOF.
 // First stops when input zero ends. All break timestamp ties by input pad order.
-const cases = [...fixtures, ...longestFixtures, ...shortestFixtures, ...firstFixtures, {
+// Three YUV444P inputs retain every plane and emit pads 0, 1, 2 at each timestamp.
+const cases = [...fixtures, ...longestFixtures, ...shortestFixtures, ...firstFixtures, ...threeInputFixtures, {
   ...first, name: "interleave/reversed-input-pads",
   args: first.args.map(arg => arg === "[0:v][1:v]interleave=nb_inputs=2[v]" ? "[1:v][0:v]interleave=nb_inputs=2[v]" : arg),
   expected: deflateSync(reversed).toString("base64")
 }];
 
 for (const fixture of cases) {
-  test(`bundled FFmpeg preserves gray pixels and frame order for ${fixture.name}`, async () => {
+  test(`bundled FFmpeg preserves pixels and frame order for ${fixture.name}`, async () => {
     const fs = createMemoryFuseFileSystem();
     let reserved = 0;
     let checks = 0;

@@ -1607,7 +1607,8 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
       let publishing = false, detectionFailed = false;
       try {
         log = parseProbeLogOptions(args);
-        for (const arg of args) {
+        for (let i = 0; i < args.length; i++) {
+          const arg = args[i]!;
           if (
             arg === "-L" ||
             arg === "-buildconf" ||
@@ -1632,7 +1633,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
             arg === "-filters" ||
             arg === "-bsfs"
           ) {
-            const output = formatIntrospectionOutput(arg, astPlugins, "ffprobe");
+            const output = formatIntrospectionOutput(arg, astPlugins, "ffprobe", args[i + 1]);
             // UTF-8 needs at most three bytes per UTF-16 code unit.
             const memoryBytes = output.length * 3;
             budget.allocateMemory(memoryBytes);
@@ -1970,7 +1971,7 @@ export function evalSyncFfprobe(
         arg === "-filters" ||
         arg === "-bsfs"
       ) {
-        return formatIntrospectionOutput(arg, astPlugins, "ffprobe");
+        return formatIntrospectionOutput(arg, astPlugins, "ffprobe", args[i + 1]);
       }
     }
 

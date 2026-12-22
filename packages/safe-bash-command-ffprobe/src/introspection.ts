@@ -3,6 +3,8 @@ import type { MediaAstPlugin } from "@poe-code/mp4-ast";
 import { codecCapabilities } from "./codec-capabilities.js";
 import { programVersion } from "./reports.js";
 import { mediaFilters } from "./filters.js";
+// Recorded FFmpeg 7.0.2 descriptions and AVOptions for portable filter names.
+import filterHelp from "./filter-help.json" with { type: "json" };
 
 export const streamDispositionNames: readonly string[] = [
   "default", "dub", "original", "comment", "lyrics", "karaoke", "forced",
@@ -13,8 +15,15 @@ export const streamDispositionNames: readonly string[] = [
 export function formatIntrospectionOutput(
   flag: string,
   plugins: readonly MediaAstPlugin[],
-  command: "ffmpeg" | "ffprobe" = "ffmpeg"
+  command: "ffmpeg" | "ffprobe" = "ffmpeg",
+  target?: string
 ): string {
+  if ((flag === "-h" || flag === "-?" || flag === "-help" || flag === "--help") && target?.startsWith("filter=")) {
+    const name = target.slice("filter=".length);
+    if (!Object.values(mediaFilters).some(names => names.includes(name))) return `Unknown filter '${name}'.\n`;
+    if (Object.hasOwn(filterHelp, name)) return filterHelp[name as keyof typeof filterHelp];
+  }
+
   if (flag === "-L") {
     return `safe-bash-command-${command} (portable ${command} implementation)
 

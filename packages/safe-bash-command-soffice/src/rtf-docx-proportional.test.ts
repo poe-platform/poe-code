@@ -26,13 +26,13 @@ function inspect(bytes: Uint8Array) {
   return {parts, spacing, text: paragraphs.map(node => [...elements(node)].filter(node => node.name === "w:t").map(node => node.text).join(""))};
 }
 function verify(bytes: Uint8Array, sample: typeof recorded.cases[number]) {
-  const actual = inspect(bytes), proportional = sample.name.startsWith("auto");
-  assert.deepEqual(actual.spacing, proportional ? sample.spacing : [{}, {}]);
+  const actual = inspect(bytes);
+  assert.deepEqual(actual.spacing, sample.spacing);
   assert.equal(actual.text.length, 2);
   assert.equal(actual.text[1], "LAST.");
   assert.deepEqual([...actual.parts.keys()].sort(), Object.keys(recorded.baseline).sort());
   for (const [name, value] of Object.entries(recorded.baseline)) {
-    if (name === "word/document.xml" && proportional) {
+    if (name === "word/document.xml" && sample.diagnosticDocumentSHA256) {
       // Exact diagnostic XML also proves text, wraps, reset and every other property survive.
       assert.equal(hash(actual.parts.get(name)!), sample.diagnosticDocumentSHA256);
     } else assert.equal(decode(actual.parts.get(name)!), value, name);

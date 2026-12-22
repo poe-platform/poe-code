@@ -71,7 +71,8 @@
           "line": "240"
         },
         {}
-      ]
+      ],
+      "diagnosticDocumentSHA256": "991ab0612669869c8f00f23259abe59bb00ed83a9caaf421539d4a69726afddc"
     },
     {
       "name": "minimum-18",
@@ -84,7 +85,8 @@
           "line": "360"
         },
         {}
-      ]
+      ],
+      "diagnosticDocumentSHA256": "db344806b6b52caa6ea748baaedb05613d42ac37baca4a7cf3dc59f8e32850e7"
     },
     {
       "name": "minimum-24",
@@ -97,7 +99,8 @@
           "line": "480"
         },
         {}
-      ]
+      ],
+      "diagnosticDocumentSHA256": "76f66325958a54e2108abee4594aa65e9995713f7b365d91b82783a1f701ae01"
     }
   ]
 }

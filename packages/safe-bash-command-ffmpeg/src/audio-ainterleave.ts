@@ -2,8 +2,9 @@ import type { MediaBudgetTracker, MediaSample, MediaTrack } from "@poe-code/mp4-
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { parseFilterExpression } from "./filter-expression.js";
 
-export function parseAinterleaveInputs(filter: string): number {
+export function parseAinterleaveOptions(filter: string): { count: number; shortest: boolean } {
   let count = 2;
+  let shortest = false;
   const argument = filter.includes("=") ? filter.slice(filter.indexOf("=") + 1) : "";
   const options = argument ? argument.split(":") : [];
   if (options.at(-1) === "") options.pop();
@@ -17,14 +18,15 @@ export function parseAinterleaveInputs(filter: string): number {
       const lower = Math.floor(numeric);
       count = numeric - lower === 0.5 ? lower + lower % 2 : Math.round(numeric);
     } else if (key === "duration") {
-      if (value !== "longest" && value !== "0") throw new Error("ainterleave: unsupported duration");
+      if (!["longest", "0", "shortest", "1"].includes(value)) throw new Error("ainterleave: unsupported duration");
+      shortest = value === "shortest" || value === "1";
     } else throw new Error(`ainterleave: unsupported option ${key}`);
   }
-  return count;
+  return { count, shortest };
 }
 
 export async function interleaveAudio(
-  tracks: MediaTrack[], budget: MediaBudgetTracker, signal?: AbortSignal
+  tracks: MediaTrack[], budget: MediaBudgetTracker, signal?: AbortSignal, shortest = false
 ): Promise<MediaTrack> {
   signal?.throwIfAborted();
   budget.checkCpu();
@@ -51,7 +53,7 @@ export async function interleaveAudio(
   const samples: MediaSample[] = [];
   let written = 0;
   try {
-    while (written < length) {
+    packets: while (written < length) {
       await yieldTurn(signal);
       signal?.throwIfAborted();
       budget.checkCpu();
@@ -60,7 +62,10 @@ export async function interleaveAudio(
       for (const [index, track] of tracks.entries()) {
         budget.checkCpu();
         const cursor = cursors[index]!;
-        if (cursor.offset >= track.decodedAudio!.channelData[0]!.length) continue;
+        if (cursor.offset >= track.decodedAudio!.channelData[0]!.length) {
+          if (shortest) break packets;
+          continue;
+        }
         const packet = track.samples[cursor.packet];
         const pts = packet ? Math.round(packet.pts * 1000000 / track.timescale)
           : Math.round(cursor.offset * 1000000 / audio.sampleRate);
@@ -93,8 +98,9 @@ export async function interleaveAudio(
       cursor.offset += count;
       written += count;
     }
-    return { ...first, timescale: 1000000, duration: length * 1000000 / audio.sampleRate,
-      samples, editList: undefined, decodedAudio: { ...audio, channelData } };
+    return { ...first, timescale: 1000000, duration: written * 1000000 / audio.sampleRate,
+      samples, editList: undefined, decodedAudio: { ...audio,
+        channelData: channelData.map(channel => channel.subarray(0, written)) } };
   } finally {
     budget.releaseMemory(cursorBytes);
   }

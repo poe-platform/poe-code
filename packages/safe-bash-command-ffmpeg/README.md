@@ -12,6 +12,7 @@ flowchart LR
 
 | Task                      | Use                                                     |
 | ------------------------- | ------------------------------------------------------- |
+| Average two videos through the longer input | `-filter_complex "[0:v][1:v]mix=inputs=2:duration=longest[v]" -map "[v]" -fps_mode passthrough` averages matching 8-bit gray or YUV444P samples, holding the shorter input's last frame. |
 | Adapt an audio prediction against a desired signal | `-filter_complex "[0:a][1:a]aap=order=16:projection=2:mu=0.5:delta=0.5:out_mode=o:precision=double[a]" -map "[a]"` emits the residual before each coefficient update. Supports two-row projection, float/double precision, and input, desired, residual, noise, or prediction output; use positive `delta` to keep the projection matrix nonsingular. |
 | Learn an audio prediction with recursive least squares | `-filter_complex "[0:a][1:a]arls=order=16:lambda=0.9375:delta=0.5:out_mode=o:precision=double[a]" -map "[a]"` emits desired minus the prediction before each update. Supports input, desired, residual, noise, and prediction output with bounded matrix storage. |
 | Stretch RGB channels to selected colors | `-vf "normalize=blackpt=0x112233:whitept=0xe5d4c3"` maps each channel’s frame minimum and maximum to the selected endpoints, rounds and clips to bytes, and preserves alpha and timing. Supports 8-bit RGB/RGBA with `smoothing=0`, `independence=1`, and `strength=1` (the defaults). |

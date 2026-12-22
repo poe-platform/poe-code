@@ -397,7 +397,8 @@ describe("claude-code service", () => {
       expect.arrayContaining([
         "-p",
         "Output exactly: CLAUDE_CODE_OK",
-      ])
+      ]),
+      { timeoutMs: 60_000 }
     );
   });
 
@@ -867,7 +868,8 @@ describe("codex service", () => {
 
     expect(runCommand).toHaveBeenCalledWith(
       "codex",
-      expect.arrayContaining(["exec", "Output exactly: CODEX_OK"])
+      expect.arrayContaining(["exec", "Output exactly: CODEX_OK"]),
+      { timeoutMs: 60_000 }
     );
   });
 
@@ -894,7 +896,8 @@ describe("codex service", () => {
         "--hooks-from",
         "claude-code",
         "codex"
-      ])
+      ]),
+      { timeoutMs: 60_000 }
     );
   });
 
@@ -1312,7 +1315,7 @@ describe("opencode service", () => {
       "json",
       "--dir",
       healthDir
-    ]);
+    ], { timeoutMs: 60_000 });
   });
 
   it("skips the OpenCode health check during dry runs", async () => {
@@ -1589,7 +1592,7 @@ describe("gemini-cli service", () => {
       2,
       "gemini",
       ["-p", "say GEMINI_OK", "--output-format", "text", "--model", "gemini-3-pro-preview"],
-      { env: { GEMINI_SANDBOX: "false" } }
+      { timeoutMs: 60_000, env: { GEMINI_SANDBOX: "false" } }
     );
   });
 
@@ -2070,7 +2073,7 @@ describe("goose service", () => {
     expect(runCommand).toHaveBeenCalledWith(
       "goose",
       ["run", "--output-format", "stream-json", "--text", "Output exactly: GOOSE_OK", "--model", "claude-haiku-4.5"],
-      { env: { GOOSE_DISABLE_KEYRING: "1", GOOSE_MODE: "chat" } }
+      { timeoutMs: 60_000, env: { GOOSE_DISABLE_KEYRING: "1", GOOSE_MODE: "chat" } }
     );
   });
 });

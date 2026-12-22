@@ -293,9 +293,10 @@ export function createSpawnHealthCheck(
         return;
       }
 
-      const result = modeEnv
-        ? await context.runCommand(binaryName, args, { env: modeEnv })
-        : await context.runCommand(binaryName, args);
+      const result = await context.runCommand(binaryName, args, {
+        timeoutMs: 60_000,
+        ...(modeEnv ? { env: modeEnv } : {})
+      });
 
       if (options.hooks) {
         for (const line of result.stdout.split("\n")) {

@@ -102,6 +102,8 @@ npx poe-code@latest code-review commit "https://github.com/owner/repo/pull/123" 
 npx poe-code@latest test codex
 ```
 
+Agent health checks time out after 60 seconds.
+
 ### Install agent CLIs
 
 ```bash

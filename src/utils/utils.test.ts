@@ -461,7 +461,7 @@ describe("createSpawnHealthCheck", () => {
     });
     await check.run({ isDryRun: false, runCommand });
 
-    expect(runCommand).toHaveBeenCalledWith("gemini", ["-p", "say GEMINI_OK", "--sandbox=false"]);
+    expect(runCommand).toHaveBeenCalledWith("gemini", ["-p", "say GEMINI_OK", "--sandbox=false"], { timeoutMs: 60_000 });
   });
 
   it("runs the agent via runCommand with built spawn args", async () => {
@@ -486,7 +486,8 @@ describe("createSpawnHealthCheck", () => {
         "test-model",
         "--permission-mode",
         "plan"
-      ])
+      ]),
+      { timeoutMs: 60_000 }
     );
   });
 
@@ -524,7 +525,7 @@ describe("createSpawnHealthCheck", () => {
       "read",
       "codex",
       "Output exactly: CODEX_OK"
-    ]);
+    ], { timeoutMs: 60_000 });
     expect(logWarning).toHaveBeenCalledWith(expect.stringContaining('handler type "http"'));
     expect(logWarning).toHaveBeenCalledWith(expect.stringContaining('event "SessionEnd"'));
   });
@@ -557,7 +558,7 @@ describe("createSpawnHealthCheck", () => {
       "read",
       "codex",
       "Output exactly: CODEX_OK"
-    ]);
+    ], { timeoutMs: 60_000 });
   });
 
   it("passes when expected output is found in stdout", async () => {
@@ -614,6 +615,15 @@ describe("createSpawnHealthCheck", () => {
 });
 
 describe("spawn health check failure reporting", () => {
+  it("bounds an unresponsive agent and reports its deadline", async () => {
+    const runCommand = vi.fn().mockResolvedValue({
+      stdout: "", stderr: "Command timed out after 60000 ms.", exitCode: 124, timedOut: true
+    });
+    const check = createSpawnHealthCheck("claude-code", { expectedOutput: "DEMO_OK" });
+    await expect(check.run({ isDryRun: false, runCommand })).rejects.toThrow("timed out after 60000 ms");
+    expect(runCommand).toHaveBeenCalledWith("claude", expect.any(Array), { timeoutMs: 60_000 });
+  });
+
   const jsonlFlood = [
     '{"type":"system","subtype":"init","session_id":"abc","tools":["Bash","Read"]}',
     '{"type":"assistant","message":{"id":"msg_1","content":[{"type":"text","text":"working"}]}}',

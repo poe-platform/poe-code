@@ -1,4 +1,7 @@
 import { protectedEquationNodes } from "./equations-compatibility.js";
+import { readBinary } from "./bytes.js";
+import { isCompoundPresentation } from "./binary-ppt-compound.js";
+import { replaceBinaryPresentationText } from "./binary-ppt.js";
 import type { BinaryInput, Location } from "./contracts.js";
 import { OfficeError } from "./errors.js";
 import { loadShared } from "./masters.js";
@@ -105,7 +108,9 @@ export async function replacePresentationText(
     ...(options.shape === undefined ? {} : { shape: options.shape })
   };
   validateTextReadingOptions(reading);
-  const state = await loadShared(input, context);
+  const source = input instanceof Uint8Array ? input : await readBinary(input, context);
+  if (isCompoundPresentation(source)) return replaceBinaryPresentationText(source, options, context);
+  const state = await loadShared(source, context);
   const bodies = await readTextBodies(state.source, reading, context).catch((error: unknown) => {
     if (
       options.allowEmpty &&

@@ -15,6 +15,7 @@ flowchart LR
 - Transitional (default) and Strict slide creation from scratch or a template of the same dialect, copying, ordering, and removal.
 - Slide import and merge with source or destination theme colors and fonts.
 - Text, tables, shapes, images, charts, and notes. Text-style inspection resolves sRGB, linear scRGB, HSL, preset, and saved system colors, including theme references and ordered color transforms. Translucent or unsupported colors remain explicitly unresolved.
+- Binary PowerPoint 97–2003 text-box replacement with edit-chain and persistence-pointer relocation, retaining the `.ppt` format.
 - Themes, layouts, masters, transitions, and supported animation edits.
 - Retained inspection and extraction of media and opaque objects.
 - Legacy and modern comment edits, including thread and reply selection.
@@ -36,6 +37,8 @@ console.log((await shell.exec("pptx inspect slides.pptx")).stdout);
 See the [presentation usage guide](../../docs/pptx/usage.md) for SDK creation, selection, and editing examples.
 
 ## Behavior and limits
+
+For binary `.ppt`, use `pptx text replace deck.ppt --slide 1 --find "Overview" --with "Overview revised" --first --output revised.ppt`. The SDK equivalent is `replacePresentationText(bytes, { find: "Overview", with: "Overview revised", first: true, select: { kind: "slide", position: { coordinateSystem: "one-based", value: 1 } } }, context)`. This selects the first exact whole text-box match on that slide; body and notes substrings are untouched. Supported text boxes have a single paragraph, character-format run and language run. Their properties and coverage are preserved, together with unrelated records and streams. Encrypted files, nested OLE storages, extended DIFAT, additional text-range records, mixed runs and edits requiring new FAT sectors are rejected before publication. Other presentation operations remain PPTX-only.
 
 Image insertion and replacement accept PNG, JPEG, GIF, BMP, TIFF, WMF, SVG and EMF. SVG and EMF insertion requires explicit width and height with stretch fit; vector bytes are retained without rendering or fetching external links. SVG document type declarations are rejected. Encoded image size follows configured document and archive limits, with no separate 32 MiB cap.
 

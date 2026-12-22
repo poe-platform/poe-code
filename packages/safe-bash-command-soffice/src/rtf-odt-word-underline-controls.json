@@ -5,7 +5,7 @@
     "inputSHA256": "0e2977815fc74397d8b2157e150d0fe1e6da28cf41fa9cd250bdc3e6858b1976",
     "format": "odt",
     "route": "command",
-    "baselineSHA256": "3ee45c57746749d7577bd3038869df35ce0d29444e61a2beeb44c9439d2c199c"
+    "baselineSHA256": "839e3ad1ba58ec815d4aec185d225e10e2e4ad307d775ecbc80a88df3e8d394b"
   },
   {
     "name": "rtf-complex-decoration-odt-double-underline-off-odt-command",
@@ -13,7 +13,7 @@
     "inputSHA256": "077461ca0f22ae8d0f3717ac3e32dd5d6a2fec78f14aae7d2bbd6810194d87d9",
     "format": "odt",
     "route": "command",
-    "baselineSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170"
+    "baselineSHA256": "c9df4e9657cbc0cfe21fcf86412529742494616fc31e3e63717aba51dd2b84b6"
   },
   {
     "name": "rtf-complex-decoration-odt-double-underline-mixed-on-odt-command",
@@ -21,7 +21,7 @@
     "inputSHA256": "0f47b6f84090cea9d51e29fbb53435e8b38f7db3be400d6824a164e4977a879e",
     "format": "odt",
     "route": "command",
-    "baselineSHA256": "5aabf71fb6c2975d5a51996fc82e2a142d72d3765b5946832d816f1d154224c2"
+    "baselineSHA256": "ce38b814d44360c5102617b8215a9c5024611ef3647876da2c026f6194c5e076"
   },
   {
     "name": "rtf-complex-decoration-odt-double-underline-mixed-off-odt-command",
@@ -29,7 +29,7 @@
     "inputSHA256": "509e871ad6aa79d77b0f02f692273a3b294964729e6d6014c747fca0a224e9bc",
     "format": "odt",
     "route": "command",
-    "baselineSHA256": "1026238c1c2f974be7e0252641c8857fdaadd07713eef37fa45d8919dd4d5512"
+    "baselineSHA256": "ff6372d5497d7a3591fbfcf0dec6e9cfee53877ca257cf4338463d09d6316c8e"
   },
   {
     "name": "rtf-complex-decoration-odt-wave-underline-off-odt-command",
@@ -37,7 +37,7 @@
     "inputSHA256": "077461ca0f22ae8d0f3717ac3e32dd5d6a2fec78f14aae7d2bbd6810194d87d9",
     "format": "odt",
     "route": "command",
-    "baselineSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170"
+    "baselineSHA256": "c9df4e9657cbc0cfe21fcf86412529742494616fc31e3e63717aba51dd2b84b6"
   },
   {
     "name": "rtf-complex-decoration-odt-double-strike-off-odt-command",
@@ -45,7 +45,7 @@
     "inputSHA256": "c8704ce11938a0d320ca4ca2219acecb0d676a1dbb7c8800927ae7ba77e4d5ba",
     "format": "odt",
     "route": "command",
-    "baselineSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170"
+    "baselineSHA256": "c9df4e9657cbc0cfe21fcf86412529742494616fc31e3e63717aba51dd2b84b6"
   },
   {
     "name": "rtf-complex-decoration-odt-word-underline-mixed-off-pdf-command",

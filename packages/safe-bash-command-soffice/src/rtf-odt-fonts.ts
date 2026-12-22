@@ -7,7 +7,7 @@ import {readDocument, writeDocument, type Block, type Inline} from "safe-bash-co
 
 /** Retain authored fonts, double, word-only and wavy underline, double strike, paragraph properties and page dimensions omitted by the HTML ODT writer,
  * preserving its normalized markup and other package parts. */
-export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, pageSize: DocxPageSize | undefined): Promise<Uint8Array> {
+export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, pageSize: DocxPageSize | undefined, defaultTabStop?: number): Promise<Uint8Array> {
   const document = await readDocument({bytes: html}, {from: "html"}, {signal});
   const result = await writeDocument(document, {to: "odt"}, {signal});
   if (result.kind !== "binary") throw new Error("ODT writer did not return a package");
@@ -181,16 +181,17 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, pageSiz
   const margined = margins !== undefined && (["left", "right", "top", "bottom"] as const).some(side => Math.round(margins[side] * 2540 / 72) !== 2000);
   const formatted = families.size || sizes.size || colors.size || kerning.size || doubleUnderline || wordUnderline || waveUnderline || doubleStrike || paragraphFormats.size;
   const tabbed = elements.some(node => node.name === "text:tab");
-  if (!formatted && !sized && !margined && !tabbed) return bytes;
+  const tabDistance = tabbed || defaultTabStop !== undefined;
+  if (!formatted && !sized && !margined && !tabDistance) return bytes;
   if (formatted || tabbed) {
     replacements.set(automatic, tag(automatic, automatic.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + [...families].map(([family, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-family="${escape(family)}"/></style:style>`).join("") + [...sizes].map(([size, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-size="${escape(size)}"/></style:style>`).join("") + [...colors].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties ${color === "auto" ? 'style:use-window-font-color="true"' : `fo:color="${escape(color)}"`}/></style:style>`).join("") + [...kerning].map(([value, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties style:letter-kerning="${escape(value)}"/></style:style>`).join("") + (doubleUnderline ? `<style:style style:name="${doubleUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-type="double"/></style:style>` : "") + (wordUnderline ? `<style:style style:name="${wordUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-mode="skip-white-space"/></style:style>` : "") + (waveUnderline ? `<style:style style:name="${waveUnderline}" style:family="text"><style:text-properties style:text-underline-style="wave"/></style:style>` : "") + (doubleStrike ? `<style:style style:name="${doubleStrike}" style:family="text"><style:text-properties style:text-line-through-style="solid" style:text-line-through-type="double"/></style:style>` : "") + [...paragraphFormats].map(([properties, name]) => `<style:style style:name="${name}" style:family="paragraph"><style:paragraph-properties${properties}/></style:style>`).join("")));
     parts.set("content.xml", new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>${serialize(root)}`));
   }
-  if (sized || margined || tabbed) {
+  if (sized || margined || tabDistance) {
     const styles = parseXml(new TextDecoder().decode(parts.get("styles.xml")), {retainContent: true});
-    if (tabbed) {
+    if (tabDistance) {
       const officeStyles = styles.children.find(node => node.name === "office:styles")!;
-      replacements.set(officeStyles, tag(officeStyles, officeStyles.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + '<style:default-style style:family="paragraph"><style:paragraph-properties style:tab-stop-distance="0.5in"/></style:default-style>'));
+      replacements.set(officeStyles, tag(officeStyles, officeStyles.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + `<style:default-style style:family="paragraph"><style:paragraph-properties style:tab-stop-distance="${Math.round(Math.round((defaultTabStop ?? 36) * 2540 / 72) * 10000 / 2540) / 10000}in"/></style:default-style>`));
     }
     // Preserve the existing 2cm spelling when the parsed margins resolve to it.
     const margin = margined ? `fo:margin-left="${margins.left}pt" fo:margin-right="${margins.right}pt" fo:margin-top="${margins.top}pt" fo:margin-bottom="${margins.bottom}pt"` : 'fo:margin="2cm"';

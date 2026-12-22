@@ -5318,6 +5318,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   let spaceBefore = 0, spaceAfter = 0;
   let alignment: "center" | "right" | "both" | undefined;
   let pageNumberStart: number | undefined;
+  let defaultTabStop: number | undefined;
   let table: DocBlock | undefined, inRow = false, edge = 0;
   let row: string[] = [], rowStyles: NonNullable<DocBlock["styles"]>[] = [], widths: number[] = [];
   const paragraph = () => {
@@ -5347,6 +5348,10 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       else if (step.kind === "uri-end") { if (step.valid && uriText) uris.set(step.index, uriText); uriText = ""; }
       else if (step.kind === "group-write") groups[step.index] = step.value;
       else if (step.kind === "page-number-start") pageNumberStart = step.value;
+      else if (step.kind === "default-tab-stop" && editable === "odt") {
+        // Writer keeps its 1.25cm document default (709 twips) when RTF settings are not applied.
+        defaultTabStop = step.value > 0 ? step.value : 709 / 20;
+      }
       else if (step.kind === "margin") pageSize.margins[step.side] = step.value;
       else if (step.kind === "page-size") Object.assign(pageSize, step.value);
       else if (step.kind === "font-write") { fonts.set(step.index, step.value); fontNames.set(step.index, step.name); }
@@ -5428,6 +5433,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   paragraph();
   if (!blocks.length) blocks.push({kind: "paragraph", text: "", pageSize});
   if (blocks[0] && pageNumberStart !== undefined) blocks[0].pageNumberStart = pageNumberStart;
+  if (blocks[0] && defaultTabStop !== undefined && blocks.some(block => block.kind === "paragraph" || block.kind === "image" || block.kind === "pageBreak")) blocks[0].defaultTabStop = defaultTabStop;
   return {blocks, stories: [stories]};
 }
 
@@ -5743,7 +5749,7 @@ function* runSofficeSteps(
           outBytes = renderBlocksToHtml(blocks, stem, false, lowerIn.endsWith(".rtf"));
           if (lowerIn.endsWith(".rtf")) {
             const html = outBytes;
-            outBytes = (yield async () => (await import("./rtf-odt-fonts.js")).rtfOdtFonts(html, signal, blocks[0]?.pageSize))!;
+            outBytes = (yield async () => (await import("./rtf-odt-fonts.js")).rtfOdtFonts(html, signal, blocks[0]?.pageSize, blocks[0]?.defaultTabStop))!;
           }
         } else if (targetExt === "docx") {
           outBytes = lowerIn.endsWith(".docx") ? inputBytes.slice() : buildDocxFromBlocks(blocks, lowerIn.endsWith(".rtf"));

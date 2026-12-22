@@ -12,6 +12,7 @@ export type RtfTextStep =
   | { readonly kind: "picture"; readonly format: "png" | "jpeg"; readonly position: number; readonly length: number; readonly binary: boolean; readonly width: number; readonly height: number; readonly scaleX: number; readonly scaleY: number; readonly crop: readonly [number, number, number, number] }
   | { readonly kind: "page-break" }
   | { readonly kind: "page-number-start"; readonly value: number }
+  | { readonly kind: "default-tab-stop"; readonly value: number }
   | { readonly kind: "page-size"; readonly value: { width: number; height: number; orientation: "portrait" | "landscape" } }
   | { readonly kind: "row-start" | "cell-end" | "row-end" }
   | { readonly kind: "cell-edge"; readonly value: number }
@@ -41,6 +42,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
   let fieldDepth = 0, instructionDepth = 0, instruction = "";
   let storyKind: "header" | "footer" = "header";
   let width = 612, height = 792, landscape = false;
+  let defaultTabStop: number | undefined = 36;
   let fieldCount = 0, field = 0, uri = 0, uriInstructionDepth = 0;
   let instructionState: "keyword" | "space" | "target" | "quoted" | "unquoted" | "done" | "invalid" = "keyword";
   let keywordLength = 0, escaped = false, uriText = "";
@@ -87,6 +89,10 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
     if (resultDepth) {
       if (resultEmitted) return;
       resultEmitted = true; value = "1"; pageField = "PAGE";
+    }
+    if (!storyDepth && defaultTabStop !== undefined) {
+      yield {kind: "default-tab-stop", value: defaultTabStop};
+      defaultTabStop = undefined;
     }
     const unit = value.charCodeAt(0);
     if (pending) {
@@ -148,6 +154,10 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
       }
       if (picture?.depth === depth) {
         if (picture.format) {
+          if (!storyDepth && defaultTabStop !== undefined) {
+            yield {kind: "default-tab-stop", value: defaultTabStop};
+            defaultTabStop = undefined;
+          }
           if (pending) { yield pending; pending = undefined; }
           yield {kind: "picture", format: picture.format, position: picture.position, length: picture.end - picture.position, binary: picture.binary, width: picture.width, height: picture.height, scaleX: picture.scaleX, scaleY: picture.scaleY, crop: picture.crop};
         }
@@ -302,6 +312,8 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
             if (word === "paperw") width = parameter / 20;
             else height = parameter / 20;
           }
+          else if (word === "deftab" && !storyDepth && defaultTabStop !== undefined)
+            defaultTabStop = !hasParameter ? 36 : Number.isSafeInteger(parameter) ? parameter / 20 : 0;
           else if (word === "landscape") landscape = true;
           else if (word === "header" || word === "footer") {
             if (pending) { yield pending; pending = undefined; }
@@ -381,6 +393,10 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
           else if (word === "fs" && Number.isSafeInteger(parameter) && parameter > 0) fontSize = parameter;
           else if (word === "plain") { autoKerning = true; nonzeroTracking = false; bold = false; italic = false; strikeState = 0; underline = 0; script = 0; fontSize = 24; font = defaultFont; color = highlight = 0; }
           else if (word === "page" && !resultDepth) {
+            if (!storyDepth && defaultTabStop !== undefined) {
+              yield {kind: "default-tab-stop", value: defaultTabStop};
+              defaultTabStop = undefined;
+            }
             if (pending) { yield pending; pending = undefined; }
             yield { kind: "page-break" };
           }
@@ -414,6 +430,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
   yield* finishSpace();
   if (picture?.format) throw new Error("Truncated RTF picture group");
   if (pending) yield pending;
+  if (defaultTabStop !== undefined) yield {kind: "default-tab-stop", value: 0};
   // Document paper controls keep their authored axes, including in landscape.
   yield {kind: "page-size", value: {width, height, orientation: landscape ? "landscape" : "portrait"}};
 }

@@ -44,8 +44,9 @@ for (const sample of recorded.records) it(`preserves recorded native ODT body ta
   assert.deepEqual(actual.paragraphs.map(p => p.characters.map(c => c.text).join("")), sample.expectedParagraphs);
   assert.equal([...elements(before.stylesRoot)].filter(n => n.name === "style:default-style" && attr(n, "style:family") === "paragraph").length, 0, "pinned writer has no paragraph default to overwrite or duplicate");
   if (sample.byteControl) {
-    assert.equal(hash(bytes), sample.before.sha256, "no-tab/table/story/empty-paragraph controls remain byte-identical");
-    assert.deepEqual(actual, before);
+    assert.equal(hash(parts.get("content.xml")!), sample.before.parts["content.xml"], "no-tab/table/story/empty-paragraph content remains byte-identical");
+    assert.deepEqual(actual.root, before.root);
+    assert.deepEqual(actual.paragraphs, before.paragraphs);
   } else {
     const characters = actual.paragraphs.flatMap(p => p.characters), tabs = characters.filter(c => c.kind === "tab");
     const referenceTabs = sample.reference.paragraphs.flatMap(p => p.tokens.filter(t => t.kind === "tab"));
@@ -62,16 +63,16 @@ for (const sample of recorded.records) it(`preserves recorded native ODT body ta
     }
     assert.deepEqual(characters, expected, "every character outside the exact named deltas retains all properties");
     assert.deepEqual(actual.paragraphs.filter(p => p.characters.some(c => c.text !== "\t")).map(p => p.properties), before.paragraphs.map(p => p.properties), "existing paragraph properties remain exact");
-    const office = actual.stylesRoot.children.find(n => n.name === "office:styles")!, oldOffice = before.stylesRoot.children.find(n => n.name === "office:styles")!;
-    const defaults = office.children.filter(n => n.name === "style:default-style" && attr(n, "style:family") === "paragraph");
-    assert.equal(defaults.length, 1);
-    assert.deepEqual(defaults[0]!.children.map(n => [n.name, n.attributes]), [["style:paragraph-properties", [{name: "style:tab-stop-distance", value: "0.5in", localName: "tab-stop-distance", namespace: "urn:oasis:names:tc:opendocument:xmlns:style:1.0"}]]]);
-    assert.deepEqual({...office, children: office.children.filter(n => n !== defaults[0]), content: office.content.filter(n => n !== defaults[0])}, oldOffice);
-    assert.deepEqual({...actual.stylesRoot, children: actual.stylesRoot.children.map(n => n === office ? oldOffice : n), content: actual.stylesRoot.content.map(n => n === office ? oldOffice : n)}, {...before.stylesRoot, declaration: '<?xml version="1.0" encoding="UTF-8"?>'}, "only the default tab distance and existing serializer declaration change styles.xml");
   }
+  const office = actual.stylesRoot.children.find(n => n.name === "office:styles")!, oldOffice = before.stylesRoot.children.find(n => n.name === "office:styles")!;
+  const defaults = office.children.filter(n => n.name === "style:default-style" && attr(n, "style:family") === "paragraph");
+  assert.equal(defaults.length, 1);
+  assert.deepEqual(defaults[0]!.children.map(n => [n.name, n.attributes]), [["style:paragraph-properties", [{name: "style:tab-stop-distance", value: sample.referenceDefaultDistance, localName: "tab-stop-distance", namespace: "urn:oasis:names:tc:opendocument:xmlns:style:1.0"}]]]);
+  assert.deepEqual({...office, children: office.children.filter(n => n !== defaults[0]), content: office.content.filter(n => n !== defaults[0])}, oldOffice);
+  assert.deepEqual({...actual.stylesRoot, children: actual.stylesRoot.children.map(n => n === office ? oldOffice : n), content: actual.stylesRoot.content.map(n => n === office ? oldOffice : n)}, {...before.stylesRoot, declaration: '<?xml version="1.0" encoding="UTF-8"?>'}, "only the default tab distance and existing serializer declaration change styles.xml");
   assert.deepEqual([...parts.keys()].sort(), Object.keys(sample.before.parts).sort());
   for (const [name, digest] of Object.entries(sample.before.parts)) if (name !== "content.xml" && name !== "styles.xml") assert.equal(hash(parts.get(name)!), digest, name);
-  if (sample.name === "odt-tab-nondefault1080-control") assert.equal(sample.referenceDefaultDistance, "0.75in", "native TAB/default0.5in is only a component; custom1080 remains an import residual");
+  if (sample.name === "odt-tab-nondefault1080-control") assert.equal(sample.referenceDefaultDistance, "0.75in", "the recorded custom document default is retained");
   else assert.equal(sample.referenceDefaultDistance, "0.5in");
   if (sample.name === "odt-tab-authored-stop1440-control") {
     assert.ok(sample.referenceExplicitStops.some(p => p["{urn:oasis:names:tc:opendocument:xmlns:style:1.0}position"] === "1in"));

@@ -5,7 +5,7 @@
     "inputSHA256": "077461ca0f22ae8d0f3717ac3e32dd5d6a2fec78f14aae7d2bbd6810194d87d9",
     "format": "odt",
     "route": "command",
-    "baselineSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170"
+    "baselineSHA256": "c9df4e9657cbc0cfe21fcf86412529742494616fc31e3e63717aba51dd2b84b6"
   },
   {
     "name": "rtf-complex-decoration-odt-wave-underline-off-odt-command",
@@ -13,7 +13,7 @@
     "inputSHA256": "077461ca0f22ae8d0f3717ac3e32dd5d6a2fec78f14aae7d2bbd6810194d87d9",
     "format": "odt",
     "route": "command",
-    "baselineSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170"
+    "baselineSHA256": "c9df4e9657cbc0cfe21fcf86412529742494616fc31e3e63717aba51dd2b84b6"
   },
   {
     "name": "rtf-complex-decoration-odt-double-strike-off-odt-command",
@@ -21,7 +21,7 @@
     "inputSHA256": "c8704ce11938a0d320ca4ca2219acecb0d676a1dbb7c8800927ae7ba77e4d5ba",
     "format": "odt",
     "route": "command",
-    "baselineSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170"
+    "baselineSHA256": "c9df4e9657cbc0cfe21fcf86412529742494616fc31e3e63717aba51dd2b84b6"
   },
   {
     "name": "rtf-complex-decoration-odt-double-underline-mixed-off-pdf-command",

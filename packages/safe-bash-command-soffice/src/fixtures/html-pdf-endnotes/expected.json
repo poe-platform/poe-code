@@ -1,0 +1,80 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 (LibreOffice WASM 24.8.8), recorded HTML to PDF imports",
+  "cases": [
+    {
+      "name": "endnote-plain",
+      "inputSHA256": "e0e985852972f575d70b56fbb7f67caa3fe27a4c4845c445b3091b64f1982676",
+      "pages": [
+        {
+          "text": "Before iafter.\nSecond body paragraph.",
+          "firstBaselineFromTop": 39.55,
+          "lastBaselineFromTop": 69.55
+        },
+        {
+          "text": "iBefore Base after",
+          "firstBaselineFromTop": 67.9,
+          "lastBaselineFromTop": 67.9
+        }
+      ]
+    },
+    {
+      "name": "endnote-pair",
+      "inputSHA256": "f4c9e28b0adc30fdeec84fb3936626380cd9f5dde06bca149f5d4b644ea8436d",
+      "pages": [
+        {
+          "text": "Before iafter.\nSecond body paragraph.\nSecond reference ii.",
+          "firstBaselineFromTop": 39.55,
+          "lastBaselineFromTop": 99.55
+        },
+        {
+          "text": "iBefore Base after\niiSecond note.",
+          "firstBaselineFromTop": 67.9,
+          "lastBaselineFromTop": 97.9
+        }
+      ]
+    },
+    {
+      "name": "endnote-ordinary-links",
+      "inputSHA256": "d6727f0bf0e3c0aa275fdcc136d59f32c84157a23172a6623cb9748e96000d53",
+      "pages": [
+        {
+          "text": "Before iafter.\nSecond body paragraph.\niBefore Base after",
+          "firstBaselineFromTop": 41.85,
+          "lastBaselineFromTop": 102.2
+        }
+      ]
+    },
+    {
+      "name": "endnote-uppercase-class",
+      "inputSHA256": "bec12fc2c0af200fd2fe7065a83144bc2822c28546f99fbfb464b0843b3abb9d",
+      "pages": [
+        {
+          "text": "Before iafter.\nSecond body paragraph.",
+          "firstBaselineFromTop": 39.55,
+          "lastBaselineFromTop": 69.55
+        },
+        {
+          "text": "iBefore Base after",
+          "firstBaselineFromTop": 67.9,
+          "lastBaselineFromTop": 67.9
+        }
+      ]
+    },
+    {
+      "name": "endnote-numbered-ids",
+      "inputSHA256": "7ca2209cb646e43afd32a55146a4dbce329964568408cba0b2fc9089e5f201b6",
+      "pages": [
+        {
+          "text": "Before iafter.\nSecond body paragraph.",
+          "firstBaselineFromTop": 39.55,
+          "lastBaselineFromTop": 69.55
+        },
+        {
+          "text": "iBefore Base after",
+          "firstBaselineFromTop": 67.9,
+          "lastBaselineFromTop": 67.9
+        }
+      ]
+    }
+  ]
+}

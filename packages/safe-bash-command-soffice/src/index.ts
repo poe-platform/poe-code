@@ -112,7 +112,7 @@ import { rtfTextSteps, type RtfTextStep } from "./rtf-text.js";
 import {docxNotesMetadata, docxNotesPrefix, rtfDocxNote} from "./rtf-docx-notes.js";
 import {rtfHtmlNote} from "./rtf-html-notes.js";
 import {htmlNoteAnchor} from "./html-note.js";
-import {htmlPdfFootnotes} from "./html-pdf-footnotes.js";
+import {htmlPdfNotes} from "./html-pdf-notes.js";
 import {htmlNoteElements} from "./html-note-import.js";
 import {parse as parseHtml} from "parse5";
 import { catRetainedText } from "./retained-text.js";
@@ -6357,7 +6357,7 @@ function* runSofficeSteps(
         if (htmlDocument) for (const {body} of htmlNoteElements(htmlDocument, ["footnote", "endnote"]).references.values()) body.childNodes = [];
         const htmlNotes = isHtml && (targetExt === "docx" || targetExt === "pdf") ? new Map<number, {kind: "footnote" | "endnote"; blocks: DocBlock[]}>() : undefined;
         const odtHtml = isHtml && targetExt === "odt" ? htmlOdtFootnotes(rawText) : undefined;
-        const blocks: DocBlock[] = odtHtml ? [] : isHtml ? parseHtmlBlocks(htmlDocument ?? rawText, targetExt === "pdf", htmlNotes, targetExt === "pdf" ? ["footnote"] : undefined) : lines.filter(l => preserveEmptyLines || l.trim().length > 0).map((l) =>
+        const blocks: DocBlock[] = odtHtml ? [] : isHtml ? parseHtmlBlocks(htmlDocument ?? rawText, targetExt === "pdf", htmlNotes) : lines.filter(l => preserveEmptyLines || l.trim().length > 0).map((l) =>
           preserveEmptyLines
             ? { kind: "paragraph", text: l, spaceBefore: 0, spaceAfter: 0, styles: [{start: 0, end: l.length, bold: false, italic: false, fontFamily: "Courier", size: 10}] }
             : lowerIn.endsWith(".md") && l.startsWith("# ")
@@ -6378,7 +6378,7 @@ function* runSofficeSteps(
             margins: {left: 1134 / 20, right: 567 / 20, top: 567 / 20, bottom: 567 / 20, header: 0, footer: 0}}] : preserveEmptyLines ? [plainTextStories] : undefined;
           if (htmlNotes?.size) {
             const layout = docxStoryLayout(612, 792, stories?.[0]);
-            htmlPdfFootnotes(blocks, htmlNotes, layout.contentWidth, layout.top - layout.bottom);
+            htmlPdfNotes(blocks, htmlNotes, layout.contentWidth, layout.top - layout.bottom);
           }
           if (!isHtml) for (const block of blocks) if (block.text?.includes("\t")) block.tabStops = plainTextTabStops(docxStoryLayout(612, 792, stories?.[0]).contentWidth);
           outBytes = yield* renderBlocksToPdf(blocks, stem, {stories, tagged: useTaggedPdf(filterOpts), twipSpacing: isHtml});

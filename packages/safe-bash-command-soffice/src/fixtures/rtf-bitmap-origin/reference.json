@@ -1,0 +1,230 @@
+[
+  {
+    "id": "alone-24x15",
+    "inputSha256": "ac7d19a4c838d88442311a905ae6086a249178abfb0a608b51ce465aa40b97ed",
+    "pdfSha256": "ddd732d55b906d0b9796c899bd44e479defc67120d9ddda6b1158195b551551d",
+    "matrix": [
+      24,
+      0,
+      0,
+      15,
+      72,
+      705.05
+    ],
+    "rgbSha256": "2c9876c74ba3d3b4f9c7b2133465a56bbdc7e7a1e6d733bc51df7e90905ae5cd",
+    "text": "RESET.",
+    "textPaintSha256": {
+      "sync": "8c260064812db6aedf6f9a69e7419bfc6d51acdebffd908daf81c3a2f045a96d",
+      "file": "b942ca247429ea50898d75dd3663d3f5380de0d5a5906360f296b15bf6cd42b6"
+    }
+  },
+  {
+    "id": "inline-24x15",
+    "inputSha256": "3f9310c970b996b18451c82bc88e19da38f2c59ff2749c0582b5d4221c60759c",
+    "pdfSha256": "104468a52d179989938796b3281ff3065b880f14064205ac3033f79272a75796",
+    "matrix": [
+      24,
+      0,
+      0,
+      15,
+      86.4,
+      705.05
+    ],
+    "rgbSha256": "2c9876c74ba3d3b4f9c7b2133465a56bbdc7e7a1e6d733bc51df7e90905ae5cd",
+    "text": "H  HRESET.",
+    "textPaintSha256": {
+      "sync": "bee1598a93ec4d1046eccbfe97038c7a19e412d4586117fdb8c4cb8bf1e0c7e8",
+      "file": "bb86a630b93dfa7595ca41584568a2e4ad6e78fb713185b8858528db024d90da"
+    }
+  },
+  {
+    "id": "cell-24x15",
+    "inputSha256": "1cf2da20ee718b34fb95a5a1f7cf6e0c26941206818c9be7fa66ff186acfc741",
+    "pdfSha256": "e601fd67d5a3ff968ed15579fa8859e341c734470879387d5986f0ec7bb730c4",
+    "matrix": [
+      24,
+      0,
+      0,
+      15,
+      86.4,
+      705.05
+    ],
+    "rgbSha256": "2c9876c74ba3d3b4f9c7b2133465a56bbdc7e7a1e6d733bc51df7e90905ae5cd",
+    "text": "H  HRIGHT.RESET.",
+    "textPaintSha256": {
+      "sync": "b077aaf2fa65eabd72f50c06b544d2121dd45b77ff29cafeeee3b9ed98b09aab",
+      "file": "33813908bca7b5bfb4844318d59d8da6092fc923f85254abc6300cbf975441b3"
+    }
+  },
+  {
+    "id": "alone-48x30",
+    "inputSha256": "200759905729f68584a3020301c249c3639f69b326a9a6aa874a3de3fc2c98a0",
+    "pdfSha256": "27cf52751fb33fc5a7d05730ac2d678469ebefa7c4b91f263dd5d868a7c4619f",
+    "matrix": [
+      48,
+      0,
+      0,
+      30,
+      72,
+      690.05
+    ],
+    "rgbSha256": "2c9876c74ba3d3b4f9c7b2133465a56bbdc7e7a1e6d733bc51df7e90905ae5cd",
+    "text": "RESET.",
+    "textPaintSha256": {
+      "sync": "e2c293bb34efc2ec83f64a2176275733950a7631388a1a35a2963a3517e06b4a",
+      "file": "d6f26388f6e4a8b92e5f635cce7d10d9bab6bd2f11d98c3d8c441c22b0239e77"
+    }
+  },
+  {
+    "id": "inline-48x30",
+    "inputSha256": "e3d2ba4cd75d2f8686782847a12a4b84992d2c95ee5761a46fdedd2a4930fa93",
+    "pdfSha256": "1812ef14b0bf6c302072873346a739485899e669121e6c3fee836a3abe9257d0",
+    "matrix": [
+      48,
+      0,
+      0,
+      30,
+      86.4,
+      690.05
+    ],
+    "rgbSha256": "2c9876c74ba3d3b4f9c7b2133465a56bbdc7e7a1e6d733bc51df7e90905ae5cd",
+    "text": "H  HRESET.",
+    "textPaintSha256": {
+      "sync": "0159db159be101b0c651d1821a6f5771df127cacd0efa0ab1537ff2b2544412e",
+      "file": "fc46a707855eefaa54f1ab0e058bfb96d15c5e40cc73b17c9deccdb3a1208a0a"
+    }
+  },
+  {
+    "id": "cell-48x30",
+    "inputSha256": "ba29d7e8421b8635023b048ca9996394678612f553bbd4496efdb6853520a2fd",
+    "pdfSha256": "4928b4bbf365d6c7c56f6695f0bd7879c3b0bca3137d4eacc08516bfe728c308",
+    "matrix": [
+      48,
+      0,
+      0,
+      30,
+      86.4,
+      690.05
+    ],
+    "rgbSha256": "2c9876c74ba3d3b4f9c7b2133465a56bbdc7e7a1e6d733bc51df7e90905ae5cd",
+    "text": "H  HRIGHT.RESET.",
+    "textPaintSha256": {
+      "sync": "a9106812dc6934719ef9b815a336db1f285f3cc4d70608f3e842caee33763e6d",
+      "file": "3833d6a6699cd6c0d452f87a4d85ba1961c6be524123d719532ae996680f1dce"
+    }
+  },
+  {
+    "id": "alone-96x60",
+    "inputSha256": "4b007fcca8a725daf051c6700788c16811e42cca9db1eb2072b27f5f247b1051",
+    "pdfSha256": "977cd2ab592bfe54d2d110322d98e76de360f448d1ff525a1b5f3172809ed28b",
+    "matrix": [
+      96,
+      0,
+      0,
+      60,
+      72,
+      660.05
+    ],
+    "rgbSha256": "2c9876c74ba3d3b4f9c7b2133465a56bbdc7e7a1e6d733bc51df7e90905ae5cd",
+    "text": "RESET.",
+    "textPaintSha256": {
+      "sync": "69707ed9a069c02de539f945952dfb538838afded7956cace940c31cdc52e61c",
+      "file": "ac6ad674507c71961b4fff4697afbeb2b7b8e33b47845479e6bf6fc6d276c213"
+    }
+  },
+  {
+    "id": "inline-96x60",
+    "inputSha256": "f51759f35849f0e2801567aa7e681c1ae7b5ef5973d0b72f32f2a568e18531e9",
+    "pdfSha256": "ae56f512e78b540627ca4a7061c778aeda890739abeff7884e46ce1cb87f5234",
+    "matrix": [
+      96,
+      0,
+      0,
+      60,
+      86.4,
+      660.05
+    ],
+    "rgbSha256": "2c9876c74ba3d3b4f9c7b2133465a56bbdc7e7a1e6d733bc51df7e90905ae5cd",
+    "text": "H  HRESET.",
+    "textPaintSha256": {
+      "sync": "cfc1abd41ae387d2c97b442606a17822d4b57968b8d17d9830e7dc643c700c93",
+      "file": "9e02ede0657404d8d2d42267aba3170a4364d3b5b9ab638f7f5685a0ad9d93ea"
+    }
+  },
+  {
+    "id": "cell-96x60",
+    "inputSha256": "0f897ea8f51b13017292df9f45636a7727ef227ccf598771951e119852212b58",
+    "pdfSha256": "fe205fa2d212100afc2b202bab33bb48b3b98992454908e4500125e5bf728bcf",
+    "matrix": [
+      96,
+      0,
+      0,
+      60,
+      86.4,
+      660.05
+    ],
+    "rgbSha256": "2c9876c74ba3d3b4f9c7b2133465a56bbdc7e7a1e6d733bc51df7e90905ae5cd",
+    "text": "H  HRIGHT.RESET.",
+    "textPaintSha256": {
+      "sync": "bf2535dd96337c7dd0f91d80bced63cf9bfb4b1c741b403d8f0b6d85e690ec5b",
+      "file": "3b11fcc36fb7c4ccfda889b65d28258a7d9975e949537cd59ba5563d70b5d76a"
+    }
+  },
+  {
+    "id": "alone-47p5x29p75",
+    "inputSha256": "806a5f6674de26b09c534ad6c40c5c03bea483d642d866379428557ccaa45e82",
+    "pdfSha256": "03ac955e708dede9344b6e6c65cd094b7f16f7feb222ac67a33b6962434166ff",
+    "matrix": [
+      47.5,
+      0,
+      0,
+      29.75,
+      72,
+      690.3
+    ],
+    "rgbSha256": "2c9876c74ba3d3b4f9c7b2133465a56bbdc7e7a1e6d733bc51df7e90905ae5cd",
+    "text": "RESET.",
+    "textPaintSha256": {
+      "sync": "c04ed46f6f5d0f186a198c9e2efec02486ce03202493c4efd45b0582ae820fe8",
+      "file": "b0aaf673e50555caab6fe51800a1eb20870ce9dbf3926998c1b1400c6b94481b"
+    }
+  },
+  {
+    "id": "inline-47p5x29p75",
+    "inputSha256": "0920a71a894684ea1a1be359835ab5c7bd32649a10bcc429f40da372a1077f48",
+    "pdfSha256": "6ebd71e57bb67ad1260c90f8b38681594af175a7b73d1dd15ec15f90ea45cfa5",
+    "matrix": [
+      47.5,
+      0,
+      0,
+      29.75,
+      86.4,
+      690.3
+    ],
+    "rgbSha256": "2c9876c74ba3d3b4f9c7b2133465a56bbdc7e7a1e6d733bc51df7e90905ae5cd",
+    "text": "H  HRESET.",
+    "textPaintSha256": {
+      "sync": "028ec79e5658aab39bc92edbf7b0871f3611844dd418fcc87e5608c004bd0929",
+      "file": "41a25f9d3c9ffd4e39fa6ee632615dce65dafc5f513d6b417222aeb9ae4dfb5f"
+    }
+  },
+  {
+    "id": "cell-47p5x29p75",
+    "inputSha256": "f13434e5be70df619dd69e8c11982b7f8a851d86027c5561d8e9a3a237e93546",
+    "pdfSha256": "b5703ab9da9fd41324bc84c0af2953abe945bc20fa316828e4a30d417afbbb01",
+    "matrix": [
+      47.5,
+      0,
+      0,
+      29.75,
+      86.4,
+      690.3
+    ],
+    "rgbSha256": "2c9876c74ba3d3b4f9c7b2133465a56bbdc7e7a1e6d733bc51df7e90905ae5cd",
+    "text": "H  HRIGHT.RESET.",
+    "textPaintSha256": {
+      "sync": "e1a2d3b7be82b389d9531b352d4d14f03851fca9987d613433ff5d2c2eac76bc",
+      "file": "fd89d28363cbb3c388f4c5630279a6c1b443ed6d75b806386d88b8a0e92395e9"
+    }
+  }
+]

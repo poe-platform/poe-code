@@ -63,7 +63,9 @@ for (const route of ["command", "file", "async", "sync"] as const) {
     assert.deepEqual(after.glyphs.map(g => [g.unicode, g.matrix]), before.glyphs.map(g => [g.unicode, g.matrix]));
     const frame = before.images[0]!, image = after.images[0]!;
     assert.ok(Math.abs(image.matrix[0] - 120) < 0.01);
-    assert.deepEqual(image.clipRect, [frame.matrix[4], frame.matrix[5], frame.matrix[4] + 80, frame.matrix[5] + 40]);
+    // The authored clip stays put while bitmap paint moves up one twip.
+    const bottom = frame.matrix[5] - 1 / 20;
+    assert.deepEqual(image.clipRect, [frame.matrix[4], bottom, frame.matrix[4] + 80, bottom + 40]);
     const raster = decodePngImage(page.renderToPng({scale: 1}));
     const offset = (Math.floor(page.height - frame.matrix[5] - 30) * raster.width + Math.floor(frame.matrix[4] + 30)) * 4;
     assert.deepEqual([...raster.data.slice(offset, offset + 3)], [0, 255, 0]);

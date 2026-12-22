@@ -54,6 +54,10 @@ import type { RetainedSofficeContext } from "./retained-input.js";
 export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlocks, snapshot: RetainedTextSnapshot,
   title: string | { position: number; size: number } | undefined, context: RetainedSofficeContext, filterOptions?: string, storyPageCount = 1, fieldValues?: IntegerTable, footnotePass = 0): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
   const { signal } = context, wordBorders = new IntegerTable(storage), paintAdjustments = new IntegerTable(storage), words = new IntegerTable(storage), tabMetrics = new IntegerTable(storage), pdf = new RetainedPdf(storage, context, useTaggedPdf(filterOptions));
+  // Writer's bitmap bottom origin is inclusive (height - 1 logical unit).
+  // RTF geometry is in twips: invert Y and convert that unit to PDF points.
+  // Apply it only when painting the bitmap, after authored frame/clip geometry.
+  pdf.bitmapOriginOffset = text instanceof RetainedRtfText ? 1 / 20 : 0;
   // RTF body paint must not activate the existing ODT host rules.
   const odtGlyphOriginOffset = text instanceof RetainedRtfText ? undefined : text.bodyGlyphOriginOffset;
   const blankMappings = new Map<string, string>();

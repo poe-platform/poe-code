@@ -2002,6 +2002,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   const hasBalance = storySections?.some(section => section.balanceColumns);
   let balanceCursor = 0, balanceHeight: number | undefined, balanceUsed = 0;
   let work = 0;
+  // Writer's inclusive bitmap bottom origin is one RTF twip above the frame.
+  // Keep this paint offset separate from layout, clipping and frame decoration.
+  const bitmapOriginOffset = rtf ? 1 / 20 : 0;
   const paintImage = (block: DocBlock, blockIndex: number, imageLeft: number, imageTop: number) => {
     const b = block.imageBytes!;
     const isPng = b.length > 8 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47;
@@ -2022,7 +2025,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       imageY -= imageHeight * crop[3] / 100000;
     }
     if (embedded) {
-      page.drawImage(embedded, {x: imageX, y: imageY, width: imageWidth, height: imageHeight});
+      page.drawImage(embedded, {x: imageX, y: imageY + bitmapOriginOffset, width: imageWidth, height: imageHeight});
       if (crop) {
         const nodes = page.getContentAst(), image = nodes.pop()!;
         nodes.push({kind: "graphics-group", ops: [
@@ -3763,7 +3766,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   const crop = active.image.crop;
                   const imageWidth = (crop ? width * 100000 / (100000 - crop[0] - crop[2]) : width) * (active.image.flipHorizontal ? -1 : 1);
                   const imageHeight = crop ? height * 100000 / (100000 - crop[1] - crop[3]) : height;
-                  page.drawImage(embedded, {x: imageLeft + (active.image.flipHorizontal ? width : 0) - imageWidth * (crop?.[0] ?? 0) / 100000, y: imageBottom - imageHeight * (crop?.[3] ?? 0) / 100000, width: imageWidth, height: imageHeight});
+                  page.drawImage(embedded, {x: imageLeft + (active.image.flipHorizontal ? width : 0) - imageWidth * (crop?.[0] ?? 0) / 100000, y: imageBottom - imageHeight * (crop?.[3] ?? 0) / 100000 + bitmapOriginOffset, width: imageWidth, height: imageHeight});
                   if (crop?.some(value => value !== 0)) {
                     const nodes = page.getContentAst(), image = nodes.pop()!;
                     nodes.push({kind: "graphics-group", ops: [
@@ -4411,7 +4414,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const paragraphStart = tags ? page.getContentAst().length : 0;
           if (paragraph.image) {
             const image = paragraph.image;
-            page.drawImage(doc.embedPng(image.bytes), {x: cellX + cellPadding + (image.margins?.left ?? 0), y: rowTop - 6 - paragraph.top! - offsetY - image.height,
+            page.drawImage(doc.embedPng(image.bytes), {x: cellX + cellPadding + (image.margins?.left ?? 0), y: rowTop - 6 - paragraph.top! - offsetY - image.height + bitmapOriginOffset,
               width: image.width, height: image.height});
             tags?.add(page, --cellBlock, "Figure", paragraphStart);
             continue;
@@ -4542,7 +4545,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             if (active?.image) {
               const image = active.image;
-              page.drawImage(doc.embedPng(image.bytes), {x: x + (image.margins?.left ?? 0), y: y + (image.margins?.bottom ?? 0), width: image.width, height: image.height});
+              page.drawImage(doc.embedPng(image.bytes), {x: x + (image.margins?.left ?? 0), y: y + (image.margins?.bottom ?? 0) + bitmapOriginOffset, width: image.width, height: image.height});
               x += image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0);
               offset = end; draws++; paintedX = undefined;
               continue;

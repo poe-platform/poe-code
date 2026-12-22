@@ -59,6 +59,7 @@ async function* readChain(storage: PagedStorage, first: number, signal: AbortSig
 /** Retain page commands, image resources and serialized objects in caller storage. */
 export class RetainedPdf {
   readonly tags: RetainedPdfTags | undefined;
+  bitmapOriginOffset = 0;
   private readonly encoder = new TextEncoder();
   private readonly destinations: SpanMap;
   private readonly links: IntegerTable;
@@ -610,7 +611,7 @@ export class RetainedPdf {
       x -= width * crop[0] / 100000;
       y -= height * crop[3] / 100000;
     }
-    await this.append(`${formatPdfNumber(width)} 0 0 ${formatPdfNumber(height)} ${formatPdfNumber(x)} ${formatPdfNumber(y)} cm\n/Image${this.imageCount} Do\nQ\n`); this.imageCount++;
+    await this.append(`${formatPdfNumber(width)} 0 0 ${formatPdfNumber(height)} ${formatPdfNumber(x)} ${formatPdfNumber(y + this.bitmapOriginOffset)} cm\n/Image${this.imageCount} Do\nQ\n`); this.imageCount++;
   }
   async save(options: {writerPageGeometry?: boolean | undefined; subject?: {position: number; size: number} | undefined; keywords?: {position: number; size: number} | undefined; author?: {position: number; size: number} | undefined; title?: string | { position: number; size: number } | undefined; creator: string; width?: number; height?: number; filterOptions?: string | undefined; slidesAndNotes?: boolean | undefined}): Promise<{size: number; read(): AsyncGenerator<Uint8Array>}> {
     const pageSize = this.pageSize.bind(this);

@@ -1,0 +1,387 @@
+{
+  "source": "Recorded original-ODT PDF samples from @matbee/libreoffice-converter 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Manual pixel contours; picture-only PNG/JPEG inputs. Each sample is identical at 72, 144 and 288 DPI.",
+  "points": {
+    "inside": [
+      230,
+      60
+    ],
+    "right": [
+      340,
+      60
+    ],
+    "bottomRight": [
+      340,
+      130
+    ],
+    "notch": [
+      280,
+      130
+    ]
+  },
+  "cases": [
+    {
+      "file": "odt-picture-contour-clipping-png-plain.odt",
+      "sha256": "9b5668194c1d62641b2e47174cc04bc85514dbae86e0e572fa1afb8611038580",
+      "samples": {
+        "inside": [
+          225,
+          35,
+          45
+        ],
+        "right": [
+          30,
+          185,
+          65
+        ],
+        "bottomRight": [
+          240,
+          195,
+          25
+        ],
+        "notch": [
+          25,
+          70,
+          220
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-contour-clipping-png-disabled-triangle.odt",
+      "sha256": "4af64853c56cbe7eba3218ed1d93d4cae1a999027cf4137173a6aa6c1295657d",
+      "samples": {
+        "inside": [
+          225,
+          35,
+          45
+        ],
+        "right": [
+          30,
+          185,
+          65
+        ],
+        "bottomRight": [
+          240,
+          195,
+          25
+        ],
+        "notch": [
+          25,
+          70,
+          220
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-contour-clipping-png-rect-outside.odt",
+      "sha256": "8c625457de4206afba2fbbecac883408b1c0cefcb35fa15d5c1310e88e6499cd",
+      "samples": {
+        "inside": [
+          225,
+          35,
+          45
+        ],
+        "right": [
+          30,
+          185,
+          65
+        ],
+        "bottomRight": [
+          240,
+          195,
+          25
+        ],
+        "notch": [
+          25,
+          70,
+          220
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-contour-clipping-png-half-outside.odt",
+      "sha256": "fd7492b233bf30d9d0e8bb495ee71c6319530974cf2c17c986ec5fd5778aed73",
+      "samples": {
+        "inside": [
+          225,
+          35,
+          45
+        ],
+        "right": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ],
+        "notch": [
+          25,
+          70,
+          220
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-contour-clipping-png-triangle-outside.odt",
+      "sha256": "3756d8c5f26b3680a4d34e8737bf4ccbb5354d0e6fddb50ecc4721a6b30b41ca",
+      "samples": {
+        "inside": [
+          225,
+          35,
+          45
+        ],
+        "right": [
+          30,
+          185,
+          65
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ],
+        "notch": [
+          255,
+          255,
+          255
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-contour-clipping-png-notch-outside.odt",
+      "sha256": "b2484339589d14f201324803a9ba2ad5477397c067333d1df3647b00544df56c",
+      "samples": {
+        "inside": [
+          225,
+          35,
+          45
+        ],
+        "right": [
+          30,
+          185,
+          65
+        ],
+        "bottomRight": [
+          240,
+          195,
+          25
+        ],
+        "notch": [
+          255,
+          255,
+          255
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-contour-clipping-png-notch-full.odt",
+      "sha256": "599d2c88146a222985df6b49e9da11250a95ebcdcd3fe05c82811edce891a860",
+      "samples": {
+        "inside": [
+          225,
+          35,
+          45
+        ],
+        "right": [
+          30,
+          185,
+          65
+        ],
+        "bottomRight": [
+          240,
+          195,
+          25
+        ],
+        "notch": [
+          255,
+          255,
+          255
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-contour-clipping-jpeg-plain.odt",
+      "sha256": "1b4c65dbbbe29f3d136297a020fdf689caa06f9c47f1d69fd28e0b7317a7b4ab",
+      "samples": {
+        "inside": [
+          225,
+          35,
+          45
+        ],
+        "right": [
+          30,
+          185,
+          65
+        ],
+        "bottomRight": [
+          239,
+          195,
+          24
+        ],
+        "notch": [
+          25,
+          70,
+          221
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-contour-clipping-jpeg-disabled-triangle.odt",
+      "sha256": "3fdda7dcc513e78bd66459fdc37fd116cbef4445d687e9cd984845e5be33a2c4",
+      "samples": {
+        "inside": [
+          225,
+          35,
+          45
+        ],
+        "right": [
+          30,
+          185,
+          65
+        ],
+        "bottomRight": [
+          239,
+          195,
+          24
+        ],
+        "notch": [
+          25,
+          70,
+          221
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-contour-clipping-jpeg-rect-outside.odt",
+      "sha256": "a433e20f905e64056da7034eeef8a558e74727c3faaa35cbb5c4d9646105fc17",
+      "samples": {
+        "inside": [
+          225,
+          35,
+          45
+        ],
+        "right": [
+          30,
+          185,
+          65
+        ],
+        "bottomRight": [
+          239,
+          195,
+          24
+        ],
+        "notch": [
+          25,
+          70,
+          221
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-contour-clipping-jpeg-half-outside.odt",
+      "sha256": "10ee95ccf8c5083866503cad22ad9fa0c5748c30f93c493bef8b20fbffdc486f",
+      "samples": {
+        "inside": [
+          225,
+          35,
+          45
+        ],
+        "right": [
+          255,
+          255,
+          255
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ],
+        "notch": [
+          25,
+          70,
+          221
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-contour-clipping-jpeg-triangle-outside.odt",
+      "sha256": "3cc3ca02275fd7c459a01354da8486295dc5d5c56577efa0bac80c711f3e5687",
+      "samples": {
+        "inside": [
+          225,
+          35,
+          45
+        ],
+        "right": [
+          30,
+          185,
+          65
+        ],
+        "bottomRight": [
+          255,
+          255,
+          255
+        ],
+        "notch": [
+          255,
+          255,
+          255
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-contour-clipping-jpeg-notch-outside.odt",
+      "sha256": "17169af62703249e3c724cb8790b13762b43a7189c70521e439931d2709074bc",
+      "samples": {
+        "inside": [
+          225,
+          35,
+          45
+        ],
+        "right": [
+          30,
+          185,
+          65
+        ],
+        "bottomRight": [
+          239,
+          195,
+          24
+        ],
+        "notch": [
+          255,
+          255,
+          255
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-contour-clipping-jpeg-notch-full.odt",
+      "sha256": "1ea91b8ee56d2cc1cbf7e3c9adcd8628d6c5850f5b2069a1079121c374666648",
+      "samples": {
+        "inside": [
+          225,
+          35,
+          45
+        ],
+        "right": [
+          30,
+          185,
+          65
+        ],
+        "bottomRight": [
+          239,
+          195,
+          24
+        ],
+        "notch": [
+          255,
+          255,
+          255
+        ]
+      }
+    }
+  ]
+}

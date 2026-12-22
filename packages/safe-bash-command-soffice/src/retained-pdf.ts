@@ -318,6 +318,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     if (retained.jpeg && retained.position === image.position) await decodeJpegToStorage({size: retained.size, read: (offset, length) => storage.read(retained.position + offset, length)}, storage, signal);
     const paint = async () => {
       if (pdf.tags) await pdf.append(await pdf.tags.begin("Figure", image.alt));
+      const contour = image.pagePosition?.contour;
+      if (contour) {
+        // Paint uses the authored outline in either wrapping mode, without
+        // cropping or rescaling the image underneath it.
+        await pdf.append(`q\n${contour.map((point, index) => `${formatPdfNumber(imageLeft + point.x)} ${formatPdfNumber(imageTop - point.y)} ${index ? "l" : "m"}`).join("\n")}\nh W* n\n`);
+      }
       await pdf.image(retained, {
         x: imageLeft + (image.flipHorizontal ? image.width : 0),
         y: image.flipVertical ? imageTop : imageTop - image.height,
@@ -325,6 +331,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         height: image.flipVertical ? -image.height : image.height,
         rotation: image.rotation ?? 0
       }, docxImagePdfCrop(image), image.opacity, image.frameBorders, image.frameShadow, image.framePadding, image.drawShadow, image.drawGlow);
+      if (contour) await pdf.append("Q\n");
       if (pdf.tags) await pdf.append(pdf.tags.end());
     };
     if (image.pagePosition?.behindText) {

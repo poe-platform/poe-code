@@ -1,0 +1,250 @@
+{
+  "reference": "Recorded @matbee/libreoffice-converter 2.7.2 output. Multiline appearance clips inside the measured rectangle; the full value is retained.",
+  "cases": [
+    {
+      "input": "plain.docx",
+      "sha256": "aef74d7f03118a79308954ddff62447c43117dec712ee92f6b9b2f31a06c7e76",
+      "option": "default",
+      "widgets": []
+    },
+    {
+      "input": "plain.docx",
+      "sha256": "aef74d7f03118a79308954ddff62447c43117dec712ee92f6b9b2f31a06c7e76",
+      "option": "forms-false",
+      "widgets": []
+    },
+    {
+      "input": "plain.docx",
+      "sha256": "aef74d7f03118a79308954ddff62447c43117dec712ee92f6b9b2f31a06c7e76",
+      "option": "forms-true",
+      "widgets": []
+    },
+    {
+      "input": "text.docx",
+      "sha256": "6f2f7de7571868fff71efc375a8bca98f90f961d5e3a96fc2256c824cbd62579",
+      "option": "default",
+      "widgets": []
+    },
+    {
+      "input": "text.docx",
+      "sha256": "6f2f7de7571868fff71efc375a8bca98f90f961d5e3a96fc2256c824cbd62579",
+      "option": "forms-false",
+      "widgets": []
+    },
+    {
+      "input": "text.docx",
+      "sha256": "6f2f7de7571868fff71efc375a8bca98f90f961d5e3a96fc2256c824cbd62579",
+      "option": "forms-true",
+      "widgets": [
+        {
+          "name": "Widget",
+          "label": "Recipient text",
+          "value": "Alex",
+          "flags": 4096,
+          "rect": [
+            106.64900207519531,
+            71.0009765625,
+            132.05099487304688,
+            86.79901123046875
+          ],
+          "font": "TiRo",
+          "fontSize": 12.0,
+          "textColor": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "input": "rich.docx",
+      "sha256": "d2a09919a9887dd5634a946c0d1ad3f419364274cc0abd0fd06bedc1fc3b5516",
+      "option": "default",
+      "widgets": []
+    },
+    {
+      "input": "rich.docx",
+      "sha256": "d2a09919a9887dd5634a946c0d1ad3f419364274cc0abd0fd06bedc1fc3b5516",
+      "option": "forms-false",
+      "widgets": []
+    },
+    {
+      "input": "rich.docx",
+      "sha256": "d2a09919a9887dd5634a946c0d1ad3f419364274cc0abd0fd06bedc1fc3b5516",
+      "option": "forms-true",
+      "widgets": [
+        {
+          "name": "Widget",
+          "label": "Recipient rich",
+          "value": "Alex",
+          "flags": 4096,
+          "rect": [
+            106.64900207519531,
+            71.0009765625,
+            132.05099487304688,
+            86.79901123046875
+          ],
+          "font": "TiRo",
+          "fontSize": 12.0,
+          "textColor": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "input": "text-pair.docx",
+      "sha256": "d155582ef1451ca3a4bd1a14e0889d7cc0a89c60de003c552cdcdbca6399308f",
+      "option": "default",
+      "widgets": []
+    },
+    {
+      "input": "text-pair.docx",
+      "sha256": "d155582ef1451ca3a4bd1a14e0889d7cc0a89c60de003c552cdcdbca6399308f",
+      "option": "forms-false",
+      "widgets": []
+    },
+    {
+      "input": "text-pair.docx",
+      "sha256": "d155582ef1451ca3a4bd1a14e0889d7cc0a89c60de003c552cdcdbca6399308f",
+      "option": "forms-true",
+      "widgets": [
+        {
+          "name": "Widget",
+          "label": "Recipient text",
+          "value": "Alex",
+          "flags": 4096,
+          "rect": [
+            106.64900207519531,
+            71.0009765625,
+            132.05099487304688,
+            86.79901123046875
+          ],
+          "font": "TiRo",
+          "fontSize": 12.0,
+          "textColor": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        {
+          "name": "_2",
+          "label": "Recipient text",
+          "value": "Sam",
+          "flags": 4096,
+          "rect": [
+            129.99899291992188,
+            71.0009765625,
+            153.4010009765625,
+            86.79901123046875
+          ],
+          "font": "TiRo",
+          "fontSize": 12.0,
+          "textColor": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "input": "text-multiline.docx",
+      "sha256": "4f7fb61001a656a785d879f14764af694123475c41b464184a0be0dbc3df57bc",
+      "option": "default",
+      "widgets": []
+    },
+    {
+      "input": "text-multiline.docx",
+      "sha256": "4f7fb61001a656a785d879f14764af694123475c41b464184a0be0dbc3df57bc",
+      "option": "forms-false",
+      "widgets": []
+    },
+    {
+      "input": "text-multiline.docx",
+      "sha256": "4f7fb61001a656a785d879f14764af694123475c41b464184a0be0dbc3df57bc",
+      "option": "forms-true",
+      "widgets": [
+        {
+          "name": "Widget",
+          "label": "Recipient text",
+          "value": "Alex\nSecond line",
+          "flags": 4096,
+          "rect": [
+            106.64900207519531,
+            71.0009765625,
+            129.3509979248047,
+            100.5989990234375
+          ],
+          "font": "TiRo",
+          "fontSize": 12.0,
+          "textColor": [
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "input": "text-styled.docx",
+      "sha256": "35b0bfd17c5f2bc9edfd9e86437c5b20cca5169c898727a8d954b4c63ec0688e",
+      "option": "default",
+      "widgets": []
+    },
+    {
+      "input": "text-styled.docx",
+      "sha256": "35b0bfd17c5f2bc9edfd9e86437c5b20cca5169c898727a8d954b4c63ec0688e",
+      "option": "forms-false",
+      "widgets": []
+    },
+    {
+      "input": "text-styled.docx",
+      "sha256": "35b0bfd17c5f2bc9edfd9e86437c5b20cca5169c898727a8d954b4c63ec0688e",
+      "option": "forms-true",
+      "widgets": [
+        {
+          "name": "Widget",
+          "label": "Recipient text",
+          "value": "Alex",
+          "flags": 4096,
+          "rect": [
+            106.64900207519531,
+            71.0009765625,
+            143.7010040283203,
+            93.698974609375
+          ],
+          "font": "TiRo",
+          "fontSize": 18.0,
+          "textColor": [
+            0.0,
+            0.5019607843,
+            0.0
+          ]
+        }
+      ]
+    },
+    {
+      "input": "header-control.docx",
+      "sha256": "28b3d3c66f32fddd9f6c858a0f113e85b0fb6bfc81d2e49d50ccc1c7c3a6451d",
+      "option": "default",
+      "widgets": []
+    },
+    {
+      "input": "header-control.docx",
+      "sha256": "28b3d3c66f32fddd9f6c858a0f113e85b0fb6bfc81d2e49d50ccc1c7c3a6451d",
+      "option": "forms-false",
+      "widgets": []
+    },
+    {
+      "input": "header-control.docx",
+      "sha256": "28b3d3c66f32fddd9f6c858a0f113e85b0fb6bfc81d2e49d50ccc1c7c3a6451d",
+      "option": "forms-true",
+      "widgets": []
+    }
+  ]
+}

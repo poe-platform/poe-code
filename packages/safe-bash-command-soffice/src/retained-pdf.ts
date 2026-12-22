@@ -3733,7 +3733,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               continue;
             }
             let placeholderCursor: {x: number; layoutLoss: number; spacingLoss: number} | undefined;
-            if (active?.placeholder) {
+            if (active?.placeholder || active?.textControl && pdf.exportFormFields) {
               // Writer always lays out prompts; ExportPlaceholders controls their paint.
               // Keep the original retained bytes and character formatting for layout.
               await finishOverline();
@@ -3747,16 +3747,17 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 for (const character of decoder.decode(bytes, {stream: true})) {
                   const display = active.smallCaps ? docxDisplayUppercase(character, active.turkishCase) : character;
                   const fontSize = script.size * (display !== character ? 0.8 : 1);
-                  cursor += (docxRunWidth(display, fontSize, active.bold ?? heading, active.italic, active.fontFamily, false, active.characterSpacing, bodyPaint)
+                  cursor += ((active.textControl ? docxCursorWidth(display, fontSize, active.bold ?? heading, active.italic, active.fontFamily) + docxCharacterSpacing(active.characterSpacing, fontSize) : docxRunWidth(display, fontSize, active.bold ?? heading, active.italic, active.fontFamily, false, active.characterSpacing, bodyPaint))
                     + (active.autoKerning ? runKerning(previous, display, active.bold ?? heading, active.italic, active.fontFamily) * fontSize : 0)) * (active.horizontalScale ?? 100) / 100;
                   previous = display;
                 }
               }
               if (range.space) cursor += wordSpacing * (end - offset);
-              if (pdf.exportFormFields && active.placeholderField) {
+              if (active.textControl) cursor = x + Math.round((cursor - x) * 20) / 20;
+              if (pdf.exportFormFields && (active.placeholderField || active.textControl)) {
                 const ascent = docxParagraphAscent(script.size, active.bold ?? heading, active.italic, active.fontFamily);
                 const height = docxFontHeight(script.size, active.bold ?? heading, active.italic, active.fontFamily);
-                await pdf.formField(active.placeholderField, [x, y + ascent - height, cursor, y + ascent]);
+                await pdf.formField((active.textControl ?? active.placeholderField)!, [x, y + ascent - height, cursor + (active.textControl ? 1 / 20 : 0), y + ascent], active.textControl ? script.size : 8, active.bold ?? heading, active.italic, active.fontFamily, active.textControl ? active : undefined);
               }
               if (pdf.exportFormFields || !pdf.exportPlaceholders) {
                 x = cursor;

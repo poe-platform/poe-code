@@ -31,6 +31,13 @@ import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedSofficeContext } from "./retained-input.js";
 import type { retainPdfImage } from "./retained-pdf-image.js";
 
+// PDF form viewers recognize the standard AcroForm font resource names.
+const widgetFontNames = {
+  "Times-Roman": "TiRo", "Times-Bold": "TiBo", "Times-Italic": "TiIt", "Times-BoldItalic": "TiBI",
+  Helvetica: "Helv", "Helvetica-Bold": "HeBo", "Helvetica-Oblique": "HeOb", "Helvetica-BoldOblique": "HeBO",
+  Courier: "Cour", "Courier-Bold": "CoBo", "Courier-Oblique": "CoOb", "Courier-BoldOblique": "CoBO"
+};
+
 /** Linked bounded byte chunks tolerate metadata allocations in the same backing. */
 class ByteChain {
   first = 0;
@@ -87,7 +94,7 @@ export class RetainedPdf {
   private readonly pageWidgets: IntegerTable;
   private widgetCount = 0;
   private pageWidgetFirst = 0;
-  private lastWidget: {id: number; page: number; rect: number[]} | undefined;
+  private lastWidget: {id: number; page: number; start: number; rect: number[]} | undefined;
   private readonly annotations: IntegerTable;
   private annotationCount = 0;
   private pageAnnotationFirst = 0;
@@ -253,9 +260,9 @@ export class RetainedPdf {
     if (this.exportFormFields) {
       // Shaping has already bounded and positioned these glyphs. Keep one
       // rectangle for each retained field, including combining and RTL text.
-      const fields = new Map<number, {field: NonNullable<NonNullable<DocxShapedGlyph["style"]>["placeholderField"]>; rect: number[]}>();
+      const fields = new Map<number, {field: NonNullable<NonNullable<DocxShapedGlyph["style"]>["placeholderField"]>; rect: number[]; style?: NonNullable<DocxShapedGlyph["style"]> & {size: number} | undefined}>();
       for (const glyph of line.glyphs) {
-        const field = glyph.style?.placeholderField;
+        const field = glyph.style?.textControl ?? glyph.style?.placeholderField;
         if (!field) continue;
         const ascent = docxParagraphAscent(glyph.size, glyph.style?.bold, glyph.style?.italic, glyph.style?.fontFamily, glyph.font);
         const height = docxFontHeight(glyph.size, glyph.style?.bold, glyph.style?.italic, glyph.style?.fontFamily, glyph.font);
@@ -263,10 +270,11 @@ export class RetainedPdf {
         const rect = [left, bottom + ascent - height, left + glyph.advance, bottom + ascent];
         const previous = fields.get(field.value.position);
         if (previous) previous.rect = [Math.min(previous.rect[0]!, rect[0]!), Math.min(previous.rect[1]!, rect[1]!), Math.max(previous.rect[2]!, rect[2]!), Math.max(previous.rect[3]!, rect[3]!)];
-        else fields.set(field.value.position, {field, rect});
+        else fields.set(field.value.position, {field, rect, style: glyph.style?.textControl ? {...glyph.style, size: glyph.size} : undefined});
       }
-      for (const {field, rect} of fields.values()) await this.formField(field, rect);
+      for (const {field, rect, style} of fields.values()) await this.formField(field, rect, style?.size, style?.bold, style?.italic, style?.fontFamily, style);
     }
+    if (this.exportFormFields && line.glyphs.some(glyph => glyph.style?.textControl)) line = {...line, text: "", glyphs: line.glyphs.filter(glyph => !glyph.style?.textControl)};
     if ((this.exportFormFields || !this.exportPlaceholders) && line.glyphs.some(glyph => glyph.style?.placeholder)) line = {...line, text: "", glyphs: line.glyphs.filter(glyph => !glyph.style?.placeholder)};
     // A line form keeps PDFium from guessing vertical page flow from repeated
     // columns of individually positioned glyphs. Coordinates and fonts stay put.
@@ -482,19 +490,26 @@ export class RetainedPdf {
     if (spacing) await this.append("0 Tc\n");
     return width;
   }
-  async formField(field: {value: {position: number; size: number}; description?: {position: number; size: number} | undefined; choices?: {position: number; size: number} | undefined}, bounds: number[], size = 8, bold = false, italic = false, family?: DocxFontFamily): Promise<void> {
+  async formField(field: {value: {position: number; size: number}; description?: {position: number; size: number} | undefined; choices?: {position: number; size: number} | undefined}, bounds: number[], size = 8, bold = false, italic = false, family?: DocxFontFamily, control?: {color?: string | undefined}): Promise<void> {
     this.signal.throwIfAborted();
     let rect = bounds;
     // A layout run can arrive in several word/space portions. Extend the
     // existing field on this line without allocating one widget per word.
     const previous = this.lastWidget;
-    if (previous?.id === field.value.position && previous.page === this.pageCount && previous.rect[1] === bounds[1] && previous.rect[3] === bounds[3]) {
-      rect = [Math.min(previous.rect[0]!, bounds[0]!), bounds[1]!, Math.max(previous.rect[2]!, bounds[2]!), bounds[3]!];
+    const start = control && previous?.id === field.value.position ? previous.start : bounds[0]!;
+    if (control && previous?.id === field.value.position && previous.page !== this.pageCount) return;
+    if (previous?.id === field.value.position && previous.page === this.pageCount && (control || previous.rect[1] === bounds[1] && previous.rect[3] === bounds[3])) {
+      // Writer uses the first start and final end, even across line breaks.
+      // The resulting multiline rectangle need not contain every painted glyph.
+      rect = control ? [Math.min(start, bounds[2]! - 1 / 20), Math.min(previous.rect[1]!, bounds[1]!), Math.max(start + 1 / 20, bounds[2]!), Math.max(previous.rect[3]!, bounds[3]!)]
+        : [Math.min(previous.rect[0]!, bounds[0]!), bounds[1]!, Math.max(previous.rect[2]!, bounds[2]!), bounds[3]!];
     } else {
       const body = new ByteChain(this.storage, this.signal);
-      const font = field.choices ? docxFontName(family, bold, italic) : "Body";
-      if (field.choices) this.standardFonts.add(docxFontName(family, bold, italic));
-      await body.append(this.encoder.encode(` /FT ${field.choices ? "/Ch /Ff 393216" : "/Tx"} /DA (0 0 0 rg /${font} ${formatPdfNumber(size)} Tf)`));
+      const font = control || field.choices ? docxFontName(family, bold, italic) : undefined;
+      if (font) this.standardFonts.add(font);
+      const color = control?.color;
+      const paint = color ? [0, 2, 4].map(i => formatPdfNumber(parseInt(color.slice(i, i + 2), 16) / 255)).join(" ") : "0 0 0";
+      await body.append(this.encoder.encode(` /FT ${field.choices ? "/Ch /Ff 393216" : control ? "/Tx /Ff 4096" : "/Tx"} /DA (${paint} rg /${font ? control ? widgetFontNames[font] : font : "Body"} ${formatPdfNumber(size)} Tf)`));
       const string = async (span: {position: number; size: number}, prefix = "") => {
         await body.append(this.encoder.encode(`${prefix}<FEFF`));
         const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
@@ -522,11 +537,11 @@ export class RetainedPdf {
       }
       await this.widgets.set(BigInt(this.widgetCount * 7), BigInt(body.first));
       await this.widgets.set(BigInt(this.widgetCount * 7 + 1), BigInt(body.size));
-      await this.widgets.set(BigInt(this.widgetCount * 7 + 6), field.choices ? 1n : 0n);
+      await this.widgets.set(BigInt(this.widgetCount * 7 + 6), control ? 2n : field.choices ? 1n : 0n);
       this.widgetCount++;
     }
     for (const [i, value] of rect.entries()) await this.widgets.set(BigInt((this.widgetCount - 1) * 7 + 2 + i), BigInt(Math.round(value * 1_000_000)));
-    this.lastWidget = {id: field.value.position, page: this.pageCount, rect};
+    this.lastWidget = {id: field.value.position, page: this.pageCount, start, rect};
   }
   async comment(comment: import("./retained-docx-comments.js").RetainedComment, rect: readonly number[]): Promise<void> {
     const annotation = new ByteChain(this.storage, this.signal);
@@ -784,6 +799,7 @@ export class RetainedPdf {
     fontResources += `/WatermarkFont ${ref.objectNumber} 0 R `;
   }
   const fonts = `/Body 4 0 R /Heading 5 0 R /Italic ${italicFont} 0 R /BoldItalic ${italicFont + 1} 0 R ${fontResources}${unicode ? `/Unicode ${unicodeFont} 0 R ` : ""}`;
+  const formFonts = fonts + [...standardFonts].map((name, index) => `/${widgetFontNames[name]} ${italicFont + 2 + index} 0 R `).join("");
   const archiveFonts = new Map<ReturnType<typeof docxFontName>, ReturnType<typeof pdfaStandardFont>>();
   if (archival) for (const name of new Set<ReturnType<typeof docxFontName>>(["Helvetica", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica-BoldOblique", ...standardFonts])) {
     signal.throwIfAborted();
@@ -1006,7 +1022,7 @@ export class RetainedPdf {
     }
   }
   async function* fieldReferences() {
-    yield encoder.encode(`<< /NeedAppearances true /DR << /Font << ${fonts}>> >> /Fields [`);
+    yield encoder.encode(`<< /NeedAppearances true /DR << /Font << ${formFonts}>> >> /Fields [`);
     for (let page = 0; page < outputPages; page++) {
       const source = selectedPages?.[page] ?? page;
       const count = Number(await pageWidgets.get(BigInt(source * 2 + 1))) - Number(await pageWidgets.get(BigInt(source * 2)));
@@ -1187,12 +1203,12 @@ export class RetainedPdf {
           signal.throwIfAborted();
           const number = Number(await outputWidgets.get(BigInt(page))) + (widget - first) * 2, rect = [];
           for (let i = 0; i < 4; i++) rect.push(Number(await widgets.get(BigInt(widget * 7 + 2 + i))) / 1_000_000 + (i % 2 ? offset : 0));
-          // Text inputs use a two-point inset; combos extend one point around the text.
-          const combo = await widgets.get(BigInt(widget * 7 + 6)) === 1n;
-          const insetX = combo ? -1 : Math.min(2, (rect[2]! - rect[0]!) / 4), insetY = combo ? -1 : Math.min(2, (rect[3]! - rect[1]!) / 4);
+          // ODT prompts inset their border; DOCX controls add one-point margins.
+          const control = await widgets.get(BigInt(widget * 7 + 6));
+          const insetX = control ? -1 : Math.min(2, (rect[2]! - rect[0]!) / 4), insetY = control ? -1 : Math.min(2, (rect[3]! - rect[1]!) / 4);
           rect[0]! += insetX; rect[2]! -= insetX; rect[1]! += insetY; rect[3]! -= insetY;
           const name = ++ordinal === 1 ? "Widget" : `_${ordinal}`;
-          const prefix = encoder.encode(`<< /Type /Annot /Subtype /Widget /F 4 /P ${6 + page * 2} 0 R /T (${name}) /Rect [${rect.map(formatPdfNumber).join(" ")}] /DR << /Font << ${fonts}>> >> /AP << /N ${number + 1} 0 R >>`);
+          const prefix = encoder.encode(`<< /Type /Annot /Subtype /Widget /F 4 /P ${6 + page * 2} 0 R /T (${name}) /Rect [${rect.map(formatPdfNumber).join(" ")}] /DR << /Font << ${formFonts}>> >> /AP << /N ${number + 1} 0 R >>`);
           const pointer = Number(await widgets.get(BigInt(widget * 7))), suffix = encoder.encode(" >>");
           yield {objectNumber: number, generationNumber: 0, body: {
             length: prefix.length + Number(await widgets.get(BigInt(widget * 7 + 1))) + suffix.length,
@@ -1201,7 +1217,10 @@ export class RetainedPdf {
           // Like Writer, supply an empty normal appearance and ask the viewer to
           // generate it from the editable value and default appearance resources.
           const appearance = encoder.encode("/Tx BMC\nEMC\n");
-          yield {...object(number + 1, cosDict({Type: cosName("XObject"), Subtype: cosName("Form"), BBox: cosArray([0, 0, rect[2]! - rect[0]!, rect[3]! - rect[1]!].map(value => cosNumber(value))), Resources: cosDict({Font: cosDict({Body: cosRef(4), ...Object.fromEntries([...standardFonts].map((name, index) => [name, cosRef(italicFont + 2 + index)]))})})})), stream: {length: appearance.length, chunks: (async function* () {yield appearance;})()}};
+          const appearancePrefix = encoder.encode(`<< /Type /XObject /Subtype /Form /BBox [0 0 ${formatPdfNumber(rect[2]! - rect[0]!)} ${formatPdfNumber(rect[3]! - rect[1]!)}] /Resources << /Font << ${formFonts}>> >> /Length ${appearance.length} >>\nstream\n`);
+          const appearanceSuffix = encoder.encode("\nendstream");
+          yield {objectNumber: number + 1, generationNumber: 0, body: {length: appearancePrefix.length + appearance.length + appearanceSuffix.length,
+            chunks: (async function* () {yield appearancePrefix; yield appearance; yield appearanceSuffix;})()}};
         }
       }
     }

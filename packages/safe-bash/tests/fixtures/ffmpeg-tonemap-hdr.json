@@ -1,5 +1,5 @@
 {
-  "reference": "FFmpeg 7.0.2, linear BT709 planar float GBR with components above one",
+  "reference": "FFmpeg 7.0.2, planar float GBR with components above one",
   "cases": [
     {
       "name": "12x12 clip",
@@ -132,6 +132,64 @@
       ],
       "input": "eJxjYGiwY2BgsGdgcADiBiBeAKJHkBiDHUTsgN3IZDNAw+EAKCwcGBgUgNgBiBOAuMFhuMsDAOeVdRw=",
       "expected": "eJxjYGiwZWBgsGNgcADiBiBeAKJHkBiDLUTsgO3IZDNAw+EAKCzsGRgUgNgBiBOAuMF+uMsDAMhGdFw="
+    },
+    {
+      "name": "16x12 gamma",
+      "args": [
+        "-v",
+        "error",
+        "-f",
+        "rawvideo",
+        "-pixel_format",
+        "gbrpf32le",
+        "-video_size",
+        "16x12",
+        "-framerate",
+        "2",
+        "-i",
+        "/in",
+        "-vf",
+        "tonemap=peak=4:desat=0:tonemap=gamma",
+        "-fps_mode",
+        "passthrough",
+        "-pix_fmt",
+        "gbrpf32le",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "input": "eJzt1LERwCAMBMEvDAwFUJQ7IIZyHItynOMqhMZzkYINdNH3503LLM8xrmWtfLdIqtJdO4b93iI2YZibRWzCMBc7/R/D2H8MO7X/8ZowzMs2Usn48w==",
+      "expected": "eJwzdT9k05wcaCuvymznHdFtN2vmTDsGBgZ7BoYGe9NRuVG5YS7H9Gyh7WIuWTvNO+vsClkuwtX0H/pqPSo3Kjfc5ZhvFtk1J1+0A+YF+zg9Pbias2fO2IzKjcoNd7nBWCeNyo3K0UtuMNZJo3KjcvSSG4x10qjcqBy95AAtph0G"
+    },
+    {
+      "name": "16x12 null",
+      "args": [
+        "-v",
+        "error",
+        "-f",
+        "rawvideo",
+        "-pixel_format",
+        "gbrpf32le",
+        "-video_size",
+        "16x12",
+        "-framerate",
+        "2",
+        "-i",
+        "/in",
+        "-vf",
+        "null",
+        "-fps_mode",
+        "passthrough",
+        "-pix_fmt",
+        "gbrpf32le",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "input": "eJzt1LERwCAMBMEvDAwFUJQ7IIZyHItynOMqhMZzkYINdNH3503LLM8xrmWtfLdIqtJdO4b93iI2YZibRWzCMBc7/R/D2H8MO7X/8ZowzMs2Usn48w==",
+      "expected": "eJzt1LERwCAMBMEvDAwFUJQ7IIZyHItynOMqhMZzkYINdNH3503LLM8xrmWtfLdIqtJdO4b93iI2YZibRWzCMBc7/R/D2H8MO7X/8ZowzMs2Usn48w=="
     }
   ]
 }

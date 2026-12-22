@@ -16194,6 +16194,7 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                 canvas = yield* applyMagickRasterSteps(canvas, composite16PixelSteps(canvas, first, first.virtualCanvas?.x ?? 0, first.virtualCanvas?.y ?? 0, "copy", undefined, false, 0, true, undefined, true), signal, canvas, [canvas, first]);
             }
             let priorBounds: { left: number; top: number; width: number; height: number } | undefined;
+            let restoredCanvas: RgbaImage | undefined;
             for (let n = 1; n < stack.length; n++) {
                 const previousBounds = priorBounds;
                 priorBounds = undefined;
@@ -16209,6 +16210,30 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                     if (state.alphaFuzz > 0) {
                         current = yield* applyMagickRasterSteps(current, optimizePlusPixels(current, state.alphaFuzz), signal, current, [current, previous]);
                         stack[n] = current;
+                    }
+                    // Decide Previous disposal before introducing a clearing frame.
+                    // Consecutive restoring patches keep the same underlying canvas.
+                    const restored = restoredCanvas ?? frames[frames.length - 2];
+                    restoredCanvas = undefined;
+                    if (restored && [current, frames[frames.length - 1]!, restored].every(frame =>
+                        frame.width === current.width && frame.height === current.height &&
+                        !(typeof frame.disposal === "number" && frame.disposal > 1))) {
+                        const restoring = shouldRestorePrevious(restored, previous, current, state.alphaFuzz);
+                        let next = restoring.next();
+                        while (!next.done) {
+                            if (!next.value) { yield; next = restoring.next(); }
+                            else {
+                                const { image, position, length, hue } = next.value;
+                                const source = image === 2 ? restored : image ? current : previous;
+                                next = restoring.next(hue ? source.hueSamples?.subarray(position, position + length)
+                                    : (source.evaluateSamples ?? source.data16 ?? source.data).subarray(position, position + length));
+                            }
+                        }
+                        if (next.value) {
+                            restoredCanvas = restored;
+                            frames.push(current);
+                            continue;
+                        }
                     }
                     let transparent = current.hasAlpha;
                     const clearing = compareLayerBounds(previous, current, 0, "compareclear");
@@ -20642,6 +20667,7 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                     previous = { ...await transformStoredMagickRaster(canvas, backend, composite16PixelSteps(canvas, first, first.virtualCanvas?.x ?? 0, first.virtualCanvas?.y ?? 0, "copy", undefined, false, 0, true, undefined, true), signal, canvas, [canvas, first]), virtualCanvas: { width, height, x: 0, y: 0 } };
                 }
                 let priorBounds: { left: number; top: number; width: number; height: number } | undefined;
+                let restoredCanvas: StoredRgbaImage | undefined;
                 for (let n = 1; n < stack.length; n++) {
                     const previousBounds = priorBounds;
                     priorBounds = undefined;
@@ -20655,6 +20681,32 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                     }
                     if (optimizePlus) {
                         if (fuzz > 0) current = await transformStoredMagickRaster(current, backend, optimizePlusPixels(current, fuzz), signal, current, [current, previous!]);
+                        const restored = restoredCanvas ?? (frames.length > 1 ? await frames.get(frames.length - 2) : undefined);
+                        restoredCanvas = undefined;
+                        if (restored && [current, (await frames.get(frames.length - 1))!, restored].every(frame =>
+                            frame.width === current.width && frame.height === current.height &&
+                            !(typeof frame.disposal === "number" && frame.disposal > 1))) {
+                            const restoring = shouldRestorePrevious(restored, previous!, current, fuzz);
+                            let next = restoring.next();
+                            while (!next.done) {
+                                if (!next.value) { await yieldTurn(signal); next = restoring.next(); }
+                                else {
+                                    const { image, position, length, hue } = next.value;
+                                    const source = image === 2 ? restored : image ? current : previous!;
+                                    const data = hue ? source.storedHueSamples === undefined ? undefined : new Float64Array((await backend.storage.read(source.storedHueSamples + position * 8, length * 8)).slice().buffer) : source.storedEvaluateSamples !== undefined
+                                        ? new Float64Array((await backend.storage.read(source.storedEvaluateSamples + position * 8, length * 8)).slice().buffer) : source.storedData16
+                                        ? new Uint16Array((await backend.storage.read(source.storedData16.position + position * 2, length * 2)).slice().buffer)
+                                        : await backend.storage.read(source.position + position, length);
+                                    next = restoring.next(data);
+                                }
+                            }
+                            if (next.value) {
+                                restoredCanvas = restored;
+                                await frames.push(current);
+                                previous = current;
+                                continue;
+                            }
+                        }
                         let transparent = current.hasAlpha;
                         const clearing = compareLayerBounds(previous!, current, 0, "compareclear");
                         let clear = clearing.next();

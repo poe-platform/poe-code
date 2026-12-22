@@ -3,6 +3,7 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 
 export function blendSample(first: number, second: number, mode: number, maximum: number): number {
   return mode === 7 ? Math.max(0, Math.min(maximum, first - second + (maximum + 1) / 2)) :
+    mode === 25 ? (first < maximum - second ? 0 : maximum) :
     mode === 13 ? Math.floor(first * second / maximum) : mode === 0 ? first :
     mode === 1 ? Math.min(maximum, first + second) : mode === 3 ? Math.floor((first + second) / 2) :
     mode === 5 ? Math.min(first, second) : Math.abs(first - second);

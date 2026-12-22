@@ -78,10 +78,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       before: previous?.context?.style === spacing.context.style && (!text.addParaTableSpacing || previous.context.enabled) ? 0 : spacing.before,
       after: next?.context?.style === spacing.context.style && (!text.addParaTableSpacing || next.context.enabled) ? 0 : spacing.after};
   };
-  let skipEmptyPages = true, exportNotes = true, exportPlaceholders = false, losslessImages = false, imageQuality = 80, maxImageResolution = 300;
+  let skipEmptyPages = true, exportNotes = true, losslessImages = false, imageQuality = 80, maxImageResolution = 300;
   if (filterOptions?.trim().startsWith("{")) {
     try {
       const options = JSON.parse(filterOptions);
+      const forms = options.ExportFormFields?.value ?? options.ExportFormFields;
+      pdf.exportFormFields = forms === true || forms === "true";
       // Empty filter data uses the configured default; bare/nonempty exports use 80.
       if (Object.keys(options).length === 0) imageQuality = 90;
       const skip = options.IsSkipEmptyPages?.value ?? options.IsSkipEmptyPages;
@@ -98,7 +100,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // Empty FilterData uses the configured false default; nonempty data defaults to true.
       exportNotes = Object.keys(options).length > 0 && value !== false && value !== "false";
       const placeholders = options.ExportPlaceholders?.value ?? options.ExportPlaceholders;
-      exportPlaceholders = placeholders === true || placeholders === "true";
+      pdf.exportPlaceholders = placeholders === true || placeholders === "true";
       const reduce = options.ReduceImageResolution?.value ?? options.ReduceImageResolution ?? true;
       const resolution = Number(options.MaxImageResolution?.value ?? options.MaxImageResolution ?? 300);
       maxImageResolution = (reduce === true || reduce === "true") && Number.isFinite(resolution) && resolution > 0 ? resolution : 0;
@@ -3709,7 +3711,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 }
               }
               if (range.space) cursor += wordSpacing * (end - offset);
-              if (!exportPlaceholders) {
+              if (pdf.exportFormFields && active.placeholderField) {
+                const ascent = docxParagraphAscent(script.size, active.bold ?? heading, active.italic, active.fontFamily);
+                const height = docxFontHeight(script.size, active.bold ?? heading, active.italic, active.fontFamily);
+                await pdf.textField(active.placeholderField, [x, y + ascent - height, cursor, y + ascent]);
+              }
+              if (pdf.exportFormFields || !pdf.exportPlaceholders) {
                 x = cursor;
                 paintedCharacter = ""; paintedStyle = undefined; trackedGlyphs = undefined;
                 await pdf.append(`1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);

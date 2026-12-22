@@ -1,0 +1,513 @@
+{
+  "source": "@matbee/libreoffice-converter 2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; recorded exports, no live oracle",
+  "cases": [
+    {
+      "id": "single-default",
+      "input": "single.odt",
+      "sha256": "0da5708021e3245b54b44ddd3121f129cf671a3efd657c54d8f7bab73bc30b1a",
+      "format": "pdf",
+      "pages": [
+        []
+      ]
+    },
+    {
+      "id": "single-forms-false",
+      "input": "single.odt",
+      "sha256": "0da5708021e3245b54b44ddd3121f129cf671a3efd657c54d8f7bab73bc30b1a",
+      "format": "pdf:writer_pdf_Export:{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"false\"}}",
+      "pages": [
+        []
+      ]
+    },
+    {
+      "id": "single-forms-true",
+      "input": "single.odt",
+      "sha256": "0da5708021e3245b54b44ddd3121f129cf671a3efd657c54d8f7bab73bc30b1a",
+      "format": "pdf:writer_pdf_Export:{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"true\"}}",
+      "pages": [
+        [
+          {
+            "name": "Widget",
+            "label": "Enter recipient name",
+            "value": "<NAME>",
+            "rect": [
+              124.39900207519531,
+              74.0009765625,
+              163.6009979248047,
+              83.5989990234375
+            ],
+            "fontSize": 8.0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "single-forms-true-show-true",
+      "input": "single.odt",
+      "sha256": "0da5708021e3245b54b44ddd3121f129cf671a3efd657c54d8f7bab73bc30b1a",
+      "format": "pdf:writer_pdf_Export:{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"true\"},\"ExportPlaceholders\":{\"type\":\"boolean\",\"value\":\"true\"}}",
+      "pages": [
+        [
+          {
+            "name": "Widget",
+            "label": "Enter recipient name",
+            "value": "<NAME>",
+            "rect": [
+              124.39900207519531,
+              74.0009765625,
+              163.6009979248047,
+              83.5989990234375
+            ],
+            "fontSize": 8.0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "single-forms-true-show-false",
+      "input": "single.odt",
+      "sha256": "0da5708021e3245b54b44ddd3121f129cf671a3efd657c54d8f7bab73bc30b1a",
+      "format": "pdf:writer_pdf_Export:{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"true\"},\"ExportPlaceholders\":{\"type\":\"boolean\",\"value\":\"false\"}}",
+      "pages": [
+        [
+          {
+            "name": "Widget",
+            "label": "Enter recipient name",
+            "value": "<NAME>",
+            "rect": [
+              124.39900207519531,
+              74.0009765625,
+              163.6009979248047,
+              83.5989990234375
+            ],
+            "fontSize": 8.0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "single-forms-false-show-true",
+      "input": "single.odt",
+      "sha256": "0da5708021e3245b54b44ddd3121f129cf671a3efd657c54d8f7bab73bc30b1a",
+      "format": "pdf:writer_pdf_Export:{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"false\"},\"ExportPlaceholders\":{\"type\":\"boolean\",\"value\":\"true\"}}",
+      "pages": [
+        []
+      ]
+    },
+    {
+      "id": "empty-default",
+      "input": "empty.odt",
+      "sha256": "fc270a95fb46defb11ae34188ef524cccd99c6eafb797d3c91759d13ba2c8b6e",
+      "format": "pdf",
+      "pages": [
+        []
+      ]
+    },
+    {
+      "id": "empty-forms-false",
+      "input": "empty.odt",
+      "sha256": "fc270a95fb46defb11ae34188ef524cccd99c6eafb797d3c91759d13ba2c8b6e",
+      "format": "pdf:writer_pdf_Export:{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"false\"}}",
+      "pages": [
+        []
+      ]
+    },
+    {
+      "id": "empty-forms-true",
+      "input": "empty.odt",
+      "sha256": "fc270a95fb46defb11ae34188ef524cccd99c6eafb797d3c91759d13ba2c8b6e",
+      "format": "pdf:writer_pdf_Export:{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"true\"}}",
+      "pages": [
+        [
+          {
+            "name": "Widget",
+            "label": "Enter recipient name",
+            "value": "<>",
+            "rect": [
+              124.39900207519531,
+              74.0009765625,
+              134.80099487304688,
+              83.5989990234375
+            ],
+            "fontSize": 8.0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "empty-forms-true-show-true",
+      "input": "empty.odt",
+      "sha256": "fc270a95fb46defb11ae34188ef524cccd99c6eafb797d3c91759d13ba2c8b6e",
+      "format": "pdf:writer_pdf_Export:{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"true\"},\"ExportPlaceholders\":{\"type\":\"boolean\",\"value\":\"true\"}}",
+      "pages": [
+        [
+          {
+            "name": "Widget",
+            "label": "Enter recipient name",
+            "value": "<>",
+            "rect": [
+              124.39900207519531,
+              74.0009765625,
+              134.80099487304688,
+              83.5989990234375
+            ],
+            "fontSize": 8.0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "empty-forms-true-show-false",
+      "input": "empty.odt",
+      "sha256": "fc270a95fb46defb11ae34188ef524cccd99c6eafb797d3c91759d13ba2c8b6e",
+      "format": "pdf:writer_pdf_Export:{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"true\"},\"ExportPlaceholders\":{\"type\":\"boolean\",\"value\":\"false\"}}",
+      "pages": [
+        [
+          {
+            "name": "Widget",
+            "label": "Enter recipient name",
+            "value": "<>",
+            "rect": [
+              124.39900207519531,
+              74.0009765625,
+              134.80099487304688,
+              83.5989990234375
+            ],
+            "fontSize": 8.0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "empty-forms-false-show-true",
+      "input": "empty.odt",
+      "sha256": "fc270a95fb46defb11ae34188ef524cccd99c6eafb797d3c91759d13ba2c8b6e",
+      "format": "pdf:writer_pdf_Export:{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"false\"},\"ExportPlaceholders\":{\"type\":\"boolean\",\"value\":\"true\"}}",
+      "pages": [
+        []
+      ]
+    },
+    {
+      "id": "pair-default",
+      "input": "pair.odt",
+      "sha256": "7367c49fbdae4979e4a9b446a248ba85194b3ff9a321e1938ae5b68791e912da",
+      "format": "pdf",
+      "pages": [
+        []
+      ]
+    },
+    {
+      "id": "pair-forms-false",
+      "input": "pair.odt",
+      "sha256": "7367c49fbdae4979e4a9b446a248ba85194b3ff9a321e1938ae5b68791e912da",
+      "format": "pdf:writer_pdf_Export:{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"false\"}}",
+      "pages": [
+        []
+      ]
+    },
+    {
+      "id": "pair-forms-true",
+      "input": "pair.odt",
+      "sha256": "7367c49fbdae4979e4a9b446a248ba85194b3ff9a321e1938ae5b68791e912da",
+      "format": "pdf:writer_pdf_Export:{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"true\"}}",
+      "pages": [
+        [
+          {
+            "name": "Widget",
+            "label": "First name",
+            "value": "<NAME>",
+            "rect": [
+              124.39900207519531,
+              74.0009765625,
+              163.6009979248047,
+              83.5989990234375
+            ],
+            "fontSize": 8.0
+          },
+          {
+            "name": "_2",
+            "label": "Last name",
+            "value": "<NAME>",
+            "rect": [
+              203.5989990234375,
+              74.0009765625,
+              242.80099487304688,
+              83.5989990234375
+            ],
+            "fontSize": 8.0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "pair-forms-true-show-true",
+      "input": "pair.odt",
+      "sha256": "7367c49fbdae4979e4a9b446a248ba85194b3ff9a321e1938ae5b68791e912da",
+      "format": "pdf:writer_pdf_Export:{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"true\"},\"ExportPlaceholders\":{\"type\":\"boolean\",\"value\":\"true\"}}",
+      "pages": [
+        [
+          {
+            "name": "Widget",
+            "label": "First name",
+            "value": "<NAME>",
+            "rect": [
+              124.39900207519531,
+              74.0009765625,
+              163.6009979248047,
+              83.5989990234375
+            ],
+            "fontSize": 8.0
+          },
+          {
+            "name": "_2",
+            "label": "Last name",
+            "value": "<NAME>",
+            "rect": [
+              203.5989990234375,
+              74.0009765625,
+              242.80099487304688,
+              83.5989990234375
+            ],
+            "fontSize": 8.0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "pair-forms-true-show-false",
+      "input": "pair.odt",
+      "sha256": "7367c49fbdae4979e4a9b446a248ba85194b3ff9a321e1938ae5b68791e912da",
+      "format": "pdf:writer_pdf_Export:{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"true\"},\"ExportPlaceholders\":{\"type\":\"boolean\",\"value\":\"false\"}}",
+      "pages": [
+        [
+          {
+            "name": "Widget",
+            "label": "First name",
+            "value": "<NAME>",
+            "rect": [
+              124.39900207519531,
+              74.0009765625,
+              163.6009979248047,
+              83.5989990234375
+            ],
+            "fontSize": 8.0
+          },
+          {
+            "name": "_2",
+            "label": "Last name",
+            "value": "<NAME>",
+            "rect": [
+              203.5989990234375,
+              74.0009765625,
+              242.80099487304688,
+              83.5989990234375
+            ],
+            "fontSize": 8.0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "pair-forms-false-show-true",
+      "input": "pair.odt",
+      "sha256": "7367c49fbdae4979e4a9b446a248ba85194b3ff9a321e1938ae5b68791e912da",
+      "format": "pdf:writer_pdf_Export:{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"false\"},\"ExportPlaceholders\":{\"type\":\"boolean\",\"value\":\"true\"}}",
+      "pages": [
+        []
+      ]
+    },
+    {
+      "id": "plain-default",
+      "input": "plain.odt",
+      "sha256": "18e978c5e33b0a9e352d6789ab6c5086f9f2db9b8a4a58d0030ee69d7f960b56",
+      "format": "pdf",
+      "pages": [
+        []
+      ]
+    },
+    {
+      "id": "plain-forms-false",
+      "input": "plain.odt",
+      "sha256": "18e978c5e33b0a9e352d6789ab6c5086f9f2db9b8a4a58d0030ee69d7f960b56",
+      "format": "pdf:writer_pdf_Export:{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"false\"}}",
+      "pages": [
+        []
+      ]
+    },
+    {
+      "id": "plain-forms-true",
+      "input": "plain.odt",
+      "sha256": "18e978c5e33b0a9e352d6789ab6c5086f9f2db9b8a4a58d0030ee69d7f960b56",
+      "format": "pdf:writer_pdf_Export:{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"true\"}}",
+      "pages": [
+        []
+      ]
+    },
+    {
+      "id": "plain-forms-true-show-true",
+      "input": "plain.odt",
+      "sha256": "18e978c5e33b0a9e352d6789ab6c5086f9f2db9b8a4a58d0030ee69d7f960b56",
+      "format": "pdf:writer_pdf_Export:{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"true\"},\"ExportPlaceholders\":{\"type\":\"boolean\",\"value\":\"true\"}}",
+      "pages": [
+        []
+      ]
+    },
+    {
+      "id": "plain-forms-true-show-false",
+      "input": "plain.odt",
+      "sha256": "18e978c5e33b0a9e352d6789ab6c5086f9f2db9b8a4a58d0030ee69d7f960b56",
+      "format": "pdf:writer_pdf_Export:{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"true\"},\"ExportPlaceholders\":{\"type\":\"boolean\",\"value\":\"false\"}}",
+      "pages": [
+        []
+      ]
+    },
+    {
+      "id": "plain-forms-false-show-true",
+      "input": "plain.odt",
+      "sha256": "18e978c5e33b0a9e352d6789ab6c5086f9f2db9b8a4a58d0030ee69d7f960b56",
+      "format": "pdf:writer_pdf_Export:{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"false\"},\"ExportPlaceholders\":{\"type\":\"boolean\",\"value\":\"true\"}}",
+      "pages": [
+        []
+      ]
+    },
+    {
+      "id": "two-pages-last",
+      "input": "two-pages.odt",
+      "sha256": "3db3ec13182cf0dcdfa75dc352344018d8952e6f8115016440658dbe906e6e7d",
+      "format": "pdf:writer_pdf_Export:{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"true\"},\"PageRange\":{\"type\":\"string\",\"value\":\"2\"}}",
+      "pages": [
+        [
+          {
+            "name": "Widget",
+            "label": "Second page name",
+            "value": "<LAST>",
+            "rect": [
+              167.5989990234375,
+              74.0009765625,
+              206.80099487304688,
+              83.5989990234375
+            ],
+            "fontSize": 8.0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "two-pages-first",
+      "input": "two-pages.odt",
+      "sha256": "3db3ec13182cf0dcdfa75dc352344018d8952e6f8115016440658dbe906e6e7d",
+      "format": "pdf:writer_pdf_Export:{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"true\"},\"PageRange\":{\"type\":\"string\",\"value\":\"1\"}}",
+      "pages": [
+        [
+          {
+            "name": "Widget",
+            "label": "First page name",
+            "value": "<NAME>",
+            "rect": [
+              167.5989990234375,
+              74.0009765625,
+              206.80099487304688,
+              83.5989990234375
+            ],
+            "fontSize": 8.0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "two-pages-repeat",
+      "input": "two-pages.odt",
+      "sha256": "3db3ec13182cf0dcdfa75dc352344018d8952e6f8115016440658dbe906e6e7d",
+      "format": "pdf:writer_pdf_Export:{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"true\"},\"PageRange\":{\"type\":\"string\",\"value\":\"2,1,2\"}}",
+      "pages": [
+        [
+          {
+            "name": "Widget",
+            "label": "Second page name",
+            "value": "<LAST>",
+            "rect": [
+              167.5989990234375,
+              74.0009765625,
+              206.80099487304688,
+              83.5989990234375
+            ],
+            "fontSize": 8.0
+          }
+        ],
+        [
+          {
+            "name": "_2",
+            "label": "First page name",
+            "value": "<NAME>",
+            "rect": [
+              167.5989990234375,
+              74.0009765625,
+              206.80099487304688,
+              83.5989990234375
+            ],
+            "fontSize": 8.0
+          }
+        ],
+        [
+          {
+            "name": "_3",
+            "label": "Second page name",
+            "value": "<LAST>",
+            "rect": [
+              167.5989990234375,
+              74.0009765625,
+              206.80099487304688,
+              83.5989990234375
+            ],
+            "fontSize": 8.0
+          }
+        ]
+      ]
+    },
+    {
+      "id": "two-pages-last-no-forms",
+      "input": "two-pages.odt",
+      "sha256": "3db3ec13182cf0dcdfa75dc352344018d8952e6f8115016440658dbe906e6e7d",
+      "format": "pdf:writer_pdf_Export:{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"false\"},\"PageRange\":{\"type\":\"string\",\"value\":\"2\"}}",
+      "pages": [
+        []
+      ]
+    },
+    {
+      "id": "image-forms-true",
+      "input": "image.odt",
+      "sha256": "7601e65bd4bb6645d8003a4f648803a0376f405e6fd6f12bfe293ddeb5054a40",
+      "format": "pdf:writer_pdf_Export:{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"true\"}}",
+      "pages": [
+        []
+      ]
+    },
+    {
+      "id": "image-forms-true-show-true",
+      "input": "image.odt",
+      "sha256": "7601e65bd4bb6645d8003a4f648803a0376f405e6fd6f12bfe293ddeb5054a40",
+      "format": "pdf:writer_pdf_Export:{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"true\"},\"ExportPlaceholders\":{\"type\":\"boolean\",\"value\":\"true\"}}",
+      "pages": [
+        []
+      ]
+    },
+    {
+      "id": "table-forms-true",
+      "input": "table.odt",
+      "sha256": "a90eb134fc8dffb3de88d666ff6371e3f14a85f25b451c7f27a97b79d8c84a70",
+      "format": "pdf:writer_pdf_Export:{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"true\"}}",
+      "pages": [
+        []
+      ]
+    },
+    {
+      "id": "table-forms-true-show-true",
+      "input": "table.odt",
+      "sha256": "a90eb134fc8dffb3de88d666ff6371e3f14a85f25b451c7f27a97b79d8c84a70",
+      "format": "pdf:writer_pdf_Export:{\"ExportFormFields\":{\"type\":\"boolean\",\"value\":\"true\"},\"ExportPlaceholders\":{\"type\":\"boolean\",\"value\":\"true\"}}",
+      "pages": [
+        []
+      ]
+    }
+  ]
+}

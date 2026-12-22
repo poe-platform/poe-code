@@ -90,7 +90,7 @@ export function parseSofficeArguments(argv: readonly string[], cwd: string): Sof
       if (data && typeof data === "object" && !Array.isArray(data)) {
         const supported = ["PageRange", "SelectPdfVersion", "ExportBookmarks", "ExportBookmarksToPDFDestination", "InitialView", "PageLayout", "Magnification", "Zoom",
           "Watermark", "TiledWatermark", "WatermarkColor", "WatermarkFontName", "WatermarkFontHeight", "WatermarkRotateAngle",
-          "UseTaggedPDF", "EncryptFile", "DocumentOpenPassword", "SinglePageSheets", "IsSkipEmptyPages", "ExportNotes", "ExportPlaceholders",
+          "UseTaggedPDF", "EncryptFile", "DocumentOpenPassword", "SinglePageSheets", "IsSkipEmptyPages", "ExportNotes", "ExportPlaceholders", "ExportFormFields",
           "UseLosslessCompression", "Quality", "ReduceImageResolution", "MaxImageResolution", "ExportHiddenSlides", "ExportNotesPages", "ExportOnlyNotesPages",
           "ConvertOOoTargetToPDFTarget"];
         const unsupported = Object.keys(data).find(key => !supported.includes(key));

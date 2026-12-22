@@ -461,6 +461,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
       const token = await index.token(at);
       let placeholderRun: SofficeSnapshot | undefined;
+      let placeholderDescription: SofficeSnapshot | undefined;
       if (token.kind === "start-name" && await index.name(token.range) === "placeholder") {
         for await (const field of index.elements(at, end, ["placeholder"], true)) {
           if (await attribute(field, "placeholder-type") === "text") {
@@ -482,6 +483,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             }
             await storage.append(Uint8Array.of(62));
             placeholderRun = {position, size: label.size + 2};
+            const description = await index.attribute(field, "description");
+            if (description) placeholderDescription = await retainXmlText(storage, xml.read(description), signal, false);
           }
           break;
         }
@@ -1036,6 +1039,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
               // RTF distinguishes omitted kerning from an authored false value.
               autoKerningAbsent: blocks.authoredOdtTabStops && autoKerning === undefined ? true : undefined,
               placeholder: placeholder || undefined,
+              placeholderField: placeholderRun ? {value: placeholderRun, description: placeholderDescription} : undefined,
               strike: runStrike === "/" || runStrike === "X" ? runStrike : undefined,
               portionStart: run.size ? portionStart : undefined,
               bibliographyIdentifier,

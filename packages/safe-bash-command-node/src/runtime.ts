@@ -135,8 +135,10 @@ const fileURLToPath = value => {
   if (parsed.pathname.toLowerCase().includes('%2f')) throw urlError('ERR_INVALID_FILE_URL_PATH','Encoded slashes are not allowed');
   return decodeURIComponent(parsed.pathname);
 };
+let pathDecoder;
 const filePath = value => {
   if (value instanceof URL) value = fileURLToPath(value);
+  if (value instanceof Uint8Array) value = (pathDecoder ??= new TextDecoder('utf-8', {fatal:true,ignoreBOM:true})).decode(value);
   if (typeof value !== 'string' || value.includes('\0')) throw new TypeError('Expected a virtual path');
   return value;
 };

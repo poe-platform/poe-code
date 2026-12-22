@@ -16312,10 +16312,9 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                         const delay = (prior.delay?.[(prior as MagickImage)[magickInput]?.sceneIdx ?? 0] ?? 0) +
                             (current.delay?.[(current as MagickImage)[magickInput]?.sceneIdx ?? 0] ?? 0);
                         const survivor = optimizePlus ? prior : current;
-                        // Merged pauses use centiseconds; RemoveDuplicateLayers first counts at the preceding rate.
+                        // Normalize each merged pause to centiseconds before merging another frame.
                         const ticksPerSecond = 100;
-                        const delayTicks = optimizePlus ? Math.floor(delay / 10)
-                            : Math.floor(delay * ((prior as MagickImage)[magickInput]?.ticksPerSecond ?? prior.ticksPerSecond ?? 100) / 1000);
+                        const delayTicks = Math.floor(delay / 10);
                         frames[frames.length - 1] = { ...survivor, ticksPerSecond, delayTicks,
                             [magickInput]: { ...(survivor as MagickImage)[magickInput], ticksPerSecond, delayTicks },
                             delay: Array(survivor.delay?.length ?? 1).fill(delayTicks * 10) };
@@ -20809,10 +20808,9 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                             const delay = (await prior.storedDelay?.at(priorScene, { signal }) ?? prior.delay?.[priorScene] ?? 0) +
                                 (await current.storedDelay?.at(scene, { signal }) ?? current.delay?.[scene] ?? 0);
                             const survivor = optimizePlus ? prior : current;
-                            // Merged pauses use centiseconds; RemoveDuplicateLayers first counts at the preceding rate.
+                            // Normalize each merged pause to centiseconds before merging another frame.
                             const ticksPerSecond = 100;
-                            const delayTicks = optimizePlus ? Math.floor(delay / 10)
-                                : Math.floor(delay * (prior[magickInput]?.ticksPerSecond ?? prior.ticksPerSecond ?? 100) / 1000);
+                            const delayTicks = Math.floor(delay / 10);
                             await frames.set(frames.length - 1, { ...survivor, ticksPerSecond, delayTicks,
                                 [magickInput]: { ...survivor[magickInput], ticksPerSecond, delayTicks }, storedDelay: {
                                     length: survivor.storedDelay?.length ?? survivor.delay?.length ?? 1,

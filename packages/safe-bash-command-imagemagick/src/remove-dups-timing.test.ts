@@ -3,16 +3,15 @@ import { decodeImage } from "@poe-code/image-ast/portable";
 
 import { runMagickCliSync } from "./index.js";
 
-// Native RemoveDuplicateLayers converts the summed milliseconds using the
-// preceding frame's tick rate, then stores that count at 100 ticks per second.
+// ImageMagick 7.1.2-37 normalizes summed milliseconds to 100 ticks per second.
 
   it.each([
-    { rates: ["4x20", "4x20"], remove: true, ticks: [8, 10], delays: [80, 100] },
-    { rates: ["4x20", ""], remove: true, ticks: [8, 10], delays: [80, 100] },
-    { rates: ["4x50", "4x50"], remove: true, ticks: [8, 10], delays: [80, 100] },
+    { rates: ["4x20", "4x20"], remove: true, ticks: [40, 10], delays: [400, 100] },
+    { rates: ["4x20", ""], remove: true, ticks: [40, 10], delays: [400, 100] },
+    { rates: ["4x50", "4x50"], remove: true, ticks: [16, 10], delays: [160, 100] },
     { rates: ["4x100", "4x100"], remove: true, ticks: [8, 10], delays: [80, 100] },
-    { rates: ["4x20", "4x20", "4x20"], remove: true, ticks: [28, 10], delays: [280, 100] },
-    { rates: ["4x20", "7x50"], remove: true, ticks: [6, 10], delays: [60, 100] },
+    { rates: ["4x20", "4x20", "4x20"], remove: true, ticks: [60, 10], delays: [600, 100] },
+    { rates: ["4x20", "7x50"], remove: true, ticks: [34, 10], delays: [340, 100] },
     { rates: ["4x20", "4x20"], remove: false, ticks: [4, 4, 10], delays: [200, 200, 100] },
   ])(`serializes duplicate timing (sync): $rates remove=$remove`, async ({ rates, remove, ticks, delays }) => {
     for (const format of ["gif", "miff", "info"]) {

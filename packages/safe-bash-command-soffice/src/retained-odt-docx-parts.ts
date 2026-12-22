@@ -11,6 +11,8 @@ import type { SofficeSnapshot } from "./retained-input.js";
 /** Package relationships share one directory; media remain in the bounded store. */
 export class OdtDocxParts {
   readonly metadata: Record<string, string> = {...docxMetadata};
+  /** Link occurrences are bounded by page-story content; targets stay in storage. */
+  readonly storyLinks = new Map<"header" | "footer", SofficeSnapshot[]>();
   chapterStyles?: AsyncIterable<Uint8Array>;
   documentCustom?: SofficeSnapshot | undefined;
   readonly userVariables: SpanMap;
@@ -203,6 +205,20 @@ export class OdtDocxParts {
     const links = this.links, linkCount = this.linkCount;
     const records = this.records, count = this.count, numbering = this.numbering, listCount = this.listCount;
     const comments = this.comments, commentCount = this.commentCount;
+    for (const [kind, links] of this.storyLinks) yield {name: `word/_rels/${kind}1.xml.rels`, source: (async function* () {
+      yield encoder.encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">');
+      for (const [index, target] of links.entries()) {
+        yield encoder.encode(`<Relationship Id="link${index + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" TargetMode="External" Target="`);
+        const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+        for (let offset = 0; offset < target.size; offset += 2048) {
+          signal.throwIfAborted();
+          const bytes = await storage.read(target.position + offset, Math.min(2048, target.size - offset));
+          yield encoder.encode(escapeHtmlText(decoder.decode(bytes, {stream: true})).replaceAll('"', "&quot;"));
+        }
+        yield encoder.encode(escapeHtmlText(decoder.decode()).replaceAll('"', "&quot;") + '"/>');
+      }
+      yield encoder.encode("</Relationships>");
+    })()};
     if (commentCount) yield {name: "word/comments.xml", source: (async function* () {
       yield encoder.encode('<w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">');
       for (let id = 0; id < commentCount; id++) {

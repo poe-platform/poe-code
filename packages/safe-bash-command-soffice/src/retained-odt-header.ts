@@ -201,11 +201,13 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
       let smallCaps = Boolean(resolved.smallCaps), hidden = Boolean(resolved.hidden), size = resolved.size ?? 12, bold = Boolean(resolved.bold), italic = Boolean(resolved.italic), underline = resolved.underline ?? false, strike: boolean | "double" = resolved.strike === "double" ? "double" : Boolean(resolved.strike);
       let scope = -1;
       let odtPaintPortion: number | undefined;
+      let storyHref: SofficeSnapshot | undefined, hyperlinkEnd = -1;
       for (let index = paragraph.open + 1; index < paragraph.end; index++) {
+        if (index >= hyperlinkEnd) storyHref = undefined;
         const token = await styles.token(index);
         const color = await colors.get(BigInt(index));
         // Writer uses a Latin serif default when no family is authored or inherited.
-        const style = {...(odtPaintPortion === undefined ? {} : {odtPaintPortion}), size, bold, italic, underline, strike, smallCaps, color: color ? (Number(color) - 1).toString(16).padStart(6, "0") : undefined, fontFamily: docxFontFamilies[Number(await families.get(BigInt(index))) - 1] ?? "Times-Roman" as const};
+        const style = {storyHref, ...(odtPaintPortion === undefined ? {} : {odtPaintPortion}), size, bold, italic, underline, strike, smallCaps, color: color ? (Number(color) - 1).toString(16).padStart(6, "0") : undefined, fontFamily: docxFontFamilies[Number(await families.get(BigInt(index))) - 1] ?? "Times-Roman" as const};
         if (token.kind === "text" || token.kind === "cdata") {
           if (hidden) continue;
           const decoder = new TextDecoder();
@@ -213,6 +215,21 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
           story.add(decoder.decode(), style);
         } else if (token.kind === "start-name") {
           const name = await styles.name(token.range), first = index;
+          if (name === "a") for await (const link of styles.elements(first, paragraph.end, [name], true)) {
+            const href = await styles.attribute(link, "href");
+            if (href && link.open < link.end) {
+              const position = storage.allocate(0);
+              let size = 0;
+              for await (const bytes of styles.xml.value(href, true)) {
+                signal.throwIfAborted();
+                await storage.append(bytes); size += bytes.length;
+              }
+              // Internal bookmark anchors are handled separately from external links.
+              if (size && (await storage.read(position, 1))[0] !== 35) storyHref = {position, size};
+              hyperlinkEnd = link.end;
+            }
+            break;
+          }
           if (name === "chapter") {
             for await (const field of styles.elements(first, paragraph.end, [name], true)) {
               const read = async (attribute: string) => {

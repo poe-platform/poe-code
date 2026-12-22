@@ -203,10 +203,21 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       for (const kind of ["header", "footer"] as const) {
         const story = page.stories?.[kind];
         if (!story?.length) continue;
+        const links: SofficeSnapshot[] = [];
         const render = async (parts: typeof story): Promise<string> => {
           let body = "", paragraph = "", table = false;
+          let hyperlink: SofficeSnapshot | undefined;
           for (const part of parts) {
             signal.throwIfAborted();
+            const href = ("text" in part && !part.paragraphEnd || "field" in part) ? part.storyHref : undefined;
+            if (hyperlink !== href) {
+              if (hyperlink) paragraph += "</w:hyperlink>";
+              hyperlink = href;
+              if (href) {
+                links.push(href);
+                paragraph += `<w:hyperlink xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="link${links.length}">`;
+              }
+            }
             if (table && (!("row" in part) || !part.continuesTable)) { body += "</w:tbl>"; table = false; }
             if ("row" in part) {
               if (!table) {
@@ -258,11 +269,13 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
               }
             }
           }
+          if (hyperlink) paragraph += "</w:hyperlink>";
           if (paragraph) body += `<w:p>${paragraph}</w:p>`;
           if (table) body += "</w:tbl>";
           return body;
         };
         const body = await render(story);
+        if (links.length) options.docx.storyLinks.set(kind, links);
         const tag = kind === "header" ? "hdr" : "ftr";
         options.docx.metadata[`word/${kind}1.xml`] = `<?xml version="1.0" encoding="UTF-8"?><w:${tag} xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${body}</w:${tag}>`;
         options.docx.metadata["[Content_Types].xml"] = options.docx.metadata["[Content_Types].xml"]!.replace("</Types>", `<Override PartName="/word/${kind}1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${kind}+xml"/></Types>`);

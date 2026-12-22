@@ -1,5 +1,6 @@
 import { ffmpegColors } from "./colors.js";
 import type { MediaAstPlugin } from "@poe-code/mp4-ast";
+import decoderDescriptions from "./decoder-descriptions.json" with { type: "json" };
 import { codecCapabilities } from "./codec-capabilities.js";
 import { programVersion } from "./reports.js";
 import { mediaFilters } from "./filters.js";
@@ -51,6 +52,19 @@ SOFTWARE.
 
 Third-party components retain their own licenses; see the package LICENSE and dependency notices.
 `;
+  }
+
+  if ((flag === "-h" || flag === "-?" || flag === "-help" || flag === "--help") && target?.startsWith("decoder=")) {
+    const name = target.slice("decoder=".length);
+    const supported = plugins.some(plugin => plugin.canDemux &&
+      [...plugin.supportedVideoCodecs, ...plugin.supportedAudioCodecs, ...plugin.supportedSubtitleCodecs ?? []]
+        .some(codec => codecCapabilities.get(codec)?.decoders.includes(name)));
+    if (!supported) return `Unknown decoder '${name}'.\n`;
+    const description = decoderDescriptions[name as keyof typeof decoderDescriptions] ?? name;
+    // Native AVCodec buffer allocation, parameter-change and threading flags
+    // are not capabilities of the portable pixel/PCM/text implementation.
+    return [`Decoder ${name} [${description}]:`, "    General capabilities: none",
+      "    Threading capabilities: none", ""].join("\n");
   }
 
   if (flag === "-buildconf") {

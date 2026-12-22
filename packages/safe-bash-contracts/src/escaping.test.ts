@@ -2,6 +2,66 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { escapeText, quoteShellOperand, writeDiagnostic } from "./escaping.js";
 
+test("display escaping does not allocate encoder buffers for ASCII", t => {
+  const encode = t.mock.method(TextEncoder.prototype, "encode");
+  const value = "history message".repeat(2048) + "\n\0\b\t\v\f\r\\\x1b\x7f";
+  assert.equal(escapeText(value, "display"), "history message".repeat(2048) + "\\n\\000\\b\\t\\v\\f\\r\\\\\\033\\177");
+  assert.equal(encode.mock.callCount(), 0);
+});
+
+test("escaping preserves output and per-fragment budgets across batches", () => {
+  for (const mode of ["display", "diagnostic"] as const) {
+    for (const length of [1023, 1024, 1025, 2048]) {
+      const sizes: number[] = [];
+      const prefix = "x".repeat(length);
+      const result = escapeText(prefix + "é🙂\ud800\udc00\ud800\n\\\u009b", mode, bytes => sizes.push(bytes));
+      const suffix = mode === "display"
+        ? "\\303\\251\\360\\237\\231\\202\\360\\220\\200\\200\\357\\277\\275\\n\\\\\\302\\233"
+        : "é🙂\ud800\udc00\ud800\n\\\\302\\233";
+      assert.equal(result, prefix + suffix);
+      assert.deepEqual(sizes.slice(0, length), Array.from({ length }, (_, index) => index + 1));
+      assert.deepEqual(sizes.slice(length).map(bytes => bytes - length), mode === "display"
+        ? [4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 54, 56, 60, 64]
+        : [2, 6, 10, 13, 14, 15, 19, 23]);
+    }
+  }
+});
+
+test("output limits stop at the rejected fragment around batch boundaries", () => {
+  const reason = new Error("output limit");
+  for (const mode of ["display", "diagnostic"] as const) {
+    for (const limit of [1023, 1024, 1025]) {
+      const sizes: number[] = [];
+      assert.throws(() => escapeText("x".repeat(1024) + "\0tail", mode, bytes => {
+        sizes.push(bytes);
+        if (bytes > limit) throw reason;
+      }), error => error === reason);
+      assert.equal(sizes.at(-1), limit === 1023 ? 1024 : 1028);
+      assert.equal(sizes.length, limit === 1023 ? 1024 : 1025);
+    }
+  }
+});
+
+test("clean strings keep a single output budget callback", () => {
+  for (const value of ["", "clean history".repeat(2048)]) {
+    const sizes: number[] = [];
+    assert.equal(escapeText(value, "display", bytes => sizes.push(bytes)), value);
+    assert.deepEqual(sizes, [value.length]);
+  }
+});
+
+test("diagnostic writes stop when the sink aborts", async () => {
+  const controller = new AbortController(), reason = new Error("sink aborted");
+  const chunks: Uint8Array[] = [];
+  await assert.rejects(writeDiagnostic({ async write(bytes) {
+    chunks.push(bytes.slice());
+    controller.abort(reason);
+  } }, "x".repeat(16383) + "\0tail", controller.signal), error => error === reason);
+  assert.deepEqual(chunks.map(bytes => bytes.byteLength), [16383]);
+  assert.equal(new TextDecoder().decode(chunks[0]), "x".repeat(16383));
+  await assert.rejects(writeDiagnostic({ async write() { assert.fail("aborted sink called"); } }, "text", controller.signal), error => error === reason);
+});
+
 test("diagnostic escaping preserves UTF-8 budgets without Node Buffer", async () => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "Buffer")!;
   Object.defineProperty(globalThis, "Buffer", { configurable: true, writable: true, value: undefined });

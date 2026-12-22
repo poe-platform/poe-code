@@ -10,6 +10,8 @@ function* parts(value: string, mode: "display" | "diagnostic"): Generator<string
     const point = character.codePointAt(0)!;
     if (mode === "diagnostic" && (point === 9 || point === 10 || point >= 32 && (point < 127 || point > 159))) {
       yield character;
+    } else if (point < 128) {
+      yield controls[point] ?? (point >= 32 && point < 127 ? character : `\\${point.toString(8).padStart(3, "0")}`);
     } else {
       for (const byte of encoder.encode(character)) {
         yield controls[byte] ?? (byte >= 32 && byte < 127 ? String.fromCharCode(byte) : `\\${byte.toString(8).padStart(3, "0")}`);
@@ -32,12 +34,17 @@ export function escapeText(value: string, mode: "display" | "diagnostic", checkO
     return value;
   }
   let result = "", bytes = 0;
+  const batch: string[] = [];
   for (const part of parts(value, mode)) {
     bytes += shellValueByteLength(part);
     checkOutput?.(bytes);
-    result += part;
+    batch.push(part);
+    if (batch.length === 1024) {
+      result += batch.join("");
+      batch.length = 0;
+    }
   }
-  return result;
+  return result + batch.join("");
 }
 
 /** GNU shell-escape-always operand quoting; C locale unless UTF-8 is enabled. */

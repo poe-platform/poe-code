@@ -88,11 +88,11 @@ it("keeps unknown instructions and unresolved dropdown metadata as cached text",
     + dropdown("FORMDROPDOWN", "", run("Missing "))
     + dropdown("FORMDROPDOWN", entry, run("Range"), '<w:result w:val="9"/>')), "Unknown Extra Long Missing Range");
 });
-it("preserves the existing txt dropdown cache behavior", async () => {
+it("omits the legacy dropdown cache from TXT", async () => {
   const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-legacy-dropdown/dropdown.docx", import.meta.url)));
   const files = new Map([["/source.docx", input]]), result = await runSofficeCli(["--convert-to", "txt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.ok(new TextDecoder().decode(files.get("/source.txt")).includes("STALE"));
+  assert.equal(new TextDecoder().decode(files.get("/source.txt")), "Before  After\nUnchanged ordinary text.\n");
   assert.deepEqual(files.get("/source.docx"), input);
 });
 

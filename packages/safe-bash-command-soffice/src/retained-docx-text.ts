@@ -921,6 +921,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           autoNumberDisplay = await autoNumberPdf(fields.document, run.end + 1, element.end);
         }
         if (type === "separate" && plainText && fields.autoNumber()) fields.suppress = true;
+        if (type === "separate" && plainText && fields.dropdown !== undefined) fields.suppress = true;
         if (type === "separate" && fields.customProperty && documentBlocks) {
           const {property, id, fixed} = fields.customProperty;
           const custom = await customField(property, id, fixed);

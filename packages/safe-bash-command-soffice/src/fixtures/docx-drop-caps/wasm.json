@@ -1,0 +1,108 @@
+[
+  {
+    "name": "docx-drop-caps-arial-distance6",
+    "dropCap": {
+      "lines": "3",
+      "distance": "0.0835in"
+    }
+  },
+  {
+    "name": "docx-drop-caps-arial-margin3",
+    "dropCap": {
+      "lines": "3"
+    }
+  },
+  {
+    "name": "docx-drop-caps-arial-one-line",
+    "dropCap": null
+  },
+  {
+    "name": "docx-drop-caps-arial-plain",
+    "dropCap": null
+  },
+  {
+    "name": "docx-drop-caps-arial-styled-letter",
+    "dropCap": {
+      "lines": "3"
+    }
+  },
+  {
+    "name": "docx-drop-caps-arial-three-lines",
+    "dropCap": {
+      "lines": "3"
+    }
+  },
+  {
+    "name": "docx-drop-caps-arial-two-letters",
+    "dropCap": {
+      "lines": "3",
+      "length": "2"
+    }
+  },
+  {
+    "name": "docx-drop-caps-arial-two-lines",
+    "dropCap": {
+      "lines": "2"
+    }
+  },
+  {
+    "name": "docx-drop-caps-arial-whole-word",
+    "dropCap": {
+      "lines": "3",
+      "length": "5"
+    }
+  },
+  {
+    "name": "docx-drop-caps-times-distance6",
+    "dropCap": {
+      "lines": "3",
+      "distance": "0.0835in"
+    }
+  },
+  {
+    "name": "docx-drop-caps-times-margin3",
+    "dropCap": {
+      "lines": "3"
+    }
+  },
+  {
+    "name": "docx-drop-caps-times-one-line",
+    "dropCap": null
+  },
+  {
+    "name": "docx-drop-caps-times-plain",
+    "dropCap": null
+  },
+  {
+    "name": "docx-drop-caps-times-styled-letter",
+    "dropCap": {
+      "lines": "3"
+    }
+  },
+  {
+    "name": "docx-drop-caps-times-three-lines",
+    "dropCap": {
+      "lines": "3"
+    }
+  },
+  {
+    "name": "docx-drop-caps-times-two-letters",
+    "dropCap": {
+      "lines": "3",
+      "length": "2"
+    }
+  },
+  {
+    "name": "docx-drop-caps-times-two-lines",
+    "dropCap": {
+      "lines": "2"
+    }
+  },
+  {
+    "name": "docx-drop-caps-times-whole-word",
+    "dropCap": {
+      "lines": "3",
+      "length": "5"
+    }
+  }
+]

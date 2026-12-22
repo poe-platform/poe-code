@@ -2842,7 +2842,34 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     };
     let firstInSection = true;
     async function* blocks() {
+      // Word stores the initial in a separate paragraph. Keep only its XML
+      // range until the body paragraph arrives; run styles retain source offsets.
+      let pending: {block: OfficeElement; lines: number; length: number; distance: number} | undefined;
       for await (const block of xml.elements(0, xml.count, ["p", "tbl"], !!documentBlocks || plainText)) {
+        let cap: {lines: number; length: number; distance: number} | undefined;
+        if (documentBlocks?.preserveTextCase && !pdf && await xml.name(block.name) === "p") {
+          for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"], true))
+            for await (const frame of xml.elements(properties.open + 1, properties.end, ["framePr"], true)) {
+              const kind = await fieldValue(await xml.attribute(frame, "dropCap"));
+              if (kind !== "drop" && kind !== "margin") continue;
+              const lines = Number(await fieldValue(await xml.attribute(frame, "lines")));
+              const distance = Number(await fieldValue(await xml.attribute(frame, "hSpace")));
+              if (!Number.isSafeInteger(lines) || lines < 0 || !Number.isSafeInteger(distance) || distance < 0)
+                throw new Error("Invalid DOCX drop-cap properties");
+              let length = 0;
+              for await (const run of xml.elements(block.open + 1, block.end, ["t"], true)) {
+                const decoder = new TextDecoder();
+                for await (const bytes of read(await runText(xml, run))) length += decoder.decode(bytes, {stream: true}).length;
+                length += decoder.decode().length;
+              }
+              if (length) cap = {lines, length, distance};
+            }
+        }
+        if (pending && (cap || await xml.name(block.name) !== "p" || !currentSection.done && block.first > currentSection.value.end)) {
+          yield {block: pending.block, dropCap: undefined};
+          pending = undefined;
+          firstInSection = false;
+        }
         if (documentBlocks) while (!currentSection.done && block.first > currentSection.value.end) {
           await emitEndnotes(true);
           sectionIndex++;
@@ -2854,11 +2881,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
 
         if (documentBlocks && await xml.name(block.name) === "tbl" && await paragraphProperties?.breaks.get(BigInt(block.first)))
           await documentBlocks.addPageBreak(true);
-        yield block;
+        if (cap) {pending = {block, ...cap}; continue;}
+        yield {block, dropCap: pending};
+        pending = undefined;
         firstInSection = false;
       }
+      if (pending) yield {block: pending.block, dropCap: undefined};
     }
-    for await (const block of blocks()) {
+    for await (const {block, dropCap} of blocks()) {
       if (await xml.name(block.name) === "tbl") {
         await closeLists();
         const table = new RetainedSpans(storage, signal); let rows = 0;
@@ -3335,9 +3365,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (anchorOnly) await documentBlocks!.paragraph({position: 0, size: 0}, paragraphHeading, undefined, 0, alignment, indent, tabStops);
         async function* segments() {
           if (!documentBlocks) { yield {element: block, pageBreak: undefined}; return; }
-          let first = block.open;
+          let first = dropCap?.block.open ?? block.open;
           let pending: {first: number; end: number; type: string} | undefined;
-          for await (const item of xml.elements(block.open + 1, block.end, ["drawing", "pict", "br", "cr", "oMathPara", "oMath", "t", "tab", "sym", "noBreakHyphen", "softHyphen", "fldSimple", "fldChar", ...resolveNotes.keys()], true)) {
+          for await (const item of xml.elements(first + 1, block.end, ["drawing", "pict", "br", "cr", "oMathPara", "oMath", "t", "tab", "sym", "noBreakHyphen", "softHyphen", "fldSimple", "fldChar", ...resolveNotes.keys()], true)) {
             const name = await xml.name(item.name);
             if (name === "br" || name === "cr") {
               const type = await fieldValue(await xml.attribute(item, "type"));
@@ -3392,7 +3422,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           mixedPictures = floatingPicture || mixedPictures && (paragraphPictures === "all" || hasText);
           if (mixedPictures) await addImages(element, false, 0, block.end, true);
-          const value = await text(element, !!documentBlocks, block, paragraphHeading), list = firstSegment ? paragraphList : undefined;
+          const value = await text(element, !!documentBlocks, dropCap ? {...block, open: dropCap.block.open} : block, paragraphHeading), list = firstSegment ? paragraphList : undefined;
           firstSegment = false;
           if (html && list) {
             await closeLists(list.level);
@@ -3529,6 +3559,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (documentBlocks && documentBlocks.snapshot().count === firstBlock)
           await documentBlocks.paragraph({position: 0, size: 0}, paragraphHeading, undefined, 0, alignment, indent, tabStops);
+        if (documentBlocks && dropCap && dropCap.lines >= 2) await documentBlocks.setDropCap(firstBlock!, dropCap);
         if (bodyEnds) for (let index = firstBlock!; index < documentBlocks!.snapshot().count; index++)
           await bodyEnds.set(BigInt(index), BigInt(block.end + 1));
         if (documentBlocks) await documentBlocks.setParagraphFont(firstBlock!, documentBlocks.snapshot().count,

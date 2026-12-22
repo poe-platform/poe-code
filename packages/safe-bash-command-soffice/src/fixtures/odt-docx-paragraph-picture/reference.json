@@ -1,0 +1,149 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2; recorded saved DOCX anchors and PDF rereads, PNG/JPEG on pages 1 and 2",
+  "cases": [
+    {
+      "name": "png-paragraph",
+      "sha256": "5e139125bd478e181954210af72c57a8628bf0a77b90f8c8fa15352600812843",
+      "anchor": {
+        "behindDoc": "0",
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0",
+        "simplePos": "0",
+        "locked": "0",
+        "layoutInCell": "1",
+        "allowOverlap": "1",
+        "relativeHeight": "2"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "paragraph": 0,
+      "paragraphs": [
+        "Alpha  Gamma",
+        "Body marker",
+        "Second page marker"
+      ],
+      "horizontal": {
+        "relativeFrom": "column",
+        "offset": "304800"
+      },
+      "vertical": {
+        "relativeFrom": "paragraph",
+        "offset": "457200"
+      },
+      "mediaSHA256": "195dfc822b3e5ee9dcd7c3b32c55b5bd7d0b50ec2a6dd82b78e69714dc599ea3",
+      "pages": 2
+    },
+    {
+      "name": "png-paragraph2",
+      "sha256": "a1968c6b2dd760f45d27951a68059e6711a0224caab225052286f991d08d6887",
+      "anchor": {
+        "behindDoc": "0",
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0",
+        "simplePos": "0",
+        "locked": "0",
+        "layoutInCell": "1",
+        "allowOverlap": "1",
+        "relativeHeight": "2"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "paragraph": 2,
+      "paragraphs": [
+        "Alpha  Gamma",
+        "Body marker",
+        "Second  page marker"
+      ],
+      "horizontal": {
+        "relativeFrom": "column",
+        "offset": "304800"
+      },
+      "vertical": {
+        "relativeFrom": "paragraph",
+        "offset": "457200"
+      },
+      "mediaSHA256": "195dfc822b3e5ee9dcd7c3b32c55b5bd7d0b50ec2a6dd82b78e69714dc599ea3",
+      "pages": 2
+    },
+    {
+      "name": "jpeg-paragraph",
+      "sha256": "88b63f8292f76af7cd9a69f08aee12d616cea8142c431ffb6e5a47b0c1a9d54a",
+      "anchor": {
+        "behindDoc": "0",
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0",
+        "simplePos": "0",
+        "locked": "0",
+        "layoutInCell": "1",
+        "allowOverlap": "1",
+        "relativeHeight": "2"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "paragraph": 0,
+      "paragraphs": [
+        "Alpha  Gamma",
+        "Body marker",
+        "Second page marker"
+      ],
+      "horizontal": {
+        "relativeFrom": "column",
+        "offset": "304800"
+      },
+      "vertical": {
+        "relativeFrom": "paragraph",
+        "offset": "457200"
+      },
+      "mediaSHA256": "483c50c0c285dad4818e2b91c6a4faf4707cf9e0a5823c234b1b8eeea3d44ac4",
+      "pages": 2
+    },
+    {
+      "name": "jpeg-paragraph2",
+      "sha256": "afb444819f435ffca3dab01937f399a352978790e9308877786ec1f57be2f2f7",
+      "anchor": {
+        "behindDoc": "0",
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0",
+        "simplePos": "0",
+        "locked": "0",
+        "layoutInCell": "1",
+        "allowOverlap": "1",
+        "relativeHeight": "2"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "paragraph": 2,
+      "paragraphs": [
+        "Alpha  Gamma",
+        "Body marker",
+        "Second  page marker"
+      ],
+      "horizontal": {
+        "relativeFrom": "column",
+        "offset": "304800"
+      },
+      "vertical": {
+        "relativeFrom": "paragraph",
+        "offset": "457200"
+      },
+      "mediaSHA256": "483c50c0c285dad4818e2b91c6a4faf4707cf9e0a5823c234b1b8eeea3d44ac4",
+      "pages": 2
+    }
+  ]
+}

@@ -645,6 +645,8 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
     const metadata: Record<string, unknown> = { ...fields };
     if (probe.format?.format_name === "wav" && stream.codec_type === "audio" && stream.codec_name?.startsWith("pcm_"))
       metadata.initial_padding ??= 0;
+    // WAV has no public stream IDs; the parser's track ID is internal.
+    if (probe.format?.format_name === "wav") delete metadata.id;
     if (opts.showPrivateData === false) {
       delete metadata.is_avc;
       delete metadata.nal_length_size;

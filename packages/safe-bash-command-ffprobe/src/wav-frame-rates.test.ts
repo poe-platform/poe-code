@@ -10,13 +10,13 @@ const input = Buffer.concat([
 ]);
 const expected = {
   programs: [], stream_groups: [],
-  streams: [{ index: 0, r_frame_rate: "0/0", avg_frame_rate: "0/0" }]
+  streams: [{ index: 0, channels: 1, r_frame_rate: "0/0", avg_frame_rate: "0/0" }]
 };
 
 for (const options of [[], ["-f", "wav"], ["-count_packets"]]) {
-  it(`reports both zero WAV frame rates (${options.join(" ") || "automatic"})`, async () => {
+  it(`reports zero WAV frame rates without a synthetic stream ID (${options.join(" ") || "automatic"})`, async () => {
     const args = ["-v", "error", "-of", "json", "-show_entries",
-      "stream=index,r_frame_rate,avg_frame_rate", ...options, "/in"];
+      "stream=index,channels,id,r_frame_rate,avg_frame_rate", ...options, "/in"];
     const fs = createMemoryFuseFileSystem();
     try {
       await writeFuseFile(fs, "/in", input);

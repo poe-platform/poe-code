@@ -1,0 +1,362 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 WASM",
+  "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "file": "odt-docx-inline-zero-margins-arial-png-alone.odt",
+      "sha256": "b93715da27a83939e5721c0f5720edd0ae4a364918914dad470ca6cec8e20f4a",
+      "distances": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "image": 0
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-inline-zero-margins-arial-png-inline.odt",
+      "sha256": "1c9617b53827a98eb745e8c5d437304f350f5a5f4721b7bdbaa4e6cf9c2c3056",
+      "distances": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-inline-zero-margins-times-png-alone.odt",
+      "sha256": "59a9498adc0137bb8f546a97e189c6b0bc1f454845e6a5ac62ad38f1adc736bf",
+      "distances": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "image": 0
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-inline-zero-margins-times-png-inline.odt",
+      "sha256": "3bffbb1fbb954707643b18a51ef93a012f51af883c4a67a36f66d095bb5599c6",
+      "distances": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-inline-zero-margins-courier-png-alone.odt",
+      "sha256": "7dc88543b0971da9f6c115686f7c43b484c6d806131299b2434397c64f50efe9",
+      "distances": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "image": 0
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-inline-zero-margins-courier-png-inline.odt",
+      "sha256": "5b60f055e4d9fef16025930658bc3dc8161e198c162593930ce2e88da9a63373",
+      "distances": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-inline-zero-margins-arial-jpeg-alone.odt",
+      "sha256": "306f8a8f3c3b76abc43625c898ba93bb8e6f8d447fb8f6650e71b6465f53adae",
+      "distances": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "image": 0
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-inline-zero-margins-arial-jpeg-inline.odt",
+      "sha256": "c312a36ac0da393a92d0e63c7f3b5b1682bbfc5e890e6d4b6661dadd5dcdaef3",
+      "distances": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-inline-zero-margins-times-jpeg-alone.odt",
+      "sha256": "8e01881147835550a8730ab6bd2a5517b1df30be7e7927ef5bdad2204d4ad8f3",
+      "distances": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "image": 0
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-inline-zero-margins-times-jpeg-inline.odt",
+      "sha256": "02dcafbd7e95bebe871444151e4313592c5791a243beefa54544ca22be3fd1d3",
+      "distances": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-inline-zero-margins-courier-jpeg-alone.odt",
+      "sha256": "b38c33aa0f57629c467949218b356fbbd2629018646d0f3d9e092bd9ca701fa3",
+      "distances": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "image": 0
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-inline-zero-margins-courier-jpeg-inline.odt",
+      "sha256": "3c9805e8538d7f473879de412081a103663eb30f7aa6da040511cf11ef4751f0",
+      "distances": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-picture-transforms-local-png-plain.odt",
+      "sha256": "f9383c10de15fc77f0ae786392341c214b87212b8d311e9a518f8ef9e3cc46bc",
+      "distances": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-picture-transforms-local-jpeg-plain.odt",
+      "sha256": "63e3c5764b456263c88655fe3548dba84bf678d43f9bc562bb00e63866ac219d",
+      "distances": {
+        "distT": "0",
+        "distB": "0",
+        "distL": "0",
+        "distR": "0"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    }
+  ]
+}

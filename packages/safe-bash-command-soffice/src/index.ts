@@ -5236,7 +5236,7 @@ function renderBlocksToText(blocks: readonly DocBlock[], separator = "\n\n"): Ui
   return new TextEncoder().encode(lines.join(separator) + "\n");
 }
 
-function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf = false, authoredFonts = false): Uint8Array {
+function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf = false, authoredFonts = false, footnotesHtml = ""): Uint8Array {
   const spacedBefore = authoredFonts && blocks.some(block => block.kind === "paragraph" && block.spaceBefore);
   const spacedAfter = authoredFonts && blocks.some(block => block.kind === "paragraph" && block.spaceAfter);
   let html = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(title)}</title></head><body>\n`;
@@ -5257,6 +5257,13 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
       let rubyEnd = 0;
       for (const [styleIndex, style] of (styles ?? []).entries()) {
         if (styleIndex < rubyEnd) continue;
+        if (authoredFonts && style.noteId) {
+          if (uri) {text += endLink; uri = undefined; citation = undefined;}
+          text += escapeText(value.slice(offset, style.start), offset);
+          text += `<a role="doc-noteref" href="#rtf-note-${style.noteId}">${style.noteId}</a>`;
+          offset = style.end;
+          continue;
+        }
         if (authoredFonts && style.ruby && b.kind === "paragraph") {
           if (uri) {text += endLink; uri = undefined; citation = undefined;}
           text += escapeText(value.slice(offset, style.start), offset);
@@ -5365,6 +5372,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
       html += "</table>\n";
     }
   }
+  if (footnotesHtml) html += `<section role="doc-endnotes"><ol>${footnotesHtml}</ol></section>`;
   html += "</body></html>\n";
   return new TextEncoder().encode(html);
 }
@@ -5427,9 +5435,9 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false, plainText = false): D
   return blocks.length > 0 ? blocks : [{ kind: "paragraph", text: stripTags(xml) }];
 }
 
-function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editable?: "docx" | "odt", txt = false): {blocks: DocBlock[]; stories: DocxStories[]; notesXml: Record<"footnote" | "endnote", string>} {
+function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editable?: "docx" | "odt", txt = false): {blocks: DocBlock[]; stories: DocxStories[]; notesXml: Record<"footnote" | "endnote", string>; footnotesHtml: string} {
   const notesXml = {footnote: "", endnote: ""};
-  let noteKind: "footnote" | "endnote" = "footnote";
+  let noteKind: "footnote" | "endnote" = "footnote", footnotesHtml = "";
   const fontNames = new Map<number, string>();
   const fonts = new Map<number, number>(), colors = new Map<number, number>();
   const uris = new Map<number, string>();
@@ -5544,7 +5552,12 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
           styles.push({start: text.length, end: text.length + 1, bold: false, italic: false, noteId: step.id, noteKind});
           text += "\ufffc";
         }
-        notesXml[noteKind] += rtfDocxNote(step, noteKind);
+        if (editable === "odt") {
+          if (step.kind === "footnote-start") footnotesHtml += `<li id="rtf-note-${step.id}"><p>`;
+          else if (step.kind === "footnote-end") footnotesHtml += "</p></li>";
+          else if (step.kind === "footnote-paragraph") footnotesHtml += "</p><p>";
+          else footnotesHtml += escapeHtmlText(step.value).replaceAll(" ", "<code> </code>").replaceAll("\t", "<code>\t</code>").replaceAll("\n", "<br>");
+        } else notesXml[noteKind] += rtfDocxNote(step, noteKind);
       }
       else if (step.kind === "dropdown-text") choice += step.value;
       else if (step.kind === "dropdown-entry-end") { choices.push(choice); choice = ""; }
@@ -5663,7 +5676,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   if (blocks[0] && pageNumberStart !== undefined) blocks[0].pageNumberStart = pageNumberStart;
   if (blocks[0] && defaultTabStop !== undefined && blocks.some(block => block.kind === "paragraph" || block.kind === "image" || block.kind === "pageBreak")) blocks[0].defaultTabStop = defaultTabStop;
   for (const kind of ["footnote", "endnote"] as const) if (notesXml[kind]) notesXml[kind] = docxNotesPrefix(kind) + notesXml[kind] + `</w:${kind}s>`;
-  return {blocks, stories: [stories], notesXml};
+  return {blocks, stories: [stories], notesXml, footnotesHtml};
 }
 
 function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?: DocxStories, notesXml?: Record<"footnote" | "endnote", string>): Uint8Array {
@@ -6069,7 +6082,7 @@ function* runSofficeSteps(
         } else if (targetExt === "doc") {
           outBytes = writeWord97(blocks, signal, docx && "height" in docx ? docx.height : undefined, docx && "pageWidthTwips" in docx ? docx.pageWidthTwips : undefined, docx && "word97Header" in docx ? docx.word97Header : undefined, docx && "word97Footer" in docx ? docx.word97Footer : undefined);
         } else if (targetExt === "odt") {
-          outBytes = renderBlocksToHtml(blocks, stem, false, lowerIn.endsWith(".rtf"));
+          outBytes = renderBlocksToHtml(blocks, stem, false, lowerIn.endsWith(".rtf"), docx && "footnotesHtml" in docx ? docx.footnotesHtml : undefined);
           if (lowerIn.endsWith(".rtf")) {
             const html = outBytes;
             outBytes = (yield async () => (await import("./rtf-odt-fonts.js")).rtfOdtFonts(html, signal, blocks, docx?.stories?.[0]))!;

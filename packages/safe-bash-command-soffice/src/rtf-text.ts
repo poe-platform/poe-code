@@ -342,7 +342,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           if (word === "bin" && Number.isSafeInteger(parameter) && parameter > 0) position += parameter;
           continue;
         }
-        if (editable === "docx" && word === "footnote" && !storyDepth && depth && !(yield {kind: "group-read", index: (depth - 1) * 23})) {
+        if ((editable === "docx" || editable === "odt") && word === "footnote" && !storyDepth && depth && !(yield {kind: "group-read", index: (depth - 1) * 23})) {
           if (noteDepth) throw new Error("Unsupported nested RTF footnote");
           if (pending) { yield pending; pending = undefined; }
           noteDepth = depth; hidden = false;

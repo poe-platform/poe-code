@@ -58,7 +58,8 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   const elements: XmlElement[] = [], pending = [root];
   while (pending.length) {
     const node = pending.pop()!;
-    elements.push(node); pending.push(...[...node.children].reverse());
+    elements.push(node);
+    if (node.name !== "text:note") pending.push(...[...node.children].reverse());
   }
   const names = new Set(elements.flatMap(node => node.attributes.filter(attribute => attribute.name === "style:name").map(attribute => attribute.value)));
   const automatic = elements.find(node => node.name === "office:automatic-styles")!;
@@ -70,6 +71,18 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   const tag = (node: XmlElement, content: string) => `<${node.name}${node.attributes.map(attribute => ` ${attribute.name}="${escape(attribute.value)}"`).join("")}${paragraphStyles.has(node) ? ` text:style-name="${paragraphStyles.get(node)}"` : ""}${markerStyles.has(node) ? ` xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" loext:marker-style-name="${markerStyles.get(node)}"` : ""}${tableStyles.has(node) ? ` table:style-name="${tableStyles.get(node)}"` : ""}${content ? `>${content}</${node.name}>` : "/>"}`;
   const serialize = (node: XmlElement): string => replacements.get(node) ?? tag(node, node.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" || child.kind === "cdata" ? escape(child.text) : "").join(""));
   const body = elements.find(node => node.name === "office:text")!;
+  // HTML note IDs become sections, which Writer cannot lay out inside notes.
+  // Code carries exact whitespace through HTML; its monospace font is not authored.
+  const noteBody = (node: XmlElement): string => {
+    signal.throwIfAborted();
+    const content = node.content.map(child => child.kind === "element" ? noteBody(child) : child.kind === "text" ? escape(child.text) : "").join("");
+    return node.name === "text:section" || node.name === "text:span" && node.attributes.some(a => a.name === "text:style-name" && a.value === "Source_20_Text") ? content : tag(node, content);
+  };
+  const notes = elements.filter(node => node.name === "text:note");
+  for (const note of notes) {
+    const content = note.children.find(node => node.name === "text:note-body")!;
+    replacements.set(content, noteBody(content));
+  }
   const pageBreaks = new Set<XmlElement>(), bodyParts: (XmlElement | boolean)[] = [];
   let blankPageStyle: string | undefined;
   if (blocks.some(block => block.kind === "pageBreak")) {
@@ -177,7 +190,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
         }
         else if (inline.t === "Strong" || inline.t === "Emph" || inline.t === "Underline" || inline.t === "Strikeout" || inline.t === "Superscript" || inline.t === "Subscript" || inline.t === "SmallCaps") read(inline.c, family, size, color, autoKerning, underline, strike, highlight, pageField, citation, bold || inline.t === "Strong", italic || inline.t === "Emph");
         else if (inline.t === "Code") append(inline.c[1], family, size, color, autoKerning, underline, strike, highlight, pageField, citation);
-        else if (inline.t !== "Image") throw new Error(`Unsupported RTF ODT inline: ${inline.t}`);
+        else if (inline.t !== "Image" && inline.t !== "Note") throw new Error(`Unsupported RTF ODT inline: ${inline.t}`);
       }
     };
     read(source.inlines);
@@ -339,7 +352,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
         const properties = elements.find(n => n.name === "style:style" && n.attributes.some(a => a.name === "style:name" && a.value === name))?.children.find(n => n.name === "style:text-properties");
         spaceProperties = {...spaceProperties, ...Object.fromEntries((properties?.attributes ?? []).map(a => [a.name, a.value]))};
       }
-      if (element.name === "draw:frame") return serialize(element);
+      if (element.name === "draw:frame" || element.name === "text:note") return serialize(element);
       if (element.name === "text:s") {
         const count = Number(element.attributes.find(attribute => attribute.name === "text:c")?.value ?? 1);
         return Array.from({length: count}, () => styled(" ", "<text:s/>", spaceProperties)).join("");
@@ -459,7 +472,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   const sized = width !== undefined && height !== undefined && (width !== 612 || height !== 792);
   const margins = pageSize?.margins;
   const margined = margins !== undefined && (["left", "right", "top", "bottom"] as const).some(side => Math.round(margins[side] * 2540 / 72) !== 2000);
-  const formatted = rubyStyles.size || formText || checkbox || dropdowns || bibliography || families.size || sizes.size || colors.size || highlights.size || kerning.size || doubleUnderline || wordUnderline || waveUnderline || doubleStrike || paragraphFormats.size || textFormats.size || tableFormats.size || plainLink;
+  const formatted = notes.length || rubyStyles.size || formText || checkbox || dropdowns || bibliography || families.size || sizes.size || colors.size || highlights.size || kerning.size || doubleUnderline || wordUnderline || waveUnderline || doubleStrike || paragraphFormats.size || textFormats.size || tableFormats.size || plainLink;
   const tabbed = elements.some(node => node.name === "text:tab");
   const tabDistance = tabbed || defaultTabStop !== undefined;
   const storyXml = {header: "", footer: ""}, storyStyles = new Map<string, string>();

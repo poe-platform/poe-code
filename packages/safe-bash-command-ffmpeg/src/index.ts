@@ -17534,7 +17534,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   matches = matches.filter((_, i) => i === Number(index));
                 }
                 matches = matches.filter(track => !("samples" in track) || loadedDocs[inputIdx]!.tracks.includes(track));
-                if ((matches.length === 0 || (exclude && !mapped)) && !optional) {
+                if ((exclude ? !mapped : matches.length === 0) && !optional) {
                   await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Stream map '${clean}' matches no streams.\nTo ignore this, add a trailing '?' to the map.\n`), context.signal);
                   return { exitCode: 234 };
                 }

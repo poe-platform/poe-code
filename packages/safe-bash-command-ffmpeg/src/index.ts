@@ -17506,8 +17506,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const [index, key, ...valueParts] = streamSpecifier;
                 if (index?.startsWith("#") || index === "i") {
                   const id = Number(index === "i" ? key : index.slice(1));
-                  // WAV demuxer IDs are zero; its AST track IDs are one-based.
-                  matches = matches.filter(track => "id" in track && (srcDoc.containerFormat === "wav" ? 0 : track.id) === id);
+                  // WAV and Matroska demuxers expose zero IDs, independently of internal track IDs.
+                  const zeroStreamIds = srcDoc.containerFormat === "wav" ||
+                    srcDoc.containerFormat === "matroska" || srcDoc.containerFormat === "webm";
+                  matches = matches.filter(track => "id" in track && (zeroStreamIds ? 0 : track.id) === id);
                 } else if (index === "m") {
                   const value = valueParts.length ? valueParts.join(":") : undefined;
                   const metadataKey = key?.toLowerCase();

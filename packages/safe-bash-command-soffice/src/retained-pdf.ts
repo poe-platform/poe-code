@@ -160,8 +160,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (typeof line !== "string" && line.bidi) noteBidi = docxBidiText(line.bidi.text, line.bidi.styles, false, signal, line.bidi.direction, line.bidi.paragraphFont, true, true);
       if (typeof line !== "string" && line.bidiSpan && noteBidi) {
         const span = line.bidiSpan, shaped = noteBidi.line(span.start, span.end, span.width, new Map(span.tabPositions));
+        await pdf.append("BT\n");
         await pdf.shapedLine(shaped, left + span.x, baselines[index]!, line.direction === "ltr" ? text.bodyTextOriginOffset ?? 0 : 0, line.direction === "ltr" && !!text.bodyTextOriginOffset && shaped.glyphs.some(glyph => !!glyph.bidiOriginOffset)
           && shaped.glyphs.every(glyph => !glyph.bidiOriginOffset || [...glyph.unicode].every(char => char >= "א" && char <= "ת")));
+        await pdf.append("ET\n");
       }
       // Only an ordinary isolated note span follows drawTextLine's local text frame.
       // Common selections, tabs, controls and transformed/effect runs keep their own origins.

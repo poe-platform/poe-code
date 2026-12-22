@@ -91,13 +91,8 @@ it(`paints shaped shadow glyphs without changing foreground (${sample.id}, sync 
       if (subtype?.kind === "name" && subtype.decoded === "Form") streams.push(pdf.cos.decodeStream(value));
     }
     let artifactShows = 0;
-    for (const [streamIndex, bytes] of streams.entries()) {
-      // The retained note caller already leaves this page unbalanced. Keep its
-      // exact diagnostic; every Form and every other page must remain valid.
-      assert.deepEqual(textStateErrors(bytes), !sync && sample.id === "footnote-bidi-on" && streamIndex === 0 ? [
-        {index: 219, error: "unmatched ET", context: ["q", "g", "G", "w", "re", "B", "Q", "ET"]},
-        {error: "unclosed text"}
-      ] : []);
+    for (const bytes of streams) {
+      assert.deepEqual(textStateErrors(bytes), []);
       const marked: boolean[] = [];
       for (const op of parseContentOperators(bytes)) {
         if (op.operator === "BDC" || op.operator === "BMC") {
@@ -177,10 +172,7 @@ it(`preserves original shaped table tracking ${spacing}, scaling, position and n
       assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
       assert.deepEqual(files.get("/input.docx"), original);
       const pdf = PdfDocument.load(sync ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
-      assert.deepEqual(textStateErrors(pdf.getPage(0).getRawContentStream()), sync ? [] : [
-        {index: spacing === -20 ? 251 : 265, error: "unmatched ET", context: ["q", "g", "G", "w", "re", "B", "Q", "ET"]},
-        {error: "unclosed text"}
-      ], "preserve the exact existing note-page diagnostic separately from shadow painting");
+      assert.deepEqual(textStateErrors(pdf.getPage(0).getRawContentStream()), []);
       for (const {value} of pdf.cos.objects.values()) {
         if (value.kind !== "stream") continue;
         const subtype = dictGet(value.dict, "Subtype");

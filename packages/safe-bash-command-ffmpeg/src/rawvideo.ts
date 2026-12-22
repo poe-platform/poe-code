@@ -243,9 +243,12 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
         }
         frame = { ...frame, width: first.width, height: first.height, data };
       }
-      if (format === "yuvj444p") {
+      if (format === "yuvj444p" || format === "yuvj422p") {
         const planeSize = frame.width * frame.height;
-        const length = planeSize * 3;
+        const hsub = format === "yuvj422p" ? 2 : 1;
+        const chromaWidth = Math.ceil(frame.width / hsub);
+        const chromaSize = chromaWidth * frame.height;
+        const length = planeSize + chromaSize * 2;
         checkSize(size + length);
         // Reserve the planar frame and its share of the final concatenated output.
         if (output) budget.allocateMemory(length * 2);
@@ -262,11 +265,30 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
           // swscale carries RGB through 14-bit BT.601 samples, then expands
           // the range at 15-bit precision before rounding to the output planes.
           const y = ((8414 * r + 16519 * g + 3208 * b + 524544) >> 9) * 2;
-          const u = ((-4865 * r - 9528 * g + 14392 * b + 4194560) >> 9) * 2;
-          const v = ((14392 * r - 12061 * g - 2332 * b + 4194560) >> 9) * 2;
           bytes[pixel] = Math.max(0, Math.min(255, (((y * 19077 - 39057361) >> 14) + 64) >> 7));
-          bytes[planeSize + pixel] = Math.max(0, Math.min(255, (((u * 4663 - 9289992) >> 12) + 64) >> 7));
-          bytes[planeSize * 2 + pixel] = Math.max(0, Math.min(255, (((v * 4663 - 9289992) >> 12) + 64) >> 7));
+        }
+        for (let chroma = 0; chroma < chromaSize; chroma++) {
+          if (chroma % 4096 === 0) {
+            await yieldTurn(signal);
+            signal?.throwIfAborted();
+            budget.checkCpu();
+          }
+          const x = chroma % chromaWidth * hsub;
+          const pixel = Math.floor(chroma / chromaWidth) * frame.width + x;
+          let r = frame.data[pixel * 4]!;
+          let g = frame.data[pixel * 4 + 1]!;
+          let b = frame.data[pixel * 4 + 2]!;
+          if (hsub === 2) {
+            const next = (pixel + (x + 1 < frame.width ? 1 : 0)) * 4;
+            r += frame.data[next]!;
+            g += frame.data[next + 1]!;
+            b += frame.data[next + 2]!;
+          }
+          // Subsample RGB pairs before rounding chroma; duplicate the odd edge.
+          const u = ((-4865 * r - 9528 * g + 14392 * b + 4194560 * hsub) >> (8 + hsub)) * 2;
+          const v = ((14392 * r - 12061 * g - 2332 * b + 4194560 * hsub) >> (8 + hsub)) * 2;
+          bytes[planeSize + chroma] = Math.max(0, Math.min(255, (((u * 4663 - 9289992) >> 12) + 64) >> 7));
+          bytes[planeSize + chromaSize + chroma] = Math.max(0, Math.min(255, (((v * 4663 - 9289992) >> 12) + 64) >> 7));
         }
         append(bytes);
       } else if (format === "yuv444p12le") {

@@ -549,7 +549,7 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
             : (8414 * frame.data[pixel * 4]! + 16519 * frame.data[pixel * 4 + 1]! +
               3208 * frame.data[pixel * 4 + 2]! + 524544) >> 9;
           const gray = planar && (planar.fullRange || [12, 13, 14].includes(planar.format))
-            ? luma * 4
+            ? planar.pixels[pixel]! * 257
             : (Math.floor((Math.min(luma * 32, 30189 * 16) * 4769 - 156229444) / 4096) + 4) >> 3;
           view.setUint16(pixel * 2, Math.max(0, Math.min(65535, gray)), littleEndian);
         }

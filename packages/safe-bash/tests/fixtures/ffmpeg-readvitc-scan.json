@@ -1,0 +1,67 @@
+[
+  {
+    "name": "readvitc/scan_max/0",
+    "args": [
+      "-v",
+      "info",
+      "-f",
+      "rawvideo",
+      "-pixel_format",
+      "gray",
+      "-video_size",
+      "960x32",
+      "-framerate",
+      "4",
+      "-i",
+      "/in",
+      "-vf",
+      "readvitc=scan_max=12,metadata=mode=print",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "gray",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "input": "eNrt1KERADAIBEF6of9mqCgiM3EoiNst4M99BAAAAAAA7MtGPfmNhobGbM+DAQAAAAAAAAAAAAAAAAAAAAAAAAAAAABcB60dx50=",
+    "expected": "eNrt1KERADAIBEF6of9mqCgiM3EoiNst4M99BAAAAAAA7MtGPfmNhobGbM+DAQAAAAAAAAAAAAAAAAAAAAAAAAAAAABcB60dx50=",
+    "metadata": [
+      "lavfi.readvitc.found=1",
+      "lavfi.readvitc.tc_str=00:00:00:00"
+    ]
+  },
+  {
+    "name": "readvitc/scan_max/1",
+    "args": [
+      "-v",
+      "info",
+      "-f",
+      "rawvideo",
+      "-pixel_format",
+      "gray",
+      "-video_size",
+      "960x32",
+      "-framerate",
+      "4",
+      "-i",
+      "/in",
+      "-vf",
+      "readvitc=scan_max=4,metadata=mode=print",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "gray",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "input": "eNrt1KERADAIBEF6of9mqCgiM3EoiNst4M99BAAAAAAA7MtGPfmNhobGbM+DAQAAAAAAAAAAAAAAAAAAAAAAAAAAAABcB60dx50=",
+    "expected": "eNrt1KERADAIBEF6of9mqCgiM3EoiNst4M99BAAAAAAA7MtGPfmNhobGbM+DAQAAAAAAAAAAAAAAAAAAAAAAAAAAAABcB60dx50=",
+    "metadata": [
+      "lavfi.readvitc.found=0"
+    ]
+  }
+]

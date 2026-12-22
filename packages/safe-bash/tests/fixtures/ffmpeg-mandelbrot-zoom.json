@@ -1,0 +1,134 @@
+[
+  {
+    "name": "8/mandelbrot/start_scale/active",
+    "source": "mandelbrot=size=8x6:rate=4:maxiter=32:start_x=-0.4:start_y=0.1:end_scale=2.0:end_pts=8:bailout=4:morphxf=0.4:morphyf=0.6:morphamp=0.125:outer=iteration_count:inner=black:start_scale=2.5",
+    "frameBytes": 144,
+    "frames": [
+      "7f471b24f8d03960309be1c15bce09de00765332235088fdb335a19158300089",
+      "a5a4721aeb0f10c8974ff82ea5bde00f72ec93e21cbc6e3d2c6c0563077da94b",
+      "d469f0be0c946632fc62531699fc25495cc8e5a728fd04f99171b1f8ac13bae3",
+      "f5b8139d71713b2e72ac1bd97f9dda45a167acb42e517f781e83646a88055696"
+    ]
+  },
+  {
+    "name": "8/mandelbrot/start_scale/baseline",
+    "source": "mandelbrot=size=8x6:rate=4:maxiter=32:start_x=-0.4:start_y=0.1:end_scale=2.0:end_pts=8:bailout=4:morphxf=0.4:morphyf=0.6:morphamp=0.125:outer=iteration_count:inner=black:start_scale=3.5",
+    "frameBytes": 144,
+    "frames": [
+      "f3ec9af8b455c2ca40f116bc708ac6ef8d47a2f5bc2a1b1c183dd5133dd04477",
+      "6ffb776bac4573975db205a614fb63b3855ef81be5ae80c13340e8025cf88635",
+      "5f514e5b3874337301dbbbf9562e75267e0f8898db280c2230ebb2b9560c61f4",
+      "2cd53bf8cc291d963ac880b91b30eeef1eb1aadc99992244b425a0e293b23891"
+    ]
+  },
+  {
+    "name": "8/mandelbrot/end_scale/active",
+    "source": "mandelbrot=size=8x6:rate=4:maxiter=32:start_x=-0.4:start_y=0.1:start_scale=3.5:end_pts=8:bailout=4:morphxf=0.4:morphyf=0.6:morphamp=0.125:outer=iteration_count:inner=black:end_scale=0.8",
+    "frameBytes": 144,
+    "frames": [
+      "f3ec9af8b455c2ca40f116bc708ac6ef8d47a2f5bc2a1b1c183dd5133dd04477",
+      "888b577ca7402e978d50d2312d3b947a247ed3b73db267611f7c5316ca9bed2f",
+      "299623bed4a25e69fb7bde271a1b0887f6b815ac8ab7d0f63e9f2f5ccf65481e",
+      "3defe7b8178e8ff60cd16f89732749d68cdf310d381c7c7e3728ffa2cda9c550"
+    ]
+  },
+  {
+    "name": "8/mandelbrot/end_pts/active",
+    "source": "mandelbrot=size=8x6:rate=4:maxiter=32:start_x=-0.4:start_y=0.1:start_scale=3.5:end_scale=2.0:bailout=4:morphxf=0.4:morphyf=0.6:morphamp=0.125:outer=iteration_count:inner=black:end_pts=4",
+    "frameBytes": 144,
+    "frames": [
+      "f3ec9af8b455c2ca40f116bc708ac6ef8d47a2f5bc2a1b1c183dd5133dd04477",
+      "c9536fe4982510dfac4f6da6057f4985459f3fb8267973a9ac188142f25ac8d2",
+      "0933525ab1c97bf73c18ec49ab3338fa077fb56c7300a9bcd2a867ed4f938d39",
+      "f5b8139d71713b2e72ac1bd97f9dda45a167acb42e517f781e83646a88055696"
+    ]
+  },
+  {
+    "name": "16/mandelbrot/start_scale/active",
+    "source": "mandelbrot=size=16x12:rate=4:maxiter=32:start_x=-0.4:start_y=0.1:end_scale=2.0:end_pts=8:bailout=4:morphxf=0.4:morphyf=0.6:morphamp=0.125:outer=iteration_count:inner=black:start_scale=2.5",
+    "frameBytes": 576,
+    "frames": [
+      "ecd1bc3192ba46c9e5d965d6f7ee68db9aac3f2e9083007c79da1d2f3983eced",
+      "af48f2bd1c705edc6bfd8c9f7877e86d3e997022703f669c88e7a443b21a0095",
+      "29f35f3ae29609c5acc328113993c0a09ff3afb50f92bd4685c1c98e2dcc4827",
+      "8efe7140f59fc66551ff3fd75a4e84cea1c153f49871ee7ce959e80335bd350a"
+    ]
+  },
+  {
+    "name": "16/mandelbrot/start_scale/baseline",
+    "source": "mandelbrot=size=16x12:rate=4:maxiter=32:start_x=-0.4:start_y=0.1:end_scale=2.0:end_pts=8:bailout=4:morphxf=0.4:morphyf=0.6:morphamp=0.125:outer=iteration_count:inner=black:start_scale=3.5",
+    "frameBytes": 576,
+    "frames": [
+      "8612f871a8c21b824c16ae52399e39de373ebd452bd024dc4c0f4219dc40bbd9",
+      "19f54b758a5b85858315f1049d5599955e9a051241ab99d0e3504f28c7ae3f59",
+      "ccf2702d2c4030e8ef80538006fc398f37ded0b0d5c8005c163c54adb1fd5fca",
+      "6fb121dd0d42480674b229d3226a92c563b5f9b407301dde25ba58730d5b1435"
+    ]
+  },
+  {
+    "name": "16/mandelbrot/end_scale/active",
+    "source": "mandelbrot=size=16x12:rate=4:maxiter=32:start_x=-0.4:start_y=0.1:start_scale=3.5:end_pts=8:bailout=4:morphxf=0.4:morphyf=0.6:morphamp=0.125:outer=iteration_count:inner=black:end_scale=0.8",
+    "frameBytes": 576,
+    "frames": [
+      "8612f871a8c21b824c16ae52399e39de373ebd452bd024dc4c0f4219dc40bbd9",
+      "4a3d94368ea8490aef318e525458753c27073984c19e80f5c5f77ddfb85e957f",
+      "48c8738c73fd8f49628a6f2cbd58a39c3583f7b8698ba95561a19f5c8d61affb",
+      "fdd9b93c982b0ca1e26686b55c4126b51b87a46439344265aea69bee8a3bfb62"
+    ]
+  },
+  {
+    "name": "16/mandelbrot/end_pts/active",
+    "source": "mandelbrot=size=16x12:rate=4:maxiter=32:start_x=-0.4:start_y=0.1:start_scale=3.5:end_scale=2.0:bailout=4:morphxf=0.4:morphyf=0.6:morphamp=0.125:outer=iteration_count:inner=black:end_pts=4",
+    "frameBytes": 576,
+    "frames": [
+      "8612f871a8c21b824c16ae52399e39de373ebd452bd024dc4c0f4219dc40bbd9",
+      "45f7db440e65773937917c009e7156e63abcef1e82d3a4c01699f3e1cec738d5",
+      "ca052b5c6946421cf04c5f4a257633199f4e3e3e3602c2425a4bcc43e885bad8",
+      "8efe7140f59fc66551ff3fd75a4e84cea1c153f49871ee7ce959e80335bd350a"
+    ]
+  },
+  {
+    "name": "24/mandelbrot/start_scale/active",
+    "source": "mandelbrot=size=24x18:rate=4:maxiter=32:start_x=-0.4:start_y=0.1:end_scale=2.0:end_pts=8:bailout=4:morphxf=0.4:morphyf=0.6:morphamp=0.125:outer=iteration_count:inner=black:start_scale=2.5",
+    "frameBytes": 1296,
+    "frames": [
+      "7dc84c4378ba5fde292367bd540ffc7835ba7815675b929b1eef88f1a26c9d5e",
+      "61bdf8fb884e7ad7a91e889af4b399322dc9b91f963d50507a17ea135c90451f",
+      "459af90c6bf322c8897af901c3c925ede7b19bd2e854535208e48294f4efed6b",
+      "8d992de0131f9b4c5d1c860b8dba4eff60edd8995c5988e0b9d7d062a0c990b6"
+    ]
+  },
+  {
+    "name": "24/mandelbrot/start_scale/baseline",
+    "source": "mandelbrot=size=24x18:rate=4:maxiter=32:start_x=-0.4:start_y=0.1:end_scale=2.0:end_pts=8:bailout=4:morphxf=0.4:morphyf=0.6:morphamp=0.125:outer=iteration_count:inner=black:start_scale=3.5",
+    "frameBytes": 1296,
+    "frames": [
+      "d72972d3be76c53372ace4caa3067164dc74ce709d253b65dd855bf087fd72fb",
+      "7f5b903358a6ba3e5fe19ae26175ef591902738060d45b9fb61f61fd678eabb4",
+      "d1cf57092c15d54c79d6a681e63f26fe4661845a47130155600891df128d8a09",
+      "80de7d92f1b2ce6080ce4f1dc869f5a5d01cb200689757b9024ec1f6869fb6ff"
+    ]
+  },
+  {
+    "name": "24/mandelbrot/end_scale/active",
+    "source": "mandelbrot=size=24x18:rate=4:maxiter=32:start_x=-0.4:start_y=0.1:start_scale=3.5:end_pts=8:bailout=4:morphxf=0.4:morphyf=0.6:morphamp=0.125:outer=iteration_count:inner=black:end_scale=0.8",
+    "frameBytes": 1296,
+    "frames": [
+      "d72972d3be76c53372ace4caa3067164dc74ce709d253b65dd855bf087fd72fb",
+      "c304f9b5cb79a6ccd75fb189b25e012d5cb43c1b51874b4b5ae90b8f9bfdb49b",
+      "2c3c3db5bf80c09f44b95a54faedef41678b3471f96f77aeadeae4209721b23c",
+      "7d14eb29b2d8505385f0b1c00806633ded47dc97cb9590bab53ae6e64147c354"
+    ]
+  },
+  {
+    "name": "24/mandelbrot/end_pts/active",
+    "source": "mandelbrot=size=24x18:rate=4:maxiter=32:start_x=-0.4:start_y=0.1:start_scale=3.5:end_scale=2.0:bailout=4:morphxf=0.4:morphyf=0.6:morphamp=0.125:outer=iteration_count:inner=black:end_pts=4",
+    "frameBytes": 1296,
+    "frames": [
+      "d72972d3be76c53372ace4caa3067164dc74ce709d253b65dd855bf087fd72fb",
+      "3eb82b7d888501057a5a02c3a525ed253c70b879c8364a2f764fe7d55dec2476",
+      "017911247cf23d7b8a7c9d9f8bed4a1f41f4bc0b94e2a2d0116f580bd4390b71",
+      "61ca615a4237610bb428af60bc93b391f1d1df7fdcb9b96060ca0d11d6b27be3"
+    ]
+  }
+]

@@ -15,7 +15,7 @@ import type {DocBlock} from "./html.js";
 
 /** Keep each shaped line in a form, as in the retained writer, so extraction
  * follows authored text rather than guessing columns from individual glyphs. */
-export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: number; images: {image: NonNullable<NonNullable<DocBlock["styles"]>[number]["image"]>; x: number}[]; glyphs: DocxShapedGlyph<NonNullable<DocBlock["styles"]>[number]>[]; borders: DocxShapedBorder[]; tabs?: Parameters<typeof docxBidiTabPaths>[0]}, x: number, y: number, size: number, textOriginOffset = 0, bodyBidiOrigin = false, selectionBounds?: {bottom: number; top: number}): void {
+export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDecorations?: PdfContentNode[]; width: number; images: {image: NonNullable<NonNullable<DocBlock["styles"]>[number]["image"]>; x: number}[]; glyphs: DocxShapedGlyph<NonNullable<DocBlock["styles"]>[number]>[]; borders: DocxShapedBorder[]; tabs?: Parameters<typeof docxBidiTabPaths>[0]}, x: number, y: number, size: number, textOriginOffset = 0, bodyBidiOrigin = false, selectionBounds?: {bottom: number; top: number}): void {
   const fonts = new Map<ParsedTrueTypeFont, {name: string; glyphs: Map<number, string>}>();
   const content: PdfContentNode[] = [...docxBidiBorderPaths(line.borders, x, y), ...docxBidiTabPaths(line.tabs ?? [], x, y)];
   let reliefStart = 0, reliefStyle: (typeof line.glyphs)[number]["style"];
@@ -377,6 +377,9 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
       width = 0;
     }
   }
+  if (line.storyDecorations) content.push({kind: "graphics-group", ops: [
+    {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, x, y].map(value => cosNumber(value))}, ...line.storyDecorations
+  ]});
   const resources = cosDict({Font: cosDict(Object.fromEntries([...fonts].map(([font, entry]) => [entry.name, embedTrueTypeFontInCos(page.cosDoc, font, entry.glyphs)])))});
   const form = page.cosDoc.allocateObject(cosStream(serializeContentAst(content), {dict: cosDict({
     Type: cosName("XObject"), Subtype: cosName("Form"), BBox: cosArray([0, 0, page.width, page.height].map(value => cosNumber(value))), Resources: resources

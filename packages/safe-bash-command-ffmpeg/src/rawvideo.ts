@@ -129,13 +129,13 @@ export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixel
         output.setUint16(pixel * 2, (value << 6) | (value >> 4), true);
       }
     }
-    // Full-range YUV444, YUVA444 and odd-width YUVA420 use swscale; even-width YUVA420 uses the unscaled conversion.
-    const rgba = yuvj || floatFormat !== undefined || rgb16 || yuv10 || yuv16 || (yuva && (pixelFormat === "yuva444p" || width % 2 !== 0))
+    // Full-resolution YUV chroma uses swscale rounding; even-width YUVA420 uses the unscaled conversion.
+    const rgba = yuvj || pixelFormat === "yuv444p" || floatFormat !== undefined || rgb16 || yuv10 || yuv16 || (yuva && (pixelFormat === "yuva444p" || width % 2 !== 0))
       ? scaleVideoPicture({ data, width, height, native: { rgba: data, pixels: data, width, height,
-        format: yuvj ? 14 : floatFormat ?? (yuva ? (pixelFormat === "yuva444p" ? 79 : 33) : rgb16Format ?? (yuv10 ? 62 : pixelFormat === "yuv444p10le" ? 68 : pixelFormat === "yuv420p16le" ? 45 : 49)), colorspace: 5, fullRange: fullRange ? 1 : 0 } }, width, height)!
+        format: yuvj ? 14 : pixelFormat === "yuv444p" ? 5 : floatFormat ?? (yuva ? (pixelFormat === "yuva444p" ? 79 : 33) : rgb16Format ?? (yuv10 ? 62 : pixelFormat === "yuv444p10le" ? 68 : pixelFormat === "yuv420p16le" ? 45 : 49)), colorspace: 5, fullRange: fullRange ? 1 : 0 } }, width, height)!
       : yuv
       ? yuv420pToRgba(data.subarray(0, ySize), data.subarray(ySize, ySize + chromaSize), data.subarray(ySize + chromaSize, ySize + chromaSize * 2), width, height,
-        pixelFormat === "yuv444p" ? 0 : 1, (yuva || pixelFormat === "yuv420p" || semiplanar) ? 1 : 0, fullRange)
+        1, (yuva || pixelFormat === "yuv420p" || semiplanar) ? 1 : 0, fullRange)
       : pixelFormat === "rgba" ? new Uint8Array(data) : new Uint8Array(width * height * 4);
     if (gbrDepth) budget.releaseMemory(frameBytes + ySize * 4 + 128);
     if (yuva) {

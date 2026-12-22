@@ -1,0 +1,138 @@
+[
+  {
+    "name": "cycle/control",
+    "args": [
+      "-v",
+      "error",
+      "-y",
+      "-f",
+      "lavfi",
+      "-i",
+      "avsynctest=size=320x180:framerate=10:samplerate=8000:amplitude=0.5:period=1:delay=0:duration=1.2:fg=white:bg=black:ag=gray:cycle=0[out0][out1]",
+      "-map",
+      "0:v",
+      "-t",
+      "1.2",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "frameBytes": 86400,
+    "hashes": [
+      "e36ac90cd299b5336da12b581497f082d5bce70cebe219d5101b932b881077d7",
+      "2ce554ad7c7e0fcfcb232523af5fec63e007fe59fff85bfd07036f7dd8aa31f2",
+      "916571f8abbe85b1efd60c518f4124f7985580598f14606dbfe12f156998fcd1",
+      "cc49d646ede68b8ec9cd73f33016dc5b976853d386065143e154ef7243de539d",
+      "cd0f2f5863c696a29321697462052de627c0fb8af50dacc932878dd69232ac35",
+      "b9bb6ade03f2ef4d32828121e37fbb25771fab6da81a94a456d508d42c2df584",
+      "2480bdb1500dc7bfe04130086ea3ff3caf02662eedccc5a518d3ebdca9e77f8c",
+      "f38c7a5012b343b86705d758ebac853e5c9c528bd6e319c46103b45f5c32178b",
+      "67826a66832cf927aff64cba14cc5c16d6d85f02fcbff148c527d335ee06b265",
+      "937288e5c0734c2a6b91100586f5eeaf20dc88634a5e5720ad1827ab2c000355",
+      "5128663e833f768fbee31c3a0770dab613f6f0d9f799912510ae981665f1aad4",
+      "26c1fa3d171757baa0a98b45cc0e14644a2fe482c24718c021f01f8b7f0b9b1f"
+    ]
+  },
+  {
+    "name": "cycle/cycle",
+    "args": [
+      "-v",
+      "error",
+      "-y",
+      "-f",
+      "lavfi",
+      "-i",
+      "avsynctest=size=320x180:framerate=10:samplerate=8000:amplitude=0.5:period=1:delay=0:duration=1.2:fg=white:bg=black:ag=gray:cycle=1[out0][out1]",
+      "-map",
+      "0:v",
+      "-t",
+      "1.2",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "frameBytes": 86400,
+    "hashes": [
+      "e36ac90cd299b5336da12b581497f082d5bce70cebe219d5101b932b881077d7",
+      "2ce554ad7c7e0fcfcb232523af5fec63e007fe59fff85bfd07036f7dd8aa31f2",
+      "916571f8abbe85b1efd60c518f4124f7985580598f14606dbfe12f156998fcd1",
+      "cc49d646ede68b8ec9cd73f33016dc5b976853d386065143e154ef7243de539d",
+      "cd0f2f5863c696a29321697462052de627c0fb8af50dacc932878dd69232ac35",
+      "b9bb6ade03f2ef4d32828121e37fbb25771fab6da81a94a456d508d42c2df584",
+      "2480bdb1500dc7bfe04130086ea3ff3caf02662eedccc5a518d3ebdca9e77f8c",
+      "f38c7a5012b343b86705d758ebac853e5c9c528bd6e319c46103b45f5c32178b",
+      "67826a66832cf927aff64cba14cc5c16d6d85f02fcbff148c527d335ee06b265",
+      "937288e5c0734c2a6b91100586f5eeaf20dc88634a5e5720ad1827ab2c000355",
+      "5128663e833f768fbee31c3a0770dab613f6f0d9f799912510ae981665f1aad4",
+      "2e79e41e738db212c133f8fef53f045e1c4f2af2e7595fb346562ff0a19fc714"
+    ]
+  },
+  {
+    "name": "c/control",
+    "args": [
+      "-v",
+      "error",
+      "-y",
+      "-f",
+      "lavfi",
+      "-i",
+      "avsynctest=size=320x180:framerate=10:samplerate=8000:amplitude=0.5:period=1:delay=0:duration=1.2:fg=white:bg=black:ag=gray:c=0[out0][out1]",
+      "-map",
+      "0:v",
+      "-t",
+      "1.2",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "frameBytes": 86400,
+    "hashes": [
+      "e36ac90cd299b5336da12b581497f082d5bce70cebe219d5101b932b881077d7",
+      "2ce554ad7c7e0fcfcb232523af5fec63e007fe59fff85bfd07036f7dd8aa31f2",
+      "916571f8abbe85b1efd60c518f4124f7985580598f14606dbfe12f156998fcd1",
+      "cc49d646ede68b8ec9cd73f33016dc5b976853d386065143e154ef7243de539d",
+      "cd0f2f5863c696a29321697462052de627c0fb8af50dacc932878dd69232ac35",
+      "b9bb6ade03f2ef4d32828121e37fbb25771fab6da81a94a456d508d42c2df584",
+      "2480bdb1500dc7bfe04130086ea3ff3caf02662eedccc5a518d3ebdca9e77f8c",
+      "f38c7a5012b343b86705d758ebac853e5c9c528bd6e319c46103b45f5c32178b",
+      "67826a66832cf927aff64cba14cc5c16d6d85f02fcbff148c527d335ee06b265",
+      "937288e5c0734c2a6b91100586f5eeaf20dc88634a5e5720ad1827ab2c000355",
+      "5128663e833f768fbee31c3a0770dab613f6f0d9f799912510ae981665f1aad4",
+      "26c1fa3d171757baa0a98b45cc0e14644a2fe482c24718c021f01f8b7f0b9b1f"
+    ]
+  },
+  {
+    "name": "c/c",
+    "args": [
+      "-v",
+      "error",
+      "-y",
+      "-f",
+      "lavfi",
+      "-i",
+      "avsynctest=size=320x180:framerate=10:samplerate=8000:amplitude=0.5:period=1:delay=0:duration=1.2:fg=white:bg=black:ag=gray:c=1[out0][out1]",
+      "-map",
+      "0:v",
+      "-t",
+      "1.2",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "frameBytes": 86400,
+    "hashes": [
+      "e36ac90cd299b5336da12b581497f082d5bce70cebe219d5101b932b881077d7",
+      "2ce554ad7c7e0fcfcb232523af5fec63e007fe59fff85bfd07036f7dd8aa31f2",
+      "916571f8abbe85b1efd60c518f4124f7985580598f14606dbfe12f156998fcd1",
+      "cc49d646ede68b8ec9cd73f33016dc5b976853d386065143e154ef7243de539d",
+      "cd0f2f5863c696a29321697462052de627c0fb8af50dacc932878dd69232ac35",
+      "b9bb6ade03f2ef4d32828121e37fbb25771fab6da81a94a456d508d42c2df584",
+      "2480bdb1500dc7bfe04130086ea3ff3caf02662eedccc5a518d3ebdca9e77f8c",
+      "f38c7a5012b343b86705d758ebac853e5c9c528bd6e319c46103b45f5c32178b",
+      "67826a66832cf927aff64cba14cc5c16d6d85f02fcbff148c527d335ee06b265",
+      "937288e5c0734c2a6b91100586f5eeaf20dc88634a5e5720ad1827ab2c000355",
+      "5128663e833f768fbee31c3a0770dab613f6f0d9f799912510ae981665f1aad4",
+      "2e79e41e738db212c133f8fef53f045e1c4f2af2e7595fb346562ff0a19fc714"
+    ]
+  }
+]

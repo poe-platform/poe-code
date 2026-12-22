@@ -87,9 +87,10 @@ export async function* formatTaggedRows(rows: AsyncIterable<TaggedAudioRow>, arg
     yield "{"; let first = true;
     for (const [key, value] of Object.entries(row)) {
       yield (first ? "\n" : ",\n") + " ".repeat(indent + 4) + JSON.stringify(key) + ": "; first = false;
-      if (typeof value === "object") {
+      if (key === "disposition") yield JSON.stringify(value, null, 4).replaceAll("\n", "\n" + " ".repeat(indent + 4));
+      else if (typeof value === "object") {
         yield "{"; let firstTag = true;
-        for await (const field of tagFields(section, value)) {
+        for await (const field of tagFields(section, value as Record<string, string>)) {
           yield (firstTag ? "\n" : ",\n") + " ".repeat(indent + 8); firstTag = false;
           yield* formatProbeText({ mode: "json", text: { kind: "text", chunks: () => parts(field.key) } }, undefined, budget); yield ": ";
           yield* formatProbeText({ mode: "json", text: { kind: "text", chunks: () => parts(field.value) } }, undefined, budget);
@@ -131,9 +132,11 @@ export async function* formatTaggedRows(rows: AsyncIterable<TaggedAudioRow>, arg
   for await (const entry of rows) {
     budget?.checkCpu();
     const { section, row } = entry; tags = entry.tags;
-    async function* fields(): AsyncGenerator<{ key: Text; value: Value; tag?: boolean }> {
+    async function* fields(): AsyncGenerator<{ key: Text; value: Value; group?: string }> {
       for (const [key, value] of Object.entries(row)) {
-        if (typeof value === "object") { for await (const tag of tagFields(section, value)) yield { key: tag.key, value: tag.value, tag: true }; }
+        if (key === "disposition" && typeof value === "object") {
+          for (const [name, flag] of Object.entries(value)) yield { key: name, value: flag, group: "disposition" };
+        } else if (typeof value === "object") { for await (const tag of tagFields(section, value as Record<string, string>)) yield { key: tag.key, value: tag.value, group: "tag" }; }
         else yield { key, value };
       }
     }
@@ -145,6 +148,11 @@ export async function* formatTaggedRows(rows: AsyncIterable<TaggedAudioRow>, arg
       for (const [key, value] of Object.entries(row)) {
         if (typeof value === "object") continue;
         yield escapeIni(key) + "=" + escapeIni(String(value)) + "\n";
+        hasFields = true;
+      }
+      if (row.disposition && typeof row.disposition === "object") {
+        yield `${hasFields ? "\n" : ""}[${path}.disposition]\n`;
+        for (const [key, value] of Object.entries(row.disposition)) yield key + "=" + value + "\n";
         hasFields = true;
       }
       if (row.tags) {
@@ -163,7 +171,7 @@ export async function* formatTaggedRows(rows: AsyncIterable<TaggedAudioRow>, arg
       for await (const field of fields()) {
         if (!first) yield separator; first = false;
         if (!enabled("nokey", format === "csv")) {
-          if (field.tag) yield "tag:";
+          if (field.group) yield field.group + ":";
           yield* parts(field.key); yield "=";
         }
         const escape = settings.get("escape") ?? (format === "csv" ? "csv" : "c");
@@ -180,7 +188,7 @@ export async function* formatTaggedRows(rows: AsyncIterable<TaggedAudioRow>, arg
       const sep = settings.get("sep_char") ?? ".";
       const prefix = section === "stream" ? `${!parseWriterBoolean(settings.get("hierarchical") ?? "1") ? "" : "streams" + sep}stream${sep}${streamIndex++}` : "format";
       for await (const field of fields()) {
-        yield prefix + sep + (field.tag ? "tags" + sep : ""); yield* parts(field.key); yield "=";
+        yield prefix + sep + (field.group ? (field.group === "tag" ? "tags" : field.group) + sep : ""); yield* parts(field.key); yield "=";
         if (typeof field.value === "number") yield String(field.value);
         else {
           yield '"';
@@ -192,7 +200,7 @@ export async function* formatTaggedRows(rows: AsyncIterable<TaggedAudioRow>, arg
     } else {
       if (!enabled("noprint_wrappers", false)) yield "[" + section.toUpperCase() + "]\n";
       for await (const field of fields()) {
-        if (!enabled("nokey", false)) { if (field.tag) yield "TAG:"; yield* parts(field.key); yield "="; }
+        if (!enabled("nokey", false)) { if (field.group) yield field.group.toUpperCase() + ":"; yield* parts(field.key); yield "="; }
         yield* parts(field.value); yield "\n";
       }
       if (!enabled("noprint_wrappers", false)) yield "[/" + section.toUpperCase() + "]\n";

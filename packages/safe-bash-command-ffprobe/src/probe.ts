@@ -118,7 +118,7 @@ export function parseArguments(args: readonly string[]) {
   return { findStreamInfo, bitexact, filename, printFilename, writer, format: format!, sections, settings, selector, metadataSelector, streamEntries, sexagesimal, prefix, byteBinaryPrefix, showOptionalFields };
 }
 
-type Row = Record<string, string | number | Record<string, string>>;
+type Row = Record<string, string | number | Record<string, string | number>>;
 export function probe(data: Uint8Array, args: readonly string[]): string {
   const parsed = parseArguments(args);
   return formatAudioProbe(parseAudio(data, { maxAtomDepth: 64, seekable: !isStdin(parsed.filename) && !parsed.filename.startsWith("data:") }), data.length, parsed);
@@ -277,7 +277,13 @@ export function audioProbeRows(audio: Omit<AudioAst, "data" | "pictures">, size:
                 stream.codec === "mp3" ? Math.round(mp3Bitrate) : Math.floor(stream.bitrate)
               )
             }
-          : {})
+          : {}),
+        ...(audio.format === "wav" ? { disposition: {
+          default: 0, dub: 0, original: 0, comment: 0, lyrics: 0, karaoke: 0,
+          forced: 0, hearing_impaired: 0, visual_impaired: 0, clean_effects: 0,
+          attached_pic: 0, timed_thumbnails: 0, non_diegetic: 0, captions: 0,
+          descriptions: 0, metadata: 0, dependent: 0, still_image: 0, multilayer: 0
+        } } : {})
       });
       if (stream.tags && sections.has("stream_tags") && sections.get("stream_tags")?.length !== 0)
         row.tags = filter("stream_tags", stream.tags) as Record<string, string>;
@@ -351,7 +357,7 @@ export function formatAudioProbe(audio: Omit<AudioAst, "data" | "pictures">, siz
   for (const { section, row } of rows) {
     const fields = Object.entries(row).flatMap(([key, value]) =>
       typeof value === "object"
-        ? Object.entries(value).map(([k, v]) => ["tag:" + k, v] as const)
+        ? Object.entries(value).map(([k, v]) => [(key === "tags" ? "tag" : key) + ":" + k, v] as const)
         : [[key, value] as const]
     );
     if (format === "compact" || format === "csv") {
@@ -381,7 +387,7 @@ export function formatAudioProbe(audio: Omit<AudioAst, "data" | "pictures">, siz
       const prefix = section === "stream" ? `${!parseWriterBoolean(settings.get("hierarchical") ?? "1") ? "" : "streams" + sep}stream${sep}${streamIndex++}` : "format";
       for (const [key, value] of fields)
         lines.push(
-          `${prefix}${sep}${key.startsWith("tag:") ? "tags" + sep + key.slice(4) : key}=${typeof value === "number" ? value : '"' + value.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("\n", "\\n").replaceAll("\r", "\\r") + '"'}`
+          `${prefix}${sep}${key.startsWith("tag:") ? "tags" + sep + key.slice(4) : key.startsWith("disposition:") ? "disposition" + sep + key.slice(12) : key}=${typeof value === "number" ? value : '"' + value.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("\n", "\\n").replaceAll("\r", "\\r") + '"'}`
         );
     } else {
       if (!enabled("noprint_wrappers", false)) lines.push("[" + section.toUpperCase() + "]");
@@ -389,7 +395,7 @@ export function formatAudioProbe(audio: Omit<AudioAst, "data" | "pictures">, siz
         lines.push(
           (enabled("nokey", false)
             ? ""
-            : (key.startsWith("tag:") ? "TAG:" + key.slice(4) : key) + "=") + value
+            : (key.startsWith("tag:") ? "TAG:" + key.slice(4) : key.startsWith("disposition:") ? "DISPOSITION:" + key.slice(12) : key) + "=") + value
         );
       if (!enabled("noprint_wrappers", false)) lines.push("[/" + section.toUpperCase() + "]");
     }

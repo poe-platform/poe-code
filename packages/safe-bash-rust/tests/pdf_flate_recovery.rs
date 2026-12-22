@@ -97,7 +97,8 @@ fn public_read_commands_recover_exact_text_and_pixels() {
         let info = shell.exec("pdfinfo /in.pdf").unwrap();
         assert_eq!(info.exit_code, 0, "{}", info.stderr);
         assert!(info.stdout.contains("Pages:           1"));
-        assert_eq!(info.stderr, if control == TEXT { WARNING } else { "" });
+        // Metadata inspection does not decode page content streams.
+        assert!(info.stderr.is_empty());
         if control == IMAGE {
             assert_eq!(shell.exec("pdfimages /in.pdf /raw").unwrap().exit_code, 0);
             let pixels = run_fuse_future(read_fuse_file(

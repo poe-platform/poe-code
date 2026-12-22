@@ -9,6 +9,7 @@ async function reduce(input: Buffer, size: number) {
   const volume = Volume.fromJSON({ "/in": input });
   let stderr = "";
   const result = await executeWithVolume(createFfmpegCommand(), {
+    command: "ffmpeg",
     args: ["-v", "error", "-f", "rawvideo", "-pixel_format", "gray10le", "-video_size", `${size}x${size}`,
       "-framerate", "10", "-i", "/in", "-vf", "null", "-pix_fmt", "gray", "-f", "rawvideo", "/out"],
     cwd: "/", env: {}, signal: new AbortController().signal,

@@ -11615,6 +11615,7 @@ function inputTrackEnabled(track: MediaTrack, input: InputSpec): boolean {
 }
 
 interface InputSpec {
+  readonly movieSeekPoint?: number;
   readonly stripAudio: boolean;
   readonly stripVideo: boolean;
   readonly stripSubtitles: boolean;
@@ -13943,7 +13944,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
           }
           const source = parseMovie(parseFilterChain(graph.slice(0, end))[0]!.slice(6));
           const inputIndex = inputs.length;
-          inputs.push({ path: source.path, format: source.format,
+          inputs.push({ path: source.path, format: source.format, movieSeekPoint: source.seekPoint,
             timestampScales: [], displayTransforms: [], autorotate: true,
             stripAudio: false, stripVideo: false, stripSubtitles: false, stripData: false });
           const tail = graph.slice(end);
@@ -14730,6 +14731,22 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               context.signal.throwIfAborted();
               concatInputSeek = false;
               let doc = await loadSingleDocument(inp.path, inp.format, inp.fps, inp);
+              if (inp.movieSeekPoint) {
+                if (doc.containerFormat !== "yuv4mpegpipe") throw new Error("movie: seeking is supported for YUV4MPEG input only");
+                doc = { ...doc, tracks: doc.tracks.map(track => {
+                  const duration = track.samples[0]?.duration ?? 1;
+                  // yuv4_read_seek backs up one demuxer tick for AVSEEK_FLAG_BACKWARD.
+                  // Other demuxers do not share this rule; preserve the original PTS.
+                  const first = Math.max(0, Math.floor(inp.movieSeekPoint! * track.timescale / duration) - 1);
+                  return { ...track, samples: track.samples.slice(first),
+                    decodedVideoFrames: track.decodedVideoFrames?.slice(first) };
+                }) };
+              }
+              if (doc.containerFormat === "nut") {
+                doc = { ...doc, tracks: doc.tracks.map(track => ({ ...track,
+                  codecDescriptions: track.codecDescriptions.map(codec => codec.formatFourCC === "Y800"
+                    ? { ...codec, codecName: "rawvideo", pixFmt: "gray" } : codec) })) };
+              }
               if (doc.containerFormat === "nut") {
                 doc = { ...doc, tracks: doc.tracks.map(track => ({ ...track,
                   codecDescriptions: track.codecDescriptions.map(codec => codec.formatFourCC === "Y800"

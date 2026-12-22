@@ -70,3 +70,41 @@ test('deep assertions distinguish sparse array lengths and regexp state', async 
     }
   `), 'ERR_ASSERTION\nERR_ASSERTION\n');
 });
+
+test('process high-resolution time uses the monotonic clock for tuples and bigint', async t => {
+  t.mock.method(performance, 'now', () => 1250.125);
+  assert.equal(await evaluate(`
+    const assert = require('assert/strict');
+    const first = process.hrtime();
+    assert.deepEqual(first, [1,250125000]);
+    assert.deepEqual(process.hrtime(first), [0,0]);
+    assert.deepEqual(first, [1,250125000]);
+    assert.deepEqual(process.hrtime([0,500000000]), [0,750125000]);
+    assert.deepEqual(process.hrtime([2,500000000]), [-2,750125000]);
+    assert.equal(process.hrtime.bigint(), 1250125000n);
+    assert.equal(require('node:process').hrtime, process.hrtime);
+    console.log('timing passed');
+  `), 'timing passed\n');
+});
+
+test('process hrtime validates the previous tuple without changing bigint semantics', async () => {
+  assert.equal(await evaluate(`
+    for (const value of [null, {}, 1, [], [0], [0,0,0]]) {
+      try { process.hrtime(value); console.log('accepted'); }
+      catch (error) { console.log(error.code); }
+    }
+    const before = process.hrtime.bigint();
+    const after = process.hrtime.bigint('ignored');
+    console.log(typeof before, after >= before);
+    const [seconds,nanoseconds] = process.hrtime(undefined);
+    console.log(Number.isInteger(seconds), Number.isInteger(nanoseconds), nanoseconds >= 0 && nanoseconds < 1e9);
+  `), 'ERR_INVALID_ARG_TYPE\nERR_INVALID_ARG_TYPE\nERR_INVALID_ARG_TYPE\nERR_OUT_OF_RANGE\nERR_OUT_OF_RANGE\nERR_OUT_OF_RANGE\nbigint true\ntrue true true\n');
+});
+
+test('clock reads do not consume the filesystem operation budget or expose the clock bridge', async () => {
+  assert.equal(await evaluate(`
+    const start = process.hrtime.bigint();
+    for (let i = 0; i < 5000; i++) process.hrtime.bigint();
+    console.log(process.hrtime.bigint() >= start, typeof globalThis.__hrtime);
+  `), 'true undefined\n');
+});

@@ -19,6 +19,8 @@ import { childProcessSource } from './child-process.js';
 export const bootstrap = String.raw`
 (() => {
 const bridge = globalThis.__host;
+const monotonicTime = globalThis.__hrtime;
+delete globalThis.__hrtime;
 const bufferEquals = globalThis.__bufferEquals;
 delete globalThis.__bufferEquals;
 delete globalThis.__host;
@@ -315,8 +317,25 @@ const https = {
   request() { throw new Error('Network access is unavailable in embedded Node'); },
 };
 function __setup(config, platformSource) {
+  function hrtime(previous) {
+    if (previous !== undefined) {
+      if (!Array.isArray(previous)) throw Object.assign(new TypeError('The "time" argument must be an Array.'), {code:'ERR_INVALID_ARG_TYPE'});
+      if (previous.length !== 2) throw Object.assign(new RangeError('The "time" argument must contain two entries.'), {code:'ERR_OUT_OF_RANGE'});
+    }
+    const now = monotonicTime();
+    const time = [Math.floor(now / 1000), Math.floor((now % 1000) * 1e6)];
+    if (previous !== undefined) {
+      time[0] -= previous[0]; time[1] -= previous[1];
+      if (time[1] < 0) { time[0]--; time[1] += 1e9; }
+    }
+    return time;
+  }
+  hrtime.bigint = () => {
+    const time = hrtime();
+    return BigInt(time[0]) * 1000000000n + BigInt(time[1]);
+  };
   let exitCode;
-  globalThis.process = {argv: config.argv, argv0: 'node', execPath: '/virtual/bin/node', execArgv: [], version: 'v22.0.0', versions: {node: '22.0.0'}, platform: 'linux', arch: 'x64', pid: 1, ppid: 0, env: config.env, cwd: () => config.cwd,
+  globalThis.process = {argv: config.argv, argv0: 'node', execPath: '/virtual/bin/node', execArgv: [], version: 'v22.0.0', versions: {node: '22.0.0'}, platform: 'linux', arch: 'x64', pid: 1, ppid: 0, env: config.env, cwd: () => config.cwd, hrtime,
     get exitCode() { return exitCode; },
     set exitCode(code) {
       if (code === undefined || code === null) { exitCode = undefined; return; }

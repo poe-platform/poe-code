@@ -301,6 +301,11 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
         check();
         return { exitCode: 0 };
       }
+      const hrtime = vm.newFunction('__hrtime', () => {
+        check();
+        return contextVm.newNumber(performance.now());
+      });
+      vm.setProp(vm.global, '__hrtime', hrtime); hrtime.dispose();
       const schedule = vm.newFunction('__schedule', (callback, delay, immediate, referenced, existingId) => {
         check(); bound(++operations, limits.operations, 'operations');
         if (contextVm.typeof(callback) !== 'function') throw new TypeError('Timer callback must be a function');

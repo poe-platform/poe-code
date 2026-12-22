@@ -456,7 +456,7 @@
   {
     "name": "underline-wave-control",
     "format": "docx",
-    "preserveOnly": true,
+    "preserveOnly": false,
     "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 BEFORE {\\ulwave SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
     "inputSHA256": "81f3301cc3f5ee4b68d1d2ddc533f4308856430280ba635ffb3ff6a22f5441b4",
     "referenceSHA256": "a9042f8691e0436f0c738420c3257857c7f17cc4122a6249a340c266ab052aaa",

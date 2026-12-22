@@ -48,8 +48,7 @@ it(`preserves recorded RTF DOCX single underline: ${sample.name} (${route})`, as
     const result = route === "sync" ? runSofficeCliSync(args, files) : await runSofficeFileCli(args, {filesystem: fs, ...sinks});
     assert.equal(result.exitCode, 0);
     const bytes = route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx"), actual = inspect(bytes), before = inspectXml(sample.baselineXml);
-    if (sample.preserveOnly && sample.name !== "underline-word-control") assert.deepEqual(actual, before, "wave remains outside single/double/word-only underline scope");
-    else assert.deepEqual(actual.paragraphs.flatMap(p => p.characters.map(c => [c.text, c.underline])), sample.runs.flatMap(r => [...r.text].map(c => [c, sample.name === "underline-word-control" && r.underline === "single" ? "words" : r.underline])));
+    assert.deepEqual(actual.paragraphs.flatMap(p => p.characters.map(c => [c.text, c.underline])), sample.runs.flatMap(r => [...r.text].map(c => [c, sample.name === "underline-word-control" && r.underline === "single" ? "words" : r.underline])));
     assert.deepEqual(actual.paragraphs.map(p => ({...p, characters: p.characters.map(({text, properties}) => ({text, properties}))})), before.paragraphs.map(p => ({...p, characters: p.characters.map(({text, properties}) => ({text, properties}))})));
     assert.deepEqual(actual.sections, before.sections);
     if (sample.name !== "underline-word-control" && (sample.preserveOnly || sample.runs.every(r => r.underline === "none"))) assert.equal(hash(bytes), route === "file" ? sample.baselineFileSHA256 : sample.baselineSHA256, "plain/off underline retains original bytes");

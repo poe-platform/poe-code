@@ -15505,8 +15505,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 })) };
               }
               const rawChannels = document.tracks[0]?.codecDescriptions[0]?.channels ?? 0;
-              const rawLayout = input?.channelLayout ?? (audioCodec !== "copy" && rawChannels <= (input?.guessLayoutMax ?? Infinity)
-                ? [undefined, "mono", "stereo", "2.1", "4.0", "5.0", "5.1", "6.1", "7.1"][rawChannels] : undefined);
+              const rawLayout = input?.channelLayout ?? (rawChannels > (input?.guessLayoutMax ?? Infinity)
+                ? `${rawChannels} channels` : audioCodec !== "copy"
+                  ? [undefined, "mono", "stereo", "2.1", "4.0", "5.0", "5.1", "6.1", "7.1"][rawChannels] : undefined);
               if (rawLayout && plugin.supportedAudioCodecs.includes(`pcm_${plugin.id}`)) {
                 const channelNames = parseAudioChannelLayout(rawLayout);
                 // A native mask cannot represent reordered speakers.
@@ -19420,7 +19421,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         const sample = new DataView(bytes.buffer);
                         const length = stretched[0]?.length ?? 0;
                         const channels = stretched.length;
-                        const layout = channels === 1 ? "mono" : channels === 2 ? "stereo"
+                        const layout = !filteredChannelMask && parseAudioChannelCount(inputChannelLayout ?? "") === channels ? `${channels} channels`
+                          : channels === 1 ? "mono" : channels === 2 ? "stereo"
                           : channels === 3 && filteredChannelMask === 7 ? "3.0" : `${channels} channels`;
                         for (let start = 0, n = 0; start < length; n++) {
                           budget.checkCpu();

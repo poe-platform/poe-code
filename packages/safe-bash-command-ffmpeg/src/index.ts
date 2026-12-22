@@ -9627,8 +9627,8 @@ function mapStreamMetadata(tracks: readonly MediaTrack[], documents: readonly Me
   });
 }
 
-function applyStreamMetadata(tracks: readonly MediaTrack[], metadata: readonly [string, "language" | "handlerName" | "timecode" | "title" | "comment" | "stereo_mode", string][], metadataSource: string | undefined): readonly MediaTrack[] {
-  if (metadataSource !== undefined && Number(metadataSource.split(":")[0]) < 0) {
+function applyStreamMetadata(tracks: readonly MediaTrack[], metadata: readonly [string, "language" | "handlerName" | "timecode" | "title" | "comment" | "stereo_mode", string][], suppressStreamLanguages: boolean): readonly MediaTrack[] {
+  if (suppressStreamLanguages) {
     tracks = tracks.map(track => ({ ...track, language: "und" }));
   }
   for (const [specifier, key, value] of metadata) {
@@ -11049,6 +11049,7 @@ export function evalSyncFfmpeg(
     const vfFilters: string[] = [];
     let chapterSource: number | undefined;
     let copyChapterMetadata = true;
+    let suppressStreamLanguages = false;
     const metadataSources: string[] = [];
     const streamMetadataMaps: [string, string][] = [];
     const chapterMetadataMaps: [string, string][] = [];
@@ -11158,6 +11159,7 @@ export function evalSyncFfmpeg(
         const metadataSource = value?.trim() ? Number(value) : NaN;
         if (!Number.isSafeInteger(metadataSource)) return undefined;
         metadataSources.push(source!);
+        if (arg === "-map_metadata" && metadataSource < 0) suppressStreamLanguages = true;
         if ((arg === "-map_metadata" && metadataSource < 0) || source?.split(":")[1] === "c") copyChapterMetadata = false;
       } else if (arg === "-start_number") {
         const val = parseFilterExpression(args[++i] ?? "", "start_number", {});
@@ -11978,7 +11980,7 @@ export function evalSyncFfmpeg(
       } };
     }
     if (outPlugin?.id === "ffmetadata") metaTags = orderFfmetadataReplacements(metaTags, sourceMetadata, metadata);
-    workingDoc = { ...workingDoc, faststart, metadata: metaTags, tracks: applyStreamDispositions(applyStreamMetadata(mapStreamMetadata(workingDoc.tracks, loadedDocs, streamMetadataMaps), streamMetadata, metadataSources.at(-1)), streamDispositions, outPlugin?.id, defaultMode) };
+    workingDoc = { ...workingDoc, faststart, metadata: metaTags, tracks: applyStreamDispositions(applyStreamMetadata(mapStreamMetadata(workingDoc.tracks, loadedDocs, streamMetadataMaps), streamMetadata, suppressStreamLanguages), streamDispositions, outPlugin?.id, defaultMode) };
     if (outPlugin?.id === "mp4" || outPlugin?.id === "mov") {
       workingDoc = { ...workingDoc, tracks: writeTmcd ? authorTimecode(workingDoc.tracks, metadata.timecode) : removeTimecode(workingDoc.tracks) };
     }
@@ -12702,6 +12704,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         const afFilters: { ordinal: number | undefined; expression: string }[] = [];
         let chapterSource: number | undefined;
         let copyChapterMetadata = true;
+        let suppressStreamLanguages = false;
         const metadataSources: string[] = [];
         const streamMetadataMaps: [string, string][] = [];
         const chapterMetadataMaps: [string, string][] = [];
@@ -13451,6 +13454,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               return { exitCode: 1 };
             }
             metadataSources.push(source!);
+            if (arg === "-map_metadata" && metadataSource < 0) suppressStreamLanguages = true;
             if ((arg === "-map_metadata" && metadataSource < 0) || source?.split(":")[1] === "c") copyChapterMetadata = false;
           } else if (arg === "-frame_pts") {
             const value = args[++i]?.toLowerCase();
@@ -24820,7 +24824,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               ...workingDoc,
               faststart,
               metadata: metaTags,
-              tracks: applyStreamDispositions(applyStreamMetadata(mapStreamMetadata(workingDoc.tracks, loadedDocs, streamMetadataMaps), streamMetadata, metadataSources.at(-1)), streamDispositions, outPlugin?.id, defaultMode)
+              tracks: applyStreamDispositions(applyStreamMetadata(mapStreamMetadata(workingDoc.tracks, loadedDocs, streamMetadataMaps), streamMetadata, suppressStreamLanguages), streamDispositions, outPlugin?.id, defaultMode)
             };
 
             if (outPlugin?.id === "mp4" || outPlugin?.id === "mov") {

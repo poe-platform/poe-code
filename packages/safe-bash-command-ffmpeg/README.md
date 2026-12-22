@@ -14,6 +14,7 @@ flowchart LR
 | ------------------------- | ------------------------------------------------------- |
 | Choose the MPEG-TS program map PID | `-mpegts_pmt_start_pid 600` updates PAT references and PMT packets while preserving elementary PIDs. Use `-mpegts_start_pid` separately to choose elementary PIDs. |
 | Write Blu-ray transport packets | `-c copy -mpegts_m2ts_mode 1 -f mpegts /out.m2ts` writes 192-byte packets with arrival timestamps and final padding. The `.m2ts` extension enables this by default; use `-mpegts_m2ts_mode 0` for 188-byte TS. |
+| Copy MP3 into an MPEG program stream | `ffmpeg -i /input.mp3 -c:a copy -f mpeg /output.mpeg` preserves MP3 frames in MPEG-1 packs and audio PES packets, with the default 0.5-second preload. |
 | Request initial MPEG-TS headers | `-c copy -mpegts_flags resend_headers -f mpegts /output.ts` accepts the one-shot header request; the initial PAT and PMT are already emitted, so output bytes stay unchanged. |
 | Set the MPEG-TS original network | `-mpegts_original_network_id 513` sets the SDT network ID (1–65535; default: 65281) while preserving transport and service IDs. |
 | Disable input acceleration | `-hwaccel none -i /input` uses the ordinary software path without device lookup. Other accelerator values are unsupported; caller resource limits still apply. |
@@ -28,7 +29,7 @@ flowchart LR
 | Accept legacy audio drift options | `-adrift_threshold 0.1` consumes its argument without changing audio, matching FFmpeg 7's deprecated option; it does not enable drift correction. |
 | Accept legacy QP histogram options | `-qphist` emits a deprecation warning without changing media output, matching FFmpeg 7's no-effect option. |
 | Accept a DTS error threshold | `-dts_error_threshold 5` accepts a finite floating-point threshold and preserves continuous rawvideo frames. Timestamp discontinuity correction is not implemented. |
-| Accept an initial mux preload | `-muxpreload 0.25` accepts a finite value in seconds before an output. Headerless raw video and PCM bytes remain unchanged; MPEG scheduling is not implemented. |
+| Accept an initial mux preload | `-muxpreload 0.25` accepts a finite value in seconds before an output. Headerless raw video and PCM bytes remain unchanged; custom MPEG preload scheduling is not implemented. |
 | List portable bitstream filters | `ffmpeg -hide_banner -bsfs` (packet filters, separate from the audio/video `-filters` catalog) |
 | List portable devices | `ffmpeg -hide_banner -devices` (empty inventory; no host device access) |
 | Show the portable package license | `ffmpeg -hide_banner -L` |

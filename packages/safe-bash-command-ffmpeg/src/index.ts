@@ -1,3 +1,4 @@
+import { mpegProgramStreamAst } from "./mpeg-ps.js";
 import { fixSubtitleHeartbeats } from "./subtitle-heartbeat.js";
 import { openAmovie } from "./amovie.js";
 import { StageBenchmark } from "./benchmark-all.js";
@@ -10849,7 +10850,7 @@ export function evalSyncFfmpeg(
   const inBytes = Array.isArray(inBytesOrArgs) ? undefined : (inBytesOrArgs as Uint8Array | undefined);
   const args = (Array.isArray(inBytesOrArgs) ? inBytesOrArgs : (maybeArgs ?? [])) as readonly string[];
   if (args.length === 0) return undefined;
-  const astPlugins = allMediaAsts();
+  const astPlugins = [...allMediaAsts(), mpegProgramStreamAst];
   const registry = createMediaAstRegistry(astPlugins);
   try {
     const budget = new MediaBudgetTracker();
@@ -12232,7 +12233,7 @@ interface InputSpec {
 }
 
 export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): CommandDefinition {
-  const astPlugins = options.asts ?? allMediaAsts();
+  const astPlugins = options.asts ?? [...allMediaAsts(), mpegProgramStreamAst];
   const registry = createMediaAstRegistry(astPlugins);
   const features = options.features ?? {};
 

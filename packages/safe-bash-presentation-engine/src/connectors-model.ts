@@ -1,6 +1,6 @@
 import { shapeOwnerTokens } from "./shape-owner-token.js";
 import { readShape } from "./shapes.js";
-import { applyConnectorUpdate, readConnector } from "./connectors.js";
+import { applyConnectorUpdate, readConnector, type ConnectorMarker } from "./connectors.js";
 import { OfficeError, ValueError } from "./errors.js";
 import { Length } from "./length.js";
 import { nodeFor } from "./shape-operations.js";
@@ -88,6 +88,18 @@ export class Connector {
       }
     );
     return this.#shadow;
+  }
+  get begin_marker(): ConnectorMarker {
+    return readConnector(this.element).beginMarker;
+  }
+  set begin_marker(value: ConnectorMarker) {
+    this.#xml = applyConnectorUpdate(this.#xml, this.element, { beginMarker: value });
+  }
+  get end_marker(): ConnectorMarker {
+    return readConnector(this.element).endMarker;
+  }
+  set end_marker(value: ConnectorMarker) {
+    this.#xml = applyConnectorUpdate(this.#xml, this.element, { endMarker: value });
   }
   get begin_x(): Length {
     return new Length(readConnector(this.element).beginX);

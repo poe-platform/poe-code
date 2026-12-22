@@ -4,7 +4,13 @@ import { Length } from "./length.js";
 import { attr, child, required } from "./masters.js";
 import { readShape, type ShapeLength } from "./shapes.js";
 import { projectShapePoint } from "./shape-transforms.js";
-import { parseXmlPart, type XmlElement, type XmlPart, type XmlMerge, type XmlLimits } from "./xml.js";
+import {
+  parseXmlPart,
+  type XmlElement,
+  type XmlPart,
+  type XmlMerge,
+  type XmlLimits
+} from "./xml.js";
 const connectorValues = { STRAIGHT: 1, ELBOW: 2, CURVE: 3, MIXED: -2 } as const;
 export type MSO_CONNECTOR_TYPE = (typeof connectorValues)[keyof typeof connectorValues];
 const connectorEntries = [
@@ -42,7 +48,11 @@ export const MSO_CONNECTOR_TYPE = Object.freeze(
 );
 export const MSO_CONNECTOR = MSO_CONNECTOR_TYPE;
 export type ConnectorKind = MSO_CONNECTOR_TYPE | "STRAIGHT" | "ELBOW" | "CURVE";
+const CONNECTOR_MARKERS = ["none", "triangle", "stealth", "diamond", "oval", "arrow"] as const;
+export type ConnectorMarker = (typeof CONNECTOR_MARKERS)[number];
 export interface ConnectorUpdate {
+  readonly beginMarker?: ConnectorMarker;
+  readonly endMarker?: ConnectorMarker;
   readonly kind?: ConnectorKind;
   readonly name?: string;
   readonly lineWidth?: ShapeLength | null;
@@ -117,6 +127,8 @@ export function validateConnectorUpdate(update: ConnectorUpdate, adding = false)
           "beginY",
           "endX",
           "endY",
+          "beginMarker",
+          "endMarker",
           "beginTarget",
           "endTarget",
           "site",
@@ -127,6 +139,9 @@ export function validateConnectorUpdate(update: ConnectorUpdate, adding = false)
     )
   )
     invalid("Invalid connector options.");
+  for (const marker of [update.beginMarker, update.endMarker])
+    if (marker !== undefined && !CONNECTOR_MARKERS.includes(marker))
+      invalid("Connector markers require none, triangle, stealth, diamond, oval or arrow.");
   if (update.kind !== undefined) kindNumber(update.kind);
   if (update.name !== undefined && typeof update.name !== "string")
     invalid("Connector names require strings.");
@@ -162,6 +177,12 @@ export function readConnector(node: XmlElement) {
     geom = child(pr, "prstGeom", a),
     raw = geom && attr(geom, "prst"),
     index = raw === "straightConnector1" ? 1 : raw ? presets.indexOf(raw) : -1;
+  const line = child(pr, "ln", a);
+  const marker = (name: string): ConnectorMarker => {
+    const end = line && child(line, name, a);
+    const value = end && attr(end, "type");
+    return (value ?? "none") as ConnectorMarker;
+  };
   const nv = required(required(node, "nvCxnSpPr"), "cNvCxnSpPr");
   const endpoint = (name: string) => {
     const n = child(nv, name, a);
@@ -201,6 +222,8 @@ export function readConnector(node: XmlElement) {
     beginY: y + (shape.flipVertical ? h : 0),
     endX: x + (shape.flipHorizontal ? 0 : w),
     endY: y + (shape.flipVertical ? 0 : h),
+    beginMarker: marker("headEnd"),
+    endMarker: marker("tailEnd"),
     beginTarget: endpoint("stCxn"),
     endTarget: endpoint("endCxn")
   };
@@ -392,24 +415,25 @@ export function applyConnectorUpdate(
   }
   if (update.kind !== undefined)
     props.push(u(a, "prstGeom", { attributes: [at("prst", presets[kindNumber(update.kind)]!)] }));
+  const lineSequence = [
+    "noFill",
+    "solidFill",
+    "gradFill",
+    "pattFill",
+    "prstDash",
+    "custDash",
+    "round",
+    "bevel",
+    "miter",
+    "headEnd",
+    "tailEnd",
+    "extLst"
+  ].map((localName) => ({ namespace: a, localName }));
   if (update.lineColor !== undefined)
     props.push(
       u(a, "ln", {
         children: {
-          sequence: [
-            "noFill",
-            "solidFill",
-            "gradFill",
-            "pattFill",
-            "prstDash",
-            "custDash",
-            "round",
-            "bevel",
-            "miter",
-            "headEnd",
-            "tailEnd",
-            "extLst"
-          ].map((localName) => ({ namespace: a, localName })),
+          sequence: lineSequence,
           remove: ["solidFill", "noFill", "gradFill", "pattFill"]
             .filter((name) => name !== (update.lineColor === null ? "noFill" : "solidFill"))
             .map((localName) => ({ namespace: a, localName })),
@@ -442,6 +466,27 @@ export function applyConnectorUpdate(
         }
       })
     );
+  const markerEdits: typeof upsert = [];
+  for (const [key, name] of [
+    ["beginMarker", "headEnd"],
+    ["endMarker", "tailEnd"]
+  ] as const)
+    if (update[key] !== undefined)
+      markerEdits.push(u(a, name, { attributes: [at("type", update[key])] }));
+  if (markerEdits.length) {
+    const index = props.findIndex((item) => item.name.localName === "ln");
+    const existing = index < 0 ? {} : props[index]!.merge;
+    const edit = u(a, "ln", {
+      ...existing,
+      children: {
+        ...existing.children,
+        sequence: lineSequence,
+        upsert: [...(existing.children?.upsert ?? []), ...markerEdits]
+      }
+    });
+    if (index < 0) props.push(edit);
+    else props[index] = edit;
+  }
   if (update.lineWidth !== undefined) {
     const index = props.findIndex((item) => item.name.localName === "ln");
     const existing = index < 0 ? {} : props[index]!.merge;
@@ -484,6 +529,21 @@ export function applyConnectorUpdate(
         }
       })
     );
+  if (markerEdits.length) {
+    const line = child(required(node, "spPr"), "ln", a);
+    const head = line && child(line, "headEnd", a);
+    const tail = line && child(line, "tailEnd", a);
+    if (line && head && tail && line.children.indexOf(head) > line.children.indexOf(tail)) {
+      // Imported decks can store the two marker elements in reverse schema order.
+      document = document.reorderChildren(
+        line,
+        line.children.map((child) => (child === head ? tail : child === tail ? head : child))
+      );
+      node = nodes(document.root).find(
+        (n) => n.name.localName === "cxnSp" && readShape(n).shapeId === current.shapeId
+      )!;
+    }
+  }
   return document.merge(node, {
     children: {
       sequence: ["nvCxnSpPr", "spPr", "style", "extLst"].map((localName) => ({

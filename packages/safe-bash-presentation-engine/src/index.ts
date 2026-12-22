@@ -395,6 +395,7 @@ export {
   readConnector,
   validateConnectorUpdate,
   removeDrawingObjects,
+  type ConnectorMarker,
   type ConnectorKind,
   type ConnectorUpdate
 } from "./connectors.js";

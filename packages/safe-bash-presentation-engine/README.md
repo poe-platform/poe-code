@@ -16,6 +16,7 @@ flowchart LR
 - Slide import and merge with source or destination theme colors and fonts.
 - Text, tables, shapes, images, charts, and notes. Text-style inspection resolves sRGB, linear scRGB, HSL, preset, and saved system colors, including theme references and ordered color transforms. Translucent or unsupported colors remain explicitly unresolved.
 - Binary PowerPoint 97–2003 text-box replacement with edit-chain and persistence-pointer relocation, retaining the `.ppt` format.
+- Directed connectors: `beginMarker` (`headEnd`) and `endMarker` (`tailEnd`) in add/update/read, or `Connector.begin_marker` / `end_marker`. Values: `none`, `triangle`, `stealth`, `diamond`, `oval`, `arrow`. Omitted markers are preserved.
 - Themes, layouts, masters, transitions, and supported animation edits.
 - Retained inspection and extraction of media and opaque objects.
 - Legacy and modern comment edits, including thread and reply selection.

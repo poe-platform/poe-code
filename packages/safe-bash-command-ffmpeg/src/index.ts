@@ -9729,9 +9729,9 @@ function selectAutomaticStreams(documents: readonly MediaDocument[], output: Med
 }
 
 function parseFrameLimit(option: string, value: string | undefined): [string, number] {
-  const selector = option === "-vframes" ? "v" : option === "-aframes" ? "a" : option === "-frames" ? "" : option.slice(8);
+  const selector = option === "-vframes" ? "v" : option === "-aframes" ? "a" : option === "-dframes" ? "d" : option === "-frames" ? "" : option.slice(8);
   const parts = selector.split(":");
-  if (["v", "a", "s"].includes(parts[0]!)) parts.shift();
+  if (["v", "a", "s", "d"].includes(parts[0]!)) parts.shift();
   if (parts.length > 1 || (parts.length === 1 && (!parts[0] && selector !== "" ||
       !Array.from(parts[0]!).every(char => char >= "0" && char <= "9")))) {
     throw new Error(`Invalid frame stream specifier: ${selector}`);
@@ -9749,7 +9749,7 @@ function outputFrameLimits(tracks: readonly MediaTrack[], options: readonly [str
     let limit: number | undefined;
     for (const [specifier, value] of options) {
       const [selector, ordinal] = specifier.split(":");
-      const type = selector === "v" ? "video" : selector === "a" ? "audio" : selector === "s" ? "subtitle" : undefined;
+      const type = selector === "v" ? "video" : selector === "a" ? "audio" : selector === "s" ? "subtitle" : selector === "d" ? "data" : undefined;
       if (type && type !== track.type) continue;
       const index = type ? ordinal : selector;
       const current = type ? tracks.slice(0, trackIndex).filter(candidate => candidate.type === type).length : trackIndex;
@@ -11310,7 +11310,7 @@ export function evalSyncFfmpeg(
       }
       else if (arg === "-dn") stripData = true;
       else if (arg === "-shortest") shortest = true;
-      else if (arg === "-frames" || arg.startsWith("-frames:") || arg === "-vframes" || arg === "-aframes") {
+      else if (arg === "-frames" || arg.startsWith("-frames:") || arg === "-vframes" || arg === "-aframes" || arg === "-dframes") {
         const entry = parseFrameLimit(arg, args[++i]);
         frameLimits.push(entry);
         if (entry[0] === "v" || entry[0] === "") maxVideoFrames = entry[1] < 0 ? undefined : entry[1];
@@ -11763,7 +11763,7 @@ export function evalSyncFfmpeg(
     // Edited video must decode reference packets before selecting visible frames.
     if (videoCodec !== "copy" && workingDoc.tracks.some(track => track.type === "video" && track.editList?.length)) return undefined;
     const streamFrameLimits = outputFrameLimits(workingDoc.tracks, frameLimits);
-    workingDoc = limitCopyPackets(workingDoc, streamFrameLimits, { video: videoCodec, audio: audioCodec, subtitle: subtitleCodec });
+    workingDoc = limitCopyPackets(workingDoc, streamFrameLimits, { video: videoCodec, audio: audioCodec, subtitle: subtitleCodec, data: "copy" });
     for (const type of ["video", "audio", "subtitle"] as const) {
       const limits = workingDoc.tracks.flatMap((track, index) => track.type === type ? [streamFrameLimits[index]] : []);
       const maximum = limits.some(limit => limit !== undefined) ? Math.max(...limits.map(limit => limit ?? Infinity)) : undefined;
@@ -14089,7 +14089,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             stripData = true;
           } else if (arg === "-shortest") {
             shortest = true;
-          } else if (arg === "-frames" || arg.startsWith("-frames:") || arg === "-vframes" || arg === "-aframes") {
+          } else if (arg === "-frames" || arg.startsWith("-frames:") || arg === "-vframes" || arg === "-aframes" || arg === "-dframes") {
             let entry: [string, number];
             try {
               entry = parseFrameLimit(arg, args[++i]);
@@ -17535,7 +17535,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             }
 
             const streamFrameLimits = outputFrameLimits(workingDoc.tracks, frameLimits);
-            workingDoc = limitCopyPackets(workingDoc, streamFrameLimits, { video: videoCodec, audio: audioCodec, subtitle: subtitleCodec });
+            workingDoc = limitCopyPackets(workingDoc, streamFrameLimits, { video: videoCodec, audio: audioCodec, subtitle: subtitleCodec, data: "copy" });
             for (const type of ["video", "audio", "subtitle"] as const) {
               const limits = workingDoc.tracks.flatMap((track, index) => track.type === type ? [streamFrameLimits[index]] : []);
               const maximum = limits.some(limit => limit !== undefined) ? Math.max(...limits.map(limit => limit ?? Infinity)) : undefined;

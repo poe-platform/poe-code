@@ -613,7 +613,10 @@ export function encodeImage(
     case "otb": return { data: encodeOtbImage(img), format: "otb", channels: 1 };
     case "wbmp": return { data: encodeWbmpImage(img), format: "wbmp", channels: 1 };
     case "xbm": return { data: encodeXbmImage(img, options.outputFilename), format: "xbm", channels: 1 };
-    case "sun": return { data: encodeSunImage(img), format: "sun", channels: 3 };
+    case "sun": {
+      const data = encodeSunImage(img);
+      return { data, format: "sun", channels: data[15] === 1 ? 1 : 3 };
+    }
     case "xwd": return { data: encodeXwdImage(img), format: "xwd", channels: 3 };
     case "pcx": return { data: encodePcxImage(img, options), format: "pcx", channels: img.hasAlpha ? 4 : 3 };
     case "uil": return { data: encodeUilImage(img, options.outputFilename), format: "uil", channels: 3 };

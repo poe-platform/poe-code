@@ -116,7 +116,6 @@ export class OdtDocxParts {
     await notes.records.set(BigInt(id * 2 + 1), BigInt(body.size));
     if (id === 1) {
       this.metadata["[Content_Types].xml"] = this.metadata["[Content_Types].xml"]!.replace("</Types>", `<Override PartName="/word/${kind}s.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${kind}s+xml"/></Types>`);
-      if (kind === "endnote") this.metadata["word/settings.xml"] = this.metadata["word/settings.xml"]!.replace("</w:settings>", '<w:endnotePr><w:pos w:val="docEnd"/><w:numFmt w:val="lowerRoman"/><w:endnote w:id="-1"/><w:endnote w:id="0"/></w:endnotePr></w:settings>');
     }
     return id;
   }
@@ -334,11 +333,15 @@ export class OdtDocxParts {
     const encoder = new TextEncoder(), storage = this.storage, signal = this.signal;
     if (this.chapterStyles) yield {name: "word/styles.xml", source: this.chapterStyles};
     for (const [name, part] of [["docProps/custom.xml", this.documentCustom], ["word/settings.xml", this.documentSettings]] as const) {
+      const endnotes = name === "word/settings.xml" && this.notes.has("endnote");
       if (part?.size) yield {name, source: (async function* () {
-        for (let offset = 0; offset < part.size; offset += 16384) {
+        const size = part.size - (endnotes ? "</w:settings>".length : 0);
+        for (let offset = 0; offset < size; offset += 16384) {
           signal.throwIfAborted();
-          yield new Uint8Array(await storage.read(part.position + offset, Math.min(16384, part.size - offset)));
+          yield new Uint8Array(await storage.read(part.position + offset, Math.min(16384, size - offset)));
         }
+        signal.throwIfAborted();
+        if (endnotes) yield encoder.encode('<w:endnotePr><w:pos w:val="docEnd"/><w:numFmt w:val="lowerRoman"/><w:endnote w:id="-1"/><w:endnote w:id="0"/></w:endnotePr></w:settings>');
       })()};
     }
     const properties = [["cp:lastPrinted", this.documentPrinted], ["dcterms:modified", this.documentModified], ["dcterms:created", this.documentCreated], ["cp:revision", this.documentRevision], ["dc:title", this.documentTitle], ["cp:lastModifiedBy", this.documentLastEditor], ["dc:creator", this.documentAuthor], ["dc:subject", this.documentSubject], ["dc:description", this.documentDescription], ["cp:keywords", this.documentKeywords]] as const;

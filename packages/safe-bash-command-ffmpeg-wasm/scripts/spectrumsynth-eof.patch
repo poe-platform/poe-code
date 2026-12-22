@@ -1,0 +1,5 @@
+--- a/libavfilter/vaf_spectrumsynth.c
++++ b/libavfilter/vaf_spectrumsynth.c
+@@ -482 +482 @@
+-        if (ff_inlink_acknowledge_status(ctx->inputs[i], &ret, &pts)) {
++        if (!*staging[i] && ff_inlink_acknowledge_status(ctx->inputs[i], &ret, &pts)) {

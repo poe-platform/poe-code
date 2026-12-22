@@ -288,6 +288,9 @@ run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
 // Preserve native single-precision SSIM360 tape coordinates.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./ssim360-rounding.patch', import.meta.url))]);
+// Consume the staged magnitude/phase pair before acknowledging its input EOF.
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
+  fileURLToPath(new URL('./spectrumsynth-eof.patch', import.meta.url))]);
 const link = ['--pre-js', join(packageRoot, 'scripts/thread-bootstrap.js'), '--js-library', join(packageRoot, 'scripts/thread-cpu.js'),
   '-O2', '-pthread', '-sMODULARIZE=1', '-sEXPORT_NAME=createMedia', '-sENVIRONMENT=web,worker,node', '-sINVOKE_RUN=0', '-sEXIT_RUNTIME=1',
   '-sPROXY_TO_PTHREAD=1', '-sPTHREAD_POOL_SIZE=8', '-sPTHREAD_POOL_SIZE_STRICT=2', '-sALLOW_MEMORY_GROWTH=1',

@@ -1101,7 +1101,12 @@ fn regex_results(
     let mut flow = Ok(Continue(()));
     let (mut byte, mut offset) = (0, 0);
     rx.scan(text.as_bytes(), true, |s, e, caps| {
-        let mut copies = 1;
+        // jq visits interior UTF-8 byte positions for global empty matches.
+        let copies = if pat.is_empty() && flags.contains('g') {
+            text[..s].chars().next_back().map_or(1, char::len_utf8)
+        } else {
+            1
+        };
         let value = match name {
             "scan" if caps.is_empty() => JVal::Str(text[s..e].to_owned()),
             "scan" => JVal::Array(
@@ -1115,10 +1120,6 @@ fn regex_results(
             _ => {
                 offset += text[byte..s].chars().count();
                 let length = text[s..e].chars().count();
-                // jq rounds interior UTF-8 byte positions up to the next code point.
-                if pat.is_empty() && flags.contains('g') {
-                    copies = text[..s].chars().next_back().map_or(1, char::len_utf8);
-                }
                 let value = {
                     let mut names = rx.capture_names.iter().peekable();
                     let captures = caps

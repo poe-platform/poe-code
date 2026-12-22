@@ -14654,7 +14654,7 @@ test("jq nonempty matching retries alternatives and empty patterns count UTF-8 b
   try {
     for (const [filter, values] of [
       ['scan("")', Array(6).fill("")], ['match("";"g")|.offset', [0,1,1,1,1,2]],
-      ['capture("";"g")', [{},{},{}]], ['scan("(|a)";"n")', [["a"]]],
+      ['capture("";"g")', [{},{},{},{},{},{}]], ['scan("(|a)";"n")', [["a"]]],
       ['capture("(?<x>|a)";"n")', [{x:"a"}]], ['match("|a";"gn")|.offset', [1]],
       ['test("x*";"n")', [false]], ['gsub("|a";"X";"n")', ["🦊X"]],
       ['splits("|a";"n")', ["🦊",""]],

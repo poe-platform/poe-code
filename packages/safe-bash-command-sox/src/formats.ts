@@ -144,6 +144,7 @@ export function readFormat(
   }
   const result = {
     comments,
+    format: format.id,
     pcm: {
       sampleRate: options.rate ?? sampleRate,
       channels: audio.channelData.map((channel) => memory.allocate(channel.length * 8, () => Float64Array.from(channel)))

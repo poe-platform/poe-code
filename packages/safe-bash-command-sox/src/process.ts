@@ -221,8 +221,12 @@ export function processAudio(
     throw new Error("-X is supported only for PCM WAV output");
   if (output.reverseNibbles && (!wav || floating))
     throw new Error("-N is supported only for PCM WAV output");
-  // SoX accepts --comment for WAV but does not serialize output comments.
-  const tags = output.comment === undefined ? firstInput?.tags ?? {} : {};
+  // Preserve existing WAV metadata, but do not turn other formats' annotations
+  // into WAV INFO fields. SoX also omits explicit output comments for WAV.
+  const tags = output.comment === undefined &&
+    ((output.type ?? "wav") !== "wav" || firstInput?.format === "wav")
+    ? firstInput?.tags ?? {}
+    : {};
   // ReplayGain comments are not RIFF INFO fields; off mode preserves sample levels.
   if (wav) for (const key of Object.keys(tags)) {
     charge(key.length);

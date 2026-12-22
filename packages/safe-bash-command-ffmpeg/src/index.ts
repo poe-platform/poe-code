@@ -1,3 +1,4 @@
+import { excludeColors } from "./noformat-colors.js";
 import { applyFramePermissions } from "./perms.js";
 import { renderLife } from "./life.js";
 import { renderCellauto } from "./cellauto.js";
@@ -63,7 +64,7 @@ import { parseColorRgba } from "./ffmpeg-colors.js";
 import { encodeH264PresetTrack, h264Presets } from "@poe-code/mp4-ast";
 import { parseFeedbackGraph, applyFeedback } from "./feedback.js";
 import { setparams } from "./setparams.js";
-import { applyOutputColors, parseOutputColorOption, type OutputColorOption } from "./color-options.js";
+import { applyOutputColors, colorOptions, parseOutputColorOption, type OutputColorOption } from "./color-options.js";
 import { surroundAudio } from "./audio-surround.js";
 import { virtualBassAudio } from "./audio-virtualbass.js";
 import { denoiseFft } from "./audio-afftdn.js";
@@ -6262,11 +6263,23 @@ async function applyVideoFilterChain(
     } else if (name === "format" || name === "noformat") {
       const supportedFormats = ["monob", "pal8", "rgba", "bgra", "rgb24", "bgr24", "gbrp", "gbrap", "gray", "gray8", "ya8", "rgba64be", "rgba64le", "rgb48be", "rgb48le", "gray16be", "gray16le", "yuv420p", "yuv422p", "yuv444p", "yuv444p10le", "yuva444p"];
       let formats: string[] | undefined;
+      let excludedSpaces: number[] = [];
+      let excludedRanges: number[] = [];
       for (const [index, part] of (argStr ? positional : []).entries()) {
         const separator = part.indexOf("=");
         const key = separator < 0 ? (index === 0 ? "pix_fmts" : undefined) : part.slice(0, separator).trim();
-        if (key !== "pix_fmts") throw new Error(`${name}: unsupported option ${part}`);
         const values = (separator < 0 ? part : part.slice(separator + 1)).trim().split("|");
+        if (name === "noformat" && (key === "color_spaces" || key === "color_ranges")) {
+          const options = colorOptions[key === "color_spaces" ? "-colorspace" : "-color_range"]!.values;
+          const excluded = values.map(value => {
+            if (!Object.hasOwn(options, value)) throw new Error(`noformat: invalid ${key} ${value}`);
+            return options[value]!;
+          });
+          if (key === "color_spaces") excludedSpaces = excluded;
+          else excludedRanges = excluded;
+          continue;
+        }
+        if (key !== "pix_fmts") throw new Error(`${name}: unsupported option ${part}`);
         for (const value of values) {
           if (!supportedFormats.includes(value)) {
             throw new Error(`${name}: unsupported pixel format ${value}`);
@@ -6275,6 +6288,11 @@ async function applyVideoFilterChain(
         formats = values;
       }
       if (name === "noformat") {
+        if (excludedSpaces.length || excludedRanges.length) {
+          pendingBounded = pending ? pendingBounded : true;
+          pending = excludeColors(pending ?? current, excludedSpaces, excludedRanges,
+            pixelFormat ?? "rgba", diagnostics.codec, budget, signal);
+        }
         const excluded = new Set(formats?.map(format => format === "gray8" ? "gray" : format));
         const source = pixelFormat === "gray8" ? "gray" : pixelFormat ?? "rgba";
         if (!excluded.has(source)) continue;

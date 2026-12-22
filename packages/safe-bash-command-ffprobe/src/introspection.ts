@@ -47,6 +47,7 @@ Third-party components retain their own licenses; see the package LICENSE and de
   if (flag === "-buildconf") {
     return `\n  configuration:\n    ${programVersion.configuration}\n`;
   }
+  if (flag === "-hwaccels") return "Hardware acceleration methods:\n\n";
   if (flag === "-dispositions") return streamDispositionNames.join("\n") + "\n";
 
   if (flag === "-version" || flag === "--version") {

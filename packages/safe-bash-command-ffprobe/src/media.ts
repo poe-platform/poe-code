@@ -1596,6 +1596,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
           if (
             arg === "-L" ||
             arg === "-buildconf" ||
+            arg === "-hwaccels" ||
             arg === "-version" ||
             arg === "--version" ||
             arg === "-h" ||
@@ -1906,6 +1907,7 @@ export function evalSyncFfprobe(
       if (
         arg === "-L" ||
         arg === "-buildconf" ||
+        arg === "-hwaccels" ||
         arg === "-version" ||
         arg === "--version" ||
         arg === "-h" ||

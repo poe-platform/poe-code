@@ -148,8 +148,11 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
     // Writer synthesizes complex-script italic on the regular Arabic face.
     const skew = complex && !hebrew && style?.italicCs ? 0.3462535606 : 0;
     // Keep primary line metrics independent of the fallback used to draw glyphs.
+    // Authored ffi may use NotoSerif's outline without enlarging the selected
+    // Western face's line band, just as on the unshaped plain-text path.
     const primaryFont = complexScript && style?.fontFamilyCs
-      ? docxEmbeddedFont(style.boldCs ? style.italicCs ? "BoldItalic" : "Bold" : style.italicCs ? "Italic" : "Regular", docxRunFont(style.fontFamilyCs)) : undefined;
+      ? docxEmbeddedFont(style.boldCs ? style.italicCs ? "BoldItalic" : "Bold" : style.italicCs ? "Italic" : "Regular", docxRunFont(style.fontFamilyCs))
+      : cp === 0xfb03 && display === char ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", style?.fontFamily) : undefined;
     // Rendered capitals may expand; every rendered code unit keeps
     // its authored UTF-8 offset for style selection and line wrapping.
     indices.set(byte, rendered.length);
@@ -323,6 +326,15 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
       let index = start;
       for (const glyph of logicalGlyphs) {
         while (index < stop && control(text.codePointAt(index)!)) index++;
+        // fontkit caches glyph metadata by ID. Authored fi/ffi and optional
+        // ASCII ligatures share outlines, but their source lengths differ.
+        // Restore these two qualified identities before assigning source offsets.
+        const literal = text[index];
+        if ((literal === "ﬁ" || literal === "ﬃ") && glyph.id === font.getGlyphId(literal.codePointAt(0)!)) glyph.unicode = literal;
+        else if (glyph.unicode === "ﬁ" || glyph.unicode === "ﬃ") {
+          const ascii = glyph.unicode === "ﬁ" ? "fi" : "ffi";
+          if (text.startsWith(ascii, index)) glyph.unicode = ascii;
+        }
         glyph.index = index;
         glyph.style = selected[index]!.style;
         glyph.primaryFont = selected[index]!.primaryFont;

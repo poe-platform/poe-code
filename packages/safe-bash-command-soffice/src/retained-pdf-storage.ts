@@ -11,7 +11,7 @@ import {docxScript} from "./docx-font-height.js";
 import { PdfWatermark } from "./pdf-watermark.js";
 import { courierPdfFont } from "./courier-pdf-font.js";
 import { docxHighlightMetrics, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline, docxSingleOverline, docxDoubleOverline } from "./docx-font-height.js";
-import { docxPdfFont, docxFitWidth } from "./docx-pdf-font.js";
+import { docxLiteralPdfFont, docxPdfFont, docxFitWidth } from "./docx-pdf-font.js";
 import type { DocxShapedBorder, DocxShapedGlyph } from "./docx-bidi.js";
 import { ParsedCosDocument, serializeContentAst, embedTrueTypeFontInCos, type ParsedTrueTypeFont } from "@poe-code/pdf-ast";
 import { docxFontName, type DocxFontFamily } from "./docx-run-font.js";
@@ -235,8 +235,9 @@ export class RetainedPdf {
     const glyphs = bodyBidiOrigin || line.glyphs.some(glyph => glyph.notePaintOffset !== undefined) ? [...line.glyphs].sort((a, b) => (a.paintIndex ?? a.index) - (b.paintIndex ?? b.index)) : line.glyphs;
     for (const [index, glyph] of glyphs.entries()) {
       this.signal.throwIfAborted();
-      let resource = this.embeddedFonts.get(glyph.font);
-      if (!resource) {resource = {name: `Embedded${this.embeddedFonts.size}`, glyphs: new Map()}; this.embeddedFonts.set(glyph.font, resource);}
+      const encodedFont = docxLiteralPdfFont(glyph.font, glyph.unicode);
+      let resource = this.embeddedFonts.get(encodedFont);
+      if (!resource) {resource = {name: `Embedded${this.embeddedFonts.size}`, glyphs: new Map()}; this.embeddedFonts.set(encodedFont, resource);}
       resource.glyphs.set(glyph.id, glyph.unicode);
       const style = glyph.style, size = style?.size ?? glyph.size;
       const rise = glyph.baselineRise ?? style?.baselineRise ?? docxScript(size, style?.verticalAlign, style?.bold, style?.italic, style?.fontFamily, style?.emphasis).baselineRise;
@@ -383,7 +384,8 @@ export class RetainedPdf {
     for await (const chunk of typeof value === "string" ? [value] : value) {
       for (const character of chunk) {
         this.signal.throwIfAborted();
-        const next = typeof family === "object" ? family : docxPdfFont(character, heading, italic, family, bodyPaint);
+        const physical = typeof family === "object" ? family : docxPdfFont(character, heading, italic, family, bodyPaint);
+        const next = typeof physical === "string" ? physical : docxLiteralPdfFont(physical, character);
         if (next !== selected) await flush();
         if (next === "cjk") {
           const code = BigInt(character.codePointAt(0)!);

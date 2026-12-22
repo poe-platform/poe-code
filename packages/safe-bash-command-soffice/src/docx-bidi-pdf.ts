@@ -1,5 +1,5 @@
 import {docxImageRotationMatrix} from "./docx-image-rotation.js";
-import {docxFitWidth, docxTypographicSpaces} from "./docx-pdf-font.js";
+import {docxLiteralPdfFont, docxFitWidth, docxTypographicSpaces} from "./docx-pdf-font.js";
 import {docxNumberingTabUnderlineWidth} from "./docx-tab-stops.js";
 import {docxHighlightBounds} from "./docx-highlight.js";
 import {docxTrackedGlyphs} from "./docx-tracked-glyphs.js";
@@ -57,8 +57,9 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
       kind: "state-op", operator: "BDC", operands: [cosName("Span"), cosDict({ActualText: cosString(glyph.cluster.text)})]
     });
     const rotationStart = content.length;
-    let font = fonts.get(glyph.font);
-    if (!font) { font = {name: `F${fonts.size}`, glyphs: new Map()}; fonts.set(glyph.font, font); }
+    const encodedFont = docxLiteralPdfFont(glyph.font, glyph.unicode);
+    let font = fonts.get(encodedFont);
+    if (!font) { font = {name: `F${fonts.size}`, glyphs: new Map()}; fonts.set(encodedFont, font); }
     font.glyphs.set(glyph.id, glyph.unicode);
     const style = glyph.style, color = style?.color, scale = (style?.horizontalScale ?? 100) / 100;
     const rise = glyph.baselineRise ?? style?.baselineRise ?? docxScript(style?.size ?? size, style?.verticalAlign, style?.bold, style?.italic, style?.fontFamily, style?.emphasis).baselineRise;

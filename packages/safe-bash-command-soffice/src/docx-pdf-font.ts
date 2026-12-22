@@ -11,6 +11,7 @@ import type { docxItalicUnicodeFontData } from "./docx-italic-unicode-font-data.
 
 // Bundled faces bound decoding and metrics independently of document size.
 const fonts = new Map<string, ParsedTrueTypeFont>();
+const literalFonts = new WeakMap<ParsedTrueTypeFont, ParsedTrueTypeFont>();
 const layoutFonts = new WeakMap<ParsedTrueTypeFont, ParsedTrueTypeFont>();
 let japanese: ResolvedPageFont | undefined;
 
@@ -65,12 +66,21 @@ export function docxEmbeddedFont(style: keyof typeof calcFontData | "UnicodeBold
   return font;
 }
 
+/** Isolate authored fi/ffi ToUnicode entries from optional ASCII clusters.
+ * The physical face, shaping context and metrics remain shared. */
+export function docxLiteralPdfFont(font: ParsedTrueTypeFont, character: string): ParsedTrueTypeFont {
+  if (character !== "ﬁ" && character !== "ﬃ") return font;
+  let literal = literalFonts.get(font);
+  if (!literal) {literal = {...font}; literalFonts.set(font, literal);}
+  return literal;
+}
+
 export function isDocxSimpleScript(cp: number): boolean {
   // Match the simple-script PDF writer's repertoire; combining and bidi controls
   // need shaping, even when a font happens to contain an isolated glyph.
   return cp >= 32 && cp <= 126 || cp >= 160 && cp <= 0x2af || cp === 0x2c6 ||
     cp >= 0x370 && cp <= 0x52f && !(cp >= 0x483 && cp <= 0x489) ||
-    cp >= 0x1e00 && cp <= 0x1fff || cp === 0x2002 || cp === 0x2003 || cp === 0x2005 || cp === 0x2009 || cp >= 0x2010 && cp <= 0x2027 || cp === 0x202f || cp >= 0x2030 && cp <= 0x2bff;
+    cp >= 0x1e00 && cp <= 0x1fff || cp === 0x2002 || cp === 0x2003 || cp === 0x2005 || cp === 0x2009 || cp >= 0x2010 && cp <= 0x2027 || cp === 0x202f || cp >= 0x2030 && cp <= 0x2bff || cp === 0xfb01 || cp === 0xfb03;
 }
 
 /** Standard text, an embedded simple-script font, or the checked Japanese CMap. */
@@ -113,7 +123,9 @@ export function docxPdfFont(character: string, bold: boolean, italic: boolean, f
       return space;
     }
     if (!font.getGlyphId(cp) || font.getAdvanceWidth1000(cp) <= 0) {
-      font = docxEmbeddedFont("Unicode", family);
+      // Authored ffi uses Writer's serif fallback when the selected face lacks
+      // the scalar. Its Unicode identity is independent of optional GSUB.
+      font = cp === 0xfb03 ? docxEmbeddedFont(style, "NotoSerif", bodyPaint) : docxEmbeddedFont("Unicode", family);
       if (!font.getGlyphId(cp) || font.getAdvanceWidth1000(cp) <= 0) unsupported();
     }
     return font;

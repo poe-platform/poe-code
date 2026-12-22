@@ -164,7 +164,7 @@ fn summary<H: Host>(host: &mut H, error: H::Value) -> Result<H::Value, H::Error>
     optional(host, output, "retryAfter", retry)?;
     if yes(host, "object", vec![body])? {
         let candidates = host.call("candidates", vec![body])?;
-        let fields = host.call("flattenCandidates", vec![candidates])?;
+        let fields = host.call("flattenCandidates", vec![candidates, body])?;
         if !yes(host, "zeroLength", vec![fields])? {
             optional(host, output, "fieldErrors", fields)?;
         }

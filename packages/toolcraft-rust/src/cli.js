@@ -13,6 +13,7 @@ import {prepareCliArguments} from "./cli-prepare.js";
 import {executeCommand,getResolvedFlags} from "./cli-execution.js";
 import {configureCommanderSuggestionOutput,formatCliCommandPath,findUnknownCommanderCommand,formatUnknownCommandMessage,renderCliErrorPattern,handleRunError} from "./cli-errors.js";
 import {resolveOutput,resolveOutputFromArgv,toDesignSystemOutput,resolveDebugStackMode,getDebugStackModeFromArgv} from "./cli-argv.js";
+import {isHttpErrorLike,createHttpErrorEnvelope} from "./api-error-summary.js";
 import {writeErrorReport} from "./error-report.js";
 import {enableSourceMaps} from "./stack-trim.js";
 import {callNative,protect} from "./host-errors.js";
@@ -59,7 +60,7 @@ const operations={
   parse:state=>state.program.parseAsync(state.argv),
   aborted:invocation=>invocation.signal.aborted,abortReason(invocation){throw invocation.signal.reason;},isCommander:error=>error instanceof CommanderError,
   invocationExit:(invocation,code)=>{invocation.exitCode=code;},one:()=>1,zero:value=>value===0,
-  invocationError:(invocation,error)=>invocation.write(`${error instanceof Error?error.message:String(error)}\n`,"stderr"),
+  invocationError:(invocation,error)=>invocation.write(`${isHttpErrorLike(error)?JSON.stringify(createHttpErrorEnvelope(error)):error instanceof Error?error.message:String(error)}\n`,"stderr"),
   flags:getResolvedFlags,isDeclined:error=>error instanceof ApprovalDeclinedError,
   flagsOutput:state=>resolveOutput(state.resolvedFlags),argvOutput:state=>resolveOutputFromArgv(state.argv,state.controls.outputFormats),designOutput:toDesignSystemOutput,
   declinedRender:(state,error)=>renderCliErrorPattern({kind:"runtime-user",message:error.message},state.options.outputEmitter),

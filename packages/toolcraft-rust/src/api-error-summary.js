@@ -39,7 +39,19 @@ const operations = {
   envelopeBase: message => ({ kind: "http", message }),
   httpFields: summary => ({ method: summary.requestMethod, url: summary.requestUrl, status: summary.status, statusText: summary.statusText }),
   candidates: body => [body.field_errors, body.fieldErrors, body.errors, body.non_field_errors],
-  flattenCandidates: candidates => candidates.flatMap(candidate => invoke("flatten", [candidate, []])),
+  flattenCandidates: (candidates, body) => {
+    const flattened = candidates.flatMap(candidate => invoke("flatten", [candidate, []]));
+    if (Array.isArray(body.detail)) {
+      for (const detail of body.detail) {
+        if (typeof detail === "object" && detail !== null && !Array.isArray(detail)
+          && typeof detail.msg === "string" && Array.isArray(detail.loc)
+          && detail.loc.every(part => typeof part === "string" || typeof part === "number")) {
+          flattened.push({ path: detail.loc.join(".") || "error", message: detail.msg });
+        }
+      }
+    }
+    return flattened;
+  },
   field: (path, message) => [{ path: path.length === 0 ? "error" : path.join("."), message }],
   stringFields: (value, path) => value.map(message => ({ path: path.length === 0 ? "error" : path.join("."), message })),
   arrayFields: (value, path) => value.flatMap((entry, index) => invoke("flatten", [entry, [...path, String(index)]])),

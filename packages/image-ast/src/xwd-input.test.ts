@@ -4,9 +4,55 @@ import { onTestFinished, expect, it, vi } from "vitest";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { decodeImage, readImageMetadata, decodeImageToStorage, readImageMetadataFromSource } from "./index.js";
 import fixtures from "../../../tests/fixtures/media/xwd-fixtures.json" with { type: "json" };
+import indexedReference from "./fixtures/xwd-indexed.json" with { type: "json" };
 
 const input = () => new Uint8Array(Buffer.from(fixtures.true, "base64"));
 const source = (bytes: Uint8Array) => ({ size: bytes.length, read: vi.fn(async (position: number, length: number) => bytes.subarray(position, position + length)) });
+
+for (const reference of indexedReference.cases) {
+  it(`decodes ${reference.name} with recorded native 16-bit palette values`, async () => {
+    const bytes = new Uint8Array(Buffer.from(reference.input, "hex"));
+    const expectedBytes = Buffer.from(reference.rgba16, "hex");
+    const expected16 = new Uint16Array(expectedBytes.length / 2);
+    for (let i = 0; i < expected16.length; i++) expected16[i] = expectedBytes.readUInt16BE(i * 2);
+    const expected = Uint8Array.from(expected16, value => Math.round(value / 257));
+    const decoded = decodeImage(bytes);
+    expect(decoded).toMatchObject({ width: 3, height: 2, channels: 3, hasAlpha: false });
+    expect(decoded.data).toEqual(expected);
+    expect(decoded.data16).toEqual(expected16);
+
+    const signal = new AbortController().signal, fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    const storage = new PagedStorage({ fs, cwd: "/", env: {}, signal });
+    try {
+      const stored = await decodeImageToStorage(source(bytes), storage, signal);
+      expect(await storage.read(stored.position, expected.length)).toEqual(expected);
+      expect(stored.storedData16?.length).toBe(expected16.length);
+      expect(await storage.read(stored.storedData16!.position, expected16.byteLength)).toEqual(new Uint8Array(expected16.buffer));
+    } finally { await storage.close(); }
+  });
+}
+
+it("uses sparse StaticColor pixel IDs independently of palette record order", () => {
+  const bytes = new Uint8Array(Buffer.from(indexedReference.cases[3]!.input, "hex"));
+  const expected = Buffer.from(indexedReference.cases[3]!.rgba16, "hex");
+  const view = new DataView(bytes.buffer);
+  for (const [record, pixel] of [17, 231, 42].entries()) view.setUint32(105 + record * 12, pixel);
+  bytes.set([17, 231, 42, 255, 42, 231, 17, 255], 141);
+  const first = bytes.slice(105, 117);
+  bytes.copyWithin(105, 129, 141);
+  bytes.set(first, 129);
+  const decoded = decodeImage(bytes);
+  expect([...decoded.data16!]).toEqual(Array.from({ length: 24 }, (_, i) => expected.readUInt16BE(i * 2)));
+});
+
+it("reserves both indexed sample planes before reading the palette", async () => {
+  const bytes = new Uint8Array(Buffer.from(indexedReference.cases[3]!.input, "hex")), retained = source(bytes);
+  const storage = { allocate: vi.fn(() => { throw new Error("storage quota"); }), write: vi.fn(async () => {}), read: vi.fn(async () => new Uint8Array()) };
+  await expect(decodeImageToStorage(retained, storage, new AbortController().signal)).rejects.toThrow("storage quota");
+  expect(storage.allocate).toHaveBeenCalledWith(3 * 2 * 12);
+  expect(retained.read.mock.calls.every(([position]) => position === 0)).toBe(true);
+});
 
 for (const [name, encoded] of Object.entries(fixtures)) {
   it(`reads ${name} XWD metadata without reading pixels`, async () => {

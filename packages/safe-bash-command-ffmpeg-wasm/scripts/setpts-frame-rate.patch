@@ -1,0 +1,11 @@
+--- a/libavfilter/setpts.c
++++ b/libavfilter/setpts.c
+@@ -312,7 +312,7 @@
+ #if CONFIG_SETPTS_FILTER
+ static const AVOption setpts_options[] = {
+     { "expr", "Expression determining the frame timestamp", OFFSET(expr_str), AV_OPT_TYPE_STRING, { .str = "PTS" }, .flags = V|F|R },
+-    { "strip_fps",  "Unset framerate metadata", OFFSET(strip_fps), AV_OPT_TYPE_BOOL, { .i64 = 0 }, 0, 1, .flags = V|F },
++    { "strip_fps",  "Unset framerate metadata", OFFSET(strip_fps), AV_OPT_TYPE_BOOL, { .i64 = 1 }, 0, 1, .flags = V|F },
+     { NULL }
+ };
+ AVFILTER_DEFINE_CLASS(setpts);

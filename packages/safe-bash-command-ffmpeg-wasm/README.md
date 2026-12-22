@@ -186,6 +186,11 @@ interleave stereo views with native YUV plane layout and unchanged frame timing.
 Numeric formats `6` and `7` select the same modes. Packing stops when the shorter
 input has no remaining frame.
 
+Use `-frame_drop_threshold 0.1 -r 5 -fps_mode cfr` to control frame dropping
+after timestamp edits. `setpts` clears frame-rate metadata by default, preserving
+FFmpeg 7 timestamp precision and end-of-stream duplication. Set `strip_fps=0`
+explicitly to retain the input frame-rate metadata.
+
 Network protocols and host device inputs are disabled. Lavfi sources are
 available, including `mptestsrc=rate=4` at its fixed 512×512 dimensions.
 Use `frei0r_src=size=32x32:framerate=4:filter_name=onecol0r:filter_params=red`

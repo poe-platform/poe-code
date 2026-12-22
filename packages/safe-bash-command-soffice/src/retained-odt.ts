@@ -1,3 +1,4 @@
+import { odtDocxRubyAlignments } from "./retained-odt-docx-ruby.js";
 import { retainOdtDocxSections } from "./retained-odt-docx-sections.js";
 import {retainOdtSectionColumns} from "./retained-odt-section-columns.js";
 import { retainOdtDocxTextFrames } from "./retained-odt-docx-text-frames.js";
@@ -568,6 +569,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const deletions = new SpanMap(storage, signal);
   let revisionCount = 0;
   let bookmarkCount = 0, inNote = false, inComment = false, inTextFrame = false;
+  let inRuby = false, rubySize: number | undefined;
   const docxRuns = async (end: string, deleted = false, dropdownItems?: {count: number; spans: IntegerTable}) => {
     wordStart = true;
     let formText = false, hyperlink = false, dateField = 0, pageField = false, cachedPropertyField = false, conditionalField = false, collapseSpace = false;
@@ -584,7 +586,35 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         if (insertion) throw new Error("Unsupported paragraph-spanning ODT insertion");
         return;
       }
-      if (token.kind === "start-name" && ["text:change-start", "text:change-end"].includes(await name(token))) {
+      if (token.kind === "start-name" && await name(token) === "text:ruby") {
+        if (inRuby) throw new Error("Unsupported nested ODT ruby");
+        inRuby = true;
+        const alignment = odtDocxRubyAlignments[Number(await runs?.rubies?.get(BigInt(token.range.start)) ?? 0n)]!;
+        let base: SofficeSnapshot | undefined, annotation: SofficeSnapshot | undefined;
+        let baseSize = 24, annotationSize = 12, baseWordStart: boolean = wordStart;
+        const opened = await opening();
+        while (opened) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done) break;
+          const part = next.value, tag = await name(part);
+          if (part.kind === "end-name" && tag === "text:ruby") break;
+          if (part.kind !== "start-name" || tag !== "text:ruby-base" && tag !== "text:ruby-text") continue;
+          const first = count, bodySize = size;
+          rubySize = undefined;
+          if (await opening()) await docxRuns(tag, deleted);
+          const body = await collect(first, size - bodySize);
+          count = first; size = bodySize;
+          if (tag === "text:ruby-base") {base = body; baseSize = rubySize ?? 24; baseWordStart = wordStart;}
+          else {annotation = body; annotationSize = rubySize ?? 12;}
+        }
+        inRuby = false; rubySize = undefined; wordStart = baseWordStart;
+        await markup(`<w:r><w:ruby><w:rubyPr><w:rubyAlign w:val="${alignment}"/><w:hps w:val="${annotationSize}"/><w:hpsRaise w:val="${baseSize}"/><w:hpsBaseText w:val="${baseSize}"/><w:lid w:val="und"/></w:rubyPr><w:rt>`);
+        if (annotation) await add(annotation);
+        await markup("</w:rt><w:rubyBase>");
+        if (base) await add(base);
+        await markup("</w:rubyBase></w:ruby></w:r>");
+      } else if (token.kind === "start-name" && ["text:change-start", "text:change-end"].includes(await name(token))) {
         const closing = await name(token) === "text:change-end";
         let attribute = "", key: SofficeSnapshot | undefined;
         for (;;) {
@@ -1696,6 +1726,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     // Writer defaults ordinary Western text to 12pt, independently of family.
     const size = Number(format >> 23n) || (numeric || ordinaryParagraph ? 24 : 0);
     const halfPoints = numeric ? Math.max(1, Math.round(size * Number(numeric >> 8n) / 100)) : size;
+    if (inRuby) rubySize ??= halfPoints || 24;
     const properties = (format & 1n ? "<w:b/>" : "") + (format & 2n ? "<w:i/>" : format & 4n ? '<w:i w:val="0"/>' : "") +
       ((format & 49152n) === 16384n ? "<w:caps/>" : format & 32768n ? '<w:caps w:val="0"/>' : "") +
       (format & 4096n ? "<w:smallCaps/>" : format & 8192n ? '<w:smallCaps w:val="0"/>' : "") +

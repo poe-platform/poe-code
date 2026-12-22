@@ -3493,6 +3493,9 @@ async function applyVideoFilterChain(
     diagnostics.timescale = timescale;
     const eqIdx = filterSpec.indexOf("=");
     const name = (eqIdx >= 0 ? filterSpec.slice(0, eqIdx) : filterSpec).split("@", 1)[0]!.trim().toLowerCase();
+    if (name === "hwupload") {
+      throw new Error("hwupload: A hardware device reference is required to upload frames to.");
+    }
     // A final pixel conversion preserves frame counts and timestamps, so output limits can stop replay first.
     if (pending && (name === "format" || name === "noformat") && filterIndex === filters.length - 1) {
       await materializePending(output);
@@ -12403,6 +12406,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         let maxSubtitleFrames: number | undefined;
         const frameLimits: [string, number][] = [];
         let outputFps: number | undefined;
+        const maxFrameRateOptions: [string, number][] = [];
         let defaultVideoSync = "auto";
         const videoSyncOptions: [string, string][] = [];
         let outputSize: string | undefined;
@@ -13467,6 +13471,22 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: -subfps requires a positive frame rate before an input\n"), context.signal);
               return { exitCode: 1 };
             }
+          } else if (arg === "-fpsmax" || arg.startsWith("-fpsmax:")) {
+            const rate = parseFrameRate(args[++i] ?? "");
+            if (rate === undefined || i < lastInputIndex) {
+              await writeBytes(context.stderr, encodeUtf8("ffmpeg: -fpsmax requires a positive output frame rate\n"), context.signal);
+              return { exitCode: 1 };
+            }
+            const specifier = arg === "-fpsmax" ? "" : arg.slice("-fpsmax:".length);
+            const selector = specifier.startsWith("V") ? `v${specifier.slice(1)}` : specifier;
+            try {
+              if (arg !== "-fpsmax" && !specifier) throw new Error("Invalid stream specifier: ");
+              metadataMapTracks([], selector);
+            } catch {
+              await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Invalid stream specifier: ${specifier}\n`), context.signal);
+              return { exitCode: 234 };
+            }
+            maxFrameRateOptions.push([selector, rate]);
           } else if (arg === "-r" || arg === "-framerate") {
             const val = parseFrameRate(args[++i] ?? "");
             if (val === undefined) {
@@ -14500,7 +14520,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const generateFrames = input !== undefined && inputs.length === 1 && outputs.length === 1 && input === inputs[0] &&
                   outputFormat === "rawvideo" && videoCodec !== "copy" &&
                   maps.length <= 1 && maps.every(map => ["0", "0:v", "0:v:0", "0:0"].includes(map)) &&
-                  vfFilters.length === 0 && filterComplex === undefined && outputFps === undefined &&
+                  vfFilters.length === 0 && filterComplex === undefined && outputFps === undefined && maxFrameRateOptions.length === 0 &&
                   outputSs === undefined && outputTo === undefined && outputDuration === undefined &&
                   input.startSeconds === undefined && input.endRelativeSeconds === undefined &&
                   input.endSeconds === undefined && input.durationSeconds === undefined &&
@@ -14641,7 +14661,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   input !== undefined && inputs.length === 1 && outputs.length === 1 && input === inputs[0] &&
                   videoCodec !== "copy" && maps.length <= 1 && maps.every(map => ["0", "0:v", "0:v:0", "0:0"].includes(map)) &&
                   parseFilterChain(vfFilters.join(",")).every(filter => ["null", "showinfo"].includes(filter.split("=", 1)[0]!)) &&
-                  filterComplex === undefined && outputFps === undefined &&
+                  filterComplex === undefined && outputFps === undefined && maxFrameRateOptions.length === 0 &&
                   outputSs === undefined && outputTo === undefined && outputDuration === undefined &&
                   input.startSeconds === undefined && input.endRelativeSeconds === undefined &&
                   input.endSeconds === undefined && input.durationSeconds === undefined && input.tsFromFile === undefined &&
@@ -14850,7 +14870,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 // Filters, seeks, timing changes and other mappings may need later frames.
                 const decodeFrames = input !== undefined && inputs.length === 1 && outputs.length === 1 && input === inputs[0] &&
                   outputFormat === "rawvideo" && maps.length === 1 && maps[0] === "0:v" &&
-                  vfFilters.length === 0 && filterComplex === undefined && outputFps === undefined &&
+                  vfFilters.length === 0 && filterComplex === undefined && outputFps === undefined && maxFrameRateOptions.length === 0 &&
                   outputSs === undefined && outputTo === undefined && outputDuration === undefined &&
                   input.startSeconds === undefined && input.endRelativeSeconds === undefined &&
                   input.endSeconds === undefined && input.durationSeconds === undefined &&
@@ -17153,7 +17173,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 ...workingDoc,
                 tracks: await mapWork(workingDoc.tracks, async (track, index) => {
                   if (track.type !== "video" || (videoLevel === undefined && videoTune === undefined && !(h264Encoding && rawPixelFormat !== undefined) && !imageOutput && videoPreset === undefined && crf === undefined && maxBFrames === undefined && forceKeyFrames === undefined && maxVideoFrames === undefined && videoQp === undefined && !videoBitrate && !track.decodedVideoFrames && !track.editList?.length)) return track;
-                  const limit = vfFilters.length === 0 && outputFps === undefined ? streamFrameLimits[index] : undefined;
+                  const limit = vfFilters.length === 0 && outputFps === undefined && maxFrameRateOptions.length === 0 ? streamFrameLimits[index] : undefined;
                   const frames = await ensureDecodedFrames(track, workingDoc.timescale, budget, context.signal, limit);
                   return { ...track, samples: [], decodedVideoFrames: frames };
                 }, context.signal)
@@ -17161,15 +17181,25 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             }
 
             const videoSyncModes = workingDoc.tracks.map(() => defaultVideoSync);
+            const maxFrameRates = new Map<number, number>();
+            for (const [specifier, rate] of maxFrameRateOptions) {
+              for (const track of metadataMapTracks(workingDoc.tracks, specifier)) {
+                if (track.type === "video" && videoCodec !== "copy") maxFrameRates.set(workingDoc.tracks.indexOf(track), rate);
+              }
+            }
+            if (outputFps !== undefined && maxFrameRates.size > 0) {
+              await writeBytes(context.stderr, encodeUtf8("ffmpeg: Only one of -fpsmax and -r can be set for a stream.\n"), context.signal);
+              return { exitCode: 234 };
+            }
             for (const [specifier, mode] of videoSyncOptions) {
               for (const track of metadataMapTracks(workingDoc.tracks, specifier)) {
                 videoSyncModes[workingDoc.tracks.indexOf(track)] = mode;
               }
             }
-            if (outputFps !== undefined && workingDoc.tracks.some((track, index) =>
-                track.type === "video" && !["auto", "-1", "cfr", "1"].includes(videoSyncModes[index]!))) {
+            if (workingDoc.tracks.some((track, index) => track.type === "video" &&
+                (outputFps !== undefined || maxFrameRates.has(index)) && !["auto", "-1", "cfr", "1"].includes(videoSyncModes[index]!))) {
               await writeBytes(context.stderr,
-                encodeUtf8("ffmpeg: output -r is contradictory to a non-CFR -vsync/-fps_mode\n"), context.signal);
+                encodeUtf8("ffmpeg: output -r/-fpsmax is contradictory to a non-CFR -vsync/-fps_mode\n"), context.signal);
               return { exitCode: 234 };
             }
 
@@ -17193,7 +17223,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             }
 
             // Apply video filters (`-vf`)
-            if (vfFilters.length > 0 || (outputFormat === "rawvideo" && outputFps !== undefined && videoCodec !== "copy")) {
+            if (vfFilters.length > 0 || maxFrameRates.size > 0 || (outputFormat === "rawvideo" && outputFps !== undefined && videoCodec !== "copy")) {
               if (features.videoTranscode === false || features.filterGraph === false) {
                 throw new Error("Video transcoding / filtergraph is disabled by consumer feature configuration");
               }
@@ -17204,6 +17234,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
 
 
                   if (t.type !== "video") return t;
+                  const maxFrameRate = maxFrameRates.get(index);
+                  if (vfFilters.length === 0 && outputFps === undefined && maxFrameRate === undefined) return t;
                   let presentationOffset = 0;
                   for (const edit of t.editList ?? []) {
                     if (edit.mediaTime < 0) presentationOffset -= edit.segmentDuration / workingDoc.timescale;
@@ -17274,13 +17306,16 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   if (!encoderTimeBases.has(index) && diagnostics.preserveFrameDurations && diagnostics.frameRateKnown) {
                     encoderTimeBases.set(index, (filtered[0]?.durationSeconds || diagnostics.frameDuration) * diagnostics.frameRateScale);
                   }
-                  const rawTimeBase = outputFormat === "rawvideo" && diagnostics.frameRateKnown
-                    ? encoderTimeBases.get(index) ?? (filtered[0]?.durationSeconds || diagnostics.frameDuration) * diagnostics.frameRateScale
+                  const sourceRate = diagnostics.frameRateKnown
+                    ? 1 / ((filtered[0]?.durationSeconds || diagnostics.frameDuration) * diagnostics.frameRateScale) : maxFrameRate ?? 25;
+                  const rate = outputFps ?? Math.min(sourceRate, maxFrameRate ?? Infinity);
+                  const rawTimeBase = outputFormat === "rawvideo" && (diagnostics.frameRateKnown || maxFrameRate !== undefined)
+                    ? encoderTimeBases.get(index) ?? (maxFrameRate === undefined
+                      ? (filtered[0]?.durationSeconds || diagnostics.frameDuration) * diagnostics.frameRateScale : 1 / rate)
                     : undefined;
-                  if ((outputFormat === "rawvideo" || outPlugin?.id === "y4m") && ["auto", "-1", "cfr", "1", "vfr", "2"].includes(videoSync)) {
+                  if ((outputFormat === "rawvideo" || outPlugin?.id === "y4m" ||
+                      maxFrameRate !== undefined && !imageOutput && !numberedImageOutput) && ["auto", "-1", "cfr", "1", "vfr", "2"].includes(videoSync)) {
                     const statistics = { duplicates: 0 };
-                    const rate = outputFps ?? (diagnostics.frameRateKnown
-                      ? 1 / ((filtered[0]?.durationSeconds || diagnostics.frameDuration) * diagnostics.frameRateScale) : 25);
                     filtered = await synchronizeRawVideoFrames(filtered, budget, streamFrameLimits[index], context.signal, rate, statistics,
                       videoSync === "vfr" || videoSync === "2" ? "vfr"
                         : rawSync && ["auto", "-1"].includes(videoSync) && (copyTimestamps ||
@@ -24927,7 +24962,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               }
               const frames = vTrack ? await ensureDecodedFrames(vTrack, workingDoc.timescale, budget, context.signal) : [];
               const limit = maxVideoFrames ?? Infinity;
-              const duration = outputFps ? 1 / outputFps : frames[0]?.durationSeconds ?? 1;
+              const maxFrameRate = maxFrameRates.get(workingDoc.tracks.indexOf(vTrack!));
+              const duration = outputFps ? 1 / outputFps : Math.max(frames[0]?.durationSeconds ?? 1,
+                maxFrameRate === undefined ? 0 : 1 / maxFrameRate);
               const imageTimeBase = encoderTimeBases.get(workingDoc.tracks.indexOf(vTrack!)) ?? duration;
               const videoSync = videoSyncModes[workingDoc.tracks.indexOf(vTrack!)] ?? defaultVideoSync;
               const constantRate = ["auto", "-1", "cfr", "1"].includes(videoSync);

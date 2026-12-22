@@ -1,0 +1,62 @@
+{
+  "reference": "FFmpeg 7.0.2; two identical recordings per case; output bytes verified against source frames",
+  "inputBase64": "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",
+  "cases": [
+    {
+      "option": "-fpsmax",
+      "rate": "2",
+      "indices": [
+        0,
+        1,
+        2,
+        4,
+        7,
+        9
+      ]
+    },
+    {
+      "option": "-fpsmax",
+      "rate": "10",
+      "indices": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    },
+    {
+      "option": "-fpsmax:v:0",
+      "rate": "2",
+      "indices": [
+        0,
+        1,
+        2,
+        4,
+        7,
+        9
+      ]
+    },
+    {
+      "option": "-fpsmax:v:0",
+      "rate": "10",
+      "indices": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ]
+    }
+  ]
+}

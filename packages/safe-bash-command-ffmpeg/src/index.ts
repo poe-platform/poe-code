@@ -10960,6 +10960,7 @@ export function evalSyncFfmpeg(
         arg === "-formats" ||
         arg === "-devices" ||
         arg === "-colors" ||
+        arg === "-hwaccels" ||
         arg === "-dispositions" ||
         arg === "-layouts" ||
         arg === "-demuxers" ||
@@ -12491,6 +12492,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             arg === "-formats" ||
             arg === "-devices" ||
             arg === "-colors" ||
+            arg === "-hwaccels" ||
             arg === "-dispositions" ||
             arg === "-layouts" ||
             arg === "-demuxers" ||

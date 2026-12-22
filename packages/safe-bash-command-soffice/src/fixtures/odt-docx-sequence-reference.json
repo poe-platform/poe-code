@@ -1,0 +1,659 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "cases": [
+    {
+      "id": "odt-docx-sequence-arabic-arial-plain",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Figure Plain body end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": [],
+      "reopened": "DocStart Figure Plain body end. DocEnd",
+      "links": []
+    },
+    {
+      "id": "odt-docx-sequence-arabic-arial-single",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": [],
+      "reopened": "DocStart Figure 1 end. DocEnd",
+      "links": []
+    },
+    {
+      "id": "odt-docx-sequence-arabic-arial-double",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "Figure 88 end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": [],
+      "reopened": "DocStart Figure 1 end. Figure 2 end. DocEnd",
+      "links": []
+    },
+    {
+      "id": "odt-docx-sequence-arabic-arial-reset",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "Figure 88 end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": [],
+      "reopened": "DocStart Figure 1 end. Figure 2 end. DocEnd",
+      "links": []
+    },
+    {
+      "id": "odt-docx-sequence-arabic-arial-reference",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "See 77 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 2,
+          "start": 4,
+          "instruction": " REF Ref_Figure0_number_only \\h ",
+          "result": "77"
+        }
+      ],
+      "bookmarks": [
+        {
+          "tag": "bookmarkStart",
+          "paragraph": 1,
+          "offset": 7,
+          "attrs": {
+            "id": "0",
+            "name": "Ref_Figure0_number_only"
+          }
+        },
+        {
+          "tag": "bookmarkEnd",
+          "paragraph": 1,
+          "offset": 9,
+          "attrs": {
+            "id": "0"
+          }
+        }
+      ],
+      "reopened": "DocStart Figure 1 end. See 1 end. DocEnd",
+      "links": [
+        {
+          "kind": 1,
+          "from": [
+            91.04299926757812,
+            95.4000244140625,
+            101.10700225830078,
+            116.0999755859375
+          ],
+          "page": 0,
+          "to": [
+            110.0,
+            74.70001
+          ],
+          "zoom": 0.0
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-sequence-arabic-times-plain",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Figure Plain body end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": [],
+      "reopened": "DocStart Figure Plain body end. DocEnd",
+      "links": []
+    },
+    {
+      "id": "odt-docx-sequence-arabic-times-single",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": [],
+      "reopened": "DocStart Figure 1 end. DocEnd",
+      "links": []
+    },
+    {
+      "id": "odt-docx-sequence-arabic-times-double",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "Figure 88 end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": [],
+      "reopened": "DocStart Figure 1 end. Figure 2 end. DocEnd",
+      "links": []
+    },
+    {
+      "id": "odt-docx-sequence-arabic-times-reset",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "Figure 88 end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": [],
+      "reopened": "DocStart Figure 1 end. Figure 2 end. DocEnd",
+      "links": []
+    },
+    {
+      "id": "odt-docx-sequence-arabic-times-reference",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "See 77 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 2,
+          "start": 4,
+          "instruction": " REF Ref_Figure0_number_only \\h ",
+          "result": "77"
+        }
+      ],
+      "bookmarks": [
+        {
+          "tag": "bookmarkStart",
+          "paragraph": 1,
+          "offset": 7,
+          "attrs": {
+            "id": "0",
+            "name": "Ref_Figure0_number_only"
+          }
+        },
+        {
+          "tag": "bookmarkEnd",
+          "paragraph": 1,
+          "offset": 9,
+          "attrs": {
+            "id": "0"
+          }
+        }
+      ],
+      "reopened": "DocStart Figure 1 end. See 1 end. DocEnd",
+      "links": [
+        {
+          "kind": 1,
+          "from": [
+            84.49299621582031,
+            95.4000244140625,
+            93.55699920654297,
+            116.0999755859375
+          ],
+          "page": 0,
+          "to": [
+            105.5,
+            74.70001
+          ],
+          "zoom": 0.0
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-sequence-arabic-courier-plain",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Figure Plain body end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": [],
+      "reopened": "DocStart Figure Plain body end. DocEnd",
+      "links": []
+    },
+    {
+      "id": "odt-docx-sequence-arabic-courier-single",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": [],
+      "reopened": "DocStart Figure 1 end. DocEnd",
+      "links": []
+    },
+    {
+      "id": "odt-docx-sequence-arabic-courier-double",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "Figure 88 end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": [],
+      "reopened": "DocStart Figure 1 end. Figure 2 end. DocEnd",
+      "links": []
+    },
+    {
+      "id": "odt-docx-sequence-arabic-courier-reset",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "Figure 88 end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": [],
+      "reopened": "DocStart Figure 1 end. Figure 2 end. DocEnd",
+      "links": []
+    },
+    {
+      "id": "odt-docx-sequence-arabic-courier-reference",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "See 77 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 2,
+          "start": 4,
+          "instruction": " REF Ref_Figure0_number_only \\h ",
+          "result": "77"
+        }
+      ],
+      "bookmarks": [
+        {
+          "tag": "bookmarkStart",
+          "paragraph": 1,
+          "offset": 7,
+          "attrs": {
+            "id": "0",
+            "name": "Ref_Figure0_number_only"
+          }
+        },
+        {
+          "tag": "bookmarkEnd",
+          "paragraph": 1,
+          "offset": 9,
+          "attrs": {
+            "id": "0"
+          }
+        }
+      ],
+      "reopened": "DocStart Figure 1 end. See 1 end. DocEnd",
+      "links": [
+        {
+          "kind": 1,
+          "from": [
+            97.19300079345703,
+            94.79998779296875,
+            108.05699920654297,
+            115.20001220703125
+          ],
+          "page": 0,
+          "to": [
+            129.6,
+            74.400028
+          ],
+          "zoom": 0.0
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-sequence-roman-arial-plain",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Figure Plain body end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": [],
+      "reopened": "DocStart Figure Plain body end. DocEnd",
+      "links": []
+    },
+    {
+      "id": "odt-docx-sequence-roman-arial-single",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": [],
+      "reopened": "DocStart Figure I end. DocEnd",
+      "links": []
+    },
+    {
+      "id": "odt-docx-sequence-roman-arial-double",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "Figure 88 end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": [],
+      "reopened": "DocStart Figure I end. Figure II end. DocEnd",
+      "links": []
+    },
+    {
+      "id": "odt-docx-sequence-roman-arial-reset",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "Figure 88 end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": [],
+      "reopened": "DocStart Figure I end. Figure II end. DocEnd",
+      "links": []
+    },
+    {
+      "id": "odt-docx-sequence-roman-arial-reference",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "See 77 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 2,
+          "start": 4,
+          "instruction": " REF Ref_Figure0_number_only \\h ",
+          "result": "77"
+        }
+      ],
+      "bookmarks": [
+        {
+          "tag": "bookmarkStart",
+          "paragraph": 1,
+          "offset": 7,
+          "attrs": {
+            "id": "0",
+            "name": "Ref_Figure0_number_only"
+          }
+        },
+        {
+          "tag": "bookmarkEnd",
+          "paragraph": 1,
+          "offset": 9,
+          "attrs": {
+            "id": "0"
+          }
+        }
+      ],
+      "reopened": "DocStart Figure I end. See I end. DocEnd",
+      "links": [
+        {
+          "kind": 1,
+          "from": [
+            91.04299926757812,
+            95.4000244140625,
+            96.10700225830078,
+            116.0999755859375
+          ],
+          "page": 0,
+          "to": [
+            110.0,
+            74.70001
+          ],
+          "zoom": 0.0
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-sequence-roman-times-plain",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Figure Plain body end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": [],
+      "reopened": "DocStart Figure Plain body end. DocEnd",
+      "links": []
+    },
+    {
+      "id": "odt-docx-sequence-roman-times-single",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": [],
+      "reopened": "DocStart Figure I end. DocEnd",
+      "links": []
+    },
+    {
+      "id": "odt-docx-sequence-roman-times-double",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "Figure 88 end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": [],
+      "reopened": "DocStart Figure I end. Figure II end. DocEnd",
+      "links": []
+    },
+    {
+      "id": "odt-docx-sequence-roman-times-reset",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "Figure 88 end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": [],
+      "reopened": "DocStart Figure I end. Figure II end. DocEnd",
+      "links": []
+    },
+    {
+      "id": "odt-docx-sequence-roman-times-reference",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "See 77 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 2,
+          "start": 4,
+          "instruction": " REF Ref_Figure0_number_only \\h ",
+          "result": "77"
+        }
+      ],
+      "bookmarks": [
+        {
+          "tag": "bookmarkStart",
+          "paragraph": 1,
+          "offset": 7,
+          "attrs": {
+            "id": "0",
+            "name": "Ref_Figure0_number_only"
+          }
+        },
+        {
+          "tag": "bookmarkEnd",
+          "paragraph": 1,
+          "offset": 9,
+          "attrs": {
+            "id": "0"
+          }
+        }
+      ],
+      "reopened": "DocStart Figure I end. See I end. DocEnd",
+      "links": [
+        {
+          "kind": 1,
+          "from": [
+            84.49299621582031,
+            95.4000244140625,
+            90.55699920654297,
+            116.0999755859375
+          ],
+          "page": 0,
+          "to": [
+            105.5,
+            74.70001
+          ],
+          "zoom": 0.0
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-sequence-roman-courier-plain",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Figure Plain body end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": [],
+      "reopened": "DocStart Figure Plain body end. DocEnd",
+      "links": []
+    },
+    {
+      "id": "odt-docx-sequence-roman-courier-single",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": [],
+      "reopened": "DocStart Figure I end. DocEnd",
+      "links": []
+    },
+    {
+      "id": "odt-docx-sequence-roman-courier-double",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "Figure 88 end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": [],
+      "reopened": "DocStart Figure I end. Figure II end. DocEnd",
+      "links": []
+    },
+    {
+      "id": "odt-docx-sequence-roman-courier-reset",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "Figure 88 end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": [],
+      "reopened": "DocStart Figure I end. Figure II end. DocEnd",
+      "links": []
+    },
+    {
+      "id": "odt-docx-sequence-roman-courier-reference",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "See 77 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 2,
+          "start": 4,
+          "instruction": " REF Ref_Figure0_number_only \\h ",
+          "result": "77"
+        }
+      ],
+      "bookmarks": [
+        {
+          "tag": "bookmarkStart",
+          "paragraph": 1,
+          "offset": 7,
+          "attrs": {
+            "id": "0",
+            "name": "Ref_Figure0_number_only"
+          }
+        },
+        {
+          "tag": "bookmarkEnd",
+          "paragraph": 1,
+          "offset": 9,
+          "attrs": {
+            "id": "0"
+          }
+        }
+      ],
+      "reopened": "DocStart Figure I end. See I end. DocEnd",
+      "links": [
+        {
+          "kind": 1,
+          "from": [
+            97.19300079345703,
+            94.79998779296875,
+            108.05699920654297,
+            115.20001220703125
+          ],
+          "page": 0,
+          "to": [
+            129.6,
+            74.400028
+          ],
+          "zoom": 0.0
+        }
+      ]
+    }
+  ]
+}

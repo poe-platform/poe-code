@@ -7,6 +7,7 @@ import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries} from "./index.js";
 import reference from "./fixtures/odt-docx-sequence/reference.json" with {type: "json"};
+import references from "./fixtures/odt-docx-sequence-reference.json" with {type: "json"};
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
@@ -34,8 +35,9 @@ for (const expected of reference.cases) it(`preserves editable caption counters 
   const body = await convert(fixture(expected.id));
   const paragraphs = body.filter(node => node.localName === "p");
   assert.deepEqual(paragraphs.map(node => [...elements(node)].filter(n => n.localName === "t").map(n => n.text).join("")), expected.paragraphs);
-  assert.deepEqual(body.filter(node => node.localName === "instrText").map(node => node.text), expected.fields.map(field => field.instruction));
-  assert.deepEqual(body.filter(node => node.localName === "fldChar").map(node => attr(node, "w:fldCharType")), expected.fields.flatMap(() => ["begin", "separate", "end"]));
+  const fields = [...expected.fields, ...references.cases.find(value => value.id === expected.id)!.fields];
+  assert.deepEqual(body.filter(node => node.localName === "instrText").map(node => node.text), fields.map(field => field.instruction));
+  assert.deepEqual(body.filter(node => node.localName === "fldChar").map(node => attr(node, "w:fldCharType")), fields.flatMap(() => ["begin", "separate", "end"]));
   assert.ok(!body.some(node => node.localName === "fldSimple" || attr(node, "w:fldLock") === "true"));
   for (const field of expected.fields) {
     const paragraph = paragraphs[field.paragraph]!;

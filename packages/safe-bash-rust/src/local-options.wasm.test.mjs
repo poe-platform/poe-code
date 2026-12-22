@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
 
-// Bash 5.3, with a link to real/child and both child-shell names pinned.
+// GNU Bash 5.3.20 controls. TypeScript retains the GNU Bash 5.2.15
+// repeated-local snapshot behavior recorded by its own package tests.
 const cases = [
   {
     "name": "restore-disabled",
@@ -21,9 +22,10 @@ const cases = [
     "exitCode": 0
   },
   {
-    "name": "first-snapshot",
+    "name": "repeated-snapshot",
     "source": "f() { local -; set -f; local -; set +B; }; f; [[ -o noglob ]]; printf \"%s\" \"$?\"; [[ -o braceexpand ]]; printf \"%s\" \"$?\"",
     "stdout": "10",
+    "typescriptStdout": "00",
     "stderr": "",
     "exitCode": 0
   },
@@ -115,7 +117,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const entry of cases) {
     const shell=runtime === "TypeScript" ? new Shell({fs: fs,cwd:"/work"}).use(agentCommands()) : new RustWasmBash({fs,cwd:"/work",forceNative:true});
     try {
       const r=await shell.exec(entry.source,{env:{LC_ALL:"C"}});
-      assert.deepEqual([r.stdout,r.stderr,r.exitCode],[entry.stdout,entry.stderr,entry.exitCode]);
+      assert.deepEqual([r.stdout,r.stderr,r.exitCode],[runtime === "TypeScript" ? (entry.typescriptStdout ?? entry.stdout) : entry.stdout,entry.stderr,entry.exitCode]);
       if (runtime === "Rust") assert.equal(shell._companion,null);
     } finally {await shell.dispose();}
   });

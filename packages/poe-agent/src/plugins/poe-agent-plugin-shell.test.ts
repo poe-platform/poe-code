@@ -1,8 +1,5 @@
-vi.mock("#agent-platform", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("#agent-platform")>()),
-  openRealFuseFileSystem: async () =>
-    (await import("@poe-platform/safe-fs/fs/memory")).createMemoryFuseFileSystem()
-}));
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import { createAgentRuntime } from "../runtime/filesystem.js";
 import { describe, expect, it, vi } from "vitest";
 import { createFs } from "../../../../tests/helpers/config-filesystem.js";
 import { mkdirFusePath, symlinkFusePath } from "@poe-platform/safe-fs/runtime-core";
@@ -28,6 +25,7 @@ function createToolContext(signal: AbortSignal, overrides: Partial<ToolContext> 
       throw new Error("spawn is not supported in plugin tests");
     },
     signal,
+    runtime: createAgentRuntime({ fs: createMemoryFuseFileSystem(), customFs: false }, signal),
     ...overrides
   };
 }

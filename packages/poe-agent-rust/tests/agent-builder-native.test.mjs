@@ -1,3 +1,4 @@
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
 import { getEventListeners } from "node:events";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -10,7 +11,7 @@ const response = (text) => ({
 });
 const model = { complete: async () => response("hello") };
 test("public immutable builders run and stream an injected model without external imports", async () => {
-  const base = agent(),
+  const base = agent({ fs: createMemoryFuseFileSystem() }),
     configured = base.model("x");
   assert.notEqual(base, configured);
   assert.equal((await configured.run("go", { acpModel: model })).output, "hello");
@@ -22,6 +23,7 @@ test("public immutable builders run and stream an injected model without externa
 test("owned persistent-session adapter resumes, navigates, forks and disposes in memory", async () => {
   const requests = [];
   const session = await createAgentSession({
+    fs: createMemoryFuseFileSystem(),
     model: "x",
     plugins: [
       {
@@ -92,7 +94,7 @@ test("caller acknowledgement rejects unknown and duplicate acknowledgements and 
     })
   };
   const controller = new AbortController();
-  const session = await agent()
+  const session = await agent({ fs: createMemoryFuseFileSystem() })
     .tools({
       name: "echo",
       inputSchema: {},
@@ -260,7 +262,7 @@ test("seeded public builder results match original tools, usage, resume and fail
   for (let scenario = 0; scenario < 96; scenario++) {
     const run = async (factory) => {
       let disposed = 0;
-      const builder = factory()
+      const builder = factory({ fs: createMemoryFuseFileSystem() })
         .model("x")
         .use({
           name: "tool",

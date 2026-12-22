@@ -395,13 +395,13 @@ export default defineConfig({
         return { code: output, map: null };
       },
       resolveId(name, importer) {
+        if (name === "#agent-platform" && importer?.startsWith(path("../poe-agent/src/")) && importer.endsWith(".test.ts"))
+          return this.resolve("@poe-platform/safe-fs/fs/real", importer, { skipSelf: true });
         if (importer === path("../poe-agent/src/runtime/filesystem-lifecycle.test.ts")) {
-          if (name === "#agent-platform") return this.resolve("@poe-platform/safe-fs/fs/real", importer, { skipSelf: true });
           if (name === "./run-context.js") return path("dist/run-context.js");
           if (name === "../agent.js") return path("dist/agent.js");
         }
         if (importer === path("../poe-agent/src/runtime/session/session-store-lifetime.test.ts")) {
-          if (name === "#agent-platform") return this.resolve("@poe-platform/safe-fs/fs/real", importer, { skipSelf: true });
           if (name === "./session-store.js") return path("dist/session-log.js");
         }
         if (importer === path("../poe-agent/src/plugins/native-filesystem.test.ts")) {

@@ -1,3 +1,4 @@
+import { colorspaceBt601 } from "./colorspace-bt601.js";
 import { colorspaceMatrix } from "./colorspace-matrix.js";
 import { scaleVideoPicture, type MediaBudgetTracker, type MediaVideoFrame } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -5,13 +6,30 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 export async function colorspace(
   frames: MediaVideoFrame[], argument: string, budget: MediaBudgetTracker, signal?: AbortSignal
 ): Promise<(MediaVideoFrame & { colorRange: string })[]> {
-  const options = { ispace: "", space: "", irange: "", range: "", iprimaries: "", primaries: "", itrc: "", trc: "", format: "", fast: "0" };
+  const options = { ispace: "", space: "", irange: "", range: "", iprimaries: "", primaries: "", itrc: "", trc: "", format: "", fast: "0", iall: "", all: "", dither: "none" };
   for (const part of argument.split(":")) {
     const separator = part.indexOf("=");
     const key = part.slice(0, separator).trim();
     if (separator < 0 || !Object.hasOwn(options, key)) throw new Error(`colorspace: unsupported option ${part}`);
     options[key as keyof typeof options] = part.slice(separator + 1).trim();
   }
+  for (const prefix of ["i", ""] as const) {
+    const preset = options[`${prefix}all`];
+    if (!preset) continue;
+    if (preset !== "bt709" && preset !== "bt601-6-625") throw new Error(`colorspace: unsupported preset ${preset}`);
+    options[`${prefix}space`] ||= preset === "bt709" ? "bt709" : "bt470bg";
+    options[`${prefix}primaries`] ||= preset === "bt709" ? "bt709" : "bt470bg";
+    options[`${prefix}trc`] ||= preset === "bt709" ? "bt709" : "smpte170m";
+    options[`${prefix}range`] ||= "tv";
+  }
+  if (!["none", "fsb"].includes(options.dither)) throw new Error("colorspace: dither must be none or fsb");
+  if (options.ispace === "bt709" && options.space === "bt470bg" &&
+    options.iprimaries === "bt709" && options.primaries === "bt470bg" &&
+    options.itrc === "bt709" && options.trc === "smpte170m" &&
+    options.irange === "tv" && options.range === "tv" && options.format === "yuv444p" && options.fast === "0") {
+    return colorspaceBt601(frames, options.dither === "fsb", budget, signal);
+  }
+  if (options.dither !== "none") throw new Error("colorspace: fsb requires BT709 to BT601-6-625 conversion");
   if (options.format === "yuv444p" && options.irange === "tv" && options.range === "tv") {
     return colorspaceMatrix(frames, options, budget, signal);
   }

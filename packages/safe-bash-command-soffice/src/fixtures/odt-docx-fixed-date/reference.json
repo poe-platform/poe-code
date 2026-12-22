@@ -1,0 +1,617 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "cases": [
+    {
+      "base": "odt-docx-fixed-datetime-date-arial-plain",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "base": "odt-docx-fixed-datetime-date-arial-matching",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2020-01-02 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin",
+            "fldLock": "true"
+          },
+          "instruction": " DATE \\@\"yyyy\\-MM\\-dd\" ",
+          "result": "2020-01-02",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-fixed-datetime-date-arial-stale",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2020-01-02 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin",
+            "fldLock": "true"
+          },
+          "instruction": " DATE \\@\"yyyy\\-MM\\-dd\" ",
+          "result": "2020-01-02",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-fixed-datetime-date-arial-empty",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2020-01-02 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin",
+            "fldLock": "true"
+          },
+          "instruction": " DATE \\@\"yyyy\\-MM\\-dd\" ",
+          "result": "2020-01-02",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-fixed-datetime-date-times-plain",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "base": "odt-docx-fixed-datetime-date-times-matching",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2020-01-02 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin",
+            "fldLock": "true"
+          },
+          "instruction": " DATE \\@\"yyyy\\-MM\\-dd\" ",
+          "result": "2020-01-02",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-fixed-datetime-date-times-stale",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2020-01-02 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin",
+            "fldLock": "true"
+          },
+          "instruction": " DATE \\@\"yyyy\\-MM\\-dd\" ",
+          "result": "2020-01-02",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-fixed-datetime-date-times-empty",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2020-01-02 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin",
+            "fldLock": "true"
+          },
+          "instruction": " DATE \\@\"yyyy\\-MM\\-dd\" ",
+          "result": "2020-01-02",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-fixed-datetime-date-courier-plain",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "base": "odt-docx-fixed-datetime-date-courier-matching",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2020-01-02 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin",
+            "fldLock": "true"
+          },
+          "instruction": " DATE \\@\"yyyy\\-MM\\-dd\" ",
+          "result": "2020-01-02",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-fixed-datetime-date-courier-stale",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2020-01-02 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin",
+            "fldLock": "true"
+          },
+          "instruction": " DATE \\@\"yyyy\\-MM\\-dd\" ",
+          "result": "2020-01-02",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-fixed-datetime-date-courier-empty",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2020-01-02 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin",
+            "fldLock": "true"
+          },
+          "instruction": " DATE \\@\"yyyy\\-MM\\-dd\" ",
+          "result": "2020-01-02",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-datetime-adjust-date-arial-plain",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "base": "odt-docx-datetime-adjust-date-arial-zero",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2020-02-28 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin",
+            "fldLock": "true"
+          },
+          "instruction": " DATE \\@\"yyyy\\-MM\\-dd\" ",
+          "result": "2020-02-28",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-datetime-adjust-date-arial-positive-minute",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2020-02-29 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin",
+            "fldLock": "true"
+          },
+          "instruction": " DATE \\@\"yyyy\\-MM\\-dd\" ",
+          "result": "2020-02-29",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-datetime-adjust-date-arial-negative-day",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2020-02-27 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin",
+            "fldLock": "true"
+          },
+          "instruction": " DATE \\@\"yyyy\\-MM\\-dd\" ",
+          "result": "2020-02-27",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-datetime-adjust-date-arial-positive-subminute",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2020-02-28 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin",
+            "fldLock": "true"
+          },
+          "instruction": " DATE \\@\"yyyy\\-MM\\-dd\" ",
+          "result": "2020-02-28",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-datetime-adjust-date-arial-negative-subminute",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2020-02-28 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin",
+            "fldLock": "true"
+          },
+          "instruction": " DATE \\@\"yyyy\\-MM\\-dd\" ",
+          "result": "2020-02-28",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-datetime-adjust-date-times-plain",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "base": "odt-docx-datetime-adjust-date-times-zero",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2020-02-28 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin",
+            "fldLock": "true"
+          },
+          "instruction": " DATE \\@\"yyyy\\-MM\\-dd\" ",
+          "result": "2020-02-28",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-datetime-adjust-date-times-positive-minute",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2020-02-29 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin",
+            "fldLock": "true"
+          },
+          "instruction": " DATE \\@\"yyyy\\-MM\\-dd\" ",
+          "result": "2020-02-29",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-datetime-adjust-date-times-negative-day",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2020-02-27 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin",
+            "fldLock": "true"
+          },
+          "instruction": " DATE \\@\"yyyy\\-MM\\-dd\" ",
+          "result": "2020-02-27",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-datetime-adjust-date-times-positive-subminute",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2020-02-28 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin",
+            "fldLock": "true"
+          },
+          "instruction": " DATE \\@\"yyyy\\-MM\\-dd\" ",
+          "result": "2020-02-28",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-datetime-adjust-date-times-negative-subminute",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2020-02-28 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin",
+            "fldLock": "true"
+          },
+          "instruction": " DATE \\@\"yyyy\\-MM\\-dd\" ",
+          "result": "2020-02-28",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-datetime-adjust-date-courier-plain",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "base": "odt-docx-datetime-adjust-date-courier-zero",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2020-02-28 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin",
+            "fldLock": "true"
+          },
+          "instruction": " DATE \\@\"yyyy\\-MM\\-dd\" ",
+          "result": "2020-02-28",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-datetime-adjust-date-courier-positive-minute",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2020-02-29 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin",
+            "fldLock": "true"
+          },
+          "instruction": " DATE \\@\"yyyy\\-MM\\-dd\" ",
+          "result": "2020-02-29",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-datetime-adjust-date-courier-negative-day",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2020-02-27 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin",
+            "fldLock": "true"
+          },
+          "instruction": " DATE \\@\"yyyy\\-MM\\-dd\" ",
+          "result": "2020-02-27",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-datetime-adjust-date-courier-positive-subminute",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2020-02-28 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin",
+            "fldLock": "true"
+          },
+          "instruction": " DATE \\@\"yyyy\\-MM\\-dd\" ",
+          "result": "2020-02-28",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-datetime-adjust-date-courier-negative-subminute",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Value: 2020-02-28 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 1,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin",
+            "fldLock": "true"
+          },
+          "instruction": " DATE \\@\"yyyy\\-MM\\-dd\" ",
+          "result": "2020-02-28",
+          "separated": true
+        }
+      ]
+    }
+  ]
+}

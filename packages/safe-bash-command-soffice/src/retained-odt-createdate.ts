@@ -5,7 +5,7 @@ import { retainXmlText } from "./retained-xml-text.js";
 import type { SofficeSnapshot } from "./retained-input.js";
 
 /** Retain date switches and refreshed results by field offset in caller storage. */
-export async function retainOdtDateFields(xml: RetainedXml, styles: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal, fieldName: "creation-date" | "modification-date" | "print-date" | "user-defined" | "editing-duration", value: SofficeSnapshot | SpanMap | number | undefined): Promise<IntegerTable | undefined> {
+export async function retainOdtDateFields(xml: RetainedXml, styles: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal, fieldName: "date" | "creation-date" | "modification-date" | "print-date" | "user-defined" | "editing-duration", value: SofficeSnapshot | SpanMap | number | undefined): Promise<IntegerTable | undefined> {
   const encoder = new TextEncoder(), decoder = new TextDecoder();
   let found = false;
   for await (const token of xml.tokens()) {
@@ -81,6 +81,26 @@ export async function retainOdtDateFields(xml: RetainedXml, styles: RetainedXml 
     if (value instanceof SpanMap) {
       const name = await content.attribute(field, "name");
       if (name) timestamp = await value.get(await retainXmlText(storage, xml.value(name, true), signal, false));
+    }
+    if (fieldName === "date") {
+      const fixed = await text(content, await content.attribute(field, "fixed"));
+      if (fixed !== "true" && fixed !== "1") continue;
+      const value = await content.attribute(field, "date-value");
+      timestamp = value && value.length <= 64 ? await retainXmlText(storage, xml.value(value, true), signal, false) : undefined;
+      const adjustment = await text(content, await content.attribute(field, "date-adjust"));
+      const duration = /^(-)?P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?)?$/.exec(adjustment);
+      if (timestamp && duration) {
+        // Writer floors signed adjustments to whole minutes. Use the authored
+        // wall-clock components so midnight/leap-day rollover is zone-independent.
+        const source = decoder.decode(await storage.read(timestamp.position, timestamp.size));
+        const date = new Date((source.length === 10 ? source + "T00:00:00" : source.slice(0, 19)) + "Z");
+        const minutes = Math.floor((duration[1] ? -1 : 1) * (Number(duration[2] ?? 0) * 1440 + Number(duration[3] ?? 0) * 60 + Number(duration[4] ?? 0) + Number(duration[5] ?? 0) / 60));
+        date.setUTCMinutes(date.getUTCMinutes() + minutes);
+        if (Number.isFinite(date.getTime())) {
+          const bytes = encoder.encode(date.toISOString());
+          timestamp = {position: await storage.append(bytes), size: bytes.length};
+        }
+      }
     }
     const styles = document.elements(bounds.position, bounds.size + 1, [fieldName === "editing-duration" ? "time-style" : "date-style"]);
     const style = await styles.next();

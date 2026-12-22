@@ -48,7 +48,7 @@ it("rejects truncated pixel storage and honors cancellation before reading", asy
   const storage: ImageByteStorage = { read, allocate: () => 0, async write() {} };
   const controller = new AbortController();
   const stream = encodeStoredImage(image, storage, controller.signal, { format: "sun" });
-  await stream.next(); // Header.
+  // Choosing the header depth requires validating the pixels first.
   await expect(stream.next()).rejects.toThrow("Truncated Sun raster pixel storage");
   read.mockClear();
   const failure = new Error("cancelled");

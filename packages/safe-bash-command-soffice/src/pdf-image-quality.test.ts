@@ -14,7 +14,7 @@ for (const alpha of [false, true]) it(`applies PDF JPEG Quality without changing
   for (let i = 3; i < source.length; i += 4) source[i] = alpha ? Math.round((Math.floor(i / 4) % 600) * 255 / 599) : 255;
   const encode = (text: string) => new TextEncoder().encode(text);
   const input = createStoredZipArchive({
-    "word/document.xml": encode('<w:p><w:r><w:t>Before image</w:t></w:r></w:p><w:p><w:drawing><wp:extent cx="1828800" cy="914400"/><a:blip r:embed="pic"/></w:drawing></w:p><w:p><w:r><w:t>After image</w:t></w:r></w:p>'),
+    "word/document.xml": encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p><w:r><w:t>Before image</w:t></w:r></w:p><w:p><w:drawing><wp:extent cx="1828800" cy="914400"/><a:blip r:embed="pic"/></w:drawing></w:p><w:p><w:r><w:t>After image</w:t></w:r></w:p></w:body></w:document>'),
     "word/_rels/document.xml.rels": encode('<Relationship Id="pic" Target="media/pic.png"/>'),
     "word/media/pic.png": encodePng({width: 600, height: 300, data: source.slice()})
   });
@@ -62,8 +62,9 @@ for (const alpha of [false, true]) it(`applies PDF JPEG Quality without changing
   assert.deepEqual(low.matrix, high.matrix);
   assert.deepEqual(await convert({type: "long", value: 10}), low);
   assert.deepEqual(await convert(10), low);
+  const defaults = await convert({type: "long", value: "80"});
   for (const quality of [undefined, {type: "long", value: "invalid"}, {type: "long", value: 101}]) {
-    assert.deepEqual(await convert(quality), high);
+    assert.deepEqual(await convert(quality), defaults);
   }
   assert.deepEqual(await convert({type: "long", value: "10"}, true), await convert({type: "long", value: "90"}, true));
 });

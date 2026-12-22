@@ -11,7 +11,7 @@ import { retainPdfImage } from "./retained-pdf-image.js";
 const jpeg = new Uint8Array(readFileSync(new URL("./fixtures/pdf-existing-jpeg-quality.jpg", import.meta.url)));
 const encode = (text: string) => new TextEncoder().encode(text);
 const input = createStoredZipArchive({
-  "word/document.xml": encode('<w:p><w:r><w:t>Before image</w:t></w:r></w:p><w:p><w:drawing><wp:extent cx="1828800" cy="914400"/><a:blip r:embed="pic"/></w:drawing></w:p><w:p><w:r><w:t>After image</w:t></w:r></w:p>'),
+  "word/document.xml": encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p><w:r><w:t>Before image</w:t></w:r></w:p><w:p><w:drawing><wp:extent cx="1828800" cy="914400"/><a:blip r:embed="pic"/></w:drawing></w:p><w:p><w:r><w:t>After image</w:t></w:r></w:p></w:body></w:document>'),
   "word/_rels/document.xml.rels": encode('<Relationship Id="pic" Target="media/pic.jpg"/>'),
   "word/media/pic.jpg": jpeg
 });
@@ -22,7 +22,7 @@ it("honors explicit lossy JPEG quality while preserving lossless bytes, placemen
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/input.docx", input);
   async function convert(quality?: number, lossless = true, reduce = false) {
-    const filter = quality === undefined ? "pdf" : `pdf:writer_pdf_Export:${JSON.stringify({
+    const filter = quality === undefined ? 'pdf:writer_pdf_Export:{"UseLosslessCompression":true}' : `pdf:writer_pdf_Export:${JSON.stringify({
       UseLosslessCompression: {type: "boolean", value: String(lossless)},
       Quality: {type: "long", value: String(quality)},
       ReduceImageResolution: {type: "boolean", value: String(reduce)},

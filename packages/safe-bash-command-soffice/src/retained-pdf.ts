@@ -78,10 +78,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       before: previous?.context?.style === spacing.context.style && (!text.addParaTableSpacing || previous.context.enabled) ? 0 : spacing.before,
       after: next?.context?.style === spacing.context.style && (!text.addParaTableSpacing || next.context.enabled) ? 0 : spacing.after};
   };
-  let skipEmptyPages = true, exportNotes = true, losslessImages = false, imageQuality = 90, maxImageResolution = 0;
+  let skipEmptyPages = true, exportNotes = true, losslessImages = false, imageQuality = 80, maxImageResolution = 0;
   if (filterOptions?.trim().startsWith("{")) {
     try {
       const options = JSON.parse(filterOptions);
+      // Empty filter data uses the configured default; bare/nonempty exports use 80.
+      if (Object.keys(options).length === 0) imageQuality = 90;
       const skip = options.IsSkipEmptyPages?.value ?? options.IsSkipEmptyPages;
       skipEmptyPages = skip !== false && skip !== "false";
       const compression = options.UseLosslessCompression;

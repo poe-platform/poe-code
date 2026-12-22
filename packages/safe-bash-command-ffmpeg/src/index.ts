@@ -13360,6 +13360,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               return { exitCode: 234 };
             }
             pendingReadrateInitialBurst = burst;
+          } else if (arg === "-recast_media") {
+            // Without a media-type decoder override, input decoding is unchanged.
           } else if (arg === "-hide_banner" || arg === "-nostdin" || arg === "-stats" || arg === "-nostats") {
             // no-op
           } else if (arg === "-f") {

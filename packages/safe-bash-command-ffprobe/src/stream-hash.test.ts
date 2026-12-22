@@ -4,9 +4,10 @@ import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/cor
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createFfprobeCommand, evalSyncFfprobe } from "./media.js";
 
-// Expected hashes recorded with native ffprobe; no packet output is requested.
+// Expected hashes recorded with native ffprobe or zlib CRC32 over avcC; no packet output is requested.
 for (const [fixture, algorithm, hashes] of [
   ["packet-positions-fragmented", "MD5", ["4e121371f42e24568981307a4b2536a2", "23146c1c9ff8ce81566050637440e031"]],
+  ["h264-b-frames", "crc32", ["61d80e5c"]],
   ["h264-b-frames", "sha256", ["ddd2c3e2c1f857598f04b655f8d328a300d123bc2d7df580f245fa4533101632"]]
 ] as const) {
   for (const mode of ["file", "stdin", "sync"]) {

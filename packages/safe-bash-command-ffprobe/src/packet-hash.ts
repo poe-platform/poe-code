@@ -1,12 +1,12 @@
-import { createHasher } from "safe-bash-checksum-engine";
+import { RustHash } from "safe-bash-checksum-engine";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import type { MediaProbeSource, MediaProbeText } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
 
 const hashes = {
-  md5: createHasher("md5"), sha160: createHasher("sha1"), sha224: createHasher("sha224"),
-  sha256: createHasher("sha256"), sha384: createHasher("sha384"), sha512: createHasher("sha512")
-};
+  crc32: "crc32b", md5: "md5", sha160: "sha1", sha224: "sha224",
+  sha256: "sha256", sha384: "sha384", sha512: "sha512"
+} as const;
 export function packetHashAlgorithm(value: string): keyof typeof hashes {
   const name = value.toLowerCase();
   if (!Object.hasOwn(hashes, name)) throw new Error(`Unknown hash algorithm '${value}'`);
@@ -14,14 +14,16 @@ export function packetHashAlgorithm(value: string): keyof typeof hashes {
 }
 
 export function packetHash(bytes: Uint8Array, algorithm: keyof typeof hashes): string {
-  return `${algorithm.toUpperCase()}:${bytesToHex(hashes[algorithm](bytes))}`;
+  const hash = new RustHash(hashes[algorithm]);
+  try { return `${algorithm.toUpperCase()}:${bytesToHex(hash.update(bytes).digest())}`; }
+  finally { hash.destroy(); }
 }
 
 export function packetSourceHash(source: MediaProbeSource, offset: number, size: number, algorithm: keyof typeof hashes): MediaProbeText {
   return { kind: "text", async *chunks() {
     if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(size) || size < 0 || offset + size > source.size)
       throw new Error("Invalid packet data span");
-    const hash = hashes[algorithm].create();
+    const hash = new RustHash(hashes[algorithm]);
     try {
       for (let start = 0; start < size; start += 65536) {
         const length = Math.min(65536, size - start);

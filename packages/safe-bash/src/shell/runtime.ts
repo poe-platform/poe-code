@@ -6872,6 +6872,7 @@ export class Runtime {
     if (outputDescriptor?.output !== io.stdout) descriptors.set(1, { output: io.stdout });
     if (errorDescriptor?.output !== io.stderr) descriptors.set(2, { output: io.stderr });
     const replaced = new Set<number>();
+    const namedDescriptors = new Set<number>();
     const references = new PipeDescriptorFrame(io[invocationScope]);
     inputs.add(references);
     const temporaryOutputs = new Map<DescriptorLifetime, OutputFinalizer>();
@@ -6879,6 +6880,7 @@ export class Runtime {
     let outputParent: { path: string; entry: ResolvedFusePath; fs: FuseFileSystem; revision: object | undefined } | undefined;
     let variable: string | undefined;
     const replaceDescriptor = async (number: number, next?: Descriptor): Promise<void> => {
+      if (variable) namedDescriptors.add(number);
       if (!variable && io.savedExecDescriptors && !io.savedExecDescriptors.has(number)) {
         // Capture after earlier redirects, including persistent named allocations.
         const descriptor = descriptors.get(number) ?? { closed: true };
@@ -6974,8 +6976,9 @@ export class Runtime {
       if (redirect.operator.endsWith("&") && !bothOutput) {
         if (target === "-") {
           if (variable) {
-            const value = this.variable(state, variable);
-            if (value === undefined || !/^\d+$/u.test(value) || Number(value) > 255) throw new PublicDiagnostic(`${variable}: ambiguous redirect`);
+            // Resolve array-element namerefs, retaining ambiguous-redirect errors for unset values.
+            const value = shellValueText(await this.valuePart({ kind: "variable", name: variable, quoted: true, operator: "-", alternate: { offset: 0, parts: [] } }, state, currentIO()));
+            if (!/^\d+$/u.test(value) || Number(value) > 255) throw new PublicDiagnostic(`${variable}: ambiguous redirect`);
             number = Number(value);
           }
           await replaceDescriptor(number);
@@ -7252,6 +7255,8 @@ export class Runtime {
       const diagnostic = errorTarget === undefined ? undefined : filesystemDiagnostic(error, errorTarget);
       throw new ExecutionFailure(error, currentIO(), diagnostic);
     } finally { await outputParent?.entry.forget(); }
+    // Use the resolved numbers so exec does not evaluate nameref subscripts again.
+    if (persistNamed) for (const number of namedDescriptors) await this.persistDescriptor(descriptorState, number, descriptors.get(number));
     redirectsComplete = true;
     return currentIO();
   }
@@ -7707,7 +7712,8 @@ export class Runtime {
       if (persistentRedirects) {
         snapshotHolder.persistentRedirects = true;
         for (const redirect of command.redirects) {
-          const descriptor = typeof redirect.descriptor === "string" ? Number(this.variable(state, redirect.descriptor)) : redirect.descriptor;
+          if (typeof redirect.descriptor === "string") continue;
+          const descriptor = redirect.descriptor;
           const numbers = redirect.operator === "&>" || redirect.operator === "&>>" ? [1, 2] : [descriptor];
           for (const number of numbers) {
             await this.persistDescriptor(state, number, io.descriptors?.get(number));

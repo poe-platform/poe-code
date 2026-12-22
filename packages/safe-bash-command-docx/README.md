@@ -37,6 +37,8 @@ console.log(result.exitCode, result.stdout);
 
 `text replace --scope package` searches decoded XML text and attributes, including names split across ordinary or deleted runs, revision and comment authors, properties, headers, footers, descriptions and custom XML. Formatting, revision containers, unrelated parts, binary content and relationship targets remain intact. Matches do not cross paragraph or revision/container boundaries. Package scope rejects story selectors, review views, formatting overrides and tracking options; protected or unsupported edits fail before output.
 
+Use `docx text replace source.doc --find Beta --with "Βήτα — café 🚀" --first -o edited.doc` for supported Word97–2003 binary documents. Literal body replacement preserves formatting, later stories and comment ranges. It requires contiguous Unicode pieces and available text storage; compressed, protected, field-bearing or unsupported binary layouts fail before output. Other operations and selectors require DOCX/DOTX.
+
 Text ranges use zero-based Unicode scalar offsets. Bookmarks and comments use paragraph ranges; comments require whole-run boundaries. Recreate selection tokens after edits. Accepting or rejecting tracked moves requires complete, non-overlapping pairs within one story.
 
 `tables set` replaces the whole cell, resetting paragraph/run formatting and removing admitted nested tables. Use `text replace --table 1 --cell A1 --find old --with new --all` to preserve matched formatting. Cell properties and merge spans remain unless explicitly edited. Note selectors use one-based ordinals, separate from stored Word IDs; `notes list` prints reusable selectors.

@@ -1,3 +1,4 @@
+import { applyFramePermissions } from "./perms.js";
 import { renderLife } from "./life.js";
 import { renderCellauto } from "./cellauto.js";
 import { graphmonitorFrames } from "./graphmonitor.js";
@@ -5063,6 +5064,8 @@ async function applyVideoFilterChain(
       }, signal);
     } else if (name === "v360") {
       current = await v360(current, argStr, pixelFormat, budget, signal);
+    } else if (name === "perms") {
+      current = await applyFramePermissions(current, argStr, budget, diagnostics, signal);
     } else if (name === "hflip" || name === "vflip") {
       if (positional.at(-1) === "") positional.pop();
       for (const part of argStr ? positional : []) {

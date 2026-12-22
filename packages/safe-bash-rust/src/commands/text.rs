@@ -9782,8 +9782,10 @@ fn cmd_apply_patch(
                             .filter(|(k, _)| *k != '+')
                             .map(|(_, s)| s.clone())
                             .collect();
+                        if pattern.is_empty() {
+                            continue;
+                        }
                         let search_start = if let Some(ap) = anchor_pos
-                            && !pattern.is_empty()
                             && apply_patch_norm(patch_record(orig, &offsets, ap).0, 3)
                                 == apply_patch_norm(&pattern[0], 3)
                         {
@@ -9791,13 +9793,8 @@ fn cmd_apply_patch(
                         } else {
                             cursor
                         };
-                        let start_opt = if !pattern.is_empty() {
-                            find_apply_patch_slice(orig, &offsets, &pattern, search_start, hunk.eof)
-                        } else if hunk.eof {
-                            Some(count)
-                        } else {
-                            Some(cursor)
-                        };
+                        let start_opt =
+                            find_apply_patch_slice(orig, &offsets, &pattern, search_start, hunk.eof);
                         let Some(start) = start_opt else {
                             return err_out(
                                 &format!("apply_patch: expected context not found: {}\n", f.label),
@@ -9847,6 +9844,13 @@ fn cmd_apply_patch(
                     for i in pos..count {
                         let (text, ending) = patch_record(orig, &offsets, i);
                         emit(text, ending);
+                    }
+                    for hunk in &f.hunks {
+                        if hunk.lines.iter().all(|(kind, _)| *kind == '+') {
+                            for (_, text) in &hunk.lines {
+                                emit(text, default_ending);
+                            }
+                        }
                     }
                     if !terminated {
                         out_str.truncate(out_str.len() - last_ending);
@@ -12236,6 +12240,51 @@ mod tests {
             assert!(!result.used_typescript_bridge);
             assert_eq!(result.exit_code, code, "{input:?}: {}", result.stderr);
             assert_eq!(super::super::collect_operand(&fs.fuse(), &budget, "/input").unwrap(), expected.as_bytes(), "{input:?}, {hunk}");
+        }
+    }
+
+    #[test]
+    fn apply_patch_insertion_only_hunks_follow_contextual_updates() {
+        for (hunks, expected) in [
+            ("@@\n+X", "a\nb\nX\n"),
+            ("@@ a\n+X", "a\nb\nX\n"),
+            ("@@ a\n+X\n@@\n-b\n+B\n@@\n+Y", "a\nB\nX\nY\n"),
+            ("@@\n a\n+X", "a\nX\nb\n"),
+            ("@@ a\n+X\n@@\n+Y\n@@ b\n+Z", "a\nb\nX\nY\nZ\n"),
+        ] {
+            let (mut shell, fs) = crate::Shell::with_memory_fs();
+            let budget = ExecutionBudget::new(Default::default(), None);
+            super::super::write_operand(&fs.fuse(), &budget, "/input", b"a\nb\n", FuseCreateFlag::Write).unwrap();
+            let patch = format!("*** Begin Patch\n*** Update File: /input\n{hunks}\n*** End Patch\n");
+            let result = shell.exec_with_options("apply_patch", crate::ExecOptions {
+                stdin: Some(patch),
+                ..Default::default()
+            }).unwrap();
+            assert!(!result.used_typescript_bridge);
+            assert_eq!(result.exit_code, 0, "{hunks}: {}", result.stderr);
+            assert_eq!(result.stdout, "Success. Updated the following files:\nM /input\n");
+            assert_eq!(result.stderr, "");
+            assert_eq!(super::super::collect_operand(&fs.fuse(), &budget, "/input").unwrap(), expected.as_bytes(), "{hunks}");
+        }
+    }
+
+    #[test]
+    fn apply_patch_insertion_only_anchor_failures_publish_nothing() {
+        for hunks in ["@@ missing\n+X", "@@ b\n+X\n@@ a\n+Y"] {
+            let (mut shell, fs) = crate::Shell::with_memory_fs();
+            let budget = ExecutionBudget::new(Default::default(), None);
+            super::super::write_operand(&fs.fuse(), &budget, "/input", b"a\nb\n", FuseCreateFlag::Write).unwrap();
+            let patch = format!("*** Begin Patch\n*** Add File: /new\n+new\n*** Update File: /input\n{hunks}\n*** End Patch\n");
+            let result = shell.exec_with_options("apply_patch", crate::ExecOptions {
+                stdin: Some(patch),
+                ..Default::default()
+            }).unwrap();
+            assert!(!result.used_typescript_bridge);
+            assert_eq!(result.exit_code, 1);
+            assert_eq!(result.stdout, "");
+            assert_eq!(result.stderr, "apply_patch: context anchor not found: /input\n");
+            assert_eq!(super::super::collect_operand(&fs.fuse(), &budget, "/input").unwrap(), b"a\nb\n");
+            assert!(super::super::operand_stat(&fs.fuse(), &budget, "/new", true).is_err());
         }
     }
 

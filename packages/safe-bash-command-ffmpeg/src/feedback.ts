@@ -116,11 +116,12 @@ export async function applyFeedback(
     let tile: MediaVideoFrame = { ...properties, width: w, height: h, data };
     const source = frame.native;
     if (source && source.rgba === frame.data && source.width === frame.width && source.height === frame.height &&
-        [0, 4, 5, 12, 13, 14, 33, 79].includes(source.format)) {
-      const hsub = [5, 14, 79].includes(source.format) ? 1 : 2;
+        [0, 4, 5, 12, 13, 14, 33, 49, 79].includes(source.format)) {
+      const sampleBytes = source.format === 49 ? 2 : 1;
+      const hsub = [5, 14, 49, 79].includes(source.format) ? 1 : 2;
       const vsub = [0, 12, 33].includes(source.format) ? 2 : 1;
       const alpha = source.format === 33 || source.format === 79;
-      const length = w * h * (alpha ? 2 : 1) + 2 * Math.ceil(w / hsub) * Math.ceil(h / vsub);
+      const length = (w * h * (alpha ? 2 : 1) + 2 * Math.ceil(w / hsub) * Math.ceil(h / vsub)) * sampleBytes;
       budget.allocateMemory(length);
       const pixels = new Uint8Array(length);
       let sourceOffset = 0;
@@ -136,11 +137,11 @@ export async function applyFeedback(
             signal?.throwIfAborted();
             budget.checkCpu();
           }
-          const offset = sourceOffset + (Math.floor(y / sy) + row) * width + Math.floor(x / sx);
-          pixels.set(source.pixels.subarray(offset, offset + tw), targetOffset + row * tw);
+          const offset = sourceOffset + ((Math.floor(y / sy) + row) * width + Math.floor(x / sx)) * sampleBytes;
+          pixels.set(source.pixels.subarray(offset, offset + tw * sampleBytes), targetOffset + row * tw * sampleBytes);
         }
-        sourceOffset += width * height;
-        targetOffset += tw * th;
+        sourceOffset += width * height * sampleBytes;
+        targetOffset += tw * th * sampleBytes;
       }
       const native = { ...source, width: w, height: h, pixels, rgba: data };
       const rgba = scaleVideoPicture({ ...tile, native }, w, h)!;
@@ -163,10 +164,11 @@ export async function applyFeedback(
     const patch = tile.native;
     if (source && patch && source.rgba === frame.data && patch.rgba === tile.data && source.format === patch.format &&
         source.width === frame.width && source.height === frame.height && patch.width === w && patch.height === h &&
-        [0, 4, 5, 12, 13, 14, 33, 79].includes(source.format)) {
+        [0, 4, 5, 12, 13, 14, 33, 49, 79].includes(source.format)) {
       budget.allocateMemory(source.pixels.length + frame.data.length);
       const pixels = new Uint8Array(source.pixels);
-      const hsub = [5, 14, 79].includes(source.format) ? 1 : 2;
+      const sampleBytes = source.format === 49 ? 2 : 1;
+      const hsub = [5, 14, 49, 79].includes(source.format) ? 1 : 2;
       const vsub = [0, 12, 33].includes(source.format) ? 2 : 1;
       let sourceOffset = 0;
       let targetOffset = 0;
@@ -182,12 +184,12 @@ export async function applyFeedback(
             signal?.throwIfAborted();
             budget.checkCpu();
           }
-          const offset = sourceOffset + Math.floor(row / sy) * tw;
-          pixels.set(patch.pixels.subarray(offset, offset + Math.floor(w / sx)),
-            targetOffset + Math.floor((y + row) / sy) * width + Math.floor(x / sx));
+          const offset = sourceOffset + Math.floor(row / sy) * tw * sampleBytes;
+          pixels.set(patch.pixels.subarray(offset, offset + Math.floor(w / sx) * sampleBytes),
+            targetOffset + (Math.floor((y + row) / sy) * width + Math.floor(x / sx)) * sampleBytes);
         }
-        sourceOffset += tw * th;
-        targetOffset += width * height;
+        sourceOffset += tw * th * sampleBytes;
+        targetOffset += width * height * sampleBytes;
       }
       const native = { ...source, pixels };
       const data = scaleVideoPicture({ ...frame, native }, frame.width, frame.height)!;

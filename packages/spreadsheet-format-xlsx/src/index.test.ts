@@ -9,6 +9,7 @@ it("uses the shared XLSX implementation for format registration", () => {
   expect(reader?.probeContent).toBeTypeOf("function");
   expect(reader?.readSource).toBeTypeOf("function");
   expect(reader?.probeSource).toBeTypeOf("function");
+  expect(reader?.replaceText).toBeTypeOf("function");
 });
 
 it.each(["buffered", "range"])("composes xlsx read/write with %s input", async (mode) => {

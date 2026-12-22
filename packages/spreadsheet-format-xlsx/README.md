@@ -4,6 +4,12 @@ Accept an Excel workbook, apply the supported spreadsheet operations, and return
 
 Use it for workbook uploads, updated report downloads, or selected-sheet CSV exports alongside the CSV module. Supported formulas and metadata pass through the shared model; unsupported attachments and mappings reject before conversion drops them.
 
+Use `engine.replaceText({ input, destination, search, replacement }, { signal })`
+to replace case-sensitive whole names directly in the XLSX package. It covers
+hidden cells, rich strings, formula string literals, validation prompts, comments,
+authors, properties, and all six print header/footer variants. Unchanged package
+parts, formatting, print controls, and other formulas remain intact.
+
 ```mermaid
 flowchart LR
     Need["User uploads an Excel workbook"] --> Work["Read and transform through the<br/>spreadsheet engine"]

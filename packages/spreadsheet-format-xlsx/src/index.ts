@@ -7,6 +7,7 @@ export const xlsxFormat: FormatProvider = {
 {
       "id": "xlsx",
       "direction": "read",
+      replaceText: async (bytes, replacement, context) => (await import("@poe-code/xlsx-ast/replace-text")).replaceXlsxText(bytes, replacement, context),
       probeContent: async (bytes, context) => (await import("./xlsx.js")).probeXlsx(bytes, context),
       probeSource: async (source, context) => (await import("./xlsx.js")).probeXlsx(source, context, true),
       readWorkbookSource: async (source, context) => (await import("./xlsx.js")).readXlsx(source, context, true),

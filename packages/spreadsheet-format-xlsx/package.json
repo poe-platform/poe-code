@@ -28,8 +28,8 @@
     "lint": "eslint src && tsc --noEmit && tsc -p tsconfig.test.json"
   },
   "dependencies": {
-    "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.96",
-    "@poe-code/xlsx-ast": "npm:@poe-platform/xlsx-ast@0.0.66"
+    "@poe-code/spreadsheet-engine": "npm:@poe-platform/spreadsheet-engine@0.0.134",
+    "@poe-code/xlsx-ast": "npm:@poe-platform/xlsx-ast@0.0.75"
   },
   "poeCode": {
     "safeLibraryExports": {

@@ -59,8 +59,8 @@ function* xpmSteps(size: number, options?: SharpInputOptions): Generator<Step, X
       // XPM accepts a trailing alpha component but only None enables transparency.
       const hex = color.slice(1).toLowerCase(), digits = hex.length / (hex.length % 3 === 0 ? 3 : 4);
       if (![1, 2, 3, 4].includes(digits) || [...hex].some(char => !"0123456789abcdef".includes(char))) throw new Error("Invalid XPM color");
-      rgba = [0, 1, 2].map(channel => Math.round(parseInt(hex.slice(channel * digits, (channel + 1) * digits), 16) * 65535 / (16 ** digits - 1)));
-      rgba.push(65535);
+      rgba = Array.from({ length: hex.length / digits }, (_, channel) => Math.round(parseInt(hex.slice(channel * digits, (channel + 1) * digits), 16) * 65535 / (16 ** digits - 1)));
+      if (rgba.length === 3) rgba.push(65535);
       highDepth ||= digits > 2;
     } else if (color.includes("(")) {
       const open = color.indexOf("("), name = color.slice(0, open).trim().toLowerCase();
@@ -111,6 +111,8 @@ function* xpmSteps(size: number, options?: SharpInputOptions): Generator<Step, X
     }
     palette.set(symbol, { values: rgba, index: i });
   }
+  // Resolve alpha only after every palette entry has been read, regardless of order.
+  if (!hasAlpha) for (const entry of palette.values()) entry.values[3] = 65535;
   const metadata: XpmMetadata = { format: "xpm", width, height, channels: hasAlpha ? 4 : 3, hasAlpha, space: "srgb", depth: highDepth ? "ushort" : "uchar", density: 72, size, ...(!hasAlpha ? { isPalette: true, indexedColors: Array.from(palette.values(), ({ values: [r, g, b, a] }) => Math.round(a! / 257) * 16777216 + Math.round(r! / 257) * 65536 + Math.round(g! / 257) * 256 + Math.round(b! / 257)) } : {}) };
   yield { kind: "header", metadata };
   for (let y = 0; y < height; y++) {

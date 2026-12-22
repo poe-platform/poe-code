@@ -176,7 +176,7 @@ export class OdtDocxParts {
     if (!resource?.size) throw new Error("Missing referenced ODT image");
     const placement = odtImagePlacement(attributes.get("svg:width"), attributes.get("svg:height"), attributes.get("text:anchor-type"), attributes.get("svg:x"), attributes.get("svg:y"));
     const title = metadata.get("svg:title"), description = metadata.get("svg:desc");
-    return this.image(resource, placement.width, placement.height, undefined, attributes.get("draw:name"), title ? title + (description ? "\n" + description : "") : undefined);
+    return this.image(resource, placement.width, placement.height, undefined, attributes.get("draw:name"), title ? title + (description ? "\n" + description : "") : description);
   }
 
   async image(resource: SofficeSnapshot, width: number, height: number, story?: "header" | "footer", sourceName?: string, description?: string): Promise<string> {

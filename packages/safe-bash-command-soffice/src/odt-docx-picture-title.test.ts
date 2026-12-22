@@ -14,7 +14,7 @@ function* elements(node: XmlElement): Generator<XmlElement> {
 }
 const attribute = (node: XmlElement | undefined, name: string) => node?.attributes.find(a => a.localName === name)?.value;
 
-for (const expected of reference.cases) it(`retains ODT picture title in default DOCX alternative description (${expected.file})`, async () => {
+for (const expected of reference.cases) it(`retains ODT picture title and description in default DOCX alternative text (${expected.file})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-docx-picture-name/${expected.file}`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), expected.sha256);
   const original = input.slice(), fs = createMemoryFuseFileSystem();
@@ -35,9 +35,7 @@ for (const expected of reference.cases) it(`retains ODT picture title in default
       const properties = nodes.filter(node => node.localName === name);
       assert.equal(properties.length, 1);
       assert.equal(attribute(properties[0], "title"), undefined);
-      // Description-only parity is owned separately; adding a title must not
-      // change the existing absent-title behavior or replace a combined description.
-      assert.equal(attribute(properties[0], "descr"), expected.title ? expected[name].descr : undefined, name);
+      assert.equal(attribute(properties[0], "descr"), expected[name].descr || undefined, name);
     }
     for (const [name, value] of Object.entries(expected.extent)) {
       assert.equal(attribute(nodes.find(node => node.localName === "extent"), name), value);

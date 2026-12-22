@@ -27,9 +27,7 @@
     "test:unit": "cargo test --locked --tests && node --import tsx --test --test-concurrency=4 --experimental-test-isolation=none src/*.test.ts && cd ../.. && vitest run packages/safe-bash-command-ffmpeg/tests/",
     "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
   },
-  "dependencies": {
-    "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.260"
-  },
+  "dependencies": {},
   "devDependencies": {
     "@poe-code/mp4-ast": "npm:@poe-platform/mp4-ast@0.0.260",
     "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.112",

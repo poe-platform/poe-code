@@ -27,6 +27,15 @@ export async function stageRootPackage(root, destination, dependencies) {
   if (filesystemPeer) for (const name of Object.keys(runtime.dependencies ?? {})) {
     if (publicFsSpecifier(name)) delete runtime.dependencies[name];
   }
+  // npm 12 blocks transitive tarball URL requests by default. Keep source pins,
+  // but publish the exact installed registry version for consumer resolution.
+  for (const [name, specifier] of Object.entries(runtime.dependencies ?? {})) {
+    if (!specifier.startsWith("https://registry.npmjs.org/")) continue;
+    const installed = JSON.parse(fs.readFileSync(path.join(root, "node_modules", name, "package.json"), "utf8"));
+    assert.equal(installed.name, name, "Unexpected public dependency name");
+    assert.equal(typeof installed.version, "string", "Missing public dependency version");
+    runtime.dependencies[name] = installed.version;
+  }
   const external = new Set([
     ...Object.keys(runtime.dependencies ?? {}), ...Object.keys(runtime.peerDependencies ?? {})
   ].map(name => "node_modules/" + name));

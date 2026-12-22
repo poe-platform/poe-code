@@ -52,6 +52,20 @@ beforeEach(() => {
   });
 });
 
+it("publishes installed npm tarball dependencies as exact versions for npm 12", async () => {
+  fs.writeFileSync("/repo/package.json", JSON.stringify({
+    ...manifest,
+    dependencies: { ...manifest.dependencies, public: "https://registry.npmjs.org/public/-/public-2.0.0.tgz" }
+  }));
+  await stageRootPackage("/repo", "/stage", dependencies);
+  for (const filename of ["/stage/package.json", "/stage/dist/package.json"]) {
+    const published = JSON.parse(fs.readFileSync(filename, "utf8").toString());
+    expect(published.dependencies).toEqual({ public: "2.0.0" });
+  }
+  expect(JSON.parse(fs.readFileSync("/repo/package.json", "utf8").toString()).dependencies.public)
+    .toBe("https://registry.npmjs.org/public/-/public-2.0.0.tgz");
+});
+
 it("resolves canonical peers once instead of installing an additional tarball dependency", async () => {
   fs.writeFileSync("/repo/package.json", JSON.stringify({
     ...manifest,

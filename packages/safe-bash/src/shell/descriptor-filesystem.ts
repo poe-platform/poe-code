@@ -73,7 +73,11 @@ export function descriptorFileSystem(fs: FuseFileSystem, io: Pick<IO, "stdin" | 
         check(options);
         if (!entry.file) {
           if (options?.expected !== undefined) throw new FsError("ENOTSUP");
-          return { type: "character", size: 0n, mode: 0o020600 };
+          // Shell-owned streams have synthetic metadata, just like /dev/null.
+          // Wasm fstat needs these fields even though the stream is not a file.
+          return { type: "character", size: 0n, mode: 0o020600,
+            uid: 0, gid: 0, nlink: 1n, rdevMajor: 0n, rdevMinor: 0n,
+            atimeNs: 0n, mtimeNs: 0n, ctimeNs: 0n };
         }
         return entry.file.getattr(options);
       },

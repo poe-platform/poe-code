@@ -1,0 +1,22 @@
+{
+  "recordedWith": "ImageMagick 7.1.2-35 Q16-HDRI",
+  "case": {
+    "name": "read/bgr1/8/retained",
+    "mode": "retained",
+    "args": [
+      "/in.sun",
+      "-depth",
+      "8",
+      "rgba:/out.raw"
+    ],
+    "files": {
+      "/in.sun": "59a66a950000000800000002000000180000003000000001000000000000000050801e50801e50801e50801e29292929292929292929292929292929292929292929292950801e50801e50801e50801e"
+    }
+  },
+  "native": [
+    0,
+    "1e8050ff1e8050ff1e8050ff1e8050ff292929ff292929ff292929ff292929ff292929ff292929ff292929ff292929ff1e8050ff1e8050ff1e8050ff1e8050ff",
+    ""
+  ],
+  "expectedRGBA": "1e8050ff1e8050ff1e8050ff1e8050ff292929ff292929ff292929ff292929ff292929ff292929ff292929ff292929ff1e8050ff1e8050ff1e8050ff1e8050ff"
+}

@@ -4302,6 +4302,10 @@ async function applyVideoFilterChain(
         // Retain native samples when scaling leaves the frame dimensions unchanged.
         if (targetW === f.width && targetH === f.height) return f;
         if (!named.flags || named.flags === "bicubic") {
+          if (b === 0 && c === 0.6) {
+            const scaled = await scaleYuv444(f, targetW, targetH, "yuv444p", "bicubic", budget, signal);
+            if (scaled) return scaled;
+          }
           return {
             ...f,
             width: targetW,

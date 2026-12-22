@@ -4,7 +4,7 @@ import { scaleWeights } from "./scale.js";
 
 export async function scaleYuv444(
   frame: MediaVideoFrame, width: number, height: number, format: "yuv420p" | "yuv422p" | "yuv444p",
-  algorithm: "area" | "bilinear" | "lanczos", budget: MediaBudgetTracker, signal?: AbortSignal
+  algorithm: "bicubic" | "area" | "bilinear" | "lanczos", budget: MediaBudgetTracker, signal?: AbortSignal
 ): Promise<MediaVideoFrame | undefined> {
   const source = frame.native;
   if (!source || source.format !== 5 || source.rgba !== frame.data ||
@@ -31,8 +31,10 @@ export async function scaleYuv444(
       const outputWidth = plane === 0 ? width : chromaWidth;
       const outputHeight = plane === 0 ? height : chromaHeight;
       const inputOffset = plane * frame.width * frame.height;
-      const horizontal = scaleWeights(frame.width, outputWidth, algorithm);
-      const vertical = scaleWeights(frame.height, outputHeight, algorithm);
+      // swscale stores the default cubic parameter with 24 fractional bits.
+      const c = Math.trunc(0.6 * 2 ** 24) / 2 ** 24;
+      const horizontal = scaleWeights(frame.width, outputWidth, algorithm, 0, c);
+      const vertical = scaleWeights(frame.height, outputHeight, algorithm, 0, c);
       // swscale carries coefficient rounding error across each filter row.
       for (const [weights, precision] of [[horizontal, 16384], [vertical, 4096]] as const) {
         for (const taps of weights) {

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries } from "./index.js";
@@ -15,7 +16,7 @@ function* elements(node: XmlElement): Generator<XmlElement> {
 const attribute = (node: XmlElement | undefined, name: string) => node?.attributes.find(a => a.localName === name)?.value;
 
 // Recorded WASM destinations and picture markup; no live reference conversion in CI.
-for (const expected of reference.cases) it(`preserves external picture hyperlinks (${expected.file})`, async () => {
+for (const expected of reference.cases) it(`preserves picture hyperlinks (${expected.file})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-docx-picture-links/${expected.file}`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), expected.sha256);
   const original = input.slice(), fs = createMemoryFuseFileSystem();
@@ -44,7 +45,14 @@ for (const expected of reference.cases) it(`preserves external picture hyperlink
       }
       const link = relationships.find(node => attribute(node, "Id") === ids[0]);
       assert.equal(attribute(link, "Type"), "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink");
-      assert.equal(attribute(link, "TargetMode"), "External");
+      assert.equal(attribute(link, "TargetMode"), expected.href.startsWith("#") ? undefined : "External");
+      if (expected.href.startsWith("#")) {
+        const target = nodes.find(node => node.localName === "bookmarkStart" && attribute(node, "name") === expected.href!.slice(1));
+        assert.ok(target, "picture target resolves to the named bookmark");
+        const paragraph = nodes.find(node => node.localName === "p" && [...elements(node)].includes(target));
+        assert.equal([...elements(paragraph!)].filter(node => node.localName === "t").map(node => node.text).join(""), "Body marker");
+        assert.equal(nodes.filter(node => node.localName === "bookmarkEnd" && attribute(node, "id") === attribute(target, "id")).length, 1);
+      }
       assert.equal(attribute(link, "Target"), expected.href);
     }
     const textLinks = nodes.filter(node => node.localName === "hyperlink");
@@ -68,13 +76,21 @@ for (const expected of reference.cases) it(`preserves external picture hyperlink
   } finally { await fs.destroy(); }
 });
 
-it("keeps adjacent picture and text links separate across storage chunks", async () => {
+for (const internal of [false, true]) it(`keeps adjacent picture and text links separate across storage chunks (internal: ${internal})`, async t => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => { throw new Error("Must not fetch picture destinations"); });
+  const write = PagedStorage.prototype.write;
+  let largest = 0;
+  t.mock.method(PagedStorage.prototype, "write", async function (this: PagedStorage, position: number, bytes: Uint8Array) {
+    largest = Math.max(largest, bytes.length);
+    await write.call(this, position, bytes);
+  });
   const fixture = await readFile(new URL("./fixtures/odt-docx-picture-links/odt-picture-links-png-plain.odt", import.meta.url));
   const [path, media] = [...readZipArchiveEntries(fixture)].find(([name]) => name.startsWith("Pictures/"))!;
   const frame = `<draw:frame text:anchor-type="as-char" svg:width="72pt" svg:height="36pt"><draw:image xlink:href="${path}"/></draw:frame>`;
-  const target = `https://example.com/${"é".repeat(10000)}?a=1&b=2#figure`;
+  const target = `${internal ? "#" : "https://example.com/"}${"é".repeat(10000)}?a=1&amp;b=2#figure`;
+  const bookmark = internal ? `<text:bookmark text:name="${target.slice(1).replaceAll("&", "&amp;")}"/>` : "";
   const input = createStoredZipArchive({
-    "content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="office" xmlns:text="text" xmlns:draw="draw" xmlns:svg="svg" xmlns:xlink="xlink"><office:body><office:text><text:p><text:a xlink:href="https://example.com/before">Before</text:a><draw:a xlink:href="${target.replaceAll("&", "&amp;")}">${frame}</draw:a>${frame}<draw:a xlink:href=""/>${frame}<draw:a xlink:href="mailto:reader@example.com">${frame}</draw:a><text:a xlink:href="https://example.com/after">After</text:a></text:p></office:text></office:body></office:document-content>`),
+    "content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="office" xmlns:text="text" xmlns:draw="draw" xmlns:svg="svg" xmlns:xlink="xlink"><office:body><office:text><text:p>${bookmark}<text:a xlink:href="https://example.com/before">Before</text:a><draw:a xlink:href="${target.replaceAll("&", "&amp;")}">${frame}</draw:a>${frame}<draw:a xlink:href=""/>${frame}<draw:a xlink:href="mailto:reader@example.com">${frame}</draw:a><text:a xlink:href="https://example.com/after">After</text:a></text:p></office:text></office:body></office:document-content>`),
     [path]: media
   });
   const fs = createMemoryFuseFileSystem();
@@ -96,7 +112,12 @@ it("keeps adjacent picture and text links separate across storage chunks", async
     assert.equal(pictures.length, 4);
     assert.deepEqual(pictures.map(node => [...elements(node)].filter(child => child.localName === "hlinkClick").map(destination)), [[target, target], [], [], ["mailto:reader@example.com", "mailto:reader@example.com"]]);
     assert.deepEqual(nodes.filter(node => node.localName === "hyperlink").map(destination), ["https://example.com/before", "https://example.com/after"]);
-    assert.equal(relationships.filter(node => attribute(node, "Type")?.endsWith("/hyperlink")).length, 4);
+    const links = relationships.filter(node => attribute(node, "Type")?.endsWith("/hyperlink"));
+    assert.equal(links.length, 4);
+    for (const link of links) assert.equal(attribute(link, "TargetMode"), attribute(link, "Target")!.startsWith("#") ? undefined : "External");
+    if (internal) assert.equal(attribute(nodes.find(node => node.localName === "bookmarkStart"), "name"), target.slice(1));
+    assert.ok(largest <= 16384, `largest storage write: ${largest}`);
+    assert.equal(fetch.mock.callCount(), 0);
     assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);
   } finally { await fs.destroy(); }
 });

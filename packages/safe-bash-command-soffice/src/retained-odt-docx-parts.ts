@@ -54,8 +54,8 @@ export class OdtDocxParts {
       if (next.done) return;
       const token = next.value;
       if (token.kind === "start-end") {
-        if (token.empty || !size || picture && internal) return;
-        if (internal) {
+        if (token.empty || !size) return;
+        if (internal && !picture) {
           const opening = encoder.encode('<w:hyperlink w:anchor="');
           yield {position: await this.storage.append(opening), size: opening.length};
           // Reuse the escaped target in bounded storage, omitting only the leading #.
@@ -406,7 +406,8 @@ export class OdtDocxParts {
       yield encoder.encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">');
       for (let id = 1; id <= linkCount; id++) {
         const position = Number(await links.get(BigInt(id * 2))), size = Number(await links.get(BigInt(id * 2 + 1)));
-        yield encoder.encode(`<Relationship Id="link${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" TargetMode="External" Target="`);
+        const internal = (await storage.read(position, 1))[0] === 35; // Leading # in the retained target.
+        yield encoder.encode(`<Relationship Id="link${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink"${internal ? "" : ' TargetMode="External"'} Target="`);
         for (let offset = 0; offset < size; offset += 16384) {
           signal.throwIfAborted();
           yield new Uint8Array(await storage.read(position + offset, Math.min(16384, size - offset)));

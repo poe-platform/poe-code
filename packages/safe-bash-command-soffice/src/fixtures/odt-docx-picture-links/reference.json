@@ -238,6 +238,38 @@
           "text": "Text link"
         }
       ]
+    },
+    {
+      "file": "odt-picture-links-png-bookmark.odt",
+      "sha256": "c4c163d9aa62c99257ffebfa2ab10ac88742ac95fe4e3b548775b6d25cf978f6",
+      "href": "#Destination",
+      "pictures": [
+        {
+          "extent": {
+            "cx": "914400",
+            "cy": "457200"
+          },
+          "mediaSHA256": "195dfc822b3e5ee9dcd7c3b32c55b5bd7d0b50ec2a6dd82b78e69714dc599ea3"
+        }
+      ],
+      "text": "Alpha  GammaBody marker",
+      "links": []
+    },
+    {
+      "file": "odt-picture-links-jpeg-bookmark.odt",
+      "sha256": "433b04ad745d838a4501ed9740bb3d4043014d3b06a28836d41b60ee7157dad0",
+      "href": "#Destination",
+      "pictures": [
+        {
+          "extent": {
+            "cx": "914400",
+            "cy": "457200"
+          },
+          "mediaSHA256": "483c50c0c285dad4818e2b91c6a4faf4707cf9e0a5823c234b1b8eeea3d44ac4"
+        }
+      ],
+      "text": "Alpha  GammaBody marker",
+      "links": []
     }
   ]
 }

@@ -567,7 +567,10 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         if (!hidden) portionStart = length;
         continue;
       }
-      if (token.kind === "start-name" && ["bookmark", "bookmark-start"].includes(await index.name(token.range))) {
+      if (token.kind === "start-name" && ["bookmark", "bookmark-start", "bookmark-end"].includes(await index.name(token.range))) {
+        // Both range endpoints split paint portions; only the start owns a destination.
+        if (!hidden) portionStart = length;
+        if (await index.name(token.range) === "bookmark-end") continue;
         for await (const mark of index.elements(at, end, ["bookmark", "bookmark-start"], true, true)) {
           const name = await index.attribute(mark, "name");
           if (name && !hidden) {

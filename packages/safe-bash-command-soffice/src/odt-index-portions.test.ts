@@ -34,9 +34,9 @@ async function convert(reference: typeof references[number]) {
   } finally {await fs.destroy();}
 }
 
-for (const family of ["arial", "times", "courier"]) it(`retains ODT index point and range paint boundaries in ${family}`, async () => {
+for (const family of ["arial", "times", "courier"]) it(`retains ODT index and bookmark paint boundaries in ${family}`, async t => {
   const plain = await convert(references.find(r => r.family === family && r.mode === "plain")!);
-  for (const reference of references.filter(r => r.family === family && r.mode !== "plain")) {
+  for (const reference of references.filter(r => r.family === family && r.mode !== "plain")) await t.test(reference.mode, async () => {
     const glyphs = await convert(reference);
     for (const [i, glyph] of glyphs.entries()) {
       const control = plain[i]!, delta = glyph.matrix[4] - control.matrix[4];
@@ -48,5 +48,5 @@ for (const family of ["arial", "times", "courier"]) it(`retains ODT index point 
       assert.deepEqual(glyph.color, control.color);
       if (family === "courier" || i < 7 || i >= 19) assert.deepEqual(glyph.matrix, control.matrix);
     }
-  }
+  });
 });

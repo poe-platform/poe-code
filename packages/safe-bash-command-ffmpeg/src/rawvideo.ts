@@ -439,6 +439,13 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
           ? new DataView(native.pixels.buffer, native.pixels.byteOffset, native.pixels.byteLength) : undefined;
         const yuv16 = native?.format === 49 && native.colorspace === 5 && native.fullRange === 0
           ? new DataView(native.pixels.buffer, native.pixels.byteOffset, native.pixels.byteLength) : undefined;
+        const floatRgb = native && [175, 177].includes(native.format)
+          ? new DataView(native.pixels.buffer, native.pixels.byteOffset, native.pixels.byteLength) : undefined;
+        const floatSample = floatRgb ? (offset: number): number => {
+          // swscale rounds float32 products to nearest-even before RGB-to-YUV conversion.
+          const value = Math.max(0, Math.min(65535, Math.fround(floatRgb.getFloat32(offset * 4, true) * 65535)));
+          return value % 1 === 0.5 ? 2 * Math.round(value / 2) : Math.round(value);
+        } : undefined;
         const length = frame.width * frame.height * channels * 2;
         checkSize(size + length);
         const bytes = new Uint8Array(length);
@@ -456,16 +463,28 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
             }
             continue;
           }
-          if (yuv16) {
-            // Keep negotiated YUV444P16 samples out of the 8-bit RGBA preview.
-            const planeSize = frame.width * frame.height * 2;
-            const y = (yuv16.getUint16(pixel * 2, true) * 2 - 8192) * 9539 + 8192;
-            const u = yuv16.getUint16(planeSize + pixel * 2, true) * 2 - 65536;
-            const v = yuv16.getUint16(planeSize * 2 + pixel * 2, true) * 2 - 65536;
+          if (yuv16 || floatSample) {
+            // Keep high-depth samples out of the 8-bit RGBA preview, without copying planes.
+            const planeSize = frame.width * frame.height;
+            let luma: number, chromaU: number, chromaV: number;
+            if (floatSample) {
+              const g = floatSample(pixel), b = floatSample(planeSize + pixel), r = floatSample(planeSize * 2 + pixel);
+              luma = Math.floor((8414 * r + 16519 * g + 3208 * b) / 32768 + 4096.5);
+              chromaU = Math.floor((-4865 * r - 9528 * g + 14392 * b) / 32768 + 32768.5);
+              chromaV = Math.floor((14392 * r - 12061 * g - 2332 * b) / 32768 + 32768.5);
+            } else {
+              luma = yuv16!.getUint16(pixel * 2, true);
+              chromaU = yuv16!.getUint16((planeSize + pixel) * 2, true);
+              chromaV = yuv16!.getUint16((planeSize * 2 + pixel) * 2, true);
+            }
+            const y = (luma * 2 - 8192) * 9539 + 8192;
+            const u = chromaU * 2 - 65536;
+            const v = chromaV * 2 - 65536;
             view.setUint16(offset, Math.max(0, Math.min(65535, Math.floor((y + v * 13075) / 16384))), littleEndian);
             view.setUint16(offset + 2, Math.max(0, Math.min(65535, Math.floor((y - v * 6660 - u * 3209) / 16384))), littleEndian);
             view.setUint16(offset + 4, Math.max(0, Math.min(65535, Math.floor((y + u * 16525) / 16384))), littleEndian);
-            if (channels === 4) view.setUint16(offset + 6, 65535, littleEndian);
+            if (channels === 4) view.setUint16(offset + 6,
+              floatSample && native!.format === 177 ? floatSample(planeSize * 3 + pixel) : 65535, littleEndian);
             continue;
           }
           if (native?.format === 8) {

@@ -90,6 +90,63 @@ it("accepts the exact output byte boundary", async () => {
   expect(result.bytes).toHaveLength(60);
 });
 
+it.each([16, 32, 64, 128, 256])("compacts %i unique collinear points with linear work", (count) => {
+  const curve = Array.from({ length: count }, (_, i) => `${i + 1 - count},${i + 1 - count}`).join(",");
+  const args = ["0.001,0.015", curve, "0", "-30", "0.0"];
+  const pcm = { sampleRate: 8000, channels: [Float64Array.of(.25)] };
+  const splice = Array.prototype.splice;
+  let shifted = 0;
+  const spy = vi.spyOn(Array.prototype, "splice").mockImplementation(function (this: unknown[], start, removed, ...items) {
+    shifted += this.length - start - (removed ?? this.length - start);
+    return splice.call(this, start, removed ?? this.length - start, ...items);
+  });
+  let work = 0;
+  let result;
+  try {
+    result = compandAudio(pcm, args, () => {}, (amount) => { work += amount; });
+  } finally {
+    spy.mockRestore();
+  }
+  expect(result).toEqual(pcm);
+  expect(shifted).toBeLessThanOrEqual(count);
+  expect(work - args.reduce((sum, arg) => sum + arg.length, 0)).toBeLessThanOrEqual(20 * count + 100);
+});
+
+it.each([32, 4096, 16384])("bounds streamed identity transfer setup with work budget %i", async (maxWorkSamples) => {
+  const fs = createMemoryFuseFileSystem();
+  onTestFinished(() => fs.destroy());
+  const curve = Array.from({ length: 256 }, (_, i) => `${i - 255},${i - 255}`).join(",");
+  // Recorded native SoX identity output from the fragmented PCM16 reproduction.
+  const input = Uint8Array.of(0xab, 0xd2);
+  const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
+  const split = vi.spyOn(String.prototype, "split");
+  const result = await createSoxCommand({ limits: { maxWorkSamples } }).execute({
+    args: ["-D", "-t", "raw", "-L", "-e", "signed-integer", "-b", "16", "-r", "8000", "-c", "1", "-",
+      "-t", "raw", "-L", "-e", "signed-integer", "-b", "16", "-", "compand", "0.001,0.015", curve, "0", "-30", "0.0"],
+    cwd: "/", env: {}, fs, signal: new AbortController().signal,
+    stdin: (async function* () {
+      let offset = 0;
+      while (offset < input.length) for (const size of [1, 3, 7, 13]) {
+        if (offset >= input.length) break;
+        yield input.subarray(offset, offset + size);
+        offset += size;
+      }
+    })(),
+    stdout: { write: async (bytes: Uint8Array) => { stdout.push(bytes.slice()); } },
+    stderr: { write: async (bytes: Uint8Array) => { stderr.push(bytes.slice()); } }
+  } as unknown as CommandContext);
+  if (maxWorkSamples < 16384) {
+    expect(result.exitCode).toBe(1);
+    expect(Buffer.concat(stderr).toString()).toContain("Audio work limit exceeded");
+    expect(stdout).toEqual([]);
+    expect(split.mock.contexts).not.toContain(curve);
+  } else {
+    expect(result.exitCode, Buffer.concat(stderr).toString()).toBe(0);
+    expect(Buffer.concat(stdout)).toEqual(Buffer.from(input));
+    expect(stderr).toEqual([]);
+  }
+});
+
 it.each([false, true])("checks cancellation during compand processing, drain=%s", (drain) => {
   const controller = new AbortController();
   const reason = new Error("cancel compand");

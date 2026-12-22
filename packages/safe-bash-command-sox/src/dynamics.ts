@@ -64,16 +64,17 @@ export function compandAudio(
     if (points[i]!.x <= points[i - 1]!.x) throw new Error("Transfer inputs must increase");
   }
   points.unshift({ x: points[0]!.x - 2 * knee, y: points[0]!.y });
+  // Setup was charged above; compact in place without shifting the unread tail.
+  let retained = 2;
   for (let i = 2; i < points.length; i++) {
     signal?.throwIfAborted();
     charge(0);
-    const [a, b, c] = [points[i - 2]!, points[i - 1]!, points[i]!];
+    const a = points[retained - 2]!, b = points[retained - 1]!, c = points[i]!;
     if ((b.y - a.y) * (c.x - b.x) === (c.y - b.y) * (b.x - a.x)) {
-      charge(points.length - i);
-      points.splice(i - 1, 1);
-      i--;
-    }
+      points[retained - 1] = c;
+    } else points[retained++] = c;
   }
+  points.length = retained;
   // Quadratic knees join the straight gain segments without a slope jump.
   const segments: { x: number; y: number; a: number; b: number }[] = [];
   for (let i = 1; i < points.length; i++) {

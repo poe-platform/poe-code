@@ -5650,11 +5650,12 @@ test("JavaScript and Rust can exchange supported cold session state", async (t) 
     for (const key of ["cwd", "status", "umask", "variablesComplete", "secondsOrigin", "variables", "aliases", "disabledBuiltins", "arrays", "variableAttributes", "readonlyVariables", "exported", "directoryStack", "positionalParams", "exportedFunctions", "readonlyFunctions"]) {
       assert.deepEqual(snapshots[1][key], snapshots[0][key], key);
     }
+    assert.equal(snapshots[1].arg0 ?? "virtual-bash", snapshots[0].arg0 ?? "virtual-bash");
     assert.deepEqual(Object.keys(snapshots[1].functions), Object.keys(snapshots[0].functions));
     for (const key of new Set([...Object.keys(snapshots[0].options), ...Object.keys(snapshots[1].options)])) {
       assert.equal(snapshots[1].options[key] ?? false, snapshots[0].options[key] ?? false, key);
     }
-    for (const key of ["globIgnoreActive", "secondsDisabled"]) {
+    for (const key of ["globIgnoreActive", "secondsDisabled", "bashArgv0Disabled"]) {
       assert.equal(snapshots[1][key] ?? false, snapshots[0][key] ?? false, key);
     }
     assert.deepEqual(snapshots[1].hashedCommands ?? {}, snapshots[0].hashedCommands ?? {});
@@ -21108,11 +21109,21 @@ test("BASH_ARGV0 restores local and temporary bindings and resets across fresh e
       actual.push([command,b.exitCode,b.stdout,b.stderr]);expected.push([command,a.exitCode,a.stdout,a.stderr]);
     }
     for(const sh of [js,rust]) {
-      const session=sh.createSession();
-      await session.exec('BASH_ARGV0=saved');
-      assert.equal(session.state.variables.BASH_ARGV0,'saved');
-      const restored=sh.createSession(JSON.parse(JSON.stringify(session.state)));
-      assert.equal((await restored.exec('echo "$0:$BASH_ARGV0"; BASH_ARGV0=next; echo "$0:$BASH_ARGV0"')).stdout,'virtual-bash:saved\nnext:next\n');
+      for(const [setup, expected] of [
+        ['BASH_ARGV0=saved', 'saved:saved\nnext:next\n'],
+        ['BASH_ARGV0=', ':\nnext:next\n'],
+        ['BASH_ARGV0=saved; unset BASH_ARGV0', 'saved:unset\nsaved:next\n'],
+        ['BASH_ARGV0=saved; unset BASH_ARGV0; BASH_ARGV0=plain', 'saved:plain\nsaved:next\n'],
+      ]) {
+        const session=sh.createSession();
+        assert.equal((await session.exec(setup)).exitCode, 0);
+        const snapshot=JSON.parse(JSON.stringify(session.state));
+        for(const target of [js,rust]) {
+          const restored=target.createSession(snapshot);
+          const result=await restored.exec('echo "$0:${BASH_ARGV0-unset}"; BASH_ARGV0=next; echo "$0:$BASH_ARGV0"');
+          assert.deepEqual([result.exitCode,result.stdout,result.stderr],[0,expected,""],setup);
+        }
+      }
       assert.equal((await sh.exec('echo "$0:$BASH_ARGV0"',{env:{BASH_ARGV0:'ignored'}})).stdout,'virtual-bash:virtual-bash\n');
     }
     assert.deepEqual(actual,expected);

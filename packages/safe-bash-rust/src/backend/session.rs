@@ -225,6 +225,8 @@ impl HybridBackend {
             .and_then(|s| s.parse::<f64>().ok()).map_or(seconds_origin, |origin| origin.min(seconds_origin));
         stringify(&object([
             ("cwd", Value::String(jstr(cwd))),
+            ("arg0", string(env.get("0").map(String::as_str).unwrap_or("virtual-bash"))),
+            ("bashArgv0Disabled", Value::Bool(env.contains_key("\0bash_argv0_disabled"))),
             ("status", Value::Number(status.into())),
             (
                 "umask",
@@ -408,6 +410,16 @@ impl HybridBackend {
         if let Some(Value::Bool(disabled)) = v.get("secondsDisabled") {
             env.insert("\0seconds_disabled".into(), if *disabled { "1" } else { "0" }.into());
         }
+        if let Some(arg0) = v.get("arg0").and_then(text) {
+            env.insert("0".into(), arg0);
+        }
+        if let Some(Value::Bool(disabled)) = v.get("bashArgv0Disabled") {
+            if *disabled {
+                env.insert("\0bash_argv0_disabled".into(), "1".into());
+            } else {
+                env.remove("\0bash_argv0_disabled");
+            }
+        }
         let stack = list(v.get("directoryStack"));
         if !stack.is_empty() {
             env.insert("\0dirstack".into(), stack.join("\x1f"));
@@ -559,6 +571,33 @@ mod tests {
             let result = restored.exec("printf '%s\\n' \"${SECONDS-unset}\"").unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
             assert_eq!(result.stdout, expected, "{setup}");
+        }
+    }
+
+    #[test]
+    fn cold_session_preserves_arg0_and_disabled_argv0_binding() {
+        for (setup, expected, after_assignment) in [
+            ("BASH_ARGV0=saved", "saved:saved\n", "next:next\n"),
+            ("BASH_ARGV0=", ":\n", "next:next\n"),
+            ("BASH_ARGV0=saved; unset BASH_ARGV0", "saved:unset\n", "saved:next\n"),
+            ("BASH_ARGV0=saved; unset BASH_ARGV0; BASH_ARGV0=plain", "saved:plain\n", "saved:next\n"),
+        ] {
+            let (mut original, fs) = Shell::with_memory_fs();
+            assert_eq!(original.exec(setup).unwrap().exit_code, 0);
+            let snapshot = original.session_snapshot(0);
+            let script = "printf '%s:%s\\n' \"$0\" \"${BASH_ARGV0-unset}\"; BASH_ARGV0=next; printf '%s:%s\\n' \"$0\" \"$BASH_ARGV0\"";
+            assert_eq!(original.exec(script).unwrap().stdout, format!("{expected}{after_assignment}"));
+            for reused in [false, true] {
+                let mut restored = Shell::new(Arc::new(fs.fuse()), ShellOptions::default());
+                if reused {
+                    restored.exec("unset BASH_ARGV0").unwrap();
+                }
+                restored.restore_session(snapshot.as_bytes()).unwrap();
+                let result = restored.exec(script).unwrap();
+                assert_eq!(result.exit_code, 0, "{}", result.stderr);
+                assert_eq!(result.stderr, "");
+                assert_eq!(result.stdout, format!("{expected}{after_assignment}"), "{setup}; reused={reused}");
+            }
         }
     }
 

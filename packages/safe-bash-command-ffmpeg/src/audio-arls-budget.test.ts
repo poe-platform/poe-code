@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { MediaBudgetTracker, type MediaTrack } from "@poe-code/mp4-ast";
+import { recursiveLeastSquaresAudio } from "./audio-arls.js";
+
+function track(length = 64, channels = 1): MediaTrack {
+  return { id: 1, type: "audio", handlerType: "soun", language: "und", enabled: true,
+    codecDescriptions: [], timescale: 8000, duration: length,
+    samples: [{ data: new Uint8Array(0), size: 0, pts: 16, dts: 16, cts: 0,
+      duration: length, isKeyframe: true, sampleDescriptionIndex: 1 }],
+    decodedAudio: { sampleRate: 8000, channels,
+      channelData: Array.from({ length: channels }, () => new Float64Array(length).fill(0.25)) }
+  };
+}
+
+it("reserves the matrix, history and coefficients before output; releases scratch on success", async () => {
+  // Covariance matrix, duplicated history, coefficients, projection and gain,
+  // one output channel and one packet, reserved before their allocations.
+  const scratch = (16 * 16 + 5 * 16) * 8;
+  const retained = 64 * 8 + 96;
+  for (const maxMemoryBytes of [scratch - 1, scratch + 64 * 8 - 1, scratch + retained - 1]) {
+    const budget = new MediaBudgetTracker({ maxMemoryBytes });
+    await assert.rejects(recursiveLeastSquaresAudio(track(), track(), "arls=precision=double", budget),
+      { limitName: "maxMemoryBytes" });
+    assert.equal(budget.getStats().currentMemoryBytes, 0);
+  }
+  const budget = new MediaBudgetTracker({ maxMemoryBytes: scratch + retained });
+  const output = await recursiveLeastSquaresAudio(track(), track(), "arls=precision=double", budget);
+  assert.equal(budget.getStats().peakMemoryBytes, scratch + retained);
+  assert.equal(budget.getStats().currentMemoryBytes, retained);
+  assert.equal(output.samples[0]!.pts, 16);
+  assert.equal(output.duration, 64);
+});
+
+it("resets coefficients per channel and stops at the shorter input", async () => {
+  const first = track(64, 2), desired = track(32, 2);
+  const output = await recursiveLeastSquaresAudio(first, desired, "arls=lambda=0.9375:precision=double", new MediaBudgetTracker());
+  assert.equal(output.duration, 32);
+  assert.equal(output.samples[0]!.duration, 32);
+  assert.equal(output.decodedAudio!.channelData[0]!.length, 32);
+  assert.deepEqual(output.decodedAudio!.channelData[0], output.decodedAudio!.channelData[1]);
+  assert.ok(first.decodedAudio!.channelData[0]!.every(value => value === 0.25));
+});
+
+for (const limits of [{ maxSamplesPerTrack: 63 }, { maxDurationSeconds: 0.001 }]) {
+  it(`checks ${Object.keys(limits)[0]} before allocation`, async () => {
+    const budget = new MediaBudgetTracker(limits);
+    await assert.rejects(recursiveLeastSquaresAudio(track(), track(), "arls", budget), { limitName: Object.keys(limits)[0] });
+    assert.equal(budget.getStats().peakMemoryBytes, 0);
+  });
+}
+
+for (const order of [1, 64]) {
+  it(`charges work and cooperates with cancellation at order=${order}`, async () => {
+    const budget = new MediaBudgetTracker();
+    const controller = new AbortController();
+    const reason = new Error("stop arls");
+    let checks = 0;
+    let timer: ReturnType<typeof setImmediate> | undefined;
+    budget.checkCpu = () => { if (++checks === (order === 1 ? 3 : 4)) timer = setImmediate(() => controller.abort(reason)); };
+    try {
+      await assert.rejects(recursiveLeastSquaresAudio(track(8192), track(8192), `arls=order=${order}`,
+        budget, controller.signal), error => error === reason);
+      assert.ok(checks >= (order === 1 ? 3 : 4));
+      assert.equal(budget.getStats().currentMemoryBytes, 0);
+    } finally { clearImmediate(timer); }
+  });
+}
+
+it("checks CPU during a single large covariance update and releases failed output", async () => {
+  const budget = new MediaBudgetTracker();
+  const reason = new Error("arls CPU budget");
+  let checks = 0;
+  // Initialization takes 16 checkpoints; fail inside the matrix-vector product.
+  budget.checkCpu = () => { if (++checks === 19) throw reason; };
+  await assert.rejects(recursiveLeastSquaresAudio(track(1), track(1), "arls=order=256", budget), error => error === reason);
+  assert.equal(checks, 19);
+  assert.equal(budget.getStats().currentMemoryBytes, 0);
+});

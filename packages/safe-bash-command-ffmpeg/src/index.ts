@@ -206,6 +206,7 @@ import { shiftAudioPhase } from "./audio-aphaseshift.js";
 import { correlateAudio } from "./audio-axcorrelate.js";
 import { adaptiveAudio } from "./audio-anlmf.js";
 import { affineProjectionAudio } from "./audio-aap.js";
+import { recursiveLeastSquaresAudio } from "./audio-arls.js";
 import { gateAudio } from "./audio-sidechaingate.js";
 import { smoothAudio } from "./audio-adynamicsmooth.js";
 import { listenDynamicEqualizer } from "./audio-adynamicequalizer.js";
@@ -2327,7 +2328,7 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
     const filters = parseFilterChain(expression);
     for (const filter of filters) {
       const name = filter.split("=", 1)[0]!.split("@", 1)[0]!;
-      if (name !== "aap" && name !== "adrc" && name !== "tiltshelf" && name !== "biquad" && name !== "allpass" && name !== "asidedata" && name !== "firequalizer" && name !== "afir" && !audioGraphFilterNames.has(name)) unsupportedFilter ??= name;
+      if (name !== "arls" && name !== "aap" && name !== "adrc" && name !== "tiltshelf" && name !== "biquad" && name !== "allpass" && name !== "asidedata" && name !== "firequalizer" && name !== "afir" && !audioGraphFilterNames.has(name)) unsupportedFilter ??= name;
     }
     const last = filters.at(-1)!;
     const split = last === "channelsplit" || last.startsWith("channelsplit=") || last.startsWith("channelsplit@") ? parseChannelSplit(last) : undefined;
@@ -2391,7 +2392,7 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
     const first = filter.split("=", 1)[0]?.split("@", 1)[0];
     const concat = parseConcatOptions(filter);
     const inputCount = first === "amerge" ? parseAmergeInputs(filter)
-      : first === "astreamselect" ? parseAstreamselectOptions(filter, budget).count : (first === "aap" || first === "afir" || first === "acrossfade" || first === "amultiply" || first === "anlmf" || first === "anlms") ? 2 : concat ? concat.n * concat.a : 1;
+      : first === "astreamselect" ? parseAstreamselectOptions(filter, budget).count : (first === "arls" || first === "aap" || first === "afir" || first === "acrossfade" || first === "amultiply" || first === "anlmf" || first === "anlms") ? 2 : concat ? concat.n * concat.a : 1;
     if (first === "amerge" && inputs.length > inputCount) {
       throw new Error(`amerge requires ${inputCount} inputs (inputs=${inputCount})`);
     }
@@ -2596,14 +2597,16 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
         const track = await headphoneAudio(sources.map(source => source.track), filters[0]!, filterAudio, budget, signal);
         return { track, expression: serializeFilterChain(filters.slice(1)) || "anull" };
       }
-      if (filters[0] === "aap" || filters[0]?.startsWith("aap=")) {
-        if (sources.length !== 2) throw new Error("aap requires two inputs");
+      if (filters[0] === "aap" || filters[0]?.startsWith("aap=") || filters[0] === "arls" || filters[0]?.startsWith("arls=")) {
+        const name = filters[0].split("=", 1)[0]!;
+        if (sources.length !== 2) throw new Error(`${name} requires two inputs`);
         for (const source of sources) {
           if (source.expression && source.expression !== "anull") {
             source.track = await filterAudio(source.track, source.expression);
           }
         }
-        return { track: await affineProjectionAudio(sources[0]!.track, sources[1]!.track, filters[0], budget, signal),
+        const process = name === "arls" ? recursiveLeastSquaresAudio : affineProjectionAudio;
+        return { track: await process(sources[0]!.track, sources[1]!.track, filters[0], budget, signal),
           expression: serializeFilterChain(filters.slice(1)) || "anull" };
       }
       if (filters[0] === "anlmf" || filters[0]?.startsWith("anlmf=") ||

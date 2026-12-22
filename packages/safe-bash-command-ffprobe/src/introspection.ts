@@ -4,6 +4,12 @@ import { codecCapabilities } from "./codec-capabilities.js";
 import { programVersion } from "./reports.js";
 import { mediaFilters } from "./filters.js";
 
+export const streamDispositionNames: readonly string[] = [
+  "default", "dub", "original", "comment", "lyrics", "karaoke", "forced",
+  "hearing_impaired", "visual_impaired", "clean_effects", "attached_pic", "timed_thumbnails",
+  "non_diegetic", "captions", "descriptions", "metadata", "dependent", "still_image", "multilayer"
+];
+
 export function formatIntrospectionOutput(
   flag: string,
   plugins: readonly MediaAstPlugin[],
@@ -41,6 +47,7 @@ Third-party components retain their own licenses; see the package LICENSE and de
   if (flag === "-buildconf") {
     return `\n  configuration:\n    ${programVersion.configuration}\n`;
   }
+  if (flag === "-dispositions") return streamDispositionNames.join("\n") + "\n";
 
   if (flag === "-version" || flag === "--version") {
     const astIds = plugins.map((p) => p.id).join(", ");

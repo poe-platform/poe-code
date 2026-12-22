@@ -13,6 +13,7 @@ flowchart LR
 | Task           | Use                                                         |
 | -------------- | ----------------------------------------------------------- |
 | Show the portable package license | `ffprobe -hide_banner -L` |
+| List supported stream dispositions | `ffprobe -dispositions` |
 | List audio layouts | `ffprobe -layouts` |
 | List portable devices | `ffprobe -hide_banner -devices` (empty inventory; no host device access) |
 | Discover sections | `ffprobe -sections` |

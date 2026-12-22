@@ -5,8 +5,8 @@ import { parseProbeLogOptions } from "./loglevel.js";
 import { programVersion, pixelFormats } from "./reports.js";
 import { formatIntrospectionOutput } from "./introspection.js";
 export { audioGraphFilterNames } from "./filters.js";
-export { formatIntrospectionOutput } from "./introspection.js";
 export { ffmpegColors } from "./colors.js";
+export { formatIntrospectionOutput, streamDispositionNames } from "./introspection.js";
 import { isFsError } from "@poe-code/safe-fs/contracts";
 import { readFuseFileStream, openFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { StringValidation, stringValidationOption } from "./string-validation.js";
@@ -1605,6 +1605,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
             arg === "-formats" ||
             arg === "-devices" ||
             arg === "-colors" ||
+            arg === "-dispositions" ||
             arg === "-layouts" ||
             arg === "-demuxers" ||
             arg === "-muxers" ||
@@ -1914,6 +1915,7 @@ export function evalSyncFfprobe(
         arg === "-formats" ||
         arg === "-devices" ||
         arg === "-colors" ||
+        arg === "-dispositions" ||
         arg === "-layouts" ||
         arg === "-demuxers" ||
         arg === "-muxers" ||

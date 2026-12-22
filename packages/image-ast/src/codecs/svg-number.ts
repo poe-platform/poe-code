@@ -92,10 +92,12 @@ export class SvgNumber {
 
 export function scaleSvgNumber(value:number,unit:string|undefined,reference:number):number {
  switch(unit){
-  case "in":return value*72;
-  case "cm":return value*72/2.54;
-  case "mm":return value*72/25.4;
-  case "pc":return value*12;
+  // Physical SVG lengths use CSS pixels, matching the 96-DPI artwork renderer.
+  case "in":return value*96;
+  case "cm":return value*96/2.54;
+  case "mm":return value*96/25.4;
+  case "pt":return value*96/72;
+  case "pc":return value*16;
   case "%":return value/100*reference;
   default:return value;
  }

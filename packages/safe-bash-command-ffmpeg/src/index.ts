@@ -12705,6 +12705,21 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             }
           } else if (arg === "-threads" || arg === "-filter_threads" || arg === "-filter_complex_threads") {
             i++;
+          } else if (arg === "-max_muxing_queue_size" || arg.startsWith("-max_muxing_queue_size:")) {
+            const value = args[++i];
+            const size = value?.trim() ? Number(value) : NaN;
+            if (!Number.isInteger(size) || size < 0 || size > 2147483647 || i < lastInputIndex) {
+              await writeBytes(context.stderr, encodeUtf8("ffmpeg: -max_muxing_queue_size requires an integer from 0 to 2147483647 before an output\n"), context.signal);
+              return { exitCode: 1 };
+            }
+            try {
+              validateMetadataStreamSpecifier(arg.slice("-max_muxing_queue_size:".length));
+            } catch (error) {
+              await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${(error as Error).message}\n`), context.signal);
+              return { exitCode: 1 };
+            }
+            // Serialization starts with every stream ready, so no pre-mux packet
+            // queue is needed. Do not allocate capacity or change caller budgets.
           } else if (arg === "-max_alloc") {
             const value = args[++i];
             maxAlloc = value?.trim() ? Number(value) : NaN;

@@ -1,0 +1,5 @@
+{
+  "file": "file AVOptions:\n  -truncate          <boolean>    E.......... truncate existing files on write (default true)\n  -blocksize         <int>        E.......... set I/O operation maximum block size (from 1 to INT_MAX) (default INT_MAX)\n  -follow            <int>        .D......... Follow a file as it is being written (from 0 to 1) (default 0)\n  -seekable          <int>        ED......... Sets if the file is seekable (from -1 to 0) (default -1)\n\n",
+  "pipe": "pipe AVOptions:\n  -blocksize         <int>        E.......... set I/O operation maximum block size (from 1 to INT_MAX) (default INT_MAX)\n  -fd                <int>        E.......... set file descriptor (from -1 to INT_MAX) (default -1)\n\n",
+  "subfile": "subfile AVOptions:\n  -start             <int64>      .D......... start offset (from 0 to I64_MAX) (default 0)\n  -end               <int64>      .D......... end offset (from 0 to I64_MAX) (default 0)\n\n"
+}

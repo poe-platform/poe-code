@@ -6,6 +6,8 @@ import { programVersion } from "./reports.js";
 import { mediaFilters } from "./filters.js";
 // Recorded FFmpeg 7.0.2 descriptions and AVOptions for portable filter names.
 import filterHelp from "./filter-help.json" with { type: "json" };
+// Recorded FFmpeg 7.0.2 AVOptions for the supported local protocols.
+import protocolHelp from "./protocol-help.json" with { type: "json" };
 
 export const streamDispositionNames: readonly string[] = [
   "default", "dub", "original", "comment", "lyrics", "karaoke", "forced",
@@ -19,6 +21,11 @@ export function formatIntrospectionOutput(
   command: "ffmpeg" | "ffprobe" = "ffmpeg",
   target?: string
 ): string {
+  if ((flag === "-h" || flag === "-?" || flag === "-help" || flag === "--help") && target?.startsWith("protocol=")) {
+    const name = target.slice("protocol=".length);
+    if (Object.hasOwn(protocolHelp, name)) return protocolHelp[name as keyof typeof protocolHelp];
+  }
+
   if ((flag === "-h" || flag === "-?" || flag === "-help" || flag === "--help") &&
     (target?.startsWith("encoder=") || target?.startsWith("decoder="))) {
     const encoding = target.startsWith("encoder=");

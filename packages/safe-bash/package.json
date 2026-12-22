@@ -3784,17 +3784,21 @@
     },
     "./commands/python/node": {
       "types": {
+        "workerd": "./dist/node-unavailable.d.ts",
         "browser": "./dist/node-unavailable.d.ts",
         "default": "./dist/commands/python/node.d.ts"
       },
+      "workerd": null,
       "browser": null,
       "import": "./dist/commands/python/node.js"
     },
     "./commands/python/docker": {
       "types": {
+        "workerd": "./dist/node-unavailable.d.ts",
         "browser": "./dist/node-unavailable.d.ts",
         "default": "./dist/commands/python/docker.d.ts"
       },
+      "workerd": null,
       "browser": null,
       "import": "./dist/commands/python/docker.js"
     },

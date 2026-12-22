@@ -717,16 +717,20 @@ export function serializeMpegTs(
 
   // Build PMT (PID 0x1000)
   const streamEntries = tracks.map((track, index) => {
+    budget.checkCpu();
     const pid = startPid + index;
+    const isAc3 = track.type === "audio" && track.codecDescriptions[0]?.codecName === "ac3";
     const language = track.type === "audio" ? track.language : undefined;
     const languageDescriptor = language && language.length === 3
       ? new Uint8Array([0x0a, 4, language.charCodeAt(0), language.charCodeAt(1), language.charCodeAt(2), 0])
       : new Uint8Array(0);
-    return concatBytes([
-      new Uint8Array([
-        track.type === "video" ? 0x1b : track.type === "subtitle" ? 0x06 : options.mpegtsLatm ? 0x11 : 0x0f,
-        0xe0 | ((pid >>> 8) & 0x1f), pid & 0xff, 0xf0, languageDescriptor.length
-      ]), languageDescriptor
+    const descriptorLength = languageDescriptor.length + (isAc3 ? 6 : 0);
+    budget.allocateMemory(5 + descriptorLength);
+    return new Uint8Array([
+      track.type === "video" ? 0x1b : track.type === "subtitle" ? 0x06 : isAc3 ? 0x81 : options.mpegtsLatm ? 0x11 : 0x0f,
+      0xe0 | ((pid >>> 8) & 0x1f), pid & 0xff, 0xf0, descriptorLength,
+      ...(isAc3 ? [0x05, 4, 0x41, 0x43, 0x2d, 0x33] : []), // AC-3 registration
+      ...languageDescriptor
     ]);
   });
   const streamsBytes = concatBytes(streamEntries);
@@ -814,11 +818,12 @@ export function serializeMpegTs(
     const pid = startPid + trackIndex;
     const ts = audioTrack.timescale || 44100;
     const desc = audioTrack.codecDescriptions[0];
+    const isAc3 = desc?.codecName === "ac3";
     const sampleRate = desc?.sampleRate ?? ts;
     const channels = desc?.channels ?? 2;
     let samples = audioTrack.samples;
 
-    if (samples.length === 0) {
+    if (samples.length === 0 && !isAc3) {
       const rawAac = createSilentAacFrame(channels);
       samples = [
         {
@@ -834,7 +839,7 @@ export function serializeMpegTs(
       ];
     }
 
-    const latmPackets = options.mpegtsLatm ? serializeLatmPackets({ ...audioTrack, samples }) : undefined;
+    const latmPackets = options.mpegtsLatm && !isAc3 ? serializeLatmPackets({ ...audioTrack, samples }) : undefined;
     streams.push((function* (): Generator<Parameters<typeof emitPesPackets>> {
       for (let index = 0; index < samples.length;) {
         const first = samples[index]!;
@@ -845,7 +850,7 @@ export function serializeMpegTs(
         for (; index < samples.length; index++) {
           budget.checkCpu();
           const sample = samples[index]!;
-          const frame = latmPackets?.[index] ?? (
+          const frame = isAc3 ? sample.data : latmPackets?.[index] ?? (
             sample.data.byteLength >= 7 && sample.data[0] === 0xff && (sample.data[1]! & 0xf0) === 0xf0
               ? sample.data
               : wrapAdtsFrame(sample.data, sampleRate, channels));
@@ -855,7 +860,7 @@ export function serializeMpegTs(
           payloadSize += frame.byteLength;
         }
         budget.allocateMemory(payloadSize);
-        yield [pid, 0xc0, pts90k, dts90k, concatBytes(frames), pid === pcrPid, first.isKeyframe];
+        yield [pid, isAc3 ? 0xbd : 0xc0, pts90k, dts90k, concatBytes(frames), pid === pcrPid, first.isKeyframe];
         budget.releaseMemory(payloadSize);
       }
     })());
@@ -894,7 +899,7 @@ export function serializeMpegTs(
 
   budget.allocateMemory(tsPackets.length * 188);
   const output = concatBytes(tsPackets);
-  budget.releaseMemory(tsPackets.length * 188 * 2);
+  budget.releaseMemory(tsPackets.length * 188 * 2 + streamsBytes.byteLength);
   return output;
 }
 

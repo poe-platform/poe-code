@@ -9789,6 +9789,7 @@ function limitCopyPackets(
   document: MediaDocument,
   limits: readonly (number | undefined)[],
   codecs: Partial<Record<MediaTrack["type"], string | undefined>>,
+  budget: MediaBudgetTracker,
   shortest = false
 ): MediaDocument {
   const offsets = document.tracks.map(track => {
@@ -9815,9 +9816,21 @@ function limitCopyPackets(
     ...document,
     ...(shortest ? { durationSeconds: end, duration: Math.round(end * document.timescale) } : {}),
     tracks: document.tracks.map((track, index) => {
-      if (codecs[track.type] !== "copy") return shortest
-        ? sliceMp4({ ...document, tracks: [track] }, { startSeconds: 0, endSeconds: end }).tracks[0]!
-        : track;
+      if (codecs[track.type] !== "copy") {
+        if (!shortest) return track;
+        let trackEnd = end;
+        if (track.type === "audio" && track.decodedAudio) {
+          // Audio encoders receive complete frames. Drop a frame crossing the
+          // shortest stream's end instead of manufacturing a partial packet.
+          trackEnd = 0;
+          for (const sample of track.samples) {
+            budget.checkCpu();
+            const packetEnd = (sample.pts + sample.duration) / track.timescale + offsets[index]!;
+            if (packetEnd <= end + 1e-9) trackEnd = Math.max(trackEnd, packetEnd);
+          }
+        }
+        return sliceMp4({ ...document, tracks: [track] }, { startSeconds: 0, endSeconds: trackEnd }).tracks[0]!;
+      }
       const samples = track.samples.slice(0, limits[index]).filter(sample =>
         (sample.pts + sample.duration) / track.timescale + offsets[index]! <= end + 1e-9);
       if (samples.length === track.samples.length) return track;
@@ -11741,7 +11754,7 @@ export function evalSyncFfmpeg(
     // These formats have no usable default subtitle encoder for automatic selection.
     if (subtitleCodec === undefined && (outPlugin?.id === "mp4" || outPlugin?.id === "mov" || outPlugin?.id === "microdvd")) stripSubtitles = true;
     let workingDoc = muxMp4(selectAutomaticStreams(loadedDocs, outPlugin), { stripAudio, stripVideo, stripSubtitles });
-    if (shortest) workingDoc = limitCopyPackets(workingDoc, [], { video: videoCodec, audio: audioCodec, subtitle: subtitleCodec }, true);
+    if (shortest) workingDoc = limitCopyPackets(workingDoc, [], { video: videoCodec, audio: audioCodec, subtitle: subtitleCodec }, budget, true);
     if (workingDoc.tracks.length === 0 && outPlugin?.id !== "ffmetadata") return undefined;
     validateAudioEncoder(audioCodec, workingDoc, astPlugins);
     if ((audioCodec === "adpcm_ima_wav" || audioCodec === "adpcm_ms") && workingDoc.tracks.some(track =>
@@ -11763,7 +11776,7 @@ export function evalSyncFfmpeg(
     // Edited video must decode reference packets before selecting visible frames.
     if (videoCodec !== "copy" && workingDoc.tracks.some(track => track.type === "video" && track.editList?.length)) return undefined;
     const streamFrameLimits = outputFrameLimits(workingDoc.tracks, frameLimits);
-    workingDoc = limitCopyPackets(workingDoc, streamFrameLimits, { video: videoCodec, audio: audioCodec, subtitle: subtitleCodec, data: "copy" });
+    workingDoc = limitCopyPackets(workingDoc, streamFrameLimits, { video: videoCodec, audio: audioCodec, subtitle: subtitleCodec, data: "copy" }, budget);
     for (const type of ["video", "audio", "subtitle"] as const) {
       const limits = workingDoc.tracks.flatMap((track, index) => track.type === type ? [streamFrameLimits[index]] : []);
       const maximum = limits.some(limit => limit !== undefined) ? Math.max(...limits.map(limit => limit ?? Infinity)) : undefined;
@@ -17413,7 +17426,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               throw new Error("Indexed audio codecs require a single audio output stream outside checksum output");
             }
 
-            if (shortest) workingDoc = limitCopyPackets(workingDoc, [], { video: videoCodec, audio: audioCodec, subtitle: subtitleCodec }, true);
+            if (shortest) workingDoc = limitCopyPackets(workingDoc, [], { video: videoCodec, audio: audioCodec, subtitle: subtitleCodec }, budget, true);
 
             if (workingDoc.tracks.length === 0 && !workingDoc.attachments?.length && outPlugin?.id !== "ffmetadata") {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: Output file does not contain any stream.\n"), context.signal);
@@ -17536,7 +17549,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             }
 
             const streamFrameLimits = outputFrameLimits(workingDoc.tracks, frameLimits);
-            workingDoc = limitCopyPackets(workingDoc, streamFrameLimits, { video: videoCodec, audio: audioCodec, subtitle: subtitleCodec, data: "copy" });
+            workingDoc = limitCopyPackets(workingDoc, streamFrameLimits, { video: videoCodec, audio: audioCodec, subtitle: subtitleCodec, data: "copy" }, budget);
             for (const type of ["video", "audio", "subtitle"] as const) {
               const limits = workingDoc.tracks.flatMap((track, index) => track.type === type ? [streamFrameLimits[index]] : []);
               const maximum = limits.some(limit => limit !== undefined) ? Math.max(...limits.map(limit => limit ?? Infinity)) : undefined;

@@ -135,7 +135,7 @@ export async function retainPdfImage(storage: PagedStorage, image: RetainedImage
   }
   // Only bounded codec chunks enter host memory; the payload stays in caller storage.
   let position = 0, size = 0;
-  for await (const bytes of jpeg ? encodeJpegFromStorage(decoded, storage, signal, {quality}) : compressedRgb()) {
+  for await (const bytes of jpeg ? encodeJpegFromStorage(decoded, storage, signal, {quality, chromaSubsampling: "4:2:0"}) : compressedRgb()) {
     signal.throwIfAborted();
     const start = await storage.append(bytes);
     position ||= start; size += bytes.length;

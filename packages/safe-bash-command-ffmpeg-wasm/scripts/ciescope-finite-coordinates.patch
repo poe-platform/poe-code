@@ -1,0 +1,13 @@
+--- a/libavfilter/vf_ciescope.c
++++ b/libavfilter/vf_ciescope.c
+@@ -1450,6 +1450,10 @@
+                 cy = v;
+             }
+ 
++            /* Wasm saturates NaN-to-int to zero; native skips these points. */
++            if (!isfinite(cx) || !isfinite(cy))
++                continue;
++
+             wx = w_1 * cx;
+             wy = h_1 - h_1 * cy;
+ 

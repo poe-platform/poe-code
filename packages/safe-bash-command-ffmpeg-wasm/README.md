@@ -8,6 +8,10 @@ and Bun. Inputs and outputs use the shell's virtual filesystem and binary pipes.
 | `ffmpeg` | Audio/video conversion, filtering, H.264, MP3, Vorbis, Opus, PNG, WebP, text and subtitles |
 | `ffprobe` | Stream metadata, containers, JSON reports |
 
+Use `-vf "ciescope=gamma=1.2"` with packed `xyz12le` raw video to project XYZ
+samples using FFmpeg 7 gamma behavior. Non-finite chromaticities are skipped;
+RGB inputs retain their existing projection regardless of input gamma.
+
 Use `-vf derain=model=/model.pb:input=x:output=y` to apply a portable TensorFlow
 GraphDef from the virtual filesystem to RGB24 video. Float32 NHWC models with
 `Placeholder`, `Square`, and `Identity` nodes are supported, including named

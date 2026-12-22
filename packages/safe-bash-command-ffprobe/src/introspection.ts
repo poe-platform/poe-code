@@ -15,12 +15,23 @@ export const streamDispositionNames: readonly string[] = [
   "non_diegetic", "captions", "descriptions", "metadata", "dependent", "still_image", "multilayer"
 ];
 
+const bitstreamFilterNames = [
+  "aac_adtstoasc", "av1_metadata", "chomp", "filter_units",
+  "h264_metadata", "h264_mp4toannexb", "hevc_metadata", "mov2textsub", "noise",
+  "null", "opus_metadata", "pcm_rechunk", "setts", "text2movsub", "vp9_metadata"
+];
+
 export function formatIntrospectionOutput(
   flag: string,
   plugins: readonly MediaAstPlugin[],
   command: "ffmpeg" | "ffprobe" = "ffmpeg",
   target?: string
 ): string {
+  if ((flag === "-h" || flag === "-?" || flag === "-help" || flag === "--help") && target?.startsWith("bsf=")) {
+    const name = target.slice("bsf=".length);
+    if (!bitstreamFilterNames.includes(name)) return `Unknown bit stream filter '${name}'.\n`;
+  }
+
   if ((flag === "-h" || flag === "-?" || flag === "-help" || flag === "--help") && target?.startsWith("protocol=")) {
     const name = target.slice("protocol=".length);
     if (Object.hasOwn(protocolHelp, name)) return protocolHelp[name as keyof typeof protocolHelp];
@@ -264,9 +275,7 @@ Third-party components retain their own licenses; see the package LICENSE and de
 
   if (flag === "-bsfs") {
     return [
-      "Bitstream filters:", "aac_adtstoasc", "av1_metadata", "chomp", "filter_units",
-      "h264_metadata", "h264_mp4toannexb", "hevc_metadata", "mov2textsub", "noise",
-      "null", "opus_metadata", "pcm_rechunk", "setts", "text2movsub", "vp9_metadata", "", ""
+      "Bitstream filters:", ...bitstreamFilterNames, "", ""
     ].join("\n");
   }
 

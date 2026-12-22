@@ -43,6 +43,56 @@ async function run(args: string[], input: Uint8Array, limits: Partial<SoxLimits>
   };
 }
 const wav = encodeWav({ sampleRate: 8000, channels: [new Float64Array([0, 0.25, -0.5])] });
+// SoX 14.4.2 src/sox.c long_options: these are every unique format-option prefix.
+// --b collides with buffer, --c with combine/comment/compression/clobber,
+// --e/--en with effects-file/endian, --r with replay-gain/reverse-*, --t with temp.
+it.each([
+  { names: ["ra", "rat", "rate"], value: "8000" },
+  { names: ["ch", "cha", "chan", "chann", "channe", "channel", "channels"], value: "1" },
+  { names: ["bi", "bit", "bits"], value: "16" },
+  { names: ["enc", "enco", "encod", "encodi", "encodin", "encoding"], value: "signed" },
+  { names: ["ty", "typ", "type"], value: "wav" }
+].flatMap(({ names, value }) => names.flatMap(name =>
+  [[`--${name}`, value], [`--${name}=${value}`]].flatMap(format => [
+    { args: ["-D", "-t", "wav", ...format, "input", "-t", "wav", "output"] },
+    { args: ["-D", "-t", "wav", "input", "-t", "wav", ...format, "output"] }
+  ])
+)))("accepts unambiguous format option prefixes: $args", async ({ args }) => {
+  const result = await run(args, wav);
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(result.stdout).toHaveLength(0);
+  expect(parseAudio(result.output).streams[0]).toMatchObject({ sampleRate: 8000, channels: 1, bitsPerSample: 16, codec: "pcm" });
+  expect([...decodePcm(result.output).channels[0]!]).toEqual([0, 0.25, -0.5]);
+});
+it("keeps abbreviated input options separate from authored output options", async () => {
+  const result = await run([
+    "-D", "--ty", "raw", "--ra=8000", "--ch", "1", "--bi=16", "--enc", "signed", "-L", "input",
+    "--typ=wav", "--chan=2", "--bit", "32", "--enco=float", "output"
+  ], new Uint8Array([0, 0, 0, 32, 0, 192]));
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(result.stdout).toHaveLength(0);
+  expect(parseAudio(result.output).streams[0]).toMatchObject({ sampleRate: 8000, channels: 2, bitsPerSample: 32, codec: "pcm_float" });
+  expect(decodePcm(result.output).channels.map(channel => [...channel])).toEqual([[0, 0.25, -0.5], [0, 0.25, -0.5]]);
+});
+it.each(["--r", "--b", "--c", "--e", "--en", "--t", "--RAT", "--rates", "--channelss", "--bitsx", "--encodingx", "--typex", "--unknown"].flatMap(option =>
+  [[option, "1"], [`${option}=1`]]
+))("rejects ambiguous and unknown option names: %j", async (...format) => {
+  const result = await run(["input", "-t", "wav", ...format, "output"], wav);
+  expect(result.exitCode).toBe(1);
+  expect(result.stdout).toHaveLength(0);
+  expect(result.stderr).toContain(`Unknown option ${format[0]}`);
+});
+it.each(["--ra", "--ch", "--bi", "--enc", "--ty"])("requires a value for %s", async option => {
+  const result = await run(["input", "-t", "wav", "output", option], wav);
+  expect(result.exitCode).toBe(1);
+  expect(result.stderr).toContain(`Missing ${option}`);
+});
+it.each(["--ra=", "--ch=", "--bi=", "--ty=", "--rat=8000=16000", "--enc=unknown"])("rejects invalid abbreviated option values: %s", async option => {
+  const result = await run(["input", "-t", "wav", option, "output"], wav);
+  expect(result.exitCode).toBe(1);
+  expect(result.stdout).toHaveLength(0);
+  expect(result.stderr).not.toContain("Unknown option");
+});
 // SoX 14.4.2 preserves these PCM16 samples for each spelling and option form.
 it.each(["wav", "WAV", "WaV"].flatMap(type =>
   [["-t", type], ["--type", type], [`--type=${type}`]].flatMap(format => [

@@ -505,10 +505,14 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
             pending.endian = "le";
             continue;
           }
-          const formatOption = ({
-            "--rate": "-r", "--channels": "-c", "--bits": "-b",
-            "--encoding": "-e", "--type": "-t"
-          } as Record<string, string>)[separator < 0 ? arg : arg.slice(0, separator)] ?? arg;
+          // Shortest unique prefixes in SoX 14.4.2's complete long-option table;
+          // buffer, combine/comment/compression/clobber, endian/effects-file,
+          // replay-gain/reverse-*, and temp keep shorter spellings ambiguous.
+          const formatOption = ([
+            ["--rate", "--ra", "-r"], ["--channels", "--ch", "-c"],
+            ["--bits", "--bi", "-b"], ["--encoding", "--enc", "-e"],
+            ["--type", "--ty", "-t"]
+          ] as const).find(([name, prefix]) => name.startsWith(option) && option.startsWith(prefix))?.[2] ?? arg;
           if (["-r", "-c", "-b", "-e", "-t"].includes(formatOption)) {
             const value = separator < 0 ? args[++index] : arg.slice(separator + 1);
             if (value === undefined) throw new Error(`Missing ${arg}`);

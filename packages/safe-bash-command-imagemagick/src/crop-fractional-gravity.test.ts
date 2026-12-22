@@ -1,7 +1,7 @@
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { expect, it } from "vitest";
 
-import fixtures from "./fixtures/crop-fractional-gravity.json";
+import fixtures from "./fixtures/crop-fractional-gravity.json" with { type: "json" };
 import { runMagickCli, runMagickCliSync } from "./index.js";
 
 // Recorded ImageMagick 7.1.2-35/-37 Q16-HDRI RGBA16 pixels and page metadata.

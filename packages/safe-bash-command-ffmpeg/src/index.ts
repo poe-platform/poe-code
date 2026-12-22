@@ -122,6 +122,7 @@ import { kerndeint } from "./kerndeint.js";
 import { estdif } from "./estdif.js";
 import { tmedian } from "./tmedian.js";
 import { parseXmedianOptions, xmedian } from "./xmedian.js";
+import { mix } from "./mix.js";
 import { fadeVideo } from "./video-fade.js";
 import { tmidequalizer } from "./tmidequalizer.js";
 import { lagfun } from "./lagfun.js";
@@ -15249,7 +15250,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const filters = parseFilterChain(pairedVideoGraph.expression);
                 const spec = filters.shift()!;
                 const separator = spec.indexOf("=");
-                const render = name === "multiply" ? multiply : name === "maskedthreshold" ? maskedthreshold : name === "corr" ? corr : name === "msad" ? msad : name === "identity" ? identity : name === "ssim360" ? ssim360 : name === "varblur" ? varblur : name === "blend" ? blendFrames : name === "guided" ? guided : name === "morpho" ? morpho : name === "paletteuse" ? paletteuse : name === "haldclut" ? haldclut : midequalizer;
+                const render = name === "mix" ? mix : name === "multiply" ? multiply : name === "maskedthreshold" ? maskedthreshold : name === "corr" ? corr : name === "msad" ? msad : name === "identity" ? identity : name === "ssim360" ? ssim360 : name === "varblur" ? varblur : name === "blend" ? blendFrames : name === "guided" ? guided : name === "morpho" ? morpho : name === "paletteuse" ? paletteuse : name === "haldclut" ? haldclut : midequalizer;
                 const main = await ensureDecodedFrames(top.track, top.doc.timescale, budget, context.signal);
                 const reference = await ensureDecodedFrames(bottom.track, bottom.doc.timescale, budget, context.signal);
                 const argument = separator < 0 ? "" : spec.slice(separator + 1);

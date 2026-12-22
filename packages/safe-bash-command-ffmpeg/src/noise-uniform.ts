@@ -31,8 +31,8 @@ export async function noiseUniform(
     strength: all.strength || option.strength,
     flags: all.flags || option.flags
   }));
-  if (planes.some(plane => plane.strength && ![0, 1, 2, 3, 16].includes(plane.flags))) {
-    throw new Error("noise: supported flags are 0, u, t, u+t, and p");
+  if (planes.some(plane => plane.strength && ![0, 1, 2, 3, 8, 16].includes(plane.flags))) {
+    throw new Error("noise: supported flags are 0, u, t, u+t, a, and p");
   }
   signal?.throwIfAborted();
   budget.checkCpu();
@@ -40,11 +40,12 @@ export async function noiseUniform(
 
   // FFmpeg n7.0.2 uses 5120 noise bytes and 4096 row shifts per active plane.
   // Reserve the tables and AVLFG/MD5 scratch space before allocating them.
-  const temporaryBytes = planes.filter(plane => plane.strength).length * (5120 + 4096 * 2 + 256) + 32;
+  const temporaryBytes = planes.reduce((bytes, plane) => bytes + (plane.strength
+    ? 5120 + 4096 * 2 + 256 + (plane.flags & 8 ? 4096 * 3 * 2 : 0) : 0), 32);
   let outputBytes = 0;
   try {
     budget.allocateMemory(temporaryBytes);
-    const tables: (undefined | { noise: Int8Array; shifts: Uint16Array; next: () => number })[] = [];
+    const tables: (undefined | { noise: Int8Array; shifts: Uint16Array; history?: Uint16Array | undefined; next: () => number })[] = [];
     let work = 0;
     for (const [component, { strength, flags }] of planes.entries()) {
       if (!strength) { tables.push(undefined); continue; }
@@ -67,6 +68,7 @@ export async function noiseUniform(
       };
       const noise = new Int8Array(5120);
       const shifts = new Uint16Array(4096);
+      const history = flags & 8 ? new Uint16Array(4096 * 3) : undefined;
       const pattern = [-1, 0, 1, 0];
       for (let i = 0, phase = 0; i < noise.length; i++, phase++) {
         if (++work % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
@@ -84,15 +86,17 @@ export async function noiseUniform(
           let value = x1 * Math.sqrt(-2 * Math.log(radius) / radius) * (strength / Math.sqrt(3));
           if (flags & 16) value = value / 2 + pattern[phase & 3]! * strength * 0.35;
           // av_clipf receives a float before the final integer truncation.
-          noise[i] = Math.trunc(Math.max(-128, Math.min(127, Math.fround(value))));
+          value = Math.max(-128, Math.min(127, Math.fround(value)));
+          noise[i] = Math.trunc(history ? value / 3 : value);
         }
         if (Math.floor(6 * next() / 0x100000000) === 0) phase--;
       }
       for (let i = 0; i < 4096 * 3; i++) {
         if (++work % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
-        next(); // Averaging history is initialized even without averaging.
+        const shift = next() & 1023; // Consumed even without averaging.
+        if (history) history[i] = shift;
       }
-      tables.push({ noise, shifts, next });
+      tables.push({ noise, shifts, history, next });
     }
     const output: MediaVideoFrame[] = [];
     for (const frame of frames) {
@@ -120,9 +124,22 @@ export async function noiseUniform(
         for (let y = 0; y < height; y++) {
           const shift = table.shifts[y & 4095]!;
           const offset = (plane * height + y) * width;
+          const history = table.history;
+          const row = (y & 4095) * 3;
           for (let x = 0; x < width; x++) {
             if (++work % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
-            pixels[offset + x] = Math.max(0, Math.min(255, pixels[offset + x]! + table.noise[shift + (x & 4095)]!));
+            if (history) {
+              const column = x & 4095;
+              const noise = table.noise[history[row]! + column]! + table.noise[history[row + 1]! + column]! +
+                table.noise[history[row + 2]! + column]!;
+              const sample = pixels[offset + x]! << 24 >> 24;
+              pixels[offset + x] = sample + ((noise * sample) >> 7);
+              // Upstream updates after each 4096-byte chunk. Slot 3 addresses
+              // the next row's first history entry; typed storage bounds the final row.
+              if (column === 4095 || x === width - 1) history[row + (shift & 3)] = shift;
+            } else {
+              pixels[offset + x] = Math.max(0, Math.min(255, pixels[offset + x]! + table.noise[shift + (x & 4095)]!));
+            }
           }
         }
       }

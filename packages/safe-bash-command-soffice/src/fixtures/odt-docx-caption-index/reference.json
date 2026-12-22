@@ -1,0 +1,105 @@
+{
+  "converter": "@matbee/libreoffice-converter 2.7.2",
+  "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "caption-index-plain-cache",
+      "inputSHA256": "5143207039a0b56497e0f9ebe71a08cb0c86c3d8a4f08d86d478d28a5cee0601",
+      "paragraphs": [
+        "BEFORE list.",
+        "Caption List",
+        "Figure 1: Alpha ... 1",
+        "Figure 2: Beta ... 1",
+        "AFTER list.",
+        "BODY SECOND."
+      ],
+      "fields": []
+    },
+    {
+      "name": "caption-index-figures",
+      "inputSHA256": "8766b2d971020b1a26da5e9e08bd5f3985e8e3509b6b6e202f2405143d221e80",
+      "paragraphs": [
+        "BEFORE list.",
+        "Caption List",
+        "Figure 1: Alpha ... 1",
+        "Figure 2: Beta ... 1",
+        "AFTER list.",
+        "BODY SECOND."
+      ],
+      "fields": [
+        " TOC \\c \"Figure\" \\p \" ... \" "
+      ]
+    },
+    {
+      "name": "caption-index-tables",
+      "inputSHA256": "81591e06062621d2451ce9181eaf21af664457584162a8f6cf9ff110668c6e8d",
+      "paragraphs": [
+        "BEFORE list.",
+        "Caption List",
+        "Table 1: Alpha ... 1",
+        "Table 2: Beta ... 1",
+        "AFTER list.",
+        "BODY SECOND."
+      ],
+      "fields": [
+        " TOC \\c \"Table\" \\p \" ... \" "
+      ]
+    },
+    {
+      "name": "caption-index-custom-category",
+      "inputSHA256": "ff1569fc1e6f397b3013b7f0519c3c42be16a9ba974afcc5bc3a15cb4a73540e",
+      "paragraphs": [
+        "BEFORE list.",
+        "Caption List",
+        "Diagram 1: Alpha ... 1",
+        "Diagram 2: Beta ... 1",
+        "AFTER list.",
+        "BODY SECOND."
+      ],
+      "fields": [
+        " TOC \\c \"Diagram\" \\p \" ... \" "
+      ]
+    },
+    {
+      "name": "caption-index-no-page",
+      "inputSHA256": "fca735a861bdf24d91ad04e23f296a0255f064687cff031f77c87c3c78dcf542",
+      "paragraphs": [
+        "BEFORE list.",
+        "Caption List",
+        "Figure 1: Alpha",
+        "Figure 2: Beta",
+        "AFTER list.",
+        "BODY SECOND."
+      ],
+      "fields": [
+        " TOC \\c \"Figure\" \\n "
+      ]
+    },
+    {
+      "name": "caption-index-stale-cache",
+      "inputSHA256": "53b35d952537bde3458203796dbbf8570423d24e3f9bec2e3ede28dec1aca8b7",
+      "paragraphs": [
+        "BEFORE list.",
+        "Caption List",
+        "Old Figure 7: stale entry ... 9",
+        "Old Figure 8: old entry ... 12",
+        "AFTER list.",
+        "BODY SECOND."
+      ],
+      "fields": [
+        " TOC \\c \"Figure\" \\p \" ... \" "
+      ]
+    },
+    {
+      "name": "caption-index-empty-cache",
+      "inputSHA256": "fea7d66ef5eb030a5fc2b5f66aa0eac676bbcf1b73836529cc3a507bf478ab1f",
+      "paragraphs": [
+        "BEFORE list.",
+        "Caption List",
+        "AFTER list.",
+        "BODY SECOND."
+      ],
+      "fields": []
+    }
+  ]
+}

@@ -1539,14 +1539,30 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const generatedIndex = async (kind: string) => {
     const alphabetical = kind === "text:alphabetical-index";
     const contents = kind === "text:table-of-content";
+    const caption = kind === "text:illustration-index" || kind === "text:table-index";
+    let category: SofficeSnapshot | undefined, useCaption = true, pageNumbers = true;
     let level = 9, outline = true, marks = true, links = false;
     let separators = false, runIn = false, entrySeparator = "\t";
     let body = false, title = false, started = false, lastParagraph = -1;
-    const fieldStart = () => {
+    const fieldStart = async () => {
       const instruction = kind === "text:bibliography" ? "BIBLIOGRAPHY" : alphabetical
         ? `INDEX${runIn ? " \\r" : ""}${separators ? ' \\h "A"' : ""}${runIn ? "" : ` \\e "${entrySeparator.replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`}`
         : `TOC${marks ? " \\f" : ""}${outline ? ` \\o "1-${level}"` : ""}${links ? " \\h" : ""}`;
-      return `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ${escapeHtmlText(instruction)} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`;
+      await markup('<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ');
+      if (caption) {
+        await markup('TOC \\c "');
+        const decoder = new TextDecoder();
+        for (let offset = 0; offset < category!.size; offset += 2048) {
+          signal.throwIfAborted();
+          const value = decoder.decode(await storage.read(category!.position + offset, Math.min(2048, category!.size - offset)), {stream: true});
+          await markup(escapeHtmlText(value.replaceAll("\\", "\\\\").replaceAll('"', '\\"')));
+        }
+        await markup(escapeHtmlText(decoder.decode()) + '"');
+        const separator = entrySeparator.replaceAll("\\", "\\\\").replaceAll('"', '\\"');
+        await markup(escapeHtmlText(!pageNumbers ? " \\n" : entrySeparator === "\t" ? "" : ` \\p "${separator}"`));
+        if (links) await markup(" \\h");
+      } else await markup(escapeHtmlText(instruction));
+      await markup(' </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>');
     };
     if (contents) await markup('<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/><w:docPartUnique w:val="true"/></w:docPartObj></w:sdtPr><w:sdtContent>');
     for (;;) {
@@ -1568,6 +1584,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           if (part.kind === "end-name" && await name(part) === tag) break;
           if (attributes && part.kind === "start-end") {attributes = false; if (part.empty) break;}
           if (attributes && part.kind === "attribute-name") attribute = await name(part);
+          if (caption && attributes && part.kind === "attribute-value" && attribute === "text:caption-sequence-name")
+            category = await retainXmlText(storage, xml.value(part.range, true), signal, false);
           if (attributes && part.kind === "attribute-value" && part.range.length <= 32) {
             let value = "";
             for await (const bytes of xml.value(part.range, true)) value += decoder.decode(bytes);
@@ -1579,10 +1597,11 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
             if (attribute === "text:use-index-marks" && ["true", "false", "1", "0"].includes(value)) marks = value === "true" || value === "1";
             if (attribute === "text:alphabetical-separators") separators = value === "true" || value === "1";
             if (attribute === "text:comma-separated") runIn = value === "true" || value === "1";
+            if (attribute === "text:use-caption") useCaption = value !== "false" && value !== "0";
           }
           if (part.kind === "start-name" && await name(part) === "text:index-entry-link-start") links = true;
-          if (alphabetical && part.kind === "start-name" && await name(part) === "text:alphabetical-index-entry-template") {
-            let selected = false, opened = false;
+          if ((alphabetical || caption) && part.kind === "start-name" && await name(part) === `${kind}-entry-template`) {
+            let selected = caption, opened = false;
             for (;;) {
               const next = await tokens.next();
               if (next.done) break;
@@ -1592,23 +1611,24 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
                 for await (const bytes of xml.value(next.value.range, true)) selected = decoder.decode(bytes) === "3";
               }
             }
-            // Writer's final (third-level) template determines the INDEX separator.
-            let separator = "\t", pageNumber = false;
+            // INDEX uses its third-level template; caption lists have one template.
+            let separator = caption ? "" : "\t", pageNumber = false;
             if (opened) for (;;) {
               signal.throwIfAborted();
               const next = await tokens.next();
               if (next.done) break;
               const part = next.value, tag = await name(part);
-              if (part.kind === "end-name" && tag === "text:alphabetical-index-entry-template") break;
+              if (part.kind === "end-name" && tag === `${kind}-entry-template`) break;
+              if (part.kind === "start-name" && tag === "text:index-entry-link-start") links = true;
               if (part.kind !== "start-name" || !selected || pageNumber) continue;
               if (tag === "text:index-entry-page-number") pageNumber = true;
               else if (tag === "text:index-entry-span") {
                 const text = await opening() ? await retainXmlText(storage, textUntil(tag), signal, false) : undefined;
                 // Writer exports at most five UTF-16 code units from a literal separator.
                 separator = text ? decoder.decode(await storage.read(text.position, Math.min(text.size, 20))).slice(0, 5) : "";
-              } else if (tag !== "text:index-entry-link-start" && tag !== "text:index-entry-link-end") separator = "\t";
+              } else if (tag !== "text:index-entry-link-start" && tag !== "text:index-entry-link-end") separator = !caption || tag === "text:index-entry-tab-stop" ? "\t" : "";
             }
-            if (selected) entrySeparator = pageNumber ? separator : "";
+            if (selected) {entrySeparator = pageNumber ? separator : ""; pageNumbers = pageNumber;}
           }
         }
         continue;
@@ -1616,7 +1636,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       if (!body || tag !== "text:p" && tag !== "text:h") continue;
       const opened = await opening(tag === "text:h");
       await paragraphStart(tag, token);
-      if (!title && !started) {await markup(fieldStart()); started = true;}
+      if (!title && !started && (!caption || useCaption && category !== undefined)) {await fieldStart(); started = true;}
       if (opened) {
         if (hasRuns) await docxRuns(tag);
         else {
@@ -1627,7 +1647,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         }
       }
       await paragraphEnd(token);
-      if (!title) lastParagraph = count - 1;
+      if (!title && started) lastParagraph = count - 1;
       blocks++;
     }
     const end = '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
@@ -1638,7 +1658,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       size += bytes.length - Number(await spans.get(BigInt(lastParagraph * 2 + 1)));
       await spans.set(BigInt(lastParagraph * 2), BigInt(await storage.append(bytes)));
       await spans.set(BigInt(lastParagraph * 2 + 1), BigInt(bytes.length));
-    } else if (contents) {await markup(`<w:p>${fieldStart()}${end}</w:p>`); blocks++;}
+    } else if (contents) {await markup("<w:p>"); await fieldStart(); await markup(`${end}</w:p>`); blocks++;}
     if (contents) await markup("</w:sdtContent></w:sdt>");
     terminalTable = false;
   };
@@ -1827,7 +1847,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         if (await opening()) for await (const ignoredBytes of textUntil(tag)) { /* Revision definitions are not body paragraphs. */ }
         continue;
       }
-      if (docx && (tag === "text:table-of-content" || tag === "text:alphabetical-index" || tag === "text:bibliography")) {
+      if (docx && (tag === "text:table-of-content" || tag === "text:alphabetical-index" || tag === "text:bibliography" || tag === "text:illustration-index" || tag === "text:table-index")) {
         if (await opening()) await generatedIndex(tag);
         continue;
       }

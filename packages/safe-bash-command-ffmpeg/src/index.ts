@@ -10326,7 +10326,8 @@ function shiftTimestamps(doc: MediaDocument, seconds: number, budget: MediaBudge
   return { ...doc, durationSeconds, duration: Math.round(durationSeconds * doc.timescale),
     tracks: doc.tracks.map(track => {
       budget.checkCpu();
-      const shift = Math.round(seconds * track.timescale);
+      // Packets and decoded frames share the demux clock; ties round away from zero.
+      const shift = Math.sign(seconds) * Math.round(Math.abs(seconds) * track.timescale);
       const duration = Math.max(0, track.duration + shift);
       if (track.editList?.length) {
         // Move the presentation timeline, retaining compressed priming packets.
@@ -10352,7 +10353,7 @@ function shiftTimestamps(doc: MediaDocument, seconds: number, budget: MediaBudge
           budget.checkCpu();
           return { ...sample, pts: sample.pts + shift, dts: sample.dts + shift };
         }),
-        ...(track.decodedVideoFrames ? { decodedVideoFrames: track.decodedVideoFrames.map(frame => ({ ...frame, ptsSeconds: frame.ptsSeconds + seconds })) } : {})
+        ...(track.decodedVideoFrames ? { decodedVideoFrames: track.decodedVideoFrames.map(frame => ({ ...frame, ptsSeconds: frame.ptsSeconds + shift / track.timescale })) } : {})
       };
     })
   };

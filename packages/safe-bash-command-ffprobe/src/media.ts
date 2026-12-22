@@ -1593,6 +1593,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         log = parseProbeLogOptions(args);
         for (const arg of args) {
           if (
+            arg === "-L" ||
             arg === "-version" ||
             arg === "--version" ||
             arg === "-h" ||
@@ -1896,6 +1897,7 @@ export function evalSyncFfprobe(
     for (let i = 0; i < args.length; i++) {
       const arg = args[i]!;
       if (
+        arg === "-L" ||
         arg === "-version" ||
         arg === "--version" ||
         arg === "-h" ||

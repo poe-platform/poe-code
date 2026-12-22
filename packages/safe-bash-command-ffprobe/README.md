@@ -12,6 +12,7 @@ flowchart LR
 
 | Task           | Use                                                         |
 | -------------- | ----------------------------------------------------------- |
+| Show the portable package license | `ffprobe -hide_banner -L` |
 | List audio layouts | `ffprobe -layouts` |
 | Discover sections | `ffprobe -sections` |
 | Report streams | `ffprobe -show_streams -of json /input.wav`                 |

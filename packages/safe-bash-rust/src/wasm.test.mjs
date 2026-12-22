@@ -18179,7 +18179,7 @@ test("xmllint processes each operand and reads stdin only once", async () => {
     }
     for (const sh of [js, rs]) {
       const invalid = await sh.exec("xmllint --noout /bad");
-      assert.deepEqual([invalid.exitCode, invalid.stdout, invalid.stderr], [1, "", "xmllint: XML input must be valid UTF-8\n"]);
+      assert.deepEqual([invalid.exitCode, invalid.stdout, invalid.stderr], [4, "", "xmllint: XML input must be valid UTF-8\n"]);
     }
     for (const cmd of ["xmllint /a /b", "xmllint /a missing /b", "xmllint --noout /bad /a",
       "xmllint --xpath 'string(/*)' /bad /private", "xmllint --xpath '//a' /b /a",
@@ -18486,9 +18486,9 @@ test("xmllint --noout validates deeply nested input and still reports errors at 
   try {
     for (const [leaf, flag, code, message] of [
       ["<n:item/>", "", 0, ""], ["<n:item/>", "--recover", 0, ""],
-      ["&bad;", "", 1, "xmllint: Invalid XML: undeclared entity\n"],
+      ["&bad;", "", 4, "xmllint: Invalid XML: undeclared entity\n"],
       ["&bad;", "--recover", 0, "xmllint: undeclared entity (recovered)\n"],
-      ["<unknown:item/>", "", 1, "xmllint: Invalid XML: unbound element prefix\n"],
+      ["<unknown:item/>", "", 4, "xmllint: Invalid XML: unbound element prefix\n"],
     ]) {
       await writeFuseFile(rs.fs, "/doc", Buffer.from(Buffer.from('<r xmlns:n="urn:n">' + "<t>".repeat(2048) + leaf + "</t>".repeat(2048) + "</r>")));
       const result = await rs.exec("xmllint --noout " + flag + " /doc");
@@ -18589,7 +18589,7 @@ test("xmllint rejects malformed attributes before reading the rest of an open ta
     ]) {
       await writeFuseFile(rs.fs, "/bad", Buffer.from(prefix + " ".repeat(8192)));
       const r = await rs.exec("xmllint --noout bad", { limits: { maxInputBytes: 64 } });
-      assert.deepEqual([r.exitCode, r.stderr], [1, "xmllint: Invalid XML: " + reason + "\n"]);
+      assert.deepEqual([r.exitCode, r.stderr], [4, "xmllint: Invalid XML: " + reason + "\n"]);
     }
   } finally { await rs.dispose(); }
 });
@@ -18622,7 +18622,7 @@ test("xmllint diagnoses malformed end tags and instruction names before their te
     ]) {
       await writeFuseFile(rs.fs, "/f", Buffer.from(prefix + " ".repeat(9000)));
       const r = await rs.exec("xmllint --noout f", { limits: { maxInputBytes: 64 } });
-      assert.deepEqual([r.exitCode, r.stderr], [1, "xmllint: Invalid XML: " + expected + "\n"]);
+      assert.deepEqual([r.exitCode, r.stderr], [4, "xmllint: Invalid XML: " + expected + "\n"]);
     }
   } finally { await rs.dispose(); }
 });
@@ -18653,9 +18653,9 @@ test("XML byte streams remove the UTF-8 signature before XML normalization", asy
   try {
     for (const count of [1, 2, 3]) {
       await writeFuseFile(rs.fs, "/f", Buffer.from("\ufeff".repeat(count) + "<r/>"));
-      for (const command of ["xq .", "xmllint --noout", "yq -p xml ."]) {
+      for (const [command, signatures, errorCode] of [["xq .", 2, 1], ["xmllint --noout", 2, 4], ["yq -p xml .", 1, 1]]) {
         const r = await rs.exec(command + " f");
-        assert.equal(r.exitCode, Number(count > (command.startsWith("yq") ? 1 : 2)), command);
+        assert.equal(r.exitCode, count > signatures ? errorCode : 0, command);
       }
     }
   } finally { await rs.dispose(); }
@@ -18744,7 +18744,7 @@ test("xmllint recovery consumes one UTF-16 unit of a malformed root terminator",
   try {
     for (const [tail, error] of [["🪴", "text outside the root"], ["🪴<!", "text outside the root"], ["🪴]]>", "CDATA terminator in text"]]) {
       const r = await rs.exec("xmllint --recover --noout <<< '<r/" + tail + "'");
-      assert.deepEqual([r.exitCode, r.stdout, r.stderr], [1, "", "xmllint: Invalid XML: " + error + "\n"], tail);
+      assert.deepEqual([r.exitCode, r.stdout, r.stderr], [4, "", "xmllint: Invalid XML: " + error + "\n"], tail);
     }
   } finally { await rs.dispose(); }
 });
@@ -18920,7 +18920,7 @@ test("xmllint serializes deep documents and discards the tree after a late parse
     assert.deepEqual([r.exitCode, r.stderr], [0, ""]);
     assert.equal(r.stdout, '<?xml version="1.0"?>\n' + doc + "\n");
     const bad = await sh.exec("xmllint /bad");
-    assert.deepEqual([bad.exitCode, bad.stdout, bad.stderr], [1, "", "xmllint: Invalid XML: multiple root elements\n"]);
+    assert.deepEqual([bad.exitCode, bad.stdout, bad.stderr], [4, "", "xmllint: Invalid XML: multiple root elements\n"]);
   } finally { await sh.dispose(); }
 });
 

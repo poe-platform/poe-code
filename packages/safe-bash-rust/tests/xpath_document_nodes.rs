@@ -83,7 +83,7 @@ fn root_xpath_does_not_accept_missing_path_steps() {
 
 
 #[test]
-fn empty_xpath_sets_keep_the_documented_status() {
+fn empty_xpath_sets_keep_the_current_native_status() {
     let (mut shell, _) = Shell::with_memory_fs();
     for query in ["//missing", "//@id/child::node()", "(//r)[0]"] {
         let result = shell
@@ -95,7 +95,8 @@ fn empty_xpath_sets_keep_the_documented_status() {
                 },
             )
             .unwrap();
-        assert_eq!(result.exit_code, 10, "{query}: {result:?}");
+        // libxml2 2.15.4 distinguishes an empty result from an invalid query (10).
+        assert_eq!(result.exit_code, 11, "{query}: {result:?}");
         assert_eq!(result.stdout, "");
         assert_eq!(result.stderr, "xmllint: XPath set is empty\n");
         assert!(!result.used_typescript_bridge);

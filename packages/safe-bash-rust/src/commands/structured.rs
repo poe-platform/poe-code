@@ -18479,6 +18479,7 @@ pub(super) fn cmd_xmllint(
                 budget.remaining_output_bytes().saturating_sub(buffered),
             ),
             Err((5, e)) => err_out(&e, 5),
+            Err((1, e)) => err_out(&format!("xmllint: {e}\n"), 4),
             Err((_, e)) => err_out(&format!("xmllint: {e}\n"), 1),
         };
         if next.exit_code != 5 {
@@ -18959,7 +18960,7 @@ fn eval_xmllint_xpath(
     match val {
         XPathVal::NodeSet(items) => {
             if items.is_empty() {
-                return err_out("xmllint: XPath set is empty\n", 10);
+                return err_out("xmllint: XPath set is empty\n", 11);
             }
             let mut out = String::new();
             let limit = budget.limits.max_output_bytes;
@@ -56924,14 +56925,14 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 );
                 assert_eq!(result.err().unwrap(), (1, format!("XML input must be valid {encoding}")));
             }
-            for (command, arguments) in [
-                ("xq", args(&["-c", ".", "/doc"])),
-                ("xmllint", args(&["--noout", "/doc"])),
+            for (command, arguments, status) in [
+                ("xq", args(&["-c", ".", "/doc"]), 1),
+                ("xmllint", args(&["--noout", "/doc"]), 4),
             ] {
                 let result = try_run_structured_command(
                     command, &arguments, "", "/", &BTreeMap::new(), &vfs, &budget,
                 ).unwrap();
-                assert_eq!(result.exit_code, 1, "{command}: {result:?}");
+                assert_eq!(result.exit_code, status, "{command}: {result:?}");
                 assert!(result.stderr.contains(&format!("XML input must be valid {encoding}")), "{command}: {result:?}");
             }
         }
@@ -56973,7 +56974,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
         write_operand(&vfs, &ExecutionBudget::default(), "/work/b.xml", b"<root><item>B</item></root>", FuseCreateFlag::Write)
             .unwrap();
         write_operand(&vfs, &ExecutionBudget::default(), "/work/bad.xml", b"<root>", FuseCreateFlag::Write).unwrap();
-        for bad in ["bad.xml", "missing.xml", "directory"] {
+        for (bad, status) in [("bad.xml", 4), ("missing.xml", 1), ("directory", 1)] {
             let result = cmd_xmllint(
                 &args(&["--xpath", "//item/text()", "a.xml", bad, "b.xml"]),
                 crate::commands::CommandInput {
@@ -56984,7 +56985,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 &vfs,
                 &ExecutionBudget::default(),
             );
-            assert_eq!(result.exit_code, 1, "{bad}");
+            assert_eq!(result.exit_code, status, "{bad}");
             assert_eq!(result.stdout, "A\nB\n", "{bad}");
             assert!(!result.stderr.is_empty(), "{bad}");
         }
@@ -56998,7 +56999,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
             &vfs,
             &ExecutionBudget::default(),
         );
-        assert_eq!(result.exit_code, 1);
+        assert_eq!(result.exit_code, 4);
         assert!(result.stdout.is_empty());
         assert!(!result.stderr.is_empty());
     }

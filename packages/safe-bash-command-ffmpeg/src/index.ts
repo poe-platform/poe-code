@@ -8169,7 +8169,7 @@ async function applyVideoFilterChain(
         registers[plane]!.fill(0);
       }
       const modes = modeKeys.map(key => {
-        const value = parseFilterExpression(options[key] ?? "normal", "tblend", { normal: 0, addition: 1, average: 3, darken: 5, difference: 6, difference128: 7, grainextract: 7, multiply: 13, vividlight: 23, hardmix: 25, stain: 37 });
+        const value = parseFilterExpression(options[key] ?? "normal", "tblend", { normal: 0, addition: 1, average: 3, darken: 5, difference: 6, difference128: 7, grainextract: 7, multiply: 13, vividlight: 23, hardmix: 25, bleach: 36, stain: 37 });
         if (value < (key === "all_mode" ? -1 : 0) || value > 39) throw new RangeError(`tblend: ${key} out of range`);
         const mode = roundToEven(value);
         if (value < 0 || ![0, 1, 3, 5, 6, 7, 13, 23, 25, 37].includes(mode)) throw new Error("tblend: only normal, vividlight, addition, darken, difference, difference128, grainextract, average, multiply, hardmix or stain modes are supported");
@@ -8204,7 +8204,7 @@ async function applyVideoFilterChain(
           if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
           const command = commands[nextCommand++]!;
           try {
-            const value = parseFilterExpression(command.expression, "tblend", { normal: 0, addition: 1, average: 3, darken: 5, difference: 6, difference128: 7, grainextract: 7, multiply: 13, vividlight: 23, hardmix: 25, stain: 37 });
+            const value = parseFilterExpression(command.expression, "tblend", { normal: 0, addition: 1, average: 3, darken: 5, difference: 6, difference128: 7, grainextract: 7, multiply: 13, vividlight: 23, hardmix: 25, bleach: 36, stain: 37 });
             const updatedMode = roundToEven(value);
             if (value >= 0 && value <= 39 && [0, 1, 3, 5, 6, 7, 13, 23, 25, 37].includes(updatedMode)) modes.fill(updatedMode);
           } catch {

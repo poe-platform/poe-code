@@ -1,0 +1,14 @@
+--- a/libavfilter/blend_modes.c
++++ b/libavfilter/blend_modes.c
+@@ -103,7 +103,10 @@
+                                                                                     \
+     for (int i = 0; i < height; i++) {                                              \
+         for (int j = 0; j < width; j++) {                                           \
+-            dst[j] = top[j] + ((EXPR)-top[j]) * opacity;                            \
++            if (DEPTH < 32)                                                      \
++                dst[j] = (int)(top[j] + ((EXPR)-top[j]) * opacity);                 \
++            else                                                                 \
++                dst[j] = top[j] + ((EXPR)-top[j]) * opacity;                            \
+         }                                                                           \
+         dst += dst_linesize;                                                        \
+         top += top_linesize;                                                        \

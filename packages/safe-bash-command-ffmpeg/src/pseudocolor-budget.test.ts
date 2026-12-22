@@ -27,7 +27,7 @@ it("reserves lookup tables and retained frames and releases scratch", async () =
   assert.deepEqual(source.native.pixels, new Uint8Array(source.native.pixels.length).fill(100));
 });
 
-for (const argument of ["", "preset=viridis:i=3"]) {
+for (const argument of ["", "preset=viridis:i=3", "p=blues"]) {
   it(`rejects allocations before use and restores prior reservations on failure (${argument})`, async () => {
     const source = frame(), bytes = source.data.length * 2;
     for (const limit of [1023, 1024 + bytes - 1, 1024 + bytes * 2 - 1]) {

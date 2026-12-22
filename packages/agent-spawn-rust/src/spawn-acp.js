@@ -81,7 +81,10 @@ export function spawnAcp(input) {
   }
   const mcpEnv = getOwnProperty(acpConfig, "mcpEnv");
   const mcpEnvVars = options.mcpServers && mcpEnv ? mcpEnv(options.mcpServers) : {};
-  const acpEnv = getOwnProperty(acpConfig, "env");
+  const configuredEnv = getOwnProperty(acpConfig, "env");
+  const acpEnv = typeof configuredEnv === "function"
+    ? configuredEnv({ model: modelOverride })
+    : configuredEnv;
   const envOverrides = { ...(acpEnv ?? {}), ...mcpEnvVars, ...(options.env ?? {}) };
   const env =
     Object.keys(envOverrides).length > 0

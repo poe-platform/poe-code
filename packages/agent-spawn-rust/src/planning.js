@@ -50,10 +50,10 @@ export function serializeJsonMcpArgs(servers) {
 }
 function config(entry, descriptor, acp) {
   if (!descriptor) return undefined;
-  const { mcp, modelTransforms, resume, argsRecipe } = descriptor,
+  const { mcp, modelTransforms, resume, argsRecipe, envFromOptions } = descriptor,
     data = Object.fromEntries(
       Object.entries(descriptor).filter(
-        ([key]) => !["order", "mcp", "modelTransforms", "resume", "argsRecipe"].includes(key)
+        ([key]) => !["order", "mcp", "modelTransforms", "resume", "argsRecipe", "envFromOptions"].includes(key)
       )
     ),
     id = entry.metadata.id;
@@ -83,6 +83,12 @@ function config(entry, descriptor, acp) {
         : {})
     };
   }
+  if (envFromOptions) result.env = (options) => ({
+    ...data.env,
+    ...Object.fromEntries(Object.entries(envFromOptions)
+      .filter(([, option]) => options[option])
+      .map(([name, option]) => [name, options[option]]))
+  });
   if (acp && argsRecipe) result.acpArgs = (options) => planner.acpArgs(id, JSON.stringify(options));
   return freeze(result);
 }

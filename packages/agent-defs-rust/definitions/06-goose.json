@@ -112,6 +112,9 @@
     "skipAuth": true,
     "acpArgs": [
       "acp"
-    ]
+    ],
+    "envFromOptions": {
+      "GOOSE_MODEL": "model"
+    }
   }
 }

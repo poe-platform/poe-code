@@ -4261,6 +4261,8 @@ async function applyVideoFilterChain(
       const inputSarWidth = diagnostics.sarWidth, inputSarHeight = diagnostics.sarHeight;
       // A following format constraint is negotiated by scale, including chroma geometry.
       const nextFilter = filters[filterIndex + 1];
+      const planar420 = nextFilter === "format=yuv420p" || nextFilter === "format=pix_fmts=yuv420p" ||
+        nextFilter === undefined && output?.pixelFormat === "yuv420p";
       const expandChroma = named.flags === "neighbor" && (pixelFormat === "yuv420p" || pixelFormat === "yuv422p") &&
         (nextFilter === "format=yuv444p" || nextFilter === "format=pix_fmts=yuv444p" ||
           nextFilter === undefined && output?.pixelFormat === "yuv444p");
@@ -4334,7 +4336,7 @@ async function applyVideoFilterChain(
         if (targetW === f.width && targetH === f.height && (!negotiatedRange || f.native?.fullRange === outputRange)) return f;
         if (!named.flags || named.flags === "bicubic") {
           if (b === 0 && c === 0.6) {
-            const scaled = await scalePlanarYuv(f, targetW, targetH, f.native?.format === 0 ? "yuv420p" : "yuv444p", "bicubic", budget, signal, outputRange);
+            const scaled = await scalePlanarYuv(f, targetW, targetH, f.native?.format === 0 && planar420 ? "yuv420p" : "yuv444p", "bicubic", budget, signal, outputRange);
             if (scaled) return scaled;
           }
           return {

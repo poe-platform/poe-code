@@ -1,0 +1,12 @@
+--- a/configure
++++ b/configure
+@@ -3952,2 +3952,0 @@
+-dnn_classify_filter_select="dnn"
+-dnn_detect_filter_select="dnn"
+--- a/libavfilter/Makefile
++++ b/libavfilter/Makefile
+@@ -293,2 +293,2 @@
+-OBJS-$(CONFIG_DNN_CLASSIFY_FILTER)           += vf_dnn_classify.o
+-OBJS-$(CONFIG_DNN_DETECT_FILTER)             += vf_dnn_detect.o
++OBJS-$(CONFIG_DNN_CLASSIFY_FILTER)           += vf_dnn_analytics.o
++OBJS-$(CONFIG_DNN_DETECT_FILTER)             += vf_dnn_analytics.o

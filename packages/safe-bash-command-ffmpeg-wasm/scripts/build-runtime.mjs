@@ -126,6 +126,10 @@ run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./derain.patch', import.meta.url))]);
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./dnn-processing.patch', import.meta.url))]);
+// Load bounded OpenVINO IR analytics using the already bundled Expat parser.
+await copyFile(new URL('./dnn-analytics.c', import.meta.url), join(directory, 'libavfilter/vf_dnn_analytics.c'));
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
+  fileURLToPath(new URL('./dnn-analytics.patch', import.meta.url))]);
 // Evaluate the bounded grayscale GraphDef profile without a native ML runtime.
 await copyFile(new URL('./sr.c', import.meta.url), join(directory, 'libavfilter/vf_sr.c'));
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',

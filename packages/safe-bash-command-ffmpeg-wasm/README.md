@@ -39,6 +39,24 @@ Physical devices and direct mapping are unsupported.
 Use `-vf "dnn_processing=model=/m.pb:input=x:output=y"` for named RGB24 model
 processing with the same portable GraphDef backend and limits as `derain`.
 
+Use `-vf "dnn_detect=model=/detect.xml:input=x:output=y:backend_configs=layout=nchw,dnn_classify=model=/classify.xml:input=x:output=y:backend_configs=layout=nchw,showinfo"`
+to detect objects and classify each detected region while preserving RGB24 pixels.
+Without detection boxes, classification passes frames through without labels.
+`confidence=0.8` suppresses lower classification scores while retaining detections;
+`labels=/labels.txt` names classes and `target=1` selects a detection label.
+This uses the same bounded model profile as detection, described below. Worker
+memory, work and cancellation limits apply; no OpenVINO installation is needed.
+
+Use `-vf "dnn_detect=model=/detect.xml:input=x:output=y:backend_configs=layout=nchw,showinfo"`
+to attach SSD detection boxes while preserving RGB24 frame bytes. The matching
+OpenVINO IR v11 `.xml` and `.bin` files are read from the virtual filesystem.
+Set `confidence=0.9` to raise the default 0.5 threshold. This portable profile
+supports float32 NCHW `Parameter`, `Const`, `ReduceMean` over axes 1/2/3 with
+`keep_dims=true`, scalar or same-shape `Add`/`Multiply`, and `Result`, with
+`[1,1,N,7]` SSD output. It limits files to 1 MiB, graphs to 128 nodes, each tensor
+to 1,048,576 values, total tensors to 4,194,304 values, frames to 4,194,304 pixels,
+and detections to 4,096 per frame. Other model operations are rejected.
+
 Use `-vf "convolution=0m=1 2 1:0rdiv=0.25:0bias=3:0mode=column"`
 to filter Y vertically while preserving Cb, Cr and alpha. Set `1m` through `3m`
 and their matching divisor, bias and mode options to filter those planes independently.

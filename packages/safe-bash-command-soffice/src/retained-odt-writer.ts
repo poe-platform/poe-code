@@ -747,10 +747,19 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     let paragraphOpen = false, tableOpen = false;
     let textProperties = "";
     let storyHref: SofficeSnapshot | undefined;
+    let ruby: {id: number; annotation: RetainedSpans; name: string} | undefined;
+    const finishRuby = async () => {
+      if (!ruby) return;
+      await append(masters, `</text:ruby-base><text:ruby-text text:style-name="${ruby.name}">`);
+      await masters.add(await ruby.annotation.finish());
+      await append(masters, "</text:ruby-text></text:ruby>");
+      ruby = undefined;
+    };
     for (const part of parts) {
-      if (textProperties && (!("text" in part) || part.paragraphEnd || part.bookmarks || part.storyHref?.position !== storyHref?.position || part.storyHref?.size !== storyHref?.size)) {
+      if (textProperties && (!("text" in part) || part.paragraphEnd || part.bookmarks || ruby?.id !== part.ruby?.id || part.ruby?.annotation || part.storyHref?.position !== storyHref?.position || part.storyHref?.size !== storyHref?.size)) {
         await append(masters, "</text:span>" + (storyHref ? "</text:a>" : "")); textProperties = ""; storyHref = undefined;
       }
+      if (ruby && (!("text" in part) || part.paragraphEnd || part.ruby?.id !== ruby.id)) await finishRuby();
       if (tableOpen && (!("row" in part) || !part.continuesTable)) {
         await append(masters, "</table:table>");
         tableOpen = false;
@@ -809,18 +818,35 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           ` style:text-scale="${part.horizontalScale ?? 100}%"` +
           (part.smallCaps ? ' fo:font-variant="small-caps"' : "") +
           (part.caps ? ' fo:text-transform="uppercase"' : "") +
-          (size && !part.inheritedSize ? ` fo:font-size="${size}pt"` : "") +
+          (size && (!part.inheritedSize || part.ruby) ? ` fo:font-size="${size}pt"` : "") +
           (part.position ? ` style:text-position="${part.position * 50 / (size ?? 11)}% 100%"` :
             part.baselineReset ? ' style:text-position="0% 100%"' :
             part.escapementSize ? ` style:text-position="${(part.baselineRise ?? 0) > 0 ? "super" : "sub"} 58%"` : "") +
           (part.hidden === undefined ? "" : ` text:display="${part.hidden ? "none" : "true"}"`) +
           (part.sizeCs ? ` style:font-size-complex="${part.sizeCs}pt"` : "") +
-          (part.fontFamily && !part.inheritedFamily ? ` fo:font-family="${escape(part.sourceFontFamily ?? (part.fontFamily === "Courier" ? "Liberation Mono" : part.fontFamily === "Times-Roman" ? "Liberation Serif" : part.fontFamily === "Helvetica" ? "Liberation Sans" : part.fontFamily))}"` : "") +
+          (part.fontFamily && (!part.inheritedFamily || part.ruby?.annotation) ? ` fo:font-family="${escape(part.sourceFontFamily ?? (part.fontFamily === "Courier" ? "Liberation Mono" : part.fontFamily === "Times-Roman" ? "Liberation Serif" : part.fontFamily === "Helvetica" ? "Liberation Sans" : part.fontFamily))}"` : "") +
           (part.fontFamilyCs ? ` style:font-family-complex="${escape(part.fontFamilyCs)}"` : "") +
           (part.underline === true || part.underline === 1 || part.underline === 2 || part.underline === 3 || part.underline === 4 || part.underline === 5 || part.underline === 6 || part.underline === 10 ? ` style:text-underline-style="${part.underline === 4 ? "wave" : part.underline === 5 ? "dotted" : part.underline === 6 ? "dash" : "solid"}" style:text-underline-type="${part.underline === 2 ? "double" : "single"}" style:text-underline-width="${part.underline === 10 ? "bold" : "auto"}" style:text-underline-color="${part.underlineColor ? `#${part.underlineColor}` : "font-color"}"` : ' style:text-underline-style="none"') +
           (part.underline === 3 ? ' style:text-underline-mode="skip-white-space"' : "") +
           (part.strike ? ` style:text-line-through-style="solid" style:text-line-through-type="${part.strike === "double" ? "double" : "single"}" style:text-line-through-width="auto"` : ' style:text-line-through-style="none"') +
           (part.border ? odtRunBorder(part.border) : part.borderNone ? ' loext:border="none" loext:padding="0pt"' : "") + "/>";
+        if (part.ruby) {
+          if (!ruby) {
+            const alignment = part.ruby.alignment === "distributeSpace" ? "distribute-space" : part.ruby.alignment === "distributeLetter" ? "distribute-letter" : part.ruby.alignment;
+            const name = await style("ruby", `<style:ruby-properties style:ruby-align="${alignment}" style:ruby-position="above"/>`);
+            ruby = {id: part.ruby.id, annotation: new RetainedSpans(storage, signal), name: ""};
+            await append(masters, `<text:ruby text:style-name="${name}"><text:ruby-base>`);
+          }
+          if (part.ruby.annotation) {
+            if (!ruby.name) {
+              ruby.name = `S${++serial}`;
+              // RubyCharStyleName resolves named character styles in Writer.
+              await append(labelStyles, `<style:style style:name="${ruby.name}" style:family="text">${properties}</style:style>`);
+            }
+            await append(ruby.annotation, escape(part.text));
+            continue;
+          }
+        }
         // Even equal formatting boundaries affect Writer's line metrics around
         // breaks. Compare the exported properties and stream one contiguous span.
         if (properties !== textProperties) {
@@ -903,6 +929,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       }
     }
     if (textProperties) await append(masters, "</text:span>" + (storyHref ? "</text:a>" : ""));
+    await finishRuby();
     if (tableOpen) await append(masters, "</table:table>");
     if (paragraphOpen) await append(masters, "</text:p>");
     else if (!parts.length) await append(masters, "<text:p/>");

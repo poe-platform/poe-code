@@ -7,6 +7,7 @@ import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import cases from "./rtf-docx-page-margins-cases.json" with {type: "json"};
+import {docxTabMetadata} from "./docx-parts.js";
 import controls from "./rtf-docx-alignment-controls.json" with {type: "json"};
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM exports, wrapper
@@ -15,7 +16,7 @@ const encode = (value: string) => new TextEncoder().encode(value);
 const hash = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
 const attr = (node: XmlElement, name: string) => node.attributes.find(a => a.name === name)?.value;
 function* elements(node: XmlElement): Generator<XmlElement> {yield node; for (const child of node.children) yield* elements(child);}
-function inspect(bytes: Uint8Array) {
+function inspect(bytes: Uint8Array, hasTabs = false) {
   const parts = readZipArchiveEntries(bytes), root = parseXml(new TextDecoder().decode(parts.get("word/document.xml")), {retainContent: true});
   const all = [...elements(root)], sizes = all.filter(n => n.name === "w:pgSz"), margins = all.filter(n => n.name === "w:pgMar"), sections = all.filter(n => n.name === "w:sectPr");
   assert.ok(sizes.length <= 1 && margins.length <= 1 && sections.length <= 1);
@@ -25,8 +26,9 @@ function inspect(bytes: Uint8Array) {
   }
   if (sizes.length) assert.deepEqual(sizes[0]!.attributes.map(a => a.name).sort(), ["w:h", "w:w"]);
   if (margins.length) assert.deepEqual(margins[0]!.attributes.map(a => a.name).sort(), ["w:bottom", "w:left", "w:right", "w:top"]);
-  assert.deepEqual([...parts.keys()].sort(), ["word/document.xml", ...Object.keys(controls.parts)].sort());
-  for (const [name, digest] of Object.entries(controls.parts)) assert.equal(hash(parts.get(name)!), digest, name);
+  const metadata = hasTabs ? Object.fromEntries(Object.entries(docxTabMetadata).map(([name, value]) => [name, hash(value)])) : controls.parts;
+  assert.deepEqual([...parts.keys()].sort(), ["word/document.xml", ...Object.keys(metadata)].sort());
+  for (const [name, digest] of Object.entries(metadata)) assert.equal(hash(parts.get(name)!), digest, name);
   return {root, width: sizes[0] ? Number(attr(sizes[0], "w:w")) : 12240, height: sizes[0] ? Number(attr(sizes[0], "w:h")) : 15840,
     margins: Object.fromEntries(["left", "right", "top", "bottom"].map(side => [side, margins[0] ? Number(attr(margins[0], "w:" + side)) : 1440])),
     text: all.filter(n => n.name === "w:p").map(p => [...elements(p)].filter(n => n.name === "w:t").map(n => n.text).join("")).join("\n")};
@@ -88,7 +90,7 @@ it(`preserves styled paragraphs independently of DOCX page margins (${route})`, 
       const args = ["--convert-to", "docx", "/input.rtf"];
       const result = route === "sync" ? runSofficeCliSync(args, files) : await runSofficeFileCli(args, {filesystem: fs, ...sinks});
       assert.equal(result.exitCode, 0);
-      outputs.push(inspect(route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx")));
+      outputs.push(inspect(route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx"), true));
       assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), input);
     }
     assert.deepEqual([outputs[1]!.width, outputs[1]!.height], [7001, 10003]);

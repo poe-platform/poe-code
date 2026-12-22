@@ -14,6 +14,7 @@ import type { RetainedTable, RetainedTextSnapshot } from "./retained-blocks.js";
 /** One shared bounded metadata cache covers every input in an invocation. */
 export class RetainedRtfText {
   readonly bodyGlyphOriginOffset = 0.1;
+  defaultTabStop?: number;
   readonly stories = {header: [], footer: [], margins: {left: 72, right: 72, top: 72, bottom: 72, header: 36, footer: 36}};
   private readonly spacing: IntegerTable;
   private readonly lineSpacings: IntegerTable;
@@ -57,6 +58,8 @@ export class RetainedRtfText {
   }
   async retain(position: number, size: number, pdf = false, html = false, docx = false): Promise<RetainedTextSnapshot> {
     const { storage, signal, groups, pages, blocks, runs } = this;
+    if (docx) this.defaultTabStop = 36;
+    else delete this.defaultTabStop;
     const margins = {...this.stories.margins};
     const stories: DocxStories<never> = {bodyFontMetrics: true, header: [], footer: [], margins};
     let story: DocxStoryContent | undefined, storyFirstLine = true, footerLineDescent = 0;
@@ -287,7 +290,7 @@ export class RetainedRtfText {
         if (step.value === "\n" && !inRow && (!(pdf || html || docx) || step.paragraphEnd)) await paragraph();
         else {
           const whitespace = step.value.trim().length === 0;
-          if (start !== undefined || !whitespace || (pdf || html || docx && !inRow) && step.value === "\n") {
+          if (start !== undefined || !whitespace || (pdf || html || docx && !inRow) && step.value === "\n" || docx && !inRow && step.value === "\t") {
             start ??= length;
             const uri = step.uri ? Number(await links.get(BigInt(step.uri)) ?? 0n) : 0;
             const font = Number(await fonts.get(BigInt(step.font)) ?? 0n);
@@ -300,7 +303,7 @@ export class RetainedRtfText {
             }
             const bytes = encoder.encode(step.value);
             for (const byte of bytes) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
-            if (!whitespace || (pdf || docx && !inRow) && step.value === "\n") end = length;
+            if (!whitespace || (pdf || docx && !inRow) && step.value === "\n" || docx && !inRow && step.value === "\t") end = length;
           }
         }
         next = steps.next();

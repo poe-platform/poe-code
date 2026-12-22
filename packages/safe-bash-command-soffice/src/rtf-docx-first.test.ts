@@ -21,7 +21,7 @@ function inspect(bytes: Uint8Array) {
   const parts = readZipArchiveEntries(bytes), root = parseXml(new TextDecoder().decode(parts.get("word/document.xml")), {retainContent: true});
   const values = [...elements(root)].filter(node => node.name === "w:p").map(node => {
     const properties = node.children.find(node => node.name === "w:pPr");
-    return {text: [...elements(node)].filter(node => node.name === "w:t" || node.name === "w:br").map(node => node.name === "w:br" ? "\n" : node.text).join(""),
+    return {text: [...elements(node)].filter(node => node.name === "w:t" || node.name === "w:br" || node.name === "w:tab").map(node => node.name === "w:br" ? "\n" : node.name === "w:tab" ? "\t" : node.text).join(""),
       firstLine: Number(attr(properties?.children.find(node => node.name === "w:ind") ?? node, "w:firstLine") ?? 0) - Number(attr(properties?.children.find(node => node.name === "w:ind") ?? node, "w:hanging") ?? 0),
       left: Number(attr(properties?.children.find(node => node.name === "w:ind") ?? node, "w:left") ?? 0),
       alignment: attr(properties?.children.find(node => node.name === "w:jc") ?? node, "w:val") ?? "left"};
@@ -93,6 +93,7 @@ it(`preserves first-line-indent ${name} (${route})`, async () => {
     if (name === "whitespace across emphasis") {
       assert.deepEqual(actual.values.map(value => value.text), ["A B  C\tD\nE", "F"]);
       assert.deepEqual([...elements(actual.root)].filter(node => node.name === "w:p").map(node => [...elements(node)].filter(node => node.name === "w:br").length), [1, 0]);
+      assert.deepEqual([...elements(actual.root)].filter(node => node.name === "w:p").map(node => [...elements(node)].filter(node => node.name === "w:tab").length), [1, 0]);
     }
     assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), input);
   } finally {await fs.destroy();}

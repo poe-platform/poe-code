@@ -6,7 +6,7 @@ import {createMemoryFuseFileSystem, readFuseFile, readFuseDirectory, writeFuseFi
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
-import {docxMetadata} from "./docx-parts.js";
+import {docxMetadata, docxTabMetadata} from "./docx-parts.js";
 import cases from "./rtf-docx-strike-cases.json" with {type: "json"};
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM DOCX exports,
@@ -24,16 +24,16 @@ function inspectXml(xml: string) {
       const double = props?.children.find(n => n.name === "w:dstrike");
       assert.ok(props?.children.every(n => ["w:rFonts", "w:b", "w:i", "w:sz", "w:color", "w:kern", "w:u", "w:strike", "w:dstrike"].includes(n.name)) ?? true);
       const properties = props?.children.filter(n => n.name !== "w:strike" && n.name !== "w:dstrike") ?? [];
-      return run.children.filter(n => n.name === "w:t").flatMap(n => [...n.text].map(text => ({text, strike: double !== undefined && !["0", "false"].includes(attr(double, "w:val") ?? "") ? "double" : strike !== undefined && !["0", "false"].includes(attr(strike, "w:val") ?? ""), properties})));
+      return run.children.filter(n => n.name === "w:t" || n.name === "w:tab").flatMap(n => [...(n.name === "w:tab" ? "\t" : n.text)].map(text => ({text, strike: double !== undefined && !["0", "false"].includes(attr(double, "w:val") ?? "") ? "double" : strike !== undefined && !["0", "false"].includes(attr(strike, "w:val") ?? ""), properties})));
     });
     return {characters, properties: p.children.filter(n => n.name !== "w:r")};
   });
   return {paragraphs, sections: nodes.filter(n => n.name === "w:sectPr")};
 }
-function inspect(bytes: Uint8Array) {
-  const parts = readZipArchiveEntries(bytes);
-  assert.deepEqual([...parts.keys()].sort(), ["word/document.xml", ...Object.keys(docxMetadata)].sort());
-  for (const [name, value] of Object.entries(docxMetadata)) assert.deepEqual(parts.get(name), encode(value));
+function inspect(bytes: Uint8Array, hasTabs = false) {
+  const parts = readZipArchiveEntries(bytes), metadata = hasTabs ? docxTabMetadata : docxMetadata;
+  assert.deepEqual([...parts.keys()].sort(), ["word/document.xml", ...Object.keys(metadata)].sort());
+  for (const [name, value] of Object.entries(metadata)) assert.deepEqual(parts.get(name), encode(value));
   return inspectXml(new TextDecoder().decode(parts.get("word/document.xml")));
 }
 const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};
@@ -82,7 +82,8 @@ it(`preserves Unicode, whitespace and font boundaries with DOCX strike (${route}
       await writeFuseFile(fs, "/input.rtf", input);
       const result = route === "sync" ? runSofficeCliSync(args, files) : await runSofficeFileCli(args, {filesystem: fs, ...sinks});
       assert.equal(result.exitCode, 0);
-      const actual = inspect(route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx"));
+      const actual = inspect(route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx"), true);
+      assert.equal(actual.paragraphs.flatMap(p => p.characters).filter(c => c.text === "\t").length, 1);
       assert.ok(actual.paragraphs.flatMap(p => p.characters).every(c => c.strike === !!value));
       outputs.push(actual);
       assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), input);

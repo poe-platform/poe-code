@@ -6,7 +6,7 @@ import {createMemoryFuseFileSystem, readFuseFile, readFuseDirectory, writeFuseFi
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
-import {docxMetadata} from "./docx-parts.js";
+import {docxMetadata, docxTabMetadata} from "./docx-parts.js";
 import recorded from "./fixtures/rtf-docx-double-strike.json" with {type: "json"};
 import parserCases from "./fixtures/rtf-strike-mode-state.json" with {type: "json"};
 
@@ -35,10 +35,10 @@ function inspectXml(xml: string) {
     other: body.children.filter(n => n.name !== "w:p")
   };
 }
-function inspect(bytes: Uint8Array) {
-  const parts = readZipArchiveEntries(bytes);
-  assert.deepEqual([...parts.keys()].sort(), ["word/document.xml", ...Object.keys(docxMetadata)].sort());
-  for (const [name, value] of Object.entries(docxMetadata)) assert.deepEqual(parts.get(name), encode(value));
+function inspect(bytes: Uint8Array, hasTabs = false) {
+  const parts = readZipArchiveEntries(bytes), metadata = hasTabs ? docxTabMetadata : docxMetadata;
+  assert.deepEqual([...parts.keys()].sort(), ["word/document.xml", ...Object.keys(metadata)].sort());
+  for (const [name, value] of Object.entries(metadata)) assert.deepEqual(parts.get(name), encode(value));
   return inspectXml(new TextDecoder().decode(parts.get("word/document.xml")));
 }
 const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};
@@ -53,26 +53,27 @@ it(`preserves recorded DOCX double-strike tokens: ${sample.name} (${route})`, as
     const result = route === "sync" ? runSofficeCliSync(args, files) : await runSofficeFileCli(args, {filesystem: fs, ...sinks});
     assert.equal(result.exitCode, 0);
     const bytes = route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx");
-    const baseline = sample[route === "sync" ? "sync" : "command"], actual = inspect(bytes), before = inspectXml(baseline.xml);
+    const tabs = sample.name === "docx-double-unicode-spaces-on" || sample.name === "docx-double-unicode-spaces-off";
+    const baseline = sample[route === "sync" ? "sync" : "command"], actual = inspect(bytes, tabs), before = inspectXml(baseline.xml);
     const reference = sample.reference.map(p => p.flatMap(run => run.tokens.flatMap(token => [...token.text].map(text => [text, token.kind, token.strike]))));
     const modes = actual.paragraphs.map(p => p.characters.map(c => [c.text, c.kind, c.strike]));
-    if (sample.name === "docx-double-unicode-spaces-on" || sample.name === "docx-double-unicode-spaces-off") {
+    if (tabs) {
       const mode = sample.name.endsWith("-on") ? "double" : "none";
       assert.deepEqual(reference, [
         [["BEFORE ", "none"], ["A\u2006 \u2006 é😀\u00a0B", mode]].flatMap(([text, strike]) => [...text!].map(c => [c, "t", strike])).concat([["\t", "tab", mode]], [..."C"].map(c => [c, "t", mode]), [..." AFTER."].map(c => [c, "t", "none"])),
         [..."SECOND."].map(c => [c, "t", "none"])
       ]);
-      // Named component residual: preserve authored spaces and literal TAB;
-      // reference adds U+2006 and emits a semantic TAB. No text normalization.
+      // The exact Unicode cases now retain semantic TAB; the recorded
+      // U+2006 versus authored two-space difference remains a named residual.
       assert.deepEqual(modes, [
-        [["BEFORE ", "none"], ["A  é😀\u00a0B\tC", mode], [" AFTER.", "none"]].flatMap(([text, strike]) => [...text!].map(c => [c, "t", strike])),
+        [["BEFORE ", "none"], ["A  é😀\u00a0B", mode]].flatMap(([text, strike]) => [...text!].map(c => [c, "t", strike])).concat([["\t", "tab", mode]], [..."C"].map(c => [c, "t", mode]), [..." AFTER."].map(c => [c, "t", "none"])),
         [..."SECOND."].map(c => [c, "t", "none"])
       ]);
     } else assert.deepEqual(modes, reference);
     assert.deepEqual(actual.paragraphs.map(p => ({...p, characters: p.characters.map(({strike: _strike, ...c}) => c)})),
-      before.paragraphs.map(p => ({...p, characters: p.characters.map(({strike: _strike, ...c}) => c)})), "all non-strike properties and text remain exact");
+      before.paragraphs.map(p => ({...p, characters: p.characters.map(({strike: _strike, ...c}) => tabs && c.text === "\t" ? {...c, kind: "tab"} : c)})), "all non-strike properties and text remain exact; only the two qualified TAB token kinds change");
     assert.deepEqual(actual.other, before.other);
-    if (reference.every(p => p.every(c => c[2] !== "double"))) assert.equal(hash(bytes), baseline.sha256);
+    if (!tabs && reference.every(p => p.every(c => c[2] !== "double"))) assert.equal(hash(bytes), baseline.sha256);
     assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), input);
   } finally {await fs.destroy();}
 });

@@ -6,7 +6,7 @@ import {createMemoryFuseFileSystem, readFuseFile, readFuseDirectory, writeFuseFi
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
-import {docxMetadata} from "./docx-parts.js";
+import {docxMetadata, docxTabMetadata} from "./docx-parts.js";
 import cases from "./rtf-docx-line-cases.json" with {type: "json"};
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM exports,
@@ -38,10 +38,10 @@ function inspectXml(xml: string) {
   return {paragraphs, breakStyles, breaks: nodes.filter(n => n.name === "w:br").length, tabs: nodes.filter(n => n.name === "w:tab").length,
     literalLineFeeds: nodes.filter(n => n.name === "w:t").some(n => n.text.includes("\n")), sections: nodes.filter(n => n.name === "w:sectPr")};
 }
-function inspect(bytes: Uint8Array) {
-  const parts = readZipArchiveEntries(bytes);
-  assert.deepEqual([...parts.keys()].sort(), ["word/document.xml", ...Object.keys(docxMetadata)].sort());
-  for (const [name, value] of Object.entries(docxMetadata)) assert.deepEqual(parts.get(name), encode(value));
+function inspect(bytes: Uint8Array, hasTabs = false) {
+  const parts = readZipArchiveEntries(bytes), metadata = hasTabs ? docxTabMetadata : docxMetadata;
+  assert.deepEqual([...parts.keys()].sort(), ["word/document.xml", ...Object.keys(metadata)].sort());
+  for (const [name, value] of Object.entries(metadata)) assert.deepEqual(parts.get(name), encode(value));
   return inspectXml(new TextDecoder().decode(parts.get("word/document.xml")));
 }
 const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};
@@ -55,27 +55,38 @@ it(`preserves recorded RTF DOCX manual-line scope: ${sample.name} (${route})`, a
     const args = ["--convert-to", "docx", "/input.rtf"];
     const result = route === "sync" ? runSofficeCliSync(args, files) : await runSofficeFileCli(args, {filesystem: fs, ...sinks});
     assert.equal(result.exitCode, 0);
-    const bytes = route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx"), actual = inspect(bytes), before = inspectXml(route === "file" ? sample.baselineFileXml : sample.baselineXml);
-    if (sample.name.startsWith("tab-") && sample.name !== "tab-line-mixed" || ["line-empty-real-paragraph-control", "line-table-line-exclusion", "line-story-line-exclusion"].includes(sample.name)) {
-      assert.equal(hash(bytes), route === "file" ? sample.baselineFileSHA256 : sample.baselineSHA256, "tab-only, empty real paragraph, table and story controls retain baseline bytes");
+    const tabTarget = ["tab-single", "tab-repeat", "tab-leading", "tab-trailing", "tab-line-mixed", "line-line-tab-edges"].includes(sample.name);
+    const bytes = route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx"), actual = inspect(bytes, tabTarget), before = inspectXml(route === "file" ? sample.baselineFileXml : sample.baselineXml);
+    if (["line-empty-real-paragraph-control", "line-table-line-exclusion", "line-story-line-exclusion"].includes(sample.name)) {
+      assert.equal(hash(bytes), route === "file" ? sample.baselineFileSHA256 : sample.baselineSHA256, "empty real paragraph, table and story controls retain baseline bytes");
     } else {
       if (sample.name === "line-whitespace-line") {
         assert.deepEqual(sample.paragraphs, ["BEFORE\u2006 \u2006 \n SAMPLE\n ", "SECOND."]);
         assert.deepEqual(actual.paragraphs.map(p => p.text), ["BEFORE  \n SAMPLE\n", "SECOND."], "retain available literal spaces; imported spacing-glyph normalization remains separate");
       } else if (sample.name === "line-line-tab-edges") {
         assert.deepEqual(sample.paragraphs, ["\t\n\tBEFORE\t\nAFTER.\n\t", "SECOND."]);
-        assert.deepEqual(actual.paragraphs.map(p => p.text), ["\n\tBEFORE\t\nAFTER.\n", "SECOND."], "retain inline LF ownership; existing edge-tab trimming remains separate");
+        assert.deepEqual(actual.paragraphs.map(p => p.text), sample.paragraphs, "preserve qualified edge TAB and inline LF ownership");
       } else assert.deepEqual(actual.paragraphs.map(p => p.text), sample.paragraphs);
       assert.equal(actual.breaks, sample.breakElements);
       assert.equal(actual.literalLineFeeds, false);
       assert.deepEqual(actual.breakStyles, sample.referenceBreakStyles);
     }
-    assert.equal(actual.tabs, before.tabs, "mixed tab+line is a line component check, not tab parity");
+    assert.equal(actual.tabs, tabTarget ? sample.paragraphs.join("").split("\t").length - 1 : before.tabs);
     const componentWhitespace = sample.name === "line-whitespace-line" || sample.name === "line-line-tab-edges";
-    assert.deepEqual(actual.paragraphs.flatMap(p => p.characters.filter(c => componentWhitespace ? c.text.trim() : c.text !== "\n")),
+    const baselineCharacters = actual.paragraphs.map(p => p.characters);
+    if (sample.name === "tab-leading") {
+      assert.deepEqual(baselineCharacters[0]![0], {text: "\t", properties: []}, "qualified default Calibri11 TAB, enabled kerning and no emphasis");
+      baselineCharacters[0] = baselineCharacters[0]!.slice(1);
+    } else if (sample.name === "tab-trailing") {
+      assert.deepEqual(baselineCharacters[0]!.at(-1), {text: "\t", properties: []}, "qualified default Calibri11 TAB, enabled kerning and no emphasis");
+      baselineCharacters[0] = baselineCharacters[0]!.slice(0, -1);
+    } else if (sample.name === "line-line-tab-edges") {
+      assert.deepEqual([baselineCharacters[0]![0], baselineCharacters[0]!.at(-1)], [{text: "\t", properties: []}, {text: "\t", properties: []}], "qualified edge TAB properties remain exact alongside the named whitespace component");
+    }
+    assert.deepEqual(baselineCharacters.flatMap(characters => characters.filter(c => componentWhitespace ? c.text.trim() : c.text !== "\n")),
       before.paragraphs.flatMap(p => p.characters.filter(c => componentWhitespace ? c.text.trim() : c.text !== "\n")));
     assert.deepEqual(actual.sections, before.sections);
-    if (sample.breakElements === 0) assert.equal(hash(bytes), route === "file" ? sample.baselineFileSHA256 : sample.baselineSHA256);
+    if (sample.breakElements === 0 && !tabTarget) assert.equal(hash(bytes), route === "file" ? sample.baselineFileSHA256 : sample.baselineSHA256);
     assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), input);
   } finally {await fs.destroy();}
 });

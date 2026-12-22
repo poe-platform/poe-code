@@ -1,13 +1,19 @@
 import { createZipCodec, type ZipSealedArchive } from "@poe-code/office-package";
 import type { PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedTextSnapshot, RetainedTextBlocks } from "./retained-blocks.js";
-import { docxMetadata, docxDocumentPrefix, docxDocumentSuffix } from "./docx-parts.js";
+import { docxMetadata, docxTabMetadata, docxDocumentPrefix, docxDocumentSuffix } from "./docx-parts.js";
 import { docxPageDimension } from "./docx-page-size.js";
 
 /** XML and ZIP records remain in the same caller-owned backing as their text. */
 export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBlocks, snapshot: RetainedTextSnapshot, signal: AbortSignal): Promise<ZipSealedArchive> {
   const encoder = new TextEncoder();
   const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  let hasTabs = false;
+  if (text.defaultTabStop === 36) for (let block = 0; block < snapshot.count && !hasTabs; block++) {
+    signal.throwIfAborted();
+    if (await text.table?.(snapshot, block)) continue;
+    for await (const bytes of text.streamBlock(snapshot, block)) if (bytes.includes(9)) { hasTabs = true; break; }
+  }
   return retainOfficeXml(storage, (async function* () {
     yield encoder.encode(docxDocumentPrefix);
     for (let block = 0; block < snapshot.count; block++) {
@@ -42,11 +48,11 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
           size = fontSize;
           color = textColor;
         }
-        for await (const bytes of text.streamBlock(snapshot, block, run)) yield encoder.encode(escape(decoder.decode(bytes, { stream: true })).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">'));
+        for await (const bytes of text.streamBlock(snapshot, block, run)) yield encoder.encode(escape(decoder.decode(bytes, { stream: true })).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">').replaceAll("\t", text.defaultTabStop === 36 ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t"));
       }
       if (bold === undefined) {
         yield encoder.encode("<w:r><w:t>");
-        for await (const bytes of text.streamBlock(snapshot, block)) yield encoder.encode(escape(decoder.decode(bytes, { stream: true })).replaceAll("\n", !table ? '</w:t><w:br/><w:t xml:space="preserve">' : "\n"));
+        for await (const bytes of text.streamBlock(snapshot, block)) yield encoder.encode(escape(decoder.decode(bytes, { stream: true })).replaceAll("\n", !table ? '</w:t><w:br/><w:t xml:space="preserve">' : "\n").replaceAll("\t", text.defaultTabStop === 36 && !table ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t"));
       }
       yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r></w:p>");
     }
@@ -60,7 +66,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       if (size || margin) yield encoder.encode(`<w:sectPr>${size}${margin}</w:sectPr>`);
     }
     yield encoder.encode(docxDocumentSuffix);
-  })(), signal);
+  })(), signal, {metadata: hasTabs ? docxTabMetadata : docxMetadata, documentPath: "word/document.xml"});
 }
 
 /** Package a bounded document XML stream with the format-owned metadata. */

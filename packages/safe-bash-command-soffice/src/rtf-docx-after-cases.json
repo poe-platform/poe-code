@@ -1,0 +1,102 @@
+[
+  {
+    "name": "plain",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 FIRST.\\par\\pard\\plain\\f0\\fs22\\kerning1 MIDDLE.\\par\\pard\\plain\\f0\\fs22\\kerning1 LAST.\\par}",
+    "inputSHA256": "9529fc3a51d60c268f529dea6cc2d28ff6ad29519d8d6c0104524e38d45474f0",
+    "referenceSHA256": "4ec9ed2ac566a0373a2369ca6fdea1843bfd50457d8e9ceda8a416f64944b703",
+    "paragraphs": [
+      {
+        "text": "FIRST.",
+        "after": 0
+      },
+      {
+        "text": "MIDDLE.",
+        "after": 0
+      },
+      {
+        "text": "LAST.",
+        "after": 0
+      }
+    ]
+  },
+  {
+    "name": "after-12",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\sa0 FIRST.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sa240 MIDDLE.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sa0 LAST.\\par}",
+    "inputSHA256": "b8491f0192fbe8bbe6d8440568372b8e61e7bb609ad13a5e0a4c642381f72edb",
+    "referenceSHA256": "534356919be929d1042d3e6f2db35d2c7a398b051023158c3ca174968caf9855",
+    "paragraphs": [
+      {
+        "text": "FIRST.",
+        "after": 0
+      },
+      {
+        "text": "MIDDLE.",
+        "after": 240
+      },
+      {
+        "text": "LAST.",
+        "after": 0
+      }
+    ]
+  },
+  {
+    "name": "after-24",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\sa0 FIRST.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sa480 MIDDLE.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sa0 LAST.\\par}",
+    "inputSHA256": "1d0794d8491f2fc7615a7ca04f74b10f7dd00fbcf1b677f1755cf5f81f3c3be8",
+    "referenceSHA256": "be4d2c5eb311be7dc4e5d920afe5a9c487ba1d00f1e024ffca6efc0129dd486f",
+    "paragraphs": [
+      {
+        "text": "FIRST.",
+        "after": 0
+      },
+      {
+        "text": "MIDDLE.",
+        "after": 480
+      },
+      {
+        "text": "LAST.",
+        "after": 0
+      }
+    ]
+  },
+  {
+    "name": "after-zero",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\sa0 FIRST.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sa0 MIDDLE.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sa0 LAST.\\par}",
+    "inputSHA256": "cc9abd1ea2f9bb06918a07d26e8a26e7e5f6252ca0561152b357fce6e2f3a9b1",
+    "referenceSHA256": "f9876e17da42d2559d245e436e4aa2b903e4836c5961eb0b9bc5d997db4bcc75",
+    "paragraphs": [
+      {
+        "text": "FIRST.",
+        "after": 0
+      },
+      {
+        "text": "MIDDLE.",
+        "after": 0
+      },
+      {
+        "text": "LAST.",
+        "after": 0
+      }
+    ]
+  },
+  {
+    "name": "after-reset",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\sa240 FIRST.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sa0 MIDDLE.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sa240 LAST.\\par}",
+    "inputSHA256": "ad488f9aca13213f353e8530ae6665b67a4964c28b4f7d71fe67c88a773d3bb1",
+    "referenceSHA256": "4f6d5485fc8eaae70ecf96000c0153c1514f0bc17351eca5619230f5dfe115cf",
+    "paragraphs": [
+      {
+        "text": "FIRST.",
+        "after": 240
+      },
+      {
+        "text": "MIDDLE.",
+        "after": 0
+      },
+      {
+        "text": "LAST.",
+        "after": 240
+      }
+    ]
+  }
+]

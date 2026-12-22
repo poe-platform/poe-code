@@ -22,10 +22,11 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       const alignment = table ? undefined : await text.alignment?.(snapshot, block);
       const indent = table ? undefined : await text.indent?.(snapshot, block);
       const leftIndent = indent?.left, firstLineIndent = indent?.firstLine, rightIndent = indent?.right;
-      const before = table ? undefined : (await text.paragraphSpacing?.(snapshot, block))?.before;
+      const spacing = table ? undefined : await text.paragraphSpacing?.(snapshot, block);
+      const before = spacing?.before, after = spacing?.after;
       const lineSpacing = table ? undefined : await text.lineSpacing?.(snapshot, block);
       const line = lineSpacing?.rule === "auto" || lineSpacing?.rule === "exact" ? lineSpacing : undefined;
-      yield encoder.encode(`<w:p>${heading || alignment || leftIndent || firstLineIndent || rightIndent || before || line ? `<w:pPr>${heading ? '<w:pStyle w:val="Heading1"/>' : ""}${before || line ? `<w:spacing${before ? ` w:before="${Math.round(before * 20)}"` : ""}${line ? ` w:line="${line.line}" w:lineRule="${line.rule}"` : ""}/>` : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${leftIndent || firstLineIndent || rightIndent ? `<w:ind${leftIndent ? ` w:left="${Math.round(leftIndent * 20)}"` : ""}${firstLineIndent ? ` w:${firstLineIndent < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}</w:pPr>` : ""}`);
+      yield encoder.encode(`<w:p>${heading || alignment || leftIndent || firstLineIndent || rightIndent || before || after || line ? `<w:pPr>${heading ? '<w:pStyle w:val="Heading1"/>' : ""}${before || after || line ? `<w:spacing${before ? ` w:before="${Math.round(before * 20)}"` : ""}${after ? ` w:after="${Math.round(after * 20)}"` : ""}${line ? ` w:line="${line.line}" w:lineRule="${line.rule}"` : ""}/>` : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${leftIndent || firstLineIndent || rightIndent ? `<w:ind${leftIndent ? ` w:left="${Math.round(leftIndent * 20)}"` : ""}${firstLineIndent ? ` w:${firstLineIndent < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}</w:pPr>` : ""}`);
       const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
       // Table blocks retain their existing flattened text route; their styles use cell offsets.
       let hasStyle = false;

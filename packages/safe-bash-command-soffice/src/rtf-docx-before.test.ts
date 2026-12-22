@@ -34,7 +34,8 @@ function unchanged(actual: ReturnType<typeof inspect>) {
   }
 }
 
-for (const route of ["sync", "file"] as const) for (const sample of recorded.cases)
+// After-spacing controls are covered by rtf-docx-after.test.ts.
+for (const route of ["sync", "file"] as const) for (const sample of recorded.cases.filter(sample => sample.name !== "after-24"))
 it(`preserves recorded DOCX paragraph space before: ${sample.name} (${route})`, async () => {
   const input = encode(sample.rtf), files = new Map([["/input.rtf", input]]), fs = createMemoryFuseFileSystem();
   assert.equal(createHash("sha256").update(input).digest("hex"), sample.inputSHA256);

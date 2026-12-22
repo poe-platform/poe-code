@@ -117,6 +117,20 @@ for (const mode of ["cancel", "output-limit"] as const) it(`cleans up retained O
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.odt"]);
 });
 
+it("resolves hyperlink color inheritance, nested overrides and cached colorless styles", async () => {
+  const link = (name: string, text: string) => `<text:a text:style-name="${name}">${text}</text:a>`;
+  const input = document('<text:p text:style-name="Blue">A' + link("Child", 'B<text:span text:style-name="Black">C</text:span>D') +
+    'E' + link("Empty", "F") + link("Missing", 'G<text:span text:style-name="Empty">H</text:span>I') + 'J</text:p>' +
+    '<text:p text:style-name="Red">' + link("Empty", "K") + 'L</text:p>',
+    style("Child", "text", "", "Red") + style("Empty", "text") + style("Black", "text", "000000"),
+    style("Blue", "paragraph", "3466A3") + style("Red", "paragraph", "C42828") + style("Red", "text", "C42828"));
+  const {result, diagnostic, output} = await convert(input, "command");
+  assert.equal(result.exitCode, 0, diagnostic);
+  const glyphs = inspect(output);
+  assert.equal(glyphs.map(g => g.unicode).join(""), "ABCDEFGHIJKL");
+  assert.deepEqual(glyphs.map(g => g.value), ["3466A3", "C42828", "000000", "C42828", "3466A3", "3466A3", "000080", "000080", "000080", "3466A3", "C42828", "C42828"]);
+});
+
 it("keeps colors and bold together in table cells without leaking into following paragraphs", async () => {
   const input = document('<table:table><table:table-row><table:table-cell><text:p text:style-name="Red">A<text:span text:style-name="Blue">B</text:span>C</text:p></table:table-cell><table:table-cell><text:p>D</text:p></table:table-cell></table:table-row></table:table><text:p>E</text:p>',
     '<style:style style:name="Red" style:family="paragraph"><style:text-properties fo:color="#ff0000" fo:font-weight="bold"/></style:style>' + style("Blue", "text", "0000ff"));

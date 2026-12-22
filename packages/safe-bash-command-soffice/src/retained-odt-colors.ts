@@ -64,6 +64,8 @@ export async function retainOdtColors(content: OfficeXml, styles: OfficeXml | un
       if (color) break;
     }
     if (first !== undefined) await resolved.set(BigInt(first), color);
+    // A named character style replaces the default unvisited hyperlink style.
+    if (first === undefined && property === "color" && await content.name(element.name) === "a") return 0x000080n + 1n;
     return color || fallback;
   };
   let active = 0n, depth = 0;
@@ -81,7 +83,7 @@ export async function retainOdtColors(content: OfficeXml, styles: OfficeXml | un
         active = await inherit(element, paragraphs, defaults);
         if (name === "h" && active) await colors.set(BigInt(first), active);
       }
-      else if (name === "span") active = await inherit(element, spans, active);
+      else if (name === "span" || name === "a" && property === "color") active = await inherit(element, spans, active);
     } else if (token.kind === "end-name" && depth) active = await scopes.get(BigInt(--depth)) ?? 0n;
     else if ((token.kind === "text" || token.kind === "cdata") && active) await colors.set(BigInt(at), active);
   }

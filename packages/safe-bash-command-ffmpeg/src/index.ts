@@ -12650,6 +12650,14 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             }
           } else if (arg === "-threads" || arg === "-filter_threads" || arg === "-filter_complex_threads") {
             i++;
+          } else if (arg === "-adrift_threshold") {
+            // FFmpeg 7 consumes this deprecated option without interpreting its value.
+            if (args[++i] === undefined) {
+              await writeBytes(context.stderr, encodeUtf8("ffmpeg: Missing argument for option 'adrift_threshold'\n"), context.signal);
+              return { exitCode: 1 };
+            }
+            if (logLevel >= 24) await writeBytes(context.stderr,
+              encodeUtf8("Option -adrift_threshold is deprecated and has no effect\n"), context.signal);
           } else if (arg === "-bf") {
             const value = args[++i];
             maxBFrames = value?.trim() ? Number(value) : NaN;

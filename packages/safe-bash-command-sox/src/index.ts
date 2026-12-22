@@ -627,7 +627,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         if ((bufferSize ?? 0) > limits.maxOutputBytes)
           throw new Error("Output buffer byte limit exceeded");
         const inputs: Uint8Array[] = [];
-        const inputOptions: FormatOptions[] = [];
+        const inputOptions: (FormatOptions & { name: string })[] = [];
         const activePlaylists = new Set<string>();
         async function readInput(input: (typeof files)[number]): Promise<void> {
           context.signal.throwIfAborted();
@@ -662,7 +662,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           const data = await readAudio(context, input.name, limits.maxInputBytes - total, memory);
           total += data.length;
           context.inputBudget?.check(total);
-          const options = { ...input.options };
+          const options = { ...input.options, name: input.name };
           const extension = input.name.slice(input.name.lastIndexOf(".") + 1).toLowerCase();
           if (!options.type && formatNames.includes(extension)) options.type = extension;
           inputs.push(data);

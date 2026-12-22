@@ -66,7 +66,7 @@ export function processAudio(
     maxFiles?: number;
     maxOutputBytes?: number;
   },
-  inputOptions: FormatOptions[] = [],
+  inputOptions: (FormatOptions & { name?: string })[] = [],
   options: ProcessingOptions = {}
 ): { outputs: Uint8Array[]; profiles: { name: string; bytes: Uint8Array }[]; stderr: string } {
   const memory = options.memory ?? new AudioMemory();
@@ -100,9 +100,10 @@ export function processAudio(
         ? 1 / Math.sqrt(inputs.length)
         : 1;
   let stderr = "";
+  let balancingWarnings = "";
   const profiles: { name: string; bytes: Uint8Array }[] = [];
   let outputBytes = 0;
-  const clip = (pcm: PcmAudio, effect: string) => {
+  const clip = (pcm: PcmAudio, effect?: string) => {
     charge(pcm.channels[0]!.length * pcm.channels.length);
     let clipped = 0;
     for (const channel of pcm.channels)
@@ -122,10 +123,11 @@ export function processAudio(
           channel[frame] = Math.max(-1, Math.min(1 - 2 ** -31, value));
         }
       }
-    if (clipped) {
+    if (clipped && effect) {
       memory.reserve(512);
       stderr += `sox WARN ${effect}: ${effect} clipped ${clipped} samples; decrease volume?\n`;
     }
+    return clipped;
   };
   let inputPrecision = ["mix", "mix-power", "multiply"].includes(mode) ? 32 : 0;
   let total = 0;
@@ -155,7 +157,12 @@ export function processAudio(
           const sample = channel[frame]! * volume * 2 ** 31;
           channel[frame] = Math.trunc(sample + Math.sign(sample) * .5) / 2 ** 31;
         }
-      clip(pcm, "sox");
+      const clipped = clip(pcm);
+      if (clipped) {
+        const name = inputOptions[index]?.name ?? "-";
+        memory.reserve(512 + name.length * 2);
+        balancingWarnings += `sox WARN sox: \`${name}' balancing clipped ${clipped} samples; decrease volume?\n`;
+      }
     }
     return pcm;
   });
@@ -177,6 +184,7 @@ export function processAudio(
     memory.reserve(512);
     stderr += `sox WARN sox: mix-combining clipped ${clipped} samples; decrease volume?\n`;
   }
+  stderr += balancingWarnings;
   for (const pcm of [...buffers, ...streams]) keep.push(...pcm.channels);
   for (const stream of streams) clip(stream, "sox");
   const floating =

@@ -60,10 +60,10 @@ it.each([
 
 it("clips input gains before combination and preserves the clipping count", () => {
   const result = processAudio([wav([[2 ** 30, -(2 ** 30)]]), wav([[-1, 1]])], [],
-    { bits: 32 }, { maxSamples: 4 }, [{ volume: 4 }, { volume: 1 }], { combine: "mix" });
+    { bits: 32 }, { maxSamples: 4 }, [{ name: "in.wav", volume: 4 }, { volume: 1 }], { combine: "mix" });
   expect(Array.from(decodePcm(result.outputs[0]!).channels[0]!, sample => sample * 2 ** 31))
     .toEqual([2147483646, -2147483647]);
-  expect(result.stderr).toBe("sox WARN sox: sox clipped 2 samples; decrease volume?\n");
+  expect(result.stderr).toBe("sox WARN sox: `in.wav' balancing clipped 2 samples; decrease volume?\n");
 });
 
 it.each([

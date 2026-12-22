@@ -12,6 +12,7 @@ flowchart LR
 
 | Task                      | Use                                                     |
 | ------------------------- | ------------------------------------------------------- |
+| Write Blu-ray transport packets | `-c copy -mpegts_m2ts_mode 1 -f mpegts /out.m2ts` writes 192-byte packets with arrival timestamps and final padding. The `.m2ts` extension enables this by default; use `-mpegts_m2ts_mode 0` for 188-byte TS. |
 | Request initial MPEG-TS headers | `-c copy -mpegts_flags resend_headers -f mpegts /output.ts` accepts the one-shot header request; the initial PAT and PMT are already emitted, so output bytes stay unchanged. |
 | Set the MPEG-TS original network | `-mpegts_original_network_id 513` sets the SDT network ID (1–65535; default: 65281) while preserving transport and service IDs. |
 | Disable input acceleration | `-hwaccel none -i /input` uses the ordinary software path without device lookup. Other accelerator values are unsupported; caller resource limits still apply. |

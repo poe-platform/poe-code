@@ -605,7 +605,7 @@ export function* compositePixelsSteps(dst: CompositeRaster, src: CompositeRaster
                     }
                     else if (norm === "lighten") {
                         const comp = Math.max(sc, dc) * sa * da + sc * sa * (1 - da) + dc * da * (1 - sa);
-                        out[dIdx + c] = clampByteVal(comp * 255);
+                        out[dIdx + c] = clampByteVal((gamma > 0 ? comp / gamma : 0) * 255);
                     }
                     else if (norm === "exclusion") {
                         const comp = sc * sa + dc * da - 2 * sc * dc * sa * da;

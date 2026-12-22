@@ -1,0 +1,73 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 WASM",
+  "wrapperCommit": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "archiveSha256": "fb794b2f6041968294dbcad121cfbc72e3bfc3ccd5ca23749ef9cc6c0392311f",
+  "cases": [
+    {
+      "name": "font-next-mixed-center",
+      "inputSha256": "e97877c91ca9412dc745ed3159cea66f35f38c7525cad0865e3825edc8e582cd",
+      "expected": "\ufeffBefore Base after\n",
+      "outputSha256": "79cab02032c16641a03df2a0da3ff5511cb58f8a623c3ed21c41a32e0248f9ea"
+    },
+    {
+      "name": "font-next-widebase-center",
+      "inputSha256": "fdba630ad25313f2ae025f7611e2b22258cee0cdf5def0802819a9a71b627305",
+      "expected": "\ufeffBefore Ab12CD after\n",
+      "outputSha256": "6c19bbad77b3d464fe1d38015330e518d2100d1be0dddce622ee809353389864"
+    },
+    {
+      "name": "font-next-widehint-center",
+      "inputSha256": "218c664ae696c342474eb48d69431729db310648629f2a54d9e46bc910c290d8",
+      "expected": "\ufeffBefore A after\n",
+      "outputSha256": "b03ef94488b84fb0b5c75ec984d29f4a2fcc3177cffcb829da809a76b9e1a87a"
+    },
+    {
+      "name": "literal",
+      "inputSha256": "46e4797e9205c8ddd4cde6d45b8bb6ae0d1c1b583722fa42b54ef1bf16308b2d",
+      "expected": "\ufeffBefore Basehint after\n",
+      "outputSha256": "fea1538b506c4048d31048814a92bad8240bb6f579355218a25dd998daf32239"
+    },
+    {
+      "name": "next-body-center",
+      "inputSha256": "8bf32776337ffc5e14b71b77e875b53abd6ffed7312e83465afe3b4994699e34",
+      "expected": "\ufeffBefore Base after\n",
+      "outputSha256": "79cab02032c16641a03df2a0da3ff5511cb58f8a623c3ed21c41a32e0248f9ea"
+    },
+    {
+      "name": "next-body-distributeSpace",
+      "inputSha256": "fd642cc5276cf83a41fc1f9575173351964dbd060545d84fe477c531bace9964",
+      "expected": "\ufeffBefore Base after\n",
+      "outputSha256": "79cab02032c16641a03df2a0da3ff5511cb58f8a623c3ed21c41a32e0248f9ea"
+    },
+    {
+      "name": "next-body-left",
+      "inputSha256": "e52bc6d8ec41e99b2e0d8807799c051874105cf20bdfc84d6f16e50af1895e6a",
+      "expected": "\ufeffBefore Base after\n",
+      "outputSha256": "79cab02032c16641a03df2a0da3ff5511cb58f8a623c3ed21c41a32e0248f9ea"
+    },
+    {
+      "name": "next-body-plain",
+      "inputSha256": "5045b9322c203cf280f89ccac7039b1f62144037b11712c58746d302ea0de1db",
+      "expected": "\ufeffBefore Base after\n",
+      "outputSha256": "79cab02032c16641a03df2a0da3ff5511cb58f8a623c3ed21c41a32e0248f9ea"
+    },
+    {
+      "name": "next-body-right",
+      "inputSha256": "499ddedfbbda3c925e5e782466655b1aab8ca250ffff88fcba2a02e1d808916e",
+      "expected": "\ufeffBefore Base after\n",
+      "outputSha256": "79cab02032c16641a03df2a0da3ff5511cb58f8a623c3ed21c41a32e0248f9ea"
+    },
+    {
+      "name": "pair",
+      "inputSha256": "aa31e21b31b2240af4fad004f85ed1482c8f3a09d812c6de8d9096f1964d4352",
+      "expected": "\ufeffBefore Base between Other after\n",
+      "outputSha256": "0eaae00cd11747e556bfbf6d582935122a4d480e4b0f8fa375cbf6a2f1fa9120"
+    },
+    {
+      "name": "pair-edited",
+      "inputSha256": "d6b3e34d3ac79e5e8b820e95fce461af250588b9ce9ecfd28863246d1a901193",
+      "expected": "\ufeffBefore Base between Other after\n",
+      "outputSha256": "0eaae00cd11747e556bfbf6d582935122a4d480e4b0f8fa375cbf6a2f1fa9120"
+    }
+  ]
+}

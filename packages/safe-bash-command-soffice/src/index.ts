@@ -686,7 +686,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
             let simpleFormula: typeof fields.document, evaluatedFormula: typeof fields.document;
             let fontFamilyCs: string | undefined, boldCs: boolean | undefined, italicCs: boolean | undefined, sizeCs: number | undefined;
             const visit = (part: XmlElement, bold = false, italic = false, size: number | undefined = undefined, fontFamily?: DocxFontFamily, highlight: boolean | string = false, verticalAlign?: string, position?: number, characterSpacing?: number, horizontalScale?: number, outline = false, color?: string, emphasis?: number, shadow = false, emboss = false, imprint = false, strike: boolean | "double" = false, border?: DocxRunBorder, smallCaps = false, caps = false, turkishCase = false, underline = 0, underlineColor?: string, autoKerning = false): void => {
-              if (part.localName === "pPr" || part.localName === "rPr") return;
+              if (part.localName === "pPr" || part.localName === "rPr" || outputFormat === "txt" && part.localName === "rt") return;
               if (pdf && (part.localName === "commentRangeEnd" || part.localName === "commentReference")) {
                 const id = attribute(part, "id") ?? "", comment = comments.get(id);
                 if (comment && (part.localName === "commentRangeEnd" || !commentEnds.has(id)))
@@ -1005,6 +1005,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
         let {linkSource, linkBold} = current;
         let {run} = current;
         const {ruby} = current;
+        if (outputFormat === "txt" && run.localName === "rt") continue;
         let {word97Field, word97Insertion} = current;
         if (outputFormat === "doc" && run.localName === "ins") {
           const author = attribute(run, "author") ?? "", date = new Date(attribute(run, "date") ?? "");

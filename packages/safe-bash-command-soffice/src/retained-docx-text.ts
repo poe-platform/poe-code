@@ -572,7 +572,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let contentControl: import("./retained-blocks.js").RetainedContentControl | undefined;
     let ruby: DocxRuby | undefined;
     async function* content(parent: OfficeElement): AsyncGenerator<OfficeElement> {
-      for await (const run of xml.elements(parent.open + 1, parent.end, [...(pdf || documentBlocks?.preserveTextCase ? ["sdt"] : []), "pPr", "t", "sym", "tab", "br", "cr", "noBreakHyphen", "softHyphen", ...(paragraphPictures ? ["drawing", ...(paragraphPictures === "all" || pdf ? ["pict"] : [])] : []), ...(documentBlocks ? ["ruby", "oMath", "oMathPara", "commentRangeEnd", "commentReference", "bookmarkStart", "bookmarkEnd"] : []), ...(documentBlocks || plainText ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
+      for await (const run of xml.elements(parent.open + 1, parent.end, [...(pdf || documentBlocks?.preserveTextCase ? ["sdt"] : []), "pPr", "t", "sym", "tab", "br", "cr", "noBreakHyphen", "softHyphen", ...(paragraphPictures ? ["drawing", ...(paragraphPictures === "all" || pdf ? ["pict"] : [])] : []), ...(documentBlocks ? ["ruby", "oMath", "oMathPara", "commentRangeEnd", "commentReference", "bookmarkStart", "bookmarkEnd"] : []), ...(plainText ? ["rt"] : []), ...(documentBlocks || plainText ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
+        if (plainText && await xml.name(run.name) === "rt") continue;
         if (await xml.name(run.name) === "sdt") {
           const previous = contentControl, previousOdtControl = odtControl, previousTextControl = textControl;
           textControl = undefined;
@@ -3244,7 +3245,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             first = drawing.end;
           }
         }
-        if (first < block.end || (documentBlocks || pdf || paragraphPictures === "all") && block.open === block.end && await xml.name(block.name) === "p") yield {...entry, block: first === block.open ? block : {...block, open: first}, wpsFrame: undefined};
+        if (first < block.end || (documentBlocks || pdf || plainText || paragraphPictures === "all") && block.open === block.end && await xml.name(block.name) === "p") yield {...entry, block: first === block.open ? block : {...block, open: first}, wpsFrame: undefined};
       }
     }
     const contents = documentBlocks?.preserveTextCase ? docxIndexes(xml) : undefined;

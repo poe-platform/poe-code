@@ -341,22 +341,24 @@ impl Bytes<'_> {
                     let full =
                         (path != "-").then(|| crate::vfs::path::absolute_operand(self.cwd, &path));
                     let parser = super::xml::Parser::new(Some("UTF-8"), None, true);
-                    let mut sink_failed = false;
-                    let parsed = super::read_xml_operand(
+                    let dom = match super::read_xml_operand(
                         self.fs, self.budget,
                         full.as_deref().map(|p| (p, usize::MAX)),
                         input,
                         &mut self.remaining,
                         parser,
-                        |error| {
+                    ) {
+                        Ok(dom) => dom,
+                        Err((2, error)) if full.is_some() => {
+                            let error = crate::vfs::host_text(&error).into_owned();
                             let Some((code, reason)) = error.split_once(": ") else {
-                                return Err(error);
+                                return Err((2, error));
                             };
                             if code == "EPIPE"
                                 || !code.starts_with('E')
                                 || !code.bytes().all(|b| b.is_ascii_uppercase())
                             {
-                                return Err(error);
+                                return Err((2, error));
                             }
                             self.file_input_failed = true;
                             let reason = if code == "ELOOP" {
@@ -379,31 +381,28 @@ impl Bytes<'_> {
                                 chars.as_str()
                             )
                             .map_err(|_| {
-                                self.budget.record_exceeded(crate::ShellLimits::limit_error(
+                                (5, self.budget.record_exceeded(crate::ShellLimits::limit_error(
                                     "maxOutputBytes",
                                     self.budget.limits.max_output_bytes,
-                                ))
+                                )))
                             })?;
                             if let Some(write) = publish {
-                                sink_failed = !write(2, warnings);
+                                let ok = write(2, warnings);
                                 warnings.clear();
-                                if sink_failed {
-                                    return Err(String::new());
+                                if !ok {
+                                    return Err((2, String::new()));
                                 }
                             }
-                            Ok(())
-                        },
-                    );
-                    if sink_failed {
-                        return Err((2, String::new()));
-                    }
-                    let dom = parsed.map_err(|(code, msg)| {
-                        if code == 2 {
-                            (code, crate::vfs::host_text(&msg).into_owned())
-                        } else {
-                            (code, msg)
+                            continue;
                         }
-                    })?;
+                        Err((code, msg)) => {
+                            return Err((code, if code == 2 {
+                                crate::vfs::host_text(&msg).into_owned()
+                            } else {
+                                msg
+                            }));
+                        }
+                    };
                     let mut json = super::xml::to_json(&dom.nodes, false);
                     json.push('\n');
                     Cow::Owned(json.into_bytes())

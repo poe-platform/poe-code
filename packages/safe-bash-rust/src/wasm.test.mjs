@@ -18902,7 +18902,7 @@ test("XML and Markdown queries render private-use text once in results and diagn
       ["xq -r env.V " + n, 0, n + "\n", ""],
       ["xq -c --arg " + n + " val '$ARGS.named' " + n, 0, '{"' + n + '":"val"}\n', ""],
       ["xq --" + n, 2, "", "jq: unsupported option --" + n + "\n"],
-      ["xq . missing" + n, 1, "", "jq: error: Could not open file missing" + n + ": No such file or directory\nxq: Invalid XML: incomplete document\n"],
+      ["xq . missing" + n, 2, "", "jq: error: Could not open file missing" + n + ": No such file or directory\n"],
       ["mdq . missing" + n, 1, "", 'entity not found while reading file "missing' + n + '"\n'],
     ]) {
       const r = await sh.exec(script);
@@ -25650,7 +25650,7 @@ test("jq input reads one shared value and retains input status and location", as
 });
 
 
-test("xq reports named input errors before conversion errors and preserves lazy consumption", async t => {
+test("xq skips failed named operands and preserves lazy consumption", async t => {
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const fs = createMemoryFuseFileSystem(), js = new Shell({ fs, cwd: "/" }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/", forceNative: true });
@@ -25742,7 +25742,7 @@ test("Rust host input yields during empty chunks and closes on cancellation", {s
 });
 
 
-test("xq finishes XML conversion after a named reader fails and keeps early parse failures first", {skip: !WebAssembly.Suspending}, async t => {
+test("xq skips failed XML readers and keeps early parse failures first", {skip: !WebAssembly.Suspending}, async t => {
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const { FsError } = await import("safe-bash-contracts/errors");
   for (const prefix of ["<r/>", "<r>", "<r/><r/>", Buffer.from([60, 114, 62, 195])]) {

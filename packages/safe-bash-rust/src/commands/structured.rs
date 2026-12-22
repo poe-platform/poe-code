@@ -853,7 +853,6 @@ fn read_xml_operand(
     stdin: &mut Option<super::CommandInput<'_>>,
     remaining: &mut usize,
     mut parser: xml::Parser<'_>,
-    mut on_file_error: impl FnMut(String) -> Result<(), String>,
 ) -> Result<xml::Document, (i32, String)> {
     let mut first = true;
     let mut encoding = None;
@@ -944,18 +943,7 @@ fn read_xml_operand(
                 result?;
             }
             Ok(())
-        })()
-        .or_else(|e| {
-            if let Some((path, _)) = file
-                && !e.starts_with("Invalid XML:")
-                && !e.starts_with("XML input must be valid ")
-                && !e.starts_with("Execution aborted:")
-            {
-                on_file_error(super::coreutils::stream_file_error(e, "readStream", path))
-            } else {
-                Err(e)
-            }
-        });
+        })();
     read.and_then(|_| {
         if encoding.is_none() && !bytes.is_empty() {
             let text = std::str::from_utf8(&bytes)
@@ -18472,7 +18460,7 @@ pub(super) fn cmd_xmllint(
             !noout || xpath.is_some(),
         );
         let file = path.as_deref().map(|p| (p, remaining.clamp(1, 65536)));
-        let next = match read_xml_operand(fs, budget, file, &mut stdin, &mut remaining, parser, Err) {
+        let next = match read_xml_operand(fs, budget, file, &mut stdin, &mut remaining, parser) {
             Ok(doc) => render(
                 doc,
                 warnings,
@@ -56921,7 +56909,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
                 let mut remaining = usize::MAX;
                 let result = read_xml_operand(
                     &vfs, &budget, Some(("/doc", chunk_size)), &mut None, &mut remaining,
-                    xml::Parser::new(None, None, true), Err,
+                    xml::Parser::new(None, None, true),
                 );
                 assert_eq!(result.err().unwrap(), (1, format!("XML input must be valid {encoding}")));
             }
@@ -56943,14 +56931,14 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
         let mut remaining = usize::MAX;
         assert!(read_xml_operand(
             &vfs, &budget, Some(("/doc", 1)), &mut None, &mut remaining,
-            xml::Parser::new(None, None, true), Err,
+            xml::Parser::new(None, None, true),
         ).is_ok());
 
         write_operand(&vfs, &budget, "/doc", b"<?xml", FuseCreateFlag::Write).unwrap();
         let mut remaining = usize::MAX;
         let result = read_xml_operand(
             &vfs, &budget, Some(("/doc", 1)), &mut None, &mut remaining,
-            xml::Parser::new(None, None, true), Err,
+            xml::Parser::new(None, None, true),
         );
         assert!(result.err().unwrap().1.starts_with("Invalid XML:"));
 
@@ -56959,7 +56947,7 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
         let mut remaining = 8;
         let result = read_xml_operand(
             &vfs, &budget, Some(("/doc", 1)), &mut None, &mut remaining,
-            xml::Parser::new(None, None, true), Err,
+            xml::Parser::new(None, None, true),
         );
         assert!(result.err().unwrap().1.contains("maxInputBytes"));
         assert_eq!(remaining, 0);

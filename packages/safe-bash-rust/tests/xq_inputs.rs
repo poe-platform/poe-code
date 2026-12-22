@@ -4,6 +4,28 @@ use safe_bash_rust::{MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
+fn xq_skips_missing_operands_and_continues_reading_documents() {
+    let (mut shell, fs) = Shell::with_memory_fs();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/xml",
+        b"<r>ok</r>",
+        &Default::default(),
+    ))
+    .unwrap();
+    for command in ["xq -c . missing xml", "xq -nc inputs missing xml"] {
+        let result = shell.exec(command).unwrap();
+        assert!(!result.used_typescript_bridge);
+        assert_eq!(result.exit_code, 2, "{command}: {result:?}");
+        assert_eq!(result.stdout, "{\"r\":\"ok\"}\n", "{command}");
+        assert_eq!(
+            result.stderr, "jq: error: Could not open file missing: No such file or directory\n",
+            "{command}"
+        );
+    }
+}
+
+#[test]
 fn xq_owns_xml_input_diagnostics_but_keeps_jq_filter_diagnostics() {
     let fs = MemoryVfs::new();
     let mut sh = Shell::new(Arc::new(fs.fuse()), ShellOptions::default());
@@ -67,7 +89,7 @@ fn xq_input_reads_one_document_without_draining_later_operands() {
 }
 
 #[test]
-fn xq_reports_missing_file_before_xml_conversion_failure() {
+fn xq_reports_missing_files_without_xml_conversion() {
     let fs = MemoryVfs::new();
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
@@ -79,30 +101,15 @@ fn xq_reports_missing_file_before_xml_conversion_failure() {
     let mut sh = Shell::new(Arc::new(fs.fuse()), ShellOptions::default());
     let warning = "jq: error: Could not open file missing: No such file or directory\n";
     for (source, status, output, diagnostic) in [
-        (
-            "xq -c . xml missing",
-            1,
-            "{\"r\":\"ok\"}\n",
-            "xq: Invalid XML: incomplete document\n",
-        ),
+        ("xq -c . xml missing", 2, "{\"r\":\"ok\"}\n", ""),
         (
             "xq -nc input missing",
             2,
             "",
-            "jq: error (at missing:0): Invalid XML: incomplete document\n",
+            "jq: error (at missing:0): break\n",
         ),
-        (
-            "xq -nc 'try inputs catch .' missing",
-            2,
-            "\"Invalid XML: incomplete document\"\n",
-            "",
-        ),
-        (
-            "xq -nc 7 missing",
-            1,
-            "7\n",
-            "xq: Invalid XML: incomplete document\n",
-        ),
+        ("xq -nc 'try inputs catch .' missing", 2, "", ""),
+        ("xq -nc 7 missing", 2, "7\n", ""),
         ("xq -nc 'try input catch halt' missing", 0, "", ""),
     ] {
         let result = sh.exec(source).unwrap();
@@ -112,15 +119,12 @@ fn xq_reports_missing_file_before_xml_conversion_failure() {
     }
     let result = sh.exec("xq -nc 'try input catch .' missing 2>&1").unwrap();
     assert_eq!(result.exit_code, 2);
-    assert_eq!(
-        result.stdout,
-        format!("{warning}\"Invalid XML: incomplete document\"\n")
-    );
+    assert_eq!(result.stdout, format!("{warning}\"break\"\n"));
     assert_eq!(result.stderr, "");
 }
 
 #[test]
-fn xq_reports_open_errors_without_suppressing_the_conversion_failure() {
+fn xq_reports_open_errors_without_parsing_failed_operands() {
     let fs = MemoryVfs::new();
     run_fuse_future(mkdir_fuse_path(
         &fs.fuse(),
@@ -163,13 +167,11 @@ fn xq_reports_open_errors_without_suppressing_the_conversion_failure() {
         ("loop", "Too many symbolic links encountered"),
     ] {
         let result = sh.exec(&format!("xq -c . {path}")).unwrap();
-        assert_eq!(result.exit_code, 1, "{result:?}");
+        assert_eq!(result.exit_code, 2, "{result:?}");
         assert_eq!(result.stdout, "");
         assert_eq!(
             result.stderr,
-            format!(
-                "jq: error: Could not open file {path}: {description}\nxq: Invalid XML: incomplete document\n"
-            )
+            format!("jq: error: Could not open file {path}: {description}\n")
         );
     }
 }

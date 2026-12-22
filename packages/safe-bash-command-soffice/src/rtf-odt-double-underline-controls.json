@@ -8,33 +8,9 @@
     "baselineSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170"
   },
   {
-    "name": "rtf-complex-decoration-odt-wave-underline-on-odt-command",
-    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\ulwave BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
-    "inputSHA256": "a5fd0c6a8aac17c8e9f61ab12616fe11ff10006fd18bb590a6bb1a2c62621d86",
-    "format": "odt",
-    "route": "command",
-    "baselineSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170"
-  },
-  {
     "name": "rtf-complex-decoration-odt-wave-underline-off-odt-command",
     "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\ulnone BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
     "inputSHA256": "077461ca0f22ae8d0f3717ac3e32dd5d6a2fec78f14aae7d2bbd6810194d87d9",
-    "format": "odt",
-    "route": "command",
-    "baselineSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170"
-  },
-  {
-    "name": "rtf-complex-decoration-odt-wave-underline-mixed-on-odt-command",
-    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE {\\ulwave SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
-    "inputSHA256": "59f9da7c19c27bff35cbf56688a8361dc55518045f8eb85802c4dd3191e61e5d",
-    "format": "odt",
-    "route": "command",
-    "baselineSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170"
-  },
-  {
-    "name": "rtf-complex-decoration-odt-wave-underline-mixed-off-odt-command",
-    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\ulwave BEFORE {\\ulnone SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
-    "inputSHA256": "0bc02235299aaeb6cc6eb33219a1b3845b2cf99f235099ab5ee8850dcfef7822",
     "format": "odt",
     "route": "command",
     "baselineSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170"

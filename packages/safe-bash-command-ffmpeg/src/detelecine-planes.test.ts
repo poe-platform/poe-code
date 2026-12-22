@@ -21,6 +21,7 @@ for (const fixture of cases) {
     assert.deepEqual(volume.readFileSync("/in"), input);
     const output = volume.readFileSync("/out") as Buffer;
     if (fixture.format === "rawvideo") {
+      assert.ok(typeof fixture.rawHex === "string");
       assert.deepEqual(output, Buffer.from(fixture.rawHex, "hex"));
     } else {
       const lines = output.toString().trim().split("\n");

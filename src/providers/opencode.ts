@@ -42,7 +42,7 @@ export const OPEN_CODE_INSTALL_DEFINITION: ServiceInstallDefinition = {
     {
       id: "install-opencode-cli-npm",
       command: "npm",
-      args: ["install", "-g", "opencode-ai"]
+      args: ["install", "-g", "opencode-ai", "--allow-scripts=opencode-ai"]
     }
   ],
   successMessage: "Installed OpenCode CLI via npm."

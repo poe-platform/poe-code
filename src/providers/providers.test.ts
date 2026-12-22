@@ -432,24 +432,10 @@ describe("claude-code service", () => {
     await expect(claudeService.claudeCodeService.test?.(context)).rejects.toThrow(/CLAUDE_CODE_OK/);
   });
 
-  it("falls back to Windows path lookup when which is unavailable", async () => {
-    const captured: Array<{ command: string; args: string[] }> = [];
-    const runCommand = vi.fn(async (command: string, args: string[]) => {
-      captured.push({ command, args });
-      if (command === "which") {
-        return { stdout: "", stderr: "not found", exitCode: 1 };
-      }
-      if (command === "where") {
-        return { stdout: "C:\\\\Apps\\\\claude.cmd\r\n", stderr: "", exitCode: 0 };
-      }
-      return { stdout: "", stderr: "", exitCode: 0 };
-    });
-
-    const binaryCheck = claudeService.CLAUDE_CODE_INSTALL_DEFINITION.check;
-    await binaryCheck.run({ isDryRun: false, runCommand });
-
-    expect(captured.map((entry) => entry.command)).toEqual(["which", "where"]);
-    expect(captured[1]).toEqual({ command: "where", args: ["claude"] });
+  it("checks that the Claude CLI can start", async () => {
+    const runCommand = vi.fn().mockResolvedValue({ stdout: "2.1.354", stderr: "", exitCode: 0 });
+    await claudeService.CLAUDE_CODE_INSTALL_DEFINITION.check.run({ isDryRun: false, runCommand });
+    expect(runCommand).toHaveBeenCalledWith("claude", ["--version"]);
   });
 
   it("creates ~/.claude directory when configuring", async () => {

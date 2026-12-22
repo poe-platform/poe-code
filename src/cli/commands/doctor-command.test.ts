@@ -93,11 +93,11 @@ function createHttpClient(options: RouterOptions): HttpClient {
 }
 
 function createCommandRunner(foundBinaries: string[]): CommandRunner {
-  return vi.fn(async (_command: string, args: string[]) => {
-    const found = args.some((arg) => foundBinaries.includes(arg));
+  return vi.fn(async (command: string, args: string[]) => {
+    const found = foundBinaries.includes(command) && args[0] === "--version";
     return {
       exitCode: found ? 0 : 1,
-      stdout: found ? `/usr/local/bin/${args.at(-1)}` : "",
+      stdout: found ? "1.0.0" : "",
       stderr: ""
     };
   }) as unknown as CommandRunner;

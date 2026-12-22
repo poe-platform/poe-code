@@ -422,46 +422,28 @@ function createRunner(
 }
 
 describe("createBinaryExistsCheck", () => {
-  it("passes after locating the binary", async () => {
+  it("rejects an installed launcher that cannot start", async () => {
     const runCommand = createRunner({
-      "which demo": { stdout: "/usr/bin/demo\n", exitCode: 0 }
+      "which demo": { stdout: "/usr/bin/demo\n", exitCode: 0 },
+      "demo --version": { stderr: "postinstall script was not run", exitCode: 1 }
     });
-
     const check = createBinaryExistsCheck("demo", "demo-id", "demo desc");
-    await check.run({ isDryRun: false, runCommand });
-
-    expect(runCommand).toHaveBeenCalledWith("which", ["demo"]);
+    await expect(check.run({ isDryRun: false, runCommand })).rejects.toThrow("postinstall script was not run");
   });
 
-  it("falls back through detection strategies", async () => {
+  it("passes when the binary starts", async () => {
     const runCommand = createRunner({
-      "which demo": { stdout: "", exitCode: 1 },
-      "where demo": { stdout: "/usr/bin/demo\n", exitCode: 0 }
+      "demo --version": { stdout: "1.0.0\n", exitCode: 0 }
     });
-
     const check = createBinaryExistsCheck("demo", "demo-id", "demo desc");
     await check.run({ isDryRun: false, runCommand });
-
-    expect(runCommand).toHaveBeenCalledWith("which", ["demo"]);
-    expect(runCommand).toHaveBeenCalledWith("where", ["demo"]);
+    expect(runCommand).toHaveBeenCalledWith("demo", ["--version"]);
   });
 
-  it("does not accept an empty where result as present", async () => {
-    const runCommand = createRunner({
-      "which demo": { stdout: "", exitCode: 1 },
-      "where demo": { stdout: "", exitCode: 0 },
-      'sh -c for directory in /usr/local/bin /usr/bin "$HOME/.local/bin" "$HOME/.claude/local/bin"; do test -f "$directory/$1" && exit 0; done; exit 1 sh demo':
-        {
-          stdout: "",
-          exitCode: 1
-        }
-    });
-
+  it("rejects a binary missing from PATH", async () => {
+    const runCommand = vi.fn().mockRejectedValue(new Error("spawn demo ENOENT"));
     const check = createBinaryExistsCheck("demo", "demo-id", "demo desc");
-
-    await expect(check.run({ isDryRun: false, runCommand })).rejects.toThrow(
-      "demo CLI binary not found on PATH."
-    );
+    await expect(check.run({ isDryRun: false, runCommand })).rejects.toThrow("ENOENT");
   });
 });
 

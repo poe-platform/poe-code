@@ -4,7 +4,6 @@ import type {
   CommandRunnerResult
 } from "@poe-code/agent-spawn";
 import { buildSpawnArgs, type HookBridgeOptions } from "@poe-code/agent-spawn";
-import { createBinaryExistsDetectors } from "@poe-code/agent-harness-tools";
 import { ValidationError } from "../cli/errors.js";
 import { getCurrentExecutionContext, type ExecutionCommand } from "./execution-context.js";
 
@@ -327,15 +326,7 @@ export function createSpawnHealthCheck(
   };
 }
 
-/**
- * Creates a check that detects if a binary exists using multiple fallback methods.
- * This is useful in Docker/containerized environments where PATH may not be updated after npm install.
- *
- * @param binaryName - The name of the binary to check for (e.g., "claude", "codex")
- * @param id - Unique identifier for the check
- * @param description - Human-readable description of what's being checked
- * @returns A CommandCheck that verifies the binary using multiple detection methods
- */
+// A launcher on PATH can still be broken when its installer skipped required scripts.
 export function createBinaryExistsCheck(
   binaryName: string,
   id: string,
@@ -345,14 +336,12 @@ export function createBinaryExistsCheck(
     id,
     description,
     async run({ runCommand }) {
-      for (const detector of createBinaryExistsDetectors(binaryName)) {
-        const result = await runCommand(detector.command, detector.args);
-        if (detector.validate(result)) {
-          return;
-        }
+      const result = await runCommand(binaryName, ["--version"]);
+      if (result.exitCode !== 0) {
+        throw new Error(
+          `${binaryName} CLI cannot start.\n${describeFailureDetail(result, false)}`
+        );
       }
-
-      throw new Error(`${binaryName} CLI binary not found on PATH.`);
     }
   };
 }

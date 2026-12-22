@@ -5,6 +5,29 @@ import type { ConvolveRequest } from "./convolve-kernel.js";
 import { virtualPixelIndex } from "./virtual-pixel.js";
 import type { VirtualPixelMethod } from "./warp-kernel.js";
 
+// ImageMagick's EncodePixelGamma uses this Chebyshev approximation to x^(5/12).
+// Math.pow differs enough to cross Q16 rounding boundaries after Lab conversion.
+const gammaCoefficients = [1.1758200232996903, 0.1666576309488906,
+    -0.008315489493904213, 0.0007518797678042028,
+    -0.0000832401785193918, 0.000010229209410070008,
+    -1.3400466409860246e-6, 1.8333422241635375e-7, -2.587859676134886e-8];
+const gammaPowers = [1, 1.3348398541700343678, 1.7817974362806785482, 2.3784142300054420538,
+    3.1748021039363991669, 4.2378523774371812394, 5.6568542494923805819, 7.5509945014535482244,
+    10.079368399158985525, 13.454342644059433809, 17.959392772949968275, 23.972913230026907883];
+
+function encodeGamma(value: number): number {
+    if (value <= 0.0031306684425005883) return value * 12.92;
+    const exponent = Math.floor(Math.log2(value)), quotient = Math.floor(exponent / 12);
+    const x = 2 * (value / 2 ** exponent) - 3;
+    let previous = 1, term = x, sum = gammaCoefficients[0]! + gammaCoefficients[1]! * term;
+    for (let i = 2; i < gammaCoefficients.length; i++) {
+        const next = 2 * x * term - previous;
+        sum += gammaCoefficients[i]! * next;
+        previous = term; term = next;
+    }
+    return 1.055 * (gammaPowers[exponent - 12 * quotient]! * sum * 2 ** (5 * quotient)) - 0.055;
+}
+
 export function parseClaheGeometry(raw: string) {
     const value = raw.trim().replaceAll("%", "").replaceAll("!", "").replaceAll(">", ""), parts: string[] = [];
     let start = 0;
@@ -155,7 +178,7 @@ export function* clahePixelSteps(image: Pick<RgbaImage, "width" | "height" | "ha
             const minimum = Math.min(0, ...linear);
             for (let channel = 0; channel < 3; channel++) {
                 const value = linear[channel]! - minimum;
-                const encoded = value <= 0.0031308 ? value * 12.92 : 1.055 * value ** (1 / 2.4) - 0.055;
+                const encoded = encodeGamma(value);
                 const value16 = Math.fround(encoded * 65535);
                 extended[i * 4 + channel] = value16 / 257;
                 output[i * 4 + channel] = Math.max(0, Math.min(65535, Math.round(value16)));

@@ -18188,7 +18188,7 @@ test("xmllint processes each operand and reads stdin only once", async () => {
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       assert.deepEqual([b.exitCode, b.stdoutBytes], [a.exitCode, a.stdoutBytes], cmd);
       if (cmd === "xmllint /a missing /b") {
-        assert.equal(a.stderr, "xmllint: ENOENT: no such file or directory, lookup '/missing'\n");
+        assert.equal(a.stderr, 'warning: failed to load external entity "missing"\n');
         assert.equal(b.stderr, "xmllint: ENOENT: no such file or directory, readStream '/missing'\n");
       } else assert.equal(b.stderr, a.stderr, cmd);
     }

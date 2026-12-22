@@ -3851,6 +3851,15 @@ export class Runtime {
     if (value === undefined && state.nounset) throw new NounsetFailure(`${name}: unbound variable`, io.diagnosticLine ?? line);
   }
   async assignVariable(state: State, name: string, value: ShellValue, io: IO, origin: "assignment" | "getopts" | "read" = "assignment"): Promise<void> {
+    if (origin === "read") {
+      const supplied = variableTarget(name);
+      if (supplied?.subscript !== undefined) {
+        const reference = this.referenceName(state, supplied.name);
+        if (variableTarget(reference)?.subscript !== undefined) {
+          throw new PublicDiagnostic(`read: \`${reference}': not a valid identifier`);
+        }
+      }
+    }
     const resolved = this.referenceName(state, name);
     if (resolved !== name && !name.includes("[")) {
       const target = variableTarget(resolved)!;

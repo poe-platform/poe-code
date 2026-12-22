@@ -805,12 +805,13 @@ function makeRgbaImg(width: number, height: number, data: Uint8Array): RgbaImage
   };
 }
 
-function* lavfiSteps(
+async function* lavfiSteps(
   spec: string,
   budget: MediaBudgetTracker,
+  readPattern: (path: string) => Promise<Uint8Array>,
   durationOverride?: number,
   maxFrames?: number
-): Generator<void, MediaDocument> {
+): AsyncGenerator<void, MediaDocument> {
   let work = 0;
   // Examples:
   // color=c=red:s=320x240:r=25:d=2
@@ -991,7 +992,9 @@ function* lavfiSteps(
   if (filterName === "life") {
     frames.push(...yield* renderLife(width, height, frameCount, fps, kv, budget));
   } else if (filterName === "cellauto") {
-    frames.push(...yield* renderCellauto(width, height, frameCount, fps, kv, budget));
+    const filename = kv.filename ?? kv.f;
+    const pattern = filename === undefined ? undefined : await readPattern(filename);
+    frames.push(...yield* renderCellauto(width, height, frameCount, fps, kv, budget, pattern));
   } else for (let i = 0; i < frameCount; i++) {
     yield;
     budget.recordFrame(width, height);
@@ -14060,22 +14063,22 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   videoSyncOptions.every(([specifier]) => ["", "v", "v:0", "0"].includes(specifier)) &&
                   ["auto", "-1", "passthrough", "0"].includes(videoSyncOptions.at(-1)?.[1] ?? defaultVideoSync)
                   ? maxVideoFrames : undefined;
-                const steps = lavfiSteps(filePath, budget, input?.durationSeconds !== undefined
+                const steps = lavfiSteps(filePath, budget, readInput, input?.durationSeconds !== undefined
                   ? (input.startSeconds ?? 0) + input.durationSeconds
                   : input?.endSeconds ?? (outputDuration !== undefined
                     ? (input?.startSeconds ?? 0) + (outputSs ?? 0) + outputDuration
                     : outputTo !== undefined ? (input?.startSeconds ?? 0) + outputTo : undefined), generateFrames);
-                let step = steps.next();
+                let step = await steps.next();
                 try {
                   while (!step.done) {
                     await yieldTurn(context.signal);
                     context.signal.throwIfAborted();
                     budget.checkCpu();
-                    step = steps.next();
+                    step = await steps.next();
                   }
                   return step.value;
                 } finally {
-                  if (!step.done) steps.return(undefined!);
+                  if (!step.done) await steps.return(undefined!);
                 }
               }
 

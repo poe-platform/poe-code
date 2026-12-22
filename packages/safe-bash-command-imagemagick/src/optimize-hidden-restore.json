@@ -1,0 +1,224 @@
+[
+  {
+    "name": "8x6/1231/frame/map",
+    "input": "47494638396108000600f10000000000d2413b40b055335ad221ff0b4e45545343415045322e30030102000021f90405000000002c000000000800060000022504c3300cc1300cc3100cc3300cc1300c43300cc33004c3300c43300cc31004c3300cc130050021f90409010000002c020001000400030000020a144551144550044551050021f9040d110000002c040002000300040000020a1cc77104c7711cc711050021f90405010100002c01000200050002000002080c43300cc1300c53003b",
+    "args": [
+      "/in.gif",
+      "-coalesce",
+      "-layers",
+      "OptimizeFrame",
+      "-coalesce",
+      "-format",
+      "%w,%h|%X,%Y|%T;",
+      "-write",
+      "info:/out.meta",
+      "+append",
+      "-depth",
+      "8",
+      "RGBA:/out.raw"
+    ],
+    "expected": {
+      "/out.raw": "00000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bffd2413bffd2413bff40b055ff40b055ff40b055ff40b055ffd2413bffd2413bffd2413bffd2413bff40b0550040b0550040b0550040b05500d2413bffd2413bffd2413bffd2413bff40b0550040b0550040b0550040b05500d2413bffd2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bff0000000040b055ff40b055ffd2413bff40b055ff00000000d2413bffd2413bff0000000040b0550040b05500335ad2ff335ad2ff335ad2ffd2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bffd2413bffd2413bff40b055ff40b055ff40b055ffd2413bffd2413bffd2413bffd2413bffd2413b0040b05500335ad2ff00000000335ad2ffd2413bffd2413bffd2413bffd2413bffd2413bffd2413bffd2413bffd2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bff00000000d2413bff335ad2ff335ad2ff335ad2ff00000000d2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bff0000000000000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bff00000000d2413bffd2413bffd2413bff335ad2ff335ad2ffd2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bff",
+      "/out.meta": "382c367c2b302c2b307c303b382c367c2b302c2b307c313b382c367c2b302c2b307c31373b382c367c2b302c2b307c3235373b"
+    },
+    "patchArgs": [
+      "/in.gif",
+      "-coalesce",
+      "-layers",
+      "OptimizeFrame",
+      "-format",
+      "%wx%h%O:%D:%T;",
+      "info:/out.meta"
+    ],
+    "patch": "8x6+0+0:None:0;4x3+2+1:Background:1;3x4+4+2:Previous:17;5x2+1+2:Previous:257;"
+  },
+  {
+    "name": "8x6/1231/opt/map",
+    "input": "47494638396108000600f10000000000d2413b40b055335ad221ff0b4e45545343415045322e30030102000021f90405000000002c000000000800060000022504c3300cc1300cc3100cc3300cc1300c43300cc33004c3300c43300cc31004c3300cc130050021f90409010000002c020001000400030000020a144551144550044551050021f9040d110000002c040002000300040000020a1cc77104c7711cc711050021f90405010100002c01000200050002000002080c43300cc1300c53003b",
+    "args": [
+      "/in.gif",
+      "-layers",
+      "Optimize",
+      "-coalesce",
+      "-format",
+      "%w,%h|%X,%Y|%T;",
+      "-write",
+      "info:/out.meta",
+      "+append",
+      "-depth",
+      "8",
+      "RGBA:/out.raw"
+    ],
+    "expected": {
+      "/out.raw": "00000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bffd2413bffd2413bff40b055ff40b055ff40b055ff40b055ffd2413bffd2413bffd2413bffd2413bff40b0550040b0550040b0550040b05500d2413bffd2413bffd2413bffd2413bff40b0550040b0550040b0550040b05500d2413bffd2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bff0000000040b055ff40b055ffd2413bff40b055ff00000000d2413bffd2413bff0000000040b0550040b05500335ad2ff335ad2ff335ad2ffd2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bffd2413bffd2413bff40b055ff40b055ff40b055ffd2413bffd2413bffd2413bffd2413bffd2413b0040b05500335ad2ff00000000335ad2ffd2413bffd2413bffd2413bffd2413bffd2413bffd2413bffd2413bffd2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bff00000000d2413bff335ad2ff335ad2ff335ad2ff00000000d2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bff0000000000000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bff00000000d2413bffd2413bffd2413bff335ad2ff335ad2ffd2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bff",
+      "/out.meta": "382c367c2b302c2b307c303b382c367c2b302c2b307c313b382c367c2b302c2b307c31373b382c367c2b302c2b307c3235373b"
+    },
+    "patchArgs": [
+      "/in.gif",
+      "-layers",
+      "Optimize",
+      "-format",
+      "%wx%h%O:%D:%T;",
+      "info:/out.meta"
+    ],
+    "patch": "8x6+0+0:None:0;4x3+2+1:Background:1;3x4+4+2:Previous:17;5x2+1+2:Previous:257;"
+  },
+  {
+    "name": "8x6/1322/opt/map",
+    "input": "47494638396108000600f10000000000d2413b40b055335ad221ff0b4e45545343415045322e30030102000021f90405000000002c000000000800060000022504c3300cc1300cc3100cc3300cc1300c43300cc33004c3300c43300cc31004c3300cc130050021f9040d010000002c020001000400030000020a144551144550044551050021f90409110000002c040002000300040000020a1cc77104c7711cc711050021f90409010100002c01000200050002000002080c43300cc1300c53003b",
+    "args": [
+      "/in.gif",
+      "-layers",
+      "Optimize",
+      "-coalesce",
+      "-format",
+      "%w,%h|%X,%Y|%T;",
+      "-write",
+      "info:/out.meta",
+      "+append",
+      "-depth",
+      "8",
+      "RGBA:/out.raw"
+    ],
+    "expected": {
+      "/out.raw": "00000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bffd2413bffd2413bff40b055ff40b055ff40b055ff40b055ffd2413bffd2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bff0000000040b055ff40b055ffd2413bff40b055ff00000000d2413bffd2413bff00000000d2413bffd2413bff335ad2ff335ad2ff335ad2ffd2413bffd2413bffd2413bffd2413bffd2413bffd2413bffd2413bff335ad200d2413bffd2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bffd2413bffd2413bff40b055ff40b055ff40b055ffd2413bffd2413bffd2413bffd2413bffd2413bffd2413bff335ad2ffd2413bff335ad2ffd2413bffd2413bffd2413bffd2413bffd2413bffd2413bffd2413bff335ad200d2413bffd2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bff00000000d2413bff335ad2ff335ad2ff335ad2ff00000000d2413bffd2413bff00000000d2413bff335ad200335ad200335ad2000000000000000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bff00000000d2413bffd2413bffd2413bffd2413bff00000000d2413bffd2413bff00000000d2413bffd2413bffd2413bff335ad2ff335ad2ffd2413bffd2413bff00000000d2413bffd2413bffd2413bff335ad200335ad200d2413b00d2413bff",
+      "/out.meta": "382c367c2b302c2b307c303b382c367c2b302c2b307c313b382c367c2b302c2b307c31373b382c367c2b302c2b307c3235373b"
+    },
+    "patchArgs": [
+      "/in.gif",
+      "-layers",
+      "Optimize",
+      "-format",
+      "%wx%h%O:%D:%T;",
+      "info:/out.meta"
+    ],
+    "patch": "8x6+0+0:None:0;4x3+2+1:Previous:1;3x4+4+2:Background:17;5x2+1+2:Background:257;"
+  },
+  {
+    "name": "8x6/1331/opt/map",
+    "input": "47494638396108000600f10000000000d2413b40b055335ad221ff0b4e45545343415045322e30030102000021f90405000000002c000000000800060000022504c3300cc1300cc3100cc3300cc1300c43300cc33004c3300c43300cc31004c3300cc130050021f9040d010000002c020001000400030000020a144551144550044551050021f9040d110000002c040002000300040000020a1cc77104c7711cc711050021f90405010100002c01000200050002000002080c43300cc1300c53003b",
+    "args": [
+      "/in.gif",
+      "-layers",
+      "Optimize",
+      "-format",
+      "%wx%h%O:%D:%T;",
+      "info:/out.meta"
+    ],
+    "expected": null,
+    "patchArgs": [
+      "/in.gif",
+      "-layers",
+      "Optimize",
+      "-format",
+      "%wx%h%O:%D:%T;",
+      "info:/out.meta"
+    ],
+    "patch": "8x6+0+0:None:0;4x3+2+1:Previous:1;3x4+4+2:Previous:17;4x2+1+2:Previous:257;"
+  },
+  {
+    "name": "mixed/OptimizePlus",
+    "input": "47494638396104000300f20000ff00000000ff00ff00ffff0000ffffff00ff58636f4d586321ff0b4e45545343415045322e30030103000021f90404070007002c000000000400030000030d082838485868082838485868090021f904090d0007002c010000000200020000030518782818090021f9040d000007002c00000200020001000003037858090021f90404ff0007002c03000000010001000003022809003b",
+    "args": [
+      "/in.gif",
+      "-coalesce",
+      "-layers",
+      "OptimizePlus",
+      "-coalesce",
+      "-depth",
+      "8",
+      "rgba:/out.raw"
+    ],
+    "expected": {
+      "/out.raw": "ff0000ff00ff00ffffff00ff00ffffffff00ffff58636fffff0000ff00ff00ffffff00ff00ffffffff00ffff58636fffff0000ff0000ffffffff00ff00ffffffff00ffff00ff00ff0000ffff00ff00ffffff00ff00ffffffff00ffff58636fffff0000ff0000ff00ffff000000ffffffff00ffff00ff00000000ff0000ff00ffffff00ffff00ffffff00ffff58636fffff0000ff0000ff00ffff000000ff00ffff00ffff00ff00000000ff0000ff00ffffff00ff00ffffffff00ffff58636fff"
+    },
+    "patchArgs": [
+      "/in.gif",
+      "-coalesce",
+      "-layers",
+      "OptimizePlus",
+      "-format",
+      "%wx%h%O:%D:%T;",
+      "info:/out.meta"
+    ],
+    "patch": "4x3+0+0:None:7;2x2+1+0:Background:13;1x1+1+2:Previous:0;1x1+3+0:Previous:255;"
+  },
+  {
+    "name": "mixed/OptimizeFrame",
+    "input": "47494638396104000300f20000ff00000000ff00ff00ffff0000ffffff00ff58636f4d586321ff0b4e45545343415045322e30030103000021f90404070007002c000000000400030000030d082838485868082838485868090021f904090d0007002c010000000200020000030518782818090021f9040d000007002c00000200020001000003037858090021f90404ff0007002c03000000010001000003022809003b",
+    "args": [
+      "/in.gif",
+      "-coalesce",
+      "-layers",
+      "OptimizeFrame",
+      "-coalesce",
+      "-depth",
+      "8",
+      "rgba:/out.raw"
+    ],
+    "expected": {
+      "/out.raw": "ff0000ff00ff00ffffff00ff00ffffffff00ffff58636fffff0000ff00ff00ffffff00ff00ffffffff00ffff58636fffff0000ff0000ffffffff00ff00ffffffff00ffff00ff00ff0000ffff00ff00ffffff00ff00ffffffff00ffff58636fffff0000ff0000ff00ffff000000ffffffff00ffff00ff00000000ff0000ff00ffffff00ffff00ffffff00ffff58636fffff0000ff0000ff00ffff000000ff00ffff00ffff00ff00000000ff0000ff00ffffff00ff00ffffffff00ffff58636fff"
+    },
+    "patchArgs": [
+      "/in.gif",
+      "-coalesce",
+      "-layers",
+      "OptimizeFrame",
+      "-format",
+      "%wx%h%O:%D:%T;",
+      "info:/out.meta"
+    ],
+    "patch": "4x3+0+0:None:7;2x2+1+0:Background:13;1x1+1+2:Previous:0;1x1+3+0:Previous:255;"
+  },
+  {
+    "name": "return/repeat-first",
+    "input": "",
+    "args": [
+      "-size",
+      "4x3",
+      "-delay",
+      "7",
+      "xc:red",
+      "-delay",
+      "5",
+      "xc:red",
+      "-delay",
+      "13",
+      "xc:blue",
+      "-delay",
+      "3",
+      "xc:red",
+      "-layers",
+      "OptimizePlus",
+      "-coalesce",
+      "-depth",
+      "8",
+      "rgba:/out.raw"
+    ],
+    "expected": {
+      "/out.raw": "ff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ffff0000ff"
+    },
+    "patchArgs": [
+      "-size",
+      "4x3",
+      "-delay",
+      "7",
+      "xc:red",
+      "-delay",
+      "5",
+      "xc:red",
+      "-delay",
+      "13",
+      "xc:blue",
+      "-delay",
+      "3",
+      "xc:red",
+      "-layers",
+      "OptimizePlus",
+      "-format",
+      "%wx%h%O:%D:%T;",
+      "info:/out.meta"
+    ],
+    "patch": "4x3+0+0:None:7;1x1-1-1:None:5;4x3+0+0:Previous:13;1x1-1-1:Previous:3;"
+  }
+]

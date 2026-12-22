@@ -6,9 +6,10 @@ import { matchesAlphaFloodfill } from "./floodfill.js";
 import { magickInput, type MagickFormatContext } from "./stored-stack.js";
 
 type Frame = Pick<RgbaImage | StoredRgbaImage, "width" | "height" | "virtualCanvas" | "hasAlpha"> & Partial<Pick<RgbaImage, "space">>;
+type Bounds = { left: number; top: number; width: number; height: number };
 
 // Compare the original frames, never the cropped output of the previous step.
-export function* compareLayerBounds(previous: Frame, current: Frame, fuzz: number, method: string, canvas?: Frame & { [magickInput]?: MagickFormatContext }): Generator<
+export function* compareLayerBounds(previous: Frame, current: Frame, fuzz: number, method: string, canvas?: Frame & { [magickInput]?: MagickFormatContext }, clear?: Bounds): Generator<
     { image: 0 | 1; position: number; length: number; hue?: boolean } | undefined,
     { left: number; top: number; width: number; height: number } | undefined,
     Uint8Array | Uint16Array | Float64Array | undefined
@@ -44,7 +45,9 @@ export function* compareLayerBounds(previous: Frame, current: Frame, fuzz: numbe
                 const i = pixel * 4, px = x + pixel + dx, j = (px - start) * 4;
                 const inside = prior && px >= start && px < end;
                 const alpha = current.hasAlpha ? data[i + 3]! / scale : 255;
-                const priorAlpha = inside ? previous.hasAlpha ? prior[j + 3]! / priorScale : 255 : 0;
+                // Model disposal without allocating a canvas or changing hidden RGB.
+                const cleared = clear && px >= clear.left && px < clear.left + clear.width && py >= clear.top && py < clear.top + clear.height;
+                const priorAlpha = inside && !cleared ? previous.hasAlpha ? prior[j + 3]! / priorScale : 255 : 0;
                 if (method === "compareclear") {
                     if (!inside || priorAlpha < 127.5 || alpha >= 127.5) continue;
                 } else {
@@ -83,7 +86,7 @@ export function* compareLayerBounds(previous: Frame, current: Frame, fuzz: numbe
 }
 
 // Decide in playback order so consecutive Previous frames share their restored canvas.
-export function* shouldRestorePrevious(restored: Frame, previous: Frame, current: Frame, fuzz: number): Generator<
+export function* shouldRestorePrevious(restored: Frame, previous: Frame, current: Frame, fuzz: number, clear?: Bounds): Generator<
     { image: 0 | 1 | 2; position: number; length: number; hue?: boolean } | undefined,
     boolean,
     Uint8Array | Uint16Array | Float64Array | undefined
@@ -92,7 +95,7 @@ export function* shouldRestorePrevious(restored: Frame, previous: Frame, current
     if (!area || area.width * area.height <= 1) return false;
     // A transparent patch cannot erase opaque pixels from the restored canvas.
     for (const method of current.hasAlpha ? ["compareany", "compareclear"] : ["compareany"]) {
-        const returning = compareLayerBounds(restored, current, method === "compareclear" ? 0 : fuzz, method);
+        const returning = compareLayerBounds(restored, current, method === "compareclear" ? 0 : fuzz, method, undefined, clear);
         let next = returning.next();
         while (!next.done) {
             const request = next.value;
@@ -105,7 +108,7 @@ export function* shouldRestorePrevious(restored: Frame, previous: Frame, current
     // The intervening display must also be drawable over the restored canvas.
     // Otherwise its transparent pixels retain an opaque base until disposal.
     if (previous.hasAlpha) {
-        const clearing = compareLayerBounds(restored, previous, 0, "compareclear");
+        const clearing = compareLayerBounds(restored, previous, 0, "compareclear", undefined, clear);
         let next = clearing.next();
         while (!next.done) {
             const request = next.value;
@@ -145,23 +148,7 @@ export function* backgroundFrameBounds(restored: Frame, previous: Frame, current
 
 // Compare against the canvas after Background disposal clears its rectangle.
 export function* clearedLayerBounds(previous: Frame, current: Frame, fuzz: number, clear: { left: number; top: number; width: number; height: number }): ReturnType<typeof compareLayerBounds> {
-    const comparison = compareLayerBounds({ ...previous, hasAlpha: true }, current, fuzz, "compareany");
-    let next = comparison.next();
-    while (!next.done) {
-        const request = next.value;
-        let data = yield request;
-        if (request && request.image === 0 && !request.hue && data) {
-            data = data.slice();
-            for (let i = 3; i < data.length; i += 4) {
-                const pixel = (request.position + i - 3) / 4;
-                const x = pixel % previous.width, y = Math.floor(pixel / previous.width);
-                if (!previous.hasAlpha) data[i] = data instanceof Uint16Array ? 65535 : 255;
-                if (x >= clear.left && x < clear.left + clear.width && y >= clear.top && y < clear.top + clear.height) data[i] = 0;
-            }
-        }
-        next = comparison.next(data);
-    }
-    return next.value;
+    return yield* compareLayerBounds(previous, current, fuzz, "compareany", undefined, clear);
 }
 
 // The first frame can restore the empty canvas before drawing a transparent replacement.

@@ -421,18 +421,32 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           odtControl = active?.odtControl;
           if (odtControl) {
             await append(output, `<loext:content-control${odtControl.plain ? ' loext:plain-text="true"' : ""}`);
-            for (const name of ["alias", "tag", "id"] as const) {
-              const value = odtControl[name];
-              if (!value) continue;
+            if (odtControl.combo) await append(output, ' loext:combobox="true" loext:dropdown="true"');
+            const attribute = async (name: string, value: SofficeSnapshot) => {
               await append(output, ` loext:${name}="`);
-              const attributeDecoder = new TextDecoder("utf-8", {ignoreBOM: true});
+              const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
               for await (const bytes of read(value)) {
-                await append(output, escape(attributeDecoder.decode(bytes, {stream: true})).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;"));
+                await append(output, escape(decoder.decode(bytes, {stream: true})).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;").replaceAll("\r", "&#13;"));
                 await yieldTurn(signal);
               }
-              await append(output, escape(attributeDecoder.decode()) + '"');
+              await append(output, escape(decoder.decode()) + '"');
+            };
+            for (const name of ["alias", "tag", "id"] as const) {
+              const value = odtControl[name];
+              if (value) await attribute(name, value);
             }
             await append(output, ">");
+            if (odtControl.combo) {
+              for (let offset = 0; offset < odtControl.combo.size; offset += 32) {
+                signal.throwIfAborted();
+                const bytes = await storage.read(odtControl.combo.position + offset, 32);
+                const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+                await append(output, "<loext:list-item");
+                await attribute("display-text", {position: view.getFloat64(0), size: view.getFloat64(8)});
+                await attribute("value", {position: view.getFloat64(16), size: view.getFloat64(24)});
+                await append(output, "/>");
+              }
+            }
           }
         }
         if (documentField?.id !== active?.documentField?.id) {

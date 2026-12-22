@@ -1,0 +1,135 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, recorded DOCX \u2192 ODT and independent DOCX/PDF rereads. Edited ODT changes only Robin \u2192 Morgan; choices and identity remain unchanged.",
+  "archiveSha256": "072668883ca9efe4df80acb038ada01e66d90815c162a63d3fde8ab0beac2254",
+  "cases": [
+    {
+      "name": "combo",
+      "sha256": "420cc4d6c92ffc386c6ff63876bf530a59e3d115b8027628f1a0d292ac549e9b",
+      "odtSha256": "bcb699f459a7d6a216b4063fca630155484e2df73dd99481461d3889bcab6fb9",
+      "controls": [
+        {
+          "attributes": {
+            "combobox": "true",
+            "dropdown": "true",
+            "alias": "Recipient combo",
+            "tag": "recipient-tag",
+            "id": "12345"
+          },
+          "choices": [
+            {
+              "display-text": "Alex",
+              "value": "A"
+            },
+            {
+              "display-text": "Sam",
+              "value": "S"
+            },
+            {
+              "display-text": "Taylor",
+              "value": "T"
+            }
+          ],
+          "text": "Robin"
+        }
+      ],
+      "pdf": {
+        "value": "Robin",
+        "type": "ComboBox",
+        "flags": 393216,
+        "choices": [
+          "Alex",
+          "Sam",
+          "Taylor"
+        ]
+      }
+    },
+    {
+      "name": "combo-selected",
+      "sha256": "7098bab67388acbeea6af88bd409e12ddb688738758462109a7e322ab50c0bdd",
+      "odtSha256": "e21914a42a740678752dd18b6d18c5087aaa58ad0e5610969f8919c328f94e6c",
+      "controls": [
+        {
+          "attributes": {
+            "combobox": "true",
+            "dropdown": "true",
+            "alias": "Recipient combo",
+            "tag": "recipient-tag",
+            "id": "12345"
+          },
+          "choices": [
+            {
+              "display-text": "Alex",
+              "value": "A"
+            },
+            {
+              "display-text": "Sam",
+              "value": "S"
+            },
+            {
+              "display-text": "Taylor",
+              "value": "T"
+            }
+          ],
+          "text": "Taylor"
+        }
+      ],
+      "pdf": {
+        "value": "Taylor",
+        "type": "ComboBox",
+        "flags": 393216,
+        "choices": [
+          "Alex",
+          "Sam",
+          "Taylor"
+        ]
+      }
+    },
+    {
+      "name": "combo-edited",
+      "sha256": "5ba46bc3b7891e881f251c0cc9f7bb7e13ba3a3fb94c678e625f8a8c8242dee5",
+      "odtSha256": "5575a1a153b74094ca3695c40eefa330767cf7f89e6584cc000779aee2d2f949",
+      "controls": [
+        {
+          "attributes": {
+            "combobox": "true",
+            "dropdown": "true",
+            "alias": "Recipient combo",
+            "tag": "recipient-tag",
+            "id": "12345"
+          },
+          "choices": [
+            {
+              "display-text": "Alex",
+              "value": "A"
+            },
+            {
+              "display-text": "Sam",
+              "value": "S"
+            },
+            {
+              "display-text": "Taylor",
+              "value": "T"
+            }
+          ],
+          "text": "Morgan"
+        }
+      ],
+      "pdf": {
+        "value": "Morgan",
+        "type": "ComboBox",
+        "flags": 393216,
+        "choices": [
+          "Alex",
+          "Sam",
+          "Taylor"
+        ]
+      }
+    },
+    {
+      "name": "plain",
+      "sha256": "aef74d7f03118a79308954ddff62447c43117dec712ee92f6b9b2f31a06c7e76",
+      "odtSha256": "be30e9fc112bf609d02062d3bdbcc39ebfc79aa7de4a5b71aea99f0aaf816af3",
+      "controls": []
+    }
+  ]
+}

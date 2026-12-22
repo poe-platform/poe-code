@@ -586,9 +586,22 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const token = await xml.token(index);
                 if (token.kind !== "start-name") continue;
                 const name = await xml.name(token.range);
-                if (!["alias", "tag", "id", "text", "richText", "rPr", "lock", "placeholder", "showingPlcHdr", "dataBinding", "temporary", "color", "appearance", "tabIndex"].includes(name)) supported = false;
+                if (!["alias", "tag", "id", "comboBox", "text", "richText", "rPr", "lock", "placeholder", "showingPlcHdr", "dataBinding", "temporary", "color", "appearance", "tabIndex"].includes(name)) supported = false;
                 for await (const property of xml.elements(index, properties.end, [name], true)) {
                   if (name === "text") control.plain = true;
+                  if (name === "comboBox") {
+                    const entries = new RetainedSpans(storage, signal);
+                    for await (const item of xml.elements(property.open + 1, property.end, ["listItem"], true)) {
+                      const bytes = new Uint8Array(32), view = new DataView(bytes.buffer);
+                      for (const [index, name] of ["displayText", "value"].entries()) {
+                        const value = await xml.attribute(item, name);
+                        const span = value ? await retain(xml.xml.value(value, true)) : await literal("");
+                        view.setFloat64(index * 16, span.position); view.setFloat64(index * 16 + 8, span.size);
+                      }
+                      await entries.add({position: await storage.append(bytes), size: bytes.length});
+                    }
+                    control.combo = await entries.finish();
+                  }
                   if (name === "alias" || name === "tag" || name === "id") {
                     const value = await xml.attribute(property, "val");
                     if (value) control[name] = await retain(xml.xml.value(value, true));

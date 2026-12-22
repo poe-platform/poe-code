@@ -247,4 +247,4 @@ export interface RetainedRectangle {
 /** Editable control values and metadata remain in caller storage. */
 export interface RetainedContentControl {value: SofficeSnapshot; choices?: SofficeSnapshot | undefined; dateFormat?: SofficeSnapshot | undefined; description?: SofficeSnapshot | undefined}
 
-export interface RetainedTextControl {source: number; plain: boolean; alias?: SofficeSnapshot; tag?: SofficeSnapshot; id?: SofficeSnapshot}
+export interface RetainedTextControl {source: number; plain: boolean; combo?: SofficeSnapshot; alias?: SofficeSnapshot; tag?: SofficeSnapshot; id?: SofficeSnapshot}

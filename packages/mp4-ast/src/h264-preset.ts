@@ -2,6 +2,7 @@ import { encodeH264Preset } from "@poe-code/media-codecs";
 import { rgbaToYuv420p } from "./binary.js";
 import { annexBToAvcc, buildAvcC, parseAvcC, parseH264Sps } from "./codecs.js";
 import { MediaBudgetTracker, type MediaTrack, type MediaSample } from "./types.js";
+import { resampleChroma } from "./h264-chroma.js";
 
 /** Encode decoded video with an x264 preset before passing it to any H.264 muxer. */
 export function encodeH264PresetTrack(
@@ -34,8 +35,11 @@ export function encodeH264PresetTrack(
       const size = width * height * sampleBytes;
       const chromaSize = size >> (horizontalShift + verticalShift);
       // Avoid a lossy YUV -> RGB -> YUV round trip, especially for QP 0.
-      const planes = native && nativeFormats[native.format] === pixelFormat && native.rgba === frame.data && native.width === width && native.height === height
+      const retained = native && native.rgba === frame.data && native.width === width && native.height === height;
+      const planes = retained && nativeFormats[native.format] === pixelFormat
         ? { y: native.pixels.subarray(0, size), u: native.pixels.subarray(size, size + chromaSize), v: native.pixels.subarray(size + chromaSize) }
+        : retained && sampleBytes === 1 && [0, 4, 5].includes(native.format)
+        ? resampleChroma(native, width >> horizontalShift, height >> verticalShift, budget)
         : rgbaToYuv420p(frame.data, width, height, width, height, horizontalShift, verticalShift);
       if (sampleBytes === 2 && planes.y.length !== size) {
         for (const key of ["y", "u", "v"] as const) {

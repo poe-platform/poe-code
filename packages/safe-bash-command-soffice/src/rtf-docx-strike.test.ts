@@ -47,11 +47,9 @@ it(`preserves recorded RTF DOCX single-strike scope: ${sample.name} (${route})`,
     const result = route === "sync" ? runSofficeCliSync(args, files) : await runSofficeFileCli(args, {filesystem: fs, ...sinks});
     assert.equal(result.exitCode, 0);
     const bytes = route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx"), actual = inspect(bytes), before = inspectXml(sample.baselineXml);
-    // Existing parser clears either mode on either zero control. Retain both exact
-    // residuals and the full reference modes; this writer change does not fix import.
-    if (sample.name === "strike-single-then-double-zero" || sample.name === "strike-double-then-single-zero") {
-      const referenceMode = sample.name === "strike-single-then-double-zero" ? "single" : "double";
-      assert.equal(sample.runs.filter(r => r.strike === referenceMode).map(r => r.text).join(""), "SAMPLE");
+    // The parser retains double strike here; DOCX double-strike export remains separate.
+    if (sample.name === "strike-double-then-single-zero") {
+      assert.equal(sample.runs.filter(r => r.strike === "double").map(r => r.text).join(""), "SAMPLE");
       assert.deepEqual(actual, before);
       assert.ok(actual.paragraphs.flatMap(p => p.characters).every(c => !c.strike));
       assert.equal(hash(bytes), route === "file" ? sample.baselineFileSHA256 : sample.baselineSHA256);

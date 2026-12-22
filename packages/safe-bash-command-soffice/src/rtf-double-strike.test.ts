@@ -75,7 +75,7 @@ for (const [kind, family, size, offsets, width, scoped] of [
   }
   const glyphs = actual.glyphs.filter(g => kind === "body" || (kind === "header" ? g.baselineY > 720 : g.baselineY < 72));
   assert.equal(glyphs.map(g => g.unicode).join(""), scoped ? "ABCDEFGHIJKLM" : "Before Two Words After");
-  const counts = scoped ? [0, 2, 0, 2, 0, 2, 0, 2, 0, 2, 1, 2, 0] : [..."Before Two Words After"].map((_, i) => i >= 7 && i < 16 ? 2 : 0);
+  const counts = scoped ? [0, 2, 0, 2, 0, 2, 2, 2, 0, 2, 1, 2, 0] : [..."Before Two Words After"].map((_, i) => i >= 7 && i < 16 ? 2 : 0);
   assert.ok(actual.paths.every(path => path.segments.length === 2 && path.segments[0]?.kind === "move" && path.segments[1]?.kind === "line" && path.segments[0].y === path.segments[1].y));
   for (const glyph of actual.glyphs) {
     const middle = glyph.matrix[4] + glyph.advanceWidth / 2;

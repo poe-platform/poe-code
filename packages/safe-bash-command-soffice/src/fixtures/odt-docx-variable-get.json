@@ -1,0 +1,137 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "cases": [
+    {
+      "id": "odt-docx-variable-text-arial-visible-get",
+      "sha256": "7c4fd0c6c68ebe47720f8ef548b04ed68f4f21aba0a988febda7a8d89ac271a0",
+      "font": "Arial",
+      "paragraph": "Get: OldGet end.",
+      "fields": [
+        {
+          "instruction": " REF \"AuditVar\" ",
+          "result": "OldGet",
+          "start": 5
+        }
+      ],
+      "reopened": "DocStartSet: CurrentValue end.Get: CurrentValue end.DocEnd"
+    },
+    {
+      "id": "odt-docx-variable-text-arial-hidden-get",
+      "sha256": "917ce41785755cb94c6f0c4a543ba76300699a7f64f7733ac6e6a061e1c037f4",
+      "font": "Arial",
+      "paragraph": "Get: OldGet end.",
+      "fields": [
+        {
+          "instruction": " REF \"AuditVar\" ",
+          "result": "OldGet",
+          "start": 5
+        }
+      ],
+      "reopened": "DocStartSet:  end.Get: CurrentValue end.DocEnd"
+    },
+    {
+      "id": "odt-docx-variable-text-times-visible-get",
+      "sha256": "14119f785fca1b7ced7bc3018dbab9b0a2ffac4c3a1ecf66794fb92684463bd7",
+      "font": "Times New Roman",
+      "paragraph": "Get: OldGet end.",
+      "fields": [
+        {
+          "instruction": " REF \"AuditVar\" ",
+          "result": "OldGet",
+          "start": 5
+        }
+      ],
+      "reopened": "DocStartSet: CurrentValue end.Get: CurrentValue end.DocEnd"
+    },
+    {
+      "id": "odt-docx-variable-text-times-hidden-get",
+      "sha256": "cad30b0e88de135271f5a83d98b07c352964e47b2df2d721f05c176d9f64866f",
+      "font": "Times New Roman",
+      "paragraph": "Get: OldGet end.",
+      "fields": [
+        {
+          "instruction": " REF \"AuditVar\" ",
+          "result": "OldGet",
+          "start": 5
+        }
+      ],
+      "reopened": "DocStartSet:  end.Get: CurrentValue end.DocEnd"
+    },
+    {
+      "id": "odt-docx-variable-text-courier-visible-get",
+      "sha256": "45bca44a34d0883e90df2261c8256bde29d2fb8c16ede3d853b31301d88fa92d",
+      "font": "Courier New",
+      "paragraph": "Get: OldGet end.",
+      "fields": [
+        {
+          "instruction": " REF \"AuditVar\" ",
+          "result": "OldGet",
+          "start": 5
+        }
+      ],
+      "reopened": "DocStartSet: CurrentValue end.Get: CurrentValue end.DocEnd"
+    },
+    {
+      "id": "odt-docx-variable-text-courier-hidden-get",
+      "sha256": "c574fe1cc65e7e95019abf3314463eb863a8319e6c1f4cb89c8536fe80fc1aad",
+      "font": "Courier New",
+      "paragraph": "Get: OldGet end.",
+      "fields": [
+        {
+          "instruction": " REF \"AuditVar\" ",
+          "result": "OldGet",
+          "start": 5
+        }
+      ],
+      "reopened": "DocStartSet:  end.Get: CurrentValue end.DocEnd"
+    },
+    {
+      "id": "odt-docx-variable-number-arial-visible-get",
+      "sha256": "37d690d58575e951d73e5f74f137c86142a60a794b4f8e69f3478d72614d25b7",
+      "font": "Arial",
+      "paragraph": "Get: 3.50 end.",
+      "fields": [],
+      "reopened": "DocStartSet: 2.50 end.Get: 3.50 end.DocEnd"
+    },
+    {
+      "id": "odt-docx-variable-number-arial-hidden-get",
+      "sha256": "b5d4b3d542242492082afecb47c1e5ef080377ae89f5c93e7b7eb4897e3fac77",
+      "font": "Arial",
+      "paragraph": "Get: 3.50 end.",
+      "fields": [],
+      "reopened": "DocStartSet:  end.Get: 3.50 end.DocEnd"
+    },
+    {
+      "id": "odt-docx-variable-number-times-visible-get",
+      "sha256": "e24aaa3efb3b5fa303501cc61ff364c3ae5d9248303f4017fb159a07c6b08cb0",
+      "font": "Times New Roman",
+      "paragraph": "Get: 3.50 end.",
+      "fields": [],
+      "reopened": "DocStartSet: 2.50 end.Get: 3.50 end.DocEnd"
+    },
+    {
+      "id": "odt-docx-variable-number-times-hidden-get",
+      "sha256": "816fd55a0e9b694243c85f997f9cc81ab467666795994591ed35f3645c403592",
+      "font": "Times New Roman",
+      "paragraph": "Get: 3.50 end.",
+      "fields": [],
+      "reopened": "DocStartSet:  end.Get: 3.50 end.DocEnd"
+    },
+    {
+      "id": "odt-docx-variable-number-courier-visible-get",
+      "sha256": "0d9dfe2fb98d104ecec2ea5e13d1ba365e9b5e3ec0c028bb2e85ecf6004ce29c",
+      "font": "Courier New",
+      "paragraph": "Get: 3.50 end.",
+      "fields": [],
+      "reopened": "DocStartSet: 2.50 end.Get: 3.50 end.DocEnd"
+    },
+    {
+      "id": "odt-docx-variable-number-courier-hidden-get",
+      "sha256": "1a5822732fc81c11a2a04b67afebbebfd654ca5e7a3dca075d52ae370e0cddc4",
+      "font": "Courier New",
+      "paragraph": "Get: 3.50 end.",
+      "fields": [],
+      "reopened": "DocStartSet:  end.Get: 3.50 end.DocEnd"
+    }
+  ]
+}

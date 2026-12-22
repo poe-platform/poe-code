@@ -419,16 +419,28 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const insertions = docx ? await retainOdtDocxInsertions(xml, storage, signal) : undefined;
   let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
-    if (token.kind === "start-name" && ["text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:variable-set", "text:word-count", "text:page-number", "text:page-count", "text:character-count", "text:paragraph-count", "text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator", "text:user-defined", "text:editing-cycles", "text:editing-duration", "text:time", "text:date", "text:creation-date", "text:modification-date", "text:print-date", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
+    if (token.kind === "start-name" && ["text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:variable-set", "text:variable-get", "text:word-count", "text:page-number", "text:page-count", "text:character-count", "text:paragraph-count", "text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator", "text:user-defined", "text:editing-cycles", "text:editing-duration", "text:time", "text:date", "text:creation-date", "text:modification-date", "text:print-date", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
   }
   const bookmarkEnds = new SpanMap(storage, signal);
   const commentEnds = new SpanMap(storage, signal);
+  const variableTypes = new SpanMap(storage, signal);
   if (docx) {
     // Record named ends before writing starts: a named point comment has no end.
-    let annotationEnd = false, attribute = "";
+    let annotationEnd = false, declaration = false, attribute = "", type = "";
+    let variable: SofficeSnapshot | undefined;
     for await (const token of xml.tokens()) {
       signal.throwIfAborted();
-      if (token.kind === "start-name") annotationEnd = await name(token) === "office:annotation-end";
+      if (token.kind === "start-name") {
+        const tag = await name(token);
+        annotationEnd = tag === "office:annotation-end";
+        declaration = tag === "text:variable-decl";
+        variable = undefined; type = "";
+      }
+      if (declaration && token.kind === "attribute-value") {
+        if (attribute === "text:name") variable = await retainXmlText(storage, xml.read(token.range), signal, false);
+        if (attribute === "office:value-type" && token.range.length <= 32) for await (const bytes of xml.value(token.range, true)) type += decoder.decode(bytes);
+      }
+      if (declaration && token.kind === "start-end" && variable?.size) await variableTypes.set(variable, {position: 0, size: Number(type === "string")});
       if (token.kind === "attribute-name") attribute = await name(token);
       if (annotationEnd && token.kind === "attribute-value" && attribute === "office:name") {
         const key = await retainXmlText(storage, xml.read(token.range), signal, false);
@@ -627,7 +639,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           if (kind === "text:bookmark") await add(span);
           else await bookmarkEnds.set(bookmark, span);
         }
-      } else if (token.kind === "start-name" && await name(token) === "text:variable-set") {
+      } else if (token.kind === "start-name" && ["text:variable-set", "text:variable-get"].includes(await name(token))) {
+        const tag = await name(token), setter = tag === "text:variable-set";
         let attribute = "", type = "", display = "", empty = false;
         let variable: SofficeSnapshot | undefined, value: SofficeSnapshot | undefined;
         for (;;) {
@@ -647,27 +660,29 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
             if (attribute === "text:display") for await (const bytes of xml.value(part.range, true)) display += decoder.decode(bytes);
           }
         }
-        if (!empty && display === "none") for (;;) {
+        if (setter && !empty && display === "none") for (;;) {
           signal.throwIfAborted();
           const next = await tokens.next();
-          if (next.done || next.value.kind === "end-name" && await name(next.value) === "text:variable-set") break;
+          if (next.done || next.value.kind === "end-name" && await name(next.value) === tag) break;
         }
-        // Visible numeric assignments retain their existing literal presentation.
-        if (type !== "string" || !variable?.size || !value) continue;
+        if (setter && variable?.size) await variableTypes.set(variable, {position: 0, size: Number(type === "string")});
+        if (!setter && !type && variable && (await variableTypes.get(variable))?.size === 1) type = "string";
+        // Numeric assignments and getters retain their literal presentation.
+        if (type !== "string" || !variable?.size || setter && !value) continue;
         const first = count, bodySize = size, bodyWordStart: boolean = wordStart;
-        if (!empty && display !== "none") await docxRuns("text:variable-set", deleted);
+        if (!empty && (!setter || display !== "none")) await docxRuns(tag, deleted);
         const cached = await collect(first, size - bodySize);
         count = first; size = bodySize;
-        if (display === "none") wordStart = bodyWordStart;
-        const id = bookmarkCount++;
+        if (setter && display === "none") wordStart = bodyWordStart;
+        const id = setter ? bookmarkCount++ : undefined;
         // SET is an assignment, not displayed text. Writer follows visible
         // assignments with REF even though this duplicates the raw cached text.
-        for (const field of display === "none" ? ["SET"] : ["SET", "REF"]) {
+        for (const field of !setter ? ["REF"] : display === "none" ? ["SET"] : ["SET", "REF"]) {
           await markup("<w:r>"); await runProperties(token.range.start);
           await markup('<w:fldChar w:fldCharType="begin"/></w:r><w:r>');
           await runProperties(token.range.start);
           await markup(`<w:instrText xml:space="preserve"> ${field} `);
-          for (const [index, operand] of (field === "SET" ? [variable, value] : [variable]).entries()) {
+          for (const [index, operand] of (field === "SET" ? [variable, value!] : [variable]).entries()) {
             const quoted = field === "REF" || index === 1;
             if (index) await markup(" ");
             if (quoted) await markup('&quot;');

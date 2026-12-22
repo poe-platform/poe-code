@@ -1,0 +1,259 @@
+{
+  "oracle": "@matbee/libreoffice-converter@2.7.2",
+  "cases": [
+    {
+      "file": "odt-picture-draw-effects-jpeg-baseline.odt",
+      "sha256": "f91eafa41a0ca0f538f8ee57998887a81cace18631e0703a52528f6952d849b4",
+      "glow": null,
+      "effectOrder": []
+    },
+    {
+      "file": "odt-picture-draw-effects-jpeg-combined.odt",
+      "sha256": "06131be099baaea54b57bb671cf57014648a349d533e372b09ad9966afac3427",
+      "glow": {
+        "radius": "50760",
+        "color": "c02040",
+        "alpha": "50000"
+      },
+      "effectOrder": [
+        "glow",
+        "softEdge"
+      ]
+    },
+    {
+      "file": "odt-picture-draw-effects-jpeg-glow0.odt",
+      "sha256": "e0b1dad73cbe31a4f231a6841efe80beffe2708799ce003550585855d5f2b4cc",
+      "glow": null,
+      "effectOrder": []
+    },
+    {
+      "file": "odt-picture-draw-effects-jpeg-glow2.odt",
+      "sha256": "734a5bdb89316ab3fa86a25eed4a2109038022fe71f8429e0686fda78993b593",
+      "glow": {
+        "radius": "25560",
+        "color": "c02040",
+        "alpha": null
+      },
+      "effectOrder": [
+        "glow"
+      ]
+    },
+    {
+      "file": "odt-picture-draw-effects-jpeg-glow4-blue.odt",
+      "sha256": "251137d0112870f24e409c64b6282d9410926a8439c7da91264bd5d4d3384a75",
+      "glow": {
+        "radius": "50760",
+        "color": "2040c0",
+        "alpha": null
+      },
+      "effectOrder": [
+        "glow"
+      ]
+    },
+    {
+      "file": "odt-picture-draw-effects-jpeg-glow4-trans100.odt",
+      "sha256": "4326b00e0f77db892c225ccc8cb0317a50f28639fefb7fa2e0e132f3b0c9cc06",
+      "glow": {
+        "radius": "50760",
+        "color": "c02040",
+        "alpha": "0"
+      },
+      "effectOrder": [
+        "glow"
+      ]
+    },
+    {
+      "file": "odt-picture-draw-effects-jpeg-glow4-trans25.odt",
+      "sha256": "1ec44b9461e9d07b8b7ca0fa9a694bd9773fab27f275088e58cea8b2b2400d7c",
+      "glow": {
+        "radius": "50760",
+        "color": "c02040",
+        "alpha": "75000"
+      },
+      "effectOrder": [
+        "glow"
+      ]
+    },
+    {
+      "file": "odt-picture-draw-effects-jpeg-glow4-trans50.odt",
+      "sha256": "0f431e484ab1917135062616b85923e19148ad6b7a8bf9c98c9559670ba79c94",
+      "glow": {
+        "radius": "50760",
+        "color": "c02040",
+        "alpha": "50000"
+      },
+      "effectOrder": [
+        "glow"
+      ]
+    },
+    {
+      "file": "odt-picture-draw-effects-jpeg-glow4.odt",
+      "sha256": "d66eed08eb7ca7cef1a7e0d5952d6c9d8215f9fd93ebaa2c66c92ff67d2b4e0b",
+      "glow": {
+        "radius": "50760",
+        "color": "c02040",
+        "alpha": null
+      },
+      "effectOrder": [
+        "glow"
+      ]
+    },
+    {
+      "file": "odt-picture-draw-effects-jpeg-soft0.odt",
+      "sha256": "21e98c56e9872413e9e0c8d9c4ddcb7c33b2e0731515d59da5b6fba5eaef7f90",
+      "glow": null,
+      "effectOrder": []
+    },
+    {
+      "file": "odt-picture-draw-effects-jpeg-soft1.odt",
+      "sha256": "6d3b2f9df8e76f8a569254c5138906bde9cb98321c9e36767ff47b767c0a5c60",
+      "glow": null,
+      "effectOrder": [
+        "softEdge"
+      ]
+    },
+    {
+      "file": "odt-picture-draw-effects-jpeg-soft2.odt",
+      "sha256": "bf21c155a7341a13b48970d201237bbbdb26ccc47d8b9d21275dd5434f1792bf",
+      "glow": null,
+      "effectOrder": [
+        "softEdge"
+      ]
+    },
+    {
+      "file": "odt-picture-draw-effects-jpeg-soft4.odt",
+      "sha256": "b25c53df4415cb2480bd8025c2e16c71ff11ce0b1fbd9ff1bec424c796a8a810",
+      "glow": null,
+      "effectOrder": [
+        "softEdge"
+      ]
+    },
+    {
+      "file": "odt-picture-draw-effects-png-baseline.odt",
+      "sha256": "464a2822d86a4ed1d540e3c7308b05015dfab27e32d0bcc6db84bc0175c55d1c",
+      "glow": null,
+      "effectOrder": []
+    },
+    {
+      "file": "odt-picture-draw-effects-png-combined.odt",
+      "sha256": "139326807f7fe7136c0034a53dfd322823ad06ec65db1dffc186521403647c39",
+      "glow": {
+        "radius": "50760",
+        "color": "c02040",
+        "alpha": "50000"
+      },
+      "effectOrder": [
+        "glow",
+        "softEdge"
+      ]
+    },
+    {
+      "file": "odt-picture-draw-effects-png-glow0.odt",
+      "sha256": "378cc52c48f6a7b9ed26acabd1d4b31cf9c0a00b11daa380a5de123973bac0bc",
+      "glow": null,
+      "effectOrder": []
+    },
+    {
+      "file": "odt-picture-draw-effects-png-glow2.odt",
+      "sha256": "1e2e84c09da83e34744b3b9b94da50b68e8dc36ff3452b3f7eae168a034afa44",
+      "glow": {
+        "radius": "25560",
+        "color": "c02040",
+        "alpha": null
+      },
+      "effectOrder": [
+        "glow"
+      ]
+    },
+    {
+      "file": "odt-picture-draw-effects-png-glow4-blue.odt",
+      "sha256": "022a109ea23f9363ec38a75e7e26cf8c59f2131067cc009a92ed8f17fb435327",
+      "glow": {
+        "radius": "50760",
+        "color": "2040c0",
+        "alpha": null
+      },
+      "effectOrder": [
+        "glow"
+      ]
+    },
+    {
+      "file": "odt-picture-draw-effects-png-glow4-trans100.odt",
+      "sha256": "9b9e4f6e43f860a303f24b40679097ab4534ac04424662672a3696f70e112273",
+      "glow": {
+        "radius": "50760",
+        "color": "c02040",
+        "alpha": "0"
+      },
+      "effectOrder": [
+        "glow"
+      ]
+    },
+    {
+      "file": "odt-picture-draw-effects-png-glow4-trans25.odt",
+      "sha256": "278eae85bee46ef8f7af12948d2533c1d6290916e9df41168f6922b8aaba2aa7",
+      "glow": {
+        "radius": "50760",
+        "color": "c02040",
+        "alpha": "75000"
+      },
+      "effectOrder": [
+        "glow"
+      ]
+    },
+    {
+      "file": "odt-picture-draw-effects-png-glow4-trans50.odt",
+      "sha256": "11c36aaa3c590cd9ab75d1706dc2eb95d00ec12ce8cf76752f9acc315490742d",
+      "glow": {
+        "radius": "50760",
+        "color": "c02040",
+        "alpha": "50000"
+      },
+      "effectOrder": [
+        "glow"
+      ]
+    },
+    {
+      "file": "odt-picture-draw-effects-png-glow4.odt",
+      "sha256": "5c269ab7ad350757f649874c4eaf0e4a6c0eb8f78c1b2ac7ea49390c83e8a60b",
+      "glow": {
+        "radius": "50760",
+        "color": "c02040",
+        "alpha": null
+      },
+      "effectOrder": [
+        "glow"
+      ]
+    },
+    {
+      "file": "odt-picture-draw-effects-png-soft0.odt",
+      "sha256": "4e5f1fb2909a1d484583824c5c0bc01c750fd423092ff4bfb7499836e2ce44ec",
+      "glow": null,
+      "effectOrder": []
+    },
+    {
+      "file": "odt-picture-draw-effects-png-soft1.odt",
+      "sha256": "0b2e141d72a65c1488c5daba22bccfa883dc7aabf121176e0ea2ccb4c95fcbaf",
+      "glow": null,
+      "effectOrder": [
+        "softEdge"
+      ]
+    },
+    {
+      "file": "odt-picture-draw-effects-png-soft2.odt",
+      "sha256": "a87c0c73ef19caeb803f95d1b92c311a853b67131c7f639cf3ecba98ab606df7",
+      "glow": null,
+      "effectOrder": [
+        "softEdge"
+      ]
+    },
+    {
+      "file": "odt-picture-draw-effects-png-soft4.odt",
+      "sha256": "99e07bd5e4246b36eeb3ccd9d87e6f7d38765306c3441b032a8cfeb15f73df5e",
+      "glow": null,
+      "effectOrder": [
+        "softEdge"
+      ]
+    }
+  ]
+}

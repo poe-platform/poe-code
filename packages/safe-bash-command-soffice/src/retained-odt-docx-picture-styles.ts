@@ -68,13 +68,29 @@ export async function retainOdtDocxPictureStyles(xml: RetainedXml, storage: Page
             view.setFloat64(96, alpha === 255 ? 100000 : Math.trunc(alpha / 2.55) * 1000);
           }
         }
-        // Parentless automatic graphic styles identify Draw pictures, whose shadows
-        // retain independent offsets and opacity without reserving Writer frame space.
+        // Parentless automatic graphic styles identify Draw pictures. Their effects
+        // retain editable metadata without reserving Writer frame space.
         if (!(await attribute(style, "parent-style-name"))?.size) {
           const value = async (name: string) => {
             const span = await attribute(properties, name);
             return span && new TextDecoder().decode(await storage.read(span.position, span.size));
           };
+          let effects = "";
+          const glow = await value("loext:glow-radius");
+          if (glow) {
+            // Draw imports lengths as hundredths of a millimetre before EMU export.
+            const points = odtLength(glow), radius = Math.round(points * 2540 / 72) * 360;
+            if (points < 0 || !Number.isSafeInteger(radius) || radius > 27273042316900) throw new Error("Invalid ODT glow radius");
+            if (radius) {
+              const color = (await value("loext:glow-color") ?? "#000000").toLowerCase();
+              if (color.length !== 7 || color[0] !== "#" || [...color.slice(1)].some(c => !"0123456789abcdef".includes(c))) throw new Error("Invalid ODT glow color");
+              const transparency = await value("loext:glow-transparency") ?? "0%";
+              const percent = Number(transparency.slice(0, -1));
+              if (!transparency.endsWith("%") || !transparency.slice(0, -1).trim() || !Number.isFinite(percent) || percent < 0 || percent > 100) throw new Error("Invalid ODT glow transparency");
+              const alpha = (100 - Math.round(percent)) * 1000;
+              effects += `<a:glow rad="${radius}"><a:srgbClr val="${color.slice(1)}">${alpha === 100000 ? "" : `<a:alpha val="${alpha}"/>`}</a:srgbClr></a:glow>`;
+            }
+          }
           if (await value("draw:shadow") === "visible") {
             const blur = odtLength(await value("shadow-blur") ?? "0pt");
             // Draw stores the blur radius in hundredths of a millimeter before EMU export.
@@ -94,7 +110,10 @@ export async function retainOdtDocxPictureStyles(xml: RetainedXml, storage: Page
             const percent = Number(opacity.slice(0, -1));
             if (!opacity.endsWith("%") || !Number.isFinite(percent) || percent < 0 || percent > 100) throw new Error("Invalid ODT shadow opacity");
             const alpha = Math.round(percent) * 1000;
-            const effect = new TextEncoder().encode(`<a:effectLst><a:outerShdw dist="${distance}" dir="${direction}" blurRad="${blurRadius}" rotWithShape="0"><a:srgbClr val="${color.slice(1)}">${alpha === 100000 ? "" : `<a:alpha val="${alpha}"/>`}</a:srgbClr></a:outerShdw></a:effectLst>`);
+            effects += `<a:outerShdw dist="${distance}" dir="${direction}" blurRad="${blurRadius}" rotWithShape="0"><a:srgbClr val="${color.slice(1)}">${alpha === 100000 ? "" : `<a:alpha val="${alpha}"/>`}</a:srgbClr></a:outerShdw>`;
+          }
+          if (effects) {
+            const effect = new TextEncoder().encode(`<a:effectLst>${effects}</a:effectLst>`);
             view.setFloat64(104, await storage.append(effect));
             view.setFloat64(112, effect.length);
           }

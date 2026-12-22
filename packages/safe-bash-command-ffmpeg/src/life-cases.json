@@ -1,0 +1,617 @@
+[
+  {
+    "case": {
+      "command": "ffmpeg",
+      "name": "16x8/life-full",
+      "operation": "full",
+      "filter": "life",
+      "files": {},
+      "args": [
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "life=size=16x8:rate=4:random_fill_ratio=1:random_seed=42",
+        "-frames:v",
+        "4",
+        "-pix_fmt",
+        "rgb24",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "ratio": 1,
+      "seed": 42,
+      "limits": {
+        "maxFrames": 8,
+        "maxPixelsPerFrame": 512,
+        "maxOutputBytes": 8192,
+        "maxCpuMs": 2000,
+        "maxMemoryBytes": 8388608
+      }
+    },
+    "lit": [
+      128,
+      0,
+      0,
+      0
+    ],
+    "sha256": "faaa20646907269721d0e64169919f720d6944deb2ed5b25e6b106e63ce23eb1"
+  },
+  {
+    "case": {
+      "command": "ffmpeg",
+      "name": "16x8/life-quarter",
+      "operation": "quarter",
+      "filter": "life",
+      "files": {},
+      "args": [
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "life=size=16x8:rate=4:random_fill_ratio=0.25:random_seed=42",
+        "-frames:v",
+        "4",
+        "-pix_fmt",
+        "rgb24",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "ratio": 0.25,
+      "seed": 42,
+      "limits": {
+        "maxFrames": 8,
+        "maxPixelsPerFrame": 512,
+        "maxOutputBytes": 8192,
+        "maxCpuMs": 2000,
+        "maxMemoryBytes": 8388608
+      }
+    },
+    "lit": [
+      29,
+      34,
+      21,
+      12
+    ],
+    "sha256": "6658a91b0c59b01d4aacd6d7f338472993fd7824e6cdc93f8036fa90cbddedf1"
+  },
+  {
+    "case": {
+      "command": "ffmpeg",
+      "name": "16x8/life-half",
+      "operation": "half",
+      "filter": "life",
+      "files": {},
+      "args": [
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "life=size=16x8:rate=4:random_fill_ratio=0.5:random_seed=42",
+        "-frames:v",
+        "4",
+        "-pix_fmt",
+        "rgb24",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "ratio": 0.5,
+      "seed": 42,
+      "limits": {
+        "maxFrames": 8,
+        "maxPixelsPerFrame": 512,
+        "maxOutputBytes": 8192,
+        "maxCpuMs": 2000,
+        "maxMemoryBytes": 8388608
+      }
+    },
+    "lit": [
+      61,
+      42,
+      43,
+      42
+    ],
+    "sha256": "22b88be58b1b8cc66536fb2e0bffe0dc5f6cac5bc74aae0a204b99c3a0b50cc2"
+  },
+  {
+    "case": {
+      "command": "ffmpeg",
+      "name": "16x8/life-alternate",
+      "operation": "alternate",
+      "filter": "life",
+      "files": {},
+      "args": [
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "life=size=16x8:rate=4:random_fill_ratio=0.5:random_seed=77",
+        "-frames:v",
+        "4",
+        "-pix_fmt",
+        "rgb24",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "ratio": 0.5,
+      "seed": 77,
+      "limits": {
+        "maxFrames": 8,
+        "maxPixelsPerFrame": 512,
+        "maxOutputBytes": 8192,
+        "maxCpuMs": 2000,
+        "maxMemoryBytes": 8388608
+      }
+    },
+    "lit": [
+      69,
+      32,
+      23,
+      26
+    ],
+    "sha256": "068dc8226578ce33836ee77b4f7b3ffebd51bab7d16dcb81213fa635eb2d66dd"
+  },
+  {
+    "case": {
+      "command": "ffmpeg",
+      "name": "16x8/life-short",
+      "operation": "short",
+      "filter": "life",
+      "files": {},
+      "args": [
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "life=size=16x8:rate=4:ratio=0.5:seed=42",
+        "-frames:v",
+        "4",
+        "-pix_fmt",
+        "rgb24",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "ratio": 0.5,
+      "seed": 42,
+      "limits": {
+        "maxFrames": 8,
+        "maxPixelsPerFrame": 512,
+        "maxOutputBytes": 8192,
+        "maxCpuMs": 2000,
+        "maxMemoryBytes": 8388608
+      }
+    },
+    "lit": [
+      61,
+      42,
+      43,
+      42
+    ],
+    "sha256": "22b88be58b1b8cc66536fb2e0bffe0dc5f6cac5bc74aae0a204b99c3a0b50cc2"
+  },
+  {
+    "case": {
+      "command": "ffmpeg",
+      "name": "24x12/life-full",
+      "operation": "full",
+      "filter": "life",
+      "files": {},
+      "args": [
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "life=size=24x12:rate=4:random_fill_ratio=1:random_seed=42",
+        "-frames:v",
+        "4",
+        "-pix_fmt",
+        "rgb24",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "ratio": 1,
+      "seed": 42,
+      "limits": {
+        "maxFrames": 8,
+        "maxPixelsPerFrame": 512,
+        "maxOutputBytes": 8192,
+        "maxCpuMs": 2000,
+        "maxMemoryBytes": 8388608
+      }
+    },
+    "lit": [
+      288,
+      0,
+      0,
+      0
+    ],
+    "sha256": "ae39f64fe935833abdecab9f05b608bfb827fd0e5df8937555e7d4865687f8b8"
+  },
+  {
+    "case": {
+      "command": "ffmpeg",
+      "name": "24x12/life-quarter",
+      "operation": "quarter",
+      "filter": "life",
+      "files": {},
+      "args": [
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "life=size=24x12:rate=4:random_fill_ratio=0.25:random_seed=42",
+        "-frames:v",
+        "4",
+        "-pix_fmt",
+        "rgb24",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "ratio": 0.25,
+      "seed": 42,
+      "limits": {
+        "maxFrames": 8,
+        "maxPixelsPerFrame": 512,
+        "maxOutputBytes": 8192,
+        "maxCpuMs": 2000,
+        "maxMemoryBytes": 8388608
+      }
+    },
+    "lit": [
+      70,
+      80,
+      66,
+      67
+    ],
+    "sha256": "3a8e14936f4b54b521a8f3f020c21eca66eae311bc82a77a6d4c1ec5fe6534c3"
+  },
+  {
+    "case": {
+      "command": "ffmpeg",
+      "name": "24x12/life-half",
+      "operation": "half",
+      "filter": "life",
+      "files": {},
+      "args": [
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "life=size=24x12:rate=4:random_fill_ratio=0.5:random_seed=42",
+        "-frames:v",
+        "4",
+        "-pix_fmt",
+        "rgb24",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "ratio": 0.5,
+      "seed": 42,
+      "limits": {
+        "maxFrames": 8,
+        "maxPixelsPerFrame": 512,
+        "maxOutputBytes": 8192,
+        "maxCpuMs": 2000,
+        "maxMemoryBytes": 8388608
+      }
+    },
+    "lit": [
+      141,
+      87,
+      74,
+      84
+    ],
+    "sha256": "5cc649fa2ea05811ac3dadc39bac4ddcec7ab68c3f0441acec1222582155136d"
+  },
+  {
+    "case": {
+      "command": "ffmpeg",
+      "name": "24x12/life-alternate",
+      "operation": "alternate",
+      "filter": "life",
+      "files": {},
+      "args": [
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "life=size=24x12:rate=4:random_fill_ratio=0.5:random_seed=77",
+        "-frames:v",
+        "4",
+        "-pix_fmt",
+        "rgb24",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "ratio": 0.5,
+      "seed": 77,
+      "limits": {
+        "maxFrames": 8,
+        "maxPixelsPerFrame": 512,
+        "maxOutputBytes": 8192,
+        "maxCpuMs": 2000,
+        "maxMemoryBytes": 8388608
+      }
+    },
+    "lit": [
+      153,
+      75,
+      64,
+      57
+    ],
+    "sha256": "b11a5b30ab9dd0698fdc6d4f8c69b7b65bec6535aaecc51c6df4aa6bc5a2f219"
+  },
+  {
+    "case": {
+      "command": "ffmpeg",
+      "name": "24x12/life-short",
+      "operation": "short",
+      "filter": "life",
+      "files": {},
+      "args": [
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "life=size=24x12:rate=4:ratio=0.5:seed=42",
+        "-frames:v",
+        "4",
+        "-pix_fmt",
+        "rgb24",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "ratio": 0.5,
+      "seed": 42,
+      "limits": {
+        "maxFrames": 8,
+        "maxPixelsPerFrame": 512,
+        "maxOutputBytes": 8192,
+        "maxCpuMs": 2000,
+        "maxMemoryBytes": 8388608
+      }
+    },
+    "lit": [
+      141,
+      87,
+      74,
+      84
+    ],
+    "sha256": "5cc649fa2ea05811ac3dadc39bac4ddcec7ab68c3f0441acec1222582155136d"
+  },
+  {
+    "case": {
+      "command": "ffmpeg",
+      "name": "32x16/life-full",
+      "operation": "full",
+      "filter": "life",
+      "files": {},
+      "args": [
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "life=size=32x16:rate=4:random_fill_ratio=1:random_seed=42",
+        "-frames:v",
+        "4",
+        "-pix_fmt",
+        "rgb24",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "ratio": 1,
+      "seed": 42,
+      "limits": {
+        "maxFrames": 8,
+        "maxPixelsPerFrame": 512,
+        "maxOutputBytes": 8192,
+        "maxCpuMs": 2000,
+        "maxMemoryBytes": 8388608
+      }
+    },
+    "lit": [
+      512,
+      0,
+      0,
+      0
+    ],
+    "sha256": "7b7cf7e6ef81aa42120074677c6621ce1faf66e1d2fc771fca0680cdc87f914e"
+  },
+  {
+    "case": {
+      "command": "ffmpeg",
+      "name": "32x16/life-quarter",
+      "operation": "quarter",
+      "filter": "life",
+      "files": {},
+      "args": [
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "life=size=32x16:rate=4:random_fill_ratio=0.25:random_seed=42",
+        "-frames:v",
+        "4",
+        "-pix_fmt",
+        "rgb24",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "ratio": 0.25,
+      "seed": 42,
+      "limits": {
+        "maxFrames": 8,
+        "maxPixelsPerFrame": 512,
+        "maxOutputBytes": 8192,
+        "maxCpuMs": 2000,
+        "maxMemoryBytes": 8388608
+      }
+    },
+    "lit": [
+      133,
+      154,
+      129,
+      120
+    ],
+    "sha256": "4bcc51d1bd3e9555850c616d48e791a35200f415a71f818e8f4dcf8053be0bce"
+  },
+  {
+    "case": {
+      "command": "ffmpeg",
+      "name": "32x16/life-half",
+      "operation": "half",
+      "filter": "life",
+      "files": {},
+      "args": [
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "life=size=32x16:rate=4:random_fill_ratio=0.5:random_seed=42",
+        "-frames:v",
+        "4",
+        "-pix_fmt",
+        "rgb24",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "ratio": 0.5,
+      "seed": 42,
+      "limits": {
+        "maxFrames": 8,
+        "maxPixelsPerFrame": 512,
+        "maxOutputBytes": 8192,
+        "maxCpuMs": 2000,
+        "maxMemoryBytes": 8388608
+      }
+    },
+    "lit": [
+      247,
+      153,
+      158,
+      152
+    ],
+    "sha256": "3e1be500a76281a2ff6b9c0f7e086ee3291a2295dcc2efb6c77dc2f1a8ff9877"
+  },
+  {
+    "case": {
+      "command": "ffmpeg",
+      "name": "32x16/life-alternate",
+      "operation": "alternate",
+      "filter": "life",
+      "files": {},
+      "args": [
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "life=size=32x16:rate=4:random_fill_ratio=0.5:random_seed=77",
+        "-frames:v",
+        "4",
+        "-pix_fmt",
+        "rgb24",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "ratio": 0.5,
+      "seed": 77,
+      "limits": {
+        "maxFrames": 8,
+        "maxPixelsPerFrame": 512,
+        "maxOutputBytes": 8192,
+        "maxCpuMs": 2000,
+        "maxMemoryBytes": 8388608
+      }
+    },
+    "lit": [
+      263,
+      130,
+      143,
+      132
+    ],
+    "sha256": "baa22ed76ab18061c940c576a4d18cc01b69a895736275dbcaa6d56376954ae5"
+  },
+  {
+    "case": {
+      "command": "ffmpeg",
+      "name": "32x16/life-short",
+      "operation": "short",
+      "filter": "life",
+      "files": {},
+      "args": [
+        "-v",
+        "error",
+        "-f",
+        "lavfi",
+        "-i",
+        "life=size=32x16:rate=4:ratio=0.5:seed=42",
+        "-frames:v",
+        "4",
+        "-pix_fmt",
+        "rgb24",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "ratio": 0.5,
+      "seed": 42,
+      "limits": {
+        "maxFrames": 8,
+        "maxPixelsPerFrame": 512,
+        "maxOutputBytes": 8192,
+        "maxCpuMs": 2000,
+        "maxMemoryBytes": 8388608
+      }
+    },
+    "lit": [
+      247,
+      153,
+      158,
+      152
+    ],
+    "sha256": "3e1be500a76281a2ff6b9c0f7e086ee3291a2295dcc2efb6c77dc2f1a8ff9877"
+  }
+]

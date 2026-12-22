@@ -1,0 +1,74 @@
+import type { MediaBudgetTracker, MediaVideoFrame } from "@poe-code/mp4-ast";
+import { createHasher } from "safe-bash-checksum-engine";
+import { parseFilterExpression } from "./filter-expression.js";
+
+export function* renderLife(
+  width: number, height: number, frameCount: number, fps: number,
+  options: Record<string, string>, budget: MediaBudgetTracker
+): Generator<void, MediaVideoFrame[]> {
+  const ratio = parseFilterExpression(options.random_fill_ratio ?? options.ratio ?? "1/PHI", "life", { PHI: (1 + Math.sqrt(5)) / 2 });
+  const seed = Number(options.random_seed ?? options.seed ?? -1);
+  if (!Number.isFinite(ratio) || ratio < 0 || ratio > 1) throw new Error("life: invalid random_fill_ratio");
+  if (!Number.isInteger(seed) || seed < -1 || seed > 0xffffffff) throw new Error("life: invalid random_seed");
+  const count = width * height;
+  const frames: MediaVideoFrame[] = [];
+  if (frameCount === 0) return frames;
+  // Validate dimensions before allocating the two evolving grids or RNG state.
+  budget.recordFrame(width, height);
+  const workingBytes = count * 2 + 256 + 32;
+  budget.allocateMemory(workingBytes);
+  try {
+    let grid = new Uint8Array(count);
+    let next = new Uint8Array(count);
+    const state = new Uint32Array(64);
+    let digest = new Uint8Array(16);
+    const input = new Uint8Array(16);
+    const inputView = new DataView(input.buffer);
+    const randomSeed = seed === -1 ? Math.floor(Math.random() * 0x100000000) : seed;
+    // FFmpeg AVLFG seeds each four-word block from the preceding MD5 digest.
+    for (let i = 8; i < 64; i += 4) {
+      input.set(digest);
+      inputView.setUint32(0, randomSeed, true);
+      input[4] = i;
+      digest = createHasher("md5").create().update(input).digest();
+      const view = new DataView(digest.buffer, digest.byteOffset, digest.byteLength);
+      for (let j = 0; j < 4; j++) state[i + j] = view.getUint32(j * 4, true);
+    }
+    for (let pixel = 0; pixel < count; pixel++) {
+      if (pixel % 1024 === 0) { budget.checkCpu(); yield; }
+      const index = pixel & 63;
+      const random = (state[(index + 40) & 63]! + state[(index + 9) & 63]!) >>> 0;
+      state[index] = random;
+      grid[pixel] = random <= ratio * 0xffffffff ? 1 : 0;
+    }
+    for (let frame = 0; frame < frameCount; frame++) {
+      if (frame > 0) budget.recordFrame(width, height);
+      budget.allocateMemory(count * 4);
+      const data = new Uint8Array(count * 4);
+      for (let pixel = 0; pixel < count; pixel++) {
+        if (pixel % 1024 === 0) { budget.checkCpu(); yield; }
+        data[pixel * 4] = data[pixel * 4 + 1] = data[pixel * 4 + 2] = grid[pixel]! * 255;
+        data[pixel * 4 + 3] = 255;
+      }
+      frames.push({ width, height, data, ptsSeconds: frame / fps, durationSeconds: 1 / fps, keyframe: true });
+      if (frame + 1 === frameCount) break;
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const pixel = y * width + x;
+          if (pixel % 1024 === 0) { budget.checkCpu(); yield; }
+          let neighbors = 0;
+          for (let dy = -1; dy <= 1; dy++) {
+            for (let dx = -1; dx <= 1; dx++) {
+              if (dx || dy) neighbors += grid[((y + dy + height) % height) * width + (x + dx + width) % width]!;
+            }
+          }
+          next[pixel] = neighbors === 3 || (neighbors === 2 && grid[pixel] === 1) ? 1 : 0;
+        }
+      }
+      [grid, next] = [next, grid];
+    }
+    return frames;
+  } finally {
+    budget.releaseMemory(workingBytes);
+  }
+}

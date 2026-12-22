@@ -77,3 +77,44 @@ for (const stop of ["cancel", "budget"]) {
     assert.equal(reserved, 0);
   });
 }
+
+// Recorded FFmpeg 7.0.2: four identical 16x16 YUV420P frames. mestimate
+// emits three I frames; codecview changes only the four 8x8 block centers.
+for (const [filter, frames, centers] of [
+  ["codecview=mv_type=fp:frame_type=if", 4, [68, 156, 124, 56]],
+  ["mestimate=mb_size=8:search_param=4,codecview=mv_type=fp:frame_type=if", 3, [12, 100, 68, 0]],
+  ["mestimate=mb_size=8:search_param=4,codecview=mvt=bp:ft=if", 3, [12, 100, 68, 0]],
+  ["mestimate=mb_size=8:search_param=4,codecview=mvt=fp+bp:ft=if", 3, [212, 44, 12, 200]],
+  ["mestimate=mb_size=8:search_param=4,codecview=mvt=fp:ft=pf", 3, [68, 156, 124, 56]],
+  ["mestimate=mb_size=8:search_param=4,codecview=mvt=bp:ft=bf", 3, [68, 156, 124, 56]]
+] as const) {
+  test(`bundled ffmpeg selects motion vectors with ${filter}`, async () => {
+    const frame = Buffer.alloc(384);
+    for (let y = 0; y < 16; y++) {
+      for (let x = 0; x < 16; x++) frame[y * 16 + x] = 12 + (7 * x + 3 * y + x * y) % 220;
+    }
+    for (let i = 256; i < frame.length; i++) frame[i] = i % 2 ? 174 : 74;
+    const input = Buffer.concat([frame, frame, frame, frame]);
+    const expected = Buffer.from(frame);
+    for (const [i, offset] of [68, 76, 196, 204].entries()) expected[offset] = centers[i]!;
+    const fs = createMemoryFuseFileSystem();
+    let reserved = 0;
+    try {
+      await writeFuseFile(fs, "/in", input);
+      let stderr = "";
+      const result = await createFfmpegCommand().execute({
+        command: "ffmpeg", args: ["-v", "info", "-f", "rawvideo", "-pixel_format", "yuv420p",
+          "-video_size", "16x16", "-framerate", "4", "-i", "/in", "-vf", filter,
+          "-fps_mode", "passthrough", "-pix_fmt", "yuv420p", "-bitexact", "-f", "rawvideo", "/out"],
+        fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
+        stdin: (async function* () {})(), stdout: { async write() {} },
+        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+        memoryBudget: { reserve(bytes) { reserved += bytes; return () => { reserved -= bytes; }; } }
+      });
+      assert.equal(result.exitCode, 0, stderr);
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/out")), Buffer.concat(Array(frames).fill(expected)));
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in")), input);
+      assert.equal(reserved, 0);
+    } finally { await fs.destroy(); }
+  });
+}

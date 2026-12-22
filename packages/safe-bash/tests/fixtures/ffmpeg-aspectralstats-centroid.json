@@ -1,0 +1,22 @@
+{
+  "inputHex": "6400ad05560ad30dbb0fd50f1c0ec50a3606f600a6fbe4f642f32bf1e0f068f297f50cfa40ff96046e09350d790ff70f9e0e990b41071a02c0fcd3f7e9f377f1c8f0eff1cbf405f91dfe79037908850c230f04100e0f5d0c43083c03dffdcef8a2f4d8f1c6f08af10ff408f8fdfc58027907c40bb80efb0f690f110d3a09590401ffd3f96af54df2d9f03af164f316f7e2fb35017006f40a390ede0faf0fb30d260a72052500e0fa42f6d5f201f1fef0cbf232f6cdfa10005e05150aa80dab0f1b271223f21ab10fa30251f54de901e087da83d914ddcee4c9efb8fc170a5016f51fe12562274b24f81c48127b0515f8aaebb0e154db57d9f3dbdbe23eede3f94c07e413301efa2473275225d71ec5144d08e6fa24ee89e355dc60d905db11e1ceea16f777045d11431ce0234f2727268c202717130bbdfdb7f08ae587dd9fd94ada72df7be857f49d01bf0e301a9622f526c82615226a19cb0d990060f3afe7e8de14dac3d9ffdd4ae6a7f1c2fe0d0cf9171d216726352770238a1b71107403",
+  "args": [
+    "-v",
+    "error",
+    "-y",
+    "-f",
+    "s16le",
+    "-ar",
+    "8000",
+    "-ac",
+    "1",
+    "-i",
+    "/in",
+    "-af",
+    "aspectralstats=win_size=64:measure=centroid,ametadata=mode=print:file=/tags",
+    "-f",
+    "s16le",
+    "/out"
+  ],
+  "tags": "frame:0    pts:0       pts_time:0\nlavfi.aspectralstats.1.centroid=555.625\nframe:1    pts:32      pts_time:0.004\nlavfi.aspectralstats.1.centroid=433.372\nframe:2    pts:64      pts_time:0.008\nlavfi.aspectralstats.1.centroid=434.183\nframe:3    pts:96      pts_time:0.012\nlavfi.aspectralstats.1.centroid=906.717\nframe:4    pts:128     pts_time:0.016\nlavfi.aspectralstats.1.centroid=441.478\nframe:5    pts:160     pts_time:0.02\nlavfi.aspectralstats.1.centroid=441.405\n"
+}

@@ -109,6 +109,7 @@ import { docxFontFamilies } from "./docx-run-font.js";
 import { rtfPictureHex, rtfPictureSize } from "./rtf-picture.js";
 import { rtfTextSteps, type RtfTextStep } from "./rtf-text.js";
 import {docxNotesMetadata, docxNotesPrefix, rtfDocxNote} from "./rtf-docx-notes.js";
+import {rtfHtmlNote} from "./rtf-html-notes.js";
 import {htmlNoteAnchor} from "./html-note.js";
 import { catRetainedText } from "./retained-text.js";
 import { renderHtmlSvg } from "./html-image.js";
@@ -5316,6 +5317,7 @@ function renderBlocksToText(blocks: readonly DocBlock[], separator = "\n\n"): Ui
 }
 
 function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf = false, authoredFonts = false, footnotesHtml = ""): Uint8Array {
+  const noteCounters = {footnote: 0, endnote: 0};
   const spacedBefore = authoredFonts && blocks.some(block => block.kind === "paragraph" && block.spaceBefore);
   const spacedAfter = authoredFonts && blocks.some(block => block.kind === "paragraph" && block.spaceAfter);
   let html = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(title)}</title></head><body>\n`;
@@ -5342,6 +5344,14 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
           const {kind, number, paragraphs} = style.htmlNote, label = value.slice(style.start, style.end);
           text += escapeText(value.slice(offset, style.start), offset) + htmlNoteAnchor(kind, number, label);
           footnotes += `<div id="sd${kind}${number}">` + paragraphs.map((paragraph, index) => `<p>${index ? "" : htmlNoteAnchor(kind, number, label, true)}${escapeHtmlText(paragraph).replaceAll("\n", "<br>")}</p>`).join("") + "</div>\n";
+          offset = style.end;
+          continue;
+        }
+        if (rtf && style.noteId) {
+          if (uri) {text += endLink; uri = undefined; citation = undefined;}
+          const kind = style.noteKind!;
+          const label = formatNoteCounter(++noteCounters[kind], kind === "endnote" ? "lowerRoman" : "decimal");
+          text += escapeText(value.slice(offset, style.start), offset) + htmlNoteAnchor(kind, style.noteId, label);
           offset = style.end;
           continue;
         }
@@ -5460,7 +5470,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
       html += "</table>\n";
     }
   }
-  if (footnotesHtml) html += `<section role="doc-endnotes"><ol>${footnotesHtml}</ol></section>`;
+  if (footnotesHtml) html += rtf ? footnotesHtml : `<section role="doc-endnotes"><ol>${footnotesHtml}</ol></section>`;
   html += footnotes + "</body></html>\n";
   return new TextEncoder().encode(html);
 }
@@ -5537,7 +5547,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   let uriText = "";
   const dropdownFields = new Map<number, {selection: number; choices: string[]}>();
   let choices: string[] = [], choice = "";
-  const groups: number[] = [], steps = rtfTextSteps(rtfBytes.length, pdf, editable, txt), blocks: DocBlock[] = [];
+  const groups: number[] = [], steps = rtfTextSteps(rtfBytes.length, pdf, editable, txt, html), blocks: DocBlock[] = [];
   let pageSize = {width: 612, height: 792, margins: {left: 72, right: 72, top: 72, bottom: 72, header: 36, footer: 36}};
   const stories: DocxStories = {bodyFontMetrics: true, header: [], footer: [], margins: pageSize.margins};
   let story: DocxStoryContent | undefined, storyFirstLine = true, footerLineDescent = 0;
@@ -5672,7 +5682,8 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
             styles.push({start: text.length, end: text.length + 1, bold: false, italic: false, noteId: step.id, noteKind});
             text += "\ufffc";
           }
-          if (editable === "odt") {
+          if (html) footnotesHtml += rtfHtmlNote(step);
+          else if (editable === "odt") {
             if (step.kind === "footnote-start") footnotesHtml += `<li id="rtf-note-${step.id}"><p>`;
             else if (step.kind === "footnote-end") footnotesHtml += "</p></li>";
             else if (step.kind === "footnote-paragraph") footnotesHtml += "</p><p>";
@@ -6199,7 +6210,7 @@ function* runSofficeSteps(
             ...(lowerIn.endsWith(".odt") ? {addParaTableSpacing: true} : {}),
             rtf: lowerIn.endsWith(".rtf"), writerPageGeometry: isWordPackage(lowerIn), odtFonts: lowerIn.endsWith(".odt"), skipEmptyPages, exportNotes, tagged: useTaggedPdf(filterOpts)});
         } else if (targetExt === "html") {
-          outBytes = renderBlocksToHtml(blocks, stem, lowerIn.endsWith(".rtf"));
+          outBytes = renderBlocksToHtml(blocks, stem, lowerIn.endsWith(".rtf"), false, docx && "footnotesHtml" in docx ? docx.footnotesHtml : undefined);
         } else if (targetExt === "doc") {
           outBytes = writeWord97(blocks, signal, docx && "height" in docx ? docx.height : undefined, docx && "pageWidthTwips" in docx ? docx.pageWidthTwips : undefined, docx && "word97Header" in docx ? docx.word97Header : undefined, docx && "word97Footer" in docx ? docx.word97Footer : undefined);
         } else if (targetExt === "odt") {

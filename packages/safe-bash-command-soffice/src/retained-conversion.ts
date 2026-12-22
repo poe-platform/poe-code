@@ -11,6 +11,8 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { escapeHtmlText } from "./html-escape.js";
+import {htmlNoteAnchor} from "./html-note.js";
+import {formatNoteCounter} from "./docx-footnotes.js";
 import type { RetainedRtfText } from "./retained-rtf.js";
 import type { RetainedTextSnapshot } from "./retained-blocks.js";
 import { withSofficeInputs, type RetainedSofficeContext, type SofficeSnapshot } from "./retained-input.js";
@@ -232,10 +234,18 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         async function* chunks() {
           if (format !== "html") { yield* text.stream(snapshot, "\n\n"); yield Uint8Array.of(10); return; }
           yield encoder.encode(`<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(stem)}</title></head><body>\n`);
+          const noteCounters = {footnote: 0, endnote: 0};
           async function* styledText(styles: ReturnType<RetainedRtfText["styles"]>, stream: (range: {readonly start: number; readonly length: number}) => AsyncIterable<Uint8Array>) {
             const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
             let uri: SofficeSnapshot | undefined;
             for await (const run of styles) {
+              if (run.noteId) {
+                if (uri) { yield encoder.encode("</a>"); uri = undefined; }
+                const kind = run.noteKind!;
+                const label = formatNoteCounter(++noteCounters[kind], kind === "endnote" ? "lowerRoman" : "decimal");
+                yield encoder.encode(htmlNoteAnchor(kind, run.noteId, label));
+                continue;
+              }
               if (uri && (uri.position !== run.uri?.position || uri.size !== run.uri.size)) {
                 yield encoder.encode("</a>"); uri = undefined;
               }
@@ -294,6 +304,13 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
             if (rtf) yield* styledText(rtf.styles(snapshot, block), range => rtf.streamBlock(snapshot, block, range));
             else for await (const bytes of text.streamBlock(snapshot, block)) yield encoder.encode(escapeHtmlText(decoder.decode(bytes, { stream: true })));
             yield encoder.encode(escapeHtmlText(decoder.decode()) + `</${tag}>\n`);
+          }
+          if (rtf) for (const kind of ["footnote", "endnote"] as const) {
+            const part = await rtf.notePart(snapshot, kind);
+            if (part) for (let offset = 0; offset < part.size; offset += 16384) {
+              signal.throwIfAborted();
+              yield new Uint8Array(await storage.read(part.position + offset, Math.min(16384, part.size - offset)));
+            }
           }
           yield encoder.encode("</body></html>\n");
         }

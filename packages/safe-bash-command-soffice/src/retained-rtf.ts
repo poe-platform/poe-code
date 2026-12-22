@@ -13,6 +13,7 @@ import { RetainedSpans } from "./retained-spans.js";
 import { rtfPictureHex, rtfPictureSize } from "./rtf-picture.js";
 import { rtfTextSteps } from "./rtf-text.js";
 import {docxNotesPrefix, rtfDocxNote} from "./rtf-docx-notes.js";
+import {rtfHtmlNote} from "./rtf-html-notes.js";
 
 import type { RetainedTable, RetainedTextSnapshot } from "./retained-blocks.js";
 
@@ -191,7 +192,7 @@ export class RetainedRtfText {
       await target.set(row + 5n, alignment === "both" ? 3n : alignment === "right" ? 2n : alignment === "center" ? 1n : 0n);
       firstRun = this.runCount; start = undefined;
     };
-    const steps = rtfTextSteps(size, pdf, docx ? "docx" : undefined, txt);
+    const steps = rtfTextSteps(size, pdf, docx ? "docx" : undefined, txt, html);
     let next = steps.next();
     while (!next.done || endnoteCursor < endnoteCount) {
       signal.throwIfAborted();
@@ -246,7 +247,7 @@ export class RetainedRtfText {
           await finishRun();
         }
         const spans = noteSpans[noteKind];
-        const bytes = encoder.encode((spans.count ? "" : docxNotesPrefix(noteKind)) + rtfDocxNote(step, noteKind));
+        const bytes = encoder.encode(html ? rtfHtmlNote(step) : (spans.count ? "" : docxNotesPrefix(noteKind)) + rtfDocxNote(step, noteKind));
         await spans.add({position: await storage.append(bytes), size: bytes.length});
         next = steps.next();
       } else if (step.kind === "dropdown-text") {
@@ -491,8 +492,10 @@ export class RetainedRtfText {
     // Empty documents still own a block so their paper metadata stays isolated.
     if (this.count === firstBlock) { start = 0; await paragraph(); }
     for (const kind of ["footnote", "endnote"] as const) if (noteSpans[kind].count) {
-      const suffix = encoder.encode(`</w:${kind}s>`);
-      await noteSpans[kind].add({position: await storage.append(suffix), size: suffix.length});
+      if (!html) {
+        const suffix = encoder.encode(`</w:${kind}s>`);
+        await noteSpans[kind].add({position: await storage.append(suffix), size: suffix.length});
+      }
       const part = await noteSpans[kind].finish();
       const at = BigInt(firstBlock * 4 + (kind === "endnote" ? 2 : 0));
       await this.noteParts.set(at, BigInt(part.position));

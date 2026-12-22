@@ -48,7 +48,7 @@ const letter = (byte: number | undefined): boolean => byte !== undefined && (byt
 const digit = (byte: number | undefined): boolean => byte !== undefined && byte >= 48 && byte <= 57;
 const hex = (byte: number | undefined): number => byte === undefined ? -1 : "0123456789abcdef".indexOf(String.fromCharCode(byte).toLowerCase());
 
-export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "odt", txt = false): Generator<RtfTextStep, void, number | undefined> {
+export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "odt", txt = false, html = false): Generator<RtfTextStep, void, number | undefined> {
   let position = 0, depth = 0, hidden = false, bold = false, italic = false, strikeState = 0, underline = 0, script = 0, fontSize = 24, font = 0, defaultFont = 0, fontTableDepth = 0, fontName = "", fontClass = 0;
   // Zero means no highlight; RGB + 1 keeps black distinct in retained storage.
   let highlight = 0, autoKerning = true, nonzeroTracking = false;
@@ -66,8 +66,8 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     lineSpacing: lineSpace ? {line: Math.abs(lineSpace), rule: lineMultiple ? "auto" : lineSpace < 0 ? "exact" : "atLeast"} : undefined});
   function* startNote(): Generator<RtfTextStep, void, number | undefined> {
     if (!noteStarted) {
-      if (pdf || txt) noteLabel = endnote ? formatNoteCounter(++endnoteCount, "lowerRoman") : String(++footnoteCount);
-      if (!txt) yield {kind: "footnote-start", id: ++noteCount, noteKind: endnote ? "endnote" : "footnote", ...(noteAnchor ? {anchor: noteAnchor, label: noteLabel} : {})};
+      if (pdf || txt || html) noteLabel = endnote ? formatNoteCounter(++endnoteCount, "lowerRoman") : String(++footnoteCount);
+      if (!txt) yield {kind: "footnote-start", id: ++noteCount, noteKind: endnote ? "endnote" : "footnote", ...(noteAnchor ? {anchor: noteAnchor, label: noteLabel} : html ? {label: noteLabel} : {})};
       noteStarted = true;
     }
   }
@@ -368,7 +368,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           if (word === "bin" && Number.isSafeInteger(parameter) && parameter > 0) position += parameter;
           continue;
         }
-        if ((pdf || txt || editable === "docx" || editable === "odt") && word === "footnote" && !storyDepth && depth && !(yield {kind: "group-read", index: (depth - 1) * 23})) {
+        if ((pdf || txt || html || editable === "docx" || editable === "odt") && word === "footnote" && !storyDepth && depth && !(yield {kind: "group-read", index: (depth - 1) * 23})) {
           if (noteDepth) throw new Error("Unsupported nested RTF footnote");
           if (pending) { yield pending; pending = undefined; }
           noteAnchor = pdf ? currentNoteStyle() : undefined;

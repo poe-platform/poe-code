@@ -184,7 +184,8 @@ export async function serializeFrameChecksum(
       ? track.samples.reduce((shift, sample) => Math.max(shift, -sample.cts), 0) : 0;
     const codec = track.codecDescriptions[0];
     let timestampOffset = 0, mediaStart = 0, skipSamples = 0;
-    if (copiedAudio) {
+    // Copied video seeks retain packet clocks and express their origin as an edit.
+    if (copiedAudio || video && copy) {
       for (const edit of track.editList ?? []) {
         if (edit.mediaTime < 0) timestampOffset += edit.segmentDuration * track.timescale / doc.timescale;
         else { mediaStart = edit.mediaTime; timestampOffset -= mediaStart; break; }

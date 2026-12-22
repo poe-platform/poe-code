@@ -1,0 +1,67 @@
+{
+  "reference": "Recorded @matbee/libreoffice-converter 2.7.2 WASM export. Off/Yes names normalize the unchecked reference Unicode appearance names to reader-compatible states.",
+  "cases": [
+    {
+      "input": "checkbox-on.docx",
+      "sha256": "2499a46c947dcd3e482285858678f3f0bad5e83bddc535a3cb690a29ff49dc6b",
+      "option": "default",
+      "widgets": []
+    },
+    {
+      "input": "checkbox-on.docx",
+      "sha256": "2499a46c947dcd3e482285858678f3f0bad5e83bddc535a3cb690a29ff49dc6b",
+      "option": "forms-false",
+      "widgets": []
+    },
+    {
+      "input": "checkbox-on.docx",
+      "sha256": "2499a46c947dcd3e482285858678f3f0bad5e83bddc535a3cb690a29ff49dc6b",
+      "option": "forms-true",
+      "widgets": [
+        {
+          "name": "Widget",
+          "label": "Recipient checkbox-on",
+          "value": "Yes",
+          "flags": 0,
+          "rect": [
+            107.8489990234375,
+            72.9010009765625,
+            119.9010009765625,
+            84.948974609375
+          ]
+        }
+      ]
+    },
+    {
+      "input": "checkbox-off.docx",
+      "sha256": "fb2f8dbacef4a42f98e5aee122a178decb0e03daf59331f336d420f30224b7d6",
+      "option": "default",
+      "widgets": []
+    },
+    {
+      "input": "checkbox-off.docx",
+      "sha256": "fb2f8dbacef4a42f98e5aee122a178decb0e03daf59331f336d420f30224b7d6",
+      "option": "forms-false",
+      "widgets": []
+    },
+    {
+      "input": "checkbox-off.docx",
+      "sha256": "fb2f8dbacef4a42f98e5aee122a178decb0e03daf59331f336d420f30224b7d6",
+      "option": "forms-true",
+      "widgets": [
+        {
+          "name": "Widget",
+          "label": "Recipient checkbox-off",
+          "value": "Off",
+          "flags": 0,
+          "rect": [
+            107.8489990234375,
+            72.9010009765625,
+            119.9010009765625,
+            84.948974609375
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -567,7 +567,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let customCache: {id: number; size: number; matches: boolean} | undefined;
     let fixedStyle: {id: number; position: number; start: number} | undefined;
     let customPdfStyles: {id: number; positions: IntegerTable; count: number} | undefined;
-    let textControl: {value: SofficeSnapshot; description?: SofficeSnapshot | undefined} | undefined;
+    let textControl: {value: SofficeSnapshot; description?: SofficeSnapshot | undefined; checked?: boolean | undefined} | undefined;
     let odtControl: import("./retained-blocks.js").RetainedTextControl | undefined;
     let contentControl: import("./retained-blocks.js").RetainedContentControl | undefined;
     let ruby: DocxRuby | undefined;
@@ -635,16 +635,22 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
           }
           if (pdf) for await (const properties of xml.elements(run.open + 1, run.end, ["sdtPr"])) {
-            let editable = true, description: SofficeSnapshot | undefined;
+            let editable = true, description: SofficeSnapshot | undefined, checked: boolean | undefined;
             for await (const property of xml.elements(properties.open + 1, properties.end, ["alias", "checkBox", "checkbox", "comboBox", "dropDownList", "date", "picture", "docPartObj", "docPartList", "citation", "equation", "group", "repeatingSection", "repeatingSectionItem"], true)) {
-              if (await xml.name(property.name) !== "alias") editable = false;
+              if (await xml.name(property.name) === "checkbox") {
+                checked = false;
+                for await (const state of xml.elements(property.open + 1, property.end, ["checked"], true)) {
+                  const value = await fieldValue(await xml.attribute(state, "val"));
+                  checked = value === "1" || value === "true" || value === "on";
+                }
+              } else if (await xml.name(property.name) !== "alias") editable = false;
               else {
                 const label = await xml.attribute(property, "val");
                 if (label) description = await retain(xml.xml.value(label, true));
               }
             }
             if (editable) for await (const child of xml.elements(run.open + 1, run.end, ["sdtContent"]))
-              textControl = {value: await setCache(child.open + 1, child.end), description};
+              textControl = {value: await setCache(child.open + 1, child.end), description, checked};
             for await (const control of xml.elements(properties.open + 1, properties.end, ["comboBox", "date"], true)) {
               const entries = new RetainedSpans(storage, signal), current = new RetainedSpans(storage, signal);
               for await (const item of xml.elements(control.open + 1, control.end, ["listItem"], true)) {

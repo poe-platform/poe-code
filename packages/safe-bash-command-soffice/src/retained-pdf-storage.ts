@@ -490,14 +490,21 @@ export class RetainedPdf {
     if (spacing) await this.append("0 Tc\n");
     return width;
   }
-  async formField(field: {value: {position: number; size: number}; description?: {position: number; size: number} | undefined; choices?: {position: number; size: number} | undefined; dateFormat?: {position: number; size: number} | undefined}, bounds: number[], size = 8, bold = false, italic = false, family?: DocxFontFamily, control?: {color?: string | undefined}): Promise<void> {
+  async formField(field: {value: {position: number; size: number}; description?: {position: number; size: number} | undefined; choices?: {position: number; size: number} | undefined; dateFormat?: {position: number; size: number} | undefined; checked?: boolean | undefined}, bounds: number[], size = 8, bold = false, italic = false, family?: DocxFontFamily, control?: {color?: string | undefined}): Promise<void> {
     this.signal.throwIfAborted();
+    const checkbox = field.checked !== undefined;
+    // Writer centers a font-sized box on the content-control line. Its border
+    // stays on the page while the annotation owns the switchable checkmark.
+    if (checkbox) {
+      const side = size + 1 / 20, bottom = (bounds[1]! + bounds[3]! - side) / 2;
+      bounds = [bounds[0]! + size / 60, bottom, bounds[0]! + size / 60 + side, bottom + side];
+    }
     let rect = bounds;
     // A layout run can arrive in several word/space portions. Extend the
     // existing field on this line without allocating one widget per word.
     const previous = this.lastWidget;
     const start = control && previous?.id === field.value.position ? previous.start : bounds[0]!;
-    if (control && previous?.id === field.value.position && previous.page !== this.pageCount) return;
+    if (control && previous?.id === field.value.position && (checkbox || previous.page !== this.pageCount)) return;
     if (previous?.id === field.value.position && previous.page === this.pageCount && (control || previous.rect[1] === bounds[1] && previous.rect[3] === bounds[3])) {
       // Writer uses the first start and final end, even across line breaks.
       // The resulting multiline rectangle need not contain every painted glyph.
@@ -509,7 +516,7 @@ export class RetainedPdf {
       if (font) this.standardFonts.add(font);
       const color = control?.color;
       const paint = color ? [0, 2, 4].map(i => formatPdfNumber(parseInt(color.slice(i, i + 2), 16) / 255)).join(" ") : "0 0 0";
-      await body.append(this.encoder.encode(` /FT ${field.choices ? "/Ch /Ff 393216" : control ? "/Tx /Ff 4096" : "/Tx"} /DA (${paint} rg /${font ? control || field.dateFormat ? widgetFontNames[font] : font : "Body"} ${formatPdfNumber(size)} Tf)`));
+      await body.append(this.encoder.encode(` /FT ${checkbox ? "/Btn" : field.choices ? "/Ch /Ff 393216" : control ? "/Tx /Ff 4096" : "/Tx"} /DA (${paint} rg /${font ? control || field.dateFormat ? widgetFontNames[font] : font : "Body"} ${formatPdfNumber(size)} Tf)`));
       const string = async (span: {position: number; size: number}, prefix = "") => {
         await body.append(this.encoder.encode(`${prefix}<FEFF`));
         const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
@@ -523,8 +530,9 @@ export class RetainedPdf {
         await body.append(this.encoder.encode(">"));
       };
       for (const [key, span] of [["V", field.value], ["DV", field.value], ["TU", field.description]] as const) {
-        if (span) await string(span, ` /${key} `);
+        if (span && (!checkbox || key === "TU")) await string(span, ` /${key} `);
       }
+      if (checkbox) await body.append(this.encoder.encode(` /V /${field.checked ? "Yes" : "Off"} /DV /${field.checked ? "Yes" : "Off"} /AS /${field.checked ? "Yes" : "Off"}`));
       if (field.choices) {
         await body.append(this.encoder.encode(" /Opt ["));
         for (let offset = 0; offset < field.choices.size; offset += 16) {
@@ -564,7 +572,7 @@ export class RetainedPdf {
       }
       await this.widgets.set(BigInt(this.widgetCount * 7), BigInt(body.first));
       await this.widgets.set(BigInt(this.widgetCount * 7 + 1), BigInt(body.size));
-      await this.widgets.set(BigInt(this.widgetCount * 7 + 6), control ? 2n : field.choices || field.dateFormat ? 1n : 0n);
+      await this.widgets.set(BigInt(this.widgetCount * 7 + 6), checkbox ? 3n : control ? 2n : field.choices || field.dateFormat ? 1n : 0n);
       this.widgetCount++;
     }
     for (const [i, value] of rect.entries()) await this.widgets.set(BigInt((this.widgetCount - 1) * 7 + 2 + i), BigInt(Math.round(value * 1_000_000)));
@@ -847,7 +855,7 @@ export class RetainedPdf {
   const outputAnnotations = new IntegerTable(storage);
   const acroForm = this.widgetCount ? firstAnnotation : undefined;
   const outputWidgets = new IntegerTable(storage);
-  let outputWidgetCount = 0;
+  let outputWidgetCount = 0, needAppearances = false;
   let nextAnnotation = firstAnnotation + (acroForm ? 1 : 0);
   for (let page = 0; page < outputPages; page++) {
     signal.throwIfAborted();
@@ -858,6 +866,12 @@ export class RetainedPdf {
     await outputWidgets.set(BigInt(page), BigInt(nextAnnotation));
     const count = Number(await pageWidgets.get(BigInt(source * 2 + 1))) - Number(await pageWidgets.get(BigInt(source * 2)));
     nextAnnotation += count * 2;
+    const first = Number(await pageWidgets.get(BigInt(source * 2)));
+    for (let widget = first; widget < first + count; widget++) {
+      signal.throwIfAborted();
+      if ((await widgets.get(BigInt(widget * 7 + 6))) === 3n) nextAnnotation++;
+      else needAppearances = true;
+    }
     outputWidgetCount += count;
   }
   const namedDestinationRoot = exportNamedDestinations && lastDestination ? nextAnnotation : undefined;
@@ -1042,19 +1056,25 @@ export class RetainedPdf {
     const first = Number(await pageWidgets.get(BigInt(page * 2))), end = Number(await pageWidgets.get(BigInt(page * 2 + 1)));
     for (let widget = first; widget < end; widget++) {
       signal.throwIfAborted();
-      if (await widgets.get(BigInt(widget * 7 + 6))) continue;
+      const kind = await widgets.get(BigInt(widget * 7 + 6));
+      if (kind === 1n || kind === 2n) continue;
       const rect = [];
       for (let i = 0; i < 4; i++) rect.push(Number(await widgets.get(BigInt(widget * 7 + 2 + i))) / 1_000_000);
-      yield encoder.encode(`q\n0.1 w\n0 0 0 RG\n${[rect[0]!, rect[1]!, rect[2]! - rect[0]!, rect[3]! - rect[1]!].map(formatPdfNumber).join(" ")} re S\nQ\n`);
+      yield encoder.encode(`q\n${kind === 3n ? formatPdfNumber((rect[2]! - rect[0]! - 1 / 20) / 10) : "0.1"} w\n0 0 0 RG\n${[rect[0]!, rect[1]!, rect[2]! - rect[0]!, rect[3]! - rect[1]!].map(formatPdfNumber).join(" ")} re S\nQ\n`);
     }
   }
   async function* fieldReferences() {
-    yield encoder.encode(`<< /NeedAppearances true /DR << /Font << ${formFonts}>> >> /Fields [`);
+    yield encoder.encode(`<< /NeedAppearances ${needAppearances} /DR << /Font << ${formFonts}>> >> /Fields [`);
     for (let page = 0; page < outputPages; page++) {
       const source = selectedPages?.[page] ?? page;
       const count = Number(await pageWidgets.get(BigInt(source * 2 + 1))) - Number(await pageWidgets.get(BigInt(source * 2)));
-      const first = Number(await outputWidgets.get(BigInt(page)));
-      for (let index = 0; index < count; index++) {signal.throwIfAborted(); yield encoder.encode(`${first + index * 2} 0 R `);}
+      let number = Number(await outputWidgets.get(BigInt(page)));
+      const first = Number(await pageWidgets.get(BigInt(source * 2)));
+      for (let index = 0; index < count; index++) {
+        signal.throwIfAborted();
+        yield encoder.encode(`${number} 0 R `);
+        number += (await widgets.get(BigInt((first + index) * 7 + 6))) === 3n ? 3 : 2;
+      }
     }
     yield encoder.encode("] >>");
   }
@@ -1108,9 +1128,12 @@ export class RetainedPdf {
           for await (const link of linkAnnotations(page, Number(await outputAnnotations.get(BigInt(index))) + end - firstNote)) {
             yield encoder.encode(`${link.objectNumber} 0 R `);
           }
+          let widgetNumber = Number(await outputWidgets.get(BigInt(index)));
+          const firstWidget = Number(await pageWidgets.get(BigInt(page * 2)));
           for (let widget = 0; widget < widgetCount; widget++) {
             signal.throwIfAborted();
-            yield encoder.encode(`${Number(await outputWidgets.get(BigInt(index))) + widget * 2} 0 R `);
+            yield encoder.encode(`${widgetNumber} 0 R `);
+            widgetNumber += (await widgets.get(BigInt((firstWidget + widget) * 7 + 6))) === 3n ? 3 : 2;
           }
           yield encoder.encode("]");
         }
@@ -1226,28 +1249,49 @@ export class RetainedPdf {
       for (let page = 0; page < outputPages; page++) {
         const source = selectedPages?.[page] ?? page, {offset} = await pageGeometry(source);
         const first = Number(await pageWidgets.get(BigInt(source * 2))), end = Number(await pageWidgets.get(BigInt(source * 2 + 1)));
+        let number = Number(await outputWidgets.get(BigInt(page)));
         for (let widget = first; widget < end; widget++) {
           signal.throwIfAborted();
-          const number = Number(await outputWidgets.get(BigInt(page))) + (widget - first) * 2, rect = [];
+          const rect = [];
           for (let i = 0; i < 4; i++) rect.push(Number(await widgets.get(BigInt(widget * 7 + 2 + i))) / 1_000_000 + (i % 2 ? offset : 0));
           // ODT prompts inset their border; DOCX controls add one-point margins.
           const control = await widgets.get(BigInt(widget * 7 + 6));
-          const insetX = control ? -1 : Math.min(2, (rect[2]! - rect[0]!) / 4), insetY = control ? -1 : Math.min(2, (rect[3]! - rect[1]!) / 4);
+          const checkbox = control === 3n;
+          const insetX = checkbox ? 0 : control ? -1 : Math.min(2, (rect[2]! - rect[0]!) / 4), insetY = checkbox ? 0 : control ? -1 : Math.min(2, (rect[3]! - rect[1]!) / 4);
           rect[0]! += insetX; rect[2]! -= insetX; rect[1]! += insetY; rect[3]! -= insetY;
           const name = ++ordinal === 1 ? "Widget" : `_${ordinal}`;
-          const prefix = encoder.encode(`<< /Type /Annot /Subtype /Widget /F 4 /P ${6 + page * 2} 0 R /T (${name}) /Rect [${rect.map(formatPdfNumber).join(" ")}] /DR << /Font << ${formFonts}>> >> /AP << /N ${number + 1} 0 R >>`);
+          const prefix = encoder.encode(`<< /Type /Annot /Subtype /Widget /F 4 /P ${6 + page * 2} 0 R /T (${name}) /Rect [${rect.map(formatPdfNumber).join(" ")}] /DR << /Font << ${formFonts}>> >> /AP << /N ${checkbox ? `<< /Off ${number + 1} 0 R /Yes ${number + 2} 0 R >>` : `${number + 1} 0 R`} >>`);
           const pointer = Number(await widgets.get(BigInt(widget * 7))), suffix = encoder.encode(" >>");
           yield {objectNumber: number, generationNumber: 0, body: {
             length: prefix.length + Number(await widgets.get(BigInt(widget * 7 + 1))) + suffix.length,
             chunks: (async function* () {yield prefix; yield* readChain(storage, pointer, signal); yield suffix;})()
           }};
-          // Like Writer, supply an empty normal appearance and ask the viewer to
-          // generate it from the editable value and default appearance resources.
-          const appearance = encoder.encode("/Tx BMC\nEMC\n");
-          const appearancePrefix = encoder.encode(`<< /Type /XObject /Subtype /Form /BBox [0 0 ${formatPdfNumber(rect[2]! - rect[0]!)} ${formatPdfNumber(rect[3]! - rect[1]!)}] /Resources << /Font << ${formFonts}>> >> /Length ${appearance.length} >>\nstream\n`);
-          const appearanceSuffix = encoder.encode("\nendstream");
-          yield {objectNumber: number + 1, generationNumber: 0, body: {length: appearancePrefix.length + appearance.length + appearanceSuffix.length,
-            chunks: (async function* () {yield appearancePrefix; yield appearance; yield appearanceSuffix;})()}};
+          // Text fields ask the viewer to generate their appearance. Checkboxes
+          // supply both states so toggling needs no appearance regeneration.
+          const appearances = ["/Tx BMC\nEMC\n"];
+          if (checkbox) {
+            const side = rect[2]! - rect[0]!, scale = side / 2048;
+            // OpenSymbol 102.12 U+2713 outline from the recorded Writer PDF
+            // (2048 units/em, 12.05pt glyph at 1.25,1.9). LICENSE.OpenSymbol.
+            // A vector appearance keeps the checkmark independent of viewer fonts.
+            appearances.push(`/Tx BMC\nq\n${formatPdfNumber(scale)} 0 0 ${formatPdfNumber(scale)} ${formatPdfNumber(side * 1.25 / 12.05)} ${formatPdfNumber(side * 1.9 / 12.05)} cm\n0 0 0 rg\n`
+              + "1499 1569 m 1534 1518 l\n"
+              + "1373.333333 1396 1208 1224.666667 1038 1004 c\n"
+              + "880.666667 797.333333 754.333333 594.333333 659 395 c\n"
+              + "585 346.333333 519 298.666667 461 252 c\n"
+              + "371 546.666667 266.333333 718 147 766 c\n"
+              + "214.333333 842.666667 280.666667 881 346 881 c\n"
+              + "402 881 469.666667 787.333333 549 600 c\n"
+              + "803.666667 1030 1120.333333 1353 1499 1569 c h f\nQ\nEMC\n");
+          }
+          for (const [state, commands] of appearances.entries()) {
+            const appearance = encoder.encode(commands);
+            const appearancePrefix = encoder.encode(`<< /Type /XObject /Subtype /Form /BBox [0 0 ${formatPdfNumber(rect[2]! - rect[0]!)} ${formatPdfNumber(rect[3]! - rect[1]!)}] /Resources << /Font << ${formFonts}>> >> /Length ${appearance.length} >>\nstream\n`);
+            const appearanceSuffix = encoder.encode("\nendstream");
+            yield {objectNumber: number + 1 + state, generationNumber: 0, body: {length: appearancePrefix.length + appearance.length + appearanceSuffix.length,
+              chunks: (async function* () {yield appearancePrefix; yield appearance; yield appearanceSuffix;})()}};
+          }
+          number += checkbox ? 3 : 2;
         }
       }
     }

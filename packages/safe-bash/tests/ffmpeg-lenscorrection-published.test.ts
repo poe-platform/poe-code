@@ -5,7 +5,7 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-co
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
 import fixtures from "./fixtures/ffmpeg-lenscorrection.json" with { type: "json" };
 
-// Recorded FFmpeg 7.0.2 bytes for moving rectangles and textured gray frames.
+// Recorded FFmpeg 7.0.2 bytes for gray frames and off-center YUV444P planes.
 for (const fixture of fixtures) {
   test(`bundled lenscorrection matches native pixels through EOF: ${fixture.name}`, async t => {
     const fs = createMemoryFuseFileSystem();

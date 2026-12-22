@@ -1193,8 +1193,10 @@ mod tests {
                             .unwrap();
                         assert_eq!(&bytes[..2], &[0xfe, 0xff]);
                         let units: Vec<_> = bytes[2..]
-                            .chunks_exact(2)
-                            .map(|b| u16::from_be_bytes([b[0], b[1]]))
+                            .as_chunks::<2>()
+                            .0
+                            .iter()
+                            .map(|b| u16::from_be_bytes(*b))
                             .collect();
                         let value = String::from_utf16(&units).unwrap();
                         numbers.push_str(&value);
@@ -1205,7 +1207,9 @@ mod tests {
                         let decoded = op.operands[0]
                             .as_str()
                             .unwrap()
-                            .chunks_exact(2)
+                            .as_chunks::<2>()
+                            .0
+                            .iter()
                             .map(|bytes| {
                                 let cid = u16::from_be_bytes([bytes[0], bytes[1]]);
                                 *font

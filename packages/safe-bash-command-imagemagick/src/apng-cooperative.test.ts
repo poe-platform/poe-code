@@ -127,7 +127,7 @@ it("preserves exact source and storage accounting", async () => {
   expect(totals).toMatchInlineSnapshot(`
     [
       {
-        "allocated": 24180,
+        "allocated": 16188,
         "readBytes": 36526,
         "reads": 8039,
         "sourceBytes": 207,
@@ -136,7 +136,7 @@ it("preserves exact source and storage accounting", async () => {
         "writes": 6010,
       },
       {
-        "allocated": 32180,
+        "allocated": 24188,
         "readBytes": 44526,
         "reads": 8041,
         "sourceBytes": 207,

@@ -21,18 +21,19 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       // Table blocks retain their existing flattened text route; their styles use cell offsets.
       let hasStyle = false;
       if (text.styles && !table) for await (const run of text.styles(snapshot, block)) {
-        if (run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.autoKerning === false || run.underline === 1) { hasStyle = true; break; }
+        if (run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.autoKerning === false || run.underline === 1 || run.strike === true) { hasStyle = true; break; }
       }
-      let underline: boolean | undefined, autoKerning: boolean | undefined, bold: boolean | undefined, italic: boolean | undefined, family: string | undefined, size: number | undefined, color: string | undefined;
+      let strike: boolean | undefined, underline: boolean | undefined, autoKerning: boolean | undefined, bold: boolean | undefined, italic: boolean | undefined, family: string | undefined, size: number | undefined, color: string | undefined;
       if (hasStyle) for await (const run of text.styles!(snapshot, block)) {
         signal.throwIfAborted();
         const font = run.sourceFontFamily === "Calibri" ? undefined : run.sourceFontFamily;
         const fontSize = run.size === 11 ? undefined : run.size;
         const textColor = run.color;
-        if (underline !== (run.underline === 1) || autoKerning !== run.autoKerning || bold !== run.bold || italic !== run.italic || family !== font || size !== fontSize || color !== textColor) {
+        if (strike !== (run.strike === true) || underline !== (run.underline === 1) || autoKerning !== run.autoKerning || bold !== run.bold || italic !== run.italic || family !== font || size !== fontSize || color !== textColor) {
           if (bold !== undefined) yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>");
           const fonts = font ? `<w:rFonts w:ascii="${escape(font).replaceAll('"', "&quot;")}" w:hAnsi="${escape(font).replaceAll('"', "&quot;")}"/>` : "";
-          yield encoder.encode(`<w:r>${run.bold || run.italic || fonts || fontSize !== undefined || textColor || run.autoKerning === false || run.underline === 1 ? `<w:rPr>${fonts}${run.bold ? "<w:b/>" : ""}${run.italic ? "<w:i/>" : ""}${textColor ? `<w:color w:val="${textColor}"/>` : ""}${fontSize !== undefined ? `<w:sz w:val="${fontSize * 2}"/>` : ""}${run.autoKerning === false ? '<w:kern w:val="0"/>' : ""}${run.underline === 1 ? '<w:u w:val="single"/>' : ""}</w:rPr>` : ""}<w:t xml:space="preserve">`);
+          yield encoder.encode(`<w:r>${run.bold || run.italic || fonts || fontSize !== undefined || textColor || run.autoKerning === false || run.underline === 1 || run.strike === true ? `<w:rPr>${fonts}${run.bold ? "<w:b/>" : ""}${run.italic ? "<w:i/>" : ""}${textColor ? `<w:color w:val="${textColor}"/>` : ""}${fontSize !== undefined ? `<w:sz w:val="${fontSize * 2}"/>` : ""}${run.autoKerning === false ? '<w:kern w:val="0"/>' : ""}${run.underline === 1 ? '<w:u w:val="single"/>' : ""}${run.strike === true ? "<w:strike/>" : ""}</w:rPr>` : ""}<w:t xml:space="preserve">`);
+          strike = run.strike === true;
           underline = run.underline === 1;
           autoKerning = run.autoKerning;
           bold = run.bold;

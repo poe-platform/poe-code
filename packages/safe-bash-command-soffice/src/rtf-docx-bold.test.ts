@@ -27,7 +27,7 @@ function inspect(output: Uint8Array, property: "bold" | "italic") {
   const characters = nodes.filter(node => node.localName === "r").flatMap(run => {
     const props = run.children.find(node => node.localName === "rPr");
     // Retain the existing character properties, including scoped kerning.
-    assert.ok(props?.children.every(node => ["b", "i", "rFonts", "sz", "color", "kern", "u"].includes(node.localName)) ?? true);
+    assert.ok(props?.children.every(node => ["b", "i", "rFonts", "sz", "color", "kern", "u", "strike"].includes(node.localName)) ?? true);
     const enabled = props?.children.some(node => node.localName === (property === "bold" ? "b" : "i") && !node.attributes.some(a => a.localName === "val" && ["0", "false"].includes(a.value))) ?? false;
     return run.children.filter(node => node.localName === "t").flatMap(node => [...node.text].map(char => [char, enabled]));
   });
@@ -167,6 +167,7 @@ for (const route of ["file", "sync"] as const) it(`keeps escaped and paged bold 
   assert.equal(nodes.filter(node => node.localName === "r").length, 6, "bold, italic and font family transitions split runs");
   assert.equal(nodes.filter(node => node.localName === "r" && node.children.some(p => p.localName === "rPr" && p.children.some(k => k.localName === "kern" && k.attributes.some(a => a.localName === "val" && a.value === "0")))).flatMap(run => run.children.filter(node => node.localName === "t").map(node => node.text)).join(""), "X");
   assert.equal(nodes.filter(node => node.localName === "r" && node.children.some(p => p.localName === "rPr" && p.children.some(u => u.localName === "u" && u.attributes.some(a => a.localName === "val" && a.value === "single")))).flatMap(run => run.children.filter(node => node.localName === "t").map(node => node.text)).join(""), "Y");
+  assert.equal(nodes.filter(node => node.localName === "r" && node.children.some(p => p.localName === "rPr" && p.children.some(s => s.localName === "strike"))).flatMap(run => run.children.filter(node => node.localName === "t").map(node => node.text)).join(""), "Y");
   assert.equal(inspect(output, "italic").characters.filter(([, italic]) => italic).map(([char]) => char).join(""), "é<&😀X");
   assert.deepEqual(input, original);
 });

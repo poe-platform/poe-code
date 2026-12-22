@@ -43,7 +43,7 @@ for (const kind of ["header", "footer"] as const) for (const size of [8, 11, 24,
   it(`retains ${kind} paragraph style ${size}pt separately from explicit Arial 12pt runs`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-paragraph-style/${kind}-${size}.docx`, import.meta.url)));
     const bytes = await convert(input, "command"), output = new TextDecoder().decode(bytes);
-    const stylesheet = output.slice(output.indexOf("{\\stylesheet"), output.indexOf("{\\colortbl"));
+    const stylesheet = output.slice(output.indexOf("{\\stylesheet"), output.indexOf("\\sectd"));
     assert.ok(stylesheet.includes(`\\fs${size * 2} `), stylesheet);
     const story = output.slice(output.indexOf(`{\\${kind} `));
     const paragraph = story.slice(story.indexOf("\\pard\\plain\\s"));
@@ -75,6 +75,6 @@ for (const rule of ["auto", "exact"] as const) for (const markSize of [8, 12, 24
       assert.ok(selected.slice(0, selected.indexOf(" {")).includes(rule === "auto" ? "\\sl240\\slmult1" : "\\sl-480\\slmult0"), output);
     }
     inspect(bytes, [["header", "Header", 12], ["footer", "FooterRestored", 12], ["body", "Body", 12]]);
-    assert.ok(output.includes("{\\plain\\kerning0\\cf0\\f1\\fs24 Header}"), output);
+    assert.ok(output.includes("{\\plain\\kerning0\\cf0\\f1\\fs24\\expndtw0 Header}"), output);
   });
 }

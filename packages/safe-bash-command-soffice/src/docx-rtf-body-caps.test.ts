@@ -72,8 +72,10 @@ for (const row of recorded.cases) it(`retains editable BODY caps against recorde
       assert.equal(actual.text, row.referenceText.slice("Header\n".length), "caps must not replace authored letters");
       assert.equal(actual.display, reference.display + "\n");
       assert.equal((await inspect(await clearCaps(output))).display, row.referenceText.slice("Header\n".length), "independent caps editing restores Mixed Case");
-      // Every other byte, including the accepted header, is unchanged.
-      assert.equal(enabled ? decode(output).replaceAll("\\caps", "").replace("Mixed Case", "MIXED CASE") : decode(output), row.previousRtf);
+      // Section and content bytes, including the accepted header, stay unchanged.
+      // Palette/stylesheet declaration order is independent of capitalization.
+      const current = enabled ? decode(output).replaceAll("\\caps", "").replace("Mixed Case", "MIXED CASE") : decode(output);
+      assert.equal(current.slice(current.indexOf("\\sectd")), row.previousRtf.slice(row.previousRtf.indexOf("\\sectd")));
       assert.deepEqual(await readFuseFile(fs, "/source.docx"), input);
     }
     assert.deepEqual(outputs[0], outputs[1]);

@@ -216,7 +216,7 @@ export class RetainedPdf {
     await this.fillOpacity(opacity);
     await this.append(`/Form${this.formCount++} Do\nQ\n`);
   }
-  async shapedLine(line: {text: string; glyphs: DocxShapedGlyph[]; borders: DocxShapedBorder[]; tabs?: Parameters<typeof docxBidiTabPaths>[0]}, x: number, y: number, textOriginOffset = 0, bodyBidiOrigin = false): Promise<void> {
+  async shapedLine(line: {text: string; glyphs: DocxShapedGlyph[]; borders: DocxShapedBorder[]; tabs?: Parameters<typeof docxBidiTabPaths>[0]}, x: number, y: number, textOriginOffset = 0, bodyBidiOrigin = false, selection?: (uri: {position: number; size: number} | undefined, rect: readonly number[]) => Promise<void>): Promise<void> {
     // A line form keeps PDFium from guessing vertical page flow from repeated
     // columns of individually positioned glyphs. Coordinates and fonts stay put.
     const page = this.page;
@@ -318,7 +318,13 @@ export class RetainedPdf {
         await this.flushReliefText();
         await this.append("ET\nQ\nBT\n");
       }
-      if (style?.uri) await this.link(style.uri, [left, bottom - glyph.size * 0.25, left + glyph.advance, bottom + glyph.size]);
+      // Body selections cover paint bounds, including a terminal glyph whose
+      // fitting advance is shorter than its physical PDF width.
+      if (selection) await selection(style?.uri, [left + paintOffset,
+        bottom + Math.min(glyph.font.bbox[1], glyph.font.descender) * glyph.size / 1000,
+        left + paintOffset + Math.max(glyph.advance, glyph.font.getAdvanceWidthUnits(glyph.id) * glyph.size * scale / glyph.font.unitsPerEm),
+        bottom + Math.max(glyph.font.bbox[3], glyph.font.ascender) * glyph.size / 1000]);
+      else if (style?.uri) await this.link(style.uri, [left, bottom - glyph.size * 0.25, left + glyph.advance, bottom + glyph.size]);
       if (glyph.cluster && glyph.cluster !== glyphs[index + 1]?.cluster)
         await (this.reliefForeground ?? this.page).append(this.encoder.encode("EMC\n"));
     }

@@ -2928,10 +2928,22 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         }
       };
+      // Share the existing body-line selection across bounded shaping windows.
+      // Only one pending rectangle survives; URI gaps finish it immediately.
+      const selection = shaped && bodyFit && text instanceof RetainedOfficeBlocks && !!text.bodyTextOriginOffset && text.bodyGlyphOriginOffset === undefined
+        ? async (uri: {position: number; size: number} | undefined, rect: readonly number[]) => {
+          if (link?.uri.position !== uri?.position || link?.uri.size !== uri?.size) await finishLink();
+          if (!uri) return;
+          if (!link) link = {uri, left: rect[0]!, bottom: rect[1]!, right: rect[2]!, top: rect[3]!};
+          else {
+            link.left = Math.min(link.left, rect[0]!); link.bottom = Math.min(link.bottom, rect[1]!);
+            link.right = Math.max(link.right, rect[2]!); link.top = Math.max(link.top, rect[3]!);
+          }
+        } : undefined;
       if (shaped) for await (const segment of "segments" in shaped ? shaped.segments() : [{line: shaped, left: 0,
         end: Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1)))}]) {
         const shaped = segment.line, shapedLeft = lineLeft + segment.left;
-        await pdf.shapedLine(shaped, shapedLeft, y, textOriginOffset, bodyFit && !!text.bodyTextOriginOffset);
+        await pdf.shapedLine(shaped, shapedLeft, y, textOriginOffset, bodyFit && !!text.bodyTextOriginOffset, selection);
         if (shaped.images.length) {
           await pdf.append("ET\n");
           for (const {image, x} of shaped.images) {

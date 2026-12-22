@@ -17513,7 +17513,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   const metadataKey = key?.toLowerCase();
                   matches = matches.filter(track => {
                     if (!("samples" in track)) return false;
-                    const tag = metadataKey === "language" ? track.language
+                    // Matroska's und language is an AST default, not a demuxed metadata tag.
+                    const language = (srcDoc.containerFormat === "matroska" || srcDoc.containerFormat === "webm") && track.language === "und"
+                      ? undefined : track.language;
+                    const tag = metadataKey === "language" && language !== undefined ? language
                       : Object.entries(track.metadata ?? {}).find(([name]) => name.toLowerCase() === metadataKey)?.[1];
                     return tag !== undefined && (value === undefined || tag === value);
                   });

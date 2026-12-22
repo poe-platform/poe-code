@@ -5,13 +5,14 @@ import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedXml, XmlLexicalToken } from "@poe-code/office-xml";
 import { odtImagePath, odtImagePlacement } from "./odt-image.js";
 import { retainXmlText } from "./retained-xml-text.js";
-import type { SpanMap } from "./retained-office-xml.js";
+import { SpanMap } from "./retained-office-xml.js";
 import type { SofficeSnapshot } from "./retained-input.js";
 
 /** Package relationships share one directory; media remain in the bounded store. */
 export class OdtDocxParts {
   readonly metadata: Record<string, string> = {...docxMetadata};
   documentCustom?: SofficeSnapshot | undefined;
+  readonly userVariables: SpanMap;
   documentSettings?: SofficeSnapshot | undefined;
   documentModified?: SofficeSnapshot | undefined;
   documentPrinted?: SofficeSnapshot | undefined;
@@ -34,7 +35,7 @@ export class OdtDocxParts {
   private readonly comments: IntegerTable;
   private commentCount = 0;
   private readonly notes = new Map<"footnote" | "endnote", {records: IntegerTable; count: number}>();
-  constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) { this.comments = new IntegerTable(storage); this.records = new IntegerTable(storage); this.links = new IntegerTable(storage); this.numbering = new IntegerTable(storage); this.listIds = new IntegerTable(storage); }
+  constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) { this.userVariables = new SpanMap(storage, signal); this.comments = new IntegerTable(storage); this.records = new IntegerTable(storage); this.links = new IntegerTable(storage); this.numbering = new IntegerTable(storage); this.listIds = new IntegerTable(storage); }
 
   async *hyperlink(xml: RetainedXml, tokens: AsyncIterator<XmlLexicalToken>): AsyncGenerator<SofficeSnapshot> {
     let href = false, position = 0, size = 0, internal = false;

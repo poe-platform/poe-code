@@ -181,7 +181,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         if (page.pageBackground) documentPrefix = docxDocumentPrefix.replace("<w:body>", `<w:background w:color="${page.pageBackground.toUpperCase()}"/><w:body>`);
         lists = await retainOdtDocxLists(xml, styleXml, storage, signal, options.docx);
         paragraphs = await retainOdtDocxParagraphProperties(xml, styleXml, storage, signal);
-        options.docx.documentSettings = await retainOdtDocxSettings(xml, storage, context, `${page.pageBackground ? "<w:displayBackgroundShape/>" : ""}<w:defaultTabStop w:val="${Math.round(paragraphs.defaultTabDistance * 20)}"/>`);
+        options.docx.documentSettings = await retainOdtDocxSettings(xml, storage, context, `${page.pageBackground ? "<w:displayBackgroundShape/>" : ""}<w:defaultTabStop w:val="${Math.round(paragraphs.defaultTabDistance * 20)}"/>`, options.docx.userVariables);
         options.docx.metadata["[Content_Types].xml"] = options.docx.metadata["[Content_Types].xml"]!.replace("</Types>", '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/></Types>');
         fixedTimes = await retainOdtDateFields(xml, styleXml, storage, signal, "time", undefined);
         fixedDates = await retainOdtDateFields(xml, styleXml, storage, signal, "date", undefined);
@@ -646,6 +646,39 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           if (kind === "text:bookmark" || kind === "text:reference-mark") await add(span);
           else await bookmarkEnds.set(bookmark, span);
         }
+      } else if (token.kind === "start-name" && await name(token) === "text:user-field-get") {
+        let attribute = "", empty = false, variable: SofficeSnapshot | undefined;
+        for (;;) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done) return;
+          const part = next.value;
+          if (part.kind === "start-end") { empty = Boolean(part.empty); break; }
+          if (part.kind === "attribute-name") attribute = await name(part);
+          if (part.kind === "attribute-value" && attribute === "text:name") variable = await retainXmlText(storage, xml.read(part.range), signal, false);
+        }
+        const value = variable && await options.docx!.userVariables.get(variable);
+        if (!variable?.size || !value) continue;
+        // The declaration owns the value; discard the ODT's stale display cache.
+        if (!empty) for (;;) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done || next.value.kind === "end-name" && await name(next.value) === "text:user-field-get") break;
+        }
+        await markup("<w:r>"); await runProperties(token.range.start);
+        await markup('<w:fldChar w:fldCharType="begin"/></w:r><w:r>');
+        await runProperties(token.range.start);
+        await markup('<w:instrText xml:space="preserve"> DOCVARIABLE ');
+        await add(await escaped(variable));
+        await markup(' </w:instrText></w:r><w:r>'); await runProperties(token.range.start);
+        await markup('<w:fldChar w:fldCharType="separate"/></w:r><w:r>');
+        await runProperties(token.range.start);
+        await markup(`<w:${deleted ? "delText" : "t"} xml:space="preserve">`);
+        await add(await escaped(value));
+        await markup(`</w:${deleted ? "delText" : "t"}></w:r><w:r>`);
+        await runProperties(token.range.start);
+        await markup('<w:fldChar w:fldCharType="end"/></w:r>');
+        collapseSpace = false;
       } else if (token.kind === "start-name" && ["text:variable-set", "text:variable-get"].includes(await name(token))) {
         const tag = await name(token), setter = tag === "text:variable-set";
         let attribute = "", type = "", display = "", empty = false;

@@ -1,10 +1,12 @@
 import {openRetainedXmlDocument, type RetainedXml} from "@poe-code/office-xml";
 import type {PagedStorage} from "@poe-code/safe-fs/storage";
+import {RetainedSpans} from "./retained-spans.js";
+import type {SpanMap} from "./retained-office-xml.js";
 import {escapeHtmlText} from "./html-escape.js";
 import type {RetainedSofficeContext, SofficeSnapshot} from "./retained-input.js";
 
 /** Keep document-wide user declarations in settings even when the body never references them. */
-export async function retainOdtDocxSettings(source: RetainedXml, storage: PagedStorage, context: RetainedSofficeContext, properties: string): Promise<SofficeSnapshot> {
+export async function retainOdtDocxSettings(source: RetainedXml, storage: PagedStorage, context: RetainedSofficeContext, properties: string, values: SpanMap): Promise<SofficeSnapshot> {
   const {signal} = context;
   // Other conversions also accept empty and legacy namespace-free input.
   // Resolve namespaces only when there are user declarations to retain.
@@ -18,13 +20,13 @@ export async function retainOdtDocxSettings(source: RetainedXml, storage: PagedS
     if (name === "user-field-decl" || name.endsWith(":user-field-decl")) {declarations = true; break;}
   }
   const xml = declarations ? await openRetainedXmlDocument(source.read({start: 0, length: source.byteLength}), {signal, workingStorage: {fs: context.fs, directory: context.cwd}}) : undefined;
-  const result = {position: storage.allocate(0), size: 0}, encoder = new TextEncoder();
+  const result = new RetainedSpans(storage, signal), encoder = new TextEncoder();
   const append = async (value: string) => {
     const bytes = encoder.encode(value);
     for (let at = 0; at < bytes.length; at += 16384) {
       signal.throwIfAborted();
       const chunk = bytes.subarray(at, at + 16384);
-      await storage.append(chunk); result.size += chunk.length;
+      await result.add({position: await storage.append(chunk), size: chunk.length});
     }
   };
   const small = async (source: AsyncIterable<Uint8Array>) => {
@@ -34,6 +36,15 @@ export async function retainOdtDocxSettings(source: RetainedXml, storage: PagedS
       value += new TextDecoder().decode(bytes);
     }
     return value;
+  };
+  const retain = async (source: AsyncIterable<Uint8Array>) => {
+    const span = {position: storage.allocate(0), size: 0};
+    for await (const bytes of source) for (let at = 0; at < bytes.length; at += 16384) {
+      signal.throwIfAborted();
+      const chunk = bytes.subarray(at, at + 16384);
+      await storage.append(chunk); span.size += chunk.length;
+    }
+    return span;
   };
   const escaped = async (source: AsyncIterable<Uint8Array>) => {
     const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
@@ -58,6 +69,7 @@ export async function retainOdtDocxSettings(source: RetainedXml, storage: PagedS
       }
       const value = type === "string" ? stringValue : type === "float" ? numericValue : undefined;
       if (!name || !value) continue;
+      await values.set(await retain(xml.text(name)), await retain(xml.text(value)));
       if (!variables) {await append("<w:docVars>"); variables = true;}
       await append('<w:docVar w:name="');
       await escaped(xml.text(name));
@@ -67,6 +79,6 @@ export async function retainOdtDocxSettings(source: RetainedXml, storage: PagedS
     }
     if (variables) await append("</w:docVars>");
     await append("</w:settings>");
-    return result;
+    return await result.finish();
   } finally {await xml?.close();}
 }

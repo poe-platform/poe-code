@@ -34,6 +34,11 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+`-process analyze` records the mean HSL saturation in `%[filter:saturation.mean]`,
+on the Q16 scale from 0 to 65535, including fully transparent pixels. Analysis
+uses bounded pixel chunks and supports cancellation. External process modules
+are not supported.
+
 `-sparse-color` accepts named colors or normalized numeric components in selected RGBA channel order. For example, `-channel R -sparse-color Voronoi '0,0 1 2,0 0.25'` sets red control points while preserving other channels. Numeric tuples work with Voronoi, Manhattan, Shepards, Inverse, Barycentric, and Bilinear interpolation.
 
 HEIC and HEIF output uses lossless encoding at `-quality 100`, preserving alpha samples exactly. Lower quality settings keep lossy encoding.

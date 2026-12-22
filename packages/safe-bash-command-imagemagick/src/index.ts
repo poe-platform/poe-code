@@ -56,6 +56,7 @@ import { clahePixelSteps, parseClaheGeometry } from "./clahe-kernel.js";
 import { localThresholdPixelSteps, parseLocalThresholdGeometry } from "./local-threshold-kernel.js";
 import { automaticThreshold } from "./auto-threshold.js";
 import { identifyStatisticsSteps, identifyStoredStatistics } from "./identify-statistics.js";
+import { analyzeSaturationSteps } from "./analyze.js";
 import { identifyHullSteps, formatIdentifyHull } from "./identify-hull.js";
 import { identifyImageFeaturesSteps, identifyStoredFeatures, parseFeatureDistance } from "./identify-features.js";
 import { identifyMomentsSteps } from "./identify-moments.js";
@@ -16133,6 +16134,16 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
             state.strip = true;
             for (let index = 0; index < stack.length; index++) stack[index] = applyMagickStrip(stack[index]!);
         }
+        else if (t === "-process") {
+            const name = tokens[++i];
+            if (name !== "analyze") throw new Error(`unsupported built-in process '${name}'`);
+            if (!stack.length) throw new Error("no images found for operation '-process'");
+            for (let index = 0; index < stack.length; index++) {
+                const image = stack[index]!;
+                const mean = yield* analyzeSaturationSteps(image, state.precision);
+                stack[index] = { ...image, properties: { ...image.properties, "filter:saturation.mean": mean } };
+            }
+        }
         else if (t === "-format") {
             state.formatStr = tokens[++i] ?? "";
         }
@@ -20609,6 +20620,21 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                 stack.length = 0; await stack.push(result); return stack;
             }); continue;
         }
+        if (!operandsOnly && token === "-process") {
+            const name = tokens[++i], precision = state.precision;
+            if (name !== "analyze") throw new Error(`unsupported built-in process '${name}'`);
+            stackStep(async (stack, backend) => {
+                if (!stack.length) throw new Error("no images found for operation '-process'");
+                for (let index = 0; index < stack.length; index++) {
+                    const image = (await stack.get(index))!;
+                    const load = loadIdentifyPixels.bind(undefined, { image, storage: backend.storage }, signal);
+                    const mean = await drainIdentifySteps(analyzeSaturationSteps(image, precision, load), signal);
+                    await stack.set(index, { ...image, properties: { ...image.properties, "filter:saturation.mean": mean } });
+                }
+                return stack;
+            });
+            continue;
+        }
         if (!operandsOnly && token === "-format") { state.formatStr = tokens[++i] ?? ""; continue; }
         if (!operandsOnly && token === "+format") { state.formatStr = undefined; continue; }
         if (!operandsOnly && token === "-print") {
@@ -22860,6 +22886,7 @@ export function runConvertCliSync(argv: readonly string[], files: Map<string, Ui
 
 const flagsWithOneArg = new Set([
     "-debug", "-log",
+    "-process",
     "-affine",
     "-print",
     "-resample",

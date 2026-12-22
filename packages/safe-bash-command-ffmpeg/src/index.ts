@@ -10891,6 +10891,7 @@ export function evalSyncFfmpeg(
     let outputFormat: string | undefined;
     let outputTimestampOffset = 0;
     let muxDelay: number | undefined;
+    let mpegtsCopyTs = false;
     let avoidNegativeTs = "auto";
     let outputSs: number | undefined;
     let outputTo: number | undefined;
@@ -11159,6 +11160,13 @@ export function evalSyncFfmpeg(
           throw new Error("Invalid muxpreload: expected seconds before an output");
         }
         // Headerless output has no muxer scheduling to preload.
+      } else if (arg === "-mpegts_copyts") {
+        const value = args[++i];
+        const mode = value?.trim() ? Number(value) : NaN;
+        if (!Number.isInteger(mode) || mode < -1 || mode > 1) {
+          throw new Error("Invalid mpegts_copyts: expected -1, 0 or 1");
+        }
+        mpegtsCopyTs = mode === 1;
       } else if (arg === "-muxdelay") {
         const value = args[++i];
         muxDelay = value?.trim() ? Number(value) : NaN;
@@ -11981,7 +11989,7 @@ export function evalSyncFfmpeg(
       workingDoc = rescaleMovie(workingDoc, movieTimescale);
       workingDoc = rescaleVideoTracks(workingDoc, videoTrackTimescale, budget);
     }
-    const serializedBytes = serializeLimitedOutput(workingDoc, outPlugin, { patPmtAtFrames: (mpegtsFlags & 16) !== 0, patPeriod, sdtPeriod, muxDelay, pesPayloadSize, omitVideoPesLength, mpegtsTablesVersion, mpegtsServiceType, mpegtsLatm: !!(mpegtsFlags & 8), mpegtsSystemB: !!(mpegtsFlags & 4), initialDiscontinuity: !!(mpegtsFlags & 32), mpegtsOmitRai: !!(mpegtsFlags & 64), live, writeHeader, writeBext, writeCrc32, muxRate, pcrPeriod, rf64, writePeak, bitexact: outputBitexact, peakBlockSize, peakFormat, peakPpv, audioCodec, videoCodec, audioBitrate, format: outputFormat ?? outExt, compressionLevel, blockSize, trellis, frameSize, channelMode, lpcType, lpcPasses, lpcCoeffPrecision, minPartitionOrder, maxPartitionOrder, exactRiceParameters, minPredictionOrder, maxPredictionOrder, predictionOrderMethod, multiDimQuant, sampleFormat, pageDuration, serialOffset: serialOffset ?? (outputBitexact ? 0 : undefined), mpegtsServiceId, mpegtsTransportStreamId, mpegtsOriginalNetworkId, writeXing, faststart, useMetadataTags, disableChpl, writeColr, majorBrand, skipTrailer, defaultBaseMoof, segmentIndex, fragmented, fragmentKeyframes: fragmentKeyframes || (fragmented && !fragmentEveryFrame && !fragmentDuration && segmentIndex !== undefined), fragmentEveryFrame, fragmentDuration, fragmentIndex, emptyMoov, id3v2Version, writeApetag, writeId3v2, writeMpeg2, mpegtsStartPid, writeId3v1, metadataHeaderPadding, reserveIndexSpace, cuesToFront, clusterTimeLimit, finalDelay, globalPalette, rle, metadata: metaTags, budget }, fileSize);
+    const serializedBytes = serializeLimitedOutput(workingDoc, outPlugin, { patPmtAtFrames: (mpegtsFlags & 16) !== 0, patPeriod, sdtPeriod, muxDelay, mpegtsCopyTs, pesPayloadSize, omitVideoPesLength, mpegtsTablesVersion, mpegtsServiceType, mpegtsLatm: !!(mpegtsFlags & 8), mpegtsSystemB: !!(mpegtsFlags & 4), initialDiscontinuity: !!(mpegtsFlags & 32), mpegtsOmitRai: !!(mpegtsFlags & 64), live, writeHeader, writeBext, writeCrc32, muxRate, pcrPeriod, rf64, writePeak, bitexact: outputBitexact, peakBlockSize, peakFormat, peakPpv, audioCodec, videoCodec, audioBitrate, format: outputFormat ?? outExt, compressionLevel, blockSize, trellis, frameSize, channelMode, lpcType, lpcPasses, lpcCoeffPrecision, minPartitionOrder, maxPartitionOrder, exactRiceParameters, minPredictionOrder, maxPredictionOrder, predictionOrderMethod, multiDimQuant, sampleFormat, pageDuration, serialOffset: serialOffset ?? (outputBitexact ? 0 : undefined), mpegtsServiceId, mpegtsTransportStreamId, mpegtsOriginalNetworkId, writeXing, faststart, useMetadataTags, disableChpl, writeColr, majorBrand, skipTrailer, defaultBaseMoof, segmentIndex, fragmented, fragmentKeyframes: fragmentKeyframes || (fragmented && !fragmentEveryFrame && !fragmentDuration && segmentIndex !== undefined), fragmentEveryFrame, fragmentDuration, fragmentIndex, emptyMoov, id3v2Version, writeApetag, writeId3v2, writeMpeg2, mpegtsStartPid, writeId3v1, metadataHeaderPadding, reserveIndexSpace, cuesToFront, clusterTimeLimit, finalDelay, globalPalette, rle, metadata: metaTags, budget }, fileSize);
     if (outputTarget === "/dev/null") return "";
     if (isStdout(outputTarget)) return undefined;
     if (!writeFileSync!(outputTarget, serializedBytes)) return undefined;
@@ -12422,6 +12430,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         let frameHashVersionArg = "2";
         let outputTimestampOffset = 0;
         let muxDelay: number | undefined;
+        let mpegtsCopyTs = false;
         let avoidNegativeTs = "auto";
         let copyPriorStart = true;
         let outputSs: number | undefined;
@@ -13640,6 +13649,14 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               return { exitCode: 1 };
             }
             // Headerless output has no muxer scheduling to preload.
+          } else if (arg === "-mpegts_copyts") {
+            const value = args[++i];
+            const mode = value?.trim() ? Number(value) : NaN;
+            if (!Number.isInteger(mode) || mode < -1 || mode > 1) {
+              await writeBytes(context.stderr, encodeUtf8("ffmpeg: Invalid mpegts_copyts: expected -1, 0 or 1\n"), context.signal);
+              return { exitCode: 1 };
+            }
+            mpegtsCopyTs = mode === 1;
           } else if (arg === "-muxdelay") {
             const value = args[++i];
             muxDelay = value?.trim() ? Number(value) : NaN;
@@ -25914,6 +25931,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               muxRate,
               pcrPeriod,
               muxDelay,
+              mpegtsCopyTs,
               pesPayloadSize,
               rf64,
               writePeak,

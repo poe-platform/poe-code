@@ -1,0 +1,50 @@
+{
+  "weights": "000000000000803f0000603f0000803e0000803e0000403f0000403f01000000000000000200000000000000030000000000000000000000",
+  "cases": [
+    {
+      "size": "16x16",
+      "filter": "dnn_detect=model=/detect.xml:input=x:output=y:backend_configs=layout=nchw,showinfo",
+      "bytes": 768,
+      "metadata": [
+        "index: 0,\tregion: (4, 4) -> (12, 12), label: 1, confidence: 8750/10000."
+      ]
+    },
+    {
+      "size": "32x16",
+      "filter": "dnn_detect=model=/detect.xml:input=x:output=y:backend_configs=layout=nchw,showinfo",
+      "bytes": 4608,
+      "metadata": [
+        "index: 0,\tregion: (8, 4) -> (24, 12), label: 1, confidence: 8750/10000.",
+        "index: 0,\tregion: (8, 4) -> (24, 12), label: 1, confidence: 8750/10000.",
+        "index: 0,\tregion: (8, 4) -> (24, 12), label: 1, confidence: 8750/10000."
+      ]
+    },
+    {
+      "size": "32x32",
+      "filter": "dnn_detect=model=/detect.xml:input=x:output=y:backend_configs=layout=nchw,showinfo",
+      "bytes": 6144,
+      "metadata": [
+        "index: 0,\tregion: (8, 8) -> (24, 24), label: 1, confidence: 8750/10000.",
+        "index: 0,\tregion: (8, 8) -> (24, 24), label: 1, confidence: 8750/10000."
+      ]
+    },
+    {
+      "size": "16x16",
+      "filter": "dnn_detect=model=/detect.xml:input=x:output=y:backend_configs=layout=nchw:confidence=0.9,showinfo",
+      "bytes": 768,
+      "metadata": []
+    },
+    {
+      "size": "32x16",
+      "filter": "dnn_detect=model=/detect.xml:input=x:output=y:backend_configs=layout=nchw:confidence=0.9,showinfo",
+      "bytes": 4608,
+      "metadata": []
+    },
+    {
+      "size": "32x32",
+      "filter": "dnn_detect=model=/detect.xml:input=x:output=y:backend_configs=layout=nchw:confidence=0.9,showinfo",
+      "bytes": 6144,
+      "metadata": []
+    }
+  ]
+}

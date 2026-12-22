@@ -75,14 +75,14 @@ export class RetainedRtfText {
     let before = 0, after = 0, keepLines = false, keepNext = false, widowControl = false;
     let lineSpacing: DocxLineSpacing | undefined;
     let alignment: "center" | "right" | "both" | undefined;
-    let runExpandedSpace = false, runAutoKerning = true, runStart = 0, runSize = 12, runRise = 0, runBold = false, runItalic = false, runStrike: boolean | "double" = false, runUnderline = 0, runFont = 0, runColor = 0, runHighlight = 0;
+    let runExpandedSpace = false, runAutoKerning = true, runNoLigatures = false, runStart = 0, runSize = 12, runRise = 0, runBold = false, runItalic = false, runStrike: boolean | "double" = false, runUnderline = 0, runFont = 0, runColor = 0, runHighlight = 0;
     let runFontPosition = 0, runFontSize = 0;
     let runField: "PAGE" | "NUMPAGES" | undefined;
     const finishRun = async () => {
       if (runStart === length) return;
       const row = BigInt(this.runCount++ * 15);
       await runs.set(row, BigInt(runStart)); await runs.set(row + 1n, BigInt(length));
-      await runs.set(row + 2n, BigInt(Math.round(runSize * 20))); await runs.set(row + 3n, (runBold ? 1n : 0n) | (runAutoKerning ? 2n : 0n) | (runExpandedSpace ? 4n : 0n));
+      await runs.set(row + 2n, BigInt(Math.round(runSize * 20))); await runs.set(row + 3n, (runBold ? 1n : 0n) | (runAutoKerning ? 2n : 0n) | (runExpandedSpace ? 4n : 0n) | (runNoLigatures ? 8n : 0n));
       await runs.set(row + 4n, BigInt(runFont));
       await runs.set(row + 5n, runItalic ? 1n : 0n);
       await runs.set(row + 6n, BigInt(runColor));
@@ -294,8 +294,8 @@ export class RetainedRtfText {
             const {size, baselineRise} = step.script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, docxFontFamilies[font]!) : {size: step.size, baselineRise: step.baselineRise};
             const color = docx && step.autoColor ? 0x1000000 : step.color;
             const expandedSpace = !!step.expandedSpace && docxFontFamilies[font] !== "Courier";
-            if (runFontPosition !== fontPosition || runFontSize !== fontSize || runExpandedSpace !== expandedSpace || runAutoKerning !== step.autoKerning || runUri !== uri || step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runBold !== step.bold || runItalic !== step.italic || runStrike !== step.strike || runUnderline !== step.underline || runColor !== color || runHighlight !== step.highlight) {
-              await finishRun(); runFontPosition = fontPosition; runFontSize = fontSize; runExpandedSpace = expandedSpace; runAutoKerning = step.autoKerning; runUri = uri; runField = step.pageField; runSize = size; runRise = baselineRise; runBold = step.bold; runItalic = step.italic; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = color; runHighlight = step.highlight;
+            if (runFontPosition !== fontPosition || runFontSize !== fontSize || runExpandedSpace !== expandedSpace || runAutoKerning !== step.autoKerning || runNoLigatures !== (pdf && step.nonzeroTracking) || runUri !== uri || step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runBold !== step.bold || runItalic !== step.italic || runStrike !== step.strike || runUnderline !== step.underline || runColor !== color || runHighlight !== step.highlight) {
+              await finishRun(); runFontPosition = fontPosition; runFontSize = fontSize; runExpandedSpace = expandedSpace; runAutoKerning = step.autoKerning; runNoLigatures = pdf && step.nonzeroTracking; runUri = uri; runField = step.pageField; runSize = size; runRise = baselineRise; runBold = step.bold; runItalic = step.italic; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = color; runHighlight = step.highlight;
             }
             const bytes = encoder.encode(step.value);
             for (const byte of bytes) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
@@ -395,10 +395,10 @@ export class RetainedRtfText {
     return value ? {line: Math.floor(value / 4), rule: value % 4 === 1 ? "exact" : value % 4 === 2 ? "atLeast" : "auto"} : undefined;
   }
   async isHeading(): Promise<boolean> { return false; }
-  async *styles(snapshot: RetainedTextSnapshot, index: number) {
-    yield* this.blockStyles(snapshot.firstBlock + index, this.blocks);
+  async *styles(snapshot: RetainedTextSnapshot, index: number, ligatures = false) {
+    yield* this.blockStyles(snapshot.firstBlock + index, this.blocks, ligatures);
   }
-  private async *blockStyles(index: number, blocks: IntegerTable) {
+  private async *blockStyles(index: number, blocks: IntegerTable, ligatures = false) {
     const row = BigInt(index * 6);
     const start = Number(await blocks.get(row)), end = Number(await blocks.get(row + 1n));
     const first = Number(await blocks.get(row + 2n)), last = Number(await blocks.get(row + 3n));
@@ -406,7 +406,21 @@ export class RetainedRtfText {
       this.signal.throwIfAborted();
       if ((run - first) % 256 === 255) await yieldTurn(this.signal);
       const at = BigInt(run * 15), from = Number(await this.runs.get(at));
-      const to = Math.min(end, Number(await this.runs.get(at + 1n)));
+      let to = Math.min(end, Number(await this.runs.get(at + 1n)));
+      let flags = (await this.runs.get(at + 3n))!;
+      // Only the optional Latin reader sees new tracking boundaries. All
+      // existing consumers retain exactly the original run metadata/ownership.
+      while (!ligatures && run + 1 < last && to < end && !await this.runs.get(at + 10n)
+          && !await this.inlineImages.get(BigInt(run * 5 + 1))) {
+        this.signal.throwIfAborted();
+        const next = BigInt((run + 1) * 15), nextFlags = (await this.runs.get(next + 3n))!;
+        if ((flags ^ nextFlags) !== 8n || await this.runs.get(next) !== BigInt(to)) break;
+        let same = true;
+        for (let field = 2n; field < 15n; field++) if (field !== 3n && await this.runs.get(at + field) !== await this.runs.get(next + field)) {same = false; break;}
+        if (!same || await this.inlineImages.get(BigInt((run + 1) * 5 + 1))) break;
+        to = Math.min(end, Number(await this.runs.get(next + 1n))); flags = nextFlags; run++;
+        if ((run - first) % 256 === 255) await yieldTurn(this.signal);
+      }
       const rise = Number(await this.runs.get(at + 9n));
       const color = Number(await this.runs.get(at + 6n));
       const fontSize = Number(await this.runs.get(at + 14n));
@@ -430,6 +444,7 @@ export class RetainedRtfText {
         underline: Number(await this.runs.get(at + 8n)),
         color: color === 0x1000000 ? undefined : color.toString(16).padStart(6, "0"),
         spaceExpansion: Number(await this.runs.get(at + 3n)) & 4 ? Number(await this.runs.get(at + 2n)) / 120 : 0,
+        rtfNoLigatures: ligatures ? !!(Number(await this.runs.get(at + 3n)) & 8) : undefined,
         size: Number(await this.runs.get(at + 2n)) / 20, autoKerning: !!(Number(await this.runs.get(at + 3n)) & 2), bold: !!(Number(await this.runs.get(at + 3n)) & 1), italic: !!(await this.runs.get(at + 5n)), fontFamily: docxFontFamilies[Number(await this.runs.get(at + 4n))]};
     }
   }

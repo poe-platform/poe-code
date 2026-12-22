@@ -2064,7 +2064,21 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const heading = block.kind === "heading", size = heading ? 18 : 11;
       const spacingRule = block.lineSpacing;
       const lineSpacing = spacingRule?.rule === "auto" ? spacingRule.line / 240 : 1;
-      const text = block.text ?? "", styles = block.styles ?? [];
+      const text = block.text ?? "";
+      const styles = rtf ? [] as NonNullable<typeof block.styles> : block.styles ?? [];
+      if (rtf) {
+        let previousTracking: boolean | undefined;
+        for (const source of block.styles ?? []) {
+          const current = {...source, rtfNoLigatures: undefined}, previous = styles.at(-1);
+          // Reconstruct the existing plain/required-shaping runs. Only the
+          // optional fallback below reads the source's new tracking boundaries.
+          if (previous && previousTracking !== source.rtfNoLigatures && previous.end === current.start
+              && !previous.pageField && !previous.image && previous.uri === current.uri
+              && previous.spaceExpansion === current.spaceExpansion && sameDocxRunProperties(previous, current)) previous.end = current.end;
+          else styles.push(current);
+          previousTracking = source.rtfNoLigatures;
+        }
+      }
       for (let index = 1; index < styles.length;) {
         const previous = styles[index - 1]!, current = styles[index]!;
         if (previous.end === current.start && previous.uri === current.uri && (sameRotatedRun(previous, current)
@@ -2087,12 +2101,18 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       byteOffsets[text.length] = byte;
       // Page fields are resolved while painting each page; shaping their placeholder freezes it.
       const bodyFit = block.endnoteSeparator === undefined && !block.pagePosition;
-      // RTF pairs stay in the simple painter: enabling them must not admit
-      // optional ligatures or change the existing glyph clusters.
+      // Preserve the existing required-shaping features. The qualified RTF
+      // Latin fallback below independently consumes authored pair kerning.
+      let rtfLigatures = bodyFit && rtf && styles.every(style => !style.uri && !style.image && !style.math && !style.pageField && !style.baselineRise
+          && !style.underline && !style.strike && !style.highlight);
+      if (rtfLigatures) for (const char of text) {
+        if (char > "~" || char < " " && char !== "\n" && char !== "\r") {rtfLigatures = false; break;}
+      }
       const bidiStyles = styles.map(style => ({...style, ...(rtf ? {autoKerning: undefined} : {}), start: byteOffsets[style.start]!, length: byteOffsets[style.end]! - byteOffsets[style.start]!}));
       const largeBody = bodyFit && !!bodyTextOriginOffset && !odtFonts && (text.length > 65536 || bidiStyles.length > 65536);
       const bidi = styles.some(style => style.pageField) ? undefined : docxBidiText(text, bidiStyles, heading, new AbortController().signal, block.direction, block.paragraphFont, !largeBody, false, bodyFit && !!bodyTextOriginOffset)
-        ?? (bodyFit && bodyTextOriginOffset && !odtFonts ? docxLigatureText(text, bidiStyles, heading, new AbortController().signal, block.paragraphFont) : undefined);
+        ?? (bodyFit && bodyTextOriginOffset && !odtFonts || rtfLigatures ? docxLigatureText(text, rtfLigatures
+          ? (block.styles ?? []).map(style => ({...style, start: byteOffsets[style.start]!, length: byteOffsets[style.end]! - byteOffsets[style.start]!})) : bidiStyles, heading, new AbortController().signal, block.paragraphFont) : undefined);
       const graphicOnly = twipSpacing && styles.length > 0 && styles.every(style => style.image) && text === "\ufffc".repeat(styles.length);
       let textAscent = bidi?.textAscent ?? 0, textDescent = bidi?.textDescent ?? 0;
       if (!textAscent && styles.some(style => style.rotation || style.math)) for (const style of styles) {
@@ -2846,8 +2866,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           // The breaker excludes separator spaces. Keep a whole fitting LTR
           // gap in the PDF without changing line layout or reshaping its words.
           if (!("segments" in shaped) && bodyFit && !alignment && block.direction !== "rtl" && !lastLine && !manualBreaks.has(lineIndex)
-            && shaped.glyphs.every(glyph => glyph.unicode.length === 1 && glyph.unicode >= " " && glyph.unicode <= "~"
-              && !glyph.bidiOriginOffset && !glyph.cluster)) {
+            && (rtfLigatures || shaped.glyphs.every(glyph => glyph.unicode.length === 1 && glyph.unicode >= " " && glyph.unicode <= "~"
+              && !glyph.bidiOriginOffset && !glyph.cluster))) {
             let gapEnd = end, gapWidth = 0;
             while (text[gapEnd] === " ") {
               const active = bidi!.fontAt(byteOffsets[gapEnd]!)?.style;
@@ -2860,7 +2880,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             if (gapEnd > end && shaped.width + gapWidth <= lineWidth(lineIndex === 0)) {
               const gap = bidi!.line(byteOffsets[end]!, byteOffsets[gapEnd]!);
-              shaped.glyphs.push(...gap.glyphs.map(glyph => ({...glyph, x: glyph.x + shaped.width})));
+              if (rtfLigatures) shaped.glyphs = bidi!.line(byteOffsets[start]!, byteOffsets[gapEnd]!).glyphs;
+              else shaped.glyphs.push(...gap.glyphs.map(glyph => ({...glyph, x: glyph.x + shaped.width})));
               // Shape the complete hole for border joins and clearance, while
               // keeping the already-painted words and blank glyphs unchanged.
               if (shaped.borders.length || gap.borders.length) shaped.borders = bidi!.line(byteOffsets[start]!, byteOffsets[gapEnd]!).borders;
@@ -5232,8 +5253,9 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         const {size, baselineRise} = step.script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, fontFamily) : {size: step.size, baselineRise: step.baselineRise};
         const spaceExpansion = step.expandedSpace && fontFamily !== "Courier" ? size / 6 : 0;
         const previous = styles.at(-1), uri = uris.get(step.uri);
-        if (previous?.autoKerning === (pdf && !inRow || editable === "odt" ? step.autoKerning : undefined) && previous?.spaceExpansion === spaceExpansion && !previous?.image && previous?.uri === uri && !step.pageField && previous?.pageField === step.pageField && previous?.baselineRise === baselineRise && previous?.bold === step.bold && previous.italic === step.italic && previous.strike === step.strike && previous.underline === step.underline && previous.size === size && previous.fontFamily === fontFamily && previous.sourceFontFamily === sourceFontFamily && previous.color === color) previous.end = text.length;
-        else styles.push({...(pdf && !inRow || editable === "odt" ? {autoKerning: step.autoKerning} : {}), spaceExpansion, preserveSpace: true, start, end: text.length, pageField: step.pageField, bold: step.bold, italic: step.italic, strike: step.strike, underline: step.underline, size, baselineRise, fontFamily, sourceFontFamily, color, ...(uri ? {uri} : {})});
+        const rtfNoLigatures = pdf && !inRow ? step.nonzeroTracking : undefined;
+        if (previous?.rtfNoLigatures === rtfNoLigatures && previous?.autoKerning === (pdf && !inRow || editable === "odt" ? step.autoKerning : undefined) && previous?.spaceExpansion === spaceExpansion && !previous?.image && previous?.uri === uri && !step.pageField && previous?.pageField === step.pageField && previous?.baselineRise === baselineRise && previous?.bold === step.bold && previous.italic === step.italic && previous.strike === step.strike && previous.underline === step.underline && previous.size === size && previous.fontFamily === fontFamily && previous.sourceFontFamily === sourceFontFamily && previous.color === color) previous.end = text.length;
+        else styles.push({...(rtfNoLigatures === undefined ? {} : {rtfNoLigatures}), ...(pdf && !inRow || editable === "odt" ? {autoKerning: step.autoKerning} : {}), spaceExpansion, preserveSpace: true, start, end: text.length, pageField: step.pageField, bold: step.bold, italic: step.italic, strike: step.strike, underline: step.underline, size, baselineRise, fontFamily, sourceFontFamily, color, ...(uri ? {uri} : {})});
       }
       next = steps.next();
     }

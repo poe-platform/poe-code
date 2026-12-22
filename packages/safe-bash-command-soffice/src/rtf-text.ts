@@ -20,7 +20,7 @@ export type RtfTextStep =
   | { readonly kind: "font-write"; readonly index: number; readonly value: number; readonly name: string }
   | { readonly kind: "color-write"; readonly index: number; readonly value: number }
   | { readonly kind: "color-read"; readonly index: number }
-  | { readonly kind: "text"; readonly lineSpacing: DocxLineSpacing | undefined; readonly before: number; readonly after: number; readonly paragraphEnd: boolean; readonly keepLines: boolean; readonly keepNext: boolean; readonly widowControl: boolean; readonly leftIndent: number; readonly rightIndent: number; readonly firstLineIndent: number; readonly uri: number; readonly pageField?: "PAGE" | "NUMPAGES" | undefined; readonly alignment: "center" | "right" | "both" | undefined; readonly color: number; readonly autoColor: boolean; readonly highlight: number; readonly font: number; readonly value: string; readonly expandedSpace?: boolean; readonly autoKerning: boolean; readonly bold: boolean; readonly italic: boolean; readonly strike: boolean | "double"; readonly underline: number; readonly script: number; readonly size: number; readonly baselineRise: number };
+  | { readonly kind: "text"; readonly lineSpacing: DocxLineSpacing | undefined; readonly before: number; readonly after: number; readonly paragraphEnd: boolean; readonly keepLines: boolean; readonly keepNext: boolean; readonly widowControl: boolean; readonly leftIndent: number; readonly rightIndent: number; readonly firstLineIndent: number; readonly uri: number; readonly pageField?: "PAGE" | "NUMPAGES" | undefined; readonly alignment: "center" | "right" | "both" | undefined; readonly color: number; readonly autoColor: boolean; readonly highlight: number; readonly font: number; readonly value: string; readonly expandedSpace?: boolean; readonly autoKerning: boolean; readonly nonzeroTracking: boolean; readonly bold: boolean; readonly italic: boolean; readonly strike: boolean | "double"; readonly underline: number; readonly script: number; readonly size: number; readonly baselineRise: number };
 const latin1 = new TextDecoder("windows-1252").decode(Uint8Array.from({ length: 256 }, (_, index) => index));
 const letter = (byte: number | undefined): boolean => byte !== undefined && (byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122);
 const digit = (byte: number | undefined): boolean => byte !== undefined && byte >= 48 && byte <= 57;
@@ -29,7 +29,7 @@ const hex = (byte: number | undefined): number => byte === undefined ? -1 : "012
 export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep, void, number | undefined> {
   let position = 0, depth = 0, hidden = false, bold = false, italic = false, strike: boolean | "double" = false, underline = 0, script = 0, fontSize = 24, font = 0, defaultFont = 0, fontTableDepth = 0, fontName = "", fontClass = 0;
   // Zero means no highlight; RGB + 1 keeps black distinct in retained storage.
-  let highlight = 0, autoKerning = true;
+  let highlight = 0, autoKerning = true, nonzeroTracking = false;
   let longerSpaceSequence = true, generatorDepth = 0, generatorPrefix = "";
   let lineSpace = 0, lineMultiple = false, keepLines = false, keepNext = false, widowControl = false;
   // Zero is automatic; RGB + 1 preserves explicit black in the scoped state.
@@ -98,7 +98,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
       }
       yield previous;
     }
-    const step: Extract<RtfTextStep, {kind: "text"}> = { kind: "text", lineSpacing: lineSpace ? {line: Math.abs(lineSpace), rule: lineMultiple ? "auto" : lineSpace < 0 ? "exact" : "atLeast"} : undefined, before, after, paragraphEnd, keepLines, keepNext, widowControl, leftIndent, firstLineIndent, rightIndent, pageField, uri, alignment, color: color ? color - 1 : 0, autoColor: color === 0, highlight, font, autoKerning, bold, italic, strike, underline, script, size: fontSize / 2, baselineRise: 0, value } as const;
+    const step: Extract<RtfTextStep, {kind: "text"}> = { kind: "text", lineSpacing: lineSpace ? {line: Math.abs(lineSpace), rule: lineMultiple ? "auto" : lineSpace < 0 ? "exact" : "atLeast"} : undefined, before, after, paragraphEnd, keepLines, keepNext, widowControl, leftIndent, firstLineIndent, rightIndent, pageField, uri, alignment, color: color ? color - 1 : 0, autoColor: color === 0, highlight, font, autoKerning, nonzeroTracking, bold, italic, strike, underline, script, size: fontSize / 2, baselineRise: 0, value } as const;
     // Retain only one lookahead character: expansion is layout metadata, never text.
     if (pdf && longerSpaceSequence && value === " ") {
       if (pendingSpace) {
@@ -117,7 +117,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
     if (byte === 123) {
       skip = 0;
       yield { kind: "group-write", index: depth * 23, value: hidden ? 1 : 0 };
-      yield { kind: "group-write", index: depth * 23 + 1, value: (bold ? 1 : 0) | (autoKerning ? 2 : 0) };
+      yield { kind: "group-write", index: depth * 23 + 1, value: (bold ? 1 : 0) | (autoKerning ? 2 : 0) | (nonzeroTracking ? 4 : 0) };
       yield { kind: "group-write", index: depth * 23 + 2, value: fontSize };
       yield { kind: "group-write", index: depth * 23 + 3, value: font + 1 };
       yield { kind: "group-write", index: depth * 23 + 4, value: italic ? 1 : 0 };
@@ -186,7 +186,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
         fieldDepth = (yield {kind: "group-read", index: depth * 23 + 11}) ?? 0;
         hidden = Boolean(yield { kind: "group-read", index: depth * 23 });
         const characterFlags = (yield { kind: "group-read", index: depth * 23 + 1 }) ?? 0;
-        bold = !!(characterFlags & 1); autoKerning = !!(characterFlags & 2);
+        bold = !!(characterFlags & 1); autoKerning = !!(characterFlags & 2); nonzeroTracking = !!(characterFlags & 4);
         fontSize = (yield { kind: "group-read", index: depth * 23 + 2 }) ?? 24;
         font = ((yield { kind: "group-read", index: depth * 23 + 3 }) ?? defaultFont + 1) - 1;
         italic = Boolean(yield { kind: "group-read", index: depth * 23 + 4 });
@@ -206,7 +206,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
         rightIndent = Math.floor(right / 2) * (right % 2 ? -1 : 1);
         leftIndent = Math.floor(left / 2) * (left % 2 ? -1 : 1);
         firstLineIndent = Math.floor(first / 2) * (first % 2 ? -1 : 1);
-      } else { autoKerning = true; keepLines = keepNext = widowControl = false; lineSpace = 0; lineMultiple = false; before = after = 0; leftIndent = firstLineIndent = rightIndent = 0; field = uri = 0; alignment = undefined; hidden = false; bold = false; italic = false; strike = false; underline = 0; script = 0; fontSize = 24; font = defaultFont; color = highlight = 0; unicodeFallback = 1; }
+      } else { autoKerning = true; nonzeroTracking = false; keepLines = keepNext = widowControl = false; lineSpace = 0; lineMultiple = false; before = after = 0; leftIndent = firstLineIndent = rightIndent = 0; field = uri = 0; alignment = undefined; hidden = false; bold = false; italic = false; strike = false; underline = 0; script = 0; fontSize = 24; font = defaultFont; color = highlight = 0; unicodeFallback = 1; }
     } else if (byte === 92) {
       const symbol = yield { kind: "read", position: position++ };
       if (symbol === 42) { if (skip) skip--; else hidden = true; }
@@ -362,6 +362,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
             if (word === "sl") lineSpace = parameter;
             else lineMultiple = parameter > 0;
           }
+          else if ((word === "expnd" || word === "expndtw") && hasParameter) nonzeroTracking = parameter !== 0;
           else if (word === "kerning" && hasParameter) autoKerning = parameter !== 0;
           else if (word === "b") bold = !hasParameter || parameter !== 0;
           else if (word === "sub") script = 2;
@@ -373,7 +374,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
           else if (word === "ul" || word === "uldb" || word === "ulwave") underline = hasParameter && parameter === 0 ? 0 : word === "ulwave" ? 4 : word === "uldb" ? 2 : 1;
           else if (word === "ulnone") underline = 0;
           else if (word === "fs" && Number.isSafeInteger(parameter) && parameter > 0) fontSize = parameter;
-          else if (word === "plain") { autoKerning = true; bold = false; italic = false; strike = false; underline = 0; script = 0; fontSize = 24; font = defaultFont; color = highlight = 0; }
+          else if (word === "plain") { autoKerning = true; nonzeroTracking = false; bold = false; italic = false; strike = false; underline = 0; script = 0; fontSize = 24; font = defaultFont; color = highlight = 0; }
           else if (word === "page" && !resultDepth) {
             if (pending) { yield pending; pending = undefined; }
             yield { kind: "page-break" };

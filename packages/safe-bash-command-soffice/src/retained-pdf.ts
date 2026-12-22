@@ -1432,9 +1432,19 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const heading = await text.isHeading(snapshot, block), columns = stories?.columnGap !== undefined;
     const paragraphFont = await text.paragraphFont?.(snapshot, block);
     const bodyFit = !frame && endnoteSeparator === undefined;
+    let rtfLigatures = bodyFit && text instanceof RetainedRtfText;
+    if (rtfLigatures) {
+      for await (const style of text.styles!(snapshot, block)) {
+        if (style.uri || style.image || style.math || style.pageField || style.baselineRise || style.underline || style.strike || style.highlight) {rtfLigatures = false; break;}
+      }
+      if (rtfLigatures) for await (const bytes of text.streamBlock(snapshot, block)) {
+        signal.throwIfAborted();
+        if (bytes.some(byte => byte > 126 || byte < 32 && byte !== 10 && byte !== 13)) {rtfLigatures = false; break;}
+      }
+    }
     const bidi = await docxBidiParagraph(() => text.streamBlock(snapshot, block), text.styles ? () => text.styles!(snapshot, block) : undefined, heading, signal, await text.direction?.(snapshot, block), {...paragraphFont, fontFamily: docxRunFont(paragraphFont?.sourceFontFamily)}, bodyFit && !!text.bodyTextOriginOffset)
-      ?? (!frame && text instanceof RetainedOfficeBlocks && !!text.bodyTextOriginOffset && text.bodyGlyphOriginOffset === undefined
-        ? await docxLigatureParagraph(range => text.streamBlock(snapshot, block, range), text.styles ? () => text.styles!(snapshot, block) : undefined, heading, signal, {...paragraphFont, fontFamily: docxRunFont(paragraphFont?.sourceFontFamily)}) : undefined);
+      ?? (!frame && text instanceof RetainedOfficeBlocks && !!text.bodyTextOriginOffset && text.bodyGlyphOriginOffset === undefined || rtfLigatures
+        ? await docxLigatureParagraph(range => text.streamBlock(snapshot, block, range), rtfLigatures ? () => (text as RetainedRtfText).styles(snapshot, block, true) : text.styles ? () => text.styles!(snapshot, block) : undefined, heading, signal, {...paragraphFont, fontFamily: docxRunFont(paragraphFont?.sourceFontFamily)}) : undefined);
     const outline = await text.outline?.(snapshot, block);
     const bodyPaint = bodyFit && !bidi;
     const odtBodyPaint = bodyPaint && text.bodyGlyphOriginOffset !== undefined;
@@ -2220,8 +2230,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (await words.get(BigInt(word * 9 + 7)) === 1n)
           shapedTabs.set(Number(await words.get(BigInt(word * 9))), Number(await words.get(BigInt(word * 9 + 8))) / unitScale);
       }
-      const shaped = bidi && end > first ? await bidi.line(Number(await words.get(BigInt(first * 9 + (leadingGap ? 6 : 0)))),
+      let shaped = bidi && end > first ? await bidi.line(Number(await words.get(BigInt(first * 9 + (leadingGap ? 6 : 0)))),
         Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1))), lineWidth(firstLine), shapedTabs) : undefined;
+      // RTF's plain painter retains a fitting soft-wrap separator. Keep its
+      // source glyph while leaving the line's fit and alignment width intact.
+      if (rtfLigatures && shaped && !alignment && end < count && await words.get(BigInt(end * 9 + 1)) !== 0n && await words.get(BigInt(end * 9 + 5))) {
+        const painted = await bidi!.line(Number(await words.get(BigInt(first * 9 + (leadingGap ? 6 : 0)))),
+          Number(await words.get(BigInt(end * 9))), lineWidth(firstLine), shapedTabs);
+        if (painted.width <= lineWidth(firstLine)) shaped = {...painted, width: shaped.width};
+      }
       for (const glyph of shaped?.glyphs ?? []) if (glyph.style?.noteLabel && glyph.combineMetrics) {
         ascent = Math.max(ascent, glyph.combineMetrics.ascent + ascentOffset);
         descent = Math.max(descent, glyph.combineMetrics.descent);

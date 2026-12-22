@@ -75,6 +75,7 @@ export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: U
                 runYieldCheckpoint(signal);
                 if (encoding.format === "mpc" && path === "-") throw new Error("MPC output requires a filename for its pixel cache");
                 encoding = { ...encoding, outputFilename: path };
+                if (encoding.format === "pnm" && encoding.inputType === "truecolor") encoding = { ...encoding, format: "ppm", netpbmAscii: false };
                 if (["heic", "heif", "avif"].includes(encoding.format)) {
                     image = { ...image, properties: heifOutputProperties(image, encoding.rawDefines) };
                     encoding = { ...encoding, ...heifOutputOptions(encoding.rawDefines) };

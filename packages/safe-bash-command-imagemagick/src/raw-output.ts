@@ -26,7 +26,7 @@ export type StoredRawImage = StoredRgbaImage & { rawFrames?: { length: number; a
 
 export type RawCoder = "rgb" | "rgba" | "rgbo" | "bgr" | "bgra" | "bgro" | "gray" | "graya" | "cmyk" | "cmyka" | "ycbcr" | "ycbcra";
 export type ImageFormat = "cip" | "mat" | "rgf" | "pict" | "avs" | "aai" | "pcd" | "dpx" | "pgx" | "vicar" | "sgi" | "isobrl" | "isobrl6" | RasterFormat | RawCoder | "map" | "farbfeld" | "mono" | "pal" | "mpc" | "h" | "yuv" | "brf" | "dds" | "dcx";
-export type OutputEncodeOptions = Omit<RasterOptions, "format"> & { format: ImageFormat; rawInterlace?: "line" | "plane" | "partition" | undefined; rawDefines?: Readonly<Record<string, string>> | undefined; jpegExtent?: number | undefined; webpTargetSize?: number | undefined; webpPass?: number | undefined };
+export type OutputEncodeOptions = Omit<RasterOptions, "format"> & { format: ImageFormat; inputType?: string | undefined; rawInterlace?: "line" | "plane" | "partition" | undefined; rawDefines?: Readonly<Record<string, string>> | undefined; jpegExtent?: number | undefined; webpTargetSize?: number | undefined; webpPass?: number | undefined };
 
 export function heifOutputOptions(defines: OutputEncodeOptions["rawDefines"]): Pick<RasterOptions, "chromaSubsampling" | "heifSpeed" | "chromaDownsampling"> {
     const chroma = defines?.["heic:chroma"], speed = defines?.["heic:speed"];
@@ -136,6 +136,8 @@ export function* encodeImageSteps(image: RawImage, options: OutputEncodeOptions)
 }
 
 export function encodeImage(image: RawImage, options: OutputEncodeOptions): ReturnType<typeof encodeRaster> {
+    // Explicit TrueColor bypasses PNM classification; its pixmap output is always binary.
+    if (options.format === "pnm" && options.inputType === "truecolor") options = { ...options, format: "ppm", netpbmAscii: false };
     if (options.format === "svg") return { data: encodeSvgImage(image), format: "svg", channels: image.hasAlpha ? 4 : 3 };
     if (["heic", "heif", "avif"].includes(options.format)) {
         image = { ...image, properties: heifOutputProperties(image, options.rawDefines) };
@@ -401,6 +403,7 @@ function encodeRawPixels(image: RgbaImage & HueMetadata, options: OutputEncodeOp
 }
 
 export async function* encodeStoredImage(image: StoredRawImage, storage: ImageByteStorage, signal: AbortSignal, options: OutputEncodeOptions): ReturnType<typeof encodeStoredRaster> {
+    if (options.format === "pnm" && options.inputType === "truecolor") options = { ...options, format: "ppm", netpbmAscii: false };
     if (["heic", "heif", "avif"].includes(options.format)) {
         image = { ...image, properties: heifOutputProperties(image, options.rawDefines) };
         options = { ...options, ...heifOutputOptions(options.rawDefines) };

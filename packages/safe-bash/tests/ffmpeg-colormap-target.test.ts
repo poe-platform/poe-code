@@ -5,9 +5,12 @@ import { gunzipSync } from "node:zlib";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
 
-// FFmpeg 7.0.2 recordings: five black/red/green/blue/white patches,
+// FFmpeg 7.0.2 recordings: four or five black/red/green/blue/white patches,
 // absolute and relative Euclidean targets, and unclipped planar float output.
-const cases = JSON.parse(gunzipSync(readFileSync(new URL("./fixtures/ffmpeg-colormap-target.json.gz", import.meta.url))).toString()) as {
+const cases = [
+  "./fixtures/ffmpeg-colormap-target.json.gz",
+  "../../safe-bash-command-ffmpeg/src/fixtures/colormap-patches.json.gz"
+].flatMap(file => JSON.parse(gunzipSync(readFileSync(new URL(file, import.meta.url))).toString())) as {
   case: { name: string; args: string[]; files: Record<string, string>; limits: { maxOutputBytes: number; maxCpuMs: number } };
   expectedHex: string;
 }[];

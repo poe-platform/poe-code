@@ -61,7 +61,7 @@ export async function colormap(
       const columns = Math.max(0, Math.ceil((frames[1]!.width - Math.floor(patchWidth / 2)) / patchWidth));
       const rows = Math.max(0, Math.ceil((frames[1]!.height - Math.floor(patchHeight / 2)) / patchHeight));
       const count = Math.min(64, patches || 64, columns * rows);
-      if (count < 5) throw new Error("colormap: radial interpolation requires at least five patches");
+      if (count < 4) throw new Error("colormap: radial interpolation requires at least four patches");
       const targetColumns = Math.max(0, Math.ceil((frames[2]!.width - Math.floor(patchWidth / 2)) / patchWidth));
       const targetRows = Math.max(0, Math.ceil((frames[2]!.height - Math.floor(patchHeight / 2)) / patchHeight));
       if (targetColumns * targetRows < count) throw new Error("colormap: target chart has too few patches");

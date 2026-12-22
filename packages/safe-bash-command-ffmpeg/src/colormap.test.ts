@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
+import { gunzipSync } from "node:zlib";
 import { Volume } from "memfs";
 import { createFfmpegCommand } from "./index.js";
 import { executeWithVolume } from "./test-filesystem.test.js";
 
-const recordings = JSON.parse(readFileSync(new URL("./fixtures/colormap-kernel.json", import.meta.url), "utf8")) as {
+const recordings = [
+  ...JSON.parse(readFileSync(new URL("./fixtures/colormap-kernel.json", import.meta.url), "utf8")),
+  ...JSON.parse(gunzipSync(readFileSync(new URL("./fixtures/colormap-patches.json.gz", import.meta.url))).toString())
+] as {
   case: { name: string; args: string[]; files: Record<string, string>; limits: Record<string, number> };
   expectedHex: string;
 }[];

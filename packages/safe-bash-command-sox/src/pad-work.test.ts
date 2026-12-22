@@ -30,7 +30,8 @@ it.each([
       { rate: 8, channels },
       {
         maxSamples: samples,
-        maxWorkSamples: 2 + 3 * samples
+        // PCM32 extensible WAV serialization adds 80 + 4 * samples units.
+        maxWorkSamples: 82 + 7 * samples
       }
     );
     expect(decodePcm(result.outputs[0]!).channels).toEqual(
@@ -69,7 +70,7 @@ it("charges repeated padding cumulatively before the next allocation", () => {
   expect(() => processAudio([], args, { rate: 8 }, { maxSamples: 16, maxWorkSamples: 41 })).toThrow(
     "Audio work limit exceeded"
   );
-  const result = processAudio([], args, { rate: 8 }, { maxSamples: 16, maxWorkSamples: 74 });
+  const result = processAudio([], args, { rate: 8 }, { maxSamples: 16, maxWorkSamples: 218 });
   expect(decodePcm(result.outputs[0]!).channels[0]).toEqual(new Float64Array(16));
 });
 
@@ -79,7 +80,7 @@ it("retains source samples between leading and trailing silence with default wor
   expect(decodePcm(result.outputs[0]!).channels[0]).toEqual(Float64Array.of(0, 0.25, -0.5, 0, 0));
 });
 
-it.each([1, 26])("executes null-input padding with work budget %s", async (maxWorkSamples) => {
+it.each([1, 138])("executes null-input padding with work budget %s", async (maxWorkSamples) => {
   const fs = createMemoryFuseFileSystem();
   onTestFinished(() => fs.destroy());
   const stderr: Uint8Array[] = [];

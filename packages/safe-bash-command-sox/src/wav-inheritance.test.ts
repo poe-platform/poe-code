@@ -113,7 +113,7 @@ it("keeps explicit integer conversion of floating-point input and null synthesis
   );
   expect(probeAudio(generated.outputs[0]!)).toMatchObject({
     tags: {},
-    streams: [{ bitsPerSample: 16, samples: 8 }]
+    streams: [{ bitsPerSample: 32, samples: 8 }]
   });
   expect(() =>
     processAudio([input], [], { bits: 16, encoding: "floating-point" }, { maxSamples: 100 })

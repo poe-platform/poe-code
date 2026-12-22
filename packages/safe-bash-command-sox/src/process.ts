@@ -198,7 +198,7 @@ export function processAudio(
     (output.encoding === undefined &&
       firstInput?.floating === true &&
       (output.bits === undefined || output.bits === 32 || output.bits === 64));
-  const inputBits = firstInput?.bits;
+  const inputBits = firstInput ? firstInput.bits : 32;
   const canInheritBits =
     inputBits !== undefined &&
     (floating

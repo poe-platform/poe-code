@@ -37,7 +37,8 @@ it.each([1, 2])("admits fade padding and mapping before allocating %s channels",
     { rate: 8, channels },
     {
       maxSamples: samples,
-      maxWorkSamples: 1 + 4 * samples
+      // PCM32 extensible WAV serialization adds 80 + 4 * samples units.
+      maxWorkSamples: 81 + 8 * samples
     }
   );
   expect(decodePcm(result.outputs[0]!).channels).toEqual(
@@ -81,7 +82,7 @@ it("charges successive expanding fades cumulatively before the second allocation
   );
   expect(pad).toHaveBeenCalledTimes(1);
   expect(map).toHaveBeenCalledTimes(1);
-  const result = processAudio([], args, { rate: 8 }, { maxSamples: 16, maxWorkSamples: 89 });
+  const result = processAudio([], args, { rate: 8 }, { maxSamples: 16, maxWorkSamples: 233 });
   expect(decodePcm(result.outputs[0]!).channels[0]).toEqual(new Float64Array(16));
 });
 
@@ -92,7 +93,7 @@ it("retains the sample cap before fade allocation", () => {
   expect(pad).not.toHaveBeenCalled();
 });
 
-it.each([1, 33])("executes null-input fade with work budget %s", async (maxWorkSamples) => {
+it.each([1, 145])("executes null-input fade with work budget %s", async (maxWorkSamples) => {
   const fs = createMemoryFuseFileSystem();
   onTestFinished(() => fs.destroy());
   const stderr: Uint8Array[] = [];

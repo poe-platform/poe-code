@@ -27,6 +27,7 @@ for (const [name, flags] of [
   ['x264-c24e06c2e184345ceb33eb20a15d1024d9fd3497', ['--host=wasm32-unknown-linux', '--enable-static', '--disable-cli', '--disable-thread', '--disable-asm', '--disable-opencl', '--bit-depth=all', '--chroma-format=all', '--extra-cflags=-O2 -pthread', '--extra-ldflags=-pthread']],
   ['lame-3.100', ['--disable-frontend', '--disable-decoder', '--disable-asm']],
   ['libogg-1.3.5', []],
+  ['libunibreak-6.1', []],
   ['libvorbis-1.3.7', ['--with-ogg=' + prefix]],
   ['libwebp-1.6.0', ['--disable-threading', '--disable-sse4.1', '--disable-sse2', '--disable-neon', '--enable-libwebpmux']],
   ['opus-1.5.2', ['--disable-intrinsics', '--disable-rtcd', '--disable-extra-programs', '--disable-doc', '--disable-dred', '--disable-osce']],
@@ -61,7 +62,7 @@ run('cmake', ['-S', join(root, 'harfbuzz-863d3f7787c6df18d20e4535c5906bf3eb803bd
 run('cmake', ['--build', harfbuzz, '-j', '4']);
 run('cmake', ['--install', harfbuzz]);
 const libass = join(root, 'libass-0.17.5');
-run('./configure', ['--prefix=' + prefix, '--host=wasm32-unknown-none', '--disable-shared', '--enable-static', '--disable-asm'], libass);
+run('./configure', ['--prefix=' + prefix, '--host=wasm32-unknown-none', '--disable-shared', '--enable-static', '--disable-asm', '--enable-libunibreak'], libass);
 run('make', ['-j4'], libass);
 run('make', ['install'], libass);
 // The upstream single-file build includes the C API, FFT and resampler.
@@ -227,7 +228,7 @@ for (const name of ['ffmpeg', 'ffprobe']) {
 const notices = await Promise.all(['vid.stab-1.1.1/LICENSE', 'rubberband-3.3.0/COPYING', 'ffmpeg-8.0.1/COPYING.GPLv2', 'x264-c24e06c2e184345ceb33eb20a15d1024d9fd3497/COPYING',
   'zimg-release-3.0.6/COPYING', 'lame-3.100/COPYING', 'libogg-1.3.5/COPYING', 'libvorbis-1.3.7/COPYING', 'libwebp-1.6.0/COPYING', 'opus-1.5.2/COPYING', 'zlib-1.3.1/README',
   'freetype-2.14.1/docs/FTL.TXT', 'freetype-2.14.1/docs/GPLv2.TXT', 'expat-2.11.0/COPYING', 'fribidi-1.0.18/COPYING',
-  'fontconfig-2.16.0/COPYING', 'harfbuzz-863d3f7787c6df18d20e4535c5906bf3eb803bd5/COPYING', 'libass-0.17.5/COPYING']
+  'fontconfig-2.16.0/COPYING', 'harfbuzz-863d3f7787c6df18d20e4535c5906bf3eb803bd5/COPYING', 'libass-0.17.5/COPYING', 'libunibreak-6.1/LICENCE']
   .map(async name => name + '\n\n' + await readFile(join(root, name), 'utf8')));
 notices.push(await readFile(join(emscripten, 'LICENSE'), 'utf8'));
 notices.push(await readFile(new URL('../../safe-bash-command-imagemagick/src/font/Z003-LICENSE.txt', import.meta.url), 'utf8'));

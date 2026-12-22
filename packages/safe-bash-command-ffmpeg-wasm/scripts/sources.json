@@ -101,5 +101,10 @@
     "directory": "vid.stab-1.1.1",
     "url": "https://codeload.github.com/georgmartius/vid.stab/tar.gz/refs/tags/v1.1.1",
     "sha256": "9001b6df73933555e56deac19a0f225aae152abbc0e97dc70034814a1943f3d4"
+  },
+  {
+    "directory": "libunibreak-6.1",
+    "url": "https://github.com/adah1972/libunibreak/releases/download/libunibreak_6_1/libunibreak-6.1.tar.gz",
+    "sha256": "cc4de0099cf7ff05005ceabff4afed4c582a736abc38033e70fdac86335ce93f"
   }
 ]

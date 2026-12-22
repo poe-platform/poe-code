@@ -104,7 +104,8 @@ Network protocols and host device inputs are disabled. Lavfi sources are
 available, including `mptestsrc=rate=4` at its fixed 512×512 dimensions.
 Unscaled YUV420-to-RGB24/BGR24 conversion preserves native fixed-point rounding.
 Text and subtitle filters include a fallback font; custom fonts can be
-read from the virtual filesystem. ASS captions retain their authored colors and
+read from the virtual filesystem. Use `subtitles=filename=/captions.srt:wrap_unicode=1`
+to wrap long captions at Unicode line breaks, including hyphens. ASS captions retain their authored colors and
 opacity on RGB and RGBA frames. Native worker threads are terminated on cancellation; file, stream,
 operation, timeout, and linear-memory limits are enforced. The default Wasm
 memory ceiling is 512 MiB for FFmpeg and 256 MiB for FFprobe; host worker overhead needs additional process memory.

@@ -10975,6 +10975,7 @@ export function evalSyncFfmpeg(
     let rle: boolean | undefined;
     let globalPalette: boolean | undefined;
     let mpegtsServiceId: number | undefined;
+    let mpegtsTransportStreamId: number | undefined;
     let mpegtsOriginalNetworkId: number | undefined;
     let serialOffset: number | undefined;
     let outputBitexact = false;
@@ -11485,6 +11486,12 @@ export function evalSyncFfmpeg(
         if (!Number.isInteger(mpegtsOriginalNetworkId) || mpegtsOriginalNetworkId < 1 || mpegtsOriginalNetworkId > 65535) {
           throw new Error("Invalid mpegts_original_network_id: expected an integer from 1 to 65535");
         }
+      } else if (arg === "-mpegts_transport_stream_id") {
+        const value = args[++i];
+        mpegtsTransportStreamId = value?.trim() ? Number(value) : NaN;
+        if (!Number.isInteger(mpegtsTransportStreamId) || mpegtsTransportStreamId < 1 || mpegtsTransportStreamId > 65535) {
+          throw new Error("Invalid mpegts_transport_stream_id: expected an integer from 1 to 65535");
+        }
       } else if (arg === "-mpegts_service_id") {
         const value = args[++i];
         mpegtsServiceId = value?.trim() ? Number(value) : NaN;
@@ -11973,7 +11980,7 @@ export function evalSyncFfmpeg(
       workingDoc = rescaleMovie(workingDoc, movieTimescale);
       workingDoc = rescaleVideoTracks(workingDoc, videoTrackTimescale, budget);
     }
-    const serializedBytes = serializeLimitedOutput(workingDoc, outPlugin, { patPmtAtFrames: (mpegtsFlags & 16) !== 0, patPeriod, sdtPeriod, muxDelay, pesPayloadSize, omitVideoPesLength, mpegtsTablesVersion, mpegtsServiceType, mpegtsLatm: !!(mpegtsFlags & 8), mpegtsSystemB: !!(mpegtsFlags & 4), initialDiscontinuity: !!(mpegtsFlags & 32), mpegtsOmitRai: !!(mpegtsFlags & 64), live, writeHeader, writeBext, writeCrc32, muxRate, pcrPeriod, rf64, writePeak, bitexact: outputBitexact, peakBlockSize, peakFormat, peakPpv, audioCodec, videoCodec, audioBitrate, format: outputFormat ?? outExt, compressionLevel, blockSize, trellis, frameSize, channelMode, lpcType, lpcPasses, lpcCoeffPrecision, minPartitionOrder, maxPartitionOrder, exactRiceParameters, minPredictionOrder, maxPredictionOrder, predictionOrderMethod, multiDimQuant, sampleFormat, pageDuration, serialOffset: serialOffset ?? (outputBitexact ? 0 : undefined), mpegtsServiceId, mpegtsOriginalNetworkId, writeXing, faststart, useMetadataTags, disableChpl, writeColr, majorBrand, skipTrailer, defaultBaseMoof, segmentIndex, fragmented, fragmentKeyframes: fragmentKeyframes || (fragmented && !fragmentEveryFrame && !fragmentDuration && segmentIndex !== undefined), fragmentEveryFrame, fragmentDuration, fragmentIndex, emptyMoov, id3v2Version, writeApetag, writeId3v2, writeMpeg2, mpegtsStartPid, writeId3v1, metadataHeaderPadding, reserveIndexSpace, cuesToFront, clusterTimeLimit, finalDelay, globalPalette, rle, metadata: metaTags, budget }, fileSize);
+    const serializedBytes = serializeLimitedOutput(workingDoc, outPlugin, { patPmtAtFrames: (mpegtsFlags & 16) !== 0, patPeriod, sdtPeriod, muxDelay, pesPayloadSize, omitVideoPesLength, mpegtsTablesVersion, mpegtsServiceType, mpegtsLatm: !!(mpegtsFlags & 8), mpegtsSystemB: !!(mpegtsFlags & 4), initialDiscontinuity: !!(mpegtsFlags & 32), mpegtsOmitRai: !!(mpegtsFlags & 64), live, writeHeader, writeBext, writeCrc32, muxRate, pcrPeriod, rf64, writePeak, bitexact: outputBitexact, peakBlockSize, peakFormat, peakPpv, audioCodec, videoCodec, audioBitrate, format: outputFormat ?? outExt, compressionLevel, blockSize, trellis, frameSize, channelMode, lpcType, lpcPasses, lpcCoeffPrecision, minPartitionOrder, maxPartitionOrder, exactRiceParameters, minPredictionOrder, maxPredictionOrder, predictionOrderMethod, multiDimQuant, sampleFormat, pageDuration, serialOffset: serialOffset ?? (outputBitexact ? 0 : undefined), mpegtsServiceId, mpegtsTransportStreamId, mpegtsOriginalNetworkId, writeXing, faststart, useMetadataTags, disableChpl, writeColr, majorBrand, skipTrailer, defaultBaseMoof, segmentIndex, fragmented, fragmentKeyframes: fragmentKeyframes || (fragmented && !fragmentEveryFrame && !fragmentDuration && segmentIndex !== undefined), fragmentEveryFrame, fragmentDuration, fragmentIndex, emptyMoov, id3v2Version, writeApetag, writeId3v2, writeMpeg2, mpegtsStartPid, writeId3v1, metadataHeaderPadding, reserveIndexSpace, cuesToFront, clusterTimeLimit, finalDelay, globalPalette, rle, metadata: metaTags, budget }, fileSize);
     if (outputTarget === "/dev/null") return "";
     if (isStdout(outputTarget)) return undefined;
     if (!writeFileSync!(outputTarget, serializedBytes)) return undefined;
@@ -12591,6 +12598,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         let rle: boolean | undefined;
         let globalPalette: boolean | undefined;
         let mpegtsServiceId: number | undefined;
+        let mpegtsTransportStreamId: number | undefined;
         let mpegtsOriginalNetworkId: number | undefined;
         let serialOffset: number | undefined;
         let outputBitexact = false;
@@ -14351,6 +14359,13 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             mpegtsOriginalNetworkId = value?.trim() ? Number(value) : NaN;
             if (!Number.isInteger(mpegtsOriginalNetworkId) || mpegtsOriginalNetworkId < 1 || mpegtsOriginalNetworkId > 65535) {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: Invalid mpegts_original_network_id: expected an integer from 1 to 65535\n"), context.signal);
+              return { exitCode: 1 };
+            }
+          } else if (arg === "-mpegts_transport_stream_id") {
+            const value = args[++i];
+            mpegtsTransportStreamId = value?.trim() ? Number(value) : NaN;
+            if (!Number.isInteger(mpegtsTransportStreamId) || mpegtsTransportStreamId < 1 || mpegtsTransportStreamId > 65535) {
+              await writeBytes(context.stderr, encodeUtf8("ffmpeg: Invalid mpegts_transport_stream_id: expected an integer from 1 to 65535\n"), context.signal);
               return { exitCode: 1 };
             }
           } else if (arg === "-mpegts_service_id") {
@@ -24985,7 +25000,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       (index === paths.length - 1 || (sample.dts - audioOffset) / track.timescale < end))
                   })) };
                 let bytes = segmentPlugin.serialize(!audioSegment
-                  ? shiftTimestamps(segment, initialOffset - (resetTimestamps ? start : 0), budget) : segment, { patPmtAtFrames: (mpegtsFlags & 16) !== 0, patPeriod, sdtPeriod, writeHeader: headerPath !== undefined || (writeHeader && (segmentPlugin.id !== "wav" || writeHeaderTrailer && (individualHeaderTrailer || index === 0))), writeBext, writeCrc32, muxRate, rf64, writePeak, bitexact: outputBitexact, peakBlockSize, peakFormat, peakPpv, audioCodec, audioBitrate, audioQuality, compressionLevel, blockSize, trellis, frameSize, channelMode, lpcType, lpcPasses, lpcCoeffPrecision, minPartitionOrder, maxPartitionOrder, exactRiceParameters, minPredictionOrder, maxPredictionOrder, predictionOrderMethod, multiDimQuant, sampleFormat, pageDuration, serialOffset: serialOffset ?? (outputBitexact ? 0 : undefined), mpegtsServiceId, mpegtsOriginalNetworkId, metadataHeaderPadding, reserveIndexSpace, cuesToFront, clusterTimeLimit, budget, limits: options.limits });
+                  ? shiftTimestamps(segment, initialOffset - (resetTimestamps ? start : 0), budget) : segment, { patPmtAtFrames: (mpegtsFlags & 16) !== 0, patPeriod, sdtPeriod, writeHeader: headerPath !== undefined || (writeHeader && (segmentPlugin.id !== "wav" || writeHeaderTrailer && (individualHeaderTrailer || index === 0))), writeBext, writeCrc32, muxRate, rf64, writePeak, bitexact: outputBitexact, peakBlockSize, peakFormat, peakPpv, audioCodec, audioBitrate, audioQuality, compressionLevel, blockSize, trellis, frameSize, channelMode, lpcType, lpcPasses, lpcCoeffPrecision, minPartitionOrder, maxPartitionOrder, exactRiceParameters, minPredictionOrder, maxPredictionOrder, predictionOrderMethod, multiDimQuant, sampleFormat, pageDuration, serialOffset: serialOffset ?? (outputBitexact ? 0 : undefined), mpegtsServiceId, mpegtsTransportStreamId, mpegtsOriginalNetworkId, metadataHeaderPadding, reserveIndexSpace, cuesToFront, clusterTimeLimit, budget, limits: options.limits });
                 if (headerPath !== undefined) {
                   // A separate WAV header is nonseekable: sizes stay unknown and
                   // media files contain data only, without RIFF padding or trailers.
@@ -25960,7 +25975,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               rle,
               pageDuration,
               serialOffset: serialOffset ?? (outputBitexact ? 0 : undefined),
-              mpegtsServiceId, mpegtsOriginalNetworkId,
+              mpegtsServiceId, mpegtsTransportStreamId, mpegtsOriginalNetworkId,
               metadata: metaTags,
               limits: options.limits,
               budget

@@ -29,6 +29,7 @@ for (const { case: sample, proof } of fixtures) {
 
 for (const [name, limits] of Object.entries({
   frames: { maxFrames: 2 },
+  emittedFrames: { maxFrames: 4 },
   input: { maxInputBytes: 32 },
   memory: { maxMemoryBytes: 32 },
   output: { maxOutputBytes: 32 }

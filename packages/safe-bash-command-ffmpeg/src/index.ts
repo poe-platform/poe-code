@@ -13944,8 +13944,11 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             else if (!quoted && (char === "," || char === "[" || char === ";")) break;
           }
           const source = parseMovie(parseFilterChain(graph.slice(0, end))[0]!.slice(6));
+          const fps = source.framerate === undefined ? undefined : parseFrameRate(source.framerate);
+          if (source.framerate !== undefined && fps === undefined) throw new Error("movie: invalid framerate");
           const inputIndex = inputs.length;
-          inputs.push({ path: source.path, format: source.format, movieLoop: source.loop, movieSeekPoint: source.seekPoint,
+          inputs.push({ path: source.path, format: source.format,
+            videoSize: source.videoSize, pixelFormat: source.pixelFormat, fps, movieLoop: source.loop, movieSeekPoint: source.seekPoint,
             timestampScales: [], displayTransforms: [], autorotate: true,
             stripAudio: false, stripVideo: false, stripSubtitles: false, stripData: false });
           const tail = graph.slice(end);
@@ -14732,6 +14735,16 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               context.signal.throwIfAborted();
               concatInputSeek = false;
               let doc = await loadSingleDocument(inp.path, inp.format, inp.fps, inp);
+              if (inp.movieSeekPoint !== undefined && inp.format === "rawvideo") {
+                // Decoding and handing each source frame to the graph are separate work.
+                for (const track of doc.tracks) {
+                  for (const frame of track.decodedVideoFrames ?? []) {
+                    await yieldTurn(context.signal);
+                    context.signal.throwIfAborted();
+                    budget.recordFrame(frame.width, frame.height);
+                  }
+                }
+              }
               if (inp.movieSeekPoint) {
                 if (doc.containerFormat !== "yuv4mpegpipe") throw new Error("movie: seeking is supported for YUV4MPEG input only");
                 doc = { ...doc, tracks: doc.tracks.map(track => {

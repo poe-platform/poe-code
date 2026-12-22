@@ -15,6 +15,9 @@ export function parseMovie(argument: string) {
   let path = "";
   let format: string | undefined;
   let selector = "v:0";
+  let videoSize: string | undefined;
+  let pixelFormat: string | undefined;
+  let framerate: string | undefined;
   let loop = 1;
   let seekPoint = 0;
   for (const [index, option] of options.entries()) {
@@ -28,6 +31,19 @@ export function parseMovie(argument: string) {
       }
     } else if (key === "filename") path = value;
     else if (key === "format_name" || key === "f") format = value || undefined;
+    else if (key === "format_opts") {
+      // The movie option parser has already removed the dictionary's escapes.
+      for (const entry of value.split(":")) {
+        const separator = entry.indexOf("=");
+        const name = entry.slice(0, separator);
+        const setting = entry.slice(separator + 1);
+        if (separator < 1 || !setting) throw new Error("movie: invalid format_opts dictionary");
+        if (name === "video_size") videoSize = setting;
+        else if (name === "pixel_format") pixelFormat = setting;
+        else if (name === "framerate") framerate = setting;
+        else throw new Error(`movie: unsupported format option ${name}`);
+      }
+    }
     else if (key === "seek_point" || key === "sp") {
       seekPoint = Number(value);
       if (!value.trim() || !Number.isFinite(seekPoint) || seekPoint < 0 || seekPoint > Number.MAX_SAFE_INTEGER / 1_000_000) {
@@ -51,5 +67,5 @@ export function parseMovie(argument: string) {
   }
   // Movie reads only the command's virtual filesystem, never protocols or stdin.
   if (!path || path.includes(":") || path === "-") throw new Error("movie: expected a local virtual filename");
-  return { path, format, selector, loop, seekPoint };
+  return { path, format, selector, videoSize, pixelFormat, framerate, loop, seekPoint };
 }

@@ -169,13 +169,21 @@ export function rawAudioAsts(): MediaAstPlugin[] {
         })) };
     },
     serialize(doc, options = {}) {
+      const budget = options.budget ?? new MediaBudgetTracker(options.limits);
       if (format === "sln") throw new Error("SLN output is not supported");
       const track = doc.tracks.find(t => t.type === "audio");
       if (!track) throw new Error("Raw audio output requires an audio stream");
       if (options.audioCodec === "copy") {
         const size = track.samples.reduce((total, sample) => total + sample.data.length, 0);
-        options.budget?.checkOutputBytes(size);
-        return concatBytes(track.samples.map(sample => sample.data));
+        budget.checkOutputBytes(size);
+        const retained = budget.getStats().currentMemoryBytes;
+        try {
+          budget.allocateMemory(size);
+          return concatBytes(track.samples.map(sample => sample.data));
+        } catch (error) {
+          budget.releaseMemory(budget.getStats().currentMemoryBytes - retained);
+          throw error;
+        }
       }
       // Like FFmpeg, the muxer selects a default codec; an explicit PCM codec overrides it.
       const codec = options.audioCodec?.slice(4) ?? format;
@@ -198,46 +206,53 @@ export function rawAudioAsts(): MediaAstPlugin[] {
       const channels = audio.channelData.length;
       const frames = audio.channelData[0]?.length ?? 0;
       const size = frames * channels * bytesPerSample;
-      options.budget?.checkOutputBytes(size);
-      const bytes = new Uint8Array(size);
-      const view = new DataView(bytes.buffer);
-      const littleEndian = codec.endsWith("le");
-      for (let i = 0; i < frames; i++) {
-        for (let channel = 0; channel < channels; channel++) {
-          const offset = (i * channels + channel) * bytesPerSample;
-          const value = audio.channelData[channel]![i] ?? 0;
-          if (codec.startsWith("f")) {
-            if (bits === 32) view.setFloat32(offset, value, littleEndian);
-            else view.setFloat64(offset, value, littleEndian);
-            continue;
+      budget.checkOutputBytes(size);
+      const retained = budget.getStats().currentMemoryBytes;
+      try {
+        budget.allocateMemory(size);
+        const bytes = new Uint8Array(size);
+        const view = new DataView(bytes.buffer);
+        const littleEndian = codec.endsWith("le");
+        for (let i = 0; i < frames; i++) {
+          for (let channel = 0; channel < channels; channel++) {
+            const offset = (i * channels + channel) * bytesPerSample;
+            const value = audio.channelData[channel]![i] ?? 0;
+            if (codec.startsWith("f")) {
+              if (bits === 32) view.setFloat32(offset, value, littleEndian);
+              else view.setFloat64(offset, value, littleEndian);
+              continue;
+            }
+            const scale = 2 ** ((bits === 24 ? 32 : companded ? 16 : bits) - 1);
+            // FFmpeg's float-to-integer conversion maps non-finite samples to
+            // zero for PCM16 and INT32_MIN for PCM32 (including PCM24 narrowing).
+            const nativeInteger = !companded && (bits === 16 || bits === 32);
+            const scaled = Number.isFinite(value) ? (nativeInteger ? value : Math.max(-1, Math.min(1, value))) * scale
+              : scale === 2147483648 ? -scale : 0;
+            const lower = Math.floor(scaled);
+            let rounded = scaled - lower === 0.5 ? lower + Math.abs(lower % 2) : Math.round(scaled);
+            if (nativeInteger) {
+              // FFmpeg's x86_64 lrint/llrint returns INT64_MIN on overflow.
+              // PCM16 then narrows to int32 before clipping; PCM32 clips int64.
+              if (rounded >= 2 ** 63 || rounded < -(2 ** 63)) rounded = -(2 ** 63);
+              if (bits === 16) rounded |= 0;
+            }
+            const sample = Math.max(-scale, Math.min(scale - 1, truncate ? lower : rounded)) +
+              (codec.startsWith("u") && bits > 8 ? scale : 0);
+            if (companded) {
+              bytes[offset] = (codec === "mulaw" ? mulawTable : alawTable)[(sample & 65535) >> 2]!;
+            } else if (bits === 8) view.setUint8(offset, codec === "u8" ? sample + 128 : sample);
+            else if (bits === 16) view.setInt16(offset, sample, littleEndian);
+            else if (bits === 24) {
+              const packed = sample >> 8;
+              for (let b = 0; b < 3; b++) bytes[offset + b] = packed >> ((littleEndian ? b : 2 - b) * 8) & 255;
+            } else view.setInt32(offset, sample, littleEndian);
           }
-          const scale = 2 ** ((bits === 24 ? 32 : companded ? 16 : bits) - 1);
-          // FFmpeg's float-to-integer conversion maps non-finite samples to
-          // zero for PCM16 and INT32_MIN for PCM32 (including PCM24 narrowing).
-          const nativeInteger = !companded && (bits === 16 || bits === 32);
-          const scaled = Number.isFinite(value) ? (nativeInteger ? value : Math.max(-1, Math.min(1, value))) * scale
-            : scale === 2147483648 ? -scale : 0;
-          const lower = Math.floor(scaled);
-          let rounded = scaled - lower === 0.5 ? lower + Math.abs(lower % 2) : Math.round(scaled);
-          if (nativeInteger) {
-            // FFmpeg's x86_64 lrint/llrint returns INT64_MIN on overflow.
-            // PCM16 then narrows to int32 before clipping; PCM32 clips int64.
-            if (rounded >= 2 ** 63 || rounded < -(2 ** 63)) rounded = -(2 ** 63);
-            if (bits === 16) rounded |= 0;
-          }
-          const sample = Math.max(-scale, Math.min(scale - 1, truncate ? lower : rounded)) +
-            (codec.startsWith("u") && bits > 8 ? scale : 0);
-          if (companded) {
-            bytes[offset] = (codec === "mulaw" ? mulawTable : alawTable)[(sample & 65535) >> 2]!;
-          } else if (bits === 8) view.setUint8(offset, codec === "u8" ? sample + 128 : sample);
-          else if (bits === 16) view.setInt16(offset, sample, littleEndian);
-          else if (bits === 24) {
-            const packed = sample >> 8;
-            for (let b = 0; b < 3; b++) bytes[offset + b] = packed >> ((littleEndian ? b : 2 - b) * 8) & 255;
-          } else view.setInt32(offset, sample, littleEndian);
         }
+        return bytes;
+      } catch (error) {
+        budget.releaseMemory(budget.getStats().currentMemoryBytes - retained);
+        throw error;
       }
-      return bytes;
     }
   }));
 }

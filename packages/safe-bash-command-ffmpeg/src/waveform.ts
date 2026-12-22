@@ -4,7 +4,7 @@ import glyphs from "./oscilloscope-font.json" with { type: "json" };
 
 export function createWaveform(options: Record<string, number>, budget: MediaBudgetTracker, signal?: AbortSignal) {
   const { mode, display, mirror, envelope, filter } = options;
-  if (filter !== 0 && filter !== 2 && filter !== 4 && filter !== 5 && filter !== 6) throw new Error("waveform: this filter requires YUV input; the portable scope supports RGB lowpass, color and acolor");
+  if (filter !== 0 && filter !== 2 && filter !== 3 && filter !== 4 && filter !== 5 && filter !== 6) throw new Error("waveform: this filter requires YUV input; the portable scope supports RGB lowpass, color and acolor");
   const additive = filter === 2 || filter === 6;
   const bins = additive ? 512 : 256;
   const components = [0, 1, 2].filter(c => options.components! & (1 << c));
@@ -17,9 +17,10 @@ export function createWaveform(options: Record<string, number>, budget: MediaBud
   const checkpoint = async () => { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); };
   return async (frame: MediaVideoFrame): Promise<MediaVideoFrame> => {
     const retained = frame.native;
-    const native = (filter === 0 || additive) && !options.graticule && retained?.format === 5 &&
+    const native = (filter === 0 || additive || filter === 3) && !options.graticule && retained?.format === 5 &&
       retained.rgba === frame.data && retained.width === frame.width && retained.height === frame.height ? retained : undefined;
     if (additive && !native) throw new Error("waveform: aflat and xflat require retained YUV444P input without a graticule");
+    if (filter === 3 && !native) throw new Error("waveform: chroma requires retained YUV444P input without a graticule");
     const length = mode ? frame.width : frame.height;
     const width = mode ? length * (display === 2 ? components.length : 1) : bins * (display === 1 ? components.length : 1);
     const height = mode ? bins * (display === 1 ? components.length : 1) : length * (display === 2 ? components.length : 1);
@@ -46,7 +47,7 @@ export function createWaveform(options: Record<string, number>, budget: MediaBud
     for (const [index, component] of components.entries()) {
       const valueOffset = display === 1 ? index * bins : 0;
       const positionOffset = display === 2 ? index * length : 0;
-      const plane = native && display !== 0 && filter !== 2 ? 0 : component;
+      const plane = native && display !== 0 && filter === 0 ? 0 : component;
       const offset = (position: number, value: number, targetPlane = plane) => {
         const pixel = mode ? (valueOffset + value) * width + positionOffset + position
           : (positionOffset + position) * width + valueOffset + value;
@@ -54,7 +55,11 @@ export function createWaveform(options: Record<string, number>, budget: MediaBud
       };
       for (let pixel = 0; pixel < frame.width * frame.height; pixel++) {
         if (pixel % 4096 === 0) await checkpoint();
-        const value = native ? native.pixels[component * frame.width * frame.height + pixel]! : frame.data[pixel * 4 + component]!;
+        const value = native ? filter === 3
+          // FFmpeg centers the two other planes at 128 and 127 respectively.
+          ? Math.abs(native.pixels[((component + 1) % 3) * frame.width * frame.height + pixel]! - 128)
+            + Math.abs(native.pixels[((component + 2) % 3) * frame.width * frame.height + pixel]! - 127)
+          : native.pixels[component * frame.width * frame.height + pixel]! : frame.data[pixel * 4 + component]!;
         const position = mode ? pixel % frame.width : Math.trunc(pixel / frame.width);
         if (additive && native) {
           for (let c = 0; c < 3; c++) {
@@ -68,7 +73,7 @@ export function createWaveform(options: Record<string, number>, budget: MediaBud
         const out = offset(position, mirror ? 255 - value : value);
         if (filter === 4) data[out] = value;
         else data[out] = Math.min(255, data[out]! + intensity);
-        if (native && display !== 0 && data[out]) {
+        if (native && filter === 0 && display !== 0 && data[out]) {
           data[size + out] = tint0;
           data[2 * size + out] = tint1;
         }

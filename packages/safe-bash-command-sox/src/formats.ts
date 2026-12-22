@@ -187,7 +187,7 @@ export function writeFormat(
   const duration = pcm.channels[0]!.length;
   const samples = duration * pcm.channels.length;
   const narrow = (type === "raw" || id === "aiff") &&
-    ["pcm_s8", "pcm_s16le", "pcm_s16be"].includes(codec);
+    ["pcm_s8", "pcm_s16le", "pcm_s16be", "pcm_s24le", "pcm_s24be"].includes(codec);
   let narrowBytes = 0;
   if (narrow) {
     narrowBytes = samples * bits / 8;

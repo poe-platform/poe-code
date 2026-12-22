@@ -218,7 +218,10 @@ export class RetainedRtfText {
             stories.footerDescent = footerLineDescent;
           }
           const metrics = step.script ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, fontFamily) : {size: step.size, baselineRise: step.baselineRise};
-          const style = {...metrics, spaceExpansion: step.expandedSpace && fontFamily !== "Courier" ? metrics.size / 6 : 0, autoKerning: step.autoKerning, bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, fontFamily, color: step.color.toString(16).padStart(6, "0")};
+          const fontPosition = docx ? Number(await fontNames.get(BigInt(step.font * 2)) ?? 0n) : 0;
+          const fontSize = docx ? Number(await fontNames.get(BigInt(step.font * 2 + 1)) ?? 0n) : 0;
+          const sourceFontFamily = docx ? fontSize ? new TextDecoder().decode(await storage.read(fontPosition, fontSize)) : "Times New Roman" : undefined;
+          const style = {...metrics, ...(sourceFontFamily ? {sourceFontFamily} : {}), spaceExpansion: step.expandedSpace && fontFamily !== "Courier" ? metrics.size / 6 : 0, autoKerning: step.autoKerning, bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, fontFamily, color: step.color.toString(16).padStart(6, "0")};
           if (step.pageField) story.simple(step.pageField, style);
           else story.add(step.value, style);
         }

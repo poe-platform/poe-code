@@ -53,8 +53,13 @@ it(`preserves recorded editable RTF tabs: ${sample.name} (${route})`, async () =
     const bytes = route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx");
     const parts = readZipArchiveEntries(bytes), baseline = sample[route], before = inspectXml(baseline.xml), actual = inspectXml(new TextDecoder().decode(parts.get("word/document.xml")));
     assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), input);
-    if (sample.name === "docx-tab-table-exclusion" || sample.name === "docx-tab-story-exclusion") {
-      assert.equal(hash(bytes), baseline.sha256, "table-only/story-only tabs retain exact baseline bytes");
+    if (sample.name === "docx-tab-story-exclusion") {
+      assert.deepEqual(actual.paragraphs, before.paragraphs, "story tabs leave body paragraphs unchanged");
+      assert.equal(parts.has("word/settings.xml"), false, "story-only tabs do not add body tab settings");
+      return;
+    }
+    if (sample.name === "docx-tab-table-exclusion") {
+      assert.equal(hash(bytes), baseline.sha256, "table-only tabs retain exact baseline bytes");
       assert.deepEqual(actual, before); return;
     }
     const expected = sample.reference.paragraphs.map(p => p.characters.map(c => c.text).join(""));

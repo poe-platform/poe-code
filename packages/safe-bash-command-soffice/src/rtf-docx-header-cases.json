@@ -1,0 +1,50 @@
+[
+  {
+    "name": "none",
+    "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720\\pard\\plain\\f0\\fs22\\kerning1 FIRST.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "413ca8e9e784a784cf741f6400da0f0667e4758de2c6448599cf37789c6ccc8f",
+    "referenceSHA256": "8ece92e99b29bbf81d8bd748af489b05f3db23e7447483a80afd4607a807fd9f",
+    "header": null,
+    "body": [
+      "FIRST.",
+      "SECOND."
+    ],
+    "headerDistance": null
+  },
+  {
+    "name": "header",
+    "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720{\\header\\pard\\plain\\f0\\fs22\\kerning1 HEADER.\\par}\\pard\\plain\\f0\\fs22\\kerning1 FIRST.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "83b6741996dcd131ab2f246ec2c945bc7ed88f87cfb8ddbc35a83b8239ed45c8",
+    "referenceSHA256": "b1b7496c08964122702278e5932d7334fd0d4d0e283377d758fd55ff83f00bf4",
+    "header": "HEADER.",
+    "body": [
+      "FIRST.",
+      "SECOND."
+    ],
+    "headerDistance": "720"
+  },
+  {
+    "name": "footer",
+    "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720{\\footer\\pard\\plain\\f0\\fs22\\kerning1 FOOTER.\\par}\\pard\\plain\\f0\\fs22\\kerning1 FIRST.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "741b5ddb2192574116a46f1165333c004245d49c0e4872fb85ee752a421d11bf",
+    "referenceSHA256": "364527aa28990b678cf768e6ac47a750749d44293ee8819e91fcf8473ce1d260",
+    "header": null,
+    "body": [
+      "FIRST.",
+      "SECOND."
+    ],
+    "headerDistance": null
+  },
+  {
+    "name": "both",
+    "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\headery720\\footery720{\\header\\pard\\plain\\f0\\fs22\\kerning1 HEADER.\\par}{\\footer\\pard\\plain\\f0\\fs22\\kerning1 FOOTER.\\par}\\pard\\plain\\f0\\fs22\\kerning1 FIRST.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "7eea0bd2701b7bafa4a747eddc846a905046fd02e10c61fc4cf48fa6f8088116",
+    "referenceSHA256": "2aac04689c531919b688b819ac82f429fd22ea37a1c3ca432e5c99f7136c693e",
+    "header": "HEADER.",
+    "body": [
+      "FIRST.",
+      "SECOND."
+    ],
+    "headerDistance": "720"
+  }
+]

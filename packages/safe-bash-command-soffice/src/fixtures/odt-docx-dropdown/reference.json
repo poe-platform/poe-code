@@ -1,0 +1,387 @@
+{
+  "oracle": "@matbee/libreoffice-converter@2.7.2",
+  "wrapperRevision": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "id": "arial-plain",
+      "kind": "plain",
+      "font": "Arial",
+      "sha256": "2b7089e34d8ceae6defa0852dc1a1ac7dc58083a3a1ca6b5748223df9bfa3153",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "controls": []
+    },
+    {
+      "id": "arial-first",
+      "kind": "first",
+      "font": "Arial",
+      "sha256": "da699e8ce10e955287797667ddd01cf35aee49b4a8fb27b74826ba02b5f5b154",
+      "paragraphs": [
+        "DocStart",
+        "Value: Alpha end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "alias": "AuditChoice",
+          "lastValue": "0",
+          "items": [
+            {
+              "value": "Alpha",
+              "displayText": "Alpha"
+            },
+            {
+              "value": "Beta",
+              "displayText": "Beta"
+            },
+            {
+              "value": "Gamma",
+              "displayText": "Gamma"
+            }
+          ],
+          "content": "Alpha"
+        }
+      ]
+    },
+    {
+      "id": "arial-second",
+      "kind": "second",
+      "font": "Arial",
+      "sha256": "c07d8da3d8a77143926d5e4528d82f13114bffe5f6131ebf115bbf6e537b3660",
+      "paragraphs": [
+        "DocStart",
+        "Value: Beta end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "alias": "AuditChoice",
+          "lastValue": "1",
+          "items": [
+            {
+              "value": "Alpha",
+              "displayText": "Alpha"
+            },
+            {
+              "value": "Beta",
+              "displayText": "Beta"
+            },
+            {
+              "value": "Gamma",
+              "displayText": "Gamma"
+            }
+          ],
+          "content": "Beta"
+        }
+      ]
+    },
+    {
+      "id": "arial-unselected",
+      "kind": "unselected",
+      "font": "Arial",
+      "sha256": "19094ed0acd83cc93aaea49dcbc9482a856be8a4e2cd80591d6f57582f624eb0",
+      "paragraphs": [
+        "DocStart",
+        "Value: Alpha end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "alias": "AuditChoice",
+          "lastValue": "0",
+          "items": [
+            {
+              "value": "Alpha",
+              "displayText": "Alpha"
+            },
+            {
+              "value": "Beta",
+              "displayText": "Beta"
+            },
+            {
+              "value": "Gamma",
+              "displayText": "Gamma"
+            }
+          ],
+          "content": "Alpha"
+        }
+      ]
+    },
+    {
+      "id": "arial-empty-list",
+      "kind": "empty-list",
+      "font": "Arial",
+      "sha256": "a795a935e0b13101c29619814b77966df2f9b156bf8a9be15a89eee99cd66199",
+      "paragraphs": [
+        "DocStart",
+        "Value:  end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "alias": "AuditChoice",
+          "lastValue": "0",
+          "items": [],
+          "content": ""
+        }
+      ]
+    },
+    {
+      "id": "times-plain",
+      "kind": "plain",
+      "font": "Times New Roman",
+      "sha256": "8099a3ad537f63704b0bcbf24a247ecafdaa57607800881bc5a89b245899e81e",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "controls": []
+    },
+    {
+      "id": "times-first",
+      "kind": "first",
+      "font": "Times New Roman",
+      "sha256": "1201173e75cd0dcbf4704aa7b5a6567def75f280e7459e168ac75de68fa9c313",
+      "paragraphs": [
+        "DocStart",
+        "Value: Alpha end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "alias": "AuditChoice",
+          "lastValue": "0",
+          "items": [
+            {
+              "value": "Alpha",
+              "displayText": "Alpha"
+            },
+            {
+              "value": "Beta",
+              "displayText": "Beta"
+            },
+            {
+              "value": "Gamma",
+              "displayText": "Gamma"
+            }
+          ],
+          "content": "Alpha"
+        }
+      ]
+    },
+    {
+      "id": "times-second",
+      "kind": "second",
+      "font": "Times New Roman",
+      "sha256": "877657625d023e1a5f5c587b3dbb2b11ca3f7fd9981ee1e2e914689a2389544f",
+      "paragraphs": [
+        "DocStart",
+        "Value: Beta end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "alias": "AuditChoice",
+          "lastValue": "1",
+          "items": [
+            {
+              "value": "Alpha",
+              "displayText": "Alpha"
+            },
+            {
+              "value": "Beta",
+              "displayText": "Beta"
+            },
+            {
+              "value": "Gamma",
+              "displayText": "Gamma"
+            }
+          ],
+          "content": "Beta"
+        }
+      ]
+    },
+    {
+      "id": "times-unselected",
+      "kind": "unselected",
+      "font": "Times New Roman",
+      "sha256": "630b91846e7c941ce172434816c23e6075ebd2b8a2e3ae59181b88687403a9d9",
+      "paragraphs": [
+        "DocStart",
+        "Value: Alpha end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "alias": "AuditChoice",
+          "lastValue": "0",
+          "items": [
+            {
+              "value": "Alpha",
+              "displayText": "Alpha"
+            },
+            {
+              "value": "Beta",
+              "displayText": "Beta"
+            },
+            {
+              "value": "Gamma",
+              "displayText": "Gamma"
+            }
+          ],
+          "content": "Alpha"
+        }
+      ]
+    },
+    {
+      "id": "times-empty-list",
+      "kind": "empty-list",
+      "font": "Times New Roman",
+      "sha256": "bd56a5939d0b68380aa53a784f2d00140ed04b222940413b1613a6bff2942903",
+      "paragraphs": [
+        "DocStart",
+        "Value:  end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "alias": "AuditChoice",
+          "lastValue": "0",
+          "items": [],
+          "content": ""
+        }
+      ]
+    },
+    {
+      "id": "courier-plain",
+      "kind": "plain",
+      "font": "Courier New",
+      "sha256": "3fb17eff0cb2dcef8040efdc3b072ba85654d733e41c172f55f67c224469629c",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "controls": []
+    },
+    {
+      "id": "courier-first",
+      "kind": "first",
+      "font": "Courier New",
+      "sha256": "b3b31fd2ba31cb57209fb9188755b0e6e2ee7dbec87779c0e4b65398bffe19a9",
+      "paragraphs": [
+        "DocStart",
+        "Value: Alpha end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "alias": "AuditChoice",
+          "lastValue": "0",
+          "items": [
+            {
+              "value": "Alpha",
+              "displayText": "Alpha"
+            },
+            {
+              "value": "Beta",
+              "displayText": "Beta"
+            },
+            {
+              "value": "Gamma",
+              "displayText": "Gamma"
+            }
+          ],
+          "content": "Alpha"
+        }
+      ]
+    },
+    {
+      "id": "courier-second",
+      "kind": "second",
+      "font": "Courier New",
+      "sha256": "a01c803eb98db4f40036c2cffe8439f04574d0c5bbd0fad9e41a62f6cf1f4ab4",
+      "paragraphs": [
+        "DocStart",
+        "Value: Beta end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "alias": "AuditChoice",
+          "lastValue": "1",
+          "items": [
+            {
+              "value": "Alpha",
+              "displayText": "Alpha"
+            },
+            {
+              "value": "Beta",
+              "displayText": "Beta"
+            },
+            {
+              "value": "Gamma",
+              "displayText": "Gamma"
+            }
+          ],
+          "content": "Beta"
+        }
+      ]
+    },
+    {
+      "id": "courier-unselected",
+      "kind": "unselected",
+      "font": "Courier New",
+      "sha256": "820260a76bb0567e05a91636abc43d54ef3f353ad6ced1b76ef99261769787ce",
+      "paragraphs": [
+        "DocStart",
+        "Value: Alpha end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "alias": "AuditChoice",
+          "lastValue": "0",
+          "items": [
+            {
+              "value": "Alpha",
+              "displayText": "Alpha"
+            },
+            {
+              "value": "Beta",
+              "displayText": "Beta"
+            },
+            {
+              "value": "Gamma",
+              "displayText": "Gamma"
+            }
+          ],
+          "content": "Alpha"
+        }
+      ]
+    },
+    {
+      "id": "courier-empty-list",
+      "kind": "empty-list",
+      "font": "Courier New",
+      "sha256": "78fee8e3f287a261904a624b8d9eb66c4fc84b8c952147bb3ab997c5d1d294ae",
+      "paragraphs": [
+        "DocStart",
+        "Value:  end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "alias": "AuditChoice",
+          "lastValue": "0",
+          "items": [],
+          "content": ""
+        }
+      ]
+    }
+  ]
+}

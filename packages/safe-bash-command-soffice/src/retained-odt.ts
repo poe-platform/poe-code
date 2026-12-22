@@ -421,7 +421,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const insertions = docx ? await retainOdtDocxInsertions(xml, storage, signal) : undefined;
   let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
-    if (token.kind === "start-name" && ["text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:text-input", "text:variable-set", "text:variable-get", "text:word-count", "text:sequence", "text:sequence-ref", "text:bookmark-ref", "text:reference-ref", "text:reference-mark", "text:page-number", "text:page-count", "text:character-count", "text:paragraph-count", "text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator", "text:user-defined", "text:editing-cycles", "text:editing-duration", "text:time", "text:date", "text:creation-date", "text:modification-date", "text:print-date", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
+    if (token.kind === "start-name" && ["text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:text-input", "text:drop-down", "text:variable-set", "text:variable-get", "text:word-count", "text:sequence", "text:sequence-ref", "text:bookmark-ref", "text:reference-ref", "text:reference-mark", "text:page-number", "text:page-count", "text:character-count", "text:paragraph-count", "text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator", "text:user-defined", "text:editing-cycles", "text:editing-duration", "text:time", "text:date", "text:creation-date", "text:modification-date", "text:print-date", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
   }
   const referenceMarks = docx ? await retainOdtReferenceMarks(xml, storage, signal) : undefined;
   const sequenceReferences = docx ? await retainOdtSequenceReferences(xml, storage, signal) : undefined;
@@ -712,6 +712,62 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           await markup("<w:r>"); await runProperties(token.range.start);
           await markup('<w:fldChar w:fldCharType="end"/></w:r>');
         }
+        collapseSpace = false;
+      } else if (token.kind === "start-name" && await name(token) === "text:drop-down") {
+        let attribute = "", empty = false, alias: SofficeSnapshot | undefined;
+        for (;;) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done) return;
+          const part = next.value;
+          if (part.kind === "start-end") { empty = Boolean(part.empty); break; }
+          if (part.kind === "attribute-name") attribute = await name(part);
+          if (part.kind === "attribute-value" && attribute === "text:name") alias = await retainXmlText(storage, xml.read(part.range), signal, false);
+        }
+        // Retain list markup in caller storage; only the chosen label stays live.
+        const first = count, bodySize = size;
+        let depth = empty ? 0 : 1, items = 0, selectedIndex = 0, selected: SofficeSnapshot | undefined;
+        while (depth) {
+          await yieldTurn(signal);
+          const next = await tokens.next();
+          if (next.done) return;
+          const part = next.value;
+          if (part.kind === "start-name" && depth === 1 && await name(part) === "text:label") {
+            let value: SofficeSnapshot | undefined, current = false;
+            for (;;) {
+              signal.throwIfAborted();
+              const next = await tokens.next();
+              if (next.done) return;
+              const part = next.value;
+              if (part.kind === "start-end") { if (!part.empty) depth++; break; }
+              if (part.kind === "attribute-name") attribute = await name(part);
+              if (part.kind === "attribute-value" && attribute === "text:value") value = await retainXmlText(storage, xml.read(part.range), signal, false);
+              if (part.kind === "attribute-value" && attribute === "text:current-selected" && part.range.length <= 8) {
+                let value = "";
+                for await (const bytes of xml.value(part.range, true)) value += decoder.decode(bytes);
+                current = value === "true" || value === "1";
+              }
+            }
+            if (!value) continue;
+            if (!items || current) { selected = value; selectedIndex = items; }
+            items++;
+            const label = await escaped(value, true);
+            await markup('<w:listItem w:value="'); await add(label);
+            await markup('" w:displayText="'); await add(label); await markup('"/>');
+          } else if (part.kind === "start-end" && !part.empty) depth++;
+          else if (part.kind === "end-name") depth--;
+          // Discard stale presentation text, including empty-list placeholders.
+        }
+        const list = await collect(first, size - bodySize);
+        count = first; size = bodySize;
+        await markup("<w:sdt><w:sdtPr>");
+        if (alias) { await markup('<w:alias w:val="'); await add(await escaped(alias, true)); await markup('"/>'); }
+        await markup(`<w:dropDownList w:lastValue="${selectedIndex}">`); await add(list);
+        await markup("</w:dropDownList></w:sdtPr><w:sdtContent><w:r>");
+        await runProperties(token.range.start);
+        await markup(`<w:${deleted ? "delText" : "t"} xml:space="preserve">`);
+        if (selected) await add(await escaped(selected));
+        await markup(`</w:${deleted ? "delText" : "t"}></w:r></w:sdtContent></w:sdt>`);
         collapseSpace = false;
       } else if (token.kind === "start-name" && await name(token) === "text:text-input") {
         let attribute = "", empty = false, prompt: SofficeSnapshot | undefined;

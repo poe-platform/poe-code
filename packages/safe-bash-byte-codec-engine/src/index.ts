@@ -155,6 +155,7 @@ export async function* encodeBase64Chunks(input: AsyncIterable<Uint8Array>, sign
         const step = codec.push(bytes.subarray(offset), output, final);
         offset += step.read;
         if (step.written) yield decoder.decode(output.subarray(0, step.written));
+        signal.throwIfAborted();
         if (step.status === CodecStatus.End || step.status === CodecStatus.Input && offset === bytes.length) return;
       }
     }

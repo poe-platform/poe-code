@@ -1,3 +1,5 @@
+import type { FormatOptions } from "./process.js";
+
 export function numeric(text: string | undefined, label: string): number {
   if (text === undefined || text.trim() === "") throw new Error(`Missing ${label}`);
   const value = Number(text);
@@ -79,6 +81,13 @@ export const effects = new Set([
   "synth"
 ]);
 
+const signedRawBits = new Map([
+  ["s1", 8], ["s8", 8], ["sb", 8],
+  ["s2", 16], ["s16", 16], ["sw", 16],
+  ["s3", 24], ["s24", 24],
+  ["s4", 32], ["s32", 32], ["sl", 32]
+]);
+
 export const formatNames = [
   "wav",
   "raw",
@@ -90,5 +99,14 @@ export const formatNames = [
   "flac",
   "mp3",
   "ogg",
-  "vorbis"
+  "vorbis",
+  ...signedRawBits.keys()
 ];
+
+export function resolveFileFormat(options: FormatOptions, name: string): void {
+  const extension = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
+  if (!options.type && formatNames.includes(extension)) options.type = extension;
+  const bits = signedRawBits.get(options.type ?? "");
+  if (bits !== undefined)
+    Object.assign(options, { type: "raw", encoding: "signed-integer", bits });
+}

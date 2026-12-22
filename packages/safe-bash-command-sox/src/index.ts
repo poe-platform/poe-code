@@ -3,7 +3,7 @@ import { inputGlob } from "./input-glob.js";
 import { environmentArguments } from "./environment-options.js";
 import { effectFileArguments } from "./effects-file.js";
 import { audioAnnotations } from "./annotations.js";
-import { effects, formatNames, numeric } from "./parameters.js";
+import { effects, formatNames, numeric, resolveFileFormat } from "./parameters.js";
 import { playlistFiles, playlistType } from "./playlist.js";
 import { normalizePath, readFuseFileStream, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { parseAudio } from "@poe-code/audio-ast";
@@ -575,10 +575,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           for (const name of result.names) expanded.push({ ...file, name, options: { ...file.options } });
         }
         files = expanded;
-        for (const file of [...files, output]) {
-          const extension = file.name.slice(file.name.lastIndexOf(".") + 1).toLowerCase();
-          if (!file.options.type && formatNames.includes(extension)) file.options.type = extension;
-        }
+        for (const file of [...files, output]) resolveFileFormat(file.options, file.name);
         if (!output.options.type && output.name !== "-" && output.name !== "-n")
           throw new Error("Unknown output format; specify -t TYPE");
         if (output.options.volume !== undefined) throw new Error("Volume is an input-only option");
@@ -675,8 +672,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           total += data.length;
           context.inputBudget?.check(total);
           const options = { ...input.options, name: input.name };
-          const extension = input.name.slice(input.name.lastIndexOf(".") + 1).toLowerCase();
-          if (!options.type && formatNames.includes(extension)) options.type = extension;
+          resolveFileFormat(options, input.name);
           inputs.push(data);
           inputOptions.push(options);
         }

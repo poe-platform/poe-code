@@ -643,6 +643,8 @@ function* formatProbeSteps(probe: ProbeSourceRows, opts: FfprobeFormatOptions): 
       : stream.nb_frames ?? (stream.disposition?.attached_pic ? "1" : "0");
     const { nb_read_frames, nb_read_packets, codecData, ...fields } = stream;
     const metadata: Record<string, unknown> = { ...fields };
+    if (probe.format?.format_name === "wav" && stream.codec_type === "audio" && stream.codec_name?.startsWith("pcm_"))
+      metadata.initial_padding ??= 0;
     if (opts.showPrivateData === false) {
       delete metadata.is_avc;
       delete metadata.nal_length_size;

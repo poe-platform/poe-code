@@ -34,6 +34,7 @@ const expectedProviderAgentApiShapes = new Map<string, NonNullable<AgentDefiniti
   ["gemini-cli", ["google-generations"]],
   ["opencode", ["openai-chat-completions"]],
   ["goose", ["openai-chat-completions"]],
+  ["pi", ["openai-chat-completions"]],
   ["poe-agent", ["openai-responses", "openai-chat-completions"]]
 ]);
 
@@ -93,8 +94,8 @@ describe("agent-defs package", () => {
     }
   });
 
-  it("omits configPath for spawn-only Pi metadata", () => {
-    expect(piAgent.configPath).toBeUndefined();
+  it("locates Pi provider configuration", () => {
+    expect(piAgent.configPath).toBe("~/.pi/agent/models.json");
   });
 
   it("exports a canonical registry", () => {

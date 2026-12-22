@@ -27,14 +27,14 @@ describe("agent capability matrix", () => {
   it("resolves aliases when checking a capability", () => {
     expect(agentSupportsCapability("claude", "skill")).toBe(true);
     expect(agentSupportsCapability("pi-agent", "spawn")).toBe(true);
-    expect(agentSupportsCapability("pi", "install")).toBe(false);
+    expect(agentSupportsCapability("pi", "install")).toBe(true);
     expect(agentSupportsCapability("nope", "spawn")).toBe(false);
   });
 
-  it("records pi as spawn-only", () => {
+  it("supports Pi setup and execution", () => {
     expect(listAgentsWithCapability("spawn")).toContain("pi");
-    for (const capability of ["configure", "install", "test", "skill", "mcp"] as AgentCapability[]) {
-      expect(agentSupportsCapability("pi", capability)).toBe(false);
+    for (const capability of ["configure", "install", "test"] as AgentCapability[]) {
+      expect(agentSupportsCapability("pi", capability)).toBe(true);
     }
   });
 });
@@ -55,9 +55,9 @@ describe("formatAgentCapabilityError", () => {
   });
 
   it("reports a known agent as lacking the capability instead of unknown", () => {
-    const message = formatAgentCapabilityError({ agent: "pi", capability: "install" });
-    expect(message).toContain('Agent "pi" does not support install.');
-    expect(message).toContain("pi supports: spawn.");
+    const message = formatAgentCapabilityError({ agent: "pi", capability: "mcp" });
+    expect(message).toContain('Agent "pi" does not support mcp.');
+    expect(message).toContain("pi supports: spawn, configure, install, test.");
     expect(message).not.toContain("Unknown agent");
   });
 

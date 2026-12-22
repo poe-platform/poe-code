@@ -130,7 +130,7 @@ export const retainedStoryWidth: typeof docxRunWidth = (text, size, bold, italic
 /** Pagination fields stay live; custom, input, conditional, merge, sequence and arithmetic fields retain identity and cache. */
 export class DocxStoryContent<Image = never> {
   readonly parts: DocxStoryPart<Image>[] = [];
-  private field: { input?: ReturnType<typeof docxAskInstruction>; fixed: boolean; custom?: Extract<DocxDocumentField, {name: "user-defined"}> | undefined; instruction: string; result: boolean; style: DocxStoryStyle; styled: boolean; sequence?: string | undefined; formula?: string | undefined; formulaFromCache?: true | undefined; numberFormat?: string | undefined; mergefield?: string | undefined; fillin?: string | undefined; conditional?: DocxConditionalInstruction | undefined; cache: string } | undefined;
+  private field: { date?: boolean; input?: ReturnType<typeof docxAskInstruction>; fixed: boolean; custom?: Extract<DocxDocumentField, {name: "user-defined"}> | undefined; instruction: string; result: boolean; style: DocxStoryStyle; styled: boolean; sequence?: string | undefined; formula?: string | undefined; formulaFromCache?: true | undefined; numberFormat?: string | undefined; mergefield?: string | undefined; fillin?: string | undefined; conditional?: DocxConditionalInstruction | undefined; cache: string } | undefined;
   private readonly bounds: DocxStoryLines<Image>;
   constructor(private readonly width: number, private readonly height: number) { this.bounds = new DocxStoryLines<Image>(width, height, 0, false, retainedStoryWidth); }
   align(alignment: "left" | "center" | "right", lineSpacing?: DocxLineSpacing): void {
@@ -153,6 +153,11 @@ export class DocxStoryContent<Image = never> {
   add(text: string, style: DocxStoryStyle & {chapterLevel?: number} = {}): void {
     if (this.field) {
       if (!this.field.result && text.trim()) throw new Error("Invalid DOCX header/footer field instruction content");
+      if (this.field.result && this.field.date) {
+        this.bounds.add(text, style);
+        if (text) this.parts.push({text, ...style});
+        return;
+      }
       if (this.field.result && text && (!this.field.styled || this.field.custom || this.field.input)) {
         this.field.style = {...style};
         this.field.styled = true;
@@ -203,6 +208,8 @@ export class DocxStoryContent<Image = never> {
     if (type === "begin" && !this.field) this.field = {fixed, instruction: "", result: false, style: {...style}, styled: false, cache: ""};
     else if (type === "separate" && this.field && !this.field.result) {
       this.field.result = true;
+      // DATE keeps its authored result; it must not depend on the conversion clock.
+      this.field.date = docxFieldWords(this.field.instruction)[0]?.toUpperCase() === "DATE";
       this.field.custom = custom;
       this.field.input = input;
       this.field.conditional = docxConditionalInstruction(this.field.instruction);
@@ -214,6 +221,7 @@ export class DocxStoryContent<Image = never> {
       this.field.numberFormat = sequence?.numberFormat;
     } else if (type === "end" && this.field) {
       const field = this.field; this.field = undefined;
+      if (field.date) return;
       // Real closing runs supply their resolved style; fldSimple keeps its cached-run style.
       const assignment = docxSetInstruction(field.instruction);
       if (assignment) this.parts.push({text: "", assignment, ...style ?? field.style});

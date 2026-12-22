@@ -15,7 +15,7 @@ function document(stories = ["header", "footer"], problem = "", crowded = false)
     const tag = kind === "header" ? "hdr" : "ftr";
     references += `<w:${kind}Reference w:type="${problem === "first" || problem === "even" ? problem : "default"}" r:id="${kind}"/>`;
     relationships += `<Relationship Id="${kind}" Type="${r}/${problem === "wrong-type" ? "image" : kind}" Target="${problem === "external" ? "https://example.com/story.xml" : `stories/${kind}.xml`}"${problem === "external" ? ' TargetMode="External"' : ""}/>`;
-    entries[`word/stories/${kind}.xml`] = `<w:${tag} xmlns:w="${w}">${problem === "field" ? '<w:p><w:fldSimple w:instr="DATE"><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p>' : problem === "table" ? `<w:tbl><w:tr><w:tc>${paragraph("Visible")}</w:tc></w:tr></w:tbl>` : paragraph(`Company ${kind}`)}</w:${tag}>`;
+    entries[`word/stories/${kind}.xml`] = `<w:${tag} xmlns:w="${w}">${problem === "field" ? '<w:p><w:fldSimple w:instr="TIME"><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p>' : problem === "table" ? `<w:tbl><w:tr><w:tc>${paragraph("Visible")}</w:tc></w:tr></w:tbl>` : paragraph(`Company ${kind}`)}</w:${tag}>`;
   }
   const body = crowded ? Array.from({length: 55}, (_, index) => paragraph(`Body row ${index}`)).join("") : paragraph("First page") + '<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:r><w:t>Second page</w:t></w:r></w:p>';
   const margins = crowded ? 'w:top="0" w:bottom="0"' : 'w:top="1440" w:bottom="1440"';
@@ -321,7 +321,7 @@ for (const mode of ["sync", "retained"] as const) for (const complex of [false, 
     assert.equal(pdf.pageCount, 12);
     for (let index = 0; index < 12; index++) assert.ok(pdf.getPage(index).extractText().includes(`Page ${index + 1} of 12 end`));
   });
-  for (const instruction of ["DATE", "PAGE \\* ALPHABETIC", "PAGE malicious", ""]) it(`rejects unsupported field instruction atomically (${mode}, complex=${complex}, ${instruction})`, async () => {
+  for (const instruction of ["TIME", "PAGE \\* ALPHABETIC", "PAGE malicious", ""]) it(`rejects unsupported field instruction atomically (${mode}, complex=${complex}, ${instruction})`, async () => {
     const previous = Uint8Array.of(1, 2, 3);
     const {result, output} = await convert(mode, pageFields("header", complex, 3, instruction), previous);
     assert.equal(result.exitCode, 1);

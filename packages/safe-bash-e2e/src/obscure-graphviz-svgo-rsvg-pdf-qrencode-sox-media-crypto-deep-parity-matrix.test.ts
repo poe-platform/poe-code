@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { withE2EHarness } from "./harness.js";
-import { soxCommands } from "../../safe-bash/src/commands/sox/index.js";
-import { Shell } from "../../safe-bash/src/shell/index.js";
-import { createMemoryFuseFileSystem } from "../../safe-bash/src/fs/memory/index.js";
+import { soxCommands } from "@poe-platform/safe-bash/commands/sox";
+import { Shell } from "@poe-platform/safe-bash/shell";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 
 describe("obscure graphviz, svgo, rsvg-convert, pdf tools, qrencode, sox, media, and crypto deep parity matrix", () => {
   it("1. rsvg-convert rejects unsupported SVG constructs and suppresses fill=none / hidden / display=none text in PDF output", async () => {

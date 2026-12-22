@@ -1,0 +1,61 @@
+{
+  "reference": "SoX v14.4.2 (Ubuntu 14.4.2+git20190427-4build4), -D; synthesis recorded as signed 32-bit PCM at 8000 Hz",
+  "sources": {
+    "mono": {
+      "channels": [
+        [
+          0,
+          4096,
+          -8192,
+          2048,
+          2048,
+          -4096,
+          1024,
+          0
+        ]
+      ],
+      "repeat": 1
+    },
+    "stereo": {
+      "channels": [
+        [
+          0,
+          4096,
+          -8192,
+          2048,
+          2048,
+          -4096,
+          1024,
+          0
+        ],
+        [
+          8192,
+          8192,
+          4096,
+          0,
+          -2048,
+          -2048,
+          0,
+          4096
+        ]
+      ],
+      "repeat": 1
+    }
+  },
+  "statistics": [
+    {
+      "source": "mono",
+      "args": [
+        "stat"
+      ],
+      "stderr": "Samples read:                 8\nLength (seconds):      0.001000\nScaled by:         2147483647.0\nMaximum amplitude:     0.125000\nMinimum amplitude:    -0.250000\nMidline amplitude:    -0.062500\nMean    norm:          0.082031\nMean    amplitude:    -0.011719\nRMS     amplitude:     0.113214\nMaximum delta:         0.375000\nMinimum delta:         0.000000\nMean    delta:         0.169643\nRMS     delta:         0.211948\nRough   frequency:         2229\nVolume adjustment:        4.000\n"
+    },
+    {
+      "source": "stereo",
+      "args": [
+        "stats"
+      ],
+      "stderr": "             Overall     Left      Right\nDC offset   0.078125 -0.011719  0.078125\nMin level  -0.250000 -0.250000 -0.062500\nMax level   0.250000  0.125000  0.250000\nPk lev dB     -12.04    -12.04    -12.04\nRMS lev dB    -17.78    -18.92    -16.88\nRMS Pk dB     -16.88    -18.92    -16.88\nRMS Tr dB     -18.92    -18.92    -16.88\nCrest factor       -      2.21      1.75\nFlat factor     4.44      0.00      6.02\nPk count           3         2         4\nBit-depth       4/6       4/6       3/5 \nNum samples        8\nLength s       0.001\nScale max   1.000000\nWindow s       0.050\n"
+    }
+  ]
+}

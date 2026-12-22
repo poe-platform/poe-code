@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { SafeBashE2EHarness } from "./harness.js";
 import { soxCommands } from "@poe-platform/safe-bash/commands/sox";
 import { soxiCommands } from "@poe-platform/safe-bash/commands/soxi";
-import soxReference from "../../safe-bash-command-sox/src/stat-synth-reference.json" with { type: "json" };
+import soxReference from "./fixtures/sox-statistics.json" with { type: "json" };
 
 function pcm16Wav(channels: number[][]): Uint8Array {
   const frames = channels[0]!.length;

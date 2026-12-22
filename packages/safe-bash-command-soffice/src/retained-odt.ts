@@ -30,6 +30,7 @@ import { retainXmlText } from "./retained-xml-text.js";
 import { retainOdtDocxLists } from "./retained-odt-docx-lists.js";
 import { retainOdtDocxParagraphProperties } from "./retained-odt-docx-paragraph-properties.js";
 import { retainOdtHeader } from "./retained-odt-header.js";
+import { renderDocxStory, retainedStoryWidth } from "./docx-stories.js";
 import { retainOdtDocxRuns, type OdtDocxRuns } from "./retained-odt-docx-runs.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
@@ -248,7 +249,18 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         section += `<w:${kind}Reference xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" w:type="default" r:id="${kind}"/>`;
       }
       if (styles) section += `<w:pgSz w:w="${Math.round(page.pageSize.width * 20)}" w:h="${Math.round(page.pageSize.height * 20)}"${page.pageSize.orientation ? ` w:orient="${page.pageSize.orientation}"` : ""}/>`;
-      if (page.pageSize.margins) section += `<w:pgMar ${Object.entries(page.pageSize.margins).map(([name, points]) => `w:${name}="${Math.round(points * 20)}"`).join(" ")} w:gutter="0"/>`;
+      if (page.pageSize.margins) {
+        const margins = page.pageSize.margins;
+        let headerHeight = 0;
+        if (page.stories?.header.length) {
+          const lines = renderDocxStory(page.stories.header, page.pageSize.width - margins.left - margins.right, page.pageSize.height, 1, 1, "decimal", true, retainedStoryWidth, true, signal);
+          // Writer reserves the laid-out frame, including its bottom gap.
+          // The minimum bounds that total; an enabled header defaults to 5 mm.
+          headerHeight = Math.max(page.stories.headerMinHeight ?? Math.round(5 * 72 / 25.4 * 20) / 20,
+            lines.reduce((height, line) => height + line.height, 0) + (page.stories.headerBottomSpacing ?? 0));
+        }
+        section += `<w:pgMar ${Object.entries(margins).map(([name, points]) => `w:${name}="${Math.round((points + (name === "top" ? headerHeight : 0)) * 20)}"`).join(" ")} w:gutter="0"/>`;
+      }
       if (page.pageBorders && page.pageSize.margins) {
         const borders = page.pageBorders, margins = page.pageSize.margins;
         const edges = docxPageEdges.flatMap(edge => {

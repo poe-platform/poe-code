@@ -7,273 +7,312 @@
       "font": "Arial",
       "top": 54.0,
       "headerTwips": null,
-      "headerY": null
+      "headerY": null,
+      "bodyTopTwips": 1080
     },
     {
       "file": "odt-docx-header-geometry-header-arial-default.odt",
       "font": "Arial",
       "top": 54.0,
       "headerTwips": 1080,
-      "headerY": 70.9
+      "headerY": 70.9,
+      "bodyTopTwips": 1494
     },
     {
       "file": "odt-docx-header-geometry-header-arial-zero.odt",
       "font": "Arial",
       "top": 54.0,
       "headerTwips": 1080,
-      "headerY": 70.9
+      "headerY": 70.9,
+      "bodyTopTwips": 1494
     },
     {
       "file": "odt-docx-header-geometry-header-arial-min24.odt",
       "font": "Arial",
       "top": 54.0,
       "headerTwips": 1080,
-      "headerY": 70.9
+      "headerY": 70.9,
+      "bodyTopTwips": 1560
     },
     {
       "file": "odt-docx-header-geometry-header-arial-min48.odt",
       "font": "Arial",
       "top": 54.0,
       "headerTwips": 1080,
-      "headerY": 70.9
+      "headerY": 70.9,
+      "bodyTopTwips": 2040
     },
     {
       "file": "odt-docx-header-geometry-header-arial-bottom12.odt",
       "font": "Arial",
       "top": 54.0,
       "headerTwips": 1080,
-      "headerY": 70.9
+      "headerY": 70.9,
+      "bodyTopTwips": 1734
     },
     {
       "file": "odt-docx-header-geometry-header-arial-top12.odt",
       "font": "Arial",
       "top": 54.0,
       "headerTwips": 1080,
-      "headerY": 70.9
+      "headerY": 70.9,
+      "bodyTopTwips": 1494
     },
     {
       "file": "odt-docx-header-geometry-header-arial-both12.odt",
       "font": "Arial",
       "top": 54.0,
       "headerTwips": 1080,
-      "headerY": 70.9
+      "headerY": 70.9,
+      "bodyTopTwips": 1734
     },
     {
       "file": "odt-docx-header-geometry-header-arial-min24-bottom12.odt",
       "font": "Arial",
       "top": 54.0,
       "headerTwips": 1080,
-      "headerY": 70.9
+      "headerY": 70.9,
+      "bodyTopTwips": 1734
     },
     {
       "file": "odt-docx-header-geometry-header-times-none.odt",
       "font": "Times New Roman",
       "top": 54.0,
       "headerTwips": null,
-      "headerY": null
+      "headerY": null,
+      "bodyTopTwips": 1080
     },
     {
       "file": "odt-docx-header-geometry-header-times-default.odt",
       "font": "Times New Roman",
       "top": 54.0,
       "headerTwips": 1080,
-      "headerY": 70.8
+      "headerY": 70.8,
+      "bodyTopTwips": 1494
     },
     {
       "file": "odt-docx-header-geometry-header-times-zero.odt",
       "font": "Times New Roman",
       "top": 54.0,
       "headerTwips": 1080,
-      "headerY": 70.8
+      "headerY": 70.8,
+      "bodyTopTwips": 1494
     },
     {
       "file": "odt-docx-header-geometry-header-times-min24.odt",
       "font": "Times New Roman",
       "top": 54.0,
       "headerTwips": 1080,
-      "headerY": 70.8
+      "headerY": 70.8,
+      "bodyTopTwips": 1560
     },
     {
       "file": "odt-docx-header-geometry-header-times-min48.odt",
       "font": "Times New Roman",
       "top": 54.0,
       "headerTwips": 1080,
-      "headerY": 70.8
+      "headerY": 70.8,
+      "bodyTopTwips": 2040
     },
     {
       "file": "odt-docx-header-geometry-header-times-bottom12.odt",
       "font": "Times New Roman",
       "top": 54.0,
       "headerTwips": 1080,
-      "headerY": 70.8
+      "headerY": 70.8,
+      "bodyTopTwips": 1734
     },
     {
       "file": "odt-docx-header-geometry-header-times-top12.odt",
       "font": "Times New Roman",
       "top": 54.0,
       "headerTwips": 1080,
-      "headerY": 70.8
+      "headerY": 70.8,
+      "bodyTopTwips": 1494
     },
     {
       "file": "odt-docx-header-geometry-header-times-both12.odt",
       "font": "Times New Roman",
       "top": 54.0,
       "headerTwips": 1080,
-      "headerY": 70.8
+      "headerY": 70.8,
+      "bodyTopTwips": 1734
     },
     {
       "file": "odt-docx-header-geometry-header-times-min24-bottom12.odt",
       "font": "Times New Roman",
       "top": 54.0,
       "headerTwips": 1080,
-      "headerY": 70.8
+      "headerY": 70.8,
+      "bodyTopTwips": 1734
     },
     {
       "file": "odt-docx-header-geometry-header-courier-none.odt",
       "font": "Courier New",
       "top": 54.0,
       "headerTwips": null,
-      "headerY": null
+      "headerY": null,
+      "bodyTopTwips": 1080
     },
     {
       "file": "odt-docx-header-geometry-header-courier-default.odt",
       "font": "Courier New",
       "top": 54.0,
       "headerTwips": 1080,
-      "headerY": 69.0
+      "headerY": 69.0,
+      "bodyTopTwips": 1488
     },
     {
       "file": "odt-docx-header-geometry-header-courier-zero.odt",
       "font": "Courier New",
       "top": 54.0,
       "headerTwips": 1080,
-      "headerY": 69.0
+      "headerY": 69.0,
+      "bodyTopTwips": 1488
     },
     {
       "file": "odt-docx-header-geometry-header-courier-min24.odt",
       "font": "Courier New",
       "top": 54.0,
       "headerTwips": 1080,
-      "headerY": 69.0
+      "headerY": 69.0,
+      "bodyTopTwips": 1560
     },
     {
       "file": "odt-docx-header-geometry-header-courier-min48.odt",
       "font": "Courier New",
       "top": 54.0,
       "headerTwips": 1080,
-      "headerY": 69.0
+      "headerY": 69.0,
+      "bodyTopTwips": 2040
     },
     {
       "file": "odt-docx-header-geometry-header-courier-bottom12.odt",
       "font": "Courier New",
       "top": 54.0,
       "headerTwips": 1080,
-      "headerY": 69.0
+      "headerY": 69.0,
+      "bodyTopTwips": 1728
     },
     {
       "file": "odt-docx-header-geometry-header-courier-top12.odt",
       "font": "Courier New",
       "top": 54.0,
       "headerTwips": 1080,
-      "headerY": 69.0
+      "headerY": 69.0,
+      "bodyTopTwips": 1488
     },
     {
       "file": "odt-docx-header-geometry-header-courier-both12.odt",
       "font": "Courier New",
       "top": 54.0,
       "headerTwips": 1080,
-      "headerY": 69.0
+      "headerY": 69.0,
+      "bodyTopTwips": 1728
     },
     {
       "file": "odt-docx-header-geometry-header-courier-min24-bottom12.odt",
       "font": "Courier New",
       "top": 54.0,
       "headerTwips": 1080,
-      "headerY": 69.0
+      "headerY": 69.0,
+      "bodyTopTwips": 1728
     },
     {
       "file": "odt-docx-header-margins-header-arial-top36.odt",
       "font": "Arial",
       "top": 36.0,
       "headerTwips": 720,
-      "headerY": 52.9
+      "headerY": 52.9,
+      "bodyTopTwips": 1134
     },
     {
       "file": "odt-docx-header-margins-header-arial-top72.odt",
       "font": "Arial",
       "top": 72.0,
       "headerTwips": 1440,
-      "headerY": 88.9
+      "headerY": 88.9,
+      "bodyTopTwips": 1854
     },
     {
       "file": "odt-docx-header-margins-header-arial-top90.odt",
       "font": "Arial",
       "top": 90.0,
       "headerTwips": 1800,
-      "headerY": 106.9
+      "headerY": 106.9,
+      "bodyTopTwips": 2214
     },
     {
       "file": "odt-docx-header-margins-header-arial-top72-min48.odt",
       "font": "Arial",
       "top": 72.0,
       "headerTwips": 1440,
-      "headerY": 88.9
+      "headerY": 88.9,
+      "bodyTopTwips": 2400
     },
     {
       "file": "odt-docx-header-margins-header-times-top36.odt",
       "font": "Times New Roman",
       "top": 36.0,
       "headerTwips": 720,
-      "headerY": 52.8
+      "headerY": 52.8,
+      "bodyTopTwips": 1134
     },
     {
       "file": "odt-docx-header-margins-header-times-top72.odt",
       "font": "Times New Roman",
       "top": 72.0,
       "headerTwips": 1440,
-      "headerY": 88.8
+      "headerY": 88.8,
+      "bodyTopTwips": 1854
     },
     {
       "file": "odt-docx-header-margins-header-times-top90.odt",
       "font": "Times New Roman",
       "top": 90.0,
       "headerTwips": 1800,
-      "headerY": 106.8
+      "headerY": 106.8,
+      "bodyTopTwips": 2214
     },
     {
       "file": "odt-docx-header-margins-header-times-top72-min48.odt",
       "font": "Times New Roman",
       "top": 72.0,
       "headerTwips": 1440,
-      "headerY": 88.8
+      "headerY": 88.8,
+      "bodyTopTwips": 2400
     },
     {
       "file": "odt-docx-header-margins-header-courier-top36.odt",
       "font": "Courier New",
       "top": 36.0,
       "headerTwips": 720,
-      "headerY": 51.0
+      "headerY": 51.0,
+      "bodyTopTwips": 1128
     },
     {
       "file": "odt-docx-header-margins-header-courier-top72.odt",
       "font": "Courier New",
       "top": 72.0,
       "headerTwips": 1440,
-      "headerY": 87.0
+      "headerY": 87.0,
+      "bodyTopTwips": 1848
     },
     {
       "file": "odt-docx-header-margins-header-courier-top90.odt",
       "font": "Courier New",
       "top": 90.0,
       "headerTwips": 1800,
-      "headerY": 105.0
+      "headerY": 105.0,
+      "bodyTopTwips": 2208
     },
     {
       "file": "odt-docx-header-margins-header-courier-top72-min48.odt",
       "font": "Courier New",
       "top": 72.0,
       "headerTwips": 1440,
-      "headerY": 87.0
+      "headerY": 87.0,
+      "bodyTopTwips": 2400
     }
   ]
 }

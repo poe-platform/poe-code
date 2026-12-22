@@ -75,7 +75,7 @@ for (const route of ["command", "map"] as const) {
 
   for (const selection of ["default", "explicit", "inherited"] as const) it(`exports the ${selection} master page together with its header (${route})`, async () => {
     const input = document('fo:margin-left="2.54cm" fo:margin-top="12.7mm" fo:margin-right="1pc" fo:margin-bottom="12.34pt"', selection, true);
-    inspect(await convert(input, route), [14400, 11520], [1440, 720, 240, 247], true);
+    inspect(await convert(input, route), [14400, 11520], [1440, 1003, 240, 247], true);
   });
 
   it(`preserves zero, shorthand and inherited default page margins (${route})`, async () => {

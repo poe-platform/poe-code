@@ -31,7 +31,8 @@ async function convert(file: string, format: "docx" | "pdf") {
 }
 
 // Compact recorded WASM expectations; no converter or native oracle runs in tests.
-// Body reservation and absolute font-baseline parity are separate from header distance.
+// DOCX checks both header distance and occupied body top. Direct PDF checks
+// authored-distance deltas independently of absolute font-baseline parity.
 for (const font of ["Arial", "Times New Roman", "Courier New"]) {
   const cases = recorded.cases.filter(row => row.font === font);
   const control = cases.find(row => row.top === 36)!;
@@ -54,13 +55,13 @@ for (const font of ["Arial", "Times New Roman", "Courier New"]) {
       assert.equal(first.matrix[4], baselineGlyph.matrix[4]);
     }
   });
-  for (const row of cases) it(`exports the recorded DOCX header distance: ${row.file}`, async () => {
+  for (const row of cases) it(`exports the recorded DOCX header geometry: ${row.file}`, async () => {
     const parts = readZipArchiveEntries(await convert(row.file, "docx"));
     const nodes = [...elements(parseXml(new TextDecoder().decode(parts.get("word/document.xml"))))];
     const margins = nodes.find(node => node.localName === "pgMar")!;
     const attribute = (name: string) => Number(margins.attributes.find(attr => attr.localName === name)!.value);
     assert.deepEqual([attribute("left"), attribute("right"), attribute("bottom")], [1080, 1080, 1080]);
-    if (row.headerTwips === null) assert.equal(attribute("top"), row.top * 20);
+    assert.equal(attribute("top"), row.bodyTopTwips);
     assert.equal(attribute("header"), row.headerTwips ?? 720);
     assert.deepEqual(nodes.filter(node => node.localName === "t").map(node => node.text), ["Body marker", "Next paragraph"]);
     assert.equal(nodes.filter(node => node.localName === "headerReference").length, row.headerTwips === null ? 0 : 1);

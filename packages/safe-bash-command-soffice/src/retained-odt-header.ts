@@ -149,20 +149,23 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
     break;
   }
   // SwXPageStyle enables footers with a 5 mm minimum, rounded to integer twips.
-  let headerMinHeight: number | undefined, footerMinHeight = Math.round(5 * 72 / 25.4 * 20) / 20;
+  let headerMinHeight: number | undefined, headerBottomSpacing: number | undefined, footerMinHeight = Math.round(5 * 72 / 25.4 * 20) / 20;
   const applyStoryHeights = async (start: number, end: number) => {
     for await (const story of styles.elements(start, end, ["header-style", "footer-style"], true))
       for await (const properties of styles.elements(story.open + 1, story.end, ["header-footer-properties"], true)) {
         const kind = await styles.name(story.name) === "header-style" ? "header" : "footer";
-        const range = await styles.attribute(properties, "min-height");
-        if (!range) continue;
-        if (range.length > 64) throw new Error(`Invalid ODT ${kind} minimum height`);
-        let value = "";
-        for await (const bytes of styles.xml.value(range, true)) value += new TextDecoder().decode(bytes);
-        const height = odtLength(value);
-        if (height < 0) throw new Error(`Invalid ODT ${kind} minimum height`);
-        if (kind === "header") headerMinHeight = Math.round(height * 20) / 20;
-        else footerMinHeight = Math.round(height * 20) / 20;
+        for (const name of kind === "header" ? ["min-height", "margin-bottom"] : ["min-height"]) {
+          const range = await styles.attribute(properties, name);
+          if (!range) continue;
+          if (range.length > 64) throw new Error(`Invalid ODT ${kind} ${name}`);
+          let value = "";
+          for await (const bytes of styles.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+          const height = odtLength(value);
+          if (height < 0) throw new Error(`Invalid ODT ${kind} ${name}`);
+          if (name === "margin-bottom") headerBottomSpacing = Math.round(height * 20) / 20;
+          else if (kind === "header") headerMinHeight = Math.round(height * 20) / 20;
+          else footerMinHeight = Math.round(height * 20) / 20;
+        }
       }
   };
   for await (const defaults of styles.elements(0, styles.count, ["default-page-layout"], true))
@@ -279,6 +282,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
     blocks.stories ??= {header: [], footer: [], margins};
     blocks.stories[kind] = story.parts;
     if (kind === "header" && headerMinHeight !== undefined) blocks.stories.headerMinHeight = headerMinHeight;
+    if (kind === "header" && headerBottomSpacing !== undefined) blocks.stories.headerBottomSpacing = headerBottomSpacing;
     if (kind === "footer") blocks.stories.footerMinHeight = footerMinHeight;
   }
   return hasMargins ? margins : undefined;

@@ -88,8 +88,10 @@ export interface DocxStories<Image = Uint8Array> {
   even?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[]; headerPresent?: boolean; footerPresent?: boolean };
   headerPresent?: boolean;
   footerPresent?: boolean;
-  /** Authored ODT header minimum for the RTF body-top reservation. */
+  /** Authored ODT header minimum for editable body-top reservation. */
   headerMinHeight?: number;
+  /** ODT gap below the header, included within its minimum height. */
+  headerBottomSpacing?: number;
   /** DOCX headers use authored font metrics without RTF baseline rounding. */
   headerFontMetrics?: boolean;
   /** Retained first-line ascent measured from the authored header top. */

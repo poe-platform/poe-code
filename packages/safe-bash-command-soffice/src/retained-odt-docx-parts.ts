@@ -134,7 +134,7 @@ export class OdtDocxParts {
     return id;
   }
 
-  async frame(xml: RetainedXml, tokens: AsyncIterator<XmlLexicalToken>, resources: SpanMap): Promise<string> {
+  async frame(xml: RetainedXml, tokens: AsyncIterator<XmlLexicalToken>, resources: SpanMap, flipHorizontal = false): Promise<string> {
     const attributes = new Map<string, string>(), metadata = new Map<string, string>();
     let attribute = "", element = "draw:frame", image = false;
     for (;;) {
@@ -176,10 +176,10 @@ export class OdtDocxParts {
     if (!resource?.size) throw new Error("Missing referenced ODT image");
     const placement = odtImagePlacement(attributes.get("svg:width"), attributes.get("svg:height"), attributes.get("text:anchor-type"), attributes.get("svg:x"), attributes.get("svg:y"));
     const title = metadata.get("svg:title"), description = metadata.get("svg:desc");
-    return this.image(resource, placement.width, placement.height, undefined, attributes.get("draw:name"), title ? title + (description ? "\n" + description : "") : description);
+    return this.image(resource, placement.width, placement.height, undefined, attributes.get("draw:name"), title ? title + (description ? "\n" + description : "") : description, flipHorizontal);
   }
 
-  async image(resource: SofficeSnapshot, width: number, height: number, story?: "header" | "footer", sourceName?: string, description?: string): Promise<string> {
+  async image(resource: SofficeSnapshot, width: number, height: number, story?: "header" | "footer", sourceName?: string, description?: string, flipHorizontal = false): Promise<string> {
     const header = await this.storage.read(resource.position, Math.min(8, resource.size));
     const png = header.length === 8 && [137, 80, 78, 71, 13, 10, 26, 10].every((value, index) => header[index] === value);
     if (!png && !(header[0] === 255 && header[1] === 216 && header[2] === 255)) throw new Error("Unsupported ODT image format");
@@ -192,7 +192,7 @@ export class OdtDocxParts {
       this.storyImages.set(story, images);
     }
     const alternative = description ? ` descr="${escapeHtmlText(description).replaceAll("\n", "&#10;").replaceAll("\r", "&#13;").replaceAll("\t", "&#9;")}"` : "";
-    return `<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="${name}"${alternative}/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}"${alternative}/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="image${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+    return `<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="${name}"${alternative}/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}"${alternative}/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="image${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm${flipHorizontal ? ' flipH="1"' : ""}><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
   }
 
   async *parts(): AsyncGenerator<{ name: string; source: AsyncIterable<Uint8Array> }> {

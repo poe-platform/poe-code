@@ -8,6 +8,7 @@ import { retainOdtDocxInsertions } from "./retained-odt-docx-insertions.js";
 import { retainOdtDocxTableWidths } from "./retained-odt-docx-table-widths.js";
 import { odtTableNames, retainOdtTableNames } from "./retained-odt-table-names.js";
 import { retainOdtDocxCellProperties } from "./retained-odt-docx-cell-properties.js";
+import { retainOdtDocxPictureReflection } from "./retained-odt-docx-picture-reflection.js";
 import { docxPageEdges } from "./docx-page-borders.js";
 import { odtExportLineSpacing } from "./retained-odt-spacing.js";
 import { odtCapitalize } from "./odt-capitalize.js";
@@ -366,6 +367,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   let tokens = xml.tokens();
   const html = options.htmlTitle !== undefined, docx = options.docx !== undefined, structured = html || docx, encoder = new TextEncoder();
   const cellProperties = docx ? await retainOdtDocxCellProperties(xml, storage, signal) : undefined;
+  const pictureReflection = docx ? await retainOdtDocxPictureReflection(xml, storage, signal) : undefined;
   let count = 0, size = 0, blocks = 0, terminalTable = false, wordStart = true;
   const newline = { position: await storage.append(Uint8Array.of(10)), size: 1 };
   const separatorBytes = encoder.encode(options.paragraphSeparator ?? "\n");
@@ -1260,7 +1262,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         if (hyperlink) await markup("</w:hyperlink>");
         hyperlink = false;
       } else if (token.kind === "start-name" && await name(token) === "draw:frame") {
-        await markup(await options.docx!.frame(xml, tokens, resources));
+        await markup(await options.docx!.frame(xml, tokens, resources, await pictureReflection!.get(BigInt(token.range.start)) === 1n));
       } else if (token.kind === "start-name" && await name(token) === "text:tab") {
         await markup("<w:r>");
         await runProperties(token.range.start);

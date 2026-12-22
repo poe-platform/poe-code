@@ -1,0 +1,241 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2, WASM wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "file": "odt-docx-picture-transforms-local-png-plain.odt",
+      "sha256": "f9383c10de15fc77f0ae786392341c214b87212b8d311e9a518f8ef9e3cc46bc",
+      "transform": {},
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-picture-transforms-local-png-mirror-horizontal.odt",
+      "sha256": "8a3176c2a7abc2758d34831233336ef41ced32e5dadd4fe90696af7acf2ec49e",
+      "transform": {
+        "flipH": "1"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-picture-transforms-local-png-mirror-vertical.odt",
+      "sha256": "318a6d93b0069be4aacef5bc7f6c2b6f31107abdb408f2343cd4b29d8f6fde8d",
+      "transform": {},
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-picture-transforms-local-png-mirror-both.odt",
+      "sha256": "21e88ea7e2514c876f6abf44ed6fd628ad60c4d46b5877c42f96a55b4399d89d",
+      "transform": {},
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-picture-transforms-local-jpeg-plain.odt",
+      "sha256": "63e3c5764b456263c88655fe3548dba84bf678d43f9bc562bb00e63866ac219d",
+      "transform": {},
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-picture-transforms-local-jpeg-mirror-horizontal.odt",
+      "sha256": "1b2835eac57175f489612834ff416a2de777644de1a0308e86b9dd7a8f217bd6",
+      "transform": {
+        "flipH": "1"
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-picture-transforms-local-jpeg-mirror-vertical.odt",
+      "sha256": "c11bf0333c70421a40b049598b5dbebfac502d622a0312215cf41ddce76c4c3f",
+      "transform": {},
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-picture-transforms-local-jpeg-mirror-both.odt",
+      "sha256": "4ad622b749bec4796a0d9a4c6358ff447e1891ad7e667fe20b1b5db4139b3c94",
+      "transform": {},
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-picture-transforms-png-mirror-horizontal.odt",
+      "sha256": "6105124d61f92a9c1abf4eb0aa16c726a1ef841158f253d6304bf57511292972",
+      "transform": {},
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-picture-transforms-jpeg-mirror-horizontal.odt",
+      "sha256": "a7e10a8b4bd8ae39413674e4ee06aad488f9007917d9a749cf451f7dc2903bc7",
+      "transform": {},
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    }
+  ],
+  "sourceArchiveSha256": "175745ac5746cbd5e5b827475de8e55a2f91b3c4b5ea3b7c377e534807e86595",
+  "scope": "Horizontal reflection is editable; vertical and combined lexical values and styles.xml automatic styles are inactive controls."
+}

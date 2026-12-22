@@ -65,18 +65,23 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       addExternalLeading &&= !forceZeroExternalLeading;
     }
   }
-  const margins = (name: string | undefined): OdtImageMargins => {
+  const graphic = (name: string | undefined) => {
+    let mirror: string | undefined;
     let result: OdtImageMargins = {}, remaining = styles.size + 1;
     while (name !== undefined) {
       if (!remaining--) throw new Error("Cyclic ODT graphic style inheritance");
       const style = styles.get(`graphic:${name}`);
       if (!style) break;
       const properties = style.children.find(child => child.localName === "graphic-properties");
+      mirror ??= properties && attribute(properties, "mirror");
       result = {...odtGraphicMargins(new Map(properties?.attributes.map(item => [item.localName, item.value]))), ...result};
       name = attribute(style, "parent-style-name");
     }
     const defaults = styles.get("graphic:")?.children.find(child => child.localName === "graphic-properties");
-    return {...odtGraphicMargins(new Map(defaults?.attributes.map(item => [item.localName, item.value]))), ...result};
+    return {
+      imageMargins: {...odtGraphicMargins(new Map(defaults?.attributes.map(item => [item.localName, item.value]))), ...result},
+      flipHorizontal: (mirror ?? (defaults && attribute(defaults, "mirror"))) === "horizontal"
+    };
   };
   const paragraphProperties = (element: XmlElement): Pick<DocBlock, "spaceBefore" | "spaceAfter" | "lineSpacing" | "propLineSpacingShrinksFirstLine" | "addExternalLeading" | "defaultTabStop" | "tabStops" | "indent" | "alignment"> => {
     if (!word) return {};
@@ -282,7 +287,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     if (!image) return;
     const imageBytes = resources.get(odtImagePath(attribute(image, "href")));
     if (!imageBytes?.length) throw new Error("Missing referenced ODT image");
-    return {kind: "image", imageBytes, imageMargins: margins(attribute(element, "style-name")), ...odtImagePlacement(attribute(element, "width"), attribute(element, "height"), attribute(element, "anchor-type"), attribute(element, "x"), attribute(element, "y"))};
+    return {kind: "image", imageBytes, ...graphic(attribute(element, "style-name")), ...odtImagePlacement(attribute(element, "width"), attribute(element, "height"), attribute(element, "anchor-type"), attribute(element, "x"), attribute(element, "y"))};
   };
   const stylesByName = styles;
   const visit = (element: XmlElement, inBody = false) => {
@@ -389,7 +394,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
               const image = frame(part);
               if (image && mixed && attribute(part, "anchor-type") === "as-char") {
                 styles.push({start: text.length, end: text.length + 1, bold: false, italic: false,
-                  image: {bytes: image.imageBytes!, width: image.width!, height: image.height!}});
+                  image: {bytes: image.imageBytes!, width: image.width!, height: image.height!, flipHorizontal: image.flipHorizontal}});
                 text += "\ufffc";
                 ignoreLeadingSpace = false;
               } else { flush(); if (image) blocks.push(image); }

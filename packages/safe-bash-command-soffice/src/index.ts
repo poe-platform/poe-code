@@ -3671,9 +3671,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 if (!png) decodeJpegImage(bytes);
                 const embedded = png ? doc.embedPng(bytes) : doc.embedJpg(bytes);
                 const crop = active.image.crop;
-                const imageWidth = crop ? width * 100000 / (100000 - crop[0] - crop[2]) : width;
+                const imageWidth = (crop ? width * 100000 / (100000 - crop[0] - crop[2]) : width) * (active.image.flipHorizontal ? -1 : 1);
                 const imageHeight = crop ? height * 100000 / (100000 - crop[1] - crop[3]) : height;
-                page.drawImage(embedded, {x: imageLeft - imageWidth * (crop?.[0] ?? 0) / 100000, y: imageBottom - imageHeight * (crop?.[3] ?? 0) / 100000, width: imageWidth, height: imageHeight});
+                page.drawImage(embedded, {x: imageLeft + (active.image.flipHorizontal ? width : 0) - imageWidth * (crop?.[0] ?? 0) / 100000, y: imageBottom - imageHeight * (crop?.[3] ?? 0) / 100000, width: imageWidth, height: imageHeight});
                 if (crop?.some(value => value !== 0)) {
                   const nodes = page.getContentAst(), image = nodes.pop()!;
                   nodes.push({kind: "graphics-group", ops: [

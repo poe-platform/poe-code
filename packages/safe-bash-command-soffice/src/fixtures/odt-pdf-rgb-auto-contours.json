@@ -1,0 +1,124 @@
+{
+  "source": "Recorded original-ODT PDFs from @matbee/libreoffice-converter 2.7.2 (LibreOffice WASM 24.8.8.0.0). Eight RGB inputs shared with odt-docx-auto-contours: automatic triangle/rectangle, manual triangle and disabled controls. RGB solid automatic contours clip away picture paint and exclude no text; the separate DOCX fixtures retain the rectangular fallback. Word grouping and relative positions exclude independent font rounding. Outline coordinates are the recorded PDF clipping paths. Paint samples avoid text and antialiased edges.",
+  "paintPoints": [[280, 60], [284, 60], [290, 60], [284, 80], [300, 80], [346, 88], [346, 96], [300, 108], [284, 126], [290, 126], [284, 132], [240, 60]],
+  "cases": [
+    {
+      "file": "odt-picture-auto-controls-rgb-quadrants-auto-triangle.odt",
+      "sha256": "8bb3f0c7544360704fc9953ad0b77378de26bb7a59798c90cf923b6212a507b0",
+      "rows": [
+        {"shift": 0.0, "segments": [{"x": 54.1, "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13"}]},
+        {"shift": 20.7, "segments": [{"x": 54.1, "text": "A14 A15 A16 A17 A18 A19"}, {"x": 304.15, "text": "A20 A21 A22 A23 A24 A25"}]},
+        {"shift": 41.4, "segments": [{"x": 54.1, "text": "A26 A27 A28 A29 A30 A31"}, {"x": 348.15, "text": "A32 A33 A34 A35 A36"}]},
+        {"shift": 62.1, "segments": [{"x": 54.1, "text": "A37 A38 A39 A40 A41 A42"}, {"x": 314.15, "text": "A43 A44 A45 A46 A47 A48"}]},
+        {"shift": 82.8, "segments": [{"x": 54.1, "text": "B01 B02 B03 B04 B05 B06"}, {"x": 288.15, "text": "B07 B08 B09 B10 B11 B12 B13"}]},
+        {"shift": 103.5, "segments": [{"x": 54.1, "text": "B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"}]}
+      ],
+      "outline": [[282.0, 735.0], [282.0, 726.0], [282.0, 717.0], [282.0, 708.0], [282.0, 699.0], [282.0, 690.0], [282.0, 681.0], [282.0, 672.0], [282.0, 663.0], [288.0, 663.0], [288.0, 672.0], [288.0, 681.0], [288.0, 690.0], [348.0, 699.0], [348.0, 708.0], [288.0, 717.0], [288.0, 726.0], [288.0, 735.0], [282.0, 735.0]],
+      "samples": [[255, 255, 255], [225, 35, 45], [255, 255, 255], [225, 35, 45], [30, 185, 65], [30, 185, 65], [255, 255, 255], [255, 255, 255], [25, 70, 220], [255, 255, 255], [255, 255, 255], [255, 255, 255]]
+    },
+    {
+      "file": "odt-picture-auto-controls-rgb-quadrants-auto-rectangle.odt",
+      "sha256": "cee375316d74ebb46b244cf5856c7c525a52f1ef60e4269ddece4f45386a0f65",
+      "rows": [
+        {"shift": 0.0, "segments": [{"x": 54.1, "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13"}]},
+        {"shift": 20.7, "segments": [{"x": 54.1, "text": "A14 A15 A16 A17 A18 A19"}, {"x": 304.15, "text": "A20 A21 A22 A23 A24 A25"}]},
+        {"shift": 41.4, "segments": [{"x": 54.1, "text": "A26 A27 A28 A29 A30 A31"}, {"x": 348.15, "text": "A32 A33 A34 A35 A36"}]},
+        {"shift": 62.1, "segments": [{"x": 54.1, "text": "A37 A38 A39 A40 A41 A42"}, {"x": 314.15, "text": "A43 A44 A45 A46 A47 A48"}]},
+        {"shift": 82.8, "segments": [{"x": 54.1, "text": "B01 B02 B03 B04 B05 B06"}, {"x": 288.15, "text": "B07 B08 B09 B10 B11 B12 B13"}]},
+        {"shift": 103.5, "segments": [{"x": 54.1, "text": "B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"}]}
+      ],
+      "outline": [[282.0, 735.0], [282.0, 726.0], [282.0, 717.0], [282.0, 708.0], [282.0, 699.0], [282.0, 690.0], [282.0, 681.0], [282.0, 672.0], [282.0, 663.0], [288.0, 663.0], [288.0, 672.0], [288.0, 681.0], [288.0, 690.0], [348.0, 699.0], [348.0, 708.0], [288.0, 717.0], [288.0, 726.0], [288.0, 735.0], [282.0, 735.0]],
+      "samples": [[255, 255, 255], [225, 35, 45], [255, 255, 255], [225, 35, 45], [30, 185, 65], [30, 185, 65], [255, 255, 255], [255, 255, 255], [25, 70, 220], [255, 255, 255], [255, 255, 255], [255, 255, 255]]
+    },
+    {
+      "file": "odt-picture-auto-controls-rgb-quadrants-manual-triangle.odt",
+      "sha256": "17f5082a2d9bcae4c75f95c84c821c3ad69b053012c61fc83247812352396b60",
+      "rows": [
+        {"shift": 0.0, "segments": [{"x": 54.1, "text": "A01 A02 A03 A04"}, {"x": 360.1, "text": "A05 A06 A07 A08 A09"}]},
+        {"shift": 20.7, "segments": [{"x": 54.1, "text": "A10 A11 A12 A13"}, {"x": 348.5, "text": "A14 A15 A16 A17 A18"}]},
+        {"shift": 41.4, "segments": [{"x": 54.1, "text": "A19 A20 A21 A22"}, {"x": 320.9, "text": "A23 A24 A25 A26 A27 A28"}]},
+        {"shift": 62.1, "segments": [{"x": 54.1, "text": "A29 A30 A31 A32"}, {"x": 293.3, "text": "A33 A34 A35 A36 A37 A38 A39"}]},
+        {"shift": 82.8, "segments": [{"x": 54.1, "text": "A40 A41 A42 A43"}, {"x": 265.75, "text": "A44 A45 A46 A47 A48"}]},
+        {"shift": 103.5, "segments": [{"x": 54.1, "text": "B01 B02 B03 B04"}, {"x": 238.15, "text": "B05 B06 B07 B08 B09 B10 B11 B12"}]},
+        {"shift": 124.2, "segments": [{"x": 54.1, "text": "B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"}]}
+      ],
+      "paintBounds": [216.0, 48.0, 360.0, 155.95001220703125],
+      "samples": [[225, 35, 45], [225, 35, 45], [30, 185, 65], [225, 35, 45], [30, 185, 65], [255, 255, 255], [255, 255, 255], [255, 255, 255], [255, 255, 255], [255, 255, 255], [255, 255, 255], [225, 35, 45]]
+    },
+    {
+      "file": "odt-picture-auto-controls-rgb-quadrants-disabled-auto.odt",
+      "sha256": "d671095bd9c16d76f939f3a96dd3f92278dae7007d0fddeced0eceda8a6daf7c",
+      "rows": [
+        {"shift": 0.0, "segments": [{"x": 54.1, "text": "A01 A02 A03 A04"}, {"x": 360.1, "text": "A05 A06 A07 A08 A09"}]},
+        {"shift": 20.7, "segments": [{"x": 54.1, "text": "A10 A11 A12 A13"}, {"x": 360.1, "text": "A14 A15 A16 A17 A18"}]},
+        {"shift": 41.4, "segments": [{"x": 54.1, "text": "A19 A20 A21 A22"}, {"x": 360.1, "text": "A23 A24 A25 A26 A27"}]},
+        {"shift": 62.1, "segments": [{"x": 54.1, "text": "A28 A29 A30 A31"}, {"x": 360.1, "text": "A32 A33 A34 A35 A36"}]},
+        {"shift": 82.8, "segments": [{"x": 54.1, "text": "A37 A38 A39 A40"}, {"x": 360.1, "text": "A41 A42 A43 A44 A45"}]},
+        {"shift": 103.5, "segments": [{"x": 54.1, "text": "A46 A47 A48"}]},
+        {"shift": 124.2, "segments": [{"x": 54.1, "text": "B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13"}]},
+        {"shift": 144.9, "segments": [{"x": 54.1, "text": "B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"}]}
+      ],
+      "paintBounds": [216.0, 48.0, 360.0, 155.95001220703125],
+      "samples": [[225, 35, 45], [225, 35, 45], [30, 185, 65], [225, 35, 45], [30, 185, 65], [30, 185, 65], [30, 185, 65], [240, 195, 25], [25, 70, 220], [240, 195, 25], [25, 70, 220], [225, 35, 45]]
+    },
+    {
+      "file": "odt-picture-auto-controls-rgb-solid-auto-triangle.odt",
+      "sha256": "b1c87f242faef4e739eee559a41492d1e814f0e707287bbb581d247dea68b06e",
+      "rows": [
+        {"shift": 0.0, "segments": [{"x": 54.1, "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13"}]},
+        {"shift": 20.7, "segments": [{"x": 54.1, "text": "A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26"}]},
+        {"shift": 41.4, "segments": [{"x": 54.1, "text": "A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39"}]},
+        {"shift": 62.1, "segments": [{"x": 54.1, "text": "A40 A41 A42 A43 A44 A45 A46 A47 A48"}]},
+        {"shift": 82.8, "segments": [{"x": 54.1, "text": "B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13"}]},
+        {"shift": 103.5, "segments": [{"x": 54.1, "text": "B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"}]}
+      ],
+      "outline": [[0.0, 0.0]],
+      "samples": [[255, 255, 255], [255, 255, 255], [255, 255, 255], [255, 255, 255], [255, 255, 255], [255, 255, 255], [255, 255, 255], [255, 255, 255], [255, 255, 255], [255, 255, 255], [255, 255, 255], [255, 255, 255]]
+    },
+    {
+      "file": "odt-picture-auto-controls-rgb-solid-auto-rectangle.odt",
+      "sha256": "7ab8530e2af4c0e9d11a40914d1c1299e55a04feb8ac02b80138da0c42441493",
+      "rows": [
+        {"shift": 0.0, "segments": [{"x": 54.1, "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13"}]},
+        {"shift": 20.7, "segments": [{"x": 54.1, "text": "A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26"}]},
+        {"shift": 41.4, "segments": [{"x": 54.1, "text": "A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39"}]},
+        {"shift": 62.1, "segments": [{"x": 54.1, "text": "A40 A41 A42 A43 A44 A45 A46 A47 A48"}]},
+        {"shift": 82.8, "segments": [{"x": 54.1, "text": "B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13"}]},
+        {"shift": 103.5, "segments": [{"x": 54.1, "text": "B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"}]}
+      ],
+      "outline": [[0.0, 0.0]],
+      "samples": [[255, 255, 255], [255, 255, 255], [255, 255, 255], [255, 255, 255], [255, 255, 255], [255, 255, 255], [255, 255, 255], [255, 255, 255], [255, 255, 255], [255, 255, 255], [255, 255, 255], [255, 255, 255]]
+    },
+    {
+      "file": "odt-picture-auto-controls-rgb-solid-manual-triangle.odt",
+      "sha256": "a0b57fd9e6a8132efcad78cecaeaa105380b56f336159bdee8578dc9ec16136c",
+      "rows": [
+        {"shift": 0.0, "segments": [{"x": 54.1, "text": "A01 A02 A03 A04"}, {"x": 360.1, "text": "A05 A06 A07 A08 A09"}]},
+        {"shift": 20.7, "segments": [{"x": 54.1, "text": "A10 A11 A12 A13"}, {"x": 348.5, "text": "A14 A15 A16 A17 A18"}]},
+        {"shift": 41.4, "segments": [{"x": 54.1, "text": "A19 A20 A21 A22"}, {"x": 320.9, "text": "A23 A24 A25 A26 A27 A28"}]},
+        {"shift": 62.1, "segments": [{"x": 54.1, "text": "A29 A30 A31 A32"}, {"x": 293.3, "text": "A33 A34 A35 A36 A37 A38 A39"}]},
+        {"shift": 82.8, "segments": [{"x": 54.1, "text": "A40 A41 A42 A43"}, {"x": 265.75, "text": "A44 A45 A46 A47 A48"}]},
+        {"shift": 103.5, "segments": [{"x": 54.1, "text": "B01 B02 B03 B04"}, {"x": 238.15, "text": "B05 B06 B07 B08 B09 B10 B11 B12"}]},
+        {"shift": 124.2, "segments": [{"x": 54.1, "text": "B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"}]}
+      ],
+      "paintBounds": [216.0, 48.0, 360.0, 155.95001220703125],
+      "samples": [[220, 30, 40], [220, 30, 40], [220, 30, 40], [220, 30, 40], [220, 30, 40], [255, 255, 255], [255, 255, 255], [255, 255, 255], [255, 255, 255], [255, 255, 255], [255, 255, 255], [220, 30, 40]]
+    },
+    {
+      "file": "odt-picture-auto-controls-rgb-solid-disabled-auto.odt",
+      "sha256": "89dd67e286d2c04ac02f1b0dc06c2fce323ae0a29702fcf231a23e0fcff8b861",
+      "rows": [
+        {"shift": 0.0, "segments": [{"x": 54.1, "text": "A01 A02 A03 A04"}, {"x": 360.1, "text": "A05 A06 A07 A08 A09"}]},
+        {"shift": 20.7, "segments": [{"x": 54.1, "text": "A10 A11 A12 A13"}, {"x": 360.1, "text": "A14 A15 A16 A17 A18"}]},
+        {"shift": 41.4, "segments": [{"x": 54.1, "text": "A19 A20 A21 A22"}, {"x": 360.1, "text": "A23 A24 A25 A26 A27"}]},
+        {"shift": 62.1, "segments": [{"x": 54.1, "text": "A28 A29 A30 A31"}, {"x": 360.1, "text": "A32 A33 A34 A35 A36"}]},
+        {"shift": 82.8, "segments": [{"x": 54.1, "text": "A37 A38 A39 A40"}, {"x": 360.1, "text": "A41 A42 A43 A44 A45"}]},
+        {"shift": 103.5, "segments": [{"x": 54.1, "text": "A46 A47 A48"}]},
+        {"shift": 124.2, "segments": [{"x": 54.1, "text": "B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13"}]},
+        {"shift": 144.9, "segments": [{"x": 54.1, "text": "B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"}]}
+      ],
+      "paintBounds": [216.0, 48.0, 360.0, 155.95001220703125],
+      "samples": [[220, 30, 40], [220, 30, 40], [220, 30, 40], [220, 30, 40], [220, 30, 40], [220, 30, 40], [220, 30, 40], [220, 30, 40], [220, 30, 40], [220, 30, 40], [220, 30, 40], [220, 30, 40]]
+    }
+  ]
+}

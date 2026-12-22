@@ -320,9 +320,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (pdf.tags) await pdf.append(await pdf.tags.begin("Figure", image.alt));
       const contour = image.pagePosition?.contour;
       if (contour) {
-        // Paint uses the authored outline in either wrapping mode, without
-        // cropping or rescaling the image underneath it.
-        await pdf.append(`q\n${contour.map((point, index) => `${formatPdfNumber(imageLeft + point.x)} ${formatPdfNumber(imageTop - point.y)} ${index ? "l" : "m"}`).join("\n")}\nh W* n\n`);
+        // Keep the image underneath its outline. Empty automatic contours
+        // need a zero-area path: closing a path without a current point is invalid.
+        await pdf.append(`q\n${contour.map((point, index) => `${formatPdfNumber(imageLeft + point.x)} ${formatPdfNumber(imageTop - point.y)} ${index ? "l" : "m"}`).join("\n") || "0 0 m"}\nh W* n\n`);
       }
       await pdf.image(retained, {
         x: imageLeft + (image.flipHorizontal ? image.width : 0),

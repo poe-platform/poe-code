@@ -8,10 +8,11 @@ import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, readZipArchiveEntries, runSofficeCli} from "./index.js";
 import reference from "./fixtures/odt-pdf-auto-contours.json" with {type: "json"};
+import rgbReference from "./fixtures/odt-pdf-rgb-auto-contours.json" with {type: "json"};
 
 const inputs = readZipArchiveEntries(new Uint8Array(await readFile(new URL("./fixtures/odt-docx-auto-contours/inputs.zip", import.meta.url))));
 
-for (const expected of reference.cases) it(`uses the alpha contour for PDF wrapping and paint (${expected.file})`, async () => {
+for (const recorded of [reference, rgbReference]) for (const expected of recorded.cases) it(`uses the automatic contour for PDF wrapping and paint (${expected.file})`, async () => {
   const input = inputs.get(expected.file)!;
   assert.equal(createHash("sha256").update(input).digest("hex"), expected.sha256);
   const backing = createMemoryFuseFileSystem();
@@ -39,7 +40,8 @@ for (const expected of reference.cases) it(`uses the alpha contour for PDF wrapp
         previousX = -Infinity;
       }
       const segments = rows.at(-1)!.segments;
-      if (glyph.matrix[4] - previousX > 30) segments.push({x: glyph.matrix[4], text: ""});
+      // The narrow RGB contour separates runs by less than a full glyph pair.
+      if (glyph.matrix[4] - previousX > 15) segments.push({x: glyph.matrix[4], text: ""});
       segments.at(-1)!.text += glyph.unicode;
       previousX = glyph.matrix[4];
     }
@@ -61,23 +63,28 @@ for (const expected of reference.cases) it(`uses the alpha contour for PDF wrapp
       const clip = clips[0]!;
       const segments = "segments" in clip ? clip.segments : clip;
       const points = segments.filter(segment => segment.kind === "move" || segment.kind === "line");
-      const bounds = [
-        Math.min(...points.map(point => point.x)), 792 - Math.max(...points.map(point => point.y)),
-        Math.max(...points.map(point => point.x)), 792 - Math.min(...points.map(point => point.y))
-      ];
-      for (const [index, value] of bounds.entries())
-        assert.ok(Math.abs(value - expected.paintBounds[index]!) < 0.051, "clip to the recorded outline within Writer's 0.05 pt image placement rounding");
+      if ("outline" in expected && expected.outline) assert.deepEqual(points.map(point => [point.x, point.y]), expected.outline);
+      else {
+        const bounds = [
+          Math.min(...points.map(point => point.x)), 792 - Math.max(...points.map(point => point.y)),
+          Math.max(...points.map(point => point.x)), 792 - Math.min(...points.map(point => point.y))
+        ];
+        for (const [index, value] of bounds.entries())
+          assert.ok(Math.abs(value - expected.paintBounds![index]!) < 0.051, "clip to the recorded outline within Writer's 0.05 pt image placement rounding");
+      }
     }
     for (const dpi of [72, 144, 288]) {
       const scale = dpi / 72;
       const bitmap = page.renderToBitmap({dpi, hideText: true, cropRect: {x: 216 * scale, y: 48 * scale, width: 144 * scale, height: 108 * scale}});
-      for (const [index, point] of reference.paintPoints.entries()) {
+      if ("outline" in expected && expected.outline?.length === 1)
+        assert.ok(bitmap.data.every(value => value === 255), "empty edge contour clips away all picture paint");
+      for (const [index, point] of recorded.paintPoints.entries()) {
         const offset = ((point[1]! - 48) * scale * bitmap.width + (point[0]! - 216) * scale) * 4;
         for (let channel = 0; channel < 3; channel++)
           assert.ok(Math.abs(bitmap.data[offset + channel]! - expected.samples[index]![channel]!) <= 1, `paint at ${point}, ${dpi} DPI`);
       }
     }
-    if (expected.file.endsWith("alpha-half0-auto-triangle.odt")) {
+    if (expected.file.endsWith("alpha-half0-auto-triangle.odt") || expected.file.endsWith("rgb-solid-auto-triangle.odt")) {
       const files = new Map([["/input.odt", input]]);
       const sdk = await runSofficeCli(["--convert-to", "pdf", "/input.odt"], files);
       assert.equal(sdk.exitCode, 0, sdk.stderr);

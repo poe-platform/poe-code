@@ -247,6 +247,8 @@ export function audioProbeRows(audio: Omit<AudioAst, "data" | "pictures">, size:
             ? `PCM ${stream.bitsPerSample}-bit floating point little-endian`
             : codecLongNames[stream.codec] ?? stream.codec,
         codec_type: "audio",
+        ...(audio.format === "wav" && stream.codec === "pcm"
+          ? { codec_tag_string: "[1][0][0][0]", codec_tag: "0x0001" } : {}),
         ...(mimeCodec ? { mime_codec_string: mimeCodec } : {}),
         ...(["pcm", "pcm_float", "mp3", "flac", "vorbis", "opus"].includes(stream.codec)
           ? { sample_fmt: ["mp3", "vorbis", "opus"].includes(stream.codec)

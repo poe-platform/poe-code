@@ -19,12 +19,12 @@ const variedExpected: Record<string, string> = {
   gbrapf32le: "ff037f3f8080003c8002003ff60ef63eff037f3fc100413c81fb003f9e209e3cff037f3fff007f3bfefcfd3eeff16e3f00fd7f3f8000803bfff8fe3e8280013f"
 };
 
-async function run(format: string, input = rgba, options: Parameters<typeof createFfmpegCommand>[0] = {}, output = "pipe:1", filter?: string) {
+async function run(format: string, input = rgba, options: Parameters<typeof createFfmpegCommand>[0] = {}, output = "pipe:1", filter?: string, inputFormat = "rgba") {
   const volume = Volume.fromJSON({ "/in.rgba": input, "/out.raw": "KEEP" });
   const stdout: Buffer[] = [];
   let stderr = "";
   const result = await executeWithVolume(createFfmpegCommand(options), {
-    args: ["-v", "error", "-y", "-f", "rawvideo", "-pixel_format", "rgba", "-video_size", "2x2",
+    args: ["-v", "error", "-y", "-f", "rawvideo", "-pixel_format", inputFormat, "-video_size", "2x2",
       "-i", "/in.rgba", ...(filter ? ["-vf", filter] : []), "-pix_fmt", format, "-f", "rawvideo", output],
     cwd: "/", env: {}, signal: new AbortController().signal,
 
@@ -67,4 +67,35 @@ it("preserves the packed RGBA control bytes", async () => {
   const result = await run("rgba");
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(result.output, rgba);
+});
+
+// FFmpeg 7.0.2 reference alpha for inputs without an alpha channel: exactly 1.0.
+// RGB component differences are covered separately.
+for (const [inputFormat, hex, filter] of [
+  ["rgb24", "ff000000ff000000ff000000", "null"],
+  ["bgr24", "0000ff00ff00ff0000000000", "null"],
+  ["gray", "00807fff", "null"],
+  ["gbrp", "00ff00000000ff00ff000000", "null"],
+  ["yuv420p", "105191eb8080", "null"],
+  ["gbrpf32le", expected.gbrpf32le, "null"],
+  ["rgba", rgba.toString("hex"), "format=rgb24"]
+] as const) {
+  it(`adds exact opaque float alpha to ${inputFormat} through ${filter} in each frame`, async () => {
+    const result = await run("gbrapf32le", Buffer.from(hex.repeat(2), "hex"),
+      { limits: { maxOutputBytes: 128 } }, "/out.raw", filter, inputFormat);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.output.length, 128);
+    assert.ok(Buffer.isBuffer(result.output));
+    for (const offset of [48, 112]) {
+      assert.deepEqual(result.output.subarray(offset, offset + 16), Buffer.from("0000803f".repeat(4), "hex"));
+    }
+  });
+}
+
+it("retains native float alpha samples", async () => {
+  const input = Buffer.from(expected.gbrapf32le, "hex");
+  const result = await run("gbrapf32le", input, {}, "pipe:1", "null", "gbrapf32le");
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.ok(Buffer.isBuffer(result.output));
+  assert.deepEqual(result.output.subarray(48), input.subarray(48));
 });

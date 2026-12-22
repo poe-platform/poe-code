@@ -522,6 +522,13 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
         const channels = format === "grayf32le" ? 1 : format === "gbrapf32le" ? 4 : 3;
         const length = planeSize * channels * 4;
         budget.checkOutputBytes(size + length);
+        const native = frame.native;
+        if (native?.format === (channels === 1 ? 183 : channels === 3 ? 175 : 177) &&
+            native.rgba === frame.data && native.width === frame.width && native.height === frame.height &&
+            native.pixels.length === length) {
+          append(native.pixels);
+          continue;
+        }
         const bytes = new Uint8Array(length);
         const view = new DataView(bytes.buffer);
         // swscale normalizes rounded 16-bit samples with a float32 multiplier.

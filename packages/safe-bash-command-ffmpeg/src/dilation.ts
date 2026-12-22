@@ -4,7 +4,7 @@ import { parseFilterExpression } from "./filter-expression.js";
 import { morphologyPlane } from "./morphology.js";
 
 export async function dilation(
-  frames: MediaVideoFrame[], argument: string, pixelFormat: string | undefined,
+  frames: readonly MediaVideoFrame[], argument: string, pixelFormat: string | undefined,
   budget: MediaBudgetTracker, signal?: AbortSignal
 ): Promise<MediaVideoFrame[]> {
   const options = { coordinates: 255, threshold0: 65535, threshold1: 65535, threshold2: 65535, threshold3: 65535 };

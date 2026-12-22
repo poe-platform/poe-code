@@ -8,7 +8,8 @@ const source = parseMp4(createSyntheticMp4({ width: 16, height: 16, fps: 25, fra
 const audio = { ...source, tracks: source.tracks.filter(track => track.type === "audio") };
 
 function inspect(bytes: Uint8Array) {
-  const clocks: { packet: number; ticks: number }[] = [];
+  const clocks: { packet: number; ticks: number; tables: number }[] = [];
+  let tables = 0;
   const payloads = new Map<number, number[]>();
   const continuity = new Map<number, number>();
   let nulls = 0;
@@ -19,10 +20,11 @@ function inspect(bytes: Uint8Array) {
     assert.equal(p[0], 0x47);
     const pid = ((p[1]! & 31) << 8) | p[2]!;
     const adaptation = p[3]! >> 4 & 3;
+    if (pid === 0 || pid === 17 || pid === 4096) tables++;
     if (pid === 8191) { nulls++; continue; }
     if ((adaptation & 2) && p[4]! >= 7 && (p[5]! & 16)) {
       const base = p[6]! * 2 ** 25 + p[7]! * 2 ** 17 + p[8]! * 512 + p[9]! * 2 + (p[10]! >> 7);
-      clocks.push({ packet: offset / 188, ticks: base * 300 + ((p[10]! & 1) << 8) + p[11]! });
+      clocks.push({ packet: offset / 188, ticks: base * 300 + ((p[10]! & 1) << 8) + p[11]!, tables });
     }
     const cc = p[3]! & 15;
     if (continuity.has(pid)) assert.equal(cc, (continuity.get(pid)! + (adaptation & 1)) & 15);
@@ -59,7 +61,10 @@ for (const doc of [audio, source, { ...source, tracks: [...source.tracks, { ...a
         assert.ok(Math.abs(elapsed - (clock.packet - first.packet) * 188 * 8 * 27000000 / muxRate) < 1.01);
       }
       for (let i = 1; i < actual.clocks.length; i++) {
-        assert.ok((actual.clocks[i]!.packet - actual.clocks[i - 1]!.packet) * 1504 / muxRate <= 0.02 + 1504 / muxRate);
+        // Due table groups precede PCR; allow their bytes and one packet of rounding.
+        const previous = actual.clocks[i - 1]!, current = actual.clocks[i]!;
+        assert.ok((current.packet - previous.packet) * 1504 / muxRate <=
+          0.02 + (current.tables - previous.tables + 1) * 1504 / muxRate);
       }
       // Padding follows PES decode times; grouped audio includes later samples.
       const lastDts = (Math.max(...actual.dts) - Math.min(...actual.dts)) / 90000;

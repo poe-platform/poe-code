@@ -509,7 +509,7 @@ export function serializeMpegTs(
     throw new Error("Invalid pat_period: expected nonnegative seconds");
   }
   const patPeriod90k = Math.round(patPeriod * 90000);
-  let lastPatDts: number | undefined;
+  let lastPat90k: number | undefined;
   const sdtPeriod = options.sdtPeriod ?? 0.5;
   if (!Number.isFinite(sdtPeriod) || sdtPeriod < 0) {
     throw new Error("Invalid sdt_period: expected nonnegative seconds");
@@ -570,8 +570,6 @@ export function serializeMpegTs(
   };
 
   const emitSectionPacket = (pid: number, section: Uint8Array) => {
-    if (muxRate > 1 && Number.isFinite(lastPcrPacket)
-        && pcrPeriod !== 0 && tsPackets.length - lastPcrPacket >= pcrInterval) emitPcrPacket();
     for (let offset = 0; offset < section.byteLength;) {
       const first = offset === 0;
       const pkt = createPacket();
@@ -594,7 +592,8 @@ export function serializeMpegTs(
     }
   };
 
-  const repeatSdt = (dts90k: number) => {
+  // Fixed-rate padding advances the same transport clock as media packets.
+  const repeatTables = (dts90k: number, forcePat = false) => {
     const clock90k = muxRate > 1
       ? clockOrigin90k + Math.floor(tsPackets.length * 188 * 8 * 90000 / muxRate)
       : dts90k - delay90k;
@@ -603,6 +602,13 @@ export function serializeMpegTs(
     } else if (clock90k - lastSdt90k >= sdtPeriod90k) {
       emitSectionPacket(0x0011, sdtSection);
       lastSdt90k = clock90k;
+    }
+    if (lastPat90k === undefined) {
+      lastPat90k = muxRate > 1 ? clockOrigin90k : clock90k;
+    } else if (forcePat || clock90k - lastPat90k >= patPeriod90k) {
+      emitSectionPacket(0x0000, patSection);
+      emitSectionPacket(pmtPid, pmtSection);
+      lastPat90k = clock90k;
     }
   };
 
@@ -622,7 +628,7 @@ export function serializeMpegTs(
       const targetPackets = Math.ceil((dts90k - delay90k - clockOrigin90k) * muxRate / (90000 * 188 * 8));
       budget.checkOutputBytes(targetPackets * 188);
       while (tsPackets.length < targetPackets) {
-        repeatSdt(dts90k);
+        repeatTables(dts90k);
         if (tsPackets.length >= targetPackets) break;
         if (pcrPeriod !== 0 && tsPackets.length - lastPcrPacket >= pcrInterval) {
           emitPcrPacket();
@@ -656,14 +662,7 @@ export function serializeMpegTs(
     let first = true;
 
     while (offset < fullPes.byteLength) {
-      repeatSdt(dts90k);
-      if (lastPatDts === undefined) {
-        lastPatDts = dts90k;
-      } else if ((first && streamId === 0xe0 && options.patPmtAtFrames) || dts90k - lastPatDts >= patPeriod90k) {
-        emitSectionPacket(0x0000, patSection);
-        emitSectionPacket(pmtPid, pmtSection);
-        lastPatDts = dts90k;
-      }
+      repeatTables(dts90k, first && streamId === 0xe0 && options.patPmtAtFrames);
       if (muxRate > 1 && pid !== pcrPid && pcrPeriod !== 0 && tsPackets.length - lastPcrPacket >= pcrInterval) emitPcrPacket();
       const pkt = createPacket();
       pkt[0] = 0x47;

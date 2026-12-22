@@ -9672,8 +9672,8 @@ function applyStreamDispositions(tracks: readonly MediaTrack[], dispositions: re
     const selector = parts[0];
     const type = selector === "a" ? "audio" : selector === "v" ? "video" : selector === "s" ? "subtitle" : selector === "d" ? "data" : selector === "t" ? "attachment" : undefined;
     const streamParts = type ? parts.slice(1) : parts;
-    const [index, key, ...languageParts] = streamParts;
-    const language = languageParts.length ? languageParts.join(":") : undefined;
+    const [index, key, ...valueParts] = streamParts;
+    const metadataValue = valueParts.length ? valueParts.join(":") : undefined;
     if (index === "m" ? key === undefined
       : streamParts.length > 1 || (index && !Array.from(index).every(char => char >= "0" && char <= "9"))) {
       throw new Error(`Invalid stream specifier: ${specifier}`);
@@ -9683,7 +9683,8 @@ function applyStreamDispositions(tracks: readonly MediaTrack[], dispositions: re
       if (type && track.type !== type) return track;
       const current = matched++;
       if (index === "m") {
-        if (key !== "language" || (language !== undefined && track.language !== language)) return track;
+        const value = key === "language" ? track.language : track.metadata?.[key!];
+        if (value === undefined || (metadataValue !== undefined && value !== metadataValue)) return track;
       } else if (index && current !== Number(index)) return track;
       hasExplicitDisposition = true;
       const relative = value.startsWith("+") || value.startsWith("-");

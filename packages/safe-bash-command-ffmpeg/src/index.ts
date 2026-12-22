@@ -25438,10 +25438,14 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   encodedSize += size;
                 } : undefined,
                 benchmark ? () => benchmark.start(`encode_video ${progressOutputIndex}.0`) : undefined);
-              await benchmark?.flush();
-              if (firstOutput) progressSize = bytes.byteLength;
-              context.signal?.throwIfAborted();
-              await writeMediaOutput(context, outputTarget, bytes, budget);
+              try {
+                await benchmark?.flush();
+                if (firstOutput) progressSize = bytes.byteLength;
+                context.signal?.throwIfAborted();
+                await writeMediaOutput(context, outputTarget, bytes, budget);
+              } finally {
+                if (videoCodec === "copy") budget.releaseMemory(bytes.byteLength);
+              }
               options.onMetrics?.(budget.getStats());
               return { exitCode: decodeExitCode };
             }

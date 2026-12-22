@@ -738,6 +738,9 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
     budget.checkCpu();
     await onPacket(chunk.byteLength, index, size);
   }
+  // Copy packets borrow input storage; only the final buffer is newly owned.
+  // Scratch serialization already reserves its concatenation in checkSize.
+  if (codec === "copy" && output) budget.allocateMemory(size);
   return concatBytes(chunks);
 }
 

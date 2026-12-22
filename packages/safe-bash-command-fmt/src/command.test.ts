@@ -241,6 +241,36 @@ test('batched output remains owned by a sink after later writes', async () => {
   assert.ok(retained.every((bytes, index) => bytes.every((byte, offset) => byte === snapshots[index]![offset])), 'earlier sink chunks remain unchanged');
   assert.deepEqual(retained.flatMap(bytes => [...bytes]), [...encoder.encode(input)]);
 });
+for (const size of [1024, 4096]) {
+  for (const retainedBytes of [Infinity, 32768]) {
+    test(`retaining ${size}-byte writes preserves ownership and flushes with retention ${retainedBytes}`, async () => {
+      const chunks = ['a', 'b', 'c', 'd'].map(letter => encoder.encode(letter.repeat(size - 1) + '\n'));
+      const run = fixture(['-s'], '');
+      const retained: Uint8Array[] = [];
+      const writesBeforeInput: number[] = [];
+      const context = { ...run.context,
+        stdin: (async function* () {
+          for (const chunk of chunks) {
+            writesBeforeInput.push(retained.length);
+            yield chunk;
+          }
+          writesBeforeInput.push(retained.length);
+        })(),
+        stdout: { async write(bytes: Uint8Array) {
+          retained.push(bytes);
+          await Promise.resolve();
+        } },
+      };
+      assert.equal((await fmt(context, { limits: { retainedBytes } })).exitCode, 0);
+      assert.deepEqual(run.stderr, []);
+      assert.deepEqual(writesBeforeInput, [0, 0, 1, 2, 3]);
+      assert.deepEqual(retained, chunks, 'keep exact bytes and write boundaries after later writes');
+      assert.equal(new Set(retained.map(bytes => bytes.buffer)).size, chunks.length);
+      const backingBytes = retained.reduce((total, bytes) => total + bytes.buffer.byteLength, 0);
+      assert.equal(backingBytes, chunks.length * (size === 1024 && retainedBytes === Infinity ? size : 16384));
+    });
+  }
+}
 test('finite retention reserves the output batch before admitting a source chunk', async () => {
   const run = fixture([], 'x'.repeat(7000));
   assert.equal((await fmt(run.context, { limits: { retainedBytes: 32768 } })).exitCode, 1);

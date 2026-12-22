@@ -274,8 +274,17 @@ export async function fmt(context: CommandContext, configuration: FmtRunOptions 
                     if (outBatchUsed + step.value.length > batchBytes) await flushOutBatch();
                     if (step.value.length >= batchBytes) await output(outputContext, step.value);
                     else {
-                      outBatch ??= new Uint8Array(batchBytes);
-                      outBatch.set(step.value, outBatchUsed);
+                      // An owned first event needs no copy unless another joins it.
+                      // Finite limits reserve one batch, not overlapping events.
+                      if (!outBatch && limits.retainedBytes === Infinity) outBatch = step.value;
+                      else {
+                        if (!outBatch || outBatch.length < batchBytes) {
+                          const first = outBatch;
+                          outBatch = new Uint8Array(batchBytes);
+                          if (first) outBatch.set(first);
+                        }
+                        outBatch.set(step.value, outBatchUsed);
+                      }
                       outBatchUsed += step.value.length;
                     }
                   } else {

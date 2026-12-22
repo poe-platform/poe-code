@@ -122,11 +122,11 @@ fn capability_errors_distinguish_unknown_agents_typos_and_missing_support() {
             .unwrap()
             .contains("Did you mean: claude-code?")
     );
-    let pi = registry.capability_error(&units("PI-AGENT"), &units("pi-agent"), &units("install"));
+    let pi = registry.capability_error(&units("PI-AGENT"), &units("pi-agent"), &units("mcp"));
     assert!(
         String::from_utf16(&pi)
             .unwrap()
-            .contains("pi supports: spawn.")
+            .contains("pi supports: spawn, configure, install, test.")
     );
     let removed = registry.capability_error(&units("kimi"), &units("kimi"), &units("skill"));
     assert!(

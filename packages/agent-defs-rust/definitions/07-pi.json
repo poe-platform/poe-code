@@ -9,14 +9,21 @@
     "summary": "Minimal AI coding agent for the terminal.",
     "binaryName": "pi",
     "capabilities": [
-      "spawn"
+      "spawn",
+      "configure",
+      "install",
+      "test"
     ],
     "branding": {
       "colors": {
         "dark": "#F2F2F2",
         "light": "#242424"
       }
-    }
+    },
+    "configPath": "~/.pi/agent/models.json",
+    "apiShapes": [
+      "openai-chat-completions"
+    ]
   },
   "spawnConfig": {
     "kind": "cli",

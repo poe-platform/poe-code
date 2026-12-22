@@ -1,0 +1,224 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "cases": [
+    {
+      "id": "odt-docx-reference-mark-text-arial-plain",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "See Plain body now",
+        "Destination",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": []
+    },
+    {
+      "id": "odt-docx-reference-mark-text-arial-point",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "See OldRef now",
+        "Destination",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 4,
+          "instruction": " REF Ref_AuditMark \\h ",
+          "result": "OldRef"
+        }
+      ],
+      "bookmarks": [
+        {
+          "tag": "bookmarkStart",
+          "paragraph": 2,
+          "offset": 0,
+          "attrs": {
+            "id": "0",
+            "name": "Ref_AuditMark"
+          }
+        },
+        {
+          "tag": "bookmarkEnd",
+          "paragraph": 2,
+          "offset": 0,
+          "attrs": {
+            "id": "0"
+          }
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-reference-mark-text-arial-mark-only-point",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "See Plain body now",
+        "Destination",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": []
+    },
+    {
+      "id": "odt-docx-reference-mark-text-arial-mark-only-range",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "See Plain body now",
+        "Destination",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": []
+    },
+    {
+      "id": "odt-docx-reference-mark-text-times-plain",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "See Plain body now",
+        "Destination",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": []
+    },
+    {
+      "id": "odt-docx-reference-mark-text-times-point",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "See OldRef now",
+        "Destination",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 4,
+          "instruction": " REF Ref_AuditMark \\h ",
+          "result": "OldRef"
+        }
+      ],
+      "bookmarks": [
+        {
+          "tag": "bookmarkStart",
+          "paragraph": 2,
+          "offset": 0,
+          "attrs": {
+            "id": "0",
+            "name": "Ref_AuditMark"
+          }
+        },
+        {
+          "tag": "bookmarkEnd",
+          "paragraph": 2,
+          "offset": 0,
+          "attrs": {
+            "id": "0"
+          }
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-reference-mark-text-times-mark-only-point",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "See Plain body now",
+        "Destination",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": []
+    },
+    {
+      "id": "odt-docx-reference-mark-text-times-mark-only-range",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "See Plain body now",
+        "Destination",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": []
+    },
+    {
+      "id": "odt-docx-reference-mark-text-courier-plain",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "See Plain body now",
+        "Destination",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": []
+    },
+    {
+      "id": "odt-docx-reference-mark-text-courier-point",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "See OldRef now",
+        "Destination",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 4,
+          "instruction": " REF Ref_AuditMark \\h ",
+          "result": "OldRef"
+        }
+      ],
+      "bookmarks": [
+        {
+          "tag": "bookmarkStart",
+          "paragraph": 2,
+          "offset": 0,
+          "attrs": {
+            "id": "0",
+            "name": "Ref_AuditMark"
+          }
+        },
+        {
+          "tag": "bookmarkEnd",
+          "paragraph": 2,
+          "offset": 0,
+          "attrs": {
+            "id": "0"
+          }
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-reference-mark-text-courier-mark-only-point",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "See Plain body now",
+        "Destination",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": []
+    },
+    {
+      "id": "odt-docx-reference-mark-text-courier-mark-only-range",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "See Plain body now",
+        "Destination",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": []
+    }
+  ]
+}

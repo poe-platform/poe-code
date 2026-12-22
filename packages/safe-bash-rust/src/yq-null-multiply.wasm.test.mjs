@@ -40,7 +40,7 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} yq preserves asym
       const jq = await shell.exec(`jq -n '${expression}'`);
       assert.equal(jq.exitCode, 5);
       assert.equal(jq.stdout, "");
-      assert.ok(jq.stderr.includes("cannot apply *"), jq.stderr);
+      assert.ok(jq.stderr.includes(runtime === "Rust" ? "cannot apply *" : "cannot be multiplied"), jq.stderr);
     }
     if (runtime === "Rust") assert.equal(shell._companion, null);
   } finally {await shell.dispose();}

@@ -306,14 +306,7 @@ export async function publishDocumentArchive(archive: DocumentArchive, options: 
     original = new Uint8Array(originalInput);
     archive = { comment: new Uint8Array(archive.comment), members: archive.members.map(member => ({ name: member.name, directory: member.directory, bytes: new Uint8Array(member.bytes), modified: new Date(member.modified.getTime()) })) };
   }
-  const { output, inPlace, force, dryRun, creation, json } = options;
-  if ((output !== undefined && (typeof output !== "string" || !output)) || (output !== undefined && inPlace)
-    || (!dryRun && output === undefined && !inPlace) || (creation && (inPlace || (!dryRun && output === undefined)))
-    || (force && (output === undefined || output === "-")) || (inPlace && (!options.input || options.input.path === "-"))
-    || (output === "-" && json && !dryRun)) throw new InputTypeError("Invalid document publication intent.");
-  const published: PublishedFile[] = [];
-  let target: Destination | undefined;
-  const path = inPlace ? options.input!.path : output;
+  const { dryRun } = options;
   assertDocumentEditable(archive, settings, controlSource);
   if (original) {
     const authenticated = await readDocumentArchive(original, settings);
@@ -344,6 +337,30 @@ export async function publishDocumentArchive(archive: DocumentArchive, options: 
   } }, context.encoding, { ...context, budget });
   } catch (error) { throw stagingFailure ?? error; }
   if (original) size = original.length;
+  if (!original) budget.charge("retainedBytes", size);
+  const bytes = original ?? new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+  return publishDocumentBytes(bytes, options, { ...context, budget });
+}
+
+/** Publishes fully validated document bytes through the same conditional output path. */
+export async function publishDocumentBytes(input: Uint8Array, options: PublicationOptions, context: PublicationContext): Promise<PublicationResult> {
+  options = ownedOptions(options, ["input", "output", "inPlace", "force", "dryRun", "creation", "json"]);
+  context = { ...context };
+  if (context.stdout !== undefined) context = { ...context, stdout: captureSink(context.stdout) };
+  const { signal, budget, limits } = archiveSettings(context);
+  if (input.length > limits.maxArchiveBytes) throw new ResourceLimitError("Document output byte limit exceeded.");
+  budget.charge("retainedBytes", input.length);
+  const bytes = new Uint8Array(input), size = bytes.length;
+  const { output, inPlace, force, dryRun, creation, json } = options;
+  if ((output !== undefined && (typeof output !== "string" || !output)) || (output !== undefined && inPlace)
+    || (!dryRun && output === undefined && !inPlace) || (creation && (inPlace || (!dryRun && output === undefined)))
+    || (force && (output === undefined || output === "-")) || (inPlace && (!options.input || options.input.path === "-"))
+    || (output === "-" && json && !dryRun)) throw new InputTypeError("Invalid document publication intent.");
+  const published: PublishedFile[] = [];
+  let target: Destination | undefined;
+  const path = inPlace ? options.input!.path : output;
   cancelled(signal);
   if (path !== undefined && path !== "-") {
     if (!context.filesystem) throw new InputTypeError("Publication requires an explicit filesystem.");
@@ -354,10 +371,6 @@ export async function publishDocumentArchive(archive: DocumentArchive, options: 
   try {
   if (output === "-" && !dryRun && !context.stdout) throw new InputTypeError("Binary output requires an explicit stdout sink.");
   if (dryRun) return { published };
-  if (!original) budget.charge("retainedBytes", size);
-  const bytes = original ?? new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
   budget.charge("work", bytes.length);
   const archiveSha256 = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map(n => n.toString(16).padStart(2, "0")).join("");
   cancelled(signal);

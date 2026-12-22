@@ -1,3 +1,5 @@
+import { replaceWord97Text } from "./word97-text.js";
+import { documentByteView } from "./byte-input.js";
 import { replacePackageText } from "./package-text-replace.js";
 import { bookmarkInventory } from "./bookmarks.js";
 import { parseFields } from "./field-parser.js";
@@ -69,6 +71,9 @@ export async function replaceDocumentText(input: Uint8Array, options: TextReplac
   const invocation = validateDocxInvocation({ operation: "text.replace", inputs: [identity?.path ?? "document"], options: operationOptions }, settings.budget);
   const opts = invocation.options as DocxOperationArguments<"text.replace">;
   xmlValue(opts.find); xmlValue(opts.with);
+  input = documentByteView(input);
+  if (input.length >= 8 && [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1].every((value, index) => input[index] === value))
+    return replaceWord97Text(input, { ...opts, ...(identity ? { input: identity } : {}) }, context);
   return mutateDocumentText(input, identity, context, "text.replace", settings, invocation);
 }
 

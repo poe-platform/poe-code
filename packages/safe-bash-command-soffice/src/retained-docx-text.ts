@@ -554,6 +554,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let propertiesEnd = -1;
     let pageBreaks = 0;
     const fields = new DocxBodyFields();
+    let legacyCheckbox: {id: number; checked: boolean} | undefined;
     let simpleDocument: typeof fields.document;
     let setCacheStart: number | undefined;
     let hiddenAssignment = false, variableReference = false, formText = false;
@@ -777,9 +778,24 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       let pageFieldFormat: string | undefined;
       let fieldEnd: typeof fields.document;
       let dropdownDisplay: SofficeSnapshot | undefined;
+      let checkbox: boolean | undefined;
       if (name === "instrText") { fields.addInstruction(await fieldValue(run.body, false)); continue; }
       if (name === "fldChar") {
         const type = await fieldValue(await xml.attribute(run, "fldCharType"));
+        if (pdf && !table && type === "begin") {
+          legacyCheckbox = undefined;
+          for await (const data of xml.elements(run.open + 1, run.end, ["ffData"])) {
+            for await (const box of xml.elements(data.open + 1, data.end, ["checkBox"], true)) {
+              let checked: boolean | undefined, fallback = false;
+              for await (const state of xml.elements(box.open + 1, box.end, ["checked", "default"], true)) {
+                const value = !["0", "false", "off"].includes(await fieldValue(await xml.attribute(state, "val")));
+                if (await xml.name(state.name) === "checked") checked = value;
+                else fallback = value;
+              }
+              legacyCheckbox = {id: run.first, checked: checked ?? fallback};
+            }
+          }
+        }
         if (documentBlocks?.preserveTextCase && (type === "separate" || type === "end")) fieldEnd = fields.indexEntry;
         const previous = fields.document ?? (type === "end" ? fields.stringAssignment : undefined);
         pageField = fields.marker(type, run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
@@ -875,7 +891,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (type === "end" && (previous?.name === "form-text" || previous?.name === "text-input") && !fields.document && documentBlocks) { fieldEnd = previous; formText = true; }
         pageFieldFormat = fields.numberFormat;
         if (!documentBlocks && pageField === "NUMPAGES") { fields.suppress = false; pageField = false; }
-        if (!pageField && !fieldEnd && !dropdownDisplay) continue;
+        if (type === "separate" && legacyCheckbox && fields.legacyCheckbox === legacyCheckbox.id) {
+          checkbox = legacyCheckbox.checked;
+          fields.suppress = true;
+        }
+        if (!pageField && !fieldEnd && checkbox === undefined && !dropdownDisplay) continue;
       } else if (fields.suppress) continue;
       if (name === "fldSimple") {
         const field = docxPageInstruction(await fieldValue(await xml.attribute(run, "instr")));
@@ -946,7 +966,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const size = fieldValues ? Number(await fieldValues.get(BigInt(run.name.start * 2 + 1))) : 0;
         span = size ? {position: Number(await fieldValues!.get(BigInt(run.name.start * 2))), size} : await literal("1");
       }
-      else if (textBox || math || image !== undefined) span = await literal("\ufffc");
+      else if (checkbox !== undefined || textBox || math || image !== undefined) span = await literal("\ufffc");
       else if (name === "noBreakHyphen") span = await literal("\u2011");
       else if (name === "softHyphen") span = await literal("\u00ad");
       else if (resolveNotes.has(name)) {
@@ -1005,7 +1025,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       // the text range so surrounding runs keep their paragraph and styles.
       if (documentBlocks && !table && name === "br" && ["page", "column"].includes(await fieldValue(await xml.attribute(run, "type")) ?? "")) continue;
       if (plainText && name === "br" && await fieldValue(await xml.attribute(run, "type")) === "page") pageBreaks++;
-      const inherited = (dropdownDisplay || fieldEnd || name === "t" || table && (name === "br" || name === "cr") || math || resolveNotes.has(name)) ? await runProperties?.runs.get(BigInt(run.name.start)) ?? 0n : 0n;
+      const inherited = (dropdownDisplay || checkbox !== undefined || fieldEnd || name === "t" || table && (name === "br" || name === "cr") || math || resolveNotes.has(name)) ? await runProperties?.runs.get(BigInt(run.name.start)) ?? 0n : 0n;
       const caps = Boolean(inherited & 1n) && !resolveNotes.has(name);
       // Editable block writers serialize caps as formatting. PDF and text
       // projections still need display letters; other field policies stay separate.
@@ -1158,7 +1178,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const characterStyleColor = characterStyle && Boolean(await runProperties?.characterStyleColors.get(BigInt(run.name.start))) || undefined;
         // Keep editable automatic color separate from the resolved RGB used for painting.
         const automaticTextColor = documentBlocks?.preserveTextCase && !reference && !!(inherited & 8n) && (rgb === 0n || rgb === 0x1000001n) || undefined;
-        if (comboField || textBox || heading || automaticTextColor || characterStyle || language || documentField || hidden !== undefined || caps || ruby || combine !== undefined || rotation !== undefined || fontFamilyAsian || fontFamilyCs || boldCs || italicCs || sizeCs || runBorder || borderNone || imprint || shadow || shading !== undefined || emboss || emphasis || outline || horizontalScale || characterSpacing !== undefined || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
+        if (checkbox !== undefined || comboField || textBox || heading || automaticTextColor || characterStyle || language || documentField || hidden !== undefined || caps || ruby || combine !== undefined || rotation !== undefined || fontFamilyAsian || fontFamilyCs || boldCs || italicCs || sizeCs || runBorder || borderNone || imprint || shadow || shading !== undefined || emboss || emphasis || outline || horizontalScale || characterSpacing !== undefined || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
           const equation = math ? await literal(JSON.stringify(math)) : image;
           const endnote = name === "endnoteReference" ? await endnoteReferences.get(await literal(String(span.position))) : undefined;
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
@@ -1181,9 +1201,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bytes[88] = image ? 3 : 0;
           const hyperlinkSource = pdf && uri?.size && linkedOwner >= 0 ? linkedOwner : undefined;
           const background = highlight || (shading ? Number(shading - 1n).toString(16).padStart(6, "0") : undefined);
-          if (!image && !math && (comboField || textBox || hyperlinkSource !== undefined || automaticTextColor || underlineWordMode || targetFrame || tooltip || baselineReset || characterStyle || shadingNone || language || documentField || hidden !== undefined || combine === false || rotation === false || customMark || endnote || ruby || combine && combineBrackets !== "none" || runBorder || borderNone || sizeCs || italicCs || boldCs || fontFamilyAsian || fontFamilyCs || pageField === "PAGE" && background)) {
+          if (!image && !math && (checkbox !== undefined || comboField || textBox || hyperlinkSource !== undefined || automaticTextColor || underlineWordMode || targetFrame || tooltip || baselineReset || characterStyle || shadingNone || language || documentField || hidden !== undefined || combine === false || rotation === false || customMark || endnote || ruby || combine && combineBrackets !== "none" || runBorder || borderNone || sizeCs || italicCs || boldCs || fontFamilyAsian || fontFamilyCs || pageField === "PAGE" && background)) {
             bytes[118] |= 2;
-            const payload = await literal(JSON.stringify({comboField, textBox, hyperlinkSource, automaticTextColor, targetFrame, tooltip, baselineReset, characterStyle, characterStyleColor, characterStyleSize, characterStyleFont, characterStyleFontAsian, characterStyleUnderline, characterStyleUnderlineColor, underlineWordMode, characterStyleBold, characterStyleItalic, characterStyleKerning, characterStyleSpacing, characterStyleScale, characterStyleHidden, language, documentField, hidden, combine, rotation, customNoteLabel: customMark?.text, endnote: endnote ? {...JSON.parse(new TextDecoder().decode(await storage.read(endnote.position, endnote.size))), source: run.first} : undefined, ruby, combineBrackets, fontFamilyAsian, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, borderNone: borderNone || undefined, shadingNone: shadingNone || undefined, shading: background, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
+            const payload = await literal(JSON.stringify({checkbox, comboField, textBox, hyperlinkSource, automaticTextColor, targetFrame, tooltip, baselineReset, characterStyle, characterStyleColor, characterStyleSize, characterStyleFont, characterStyleFontAsian, characterStyleUnderline, characterStyleUnderlineColor, underlineWordMode, characterStyleBold, characterStyleItalic, characterStyleKerning, characterStyleSpacing, characterStyleScale, characterStyleHidden, language, documentField, hidden, combine, rotation, customNoteLabel: customMark?.text, endnote: endnote ? {...JSON.parse(new TextDecoder().decode(await storage.read(endnote.position, endnote.size))), source: run.first} : undefined, ruby, combineBrackets, fontFamilyAsian, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, borderNone: borderNone || undefined, shadingNone: shadingNone || undefined, shading: background, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
             view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);
           }
           if (background && !image && !math && !(bytes[118] & 2)) {

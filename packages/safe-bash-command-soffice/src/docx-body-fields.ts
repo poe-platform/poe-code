@@ -453,6 +453,10 @@ export class DocxBodyFields {
     return sequence === undefined ? undefined : {name: "sequence", id: this.id, fixed: false, ...sequence};
   }
 
+  get legacyCheckbox(): number | undefined {
+    return this.depth === 1 && this.result && this.instruction.trim().toUpperCase() === "FORMCHECKBOX" ? this.id : undefined;
+  }
+
   get customProperty(): {property: string; id: number; fixed: boolean} | undefined {
     const property = this.depth === 1 && this.result ? docxPropertyInstruction(this.instruction) : undefined;
     return property === undefined ? undefined : {property, id: this.id, fixed: this.fixed};

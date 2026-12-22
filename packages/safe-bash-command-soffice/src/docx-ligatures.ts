@@ -107,6 +107,7 @@ export function docxLigatureText<T extends Parameters<typeof docxBidiText>[1][nu
             }
             yield {line: {...line, text: value.slice(0, stop), width,
               glyphs: line.glyphs.filter(glyph => glyph.sourceOffset < consumed),
+              checkboxes: line.checkboxes.filter(checkbox => checkbox.index < stop),
               images: line.images.filter(image => image.index < stop),
               equations: line.equations.filter(equation => equation.index < stop),
               borders: line.borders.filter(border => border.left < width).map(border => ({...border, right: Math.min(border.right, width)})),
@@ -236,6 +237,7 @@ export async function docxLigatureParagraph(
             // Expanded capitals keep their authored byte offset. Rendered
             // character indices cannot delimit this source window's lookahead.
             glyphs: line.glyphs.filter(glyph => glyph.sourceOffset < consumed),
+            checkboxes: line.checkboxes.filter(checkbox => checkbox.index < stop),
             images: line.images.filter(image => image.index < stop),
             equations: line.equations.filter(equation => equation.index < stop),
             borders: line.borders.filter(border => border.left < width).map(border => ({...border, right: Math.min(border.right, width)})),

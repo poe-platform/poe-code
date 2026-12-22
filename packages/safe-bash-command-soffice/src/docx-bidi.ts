@@ -74,7 +74,7 @@ export async function docxBidiParagraph(stream: () => AsyncIterable<Uint8Array>,
 }
 
 /** Shared bounded shaping for retained and buffered Word PDF output. Style offsets are UTF-8 bytes. */
-export function docxBidiText<T extends Pick<Style, "documentField" | "pageField" | "ruby" | "rotation" | "combineBrackets" | "combine" | "color" | "autoKerning" | "rtfNoLigatures" | "math" | "citationSize" | "footnoteReference" | "noteLabel" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins" | "characterPosition"> | undefined; uri?: unknown}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr", paragraphFont?: Partial<Pick<Style, "size" | "bold" | "italic" | "fontFamily">>, shapeKerning = true, roundFootnotePortions = false, roundRtlWidths = false, shapeLigatures = false) {
+export function docxBidiText<T extends Pick<Style, "checkbox" | "documentField" | "pageField" | "ruby" | "rotation" | "combineBrackets" | "combine" | "color" | "autoKerning" | "rtfNoLigatures" | "math" | "citationSize" | "footnoteReference" | "noteLabel" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins" | "characterPosition"> | undefined; uri?: unknown}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr", paragraphFont?: Partial<Pick<Style, "size" | "bold" | "italic" | "fontFamily">>, shapeKerning = true, roundFootnotePortions = false, roundRtlWidths = false, shapeLigatures = false) {
   // Buffered body output uses this shaper for pairs; table painters handle
   // ordinary pairs themselves, retaining their portion and device-rounding rules.
   // Retained Latin windows admit GSUB separately; they do not enable pair kerning.
@@ -93,7 +93,7 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
     const cp = text.codePointAt(i)!, char = String.fromCodePoint(cp);
     while (styles[styleIndex] && styles[styleIndex]!.start + styles[styleIndex]!.length <= byte) styleIndex++;
     const style = styles[styleIndex] && styles[styleIndex]!.start <= byte ? styles[styleIndex] : undefined;
-    if (cp === 0xfffc && (style?.image || style?.math)) {
+    if (cp === 0xfffc && (style?.image || style?.math || style?.checkbox !== undefined)) {
       indices.set(byte, rendered.length);
       byteOffsets.push(byte);
       selected.push({style, size: style.size ?? (heading ? 18 : 11), skew: 0, complexScript: false});
@@ -259,7 +259,7 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
     && [...text].every(char => char === " " || char >= "ء" && char <= "ي"
       || char >= "A" && char <= "Z" || char >= "a" && char <= "z");
   const shape = (first: number, end: number, tabs?: ReadonlyMap<number, number>) => {
-    const runs: {first: number; end: number; glyphs: DocxShapedGlyph<T>[]; width: number; roundedWidth?: boolean; border?: DocxShapedBorder; image?: NonNullable<T["image"]>; math?: NonNullable<T["math"]>}[] = [];
+    const runs: {first: number; end: number; glyphs: DocxShapedGlyph<T>[]; width: number; roundedWidth?: boolean; border?: DocxShapedBorder; image?: NonNullable<T["image"]>; math?: NonNullable<T["math"]>; checkbox?: {checked: boolean; size: number; style: T}}[] = [];
     const preserveRtfTracking = shapeLigatures && styles.some(style => style.rtfNoLigatures);
     let plainStyle: T | undefined, plainPaint: ReturnType<typeof docxTrackedGlyphs> | undefined;
     let plainWidth = 0, plainPrevious = "";
@@ -272,6 +272,11 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
         continue;
       }
       const {font, style, size, skew, baselineRise, citationSize} = selected[start]!;
+      if (!font && style?.checkbox !== undefined) {
+        runs.push({first: start, end: start + 1, glyphs: [], width: docxFontHeight(size, style.bold ?? heading, !!style.italic, style.fontFamily), checkbox: {checked: style.checkbox, size, style}});
+        start++;
+        continue;
+      }
       if (!font && style?.image) {
         const image = style.image;
         runs.push({first: start, end: start + 1, glyphs: [], width: image.characterPosition ? 0 : image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0), image});
@@ -787,7 +792,7 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
   const widths = new Map<number, number>();
   let textAscent = 0, textDescent = 0, mathAscent = 0, mathDescent = 0;
   for (const run of shape(0, text.length)) {
-    if (run.image || run.math) widths.set(byteOffsets[run.first]!, run.width);
+    if (run.image || run.math || run.checkbox) widths.set(byteOffsets[run.first]!, run.width);
     // Writer first positions an inline object against the preceding portions.
     // Its initial extents remain in the line when later text realigns it
     // (SwLineLayout::CalcLine / MaxAscentDescent).
@@ -844,6 +849,7 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
       const borders: DocxShapedBorder[] = [];
       const tabPortions: DocxShapedTab<T>[] = [];
       const images: {image: NonNullable<T["image"]>; x: number; index: number; advance: number}[] = [];
+      const checkboxes: {checked: boolean; size: number; style: T; x: number; index: number; advance: number}[] = [];
       const equations: {math: NonNullable<T["math"]>; x: number; index: number; advance: number}[] = [];
       const order = Array.from({length: end - first}, (_, i) => first + i);
       for (const [a, b] of bidi.getReorderSegments(bidiText, embedding, first, end - 1)) {
@@ -854,6 +860,7 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
         if (seen.has(run)) continue;
         seen.add(run);
         for (const glyph of run.glyphs) if (glyph.index < logicalEnd) glyphs.push({...glyph, sourceOffset: byteOffsets[glyph.index]!, x: glyph.x + width});
+        if (run.checkbox) checkboxes.push({...run.checkbox, x: width, index: run.first, advance: run.width});
         if (run.math) equations.push({math: run.math, x: width, index: run.first, advance: run.width});
         if (run.image) {
           const {style, size} = selected[run.first]!;
@@ -921,14 +928,14 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
           glyph.x += expansion(glyph.x);
           if (glyph.unicode === " ") { glyph.advance += spacing; glyph.spaceExpansion = spacing; }
         }
-        for (const object of [...images, ...equations]) object.x += expansion(object.x);
+        for (const object of [...images, ...equations, ...checkboxes]) object.x += expansion(object.x);
         for (const border of borders) {
           border.left += expansion(border.left); border.right += expansion(border.right);
         }
         width += edges.length * spacing;
       }
-      const anchors = [...glyphs, ...images, ...equations].sort((a, b) => a.index - b.index);
-      return {text: text.slice(first, logicalEnd).replaceAll("\ufffc", ""), glyphs, images, equations, borders, tabs: tabPortions, width,
+      const anchors = [...glyphs, ...images, ...equations, ...checkboxes].sort((a, b) => a.index - b.index);
+      return {text: text.slice(first, logicalEnd).replaceAll("\ufffc", ""), glyphs, images, equations, checkboxes, borders, tabs: tabPortions, width,
         anchor(byte: number) {
           let previous: typeof anchors[number] | undefined;
           for (const glyph of anchors) {

@@ -106,6 +106,17 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       maxImageResolution = (reduce === true || reduce === "true") && Number.isFinite(resolution) && resolution > 0 ? resolution : 0;
     } catch { /* Malformed filters retain the default PDF export settings. */ }
   }
+  const paintCheckbox = async (x: number, y: number, checked: boolean, size: number, bold: boolean, italic: boolean, family?: DocxFontFamily) => {
+    // Writer reserves the font-height square and insets its static mark by
+    // 25 twips. Legacy fields remain page paint even with form export enabled.
+    const advance = docxFontHeight(size, bold, italic, family);
+    const left = x + 1.25, top = y + docxParagraphAscent(size, bold, italic, family) - 1.25;
+    const side = advance - 2.5, right = left + side, bottom = top - side;
+    await pdf.append(`ET\nq\n0 G\n0.1 w\n${left} ${bottom} ${side} ${side} re S\n`);
+    if (checked) await pdf.append(`${left} ${top} m ${right - 0.05} ${bottom + 0.05} l S\n${left} ${bottom + 0.05} m ${right - 0.05} ${top} l S\n`);
+    await pdf.append("Q\nBT\n");
+    return advance;
+  };
   const paintMath = async (math: DocxMathBox, x: number, mathY: number, color: string) => {
     const runSize = docxMathSize;
     for (const run of math.runs) {
@@ -1887,7 +1898,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const softHyphen = discretionaryHyphens && character === "\u00ad";
         const zeroWidthBreak = (discretionaryHyphens || endnotePaint) && character === "\u200b";
         const invisible = softHyphen || zeroWidthBreak || (discretionaryHyphens || endnotePaint) && (character === "\u2060" || character === "\ufeff");
-        let display = invisible ? "" : active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(character, active.turkishCase) : character;
+        let display = invisible || active?.checkbox !== undefined ? "" : active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(character, active.turkishCase) : character;
         const script = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
         const paintSize = script.size * (!active?.pageField && active?.smallCaps && display !== character ? 0.8 : 1);
         const measureScript = !frame && active?.verticalAlign ? docxFitWidth : measureFit;
@@ -2013,7 +2024,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const textFrame = active?.start === position ? active.textFrame : undefined;
           if (textFrame && wordBytes) { await finishWord(); gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position; }
           if (image && !image.characterPosition && wordBytes) { await finishWord(); gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position; }
-          let units = invisible ? 0 : rotation ? (position === active!.start ? rotation.width * unitScale : 0) : textFrame ? Math.ceil(textFrame.width * unitScale) : image?.characterPosition ? 0 : image ? Math.ceil((image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0)) * unitScale) : bidi ? Math.ceil(bidi.widthAt(position) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / contentWidth)) : sized ? (measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) * unitScale) : columns ? docxColumnTextWidth(character, heading) : character.length;
+          let units = invisible ? 0 : active?.checkbox !== undefined ? runHeight * unitScale : rotation ? (position === active!.start ? rotation.width * unitScale : 0) : textFrame ? Math.ceil(textFrame.width * unitScale) : image?.characterPosition ? 0 : image ? Math.ceil((image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0)) * unitScale) : bidi ? Math.ceil(bidi.widthAt(position) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / contentWidth)) : sized ? (measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) * unitScale) : columns ? docxColumnTextWidth(character, heading) : character.length;
           if (!bodyFit && (frame || !active?.verticalAlign)) units = Math.ceil(units);
           if (!afterSpace) units += kernUnits;
           if (active?.ruby && units > maximum) throw new Error("Unsupported DOCX ruby: wider than the text column");
@@ -3351,6 +3362,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await pdf.shapedLine(shaped, shapedLeft, y, textOriginOffset, bodyFit && !!text.bodyTextOriginOffset, selection, bodySelection && !shaped.images.length && !shaped.equations.length
           && shaped.glyphs.every(glyph => !glyph.rotation && !glyph.cluster && glyph.paintIndex === undefined && (glyph.style?.horizontalScale ?? 100) === 100)
           ? {bottom: Math.round((y - descent) * 20) / 20, top: Math.round((y + ascent) * 20) / 20} : undefined);
+        for (const checkbox of shaped.checkboxes) {
+          await paintCheckbox(shapedLeft + checkbox.x, y, checkbox.checked, checkbox.size, checkbox.style.bold ?? heading, !!checkbox.style.italic, checkbox.style.fontFamily);
+        }
         if (shaped.images.length) {
           await pdf.append("ET\n");
           for (const {image, x} of shaped.images) {
@@ -3936,6 +3950,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (runBox) runBox.right = x + layoutLoss - Math.max(0, tracking);
               if (wordSpacing) await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
               if (rise) await pdf.append("0 Ts\n");
+            }
+            else if (active?.checkbox !== undefined) {
+              x += await paintCheckbox(x, y, active.checkbox, runSize, active.bold ?? heading, !!active.italic, active.fontFamily);
+              await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
             }
             else if (active?.image?.characterPosition) {
               const image = active.image;

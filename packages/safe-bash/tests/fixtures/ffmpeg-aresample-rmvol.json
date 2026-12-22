@@ -1,0 +1,89 @@
+{
+  "inputHex": "b81e85eb51b89e3fcef109381c99903fd1fcca7c6c9189bf25c88a279e699ebf7c56fb6c761494bf4b8552d29e6d813f2418c6e2bdf3af3faf533dda3321b03fd89393015195ac3feb4c721ea9f9b03ff5d7609ebc52ba3fb062583c780ac33fc54f816f3b53b73f8dd56e16aad1ba3f9e9dae4e6159bd3fac8677aafd21c23f42bd8ee3c9afc73fd3793ba74a68cc3f64d212b80696bd3ff5f18cb786b6c13ff543bb7d1dd1c33f5efa70ec29d4c63f74e848b3e892c93f221f10ceeae2c83fd341b44c2558c13f7c6eb2d70ea9c43f33c13121efc6c53f829964addf87c53f0efcf9c7da74c23f93d781c105eab43f46b5998d0850c33f6f16667c440ac63fd1eab04bd741c43fe2fe71fb6c66bd3fdc2ea7dc77c7a43fbd4f628a627faebf1f2374db05b8c43f4b28824d3dc2c53fc50db080e300bf3f4a4c5471b3b5a03f38cc66a3f05db2bf47de01b8866fc4bfe257a12ebd99c53fadefbca5d2d8c33fdc39b1b5ee84b03f798a0db85122adbfc67f77ebf151c3bf8a05c218dfcfc5bf",
+  "cases": [
+    {
+      "args": [
+        "-v",
+        "error",
+        "-y",
+        "-f",
+        "f64le",
+        "-ar",
+        "8000",
+        "-ac",
+        "6",
+        "-i",
+        "/in",
+        "-af",
+        "aresample=osr=8000:ochl=stereo:rmvol=1",
+        "-f",
+        "s16le",
+        "/out"
+      ],
+      "outputHex": "6300b6004209030b11102c126c136e14f8120012740fd40c6f0a9107b5054004"
+    },
+    {
+      "args": [
+        "-v",
+        "error",
+        "-y",
+        "-f",
+        "f64le",
+        "-ar",
+        "8000",
+        "-ac",
+        "6",
+        "-i",
+        "/in",
+        "-af",
+        "aresample=osr=8000:ochl=stereo:rmvol=1",
+        "-f",
+        "f64le",
+        "/out"
+      ],
+      "outputHex": "0a50d6be3aed7d3f68d459bdbf708b3fe3d4b339f858c63fdd8ae11be794ca3feee5d31bdf64d33f417c4ef9bfefd53f98005e31ce71d73f126714ea56a9d83fd33d3c1799e5d63f37e1e03d08bad53f1a39c4d6aaa7d23fc1aab30f0cf9ce3f6487eafbbf2fc93f424d220f1b45c23f79cf8a91298fbb3f98ef3c732a87b43f"
+    },
+    {
+      "args": [
+        "-v",
+        "error",
+        "-y",
+        "-f",
+        "f64le",
+        "-ar",
+        "8000",
+        "-ac",
+        "6",
+        "-i",
+        "/in",
+        "-af",
+        "aresample=osr=8000:ochl=stereo:rmvol=0.5",
+        "-f",
+        "s16le",
+        "/out"
+      ],
+      "outputHex": "32005b00a104810509081609b609370a7c090009ba076a063705c903db022002"
+    },
+    {
+      "args": [
+        "-v",
+        "error",
+        "-y",
+        "-f",
+        "f64le",
+        "-ar",
+        "8000",
+        "-ac",
+        "6",
+        "-i",
+        "/in",
+        "-af",
+        "aresample=osr=8000:ochl=stereo:rmvol=0.5",
+        "-f",
+        "f64le",
+        "/out"
+      ],
+      "outputHex": "0a50d6be3aed6d3f68d459bdbf707b3fe3d4b339f858b63fdd8ae11be794ba3feee5d31bdf64c33f417c4ef9bfefc53f98005e31ce71c73f126714ea56a9c83fd33d3c1799e5c63f37e1e03d08bac53f1a39c4d6aaa7c23fc1aab30f0cf9be3f6487eafbbf2fb93f424d220f1b45b23f79cf8a91298fab3f98ef3c732a87a43f"
+    }
+  ]
+}

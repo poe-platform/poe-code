@@ -120,6 +120,9 @@ await mkdir(join(assets, 'fonts'), { recursive: true });
 await writeFile(join(assets, 'fonts/fallback.otf'), defaultCaptionFont);
 await writeFile(join(assets, 'fonts.conf'), '<fontconfig><dir>/.media-runtime/fonts</dir><cachedir>/.media-runtime/cache</cachedir></fontconfig>\n');
 const directory = join(root, 'ffmpeg-8.0.1');
+// Calculate inverse jitter directly so stationary motion stays positive zero.
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
+  fileURLToPath(new URL('./deshake-motion.patch', import.meta.url))]);
 // Preserve native signed chroma wrapping in separate-channel histogram history.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./ahistogram-chroma.patch', import.meta.url))]);

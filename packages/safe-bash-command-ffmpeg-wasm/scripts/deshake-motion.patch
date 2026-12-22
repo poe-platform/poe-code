@@ -1,0 +1,24 @@
+--- a/libavfilter/vf_deshake.c
++++ b/libavfilter/vf_deshake.c
+@@ -518,17 +518,11 @@
+     deshake->avg.angle = alpha * t.angle + (1.0 - alpha) * deshake->avg.angle;
+     deshake->avg.zoom = alpha * t.zoom + (1.0 - alpha) * deshake->avg.zoom;
+ 
+-    // Remove the average from the current motion to detect the motion that
+-    // is not on purpose, just as jitter from bumping the camera
+-    t.vec.x -= deshake->avg.vec.x;
+-    t.vec.y -= deshake->avg.vec.y;
+-    t.angle -= deshake->avg.angle;
++    // Invert jitter directly, preserving positive zero for stationary motion.
++    t.vec.x = deshake->avg.vec.x - t.vec.x;
++    t.vec.y = deshake->avg.vec.y - t.vec.y;
++    t.angle = deshake->avg.angle - t.angle;
+     t.zoom -= deshake->avg.zoom;
+-
+-    // Invert the motion to undo it
+-    t.vec.x *= -1;
+-    t.vec.y *= -1;
+-    t.angle *= -1;
+ 
+     // Write statistics to file
+     if (deshake->fp) {

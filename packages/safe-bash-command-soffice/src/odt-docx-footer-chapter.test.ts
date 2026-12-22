@@ -43,6 +43,11 @@ for (const expected of reference.cases) it(`preserves footer chapter names (${ex
   assert.ok(!footer.some(n => attr(n, "w:fldLock") === "true"));
   assert.equal(footer.filter(n => n.localName === "t").map(n => n.text).join(""), `Footer: ${expected.cache} end.`);
   if (!expected.level) return;
+  for (const run of footer.filter(n => n.localName === "r" && n.children.some(c => c.localName === "instrText" || c.localName === "t" && c.text === expected.cache))) {
+    const properties = [...elements(run)];
+    assert.equal(attr(properties.find(n => n.localName === "rFonts")!, "w:ascii"), expected.base.includes("arial") ? "Arial" : expected.base.includes("courier") ? "Courier New" : "Times New Roman");
+    assert.equal(attr(properties.find(n => n.localName === "color")!, "w:val"), "3466A3");
+  }
   const styles = [...elements(parseXml(decode(archive.get("word/styles.xml"))))];
   const style = styles.find(n => n.localName === "style" && n.children.some(c => c.localName === "name" && attr(c, "w:val") === `heading ${expected.level}`));
   assert.ok(style, "numeric STYLEREF requires the built-in heading identity");

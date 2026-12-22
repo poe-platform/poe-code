@@ -215,14 +215,25 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
               const level = Number(await read("outline-level"));
               if (await read("display") === "name" && Number.isInteger(level) && level >= 1 && level <= 9) {
                 if (!hidden) {
-                  story.parts.push({text: "", chapterLevel: level, ...style});
+                  const fieldStyle = {...style, chapterLevel: level};
                   const decoder = new TextDecoder();
+                  let text = "";
                   for (let at = field.open + 1; at < field.end; at++) {
                     const token = await styles.token(at);
                     if (token.kind !== "text" && token.kind !== "cdata") continue;
-                    for await (const bytes of styles.xml.value(token.range, token.kind === "text")) story.add(decoder.decode(bytes, {stream: true}), {...style, chapterLevel: level});
+                    if (!text) {
+                      const color = await colors.get(BigInt(at));
+                      fieldStyle.color = color ? (Number(color) - 1).toString(16).padStart(6, "0") : undefined;
+                      fieldStyle.fontFamily = docxFontFamilies[Number(await families.get(BigInt(at))) - 1] ?? "Times-Roman";
+                    }
+                    for await (const bytes of styles.xml.value(token.range, token.kind === "text")) {
+                      text += decoder.decode(bytes, {stream: true});
+                      if (text.length > 65536) throw new Error("ODT footer chapter cache exceeds limit");
+                    }
                   }
-                  story.add(decoder.decode(), {...style, chapterLevel: level});
+                  text += decoder.decode();
+                  story.parts.push({text: "", ...fieldStyle});
+                  story.add(text, fieldStyle);
                 }
                 index = field.end;
               }

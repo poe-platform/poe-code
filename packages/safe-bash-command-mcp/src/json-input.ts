@@ -31,12 +31,16 @@ export function parseArgumentJson(input: string, checkBudget?: () => void): unkn
     if (char === '"') { quoted = true; continue; }
     if (char !== "-" && (char < "0" || char > "9")) continue;
     const start = index;
+    let integer = true;
     while (index + 1 < input.length) {
       if (index % 1024 <= 1) checkBudget?.();
       const next = input[index + 1]!;
-      if ((next >= "0" && next <= "9") || ".eE+-".includes(next)) index++;
+      if (next >= "0" && next <= "9") index++;
+      else if (".eE+-".includes(next)) { integer = false; index++; }
       else break;
     }
+    // JSON.parse validated the syntax. Every integer with at most 15 digits is exact.
+    if (integer && index - start < (char === "-" ? 16 : 15)) continue;
     const token = input.slice(start, index + 1);
     const number = Number(token);
     if (!Number.isFinite(number)) throw new Error("JSON number must be finite");

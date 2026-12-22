@@ -167,6 +167,16 @@ describe("remote MCP initialization and declarative configuration", () => {
     expect(() => initRemoteMcpConfiguration([server], { maxConfigurationBytes: 10 })).toThrow("byte limit");
     expect(() => initRemoteMcpConfiguration([server], { maxConfigurationBytes: 0 })).toThrow("positive");
   });
+
+  it("preserves exact numeric schema defaults and rejects lossy JSON configuration", () => {
+    const configuration = (token: string) => `{"version":1,"servers":[{"name":"catalog","url":"https://catalog.example/mcp","tools":[{"name":"find","inputSchema":{"type":"object","properties":{"value":{"type":"number","default":${token}}}}}]}]}`;
+    for (const token of ["-0", "999999999999999", "-999999999999999", "1000000000000000", "9007199254740992.0"]) {
+      expect(parseRemoteMcpConfiguration(configuration(token))).toEqual(JSON.parse(configuration(token)));
+    }
+    for (const token of ["9007199254740993", "-9007199254740993", "999999999999999.01", "1.0000000000000001e1"]) {
+      expect(() => parseRemoteMcpConfiguration(configuration(token))).toThrow("loses precision");
+    }
+  });
   it("accepts a bounded registry with thousands of supplied schemas consistently as JSON or objects", () => {
     const tools = Array.from({ length: 2_000 }, (_, index) => ({ ...tool, name: `tool_${index}` }));
     const result = initRemoteMcpConfiguration([{ ...server, tools }]);

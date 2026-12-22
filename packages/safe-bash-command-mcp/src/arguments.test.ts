@@ -239,9 +239,10 @@ describe("schema-driven MCP arguments", () => {
 
   it("rejects raw input with non-finite or rounded integer numbers", () => {
     const parse = parser({ value: { type: "number" } });
-    for (const json of ['{"value":9007199254740993}', '{"value":1e999}'])
-      expect(() => parse.parse(["--raw", json])).toThrow();
-    expect(parse.parse(["--raw", '{"value":9007199254740992}'])).toEqual({ value: 9007199254740992 });
+    for (const token of ["9007199254740993", "-9007199254740993", "1e999", "999999999999999.01", "1.0000000000000001e1"])
+      expect(() => parse.parse(["--raw", `{"value":${token}}`])).toThrow();
+    for (const token of ["-0", "999999999999999", "-999999999999999", "1000000000000000", "9007199254740992"])
+      expect(parse.parse(["--raw", `{"value":${token}}`])).toEqual({ value: Number(token) });
   });
 
   it("rejects lossy typed integer assignments while preserving large string IDs", () => {

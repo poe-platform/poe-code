@@ -229,7 +229,7 @@ async function parse(scope: ZipScope, limits: ArchiveLimits, defaults?: ArchiveC
           if (!value || !Object.hasOwn(modes, value)) throw new ZipFailure(16, "Invalid command arguments", "unicode requires quit, warn, ignore, no, or escape");
           unicode = modes[value as keyof typeof modes];
           break;
-        } else if (pair === "su" || pair === "sU") { showUnicode = pair; offset++; }
+        } else if (pair === "su" || pair === "sU") { showUnicode = pair; showFiles = true; offset++; }
         else if (pair === "sp" || pair === "sv" || pair === "sb") {
           if (pair === "sp") { splitPause = true; descriptors = true; }
           if (pair === "sv") splitVerbose = true;

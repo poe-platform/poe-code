@@ -5,13 +5,13 @@ import { readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/run
 import { collectBytes, createCommandArguments, toByteSource, type FuseFileSystem } from "safe-bash-contracts";
 import { decodeZipEntry, readZipArchive } from "safe-bash-zip-engine/zip-format";
 import { settings } from "safe-bash-io-engine/commands/archive/internal";
-import { createZipCommand } from "./index.js";
+import { createZipCommand, type ZipCommandsOptions } from "./index.js";
 
 const encoder = new TextEncoder(), limits = settings({}), signal = new AbortController().signal;
-async function run(fs: FuseFileSystem, args: string[], cwd = "/") {
+async function run(fs: FuseFileSystem, args: string[], cwd = "/", options: ZipCommandsOptions = {}) {
   const values = createCommandArguments(args);
   let stdout = "", stderr = "";
-  const result = await createZipCommand().execute({ command: "zip", args: values.args, argumentValues: values, cwd, env: { TZ: "UTC" }, fs, stdin: toByteSource(""),
+  const result = await createZipCommand(options).execute({ command: "zip", args: values.args, argumentValues: values, cwd, env: { LC_ALL: "C.UTF-8", TZ: "UTC" }, fs, stdin: toByteSource(""),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }, signal });
   return { ...result, stdout, stderr };
@@ -52,12 +52,26 @@ test("DOS names preserve UTF-8 bytes without uppercasing Unicode", async () => {
   assert.deepEqual(entry.rawName, encoder.encode("éCHOLON.TXT"));
 });
 
-for (const option of ["--show-unicode", "--show-just-unicode", "--unicode=escape", "-UN=e"]) test(`Unicode display ${option} does not rename members`, async () => {
+// Recorded Info-ZIP 3.0 under C.UTF-8: Unicode listing implies -sf.
+for (const smallBuffers of [false, true]) for (const option of ["--show-unicode", "--show-just-unicode", "-su", "-sU"]) test(`Unicode listing ${option}, small buffers=${smallBuffers}`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  const input = encoder.encode("hello ordinary zip");
+  await writeFuseFile(fs, "/é😀.txt", input);
+  const result = await run(fs, [option, "-0", "archive.zip", "é😀.txt"], "/", smallBuffers
+    ? { limits: { chunkSize: 512, maxInputMemoryBytes: 512, maxBufferedFileBytes: 128 } } : {});
+  assert.equal(result.exitCode, 0, result.stdout + result.stderr);
+  assert.equal(result.stderr, "");
+  assert.equal(result.stdout, "Would Add/Update:\n  é😀.txt\nTotal 1 entries (18 bytes)\n");
+  await assert.rejects(statFusePath(fs, "/archive.zip"), { code: "ENOENT" });
+  assert.deepEqual(await readFuseFile(fs, "/é😀.txt"), input);
+});
+
+for (const option of ["--unicode=escape", "-UN=e"]) test(`Unicode display ${option} does not rename members`, async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/é😀.txt", encoder.encode("hello"));
   const result = await run(fs, [option, "archive.zip", "é😀.txt"]);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.ok(result.stdout.includes(option.includes("unicode=escape") || option === "-UN=e" ? "#U00e9#L01f600.txt" : "é😀.txt"), result.stdout);
+  assert.ok(result.stdout.includes("#U00e9#L01f600.txt"), result.stdout);
   const archive = await readZipArchive(await readFuseFile(fs, "/archive.zip"), limits, signal);
   assert.equal(archive.entries[0]!.name, "é😀.txt");
   const listed = await run(fs, ["-sf", option, "archive.zip"]);

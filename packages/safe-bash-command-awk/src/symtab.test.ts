@@ -30,12 +30,17 @@ for (const [name, program, input, expected] of [
   ["suspended subscript builtins", 'function nextkey() { getline; return "NR" } BEGIN { print SYMTAB[nextkey()] }', "a\nb\n", "1\n"],
   ["live builtins", '{ print SYMTAB["NR"], SYMTAB["FNR"], SYMTAB["NF"]; SYMTAB["NF"]=1; print $0 }', "a b\nc d\n", "1 1 2\na\n2 2 2\nc\n"],
   ["special variable writes", 'BEGIN { SYMTAB["FS"]=":"; SYMTAB["OFS"]="|" } { print NF, $2 }', "a:b\n", "2|b\n"],
-  ["uninitialized declared values", 'BEGIN { print typeof(SYMTAB["x"]), ("x" in SYMTAB); print x }', "", "untyped 1\n\n"],
+  ["uninitialized declared values", 'BEGIN { print typeof(SYMTAB["x"]), ("x" in SYMTAB); print x }', "", "unassigned 1\n\n"],
+  ["unassigned elements without typing direct variables", 'BEGIN { print typeof(x), typeof(SYMTAB["x"]), typeof(x), typeof(a[1]) }', "", "untyped unassigned untyped untyped\n"],
+  ["unassigned elements through function aliases", 'function f(table,x) { print typeof(x), typeof(table["x"]) } BEGIN { f(SYMTAB); print x }', "", "untyped unassigned\n\n"],
+  ["unassigned values through assignments and expressions", 'BEGIN { y=SYMTAB["x"]; print typeof(y), typeof(x), typeof(SYMTAB["y"]), typeof(1 ? SYMTAB["x"] : 0) }', "", "unassigned untyped unassigned unassigned\n"],
+  ["computed subscripts and explicitly assigned types", 'function key() { return "x" } BEGIN { print typeof(SYMTAB[key()]), typeof(x); x=7; print typeof(x), typeof(SYMTAB["x"]); x=""; print typeof(x), typeof(SYMTAB["x"]) }', "", "unassigned untyped\nnumber number\nstring string\n"],
 ] as const) test(`SYMTAB exposes ${name}`, async () => {
   const host = fixture(program, input);
   const result = await createAwkCommand().execute(host.context);
   assert.equal(result.exitCode, 0, host.stderr());
   assert.equal(host.stdout(), expected);
+  assert.equal(host.stderr(), "");
 });
 
 for (const body of [

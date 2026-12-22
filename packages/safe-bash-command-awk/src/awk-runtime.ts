@@ -58,6 +58,9 @@ function isOperandAssignment(text: string): boolean {
   return true;
 }
 
+// SYMTAB reads expose an unset scalar without typing the underlying variable.
+const unassigned: Scalar = Object.freeze({ kind: "unset" });
+
 function ownScalar(value: Scalar): Scalar {
   if (value.kind === "string" || value.kind === "numeric") {
     if (value.text.length < 13 && Object.isFrozen(value)) return value;
@@ -430,7 +433,8 @@ export class AwkRuntime {
   private arrayValue(array: AwkArray, key: string): Value | undefined {
     // Subscripts and sort comparators can read input before this lookup.
     if (array === this.symtab) this.syncSpecialVars();
-    return array.entries.get(key);
+    const value = array.entries.get(key);
+    return array === this.symtab && value === unset ? unassigned : value;
   }
   private arraySet(array: AwkArray, key: string, value: Scalar): void {
     if (array === this.symtab) {
@@ -1442,7 +1446,7 @@ export class AwkRuntime {
     if (name === "isarray" || name === "typeof") {
       const value = await this.evaluate(args[0]!);
       if (name === "isarray") return numeric(value instanceof AwkArray ? 1 : 0);
-      return string(value instanceof AwkArray ? "array" : value.kind === "unset" ? "untyped" : value.kind === "numeric" ? "strnum" : value.kind);
+      return string(value instanceof AwkArray ? "array" : value === unassigned ? "unassigned" : value.kind === "unset" ? "untyped" : value.kind === "numeric" ? "strnum" : value.kind);
     }
     if (name === "length") {
       const value = args[0] ? await this.evaluate(args[0]) : string(this.record);

@@ -419,7 +419,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const insertions = docx ? await retainOdtDocxInsertions(xml, storage, signal) : undefined;
   let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
-    if (token.kind === "start-name" && ["text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:variable-set", "text:variable-get", "text:word-count", "text:page-number", "text:page-count", "text:character-count", "text:paragraph-count", "text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator", "text:user-defined", "text:editing-cycles", "text:editing-duration", "text:time", "text:date", "text:creation-date", "text:modification-date", "text:print-date", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
+    if (token.kind === "start-name" && ["text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:variable-set", "text:variable-get", "text:word-count", "text:sequence", "text:page-number", "text:page-count", "text:character-count", "text:paragraph-count", "text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator", "text:user-defined", "text:editing-cycles", "text:editing-duration", "text:time", "text:date", "text:creation-date", "text:modification-date", "text:print-date", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
   }
   const bookmarkEnds = new SpanMap(storage, signal);
   const commentEnds = new SpanMap(storage, signal);
@@ -454,6 +454,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const docxRuns = async (end: string, deleted = false) => {
     wordStart = true;
     let hyperlink = false, dateField = 0, pageField = false, cachedPropertyField = false, conditionalField = false, collapseSpace = false;
+    let sequenceField: number | undefined;
     let insertion: SofficeSnapshot | undefined;
     for (;;) {
       signal.throwIfAborted();
@@ -912,6 +913,44 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           await markup(part + "</w:r>");
         }
         collapseSpace = false;
+      } else if ((token.kind === "start-name" || token.kind === "end-name") && await name(token) === "text:sequence") {
+        if (token.kind === "start-name") {
+          let attribute = "", format = "1", empty = false;
+          let sequence: SofficeSnapshot | undefined;
+          for (;;) {
+            signal.throwIfAborted();
+            const next = await tokens.next();
+            if (next.done) return;
+            const part = next.value;
+            if (part.kind === "start-end") { empty = Boolean(part.empty); break; }
+            if (part.kind === "attribute-name") attribute = await name(part);
+            if (part.kind !== "attribute-value") continue;
+            if (attribute === "text:name") sequence = await retainXmlText(storage, xml.read(part.range), signal, false);
+            if (attribute === "style:num-format" && part.range.length <= 32) {
+              format = "";
+              for await (const bytes of xml.value(part.range, true)) format += decoder.decode(bytes);
+            }
+          }
+          sequenceField = sequence?.size ? token.range.start : undefined;
+          if (sequenceField !== undefined) {
+            const numbering = format === "i" ? "roman" : format === "I" ? "ROMAN" : format === "a" ? "alphabetic" : format === "A" ? "ALPHABETIC" : "ARABIC";
+            await markup("<w:r>"); await runProperties(sequenceField);
+            await markup('<w:fldChar w:fldCharType="begin"/></w:r><w:r>');
+            await runProperties(sequenceField);
+            await markup('<w:instrText xml:space="preserve"> SEQ ');
+            await add(await escaped(sequence!, true));
+            // Writer's saved DOCX normalizes ODT resets to successive counters.
+            await markup(` \\* ${numbering} </w:instrText></w:r><w:r>`);
+            await runProperties(sequenceField);
+            await markup('<w:fldChar w:fldCharType="separate"/></w:r>');
+          }
+          if (!empty) continue;
+        }
+        if (sequenceField !== undefined) {
+          await markup("<w:r>"); await runProperties(sequenceField);
+          await markup('<w:fldChar w:fldCharType="end"/></w:r>');
+        }
+        sequenceField = undefined;
       } else if (token.kind === "start-name" && ["text:page-number", "text:page-count"].includes(await name(token))) {
         const total = await name(token) === "text:page-count";
         let attribute = "", selection = "current", adjustment = "0", format = "1", empty = false;

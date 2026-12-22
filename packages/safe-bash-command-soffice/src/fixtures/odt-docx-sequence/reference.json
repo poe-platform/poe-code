@@ -1,0 +1,596 @@
+{
+  "oracle": "@matbee/libreoffice-converter@2.7.2",
+  "wrapper": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "packetSHA256": "50eb11e14acfa111c677893f89a80a220902a7c02325de9452680bc0b5abae89",
+  "note": "Counter fields only. Recorded saved DOCX normalizes explicit resets to successive counters; caption references are separate.",
+  "cases": [
+    {
+      "id": "odt-docx-sequence-arabic-arial-plain",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Figure Plain body end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "rereadText": "DocStart Figure Plain body end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-arabic-arial-single",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ARABIC ",
+          "result": "99"
+        }
+      ],
+      "rereadText": "DocStart Figure 1 end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-arabic-arial-double",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "Figure 88 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ARABIC ",
+          "result": "99"
+        },
+        {
+          "paragraph": 2,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ARABIC ",
+          "result": "88"
+        }
+      ],
+      "rereadText": "DocStart Figure 1 end. Figure 2 end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-arabic-arial-reset",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "Figure 88 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ARABIC ",
+          "result": "99"
+        },
+        {
+          "paragraph": 2,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ARABIC ",
+          "result": "88"
+        }
+      ],
+      "rereadText": "DocStart Figure 1 end. Figure 2 end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-arabic-arial-reference",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "See 77 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ARABIC ",
+          "result": "99"
+        }
+      ],
+      "rereadText": "DocStart Figure 1 end. See 1 end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-arabic-times-plain",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Figure Plain body end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "rereadText": "DocStart Figure Plain body end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-arabic-times-single",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ARABIC ",
+          "result": "99"
+        }
+      ],
+      "rereadText": "DocStart Figure 1 end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-arabic-times-double",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "Figure 88 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ARABIC ",
+          "result": "99"
+        },
+        {
+          "paragraph": 2,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ARABIC ",
+          "result": "88"
+        }
+      ],
+      "rereadText": "DocStart Figure 1 end. Figure 2 end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-arabic-times-reset",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "Figure 88 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ARABIC ",
+          "result": "99"
+        },
+        {
+          "paragraph": 2,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ARABIC ",
+          "result": "88"
+        }
+      ],
+      "rereadText": "DocStart Figure 1 end. Figure 2 end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-arabic-times-reference",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "See 77 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ARABIC ",
+          "result": "99"
+        }
+      ],
+      "rereadText": "DocStart Figure 1 end. See 1 end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-arabic-courier-plain",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Figure Plain body end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "rereadText": "DocStart Figure Plain body end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-arabic-courier-single",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ARABIC ",
+          "result": "99"
+        }
+      ],
+      "rereadText": "DocStart Figure 1 end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-arabic-courier-double",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "Figure 88 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ARABIC ",
+          "result": "99"
+        },
+        {
+          "paragraph": 2,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ARABIC ",
+          "result": "88"
+        }
+      ],
+      "rereadText": "DocStart Figure 1 end. Figure 2 end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-arabic-courier-reset",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "Figure 88 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ARABIC ",
+          "result": "99"
+        },
+        {
+          "paragraph": 2,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ARABIC ",
+          "result": "88"
+        }
+      ],
+      "rereadText": "DocStart Figure 1 end. Figure 2 end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-arabic-courier-reference",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "See 77 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ARABIC ",
+          "result": "99"
+        }
+      ],
+      "rereadText": "DocStart Figure 1 end. See 1 end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-roman-arial-plain",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Figure Plain body end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "rereadText": "DocStart Figure Plain body end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-roman-arial-single",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ROMAN ",
+          "result": "99"
+        }
+      ],
+      "rereadText": "DocStart Figure I end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-roman-arial-double",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "Figure 88 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ROMAN ",
+          "result": "99"
+        },
+        {
+          "paragraph": 2,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ROMAN ",
+          "result": "88"
+        }
+      ],
+      "rereadText": "DocStart Figure I end. Figure II end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-roman-arial-reset",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "Figure 88 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ROMAN ",
+          "result": "99"
+        },
+        {
+          "paragraph": 2,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ROMAN ",
+          "result": "88"
+        }
+      ],
+      "rereadText": "DocStart Figure I end. Figure II end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-roman-arial-reference",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "See 77 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ROMAN ",
+          "result": "99"
+        }
+      ],
+      "rereadText": "DocStart Figure I end. See I end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-roman-times-plain",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Figure Plain body end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "rereadText": "DocStart Figure Plain body end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-roman-times-single",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ROMAN ",
+          "result": "99"
+        }
+      ],
+      "rereadText": "DocStart Figure I end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-roman-times-double",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "Figure 88 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ROMAN ",
+          "result": "99"
+        },
+        {
+          "paragraph": 2,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ROMAN ",
+          "result": "88"
+        }
+      ],
+      "rereadText": "DocStart Figure I end. Figure II end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-roman-times-reset",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "Figure 88 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ROMAN ",
+          "result": "99"
+        },
+        {
+          "paragraph": 2,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ROMAN ",
+          "result": "88"
+        }
+      ],
+      "rereadText": "DocStart Figure I end. Figure II end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-roman-times-reference",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "See 77 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ROMAN ",
+          "result": "99"
+        }
+      ],
+      "rereadText": "DocStart Figure I end. See I end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-roman-courier-plain",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Figure Plain body end.",
+        "DocEnd"
+      ],
+      "fields": [],
+      "rereadText": "DocStart Figure Plain body end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-roman-courier-single",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ROMAN ",
+          "result": "99"
+        }
+      ],
+      "rereadText": "DocStart Figure I end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-roman-courier-double",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "Figure 88 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ROMAN ",
+          "result": "99"
+        },
+        {
+          "paragraph": 2,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ROMAN ",
+          "result": "88"
+        }
+      ],
+      "rereadText": "DocStart Figure I end. Figure II end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-roman-courier-reset",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "Figure 88 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ROMAN ",
+          "result": "99"
+        },
+        {
+          "paragraph": 2,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ROMAN ",
+          "result": "88"
+        }
+      ],
+      "rereadText": "DocStart Figure I end. Figure II end. DocEnd"
+    },
+    {
+      "id": "odt-docx-sequence-roman-courier-reference",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Figure 99 end.",
+        "See 77 end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 7,
+          "instruction": " SEQ Figure \\* ROMAN ",
+          "result": "99"
+        }
+      ],
+      "rereadText": "DocStart Figure I end. See I end. DocEnd"
+    }
+  ]
+}

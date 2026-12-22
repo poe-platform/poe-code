@@ -54,6 +54,7 @@ import { audioSpeakerMasks, parseAudioChannelCount, parseAudioChannelLayout } fr
 import { parseColorRgba } from "./ffmpeg-colors.js";
 import { encodeH264PresetTrack, h264Presets } from "@poe-code/mp4-ast";
 import { parseFeedbackGraph, applyFeedback } from "./feedback.js";
+import { setparams } from "./setparams.js";
 import { applyOutputColors, parseOutputColorOption, type OutputColorOption } from "./color-options.js";
 import { surroundAudio } from "./audio-surround.js";
 import { virtualBassAudio } from "./audio-virtualbass.js";
@@ -3215,13 +3216,13 @@ async function applyVideoFilterChain(
   signal?: AbortSignal,
   cleanFrames?: MediaVideoFrame[],
   output?: { frames: number | undefined; start: number | undefined; end: number | undefined; synchronization?: { filterIndex: number; duplicates: number } | undefined }
-): Promise<(MediaVideoFrame & { colorRange?: string; interlaced?: boolean; topFieldFirst?: boolean })[]> {
+): Promise<(MediaVideoFrame & { colorRange?: string; colorTransfer?: string; colorSpace?: string; colorPrimaries?: string; colorMetadata?: MediaTrack["codecDescriptions"][number]["colorMetadata"]; interlaced?: boolean; topFieldFirst?: boolean })[]> {
   let work = 0;
 
   let pixelFormat = diagnostics.pixelFormat;
   let timescale = diagnostics.timescale;
   let endTimeSeconds = diagnostics.endTimeSeconds;
-  let current: (MediaVideoFrame & { colorRange?: string; filterMetadata?: Record<string, string>; sarWidth?: number; sarHeight?: number; interlaced?: boolean; topFieldFirst?: boolean })[] = frames;
+  let current: (MediaVideoFrame & { colorRange?: string; colorTransfer?: string; colorSpace?: string; colorPrimaries?: string; colorMetadata?: MediaTrack["codecDescriptions"][number]["colorMetadata"]; filterMetadata?: Record<string, string>; sarWidth?: number; sarHeight?: number; interlaced?: boolean; topFieldFirst?: boolean })[] = frames;
   if (current.length === 0) return current;
   let { width, height } = current[0]!;
   let pending: AsyncIterable<typeof current[number]> | undefined;
@@ -3259,7 +3260,7 @@ async function applyVideoFilterChain(
     // A final pixel conversion preserves frame counts and timestamps, so output limits can stop replay first.
     if (pending && (name === "format" || name === "noformat") && filterIndex === filters.length - 1) {
       await materializePending(output);
-    } else if (pending && !["select", "framestep", "trim", "null", "latency", "noformat", "setrange", "metadata", "bench", "entropy", "freezedetect", "vfrdet", "random", "vmafmotion", "siti", "blurdetect", "idet", "blockdetect", "photosensitivity"].includes(name)) {
+    } else if (pending && !["select", "framestep", "trim", "null", "latency", "noformat", "setrange", "setparams", "metadata", "bench", "entropy", "freezedetect", "vfrdet", "random", "vmafmotion", "siti", "blurdetect", "idet", "blockdetect", "photosensitivity"].includes(name)) {
       // Keep replay lazy through filters that can discard frames or stop the source.
       if (!pendingBounded) throw new Error("loop: infinite replay requires a downstream trim before buffered filters");
       await materializePending();
@@ -3764,6 +3765,9 @@ async function applyVideoFilterChain(
         : current[0]?.native?.format === 131 ? "yuv444p12le" : "yuv444p";
       if (diagnostics.codec) diagnostics.codec = { ...diagnostics.codec,
         colorSpace: named.space, colorPrimaries: named.primaries, colorTransfer: named.trc };
+    } else if (name === "setparams") {
+      pendingBounded = pending ? pendingBounded : true;
+      pending = setparams(pending ?? current, argStr, budget, signal);
     } else if (name === "setrange") {
       if (positional.at(-1) === "") positional.pop();
       if (positional.slice(1).some(part => !part.includes("=")) || Object.keys(named).some(key => key !== "range")) {
@@ -3880,7 +3884,7 @@ async function applyVideoFilterChain(
         await diagnostics.write(frameInfo);
         const range = frame.colorRange ?? diagnostics.codec?.colorRange ??
           (["gray", "rgb", "bgr", "gbr", "yuvj", "ya"].some(prefix => format.startsWith(prefix)) ? "pc" : "unknown");
-        const colorInfo = `[showinfo] color_range:${range} color_space:${diagnostics.codec?.colorSpace ?? "unknown"} color_primaries:${diagnostics.codec?.colorPrimaries ?? "unknown"} color_trc:${diagnostics.codec?.colorTransfer ?? "unknown"}\n`;
+        const colorInfo = `[showinfo] color_range:${range} color_space:${frame.colorSpace ?? diagnostics.codec?.colorSpace ?? "unknown"} color_primaries:${frame.colorPrimaries ?? diagnostics.codec?.colorPrimaries ?? "unknown"} color_trc:${frame.colorTransfer ?? diagnostics.codec?.colorTransfer ?? "unknown"}\n`;
         budget.checkOutputBytes(diagnosticBytes += colorInfo.length);
         await diagnostics.write(colorInfo);
       }

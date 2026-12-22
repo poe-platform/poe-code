@@ -6,7 +6,7 @@ export type OutputColorOption = [specifier: string, field: keyof ColorMetadata, 
 
 const chromaLocations = ["unspecified", "left", "center", "topleft", "top", "bottomleft", "bottom"];
 
-const colorOptions: Record<string, { field: keyof ColorMetadata | "chromaLocation"; min: number; values: Record<string, number> }> = {
+export const colorOptions: Record<string, { field: keyof ColorMetadata | "chromaLocation"; min: number; values: Record<string, number> }> = {
   "-color_primaries": { field: "primaries", min: 1, values: {
     bt709: 1, unknown: 2, unspecified: 2, bt470m: 4, bt470bg: 5, smpte170m: 6,
     smpte240m: 7, film: 8, bt2020: 9, smpte428: 10, smpte428_1: 10,

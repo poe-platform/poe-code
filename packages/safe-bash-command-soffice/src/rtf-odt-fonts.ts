@@ -6,6 +6,7 @@ import type {DocxStories} from "./docx-stories.js";
 import {yieldTurn} from "safe-bash-contracts/yield";
 import {escapeHtmlText as escape} from "./html-escape.js";
 import {readDocument, writeDocument, type Block, type Inline} from "safe-bash-command-pandoc";
+import {formatCounter} from "./retained-docx-numbering.js";
 
 /** Retain authored fonts, double, word-only and wavy underline, double strike, highlight, paragraph properties, table widths and page dimensions omitted by the HTML ODT writer,
  * preserving its normalized markup and other package parts. */
@@ -82,6 +83,19 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   for (const note of notes) {
     const content = note.children.find(node => node.name === "text:note-body")!;
     replacements.set(content, noteBody(content));
+  }
+  const noteStyles = blocks.flatMap(block => block.kind === "table" ? block.cellStyles?.flat(2) ?? [] : block.styles ?? []).filter(style => style.noteId);
+  const endnotes = noteStyles.some(style => style.noteKind === "endnote");
+  if (endnotes) {
+    if (notes.length !== noteStyles.length) throw new Error("RTF ODT note mismatch");
+    let footnote = 0, endnote = 0;
+    for (const [index, note] of notes.entries()) {
+      signal.throwIfAborted();
+      const kind = noteStyles[index]!.noteKind ?? "footnote";
+      const citation = note.children.find(node => node.name === "text:note-citation")!;
+      replacements.set(citation, tag(citation, kind === "endnote" ? formatCounter(++endnote, "lowerRoman") : String(++footnote)));
+      replacements.set(note, tag({...note, attributes: note.attributes.map(attribute => attribute.name === "text:note-class" ? {...attribute, value: kind} : attribute)}, note.children.map(serialize).join("")));
+    }
   }
   const pageBreaks = new Set<XmlElement>(), bodyParts: (XmlElement | boolean)[] = [];
   let blankPageStyle: string | undefined;
@@ -496,11 +510,11 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
     replacements.set(automatic, tag(automatic, automatic.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + [...rubyStyles].map(([alignment, name]) => `<style:style style:name="${name}" style:family="ruby"><style:ruby-properties style:ruby-align="${alignment}" style:ruby-position="above"/></style:style>`).join("") + [...families].map(([family, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-family="${escape(family)}"/></style:style>`).join("") + [...sizes].map(([size, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-size="${escape(size)}"/></style:style>`).join("") + [...colors].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties ${color === "auto" ? 'style:use-window-font-color="true"' : `fo:color="${escape(color)}"`}/></style:style>`).join("") + [...highlights].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:background-color="${escape(color)}"/></style:style>`).join("") + [...kerning].map(([value, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties style:letter-kerning="${escape(value)}"/></style:style>`).join("") + (doubleUnderline ? `<style:style style:name="${doubleUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-type="double"/></style:style>` : "") + (wordUnderline ? `<style:style style:name="${wordUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-mode="skip-white-space"/></style:style>` : "") + (waveUnderline ? `<style:style style:name="${waveUnderline}" style:family="text"><style:text-properties style:text-underline-style="wave"/></style:style>` : "") + (doubleStrike ? `<style:style style:name="${doubleStrike}" style:family="text"><style:text-properties style:text-line-through-style="solid" style:text-line-through-type="double"/></style:style>` : "") + [...paragraphFormats].map(([properties, name]) => `<style:style style:name="${name}" style:family="paragraph">${properties}</style:style>`).join("") + [...textFormats].map(([properties, name]) => `<style:style style:name="${name}" style:family="text">${properties}</style:style>`).join("") + [...tableFormats].map(([width, name]) => `<style:style style:name="${name}" style:family="table"><style:table-properties style:width="${width}pt" table:align="left"/></style:style>`).join("") + [...columnFormats].map(([width, name]) => `<style:style style:name="${name}" style:family="table-column"><style:table-column-properties style:column-width="${width}pt"/></style:style>`).join("")));
     parts.set("content.xml", new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>${serialize(root)}`));
   }
-  if (sized || margined || tabDistance || header || footer || plainLink || rubyTextStyles.size) {
+  if (sized || margined || tabDistance || header || footer || plainLink || rubyTextStyles.size || endnotes) {
     styles ??= parseXml(new TextDecoder().decode(parts.get("styles.xml")), {retainContent: true});
-    if (tabDistance || plainLink || rubyTextStyles.size) {
+    if (tabDistance || plainLink || rubyTextStyles.size || endnotes) {
       const officeStyles = styles.children.find(node => node.name === "office:styles")!;
-      replacements.set(officeStyles, tag(officeStyles, officeStyles.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + [...rubyTextStyles].map(([properties, name]) => `<style:style style:name="${name}" style:family="text">${properties}</style:style>`).join("") + (tabDistance ? `<style:default-style style:family="paragraph"><style:paragraph-properties style:tab-stop-distance="${Math.round(Math.round((defaultTabStop ?? 36) * 2540 / 72) * 10000 / 2540) / 10000}in"/></style:default-style>` : "") + (plainLink ? `<style:style style:name="${plainLink}" style:family="text"><style:text-properties fo:color="#000000" style:text-underline-style="none"/></style:style>` : "")));
+      replacements.set(officeStyles, tag(officeStyles, officeStyles.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + [...rubyTextStyles].map(([properties, name]) => `<style:style style:name="${name}" style:family="text">${properties}</style:style>`).join("") + (tabDistance ? `<style:default-style style:family="paragraph"><style:paragraph-properties style:tab-stop-distance="${Math.round(Math.round((defaultTabStop ?? 36) * 2540 / 72) * 10000 / 2540) / 10000}in"/></style:default-style>` : "") + (plainLink ? `<style:style style:name="${plainLink}" style:family="text"><style:text-properties fo:color="#000000" style:text-underline-style="none"/></style:style>` : "") + (endnotes ? '<text:notes-configuration text:note-class="endnote" style:num-format="i" text:start-value="0"/>' : "")));
     }
     // Preserve the existing 2cm spelling when the parsed margins resolve to it.
     const pageMargins = header || footer ? stories!.margins : margins;

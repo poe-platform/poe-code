@@ -137,7 +137,6 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     }
     if (uriInstructionDepth) { if (instructionDepth && instruction.length < 128) instruction += value; yield* instructionText(value); return; }
     if (noteDepth) {
-      if (endnote && editable !== "docx") return;
       yield* startNote();
       if (paragraphEnd) { yield* flushNote(); noteParagraphs++; return; }
       while (noteParagraphs) { yield {kind: "footnote-paragraph"}; noteParagraphs--; }
@@ -215,11 +214,9 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     } else if (byte === 125) {
       let completedRuby: ReturnType<typeof rtfRubyInstruction>;
       if (noteDepth && depth === noteDepth) {
-        if (!endnote || editable === "docx") {
-          yield* startNote(); yield* flushNote();
-          while (noteParagraphs > 1) { yield {kind: "footnote-paragraph"}; noteParagraphs--; }
-          yield {kind: "footnote-end"};
-        }
+        yield* startNote(); yield* flushNote();
+        while (noteParagraphs > 1) { yield {kind: "footnote-paragraph"}; noteParagraphs--; }
+        yield {kind: "footnote-end"};
         noteDepth = 0; noteStarted = false; endnote = false; noteParagraphs = 0;
       }
       if (stylesheetDepth && depth === stylesheetDepth + 1 && paragraphStyle) {
@@ -349,7 +346,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         }
         if (noteDepth && word === "ftnalt") {
           if (noteStarted) throw new Error("Invalid RTF endnote destination");
-          endnote = true; hidden = editable !== "docx";
+          endnote = true;
         }
         if (word === "generator") { generatorDepth = depth; generatorPrefix = ""; hidden = true; }
         if (!hidden && (word === "dntblnsbdb" || word === "stshfdbch" && hasParameter && parameter !== 31505)) longerSpaceSequence = false;

@@ -1,0 +1,102 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 (WASM)",
+  "records": [
+    {
+      "id": "endnote-plain",
+      "inputSHA256": "b08e814f3594682ef69df8573e38cd7e36baa174ad1ba2e99015237b22cf9e50",
+      "referenceSHA256": "3ee538356b6243acf85cdbc4e1ae5be5091a7f43558906c9f30ad56565398b3f",
+      "paragraphs": [
+        "Before after.",
+        "Second body paragraph."
+      ],
+      "notes": [
+        {
+          "paragraph": 0,
+          "offset": 7,
+          "kind": "endnote",
+          "citation": "i",
+          "body": [
+            "Before Base after"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "endnote-pair",
+      "inputSHA256": "ce8b6c9dc5d84c444fe50523f533dd250662f53072eaaf12e2a53cd5ac0d7e0c",
+      "referenceSHA256": "ed2f6169547b9c6bedbd9c8236751c8f0c8774f29d2c109133672288443c3b5b",
+      "paragraphs": [
+        "Before after.",
+        "Second body paragraph.",
+        "Second reference ."
+      ],
+      "notes": [
+        {
+          "paragraph": 0,
+          "offset": 7,
+          "kind": "endnote",
+          "citation": "i",
+          "body": [
+            "Before Base after"
+          ]
+        },
+        {
+          "paragraph": 2,
+          "offset": 17,
+          "kind": "endnote",
+          "citation": "ii",
+          "body": [
+            "Second note."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "endnote-starred",
+      "inputSHA256": "1aa4f52f1b015191972ca8943a2da4c97b2b3bd6475f1c1152b4e1c8a1ade0e2",
+      "referenceSHA256": "e477d9624ab51c64a6a9b4fe1cbd2bdf627f029eb3b8d4a97fc6ee0478d99666",
+      "paragraphs": [
+        "Before after."
+      ],
+      "notes": [
+        {
+          "paragraph": 0,
+          "offset": 7,
+          "kind": "endnote",
+          "citation": "i",
+          "body": [
+            "Note body."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "endnote-unstarred",
+      "inputSHA256": "7f2d40d3165f08e6510767331475d74c600641a2d12095b3bee314d306cdc478",
+      "referenceSHA256": "4226a3ba1405fee2685f15e8aadcc324725bcf2170958e6220e32b56ac9fde10",
+      "paragraphs": [
+        "Before after."
+      ],
+      "notes": [
+        {
+          "paragraph": 0,
+          "offset": 7,
+          "kind": "endnote",
+          "citation": "i",
+          "body": [
+            "Note body."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "none-plain",
+      "inputSHA256": "0d500418e7a14caf3e62345a84114b379a759dd16541646e0f2761066eb1cce2",
+      "referenceSHA256": "f6cf52707fc46f272817fbd226a76caf3b7a03236bea98a3e4bf11431792a998",
+      "paragraphs": [
+        "Before after."
+      ],
+      "notes": []
+    }
+  ]
+}

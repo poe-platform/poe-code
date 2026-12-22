@@ -990,8 +990,10 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             && ["arial", "helvetica", "liberation sans", "times new roman"].includes(new TextDecoder().decode(await storage.read(face.position, face.size)).toLowerCase())) {
             view.setFloat64(96, face.position); view.setFloat64(104, face.size);
           }
-          if (portionStart !== undefined && run.size || runStrike === "/" || runStrike === "X" || rotation === 270 && !lineBreak || overline === "dotted" || overline === "dash" || overline === "long-dash" || overline === "dot-dash" || overline === "dot-dot-dash" || overline === "wave" || overline === "double-wave" || overlineColor && overlineColor <= 0x1000000n) {
+          if (blocks.authoredOdtTabStops && autoKerning === undefined || portionStart !== undefined && run.size || runStrike === "/" || runStrike === "X" || rotation === 270 && !lineBreak || overline === "dotted" || overline === "dash" || overline === "long-dash" || overline === "dot-dash" || overline === "dot-dot-dash" || overline === "wave" || overline === "double-wave" || overlineColor && overlineColor <= 0x1000000n) {
             const payload = new TextEncoder().encode(JSON.stringify({
+              // RTF distinguishes omitted kerning from an authored false value.
+              autoKerningAbsent: blocks.authoredOdtTabStops && autoKerning === undefined ? true : undefined,
               strike: runStrike === "/" || runStrike === "X" ? runStrike : undefined,
               portionStart: run.size ? portionStart : undefined,
               rotation: rotation === 270 && !lineBreak ? 270 : undefined,

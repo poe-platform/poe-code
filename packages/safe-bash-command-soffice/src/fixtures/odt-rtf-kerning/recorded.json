@@ -1,0 +1,150 @@
+[
+  {
+    "name": "odt-rtf-kerning-arial-absent",
+    "sha256": "bf961b10fe07d5931bc91f43e46ecd6ad8308abab6b99ab2287d7f05a89adc1f",
+    "font": "Arial",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": null
+      }
+    ],
+    "previousRtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff1{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}{\\f3 Cambria;}{\\f4 Calibri;}}\n{\\colortbl;\\red34\\green34\\blue34;}\n\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margtsxn1080\\margrsxn1080\\margbsxn1080\n{\\pard\\plain\\f0\\fs24\\ql \\sl240\\slmult1 \\sb0 \\sa0 \\li0\\ri0\\fi0 {\\b0\\i0\\fs24\\f0 \\cf1 AVATAR To WA Ta AV.}\\par}\n}\n"
+  },
+  {
+    "name": "odt-rtf-kerning-arial-false",
+    "sha256": "8af80689f9cbc234cb7cb9120742fd79b230c84853f12c1a51f0638ef7f32e3c",
+    "font": "Arial",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": 0
+      }
+    ],
+    "previousRtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff1{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}{\\f3 Cambria;}{\\f4 Calibri;}}\n{\\colortbl;\\red34\\green34\\blue34;}\n\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margtsxn1080\\margrsxn1080\\margbsxn1080\n{\\pard\\plain\\f0\\fs24\\ql \\sl240\\slmult1 \\sb0 \\sa0 \\li0\\ri0\\fi0 {\\b0\\i0\\fs24\\f0 \\cf1 AVATAR To WA Ta AV.}\\par}\n}\n"
+  },
+  {
+    "name": "odt-rtf-kerning-arial-true",
+    "sha256": "9c860195307ab7b8d68f595dedb3d910607a6f0320e4a899fac63b0cdb10ac74",
+    "font": "Arial",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": 1
+      }
+    ],
+    "previousRtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff1{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}{\\f3 Cambria;}{\\f4 Calibri;}}\n{\\colortbl;\\red34\\green34\\blue34;}\n\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margtsxn1080\\margrsxn1080\\margbsxn1080\n{\\pard\\plain\\f0\\fs24\\ql \\sl240\\slmult1 \\sb0 \\sa0 \\li0\\ri0\\fi0 {\\b0\\i0\\fs24\\f0 \\cf1 AVATAR To WA Ta AV.}\\par}\n}\n"
+  },
+  {
+    "name": "odt-rtf-kerning-times-absent",
+    "sha256": "457f5c66e933a7c8fd387538055eb0be7ca13ac1fb5698d81d011379007f759e",
+    "font": "Times New Roman",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": null
+      }
+    ],
+    "previousRtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff1{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}{\\f3 Cambria;}{\\f4 Calibri;}}\n{\\colortbl;\\red34\\green34\\blue34;}\n\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margtsxn1080\\margrsxn1080\\margbsxn1080\n{\\pard\\plain\\f1\\fs24\\ql \\sl240\\slmult1 \\sb0 \\sa0 \\li0\\ri0\\fi0 {\\b0\\i0\\fs24\\f1 \\cf1 AVATAR To WA Ta AV.}\\par}\n}\n"
+  },
+  {
+    "name": "odt-rtf-kerning-times-false",
+    "sha256": "40875f7d43b54924c3edc11509ccda9c2abfff859d783c49bc8479ad5003d1b7",
+    "font": "Times New Roman",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": 0
+      }
+    ],
+    "previousRtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff1{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}{\\f3 Cambria;}{\\f4 Calibri;}}\n{\\colortbl;\\red34\\green34\\blue34;}\n\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margtsxn1080\\margrsxn1080\\margbsxn1080\n{\\pard\\plain\\f1\\fs24\\ql \\sl240\\slmult1 \\sb0 \\sa0 \\li0\\ri0\\fi0 {\\b0\\i0\\fs24\\f1 \\cf1 AVATAR To WA Ta AV.}\\par}\n}\n"
+  },
+  {
+    "name": "odt-rtf-kerning-times-true",
+    "sha256": "37dc61f72bfae2a2845afcab9c319eb0a04beeef2dc5af8b959eef1bbd17aa65",
+    "font": "Times New Roman",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": 1
+      }
+    ],
+    "previousRtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff1{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}{\\f3 Cambria;}{\\f4 Calibri;}}\n{\\colortbl;\\red34\\green34\\blue34;}\n\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margtsxn1080\\margrsxn1080\\margbsxn1080\n{\\pard\\plain\\f1\\fs24\\ql \\sl240\\slmult1 \\sb0 \\sa0 \\li0\\ri0\\fi0 {\\b0\\i0\\fs24\\f1 \\cf1 AVATAR To WA Ta AV.}\\par}\n}\n"
+  },
+  {
+    "name": "odt-rtf-kerning-courier-absent",
+    "sha256": "054f7638b2b426c64af22c5cd848df4304950feacae22988451fe59d4afdf38c",
+    "font": "Courier New",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": null
+      }
+    ],
+    "previousRtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff1{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}{\\f3 Cambria;}{\\f4 Calibri;}}\n{\\colortbl;\\red34\\green34\\blue34;}\n\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margtsxn1080\\margrsxn1080\\margbsxn1080\n{\\pard\\plain\\f2\\fs24\\ql \\sl240\\slmult1 \\sb0 \\sa0 \\li0\\ri0\\fi0 {\\b0\\i0\\fs24\\f2 \\cf1 AVATAR To WA Ta AV.}\\par}\n}\n"
+  },
+  {
+    "name": "odt-rtf-kerning-courier-false",
+    "sha256": "df4b21b01d78c6d40a075fcdfa02a66cab71f26ec883cb25559661ee8986fde6",
+    "font": "Courier New",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": 0
+      }
+    ],
+    "previousRtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff1{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}{\\f3 Cambria;}{\\f4 Calibri;}}\n{\\colortbl;\\red34\\green34\\blue34;}\n\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margtsxn1080\\margrsxn1080\\margbsxn1080\n{\\pard\\plain\\f2\\fs24\\ql \\sl240\\slmult1 \\sb0 \\sa0 \\li0\\ri0\\fi0 {\\b0\\i0\\fs24\\f2 \\cf1 AVATAR To WA Ta AV.}\\par}\n}\n"
+  },
+  {
+    "name": "odt-rtf-kerning-courier-true",
+    "sha256": "18865253910dce03329b94b0f10bb2b807ebd35fd0f9046b674af5c15ebe461d",
+    "font": "Courier New",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": 1
+      }
+    ],
+    "previousRtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff1{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}{\\f3 Cambria;}{\\f4 Calibri;}}\n{\\colortbl;\\red34\\green34\\blue34;}\n\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margtsxn1080\\margrsxn1080\\margbsxn1080\n{\\pard\\plain\\f2\\fs24\\ql \\sl240\\slmult1 \\sb0 \\sa0 \\li0\\ri0\\fi0 {\\b0\\i0\\fs24\\f2 \\cf1 AVATAR To WA Ta AV.}\\par}\n}\n"
+  },
+  {
+    "name": "odt-rtf-kerning-arial-mixed-false-true",
+    "sha256": "e257f73c9b599d68b7598743ce011599f67177359612a8f35a273220fa95a629",
+    "font": "Arial",
+    "runs": [
+      {
+        "text": "AV ",
+        "kerning": 0
+      },
+      {
+        "text": "AV",
+        "kerning": 1
+      },
+      {
+        "text": " AV.",
+        "kerning": 0
+      }
+    ],
+    "previousRtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff1{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}{\\f3 Cambria;}{\\f4 Calibri;}}\n{\\colortbl;\\red34\\green34\\blue34;}\n\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margtsxn1080\\margrsxn1080\\margbsxn1080\n{\\pard\\plain\\f0\\fs24\\ql \\sl240\\slmult1 \\sb0 \\sa0 \\li0\\ri0\\fi0 {\\b0\\i0\\fs24\\f0 \\cf1 AV }{\\b0\\i0\\fs24\\f0 \\cf1 AV}{\\b0\\i0\\fs24\\f0 \\cf1  AV.}\\par}\n}\n"
+  },
+  {
+    "name": "odt-rtf-kerning-arial-mixed-true-false",
+    "sha256": "f95d71ce5c27e5e3c61f9278d8db81c7c197e26475172f7b8906a6823a6f017e",
+    "font": "Arial",
+    "runs": [
+      {
+        "text": "AV ",
+        "kerning": 1
+      },
+      {
+        "text": "AV",
+        "kerning": 0
+      },
+      {
+        "text": " AV.",
+        "kerning": 1
+      }
+    ],
+    "previousRtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff1{\\fonttbl{\\f0 Arial;}{\\f1 Times New Roman;}{\\f2 Courier New;}{\\f3 Cambria;}{\\f4 Calibri;}}\n{\\colortbl;\\red34\\green34\\blue34;}\n\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margtsxn1080\\margrsxn1080\\margbsxn1080\n{\\pard\\plain\\f0\\fs24\\ql \\sl240\\slmult1 \\sb0 \\sa0 \\li0\\ri0\\fi0 {\\b0\\i0\\fs24\\f0 \\cf1 AV }{\\b0\\i0\\fs24\\f0 \\cf1 AV}{\\b0\\i0\\fs24\\f0 \\cf1  AV.}\\par}\n}\n"
+  }
+]

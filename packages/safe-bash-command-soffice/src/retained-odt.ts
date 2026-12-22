@@ -931,13 +931,13 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           if (attribute === "text:reference-format" && part.range.length <= 32) for await (const bytes of xml.value(part.range, true)) format += decoder.decode(bytes);
         }
         const target = tag === "text:bookmark-ref"
-          ? format === "text" && reference
+          ? (format === "text" || format === "page") && reference
           : format === "value" && reference && await sequenceReferences?.targets.get(reference);
         if (!target || !target.size) continue;
         await markup("<w:r>"); await runProperties(token.range.start);
         await markup('<w:fldChar w:fldCharType="begin"/></w:r><w:r>');
         await runProperties(token.range.start);
-        await markup('<w:instrText xml:space="preserve"> REF ');
+        await markup(`<w:instrText xml:space="preserve"> ${format === "page" ? "PAGEREF" : "REF"} `);
         await add(await escaped(target, true));
         await markup(' \\h </w:instrText></w:r><w:r>');
         await runProperties(token.range.start);

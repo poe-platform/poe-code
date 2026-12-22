@@ -30,9 +30,9 @@ async function convert(input: Uint8Array) {
   } finally {await fs.destroy();}
 }
 
-// Recorded WASM semantics: REF keeps its original cache and links to the ordinary
+// Recorded WASM semantics: REF/PAGEREF keep the original cache and link to the ordinary
 // point or range bookmark. Plain controls have neither fields nor bookmarks.
-for (const expected of reference.cases) it(`preserves bookmark text references (${expected.id})`, async () => {
+for (const expected of reference.cases) it(`preserves bookmark references (${expected.id})`, async () => {
   const body = await convert(fixture(expected.id));
   const paragraphs = body.filter(node => node.localName === "p");
   const fields: {paragraph: number; start: number; instruction: string; result: string}[] = [];
@@ -44,7 +44,7 @@ for (const expected of reference.cases) it(`preserves bookmark text references (
         const kind = attr(child, "fldCharType");
         if (kind === "begin") {assert.equal(field, undefined); field = {paragraph, start: text.length, instruction: "", result: ""}; separated = false;}
         if (kind === "separate") {assert.ok(field); separated = true;}
-        if (kind === "end") {assert.ok(field); assert.ok(separated); if (field.instruction.trim().startsWith("REF ")) fields.push(field); field = undefined;}
+        if (kind === "end") {assert.ok(field); assert.ok(separated); fields.push(field); field = undefined;}
         assert.equal(attr(child, "fldLock"), undefined);
       }
       if (child.localName === "instrText") {assert.ok(field); field.instruction += child.text;}
@@ -76,7 +76,7 @@ it("preserves repeated and empty bookmark reference caches without formatting", 
 });
 
 it("leaves other reference formats and missing names as cached text", async () => {
-  const body = await convert(document('<text:p><text:bookmark text:name="target"/><text:bookmark-ref text:ref-name="target" text:reference-format="page">99</text:bookmark-ref><text:bookmark-ref text:reference-format="text">Old</text:bookmark-ref></text:p>'));
+  const body = await convert(document('<text:p><text:bookmark text:name="target"/><text:bookmark-ref text:ref-name="target" text:reference-format="direction">99</text:bookmark-ref><text:bookmark-ref text:reference-format="text">Old</text:bookmark-ref></text:p>'));
   assert.ok(!body.some(node => node.localName === "instrText"));
   assert.equal(body.filter(node => node.localName === "t").map(node => node.text).join(""), "99Old");
 });
@@ -95,15 +95,16 @@ it("escapes bookmark names and caches across bounded storage chunks", async t =>
   assert.equal(body.filter(node => node.localName === "t").map(node => node.text).join(""), cached);
 });
 
+for (const format of ["text", "page"] as const)
 for (const mode of ["storage failure", "cancel field", "cancel publication"] as const)
-it(`keeps bookmark references atomic and releases scratch storage on ${mode}`, async t => {
+it(`keeps bookmark ${format} references atomic and releases scratch storage on ${mode}`, async t => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = fixture("odt-docx-bookmark-ref-text-arial-range"), saved = encode("previous DOCX"), scratch = new Set<unknown>();
+  const input = fixture(`odt-docx-bookmark-ref-${format}-arial-range`), saved = encode("previous DOCX"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
     assert.ok(bytes.length <= 16384);
-    if (decode(bytes).includes("> REF ")) {
+    if (decode(bytes).includes(format === "page" ? "> PAGEREF " : "> REF ")) {
       reached = true;
       if (mode === "storage failure") throw failure;
       if (mode === "cancel field") controller.abort(failure);

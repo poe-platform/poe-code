@@ -357,6 +357,363 @@
           ]
         }
       ]
+    },
+    {
+      "id": "odt-docx-bookmark-ref-page-arial-plain",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "See Plain body now",
+        "Destination",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": [],
+      "reopened": [
+        "DocStart See Plain body now",
+        "Destination DocEnd"
+      ],
+      "links": []
+    },
+    {
+      "id": "odt-docx-bookmark-ref-page-arial-point",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "See 99 now",
+        "Destination",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 4,
+          "instruction": " PAGEREF AuditMark \\h ",
+          "result": "99"
+        }
+      ],
+      "bookmarks": [
+        {
+          "tag": "bookmarkStart",
+          "paragraph": 2,
+          "offset": 0,
+          "attrs": {
+            "id": "0",
+            "name": "AuditMark"
+          }
+        },
+        {
+          "tag": "bookmarkEnd",
+          "paragraph": 2,
+          "offset": 0,
+          "attrs": {
+            "id": "0"
+          }
+        }
+      ],
+      "reopened": [
+        "DocStart See 2 now",
+        "Destination DocEnd"
+      ],
+      "links": [
+        {
+          "kind": 1,
+          "page": 1,
+          "to": [
+            54.0,
+            54.0
+          ]
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-bookmark-ref-page-arial-range",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "See 99 now",
+        "Destination",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 4,
+          "instruction": " PAGEREF AuditMark \\h ",
+          "result": "99"
+        }
+      ],
+      "bookmarks": [
+        {
+          "tag": "bookmarkStart",
+          "paragraph": 2,
+          "offset": 0,
+          "attrs": {
+            "id": "0",
+            "name": "AuditMark"
+          }
+        },
+        {
+          "tag": "bookmarkEnd",
+          "paragraph": 2,
+          "offset": 11,
+          "attrs": {
+            "id": "0"
+          }
+        }
+      ],
+      "reopened": [
+        "DocStart See 2 now",
+        "Destination DocEnd"
+      ],
+      "links": [
+        {
+          "kind": 1,
+          "page": 1,
+          "to": [
+            54.0,
+            54.0
+          ]
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-bookmark-ref-page-times-plain",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "See Plain body now",
+        "Destination",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": [],
+      "reopened": [
+        "DocStart See Plain body now",
+        "Destination DocEnd"
+      ],
+      "links": []
+    },
+    {
+      "id": "odt-docx-bookmark-ref-page-times-point",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "See 99 now",
+        "Destination",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 4,
+          "instruction": " PAGEREF AuditMark \\h ",
+          "result": "99"
+        }
+      ],
+      "bookmarks": [
+        {
+          "tag": "bookmarkStart",
+          "paragraph": 2,
+          "offset": 0,
+          "attrs": {
+            "id": "0",
+            "name": "AuditMark"
+          }
+        },
+        {
+          "tag": "bookmarkEnd",
+          "paragraph": 2,
+          "offset": 0,
+          "attrs": {
+            "id": "0"
+          }
+        }
+      ],
+      "reopened": [
+        "DocStart See 2 now",
+        "Destination DocEnd"
+      ],
+      "links": [
+        {
+          "kind": 1,
+          "page": 1,
+          "to": [
+            54.0,
+            54.0
+          ]
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-bookmark-ref-page-times-range",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "See 99 now",
+        "Destination",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 4,
+          "instruction": " PAGEREF AuditMark \\h ",
+          "result": "99"
+        }
+      ],
+      "bookmarks": [
+        {
+          "tag": "bookmarkStart",
+          "paragraph": 2,
+          "offset": 0,
+          "attrs": {
+            "id": "0",
+            "name": "AuditMark"
+          }
+        },
+        {
+          "tag": "bookmarkEnd",
+          "paragraph": 2,
+          "offset": 11,
+          "attrs": {
+            "id": "0"
+          }
+        }
+      ],
+      "reopened": [
+        "DocStart See 2 now",
+        "Destination DocEnd"
+      ],
+      "links": [
+        {
+          "kind": 1,
+          "page": 1,
+          "to": [
+            54.0,
+            54.0
+          ]
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-bookmark-ref-page-courier-plain",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "See Plain body now",
+        "Destination",
+        "DocEnd"
+      ],
+      "fields": [],
+      "bookmarks": [],
+      "reopened": [
+        "DocStart See Plain body now",
+        "Destination DocEnd"
+      ],
+      "links": []
+    },
+    {
+      "id": "odt-docx-bookmark-ref-page-courier-point",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "See 99 now",
+        "Destination",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 4,
+          "instruction": " PAGEREF AuditMark \\h ",
+          "result": "99"
+        }
+      ],
+      "bookmarks": [
+        {
+          "tag": "bookmarkStart",
+          "paragraph": 2,
+          "offset": 0,
+          "attrs": {
+            "id": "0",
+            "name": "AuditMark"
+          }
+        },
+        {
+          "tag": "bookmarkEnd",
+          "paragraph": 2,
+          "offset": 0,
+          "attrs": {
+            "id": "0"
+          }
+        }
+      ],
+      "reopened": [
+        "DocStart See 2 now",
+        "Destination DocEnd"
+      ],
+      "links": [
+        {
+          "kind": 1,
+          "page": 1,
+          "to": [
+            54.0,
+            54.0
+          ]
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-bookmark-ref-page-courier-range",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "See 99 now",
+        "Destination",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "paragraph": 1,
+          "start": 4,
+          "instruction": " PAGEREF AuditMark \\h ",
+          "result": "99"
+        }
+      ],
+      "bookmarks": [
+        {
+          "tag": "bookmarkStart",
+          "paragraph": 2,
+          "offset": 0,
+          "attrs": {
+            "id": "0",
+            "name": "AuditMark"
+          }
+        },
+        {
+          "tag": "bookmarkEnd",
+          "paragraph": 2,
+          "offset": 11,
+          "attrs": {
+            "id": "0"
+          }
+        }
+      ],
+      "reopened": [
+        "DocStart See 2 now",
+        "Destination DocEnd"
+      ],
+      "links": [
+        {
+          "kind": 1,
+          "page": 1,
+          "to": [
+            54.0,
+            54.0
+          ]
+        }
+      ]
     }
   ]
 }

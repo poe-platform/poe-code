@@ -1027,6 +1027,7 @@ export interface SavedVariable {
   exported: boolean;
   readOnly?: boolean;
   getopts?: GetoptsBinding;
+  dirstackDisabled?: boolean;
   superseded?: boolean;
   functionPrefix?: boolean;
   evalLocalDepth?: number;
@@ -2055,7 +2056,7 @@ export function exportedEnvironment(state: State): Record<string, string> {
 export function saveVariable(state: State, name: string): SavedVariable {
   const monitor = stateMonitor(state);
   const heldValue = state.variables[name] !== undefined ? monitor?.values.hold(name, state.variables[name]!) : undefined;
-  return { attributes: state.variableAttributes?.get(name), value: state.variables[name], ...(heldValue ? { heldValue } : {}), exported: state.exported.has(name), readOnly: state.readonlyVariables?.has(name) ?? false, ...(name === "OPTIND" ? { getopts: cloneGetoptsBinding(state) } : {}) };
+  return { attributes: state.variableAttributes?.get(name), value: state.variables[name], ...(heldValue ? { heldValue } : {}), exported: state.exported.has(name), readOnly: state.readonlyVariables?.has(name) ?? false, ...(name === "OPTIND" ? { getopts: cloneGetoptsBinding(state) } : {}), ...(name === "DIRSTACK" ? { dirstackDisabled: state.dirstackDisabled ?? false } : {}) };
 }
 
 export function hasActiveVariableAttributes(state: State): boolean {
@@ -2118,6 +2119,7 @@ export function tryRestoreVariableSync(state: State, name: string, saved: SavedV
     if (name === "OPTIND" && saved.getopts) {
       state.getopts = { cursor: cloneGetoptsState(saved.getopts.cursor) };
     }
+    if (saved.dirstackDisabled !== undefined) state.dirstackDisabled = saved.dirstackDisabled;
     if (saved.readOnly) { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(name); }
     else state.readonlyVariables?.delete(name);
   } finally {
@@ -2154,7 +2156,8 @@ export async function restoreVariable(state: State, name: string, saved: SavedVa
     if (saved.readOnly || !typed.scalarLegacy || name === "OPTIND") {
       if (saved.readOnly) { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(name); } else state.readonlyVariables?.delete(name);
     }
-    if (name === "OPTIND" && saved.getopts) state.getopts = saved.getopts;});
+    if (name === "OPTIND" && saved.getopts) state.getopts = saved.getopts;
+    if (saved.dirstackDisabled !== undefined) state.dirstackDisabled = saved.dirstackDisabled;});
   typed.watch.close();
   await released;
   await typed.owner.close();
@@ -11866,7 +11869,7 @@ export class Runtime {
             } finally { try { await shadow?.release(); await operation.close(); } finally { holding.release(); } }
           } else if (guestArrays(state)) await this.prepareVariable(state, name, saved);
           if (locals instanceof LocalVariables && !assignments.has(name) && !typedSavedVariables.has(saved)
-            && saved.value === undefined && saved.attributes === undefined && !saved.exported && !saved.readOnly && !saved.getopts) {
+            && saved.value === undefined && saved.attributes === undefined && !saved.exported && !saved.readOnly && !saved.getopts && saved.dirstackDisabled === undefined) {
             locals.setUnset(name);
           } else locals!.set(name, saved);
           if (shadowReadonly) state.readonlyVariables?.delete(name);

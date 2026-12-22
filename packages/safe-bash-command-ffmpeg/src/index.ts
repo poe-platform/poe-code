@@ -1,4 +1,5 @@
 import { openAmovie } from "./amovie.js";
+import { paceAudioInput } from "./input-pacing.js";
 import { parseMovie, repairMovieTimestamps } from "./movie.js";
 import { excludeColors } from "./noformat-colors.js";
 import { applyFramePermissions } from "./perms.js";
@@ -12035,6 +12036,8 @@ function inputTrackEnabled(track: MediaTrack, input: InputSpec): boolean {
 }
 
 interface InputSpec {
+  readonly readrate?: number;
+  readonly readrateInitialBurst?: number;
   readonly movieLoop?: number;
   readonly movieDiscontinuity?: number;
   readonly movieSeekPoint?: number;
@@ -12158,6 +12161,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       }
 
       const inputs: InputSpec[] = [];
+      let pendingReadrate = 0;
+      let pendingRealtime = false;
+      let pendingReadrateInitialBurst = 0;
+      let readrateStarted: number | undefined;
       let pendingDumpAttachments: [string, string][] = [];
       const dumpedInputs = new Set<InputSpec>();
       let pendingFormat: string | undefined;
@@ -13299,7 +13306,16 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${arg} must precede an input\n`), context.signal);
               return { exitCode: 234 };
             }
-            // In-memory processing preserves media timing without wall-clock throttling.
+            if (arg === "-re") pendingRealtime = true;
+            else pendingReadrate = rate;
+          } else if (arg === "-readrate_initial_burst") {
+            const value = args[++i];
+            const burst = value?.trim() ? Number(value) : NaN;
+            if (!Number.isFinite(burst) || i >= lastInputIndex) {
+              await writeBytes(context.stderr, encodeUtf8("ffmpeg: -readrate_initial_burst requires a finite number before an input\n"), context.signal);
+              return { exitCode: 234 };
+            }
+            pendingReadrateInitialBurst = burst;
           } else if (arg === "-hide_banner" || arg === "-nostdin" || arg === "-stats" || arg === "-nostats") {
             // no-op
           } else if (arg === "-f") {
@@ -13632,8 +13648,18 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 encodeUtf8(`ffmpeg: Unknown input format: '${pendingFormat}' (AST not registered)\nError opening input file ${path}.\n`), context.signal);
               return { exitCode: 234 };
             }
+            const readrate = pendingReadrate || (pendingRealtime ? 1 : 0);
+            if (readrate && pendingReadrateInitialBurst < 0) {
+              await writeBytes(context.stderr, encodeUtf8("ffmpeg: -readrate_initial_burst must be non-negative\n"), context.signal);
+              return { exitCode: 234 };
+            }
+            if (!readrate && pendingReadrateInitialBurst && logLevel >= 24) {
+              await writeBytes(context.stderr, encodeUtf8("ffmpeg: Option -readrate_initial_burst ignored since neither -readrate nor -re were given\n"), context.signal);
+            }
             inputs.push({
               stripAudio, stripVideo, stripSubtitles, stripData,
+              readrate,
+              readrateInitialBurst: pendingReadrateInitialBurst || 0.5,
               channelLayout: pendingChannelLayout,
               guessLayoutMax: pendingChannelLayout ? undefined : pendingGuessLayoutMax,
               dumpAttachments: pendingDumpAttachments,
@@ -13680,6 +13706,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               startNumberRange: pendingStartNumberRange
             });
             stripAudio = false; stripVideo = false; stripSubtitles = false; stripData = false;
+            pendingReadrate = 0;
+            pendingRealtime = false;
+            pendingReadrateInitialBurst = 0;
             pendingDumpAttachments = [];
             pendingGuessLayoutMax = undefined;
             pendingChannelLayout = undefined;
@@ -15213,6 +15242,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             const inputChapterOffsets: number[] = [];
             let demuxExitCode = 0;
             let filterInvalidData = false;
+            if (inputs.some(input => input.readrate)) readrateStarted ??= performance.now();
             for (const inp of inputs) {
               await yieldTurn(context.signal);
               context.signal.throwIfAborted();
@@ -15542,6 +15572,11 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               }
               if (inp.streamLoop === -1 && !subtitleLoopFailure) {
                 doc = loopToOutputEnd(doc, outputDuration === undefined ? outputTo : (outputSs ?? 0) + outputDuration, budget);
+              }
+              if (inp.readrate && !inp.stripAudio) {
+                await paceAudioInput(doc, inp.readrate, readrateStarted!,
+                  outputDuration === undefined ? outputTo ?? Infinity : (outputSs ?? 0) + outputDuration,
+                  budget, context.signal, inp.readrateInitialBurst);
               }
               if (subtitleCodec !== "copy") doc = validateSubtitleText(doc, exitOnError, inp.subtitleCharencModes);
               // Input timestamp scaling includes the offset, after seeking and before filtering.

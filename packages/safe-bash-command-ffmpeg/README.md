@@ -13,6 +13,7 @@ flowchart LR
 | Task                      | Use                                                     |
 | ------------------------- | ------------------------------------------------------- |
 | List named colors | `ffmpeg -hide_banner -colors` (140 supported names with their `#RRGGBB` values) |
+| Set the initial audio input burst | `-readrate 1 -readrate_initial_burst 0.25 -i /input.wav` allows a quarter-second of audio before pacing. Zero selects the default half-second allowance; without `-readrate` or `-re`, the burst is ignored. |
 | Accept legacy audio drift options | `-adrift_threshold 0.1` consumes its argument without changing audio, matching FFmpeg 7's deprecated option; it does not enable drift correction. |
 | List portable bitstream filters | `ffmpeg -hide_banner -bsfs` (packet filters, separate from the audio/video `-filters` catalog) |
 | List portable devices | `ffmpeg -hide_banner -devices` (empty inventory; no host device access) |
@@ -70,6 +71,7 @@ flowchart LR
 | Combine YUV444P planes | `-vf "mergeplanes=format=yuv444p:map0p=2:map1p=0:map2p=1"` reorders one input; `-filter_complex "[0:v][1:v]mergeplanes=format=yuv444p:map0s=1:map0p=1:map1s=0:map1p=2:map2s=1:map2p=0[v]" -map "[v]"` copies stream 1 U → Y, stream 0 V → U, and stream 1 Y → V without conversion. Use `format=yuva444p:map3s=3:map3p=2` with four inputs to copy the fourth input’s V plane into alpha. Inputs must have matching dimensions, frame counts, and timing. |
 | Merge a grayscale matte into alpha | `-filter_complex "[0:v][1:v]alphamerge=ts_sync_mode=nearest[v]" -map "[v]"` preserves main RGB and selects the nearest matte timestamp (earlier on ties). Gray8, gray10le, gray16le/be and grayf32le mattes are converted to 8-bit alpha before synchronization. The default selects the preceding matte; remaining matte timestamps repeat the final main picture. |
 | Select an input           | `ffmpeg -i /input.wav /output.wav`                      |
+| Pace local audio input | `ffmpeg -re -i /input.wav /output.wav` reads at native speed after a 0.5-second initial burst; `-readrate 2` reads at twice that rate. A nonzero `-readrate` takes precedence over `-re`. Pacing remains cancellable and subject to execution budgets. |
 | Read WAV audio beyond its declared length | `ffmpeg -ignore_length yes -i /input.wav -c:a copy /output.wav` (`true`/`false`, `yes`/`no`, `on`/`off`, or `1`/`0`; words are case-insensitive) |
 | Render stereo into a speaker layout | `ffmpeg -i /stereo.wav -af surround=chl_out=6.1 /surround.wav` (mono, stereo, 2.1, 3.0, 4.0, quad, 5.0, 5.1, 6.1 and 7.1) |
 | Expand 2.1 while retaining its LFE | `ffmpeg -i /input-2.1.wav -af surround=chl_in=2.1:chl_out=7.1 /surround.wav` |

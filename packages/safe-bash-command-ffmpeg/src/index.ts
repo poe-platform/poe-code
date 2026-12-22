@@ -12614,6 +12614,14 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               return { exitCode: 234 };
             }
             maxErrorRate = Math.fround(rate);
+          } else if (arg === "-dts_error_threshold") {
+            const value = args[++i];
+            const threshold = value?.trim() ? Number(value) : NaN;
+            if (!Number.isFinite(threshold) || Math.abs(threshold) > 3.4028234663852886e38) {
+              await writeBytes(context.stderr, encodeUtf8("ffmpeg: Invalid value for -dts_error_threshold\n"), context.signal);
+              return { exitCode: 234 };
+            }
+            // Continuous rawvideo timestamps need no DTS error correction.
           } else if (arg === "-xerror") {
             exitOnError = true;
           } else if (arg === "-allowed_extensions") {

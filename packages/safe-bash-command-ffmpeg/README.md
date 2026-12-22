@@ -19,6 +19,7 @@ flowchart LR
 | Set the initial audio input burst | `-readrate 1 -readrate_initial_burst 0.25 -i /input.wav` allows a quarter-second of audio before pacing. Zero selects the default half-second allowance; without `-readrate` or `-re`, the burst is ignored. |
 | Accept legacy audio drift options | `-adrift_threshold 0.1` consumes its argument without changing audio, matching FFmpeg 7's deprecated option; it does not enable drift correction. |
 | Accept legacy QP histogram options | `-qphist` emits a deprecation warning without changing media output, matching FFmpeg 7's no-effect option. |
+| Accept a DTS error threshold | `-dts_error_threshold 5` accepts a finite floating-point threshold and preserves continuous rawvideo frames. Timestamp discontinuity correction is not implemented. |
 | List portable bitstream filters | `ffmpeg -hide_banner -bsfs` (packet filters, separate from the audio/video `-filters` catalog) |
 | List portable devices | `ffmpeg -hide_banner -devices` (empty inventory; no host device access) |
 | Show the portable package license | `ffmpeg -hide_banner -L` |

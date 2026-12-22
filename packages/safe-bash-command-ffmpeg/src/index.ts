@@ -10868,6 +10868,7 @@ export function evalSyncFfmpeg(
     let stripVideo = false;
     let stripSubtitles = false;
     let stripData = false;
+    let pendingDiscard: [string, boolean][] = [];
     let shortest = false;
     let writeHeader = true;
     let writeXing = true;
@@ -11206,6 +11207,7 @@ export function evalSyncFfmpeg(
         if (pendingSubtitleDecoder !== undefined && !astPlugins.some(plugin => plugin.canDemux && plugin.supportedSubtitleCodecs?.includes(pendingSubtitleDecoder!))) return undefined;
         inputs.push({
           stripAudio, stripVideo, stripSubtitles, stripData,
+          discard: pendingDiscard,
           path: args[++i] ?? "",
           format: pendingFormat,
           subtitleDecoder: pendingSubtitleDecoder,
@@ -11236,6 +11238,7 @@ export function evalSyncFfmpeg(
         });
         pendingSubtitleDecoder = undefined;
         stripAudio = false; stripVideo = false; stripSubtitles = false; stripData = false;
+        pendingDiscard = [];
         audioRateOptions = []; audioChannelOptions = [];
         pendingSampleRate = undefined;
         pendingTimestampScales = [];
@@ -11289,6 +11292,11 @@ export function evalSyncFfmpeg(
       else if (arg === "-an") stripAudio = true;
       else if (arg === "-vn") stripVideo = true;
       else if (arg === "-sn") stripSubtitles = true;
+      else if (arg === "-discard" || arg.startsWith("-discard:")) {
+        const value = args[++i];
+        if (i >= lastInputIndex) return undefined;
+        pendingDiscard.push(parseInputDiscard(arg, value));
+      }
       else if (arg === "-dn") stripData = true;
       else if (arg === "-shortest") shortest = true;
       else if (arg === "-frames" || arg.startsWith("-frames:") || arg === "-vframes" || arg === "-aframes") {
@@ -11708,7 +11716,7 @@ export function evalSyncFfmpeg(
       // Input timestamp scaling includes the offset, after seeking and before filtering.
       // Slicing clamps negative seeks to zero; retain their requested timeline origin.
       doc = shiftTimestamps(doc, (inp.timestampOffset ?? 0) - (copyTimestamps ? 0 : Math.min(0, startSeconds ?? 0)), budget);
-      doc = { ...doc, tracks: doc.tracks.filter(track => inputTrackEnabled(track, inp)) };
+      doc = { ...doc, tracks: selectInputTracks(doc.tracks, inp) };
       loadedDocs.push(scaleInputTimestamps(doc, inp.timestampScales, budget));
     }
 
@@ -12050,9 +12058,25 @@ function matchesImageGlob(pattern: string, name: string, budget: MediaBudgetTrac
   return positions.has(characters.length);
 }
 
-function inputTrackEnabled(track: MediaTrack, input: InputSpec): boolean {
-  return !(input.stripAudio && track.type === "audio" || input.stripVideo && track.type === "video" ||
-    input.stripSubtitles && track.type === "subtitle" || input.stripData && track.type === "data");
+function parseInputDiscard(arg: string, value: string | undefined): [string, boolean] {
+  const specifier = arg === "-discard" ? "" : arg.slice(9);
+  metadataMapTracks([], specifier);
+  if (!["all", "48", "none", "-16", "default", "0"].includes(value ?? "")) {
+    throw new Error(`Unsupported discard value '${value}': expected all, none or default`);
+  }
+  return [specifier, value === "all" || value === "48"];
+}
+
+function selectInputTracks(tracks: readonly MediaTrack[], input: InputSpec): MediaTrack[] {
+  const discarded = new Set<MediaTrack>();
+  for (const [specifier, discard] of input.discard ?? []) {
+    for (const track of metadataMapTracks(tracks, specifier)) {
+      if (discard) discarded.add(track);
+      else discarded.delete(track);
+    }
+  }
+  return tracks.filter(track => !discarded.has(track) && !(input.stripAudio && track.type === "audio" || input.stripVideo && track.type === "video" ||
+    input.stripSubtitles && track.type === "subtitle" || input.stripData && track.type === "data"));
 }
 
 interface InputSpec {
@@ -12065,6 +12089,7 @@ interface InputSpec {
   readonly stripVideo: boolean;
   readonly stripSubtitles: boolean;
   readonly stripData: boolean;
+  readonly discard?: readonly [string, boolean][];
   readonly videoDecoder?: string | undefined;
   readonly subtitleDecoder?: string | undefined;
   readonly channelLayout?: string | undefined;
@@ -12424,6 +12449,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         let stripVideo = false;
         let stripSubtitles = false;
         let stripData = false;
+        let pendingDiscard: [string, boolean][] = [];
         let shortest = false;
         let writeHeader = true;
         let writeXing = true;
@@ -13805,6 +13831,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             }
             inputs.push({
               stripAudio, stripVideo, stripSubtitles, stripData,
+              discard: pendingDiscard,
               readrate,
               readrateInitialBurst: pendingReadrateInitialBurst || 0.5,
               channelLayout: pendingChannelLayout,
@@ -13853,6 +13880,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               startNumberRange: pendingStartNumberRange
             });
             stripAudio = false; stripVideo = false; stripSubtitles = false; stripData = false;
+            pendingDiscard = [];
             pendingReadrate = 0;
             pendingRealtime = false;
             pendingReadrateInitialBurst = 0;
@@ -13969,6 +13997,15 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             stripVideo = true;
           } else if (arg === "-sn") {
             stripSubtitles = true;
+          } else if (arg === "-discard" || arg.startsWith("-discard:")) {
+            const value = args[++i];
+            try {
+              if (i >= lastInputIndex) throw new Error("discard is an input option; place it before -i");
+              pendingDiscard.push(parseInputDiscard(arg, value));
+            } catch (error) {
+              await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${(error as Error).message}\n`), context.signal);
+              return { exitCode: 1 };
+            }
           } else if (arg === "-dn") {
             stripData = true;
           } else if (arg === "-shortest") {
@@ -15764,7 +15801,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             // Keep original stream ordinals for explicit maps, including disabled streams.
             const inputTracks = loadedDocs.map(doc => doc.tracks);
             for (const [index, doc] of loadedDocs.entries()) {
-              loadedDocs[index] = { ...doc, tracks: doc.tracks.filter(track => inputTrackEnabled(track, inputs[index]!)) };
+              loadedDocs[index] = { ...doc, tracks: selectInputTracks(doc.tracks, inputs[index]!) };
             }
 
             if (outPlugin?.id === "image2" && outputStartNumber !== undefined && outputStartNumber > 2147483647) {
@@ -17153,7 +17190,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 } else if (index !== undefined) {
                   matches = matches.filter((_, i) => i === Number(index));
                 }
-                matches = matches.filter(track => !("samples" in track) || inputTrackEnabled(track, inputs[inputIdx]!));
+                matches = matches.filter(track => !("samples" in track) || loadedDocs[inputIdx]!.tracks.includes(track));
                 if ((matches.length === 0 || (exclude && !mapped)) && !optional) {
                   await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Stream map '${clean}' matches no streams.\nTo ignore this, add a trailing '?' to the map.\n`), context.signal);
                   return { exitCode: 234 };

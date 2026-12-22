@@ -113,6 +113,7 @@ flowchart LR
 | Transition between clips | `ffmpeg -i /a.mp4 -i /b.mp4 -filter_complex "[0:v][1:v]xfade=transition=slideright:duration=1:offset=2" /joined.mp4` |
 | Encode quality-based MP3 | `ffmpeg -i /input.wav -c:a libmp3lame -q:a 2 /output.mp3` |
 | Write a dash-prefixed filename | `ffmpeg -i /input.wav -- -output.wav` (later options resume normally) |
+| Discard input subtitles | `ffmpeg -discard:s all -i /input.mkv -map 0 -c copy /output.mkv` removes subtitles even from explicit maps. Supports stream types and indexes, with `all`, `none`, and `default` (or `48`, `-16`, and `0`); the last matching selection wins and resets at the next input. |
 | Choose overwrite behavior | `ffmpeg -y -i /input.wav /output.wav`                   |
 | Tune H.264 video | `ffmpeg -i /input.mp4 -c:v libx264 -preset fast -tune film -crf 23 -level:v 3.0 -pix_fmt yuv444p /output.mp4` |
 | Reorient an equirectangular panorama | `-vf "v360=input=equirect:output=equirect:interp=nearest:yaw=90"` (8-bit GBRP; one active orientation: `h_flip`, `v_flip`, `ih_flip`, `iv_flip`, `d_flip`, `yaw=90/180`, `pitch=180`, or `roll=180`; exact pixel turns require width divisible by 4 for yaw 90, or by 2 for depth flips and half turns; preserves frames and timing) |

@@ -25921,7 +25921,7 @@ test("XPath continues path steps after attributes and text nodes", async () => {
         assert.deepEqual([b.exitCode, b.stdout], [a.exitCode, a.stdout], cmd);
         if (file === "missing") {
           assert.deepEqual([a.exitCode, a.stdout], [1, ""], cmd);
-          assert.equal(a.stderr, "xmllint: ENOENT: no such file or directory, lookup '/missing'\n");
+          assert.equal(a.stderr, 'warning: failed to load external entity "missing"\n');
           assert.equal(b.stderr, "xmllint: ENOENT: no such file or directory, readStream '/missing'\n");
         } else assert.equal(b.stderr, a.stderr, cmd);
       }

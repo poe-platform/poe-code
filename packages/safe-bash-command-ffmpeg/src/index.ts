@@ -11296,6 +11296,10 @@ export function evalSyncFfmpeg(
         if (i < lastInputIndex) pendingSubtitleDecoder = value;
         else subtitleCodec = value;
       }
+      else if (arg === "-dcodec") {
+        const value = args[++i];
+        if (i < lastInputIndex || value !== "copy") return undefined;
+      }
       else if (arg === "-an") stripAudio = true;
       else if (arg === "-vn") stripVideo = true;
       else if (arg === "-sn") stripSubtitles = true;
@@ -14058,6 +14062,14 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             const value = args[++i];
             if (i < lastInputIndex) pendingSubtitleDecoder = value;
             else subtitleCodec = value;
+          } else if (arg === "-dcodec") {
+            const value = args[++i];
+            if (i < lastInputIndex || value !== "copy") {
+              await writeBytes(context.stderr, encodeUtf8(value === undefined
+                ? "ffmpeg: Missing argument for option 'dcodec'\n"
+                : `ffmpeg: Unknown ${i < lastInputIndex ? "decoder" : "encoder"} '${value}'\n`), context.signal);
+              return { exitCode: 1 };
+            }
           } else if (arg === "-an") {
             stripAudio = true;
           } else if (arg === "-vn") {

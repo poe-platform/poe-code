@@ -452,7 +452,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
     }
     let placeholderEnd = -1, textControlEnd = -1;
-    let textControl: {value: SofficeSnapshot; description?: SofficeSnapshot | undefined} | undefined;
+    let textControl: {value: SofficeSnapshot; description?: SofficeSnapshot | undefined; checked?: boolean | undefined} | undefined;
     let contentControl: RetainedContentControl | undefined, contentControlEnd = -1;
     let formText = false;
     let documentField: {end: number; emitted: boolean; value: typeof blocks.documentTitle} | undefined;
@@ -581,7 +581,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (!textControl && token.kind === "start-name" && await index.name(token.range) === "content-control") {
         for await (const field of index.elements(at, end, ["content-control"], true)) {
           let editable = true;
-          for (const kind of ["checkbox", "combobox", "combo-box", "dropdown", "date", "picture"])
+          for (const kind of ["combobox", "combo-box", "dropdown", "date", "picture"])
             if (["true", "1"].includes(await attribute(field, kind) ?? "")) editable = false;
           if (!editable) break;
           // Retain the complete value before layout splits it into styled runs
@@ -607,7 +607,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             }
           }
           const alias = await index.attribute(field, "alias");
-          textControl = {value: await value.finish(), description: alias ? await retainXmlText(storage, xml.read(alias), signal, false) : undefined};
+          textControl = {value: await value.finish(), description: alias ? await retainXmlText(storage, xml.read(alias), signal, false) : undefined,
+            checked: ["true", "1"].includes(await attribute(field, "checkbox") ?? "") ? ["true", "1"].includes(await attribute(field, "checked") ?? "") : undefined};
           textControlEnd = field.end;
           break;
         }

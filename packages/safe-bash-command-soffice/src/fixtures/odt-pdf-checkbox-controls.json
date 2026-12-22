@@ -1,0 +1,55 @@
+{
+  "reference": "Recorded @matbee/libreoffice-converter 2.7.2 WASM ODT export; archive SHA-256 f603b84a99e3d29c9675b87835c7eaa15e7c08e5ba6aaebd9c843be7eb8937da. The shared PDF writer uses reader-compatible Off/Yes names for both states, including the unchecked reference with Unicode appearance names.",
+  "cases": [
+    {
+      "input": "checkbox-on.odt",
+      "sha256": "f5b87ce37b37391002ea698ab9847992a1e87ff99ad7ca671cfe50dcad3a5575",
+      "option": "default",
+      "widgets": []
+    },
+    {
+      "input": "checkbox-on.odt",
+      "sha256": "f5b87ce37b37391002ea698ab9847992a1e87ff99ad7ca671cfe50dcad3a5575",
+      "option": "forms-true",
+      "widgets": [
+        {
+          "name": "Widget",
+          "label": "Recipient checkbox-on",
+          "value": "Yes",
+          "flags": 0,
+          "rect": [
+            107.8489990234375,
+            72.9010009765625,
+            119.9010009765625,
+            84.948974609375
+          ]
+        }
+      ]
+    },
+    {
+      "input": "checkbox-off.odt",
+      "sha256": "ffec8edc4c2880b7f508325dc32adbe5fd01e446540afec7f561c33118a6473e",
+      "option": "default",
+      "widgets": []
+    },
+    {
+      "input": "checkbox-off.odt",
+      "sha256": "ffec8edc4c2880b7f508325dc32adbe5fd01e446540afec7f561c33118a6473e",
+      "option": "forms-true",
+      "widgets": [
+        {
+          "name": "Widget",
+          "label": "Recipient checkbox-off",
+          "value": "Off",
+          "flags": 0,
+          "rect": [
+            107.8489990234375,
+            72.9010009765625,
+            119.9010009765625,
+            84.948974609375
+          ]
+        }
+      ]
+    }
+  ]
+}

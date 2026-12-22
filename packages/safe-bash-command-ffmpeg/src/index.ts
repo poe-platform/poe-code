@@ -15526,13 +15526,17 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     for (const [index, branch] of videoSegment.branches.entries()) {
                       context.signal?.throwIfAborted();
                       const branchDiagnostics = { ...diagnostics };
-                      const frames = await applyVideoFilterChain(pads[index]!, branch.expression, budget, branchDiagnostics,
+                      let frames = await applyVideoFilterChain(pads[index]!, branch.expression, budget, branchDiagnostics,
                         filename => readInput(resolvePath(context.cwd, filename)), registry, context.signal);
+                      if (branch.output !== undefined && branchDiagnostics.frameRateScale !== undefined && branchDiagnostics.frameRateScale !== 1) {
+                        budget.allocateMemory(frames.length * 128);
+                        frames = await mapWork(frames, frame => {
+                          budget.checkCpu();
+                          return { ...frame, durationSeconds: frame.durationSeconds * branchDiagnostics.frameRateScale! };
+                        }, context.signal);
+                      }
                       if (branch.output !== undefined) selected.set(`[${branch.output}]`, { ...track,
-                        timescale: branchDiagnostics.timescale, samples: [],
-                        decodedVideoFrames: await mapWork(frames, frame => ({ ...frame,
-                          durationSeconds: frame.durationSeconds * (branchDiagnostics.frameRateScale ?? 1)
-                        }), context.signal),
+                        timescale: branchDiagnostics.timescale, samples: [], decodedVideoFrames: frames,
                         codecDescriptions: track.codecDescriptions.map(codec => ({ ...codec,
                           pixFmt: branchDiagnostics.pixelFormat, sarWidth: branchDiagnostics.sarWidth, sarHeight: branchDiagnostics.sarHeight })) });
                     }

@@ -602,7 +602,7 @@ export function encodeImage(
   const fmt = requested === "pnm" ? netpbmFormat(img.data16 ?? img.data) : requested;
 
   switch (fmt) {
-    case "fits": return encodeFitsImage(img);
+    case "fits": return encodeFitsImage(img, options.netpbmDepth);
     case "sixel": return { data: encodeSixelImage(img), format: "sixel", channels: 3 };
     case "psd":
     case "psb": return { data: encodePsdImage(img, fmt, options.psdCompression), format: fmt, channels: psdChannels(img) };

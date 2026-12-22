@@ -88,9 +88,24 @@ for (const runtime of ["TypeScript", "Rust"])
         assert.match(text, /<clipPath\b/);
         assert.match(text, /width="200pt" height="200pt"/);
         const images = [],
+          colors = [],
           parser = new SaxesParser();
         parser.on("opentag", (node) => {
           if (node.name === "image") images.push(node.attributes);
+          for (const value of [
+            node.attributes.fill,
+            ...(node.attributes.style ?? "").split(";").map(declaration =>
+              declaration.slice(declaration.indexOf(":") + 1).trim())
+          ]) {
+            if (typeof value !== "string" || !value.startsWith("rgb(") || !value.endsWith(")"))
+              continue;
+            colors.push(value.slice(4, -1).split(",").map(channel => {
+              channel = channel.trim();
+              return Math.round(channel.endsWith("%")
+                ? Number(channel.slice(0, -1)) * 255 / 100
+                : Number(channel));
+            }));
+          }
         });
         parser.write(text).close();
         const href = images[0].href ?? images[0]["xlink:href"];
@@ -98,8 +113,13 @@ for (const runtime of ["TypeScript", "Rust"])
         const bitmap = decodePng(Buffer.from(href.split(",")[1], "base64"));
         assert.deepEqual([bitmap.width, bitmap.height], [1, 1]);
         assert.deepEqual([...bitmap.data], [240, 120, 40, 255]);
-        for (const value of ["rgb(26,102,204)", "rgb(51,179,77)", "rgb(255,0,0)"])
-          assert.ok(text.includes(value), value);
+        // Cairo percentages retain fixed-point channel values; allow one byte of rounding.
+        for (const expected of [[26, 102, 204], [51, 179, 77], [255, 0, 0]])
+          assert.ok(
+            colors.some(actual => actual.length === 3 && actual.every((channel, index) =>
+              Math.abs(channel - expected[index]) <= 1)),
+            JSON.stringify({ expected, colors })
+          );
       }
     );
   }

@@ -82,6 +82,7 @@ flowchart LR
 | Copy raw video with the demuxer time base | `ffmpeg -f rawvideo -video_size 8x8 -pixel_format yuv420p -framerate 2 -i /in -copytb 1 -c copy -f rawvideo /out` preserves the input frame bytes. |
 | Pace local audio input | `ffmpeg -re -i /input.wav /output.wav` reads at native speed after a 0.5-second initial burst; `-readrate 2` reads at twice that rate. A nonzero `-readrate` takes precedence over `-re`. Pacing remains cancellable and subject to execution budgets. |
 | Read WAV audio beyond its declared length | `ffmpeg -ignore_length yes -i /input.wav -c:a copy /output.wav` (`true`/`false`, `yes`/`no`, `on`/`off`, or `1`/`0`; words are case-insensitive) |
+| Seek raw video from timestamp zero | `-seek_timestamp 0 -ss 0.5` and `-seek_timestamp 1 -ss 0.5`, placed before the input, select the same frame for zero-origin raw video. Nonzero input origins are not covered. |
 | Render stereo into a speaker layout | `ffmpeg -i /stereo.wav -af surround=chl_out=6.1 /surround.wav` (mono, stereo, 2.1, 3.0, 4.0, quad, 5.0, 5.1, 6.1 and 7.1) |
 | Expand 2.1 while retaining its LFE | `ffmpeg -i /input-2.1.wav -af surround=chl_in=2.1:chl_out=7.1 /surround.wav` |
 | Write raw G.726 audio | `ffmpeg -i /mono.wav -c:a g726 -b:a 32000 -f g726 /out.g726` (8000 Hz mono) |

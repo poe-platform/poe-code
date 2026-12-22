@@ -11142,6 +11142,10 @@ export function evalSyncFfmpeg(
         if (i >= lastInputIndex) return undefined;
         pendingAccurateSeek = arg === "-accurate_seek";
       } else if (arg === "-stream_loop") pendingLoop = parseInt(args[++i] ?? "0", 10) || 0;
+      } else if (arg === "-seek_timestamp") {
+        const value = args[++i];
+        if ((value !== "0" && value !== "1") || i >= lastInputIndex) return undefined;
+        // Zero-origin inputs use the same seek position in either mode.
       else if (arg === "-kind") {
         pendingWebvttKind = args[++i];
         if (!["subtitles", "captions", "descriptions", "metadata"].includes(pendingWebvttKind ?? "") || i >= lastInputIndex) return undefined;
@@ -13622,6 +13626,17 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             }
           } else if (arg === "-sub_charenc" || arg.startsWith("-sub_charenc:")) {
             const charset = args[++i];
+          } else if (arg === "-seek_timestamp") {
+            const value = args[++i];
+            if (value !== "0" && value !== "1") {
+              await writeBytes(context.stderr, encodeUtf8("ffmpeg: -seek_timestamp requires 0 or 1 before an input\n"), context.signal);
+              return { exitCode: 1 };
+            }
+            if (i >= lastInputIndex) {
+              await writeBytes(context.stderr, encodeUtf8("ffmpeg: Option seek_timestamp cannot be applied to an output file.\n"), context.signal);
+              return { exitCode: 234 };
+            }
+            // Zero-origin inputs use the same seek position in either mode.
             if (charset !== undefined && inputs.length > 0 && i >= lastInputIndex) {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: Codec AVOption sub_charenc is not an encoding option.\n"), context.signal);
               return { exitCode: 234 };

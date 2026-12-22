@@ -8,16 +8,16 @@ import measurements from "./fixtures/docx-header-final-spacing.json" with {type:
 
 // Recorded actual LibreOffice WASM 24.8.8 / converter 2.7.2 coordinates
 // (wrapper b72a3d5, self-reported core d1c9e0e4), measured from the page top.
-// Minimal packages retain the reference document defaults and authored paragraph fonts.
+// Complete OPC packages and a named Normal style retain the recorded reference defaults.
 const encode = (text: string) => new TextEncoder().encode(text);
 const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const near = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 0.011, `${actual} != ${expected}`);
 function input(family: string, size: number, after: number | undefined, top = 72, paragraphs = 1, variants = false) {
   const entries = new Map([
-    ["word/styles.xml", encode(`<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="200" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:rPr><w:sz w:val="24"/><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr></w:style></w:styles>`)],
+    ["word/styles.xml", encode(`<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="200" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr><w:sz w:val="24"/><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/></w:rPr></w:style></w:styles>`)],
     ["word/document.xml", encode(`<w:document xmlns:w="${w}" xmlns:r="${r}"><w:body>${["Before X After", "Second body paragraph."].map(text => `<w:p><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`).join("")}<w:sectPr><w:headerReference w:type="default" r:id="header"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="${top * 20}" w:bottom="1440" w:left="1800" w:right="1800" w:header="720" w:footer="720"/></w:sectPr></w:body></w:document>`)],
-    ["word/_rels/document.xml.rels", encode(`<Relationships><Relationship Id="header" Type="${r}/header" Target="header-script.xml"/></Relationships>`)]
+    ["word/_rels/document.xml.rels", encode(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="header" Type="${r}/header" Target="header-script.xml"/><Relationship Id="styles" Type="${r}/styles" Target="styles.xml"/></Relationships>`)]
   ]);
   const header = (after: number | undefined) => `<w:hdr xmlns:w="${w}">${Array.from({length: paragraphs}, (_, index) => `<w:p><w:pPr><w:spacing w:before="0"${after === undefined ? "" : ` w:after="${index === paragraphs - 1 ? after * 20 : 0}"`} w:line="276" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="${size * 2}"/></w:rPr><w:t>HH HH</w:t></w:r></w:p>`).join("")}</w:hdr>`;
   entries.set("word/header-script.xml", encode(header(after)));
@@ -25,9 +25,11 @@ function input(family: string, size: number, after: number | undefined, top = 72
     entries.set("word/first.xml", encode(header(10)));
     entries.set("word/even.xml", encode(header(0)));
     entries.set("word/settings.xml", encode(`<w:settings xmlns:w="${w}"><w:evenAndOddHeaders/></w:settings>`));
-    entries.set("word/_rels/document.xml.rels", encode(`<Relationships>${[["default", "header-script"], ["first", "first"], ["even", "even"]].map(([id, file]) => `<Relationship Id="${id}" Type="${r}/header" Target="${file}.xml"/>`).join("")}</Relationships>`));
+    entries.set("word/_rels/document.xml.rels", encode(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${[["default", "header-script"], ["first", "first"], ["even", "even"]].map(([id, file]) => `<Relationship Id="${id}" Type="${r}/header" Target="${file}.xml"/>`).join("")}<Relationship Id="styles" Type="${r}/styles" Target="styles.xml"/><Relationship Id="settings" Type="${r}/settings" Target="settings.xml"/></Relationships>`));
     entries.set("word/document.xml", encode(`<w:document xmlns:w="${w}" xmlns:r="${r}"><w:body>${Array.from({length: 4}, (_, index) => `<w:p>${index ? '<w:pPr><w:pageBreakBefore/></w:pPr>' : ''}<w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/></w:rPr><w:t>Body</w:t></w:r></w:p>`).join("")}<w:sectPr>${["default", "first", "even"].map(id => `<w:headerReference w:type="${id}" r:id="${id}"/>`).join("")}<w:titlePg/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1800" w:right="1800" w:header="720" w:footer="720"/></w:sectPr></w:body></w:document>`));
   }
+  entries.set("[Content_Types].xml", encode(`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${[...entries.keys()].filter(name => name.endsWith(".xml")).map(name => `<Override PartName="/${name}" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${name === "word/document.xml" ? "document.main" : name === "word/styles.xml" ? "styles" : name === "word/settings.xml" ? "settings" : "header"}+xml"/>`).join("")}</Types>`));
+  entries.set("_rels/.rels", encode(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="document" Type="${r}/officeDocument" Target="word/document.xml"/></Relationships>`));
   return createStoredZipArchive(Object.fromEntries(entries));
 }
 

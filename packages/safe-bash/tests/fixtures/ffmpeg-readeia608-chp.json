@@ -1,0 +1,65 @@
+{
+  "input": "eJzt0rEJADAIBECHyP5rZZ10KYMgRJC78gv/CyMAAADmWEn76s+yS9+y9yoqvT82Zzu6vxQAAAAAAAAAAAAAAABglgORUqx3",
+  "cases": [
+    {
+      "args": [
+        "-v",
+        "info",
+        "-f",
+        "rawvideo",
+        "-pixel_format",
+        "gray",
+        "-video_size",
+        "550x32",
+        "-framerate",
+        "4",
+        "-i",
+        "/in",
+        "-vf",
+        "readeia608=chp=0,metadata=mode=print",
+        "-fps_mode",
+        "passthrough",
+        "-pix_fmt",
+        "gray",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "trace": [
+        "lavfi.readeia608.0.cc=0x4142",
+        "lavfi.readeia608.0.line=6"
+      ]
+    },
+    {
+      "args": [
+        "-v",
+        "info",
+        "-f",
+        "rawvideo",
+        "-pixel_format",
+        "gray",
+        "-video_size",
+        "550x32",
+        "-framerate",
+        "4",
+        "-i",
+        "/in",
+        "-vf",
+        "readeia608=chp=1,metadata=mode=print",
+        "-fps_mode",
+        "passthrough",
+        "-pix_fmt",
+        "gray",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "trace": [
+        "lavfi.readeia608.0.cc=0x7F7F",
+        "lavfi.readeia608.0.line=6"
+      ]
+    }
+  ]
+}

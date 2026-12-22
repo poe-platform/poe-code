@@ -45,7 +45,7 @@ it.each([
   { args: ["biquad", "1", ".5", ".25", "1", "-.5", ".25"], expected: [0.25, 0.25, 0.125, 0] },
   { args: ["trim", "0", "4s"], expected: [0.25, 0, 0, 0] }
 ])("renders exact biquad coefficients or trim control: $args", async ({ args, expected }) => {
-  const result = await run(args, { maxSamples: 4, maxOutputBytes: 60 });
+  const result = await run(args, { maxSamples: 4, maxOutputBytes: 96 });
   expect(result.exitCode, result.stderr).toBe(0);
   expect(result.stderr).toBe("");
   const pcm = decodePcm(result.bytes);
@@ -85,7 +85,7 @@ it.each([
 });
 
 it("rejects the output byte budget before encoding or publishing", async () => {
-  const result = await run(["biquad", ".5", "0", "0", "1", "0", "0"], { maxOutputBytes: 59 });
+  const result = await run(["biquad", ".5", "0", "0", "1", "0", "0"], { maxOutputBytes: 95 });
   expect(result.exitCode).toBe(1);
   expect(result.stderr).toContain("Output byte limit");
   expect(encodeWav).not.toHaveBeenCalled();

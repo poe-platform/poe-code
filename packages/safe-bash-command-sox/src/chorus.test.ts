@@ -43,7 +43,7 @@ it.each([
   ["trim", "0", "1s", "chorus", ".5", ".5", "20", "0", "1", "0", "-s"],
   ["chorus", ".5", ".5", "20", "0", "1", "0", "-s"]
 ])("renders the exact chorus fixture including its drain: %j", async (...args) => {
-  const result = await run(args, { maxSamples: 42, maxOutputBytes: 128 });
+  const result = await run(args, { maxSamples: 42, maxOutputBytes: 164 });
   expect(result.exitCode, result.stderr).toBe(0);
   expect(result.stderr).toBe("");
   expect(decodePcm(result.bytes)).toEqual({
@@ -60,7 +60,7 @@ it("preserves the neighboring trim-only identity", async () => {
 it.each([
   { limits: { maxSamples: 41 }, error: "sample limit" },
   { limits: { maxWorkSamples: 40 }, error: "work limit" },
-  { limits: { maxOutputBytes: 127 }, error: "Output byte limit" }
+  { limits: { maxOutputBytes: 163 }, error: "Output byte limit" }
 ])("rejects $error before allocating delay/output and preserves files", async ({ limits, error }) => {
   const allocations: number[] = [];
   for (const type of ["Float32Array", "Float64Array"] as const) {
@@ -132,7 +132,7 @@ it.each([
 });
 
 it("charges every voice over the complete drain", async () => {
-  const limits = { maxWorkSamples: 300 };
+  const limits = { maxWorkSamples: 464 };
   const voice = ["20", "0", "1", "0", "-s"];
   const single = await run(["chorus", ".5", ".5", ...voice], limits);
   expect(single.exitCode, single.stderr).toBe(0);

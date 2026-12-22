@@ -45,7 +45,7 @@ async function run(args: string[], limits: Partial<SoxLimits> = {}, channelCount
 // Explicit inverted unity gain disables averaging: both channels are left - right.
 it.each([["trim", "0", "2s", "oops"], ["oops"]])(
   "produces exact twin mono differences: %j", async (...args) => {
-    const result = await run(args, { maxSamples: 4, maxOutputBytes: 60 });
+    const result = await run(args, { maxSamples: 4, maxOutputBytes: 96 });
     expect(result.exitCode, result.stderr).toBe(0);
     expect(result.stderr).toBe("");
     expect(decodePcm(result.bytes)).toEqual({
@@ -83,7 +83,7 @@ it("rejects mono input before mixing or writing", async () => {
 it.each([
   { limits: { maxSamples: 3 }, error: "sample limit" },
   { limits: { maxWorkSamples: 23 }, error: "work limit" },
-  { limits: { maxOutputBytes: 59 }, error: "Output byte limit" }
+  { limits: { maxOutputBytes: 95 }, error: "Output byte limit" }
 ])("rejects $error before allocating the mix or writing", async ({ limits, error }) => {
   const result = await run(["trim", "0", "2s", "oops"], limits);
   expect(result.exitCode).toBe(1);

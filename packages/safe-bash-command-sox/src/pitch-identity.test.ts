@@ -44,7 +44,7 @@ it.each([
   ["pitch", "-q", "0"],
   ["trim", "0", "4s"]
 ])("preserves pitch/trim identity: %j", async (...args) => {
-  const result = await run(args, { maxSamples: 4, maxOutputBytes: 60 });
+  const result = await run(args, { maxSamples: 4, maxOutputBytes: 96 });
   expect(result.exitCode, result.stderr).toBe(0);
   expect(result.stderr).toBe("");
   expect(decodePcm(result.bytes)).toEqual({
@@ -56,7 +56,7 @@ it.each([
 it.each([
   { limits: { maxSamples: 3 }, error: "sample limit" },
   { limits: { maxWorkSamples: 3 }, error: "work limit" },
-  { limits: { maxOutputBytes: 59 }, error: "Output byte limit" }
+  { limits: { maxOutputBytes: 95 }, error: "Output byte limit" }
 ])("rejects $error before output allocation or file mutation", async ({ limits, error }) => {
   const result = await run(["trim", "0", "4s", "pitch", "0"], limits);
   expect(result.exitCode).toBe(1);

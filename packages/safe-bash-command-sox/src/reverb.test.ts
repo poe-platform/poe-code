@@ -62,7 +62,7 @@ it.each([
   ["trim", "0", "1s", "reverb", "-w", "50", "50", "100", "0", "1"],
   ["reverb", "-w", "50", "50", "100", "0", "1"]
 ])("preserves the exact wet-only fixture: %j", async (...args) => {
-  const result = await run(args, { maxSamples: 2293, maxOutputBytes: 48 });
+  const result = await run(args, { maxSamples: 2293, maxOutputBytes: 84 });
   expect(result.exitCode, result.stderr).toBe(0);
   expect(result.stderr).toBe("");
   expect(decodePcm(result.bytes)).toEqual({
@@ -89,7 +89,7 @@ it("retains the dry sample before the predelay", async () => {
 it.each([
   { limits: { maxSamples: 2292 }, error: "sample limit" },
   { limits: { maxWorkSamples: 2290 }, error: "work limit" },
-  { limits: { maxOutputBytes: 47 }, error: "Output byte limit" }
+  { limits: { maxOutputBytes: 83 }, error: "Output byte limit" }
 ])("rejects $limits without encoding or writing output", async ({ limits, error }) => {
   const result = await run(["trim", "0", "1s", "reverb", "-w", "50", "50", "100", "0", "1"], limits);
   expect(result.exitCode).toBe(1);
@@ -115,7 +115,7 @@ it.each(["samples", "work"])("admits combined buffers and filter setup before al
 });
 
 it("rejects the output byte budget before allocating reverb state", async () => {
-  const result = await run(["reverb", "-w", "50", "50", "100", "0", "1"], { maxOutputBytes: 47 });
+  const result = await run(["reverb", "-w", "50", "50", "100", "0", "1"], { maxOutputBytes: 83 });
   expect(result.exitCode).toBe(1);
   expect(result.stderr).toContain("Output byte limit");
   expect(reverbAudio).not.toHaveBeenCalled();

@@ -49,7 +49,7 @@ it.each([
   ["trim", "0", "4s", "lowpass", "2000", "1q"],
   ["lowpass", "2000", "1q"]
 ])("renders the lowpass impulse without a tail: %j", async (...args) => {
-  const result = await run(args, { maxSamples: 4, maxOutputBytes: 60 });
+  const result = await run(args, { maxSamples: 4, maxOutputBytes: 96 });
   expect(result.exitCode, result.stderr).toBe(0);
   expect(result.stderr).toBe("");
   const pcm = decodePcm(result.bytes);
@@ -91,7 +91,7 @@ it.each([
 
 it("rejects an undersized byte budget before encoding or writing", async () => {
   const result = await run(["trim", "0", "4s", "lowpass", "2000", "1q"], {
-    maxOutputBytes: 59
+    maxOutputBytes: 95
   });
   expect(result.exitCode).toBe(1);
   expect(result.stderr).toContain("Output byte limit");

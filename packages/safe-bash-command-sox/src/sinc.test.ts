@@ -42,7 +42,7 @@ it.each([
   ["sinc", "-2000"],
   ["trim", "0", "8s"]
 ])("preserves the exact silent fixture or trim control: %j", async (...args) => {
-  const result = await run(args, { maxSamples: 331, maxOutputBytes: 76 });
+  const result = await run(args, { maxSamples: 331, maxOutputBytes: 112 });
   expect(result.exitCode, result.stderr).toBe(0);
   expect(result.stderr).toBe("");
   expect(decodePcm(result.bytes)).toEqual({
@@ -74,7 +74,7 @@ it.each([
   { limits: { maxSamples: 7 }, error: "sample limit" },
   { limits: { maxSamples: 330 }, error: "sample limit" },
   { limits: { maxWorkSamples: 12000 }, error: "work limit" },
-  { limits: { maxOutputBytes: 75 }, error: "Output byte limit" }
+  { limits: { maxOutputBytes: 111 }, error: "Output byte limit" }
 ])("rejects $limits before allocating taps or changing files", async ({ limits, error }) => {
   const allocations = vi.fn();
   vi.stubGlobal("Float64Array", new Proxy(Float64Array, {

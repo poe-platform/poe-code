@@ -14,7 +14,7 @@ Prepare an audio recording for the next audio step. `sox` can trim an excerpt, r
 
 `sox --no-clobber input.wav output.wav` creates a new output and refuses to replace an existing virtual file without prompting or reading stdin. Virtual `SOX_OPTS` supplies default processing options before explicit command arguments: `SOX_OPTS=--no-clobber sox --clobber input.wav output.wav` permits replacement. Quotes and escapes group arguments without shell expansion. Environment options are limited to 64 KiB and 4096 tokens and share the input/work budgets; device environment variables do not enable host devices.
 
-Use it for sample preparation, equalization, tempo and pitch changes, silence removal, compression, reverberation, channel adjustments, and generated tones within the virtual workspace. Quiet mode (`-q` or `--no-show-progress`) copies audio without progress text and still reports errors. `sox -V1 input.wav output.wav` copies audio silently while retaining error diagnostics.
+Use it for sample preparation, equalization, tempo and pitch changes, silence removal, compression, reverberation, channel adjustments, and generated tones within the virtual workspace. PCM WAV output above 16 bits or two channels includes an extensible header with SoX speaker assignments and the final frame count. Mono/stereo 8/16-bit PCM keeps its classic header. Quiet mode (`-q` or `--no-show-progress`) copies audio without progress text and still reports errors. `sox -V1 input.wav output.wav` copies audio silently while retaining error diagnostics.
 
 ```mermaid
 flowchart LR

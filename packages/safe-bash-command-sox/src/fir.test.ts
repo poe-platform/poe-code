@@ -41,7 +41,7 @@ it.each([
   { args: ["fir", "0", ".5", "0"], expected: [0.125, 0.25, -0.125, -0.25] },
   { args: ["trim", "0", "4s"], expected: [0.25, 0.5, -0.25, -0.5] }
 ])("renders exact centered FIR or trim control: $args", async ({ args, expected }) => {
-  const result = await run(args, { maxSamples: 4, maxOutputBytes: 60 });
+  const result = await run(args, { maxSamples: 4, maxOutputBytes: 96 });
   expect(result.exitCode, result.stderr).toBe(0);
   expect(result.stderr).toBe("");
   expect(decodePcm(result.bytes)).toEqual({
@@ -70,7 +70,7 @@ it.each([[], [".5"], ["coefficients.txt"], ["0", "NaN"], ["0", "Infinity"], ["0"
 it.each([
   { limits: { maxSamples: 3 }, error: "sample limit" },
   { limits: { maxWorkSamples: 39 }, error: "work limit" },
-  { limits: { maxOutputBytes: 59 }, error: "Output byte limit" }
+  { limits: { maxOutputBytes: 95 }, error: "Output byte limit" }
 ])("rejects $error without allocating taps or changing files", async ({ limits, error }) => {
   const allocations = vi.fn();
   vi.stubGlobal("Float64Array", new Proxy(Float64Array, {

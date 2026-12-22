@@ -20,9 +20,9 @@ it.each<{
 }>([
   { name: "PCM16 mono", frames: 4, channels: 1, format: {}, bytes: 52 },
   { name: "PCM8 odd padding", frames: 1, channels: 1, format: { bitsPerSample: 8 }, bytes: 46 },
-  { name: "PCM24 odd padding", frames: 1, channels: 1, format: { bitsPerSample: 24 }, bytes: 48 },
+  { name: "PCM24 odd padding", frames: 1, channels: 1, format: { bitsPerSample: 24 }, bytes: 84 },
   { name: "PCM16 stereo", frames: 2, channels: 2, format: {}, bytes: 52 },
-  { name: "PCM32", frames: 4, channels: 1, format: { bitsPerSample: 32 }, bytes: 60 },
+  { name: "PCM32", frames: 4, channels: 1, format: { bitsPerSample: 32 }, bytes: 96 },
   {
     name: "float32 fact chunk",
     frames: 4,

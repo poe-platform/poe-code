@@ -42,12 +42,12 @@ it.each([
   ["trim", "0", "1s", "echo", "1", "1", "1", ".5"],
   ["echo", "1", "1", "1", ".5"]
 ])("renders the exact one-sample echo: %j", async (...args) => {
-  const result = await run(args, { maxSamples: 2, maxOutputBytes: 52 });
+  const result = await run(args, { maxSamples: 2, maxOutputBytes: 88 });
   expect(result.exitCode, result.stderr).toBe(0);
   expect(decodePcm(result.bytes)).toEqual({
     sampleRate: 1000, channels: [Float64Array.of(.25, .125)]
   });
-  expect(result.bytes).toHaveLength(52);
+  expect(result.bytes).toHaveLength(88);
 });
 
 it("preserves the neighboring trim identity", async () => {
@@ -61,7 +61,7 @@ it.each([
   { limits: { maxSamples: 1 }, error: "sample limit", delay: "1", length: 2 },
   { limits: { maxWorkSamples: 11 }, error: "work limit", delay: "1", length: 2 },
   { limits: { maxWorkSamples: 15 }, error: "work limit", delay: "4", length: 5 },
-  { limits: { maxOutputBytes: 51 }, error: "Output byte limit", delay: "1", length: 2 }
+  { limits: { maxOutputBytes: 87 }, error: "Output byte limit", delay: "1", length: 2 }
 ])("rejects $error before echo allocation or file mutation", async ({ limits, error, delay, length }) => {
   const allocations: number[] = [];
   vi.stubGlobal("Float64Array", new Proxy(Float64Array, {

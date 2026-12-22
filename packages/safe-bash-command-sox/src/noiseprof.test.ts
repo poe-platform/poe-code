@@ -77,7 +77,7 @@ it.each([
   { limits: { maxSamples: 1024 }, error: "sample limit" },
   { limits: { maxWorkSamples: 1000 }, error: "work limit" },
   { limits: { maxOutputBytes: profile.length - 1 }, error: "Output byte limit" },
-  { limits: { maxOutputBytes: profile.length + 75 }, error: "Output byte limit" },
+  { limits: { maxOutputBytes: profile.length + 111 }, error: "Output byte limit" },
   { limits: { maxFiles: 1 }, error: "file limit" }
 ])("rejects $error before encoding output or mutating either file", async ({ limits, error }) => {
   const result = await run(["trim", "0", "8s", "noiseprof", "profile.txt"], limits);
@@ -87,9 +87,9 @@ it.each([
 });
 
 it("admits the exact combined WAV and profile byte boundary", async () => {
-  const result = await run(["noiseprof", "profile.txt"], { maxOutputBytes: profile.length + 76 });
+  const result = await run(["noiseprof", "profile.txt"], { maxOutputBytes: profile.length + 112 });
   expect(result.exitCode, result.stderr).toBe(0);
-  expect(result.bytes.length + result.side.length).toBe(profile.length + 76);
+  expect(result.bytes.length + result.side.length).toBe(profile.length + 112);
 });
 
 it.each([

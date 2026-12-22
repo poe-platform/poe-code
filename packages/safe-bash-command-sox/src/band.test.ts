@@ -46,7 +46,7 @@ it.each([
   { args: ["band", "2000", "1q"], expected: [0.19803010591230952, 0, -0.041166414521747415, 0] },
   { args: ["trim", "0", "4s"], expected: [0.25, 0, 0, 0] }
 ])("renders the recorded band impulse or trim control: $args", async ({ args, expected }) => {
-  const result = await run(args, { maxSamples: 4, maxOutputBytes: 60 });
+  const result = await run(args, { maxSamples: 4, maxOutputBytes: 96 });
   expect(result.exitCode, result.stderr).toBe(0);
   expect(result.stderr).toBe("");
   const pcm = decodePcm(result.bytes);
@@ -88,7 +88,7 @@ it.each([
 });
 
 it("rejects the output byte budget before encoding or publishing", async () => {
-  const result = await run(["band", "2000", "2000h"], { maxOutputBytes: 59 });
+  const result = await run(["band", "2000", "2000h"], { maxOutputBytes: 95 });
   expect(result.exitCode).toBe(1);
   expect(result.stderr).toContain("Output byte limit");
   expect(encodeWav).not.toHaveBeenCalled();

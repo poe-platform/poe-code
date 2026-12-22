@@ -64,7 +64,7 @@ it.each([
   { limits: { maxSamples: 1535 }, error: "sample limit" },
   { limits: { maxWorkSamples: 8000 }, error: "work limit" },
   { limits: { maxInputBytes: 2604 + profile.length - 1 }, error: "EFBIG" },
-  { limits: { maxOutputBytes: 1067 }, error: "Output byte limit" }
+  { limits: { maxOutputBytes: 1103 }, error: "Output byte limit" }
 ])("rejects $error before encoding or overwriting output", async ({ limits, error }) => {
   const result = await run(undefined, limits);
   expect(result.exitCode).toBe(1);
@@ -73,9 +73,9 @@ it.each([
 });
 
 it("admits exact combined input and output sample and byte boundaries", async () => {
-  const result = await run(undefined, { maxSamples: 1536, maxOutputBytes: 1068, maxInputBytes: 2604 + profile.length });
+  const result = await run(undefined, { maxSamples: 1536, maxOutputBytes: 1104, maxInputBytes: 2604 + profile.length });
   expect(result.exitCode, result.stderr).toBe(0);
-  expect(result.bytes.length).toBe(1068);
+  expect(result.bytes.length).toBe(1104);
 });
 
 it("charges profile parsing even for one silent frame", async () => {

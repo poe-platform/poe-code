@@ -49,7 +49,7 @@ it.each([
   ["trim", "0", "4s", "deemph"],
   ["deemph"]
 ])("renders the deemph impulse without a tail: %j", async (...args) => {
-  const result = await run(args, { maxSamples: 4, maxOutputBytes: 60 });
+  const result = await run(args, { maxSamples: 4, maxOutputBytes: 96 });
   expect(result.exitCode, result.stderr).toBe(0);
   expect(result.stderr).toBe("");
   const pcm = decodePcm(result.bytes);
@@ -62,7 +62,7 @@ it.each([
 });
 
 it("renders the 48 kHz DAT deemphasis impulse without a tail", async () => {
-  const result = await run(["deemph"], { maxSamples: 4, maxOutputBytes: 60 }, 48000);
+  const result = await run(["deemph"], { maxSamples: 4, maxOutputBytes: 96 }, 48000);
   expect(result.exitCode, result.stderr).toBe(0);
   expect(result.stderr).toBe("");
   const pcm = decodePcm(result.bytes);
@@ -109,7 +109,7 @@ it.each([
 
 it("rejects an undersized byte budget before encoding or writing", async () => {
   const result = await run(["trim", "0", "4s", "deemph"], {
-    maxOutputBytes: 59
+    maxOutputBytes: 95
   });
   expect(result.exitCode).toBe(1);
   expect(result.stderr).toContain("Output byte limit");

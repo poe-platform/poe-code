@@ -45,7 +45,7 @@ it.each([
   ["trim", "0", "4s", "allpass", "2000", "1q"],
   ["allpass", "2000", "1q"]
 ])("renders the allpass impulse without a tail: %j", async (...args) => {
-  const result = await run(args, { maxSamples: 4, maxOutputBytes: 60 });
+  const result = await run(args, { maxSamples: 4, maxOutputBytes: 96 });
   expect(result.exitCode, result.stderr).toBe(0);
   expect(result.stderr).toBe("");
   const pcm = decodePcm(result.bytes);
@@ -78,7 +78,7 @@ it.each([
 it.each([
   { limits: { maxSamples: 3 }, error: "sample limit" },
   { limits: { maxWorkSamples: 20 }, error: "work limit" },
-  { limits: { maxOutputBytes: 59 }, error: "Output byte limit" }
+  { limits: { maxOutputBytes: 95 }, error: "Output byte limit" }
 ])("rejects $error before allocation or output mutation", async ({ limits, error }) => {
   const result = await run(["trim", "0", "4s", "allpass", "2000", "1q"], limits);
   expect(result.exitCode).toBe(1);

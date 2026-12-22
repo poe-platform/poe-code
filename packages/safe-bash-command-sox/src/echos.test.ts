@@ -46,7 +46,7 @@ it.each([
   ["trim", "0", "1s", "echos", "1", "1", "1", ".5"],
   ["echos", "1", "1", "1", ".5"]
 ])("renders the exact one-sample echo: %j", async (...args) => {
-  const result = await run(args, { maxSamples: 2, maxOutputBytes: 52 });
+  const result = await run(args, { maxSamples: 2, maxOutputBytes: 88 });
   expect(result.exitCode, result.stderr).toBe(0);
   expect(decodePcm(result.bytes)).toEqual({
     sampleRate: 1000,
@@ -63,7 +63,7 @@ it("preserves the neighboring trim-only identity", async () => {
 it.each([
   { limits: { maxSamples: 2 }, error: "sample limit" },
   { limits: { maxWorkSamples: 15 }, error: "work limit" },
-  { limits: { maxOutputBytes: 55 }, error: "Output byte limit" }
+  { limits: { maxOutputBytes: 91 }, error: "Output byte limit" }
 ])("rejects $error before allocating the echo and preserves files", async ({ limits, error }) => {
   const allocations: number[] = [];
   vi.stubGlobal(

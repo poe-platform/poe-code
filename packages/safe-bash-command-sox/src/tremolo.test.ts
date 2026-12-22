@@ -48,7 +48,7 @@ it.each([
   ["trim", "0", "4s", "tremolo", "2", "100"],
   ["tremolo", "2", "100"]
 ])("applies the exact four-sample tremolo fixture: %j", async (...args) => {
-  const result = await run(args, { maxSamples: 4, maxOutputBytes: 60 });
+  const result = await run(args, { maxSamples: 4, maxOutputBytes: 96 });
   expect(result.exitCode, result.stderr).toBe(0);
   expect(result.stderr).toBe("");
   expect(decodePcm(result.bytes)).toEqual({
@@ -67,7 +67,7 @@ it("preserves the neighboring trim-only identity", async () => {
 it.each([
   { limits: { maxSamples: 3 }, error: "sample limit" },
   { limits: { maxWorkSamples: 23 }, error: "work limit" },
-  { limits: { maxOutputBytes: 59 }, error: "Output byte limit" }
+  { limits: { maxOutputBytes: 95 }, error: "Output byte limit" }
 ])("rejects $limits before modulation or output allocation", async ({ limits, error }) => {
   const sine = vi.spyOn(Math, "sin");
   const result = await run(["trim", "0", "4s", "tremolo", "2", "100"], limits);

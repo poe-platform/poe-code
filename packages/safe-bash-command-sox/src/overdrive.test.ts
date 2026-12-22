@@ -40,7 +40,7 @@ it.each([
   ["trim", "0", "1s", "overdrive", "20", "0"],
   ["overdrive", "20", "0"], ["overdrive"]
 ])("renders the bounded overdrive fixture: %j", async (...args) => {
-  const result = await run(args, { maxSamples: 1, maxOutputBytes: 48 });
+  const result = await run(args, { maxSamples: 1, maxOutputBytes: 84 });
   expect(result.exitCode, result.stderr).toBe(0);
   expect(result.stderr).toBe("");
   const pcm = decodePcm(result.bytes);
@@ -72,7 +72,7 @@ it.each([
 it.each([
   { limits: { maxSamples: 1 }, error: "sample", samples: [.25, .25] },
   { limits: { maxWorkSamples: 9 }, error: "work limit" },
-  { limits: { maxOutputBytes: 47 }, error: "Output byte limit" }
+  { limits: { maxOutputBytes: 83 }, error: "Output byte limit" }
 ])("rejects $error before output allocation or file mutation", async ({ limits, error, samples }) => {
   const round = vi.spyOn(Math, "round");
   const result = await run(["trim", "0", "1s", "overdrive", "20", "0"], limits, samples);

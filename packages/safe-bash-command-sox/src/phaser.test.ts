@@ -56,7 +56,7 @@ it.each([
   ["trim", "0", "4s", "phaser", ".5", ".5", "2", "0", "1"],
   ["phaser", ".5", ".5", "2", "0", "1"]
 ])("applies the exact zero-decay fixture: %j", async (...args) => {
-  const result = await run(args, { maxSamples: 8016, maxOutputBytes: 60 });
+  const result = await run(args, { maxSamples: 8016, maxOutputBytes: 96 });
   expect(result.exitCode, result.stderr).toBe(0);
   expect(result.stderr).toBe("");
   expect(decodePcm(result.bytes)).toEqual({
@@ -76,7 +76,7 @@ it.each([
   { limits: { maxSamples: 3 }, error: "sample limit" },
   { limits: { maxSamples: 8015 }, error: "sample limit" },
   { limits: { maxWorkSamples: 8015 }, error: "work limit" },
-  { limits: { maxOutputBytes: 59 }, error: "Output byte limit" }
+  { limits: { maxOutputBytes: 95 }, error: "Output byte limit" }
 ])("rejects $limits without encoding or writing output", async ({ limits, error }) => {
   const result = await run(["trim", "0", "4s", "phaser", ".5", ".5", "2", "0", "1"], limits);
   expect(result.exitCode).toBe(1);

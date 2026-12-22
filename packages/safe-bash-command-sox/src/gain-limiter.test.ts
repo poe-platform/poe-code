@@ -34,7 +34,7 @@ async function run(effects: string[], stdin = false, limits: Partial<SoxLimits> 
 // signed rounding in the internal 32-bit sample domain (no native execution).
 it.each([false, true])("limits both signs before PCM32 quantization (stdin=%s)", async stdin => {
   const result = await run(["gain", "-l", "6.020599913279624"], stdin,
-    { maxSamples: 6, maxOutputBytes: 68 });
+    { maxSamples: 6, maxOutputBytes: 104 });
   expect(result.exitCode, result.stderr).toBe(0);
   expect(result.stderr).toBe("");
   expect(decodePcm(result.bytes)).toEqual({
@@ -77,7 +77,7 @@ it.each([["-l", "-h"], ["-h", "-l"], ["-lh"], ["-hl"], ["-l", "Infinity"]])(
 it.each([
   { limits: { maxSamples: 5 }, error: "sample limit" },
   { limits: { maxWorkSamples: 30 }, error: "work limit" },
-  { limits: { maxOutputBytes: 67 }, error: "Output byte limit" }
+  { limits: { maxOutputBytes: 103 }, error: "Output byte limit" }
 ])("preserves the destination on $error", async ({ limits, error }) => {
   const result = await run(["gain", "-l", "6.020599913279624"], false, limits);
   expect(result.exitCode).toBe(1);

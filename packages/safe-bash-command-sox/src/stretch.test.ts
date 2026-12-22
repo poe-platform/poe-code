@@ -46,7 +46,7 @@ it.each([
   ["stretch"],
   ["stretch", "1", "trim", "0", "4s"]
 ])("preserves exact samples, rate, channels and frames: %j", async (...args) => {
-  const result = await run(args, { maxSamples: 4, maxOutputBytes: 60 });
+  const result = await run(args, { maxSamples: 4, maxOutputBytes: 96 });
   expect(result.exitCode, result.stderr).toBe(0);
   expect(result.stderr).toBe("");
 });
@@ -63,7 +63,7 @@ it.each([["NaN"], ["Infinity"], ["-Infinity"], ["0"], ["-1"], ["2"], ["1", "20"]
 it.each([
   { limits: { maxSamples: 3 }, error: "sample limit" },
   { limits: { maxWorkSamples: 1 }, error: "work limit" },
-  { limits: { maxOutputBytes: 59 }, error: "Output byte limit" }
+  { limits: { maxOutputBytes: 95 }, error: "Output byte limit" }
 ])("rejects $error before encoding or file mutation", async ({ limits, error }) => {
   const result = await run(["trim", "0", "4s", "stretch", "1"], limits);
   expect(result.exitCode).toBe(1);

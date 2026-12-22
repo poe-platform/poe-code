@@ -56,7 +56,7 @@ it.each([
   { limits: { maxSamples: 3 }, error: "sample limit" },
   { limits: { maxSamples: 8 }, error: "sample limit" },
   { limits: { maxWorkSamples: 40 }, error: "work limit" },
-  { limits: { maxOutputBytes: 59 }, error: "Output byte limit" }
+  { limits: { maxOutputBytes: 95 }, error: "Output byte limit" }
 ])("rejects $limits before allocating compand state or changing files", async ({ limits, error }) => {
   const allocations = vi.fn();
   vi.stubGlobal("Float64Array", new Proxy(Float64Array, {
@@ -85,9 +85,9 @@ it.each([
 });
 
 it("accepts the exact output byte boundary", async () => {
-  const result = await run(compand, { maxOutputBytes: 60 });
+  const result = await run(compand, { maxOutputBytes: 96 });
   expect(result.exitCode, result.stderr).toBe(0);
-  expect(result.bytes).toHaveLength(60);
+  expect(result.bytes).toHaveLength(96);
 });
 
 it.each([16, 32, 64, 128, 256])("compacts %i unique collinear points with linear work", (count) => {

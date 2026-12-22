@@ -41,10 +41,10 @@ it.each([
   { args: ["vad"], frames: 0 },
   { args: ["trim", "0", "8s"], frames: 8 }
 ])("renders the exact silent VAD fixture or trim control: $args", async ({ args, frames }) => {
-  const result = await run(args, { maxSamples: 8, maxOutputBytes: 44 + frames * 4 });
+  const result = await run(args, { maxSamples: 8, maxOutputBytes: 80 + frames * 4 });
   expect(result.exitCode, result.stderr).toBe(0);
   expect(result.stderr).toBe("");
-  expect(result.bytes.length).toBe(44 + frames * 4);
+  expect(result.bytes.length).toBe(80 + frames * 4);
   expect(new DataView(result.bytes.buffer, result.bytes.byteOffset).getUint16(34, true)).toBe(32);
   expect(decodePcm(result.bytes)).toEqual({ sampleRate: 16000, channels: [new Float64Array(frames)] });
 });
@@ -80,7 +80,7 @@ it.each([["-t", "0"], ["-m", ".01"], ["-p", "1"], ["7"]])("rejects unsupported V
 it.each([
   { limits: { maxSamples: 7 }, error: "sample limit" },
   { limits: { maxWorkSamples: 1 }, error: "work limit" },
-  { limits: { maxOutputBytes: 43 }, error: "Output byte limit" }
+  { limits: { maxOutputBytes: 79 }, error: "Output byte limit" }
 ])("rejects $error before encoding or changing files", async ({ limits, error }) => {
   const result = await run(["trim", "0", "8s", "vad"], limits);
   expect(result.exitCode).toBe(1);

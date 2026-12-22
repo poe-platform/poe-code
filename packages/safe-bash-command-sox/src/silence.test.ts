@@ -46,7 +46,7 @@ it.each([
   ["trim", "0", "8s", "silence", "1", ".001", "1%"],
   ["silence", "1", ".001", "1%"]
 ])("removes the exact eight-frame silent fixture: %j", async (...args) => {
-  const result = await run(args, { maxSamples: 176, maxOutputBytes: 44 });
+  const result = await run(args, { maxSamples: 176, maxOutputBytes: 80 });
   expect(result.exitCode, result.stderr).toBe(0);
   expect(result.stderr).toBe("");
   expect(decodePcm(result.bytes)).toEqual({ sampleRate: 8000, channels: [new Float64Array(0)] });
@@ -62,7 +62,7 @@ it.each([
   { limits: { maxSamples: 7 }, error: "sample limit" },
   { limits: { maxSamples: 175 }, error: "sample limit" },
   { limits: { maxWorkSamples: 64 }, error: "work limit" },
-  { limits: { maxOutputBytes: 43 }, error: "Output byte limit" }
+  { limits: { maxOutputBytes: 79 }, error: "Output byte limit" }
 ])("rejects $limits before encoding or replacing files", async ({ limits, error }) => {
   const result = await run(["trim", "0", "8s", "silence", "1", ".001", "1%"], limits);
   expect(result.exitCode).toBe(1);

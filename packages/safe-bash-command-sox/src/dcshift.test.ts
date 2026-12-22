@@ -43,7 +43,7 @@ it.each([
   ["trim", "0", "4s", "dcshift", ".125"],
   ["dcshift", ".125"]
 ])("adds the exact DC offset: %j", async (...args) => {
-  const result = await run(args, { maxSamples: 4, maxOutputBytes: 60 });
+  const result = await run(args, { maxSamples: 4, maxOutputBytes: 96 });
   expect(result.exitCode, result.stderr).toBe(0);
   expect(result.stderr).toBe("");
   expect(decodePcm(result.bytes)).toEqual({
@@ -93,7 +93,7 @@ it.each([
 });
 
 it("rejects an undersized byte budget before encoding or writing", async () => {
-  const result = await run(["trim", "0", "4s", "dcshift", ".125"], { maxOutputBytes: 59 });
+  const result = await run(["trim", "0", "4s", "dcshift", ".125"], { maxOutputBytes: 95 });
   expect(result.exitCode).toBe(1);
   expect(result.stderr).toContain("Output byte limit");
   expect(encodeWav).not.toHaveBeenCalled();

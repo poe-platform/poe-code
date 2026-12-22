@@ -68,7 +68,7 @@ it("preserves the neighboring trim-only identity", async () => {
 it.each([
   { limits: { maxSamples: 10 }, error: "sample limit" },
   { limits: { maxWorkSamples: 21 }, error: "work limit" },
-  { limits: { maxOutputBytes: 47 }, error: "Output byte limit" }
+  { limits: { maxOutputBytes: 83 }, error: "Output byte limit" }
 ])("rejects $limits before encoding or writing output", async ({ limits, error }) => {
   const result = await run(["trim", "0", "1s", "flanger", "1", "0", "0", "100", "1"], limits);
   expect(result.exitCode).toBe(1);
@@ -78,7 +78,7 @@ it.each([
 
 it("accepts the exact live sample and output byte budgets", async () => {
   const result = await run(["flanger", "1", "0", "0", "100", "1"], {
-    maxSamples: 11, maxOutputBytes: 48
+    maxSamples: 11, maxOutputBytes: 84
   });
   expect(result.exitCode, result.stderr).toBe(0);
   expect(decodePcm(result.bytes).channels).toEqual([Float64Array.of(.125)]);

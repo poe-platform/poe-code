@@ -56,7 +56,7 @@ it.each([
   { limits: { maxSamples: 3 }, error: "sample limit" },
   { limits: { maxSamples: 8 }, error: "sample limit" },
   { limits: { maxWorkSamples: 40 }, error: "work limit" },
-  { limits: { maxOutputBytes: 59 }, error: "Output byte limit" }
+  { limits: { maxOutputBytes: 95 }, error: "Output byte limit" }
 ])("rejects $limits before allocating state or changing files", async ({ limits, error }) => {
   const allocations = vi.fn();
   vi.stubGlobal("Float64Array", new Proxy(Float64Array, {
@@ -83,7 +83,7 @@ it.each([{ maxSamples: 32 }, { maxWorkSamples: 48 }])(
   }
 );
 it("accepts the exact output byte boundary and a following effect", async () => {
-  const result = await run(["mcompand", band, "trim", "1s", "2s"], { maxOutputBytes: 60 });
+  const result = await run(["mcompand", band, "trim", "1s", "2s"], { maxOutputBytes: 96 });
   expect(result.exitCode, result.stderr).toBe(0);
   expect(decodePcm(result.bytes).channels).toEqual([Float64Array.of(.25, -.125)]);
 });

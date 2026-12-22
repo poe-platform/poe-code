@@ -48,7 +48,7 @@ it.each([
   { args: ["trim", "0", "8s"], frames: 8 },
   { args: ["tempo", "1"], frames: 8 }
 ])("preserves the exact tempo/trim contract: $args", async ({ args, frames }) => {
-  const result = await run(args, { maxOutputBytes: 44 + 4 * frames });
+  const result = await run(args, { maxOutputBytes: 80 + 4 * frames });
   expect(result.exitCode, result.stderr).toBe(0);
   expect(result.stderr).toBe("");
   expect(decodePcm(result.bytes)).toEqual({ sampleRate: 8000, channels: [new Float64Array(frames)] });
@@ -58,7 +58,7 @@ it.each([
   { limits: { maxSamples: 7 }, error: "sample limit" },
   { limits: { maxSamples: 8 }, error: "sample limit" },
   { limits: { maxWorkSamples: 100 }, error: "work limit" },
-  { limits: { maxOutputBytes: 59 }, error: "Output byte limit" }
+  { limits: { maxOutputBytes: 95 }, error: "Output byte limit" }
 ])("rejects $error before allocating tempo output or changing files", async ({ limits, error }) => {
   const result = await run(["trim", "0", "8s", "tempo", "2"], limits);
   expect(result.exitCode).toBe(1);

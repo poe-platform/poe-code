@@ -41,7 +41,7 @@ it.each([
   { args: ["hilbert", "-n", "5"], expected: [0, -.05411268065124442, 0, .05411268065124442, 0] },
   { args: ["trim", "0", "5s"], expected: [0, 0, .25, 0, 0] }
 ])("renders the Hilbert fixture or trim control: $args", async ({ args, expected }) => {
-  const result = await run(args, { maxSamples: 5, maxOutputBytes: 64 });
+  const result = await run(args, { maxSamples: 5, maxOutputBytes: 100 });
   expect(result.exitCode, result.stderr).toBe(0);
   expect(result.stderr).toBe("");
   const pcm = decodePcm(result.bytes);
@@ -75,7 +75,7 @@ it.each([["-n"], ["-n", "2"], ["-n", "4"], ["-n", "5.5"], ["-n", "32769"], ["-n"
 it.each([
   { limits: { maxSamples: 8 }, error: "sample limit" },
   { limits: { maxWorkSamples: 20 }, error: "work limit" },
-  { limits: { maxOutputBytes: 47 }, error: "Output byte limit" }
+  { limits: { maxOutputBytes: 83 }, error: "Output byte limit" }
 ])("admits nine-tap setup for one frame before allocation: $error", async ({ limits, error }) => {
   const allocations = vi.fn();
   vi.stubGlobal("Float64Array", new Proxy(Float64Array, {

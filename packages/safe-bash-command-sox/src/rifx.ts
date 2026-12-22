@@ -12,6 +12,11 @@ export function wavToRifx(bytes: Uint8Array, sampleBytes: number): void {
     if (id === 0x666d7420) { // fmt
       for (const field of [0, 2, 12, 14])
         view.setUint16(start + field, view.getUint16(start + field, true));
+      if (size === 40) {
+        for (const field of [16, 18, 24])
+          view.setUint16(start + field, view.getUint16(start + field, true));
+        view.setUint32(start + 20, view.getUint32(start + 20, true));
+      }
       for (const field of [4, 8])
         view.setUint32(start + field, view.getUint32(start + field, true));
     } else if (id === 0x66616374) { // fact

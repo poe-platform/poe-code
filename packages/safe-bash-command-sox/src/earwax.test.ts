@@ -81,7 +81,7 @@ it.each([
   { limits: { maxSamples: 1 }, error: "sample limit" },
   { limits: { maxSamples: 63 }, error: "sample limit" },
   { limits: { maxWorkSamples: 128 }, error: "work limit" },
-  { limits: { maxOutputBytes: 51 }, error: "Output byte limit" }
+  { limits: { maxOutputBytes: 87 }, error: "Output byte limit" }
 ])("rejects $error without allocating FIR state or changing files", async ({ limits, error }) => {
   const allocations = vi.fn();
   vi.stubGlobal("Float64Array", new Proxy(Float64Array, {
@@ -98,9 +98,9 @@ it.each([
 });
 
 it("admits the fixed filter state and exact output byte boundary", async () => {
-  const result = await run(["earwax"], { maxSamples: 64, maxWorkSamples: 256, maxOutputBytes: 52 });
+  const result = await run(["earwax"], { maxSamples: 64, maxWorkSamples: 344, maxOutputBytes: 88 });
   expect(result.exitCode, result.stderr).toBe(0);
-  expect(result.bytes).toHaveLength(52);
+  expect(result.bytes).toHaveLength(88);
 });
 
 it("checks cancellation between bounded FIR blocks", async () => {

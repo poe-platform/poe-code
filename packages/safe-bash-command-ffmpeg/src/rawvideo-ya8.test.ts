@@ -1,19 +1,21 @@
 import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { inflateSync } from "node:zlib";
 import { Volume } from "memfs";
 import { createFfmpegCommand } from "./index.js";
+import planarAlpha from "./fixtures/rawvideo-ya8-planar-alpha.json" with { type: "json" };
 
 // Native FFmpeg 7.0.2 reference bytes for two 2x2 frames.
 const ya8 = Buffer.from("113a638cb5de07305982abd4fd264f78", "hex");
 const rgb24 = Buffer.from("113a638cb5de07305982abd4fd264f78a1caf31c456e97c0", "hex");
 const grayAlpha = Buffer.from("32ffadff28ffa3ff6bff99ff61ff8fff", "hex");
 
-async function run(bytes: Uint8Array, format: string, outputArgs: string[], options: Parameters<typeof createFfmpegCommand>[0] = {}) {
+async function run(bytes: Uint8Array, format: string, outputArgs: string[], options: Parameters<typeof createFfmpegCommand>[0] = {}, size = "2x2") {
   const volume = Volume.fromJSON({ "/in.raw": Buffer.from(bytes), "/out.raw": "keep" });
   let stderr = "";
   const result = await executeWithVolume(createFfmpegCommand(options), {
-    args: ["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", format, "-s", "2x2", "-r", "1",
+    args: ["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", format, "-s", size, "-r", "1",
       "-i", "/in.raw", ...outputArgs, "-f", "rawvideo", "/out.raw"],
     cwd: "/", env: {}, signal: new AbortController().signal,
 
@@ -63,6 +65,27 @@ it("keeps transparent luminance and partial alpha when explicitly encoding YA8",
   const result = await run(bytes, "ya8", ["-vf", "null", "-pix_fmt", "ya8"]);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(result.output, bytes);
+});
+
+// Recorded FFmpeg 7.0.2 output, identical in scalar and threaded modes.
+// Both frames include alpha values on either side of the packed rounding boundary.
+for (const fixture of planarAlpha) {
+  for (const filter of ["null", "format=ya8,format=ya8"]) {
+    it(`preserves planar GBRAP8 alpha in YA8 (${fixture.size}, ${filter})`, async () => {
+      const input = inflateSync(Buffer.from(fixture.input, "base64"));
+      const expected = inflateSync(Buffer.from(fixture.output, "base64"));
+      const result = await run(input, "gbrap", ["-vf", filter, "-fps_mode", "passthrough", "-pix_fmt", "ya8", "-bitexact"], {}, fixture.size);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.deepEqual(result.output, expected);
+    });
+  }
+}
+
+it("retains packed RGBA8 alpha rounding when converting to YA8", async () => {
+  const input = Uint8Array.from([0, 1, 127, 128, 192, 254, 255, 63].flatMap(alpha => [0, 0, 0, alpha]));
+  const result = await run(input, "rgba", ["-vf", "null", "-pix_fmt", "ya8"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(result.output, Buffer.from([0, 0, 0, 1, 0, 127, 0, 129, 0, 193, 0, 255, 0, 255, 0, 63]));
 });
 
 it("checks the complete YA8 output size before replacing the destination", async () => {

@@ -6729,8 +6729,8 @@ async function applyVideoFilterChain(
                 if (depth === 2) pixels[i / 4 * depth + 1] = gray;
               }
               if (pixelFormat !== "ya8") data[i + 3] = 255;
-              else if (previousPixelFormat !== "ya8") {
-                // Match swscale's rounded alpha conversion from RGB to YA8.
+              else if (previousPixelFormat !== "ya8" && previousPixelFormat !== "gbrap") {
+                // Packed RGB alpha expands before rounding; planar GBRAP8 alpha stays unchanged.
                 data[i + 3] = Math.min(255, Math.round(data[i + 3]! * 257 / 256));
               }
             }

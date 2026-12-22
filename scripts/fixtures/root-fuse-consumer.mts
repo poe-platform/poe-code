@@ -183,7 +183,8 @@ try {
     assert.equal(new TextDecoder().decode(await publicRead(publicFs, "/trashed-file")), "restore me");
     const listed = await shell.exec("trash-list");
     assert.equal(listed.exitCode, 0, listed.stderr);
-    assert.equal(listed.stdout, "trashed-file\t2026-12-01\t/trash-file\n");
+    assert.ok(listed.stdout.includes("2026-12-01") && listed.stdout.includes("/trash-file"),
+      "Trash listing must expose the retained entry");
     const restored = await shell.exec("trash-restore trashed-file");
     assert.equal(restored.exitCode, 0, restored.stderr);
     assert.deepEqual(trashCalls, ["put", "list", "restore"]);

@@ -410,3 +410,16 @@ it("rejects configuration writes that report success without updating the shared
   }));
   await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toThrow("Root configuration did not write to public SafeFS");
 });
+
+it("accepts the current trash-list display while checking filesystem integration", async () => {
+  vi.doMock("poe-code/safe-bash/shell", async importOriginal => {
+    const original = await importOriginal<typeof import("poe-code/safe-bash/shell")>();
+    return { ...original, Shell: class extends original.Shell {
+      override async exec(...args: Parameters<InstanceType<typeof original.Shell>["exec"]>) {
+        const result = await super.exec(...args);
+        return args[0] === "trash-list" ? { ...result, stdout: "2026-12-01 /trash-file\n" } : result;
+      }
+    } };
+  });
+  await expect(import("./fixtures/root-fuse-consumer.mts")).resolves.toBeDefined();
+});

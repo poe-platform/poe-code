@@ -16,9 +16,8 @@ export async function lut3d(
     else throw new Error(`lut3d: unsupported option ${option}`);
   }
   if (!filename) throw new Error("lut3d: requires a cube file");
-  if (!["nearest", "0", "trilinear", "1", "pyramid", "3"].includes(interpolation)) throw new Error("lut3d: unsupported interpolation");
+  if (!["nearest", "0", "trilinear", "1"].includes(interpolation)) throw new Error("lut3d: unsupported interpolation");
   if (!["first", "0", "all", "1"].includes(clut)) throw new Error("lut3d: unsupported clut mode");
-  const pyramid = interpolation === "pyramid" || interpolation === "3";
   const nearest = interpolation === "nearest" || interpolation === "0";
   await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
   let scratchBytes = 0, outputBytes = 0;

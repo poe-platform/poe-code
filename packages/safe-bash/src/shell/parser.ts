@@ -129,6 +129,10 @@ export function refreshSubstitutionAliases(script: Script, budget: ParseBudget, 
   return parseSource(saved.source, saved.depth, [], saved.lineOffset, saved.byteLocale, budget, saved.ordinaryBacktick, saved.sourceValues, saved.byteSource, saved.syntax, aliases, saved.extglob);
 }
 
+export function substitutionSource(script: Script): string | undefined {
+  return substitutionSources.get(script)?.source;
+}
+
 interface Token {
   kind: "word" | "operator" | "end";
   value: string;
@@ -434,6 +438,7 @@ class Lexer {
   inComment = false;
   conditionalPattern: "pattern" | "regex" | undefined;
   braceReplay?: ReadonlyMap<number, ShellValue>;
+  completionWordList = false;
   readonly hasBrace: boolean;
   readonly singleLine: boolean;
   readonly documents: HereDocument[] = [];
@@ -950,7 +955,7 @@ class Lexer {
         plain = false;
         let end = this.source.indexOf("'", this.position + 1);
         if (end === -1) {
-          if (!this.braceReplay) this.error("Unterminated single quote", { quote: "'", line: this.lineAt(this.position) });
+          if (!this.braceReplay && !this.completionWordList) this.error("Unterminated single quote", { quote: "'", line: this.lineAt(this.position) });
           end = this.source.length;
         }
         if (this.braceReplay?.size || this.sourceValues?.size) {
@@ -1003,7 +1008,7 @@ class Lexer {
             this.position++;
           }
         }
-        if (this.source[this.position] !== '"' && !this.braceReplay) this.error("Unterminated double quote", { quote: '"', line: quoteLine });
+        if (this.source[this.position] !== '"' && !this.braceReplay && !this.completionWordList) this.error("Unterminated double quote", { quote: '"', line: quoteLine });
         if (parts.length === quoteParts) setQuoteMarker(parts.at(-1)!, false);
         if (nameListing) {
           this.budget.admit();
@@ -1027,7 +1032,7 @@ class Lexer {
         if (this.source[this.position + 1] !== "\n") plain = false;
         this.position++;
         if (this.position === this.source.length) {
-          if (!this.braceReplay) this.error("Trailing escape");
+          if (!this.braceReplay && !this.completionWordList) this.error("Trailing escape");
           text("", true);
           break;
         }
@@ -2197,6 +2202,16 @@ export function parseIndexedDeclaration(source: string, budget: ParseBudget, byt
 export function parseArraySubscript(source: string, budget: ParseBudget, byteLocale = false, depth = 0, byteSource = false, syntax: CapturedShellSyntax = defaultSyntax, extglob = false): Word {
   const lexer = new Lexer(budget, source, depth, [], 0, byteLocale, undefined, false, undefined, 0, false, undefined, byteSource, syntax, undefined, extglob);
   return lexer.word("\0");
+}
+
+export function* parseCompletionWords(source: string, separators: string, budget: ParseBudget, byteLocale: boolean, depth: number, syntax: CapturedShellSyntax = defaultSyntax, extglob = false, byteSource = false): Generator<Word> {
+  const lexer = new Lexer(budget, source, depth, [], 0, byteLocale, undefined, false, undefined, 0, false, undefined, byteSource, syntax, undefined, extglob);
+  lexer.completionWordList = true;
+  while (lexer.position < source.length) {
+    budget.admit();
+    if (separators.includes(source[lexer.position]!)) { lexer.position++; continue; }
+    yield lexer.word(separators || "\0");
+  }
 }
 
 export function parseArithmeticExpansion(source: string, budget: ParseBudget, byteLocale = false, depth = 0, line = 1, syntax?: ShellSyntaxDeclarations, extglob = false): Word {

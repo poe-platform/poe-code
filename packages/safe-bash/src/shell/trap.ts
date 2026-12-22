@@ -111,6 +111,7 @@ export function portableTrapExtension(configuration: TrapExtensionOptions = {}):
       }
     };
     const created: ShellExtensionInstance = {
+      *completions(action) { if (action === "signal") yield* names.values(); },
       options,
       shoptOptions: [{ name: "extdebug", get enabled() { return extendedDebug; }, set enabled(value) { extendedDebug = value; for (const option of options) option.enabled = value; } }],
       ...(configuration.signalHost ? { async start(context: ShellExtensionContext) {

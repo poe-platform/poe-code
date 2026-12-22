@@ -140,6 +140,8 @@ export interface ShellSpecialParameterHook {
 }
 
 export interface ShellExtensionInstance {
+  /** Candidates owned by optional shell facilities, such as the job table. */
+  completions?(action: string): Iterable<string>;
   readonly builtins: readonly ShellExtensionBuiltin[];
   readonly options?: readonly ShellExtensionOption[];
   readonly shoptOptions?: readonly ShellExtensionOption[];

@@ -32,7 +32,7 @@ import { ValueArena, ValueScope } from "./value-state.js";
 import { cloneScalarVariables, createScalarVariables, ExportedVariables } from "./scalar-variables.js";
 import type { HeldValue, ValueStore } from "./value-state.js";
 import type { AndOr, Command, HereDocument, Pipeline, Redirect, Script, ShellInputProgress, Word, WordPart } from "./parser.js";
-import { parseArithmeticExpansion, parseArraySubscript, parseIndexedDeclaration, compoundEntryWords, refreshSubstitutionAliases, HereDocumentSyntaxError, functionReprintedLines, hereDocumentWords, parseCompoundArrayValue, parseShellInputUnit, parseShellUnit } from "./parser.js";
+import { parseArithmeticExpansion, parseArraySubscript, parseIndexedDeclaration, compoundEntryWords, refreshSubstitutionAliases, substitutionSource, HereDocumentSyntaxError, functionReprintedLines, hereDocumentWords, parseCompoundArrayValue, parseShellInputUnit, parseShellUnit } from "./parser.js";
 import { ShellLimitError, ShellSyntaxError } from "./types.js";
 import type { ShellCommandContext, ShellInvokeOptions, ShellLimits } from "./types.js";
 import { resolveCommandLimits } from "../commands/limits.js";
@@ -82,7 +82,7 @@ import { getArrayAssignment, getArraySelector, copyArraySelector, numericIndex, 
 import type { ArrayAssignment } from "./arrays/syntax.js";
 import { ArrayFailure, ArrayOwner, exactSum } from "./arrays/ledger.js";
 import { controlNames, IndexedBinding, textToken, valueToken } from "./arrays/bindings.js";
-import { dynamicVariableNames, readDynamicVariable, writeDynamicVariable, type DynamicVariableState } from "./dynamic-variables.js";
+import { activeDynamicVariableNames, dynamicVariableNames, readDynamicVariable, writeDynamicVariable, type DynamicVariableState } from "./dynamic-variables.js";
 import { setOptionFlags, shellOptionEnabled, shellOptionFlags, shellOptions } from "./options.js";
 import { collectMapfile, mapfileOptions, MapfileUsageError } from "./mapfile.js";
 import { mapfileHelp } from "./mapfile-help.js";
@@ -99,6 +99,7 @@ import type { EreFragment } from "../commands/regex-execution/ere/types.js";
 import { PathLookup, PathLookupBatch, pathTargets } from "./path-lookup.js";
 import { transformParameter } from "./parameter-transforms.js";
 import { umaskBuiltin } from "./umask.js";
+import { compgenBuiltin } from "./compgen.js";
 export function hasActiveExtensions(state: State): state is State & { extensions: ShellExtensionState } {
   const ext = state.extensions;
   if (!ext) return false;
@@ -169,6 +170,7 @@ export const defaultLimits: ResolvedShellLimits = {
 };
 
 export const shellBuiltinNames = new Set([
+  "compgen",
   ":", "true", "false", "pwd", "cd", "set", "shift", "export", "local", "unset", "read", "declare", "typeset", "mapfile", "readarray", "umask", "exit", "return", "break", "continue", "command", "builtin", "type", "readonly", "echo", "printf", "test", "[", ".", "source", "eval", "exec", "getopts", "let", "pushd", "dirs", "popd", "shopt", "hash", "enable", "alias", "unalias", "caller", "print", "functions", "setopt", "unsetopt", ]);
 export const implementedBuiltins = new Set([...shellBuiltinNames].filter(name => !["echo", "printf", "test", "["].includes(name)));
 const extensionExitFailures = new WeakMap<ShellExtensionState, { reason: unknown }>();
@@ -178,7 +180,7 @@ export const defaultCommandPath = "/bin:/usr/bin";
 const zeroPositionKey = "-1";
 const compatibilitySetOptionNames = new Set([
   "emacs", "errtrace", "functrace", "histexpand", "history", "ignoreeof", "interactive-comments", "keyword", "monitor", "nolog", "notify", "onecmd", "posix", "privileged", "verbose", "vi", ]);
-export const shellKeywords = new Set(["if", "then", "else", "elif", "fi", "for", "while", "until", "do", "done", "case", "esac", "in", "function", "{", "}", "!", "[[", "]]", "time", "select", "coproc"]);
+export const shellKeywords = new Set(["if", "then", "else", "elif", "fi", "case", "esac", "for", "select", "while", "until", "do", "done", "in", "function", "time", "{", "}", "!", "[[", "]]", "coproc"]);
 type Discovery = { kind: "alias" | "keyword" | "function" | "builtin" | "command" | "interpreter" | "file"; name: string };
 const subshellCommandTexts = new WeakMap<Command, string>();
 // Display text follows immutable syntax without retaining retired lists or job state.
@@ -259,7 +261,7 @@ const syncResolved = Symbol.for("safe-bash.syncResolved");
 const resolvedVoid: Promise<void> = Object.defineProperty(Promise.resolve(), syncResolved, { value: true });
 export const devNullSyncSink: ByteSink = { write: () => resolvedVoid };
 syncSinks.set(devNullSyncSink, () => {});
-async function sortExpansionStrings(values: string[], work: StringWork, utf8 = false, sizes?: ReadonlyMap<string, bigint>): Promise<void> {
+export async function sortExpansionStrings(values: string[], work: StringWork, utf8 = false, sizes?: ReadonlyMap<string, bigint>): Promise<void> {
   if (values.length <= 1) return;
   // Prove the shared prefix once, keeping UTF-8 comparisons at code point boundaries.
   const reference = values[0]!;
@@ -1312,6 +1314,8 @@ async function closeExecDescriptors(state: State): Promise<void> {
 }
 type ProcessSubstitutionFinalizer = () => Promise<void>;
 export interface IO {
+  readonly completionWordList?: boolean;
+  readonly completionDirectory?: boolean;
   readonly execVersion?: number;
   readonly execFrame?: ExecDescriptorFrame;
   readonly savedExecDescriptors?: Map<number, SavedExecDescriptor> | undefined;
@@ -1910,7 +1914,7 @@ export function bindCommandIO(context: CommandContext, io?: IO, limits: ShellLim
 export const sharedCommandHashes = new WeakSet<NonNullable<State["hashedCommands"]>>();
 export const sharedAliases = new WeakSet<NonNullable<State["aliases"]>>();
 export const sharedVariableAttributes = new WeakSet<VariableAttributes>();
-function writableVariableAttributes(state: State): VariableAttributes {
+export function writableVariableAttributes(state: State): VariableAttributes {
   const table = (stateMonitor(state)?.raw ?? state).variableAttributes;
   if (!table || sharedVariableAttributes.has(table)) state.variableAttributes = new VariableAttributes(table);
   return state.variableAttributes!;
@@ -3744,7 +3748,7 @@ export class Runtime {
         return true;
       }, });
   }
-  private referenceName(state: State, name: string): string {
+  referenceName(state: State, name: string): string {
     if (!hasActiveVariableAttributes(state)) return name;
     const seen = new Set<string>();
     let target = variableTarget(name);
@@ -10968,6 +10972,7 @@ export class Runtime {
     if (command === ":" || command === "true") return 0;
     if (command === "false") return 1;
     if (command === "umask") return umaskBuiltin(context, state);
+    if (command === "compgen") return compgenBuiltin(this, context, state, assignments);
     if (command === "hash") {
       if (state.hashall === false) {
         await this.diagnostic(context, "hash: hashing disabled");
@@ -12390,7 +12395,7 @@ export class Runtime {
   async part(part: Exclude<WordPart, { kind: "text" }>, state: State, io: IO, hereString = false): Promise<string> {
     return shellValueText(await this.valuePart(part, state, io, hereString));
   }
-  private async *prefixNames(prefix: string, state: State): AsyncGenerator<string> {
+  async *prefixNames(prefix: string, state: State): AsyncGenerator<string> {
     const allocation = this.budget.values.scope();
     const store = arrayStore(state);
     const holding = store?.owner.hold();
@@ -12424,6 +12429,8 @@ export class Runtime {
       if (state.functionNames?.length) await consider("FUNCNAME", true);
       await consider("BASH_SOURCE", true);
       await consider("BASH_LINENO", true);
+      for (const name of activeDynamicVariableNames(state)) await consider(name, true);
+      for (const name of ["BASHPID", "BASH_SUBSHELL", "LINENO"]) await consider(name, true);
       for (const name in state.variables) if (Object.hasOwn(state.variables, name)) {
         const pending = consider(name, state.variables[name] !== undefined);
         if (pending) await pending;
@@ -12560,6 +12567,7 @@ export class Runtime {
     return resolved;
   }
   private async valuePart(part: Exclude<WordPart, { kind: "text" }>, state: State, io: IO, hereString = false, split = false, hereDocument = false): Promise<ShellValue> {
+    if (io.completionDirectory && (part.kind === "variable" || part.kind === "arithmetic")) io = { ...io, completionDirectory: false };
     part = await this.resolveParameter(part, state, io);
     if (part.kind === "variable" && part.length && (part.name === "@" || part.name === "*")) return String(state.positional.length - (state.positionalOffset ?? 0));
     const memberSelector = getArraySelector(part);
@@ -12745,7 +12753,7 @@ export class Runtime {
     this.signal.throwIfAborted();
     const parameterDepth = (io.parameterDepth ?? 0) + 1;
     if (state.depth + parameterDepth > this.budget.limits.maxSyntaxDepth) throw new ShellSyntaxError(`Syntax nesting exceeds ${this.budget.limits.maxSyntaxDepth}`, word.offset);
-    return { ...io, parameterDepth };
+    return { ...io, parameterDepth, ...(io.completionDirectory ? { completionDirectory: false } : {}) };
   }
   private async variableMetaTransform(part: Extract<WordPart, { kind: "variable" }> & { zshType?: boolean }, state: State, io: IO): Promise<ShellValue | [prefix: string, value: string]> {
     if (part.transform === "A" && (part.name === "@" || part.name === "*")) {
@@ -12894,6 +12902,11 @@ export class Runtime {
       catch (error) { this.rethrowArithmeticControl(error); throw new ArithmeticExpansionFailure(message(error, this.budget.onInternalError), io.diagnosticLine ?? part.line); }
     }
     if (part.kind === "substitution" || part.kind === "process-substitution") {
+      if (io.completionDirectory) {
+        const source = substitutionSource(part.script) ?? scriptText(part.script, "");
+        return part.kind === "process-substitution" ? `${part.direction}(${source})` : part.form === "backtick" ? `\`${source}\`` : `$(${source})`;
+      }
+      if (io.completionWordList) io = { ...io, completionWordList: false };
       if (state.depth >= this.budget.limits.maxSubstitutionDepth) this.budget.fail("maxSubstitutionDepth");
       // POSIX mode keeps parse-time aliases except in backticks.
       if (!state.posix || part.kind === "substitution" && part.form === "backtick") {
@@ -13725,7 +13738,7 @@ export class Runtime {
   }
   fastValueWord(_word: Word, _state: State, _io: IO, _split: boolean, _pattern: boolean, _hereDocument: boolean, _braces: boolean, _assignmentStart?: number, _overrideDiagnosticLine?: number): ShellValue | undefined { return undefined; }
   isPureArgWord(_word: Word, _rawState: State): boolean { return false; }
-  private async valueWord(word: Word, state: State, io: IO, split = true, pattern = false, hereString = false, conditionalPattern = false, regexAppend?: (text: string, literal: boolean, value: ShellValue) => void, hereDocument = false, braces = split && !pattern && !hereString && !hereDocument, assignmentStart?: number, skipFast = false, directories?: GlobDirectoryCache, listing?: GlobDirectoryListing, ignore?: GlobIgnoreCache): Promise<ShellValue[]> {
+  async valueWord(word: Word, state: State, io: IO, split = true, pattern = false, hereString = false, conditionalPattern = false, regexAppend?: (text: string, literal: boolean, value: ShellValue) => void, hereDocument = false, braces = split && !pattern && !hereString && !hereDocument, assignmentStart?: number, skipFast = false, directories?: GlobDirectoryCache, listing?: GlobDirectoryListing, ignore?: GlobIgnoreCache): Promise<ShellValue[]> {
     if (!conditionalPattern && !regexAppend && !skipFast && io.nameExpansionContext !== "case") {
       const fast = this.fastValueWord(word, state, io, split, pattern, hereDocument, braces, assignmentStart);
       if (fast !== undefined) return [fast];
@@ -14100,7 +14113,7 @@ export class Runtime {
           listing.path = path;
         }
       }
-      const expanded = split ? await this.glob(projection, fieldPattern, state, directories ?? ownDirectories, listing, ignore) : [pattern ? fieldPattern : projection];
+      const expanded = split && !io.completionWordList ? await this.glob(projection, fieldPattern, state, directories ?? ownDirectories, listing, ignore) : [pattern ? fieldPattern : projection];
       for (const text of expanded) {
         if (result.length >= this.budget.limits.maxExpansionFields) this.budget.fail("maxExpansionFields");
         const value = !pattern && expanded.length === 1 && text === projection ? assembled : text;

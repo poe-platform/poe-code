@@ -50,3 +50,22 @@ test("mcpfs admits JSON arguments at the command input byte limit", async () => 
     assert.equal(f.calls.filter(call => call.method === "tools/call").length, 1);
   } finally { await shell.dispose(); await mcp.destroy(); }
 });
+
+test("compgen discovers mounted MCP executables through PATH and pathname prefixes without invoking tools", async () => {
+  const f = fixture();
+  const memory = createMemoryFuseFileSystem();
+  const mcp = createMcpFileSystem({ servers: [{ name: "a", url: "https://a/mcp" }], fetch: f.fetch });
+  const fs = createMountFuseFileSystem([{ path: "/", core: memory, readOnly: false }, { path: "/mcp", core: mcp, readOnly: true }]);
+  const shell = new Shell({ fs, env: { PATH: "/mcp/a/tools" } });
+  try {
+    const listing = await shell.exec("compgen -c ec");
+    assert.equal(listing.exitCode, 0);
+    assert.equal(listing.stderr, "");
+    assert.ok(listing.stdout.split("\n").includes("echo"));
+    assert.ok(f.calls.some(call => call.method === "tools/list"));
+    assert.equal((await shell.exec("PATH=/nowhere; compgen -c /mcp/a/tools/ec")).stdout, "/mcp/a/tools/echo\n");
+    assert.equal((await shell.exec("PATH=/nowhere; compgen -c /mcp/a/tools/absent")).exitCode, 1);
+    assert.equal((await shell.exec("PATH=/mcp/a/resources; compgen -c memo")).exitCode, 1);
+    assert.equal(f.calls.filter(call => call.method === "tools/call" || call.method === "resources/read").length, 0);
+  } finally { await shell.dispose(); await fs.destroy(); await mcp.destroy(); await memory.destroy(); }
+});

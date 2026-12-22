@@ -27,6 +27,15 @@ export interface DynamicVariableState {
   srandomDisabled?: boolean;
 }
 
+export function* activeDynamicVariableNames(state: DynamicVariableState): Generator<string> {
+  if (!state.randomDisabled) yield "RANDOM";
+  if (!state.secondsDisabled) yield "SECONDS";
+  if (!state.epochSecondsDisabled) yield "EPOCHSECONDS";
+  if (!state.epochRealtimeDisabled) yield "EPOCHREALTIME";
+  if (!state.srandomDisabled) yield "SRANDOM";
+  if (!state.bashArgv0Disabled) yield "BASH_ARGV0";
+}
+
 export function writeDynamicVariable(state: DynamicVariableState, name: string, value: string): void {
   if (name === "BASH_ARGV0" && !state.bashArgv0Disabled) state.arg0 = value;
   if (name !== "RANDOM" && name !== "SECONDS") return;

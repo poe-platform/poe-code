@@ -414,6 +414,14 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
     return result;
   };
   const extInstance: ShellExtensionInstance = {
+    *completions(action) {
+      if (action !== "job" && action !== "running") return;
+      for (const entry of jobs?.snapshot(true) ?? []) {
+        if (action === "running" && entry.state === "done") continue;
+        const command = commands.get(entry.handle);
+        if (command) yield command.split(/[ \t\n]/u, 1)[0]!;
+      }
+    },
     builtins: [{ name: "wait", execute: wait }, { name: "jobs", execute: list }, { name: "kill", execute: kill }, { name: "disown", execute: disown }],
     start(context) {
       const registerExecutionCleanup = context.registerExecutionCleanup;

@@ -159,7 +159,7 @@ fn pdf(objects: &[&str]) -> String {
 }
 
 #[test]
-fn malformed_pdf_is_not_metadata_or_a_successful_blank_image() {
+fn pdf_validation_distinguishes_metadata_from_page_content() {
     let valid = pdf(&[
         "<< /Type /Catalog /Pages 2 0 R >>",
         "<< /Type /Pages /Kids [3 0 R] /Count 1 /MediaBox [0 0 24 32] >>",
@@ -227,44 +227,52 @@ fn malformed_pdf_is_not_metadata_or_a_successful_blank_image() {
                 &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
             )
             .unwrap();
-            assert_ne!(
-                result.exit_code, 0,
-                "{command} accepted malformed PDF: {bytes}"
-            );
-            assert!(result.stdout.is_empty());
-            assert!(!result.stderr.is_empty());
-            assert!(!stat_fuse_path(&fs.fuse(), b"/page-1.png", &Default::default()).is_ok());
-            if command != "pdfinfo" {
-                run_fuse_future(write_fuse_file(
-                    &fs.fuse(),
-                    b"/page-1.png",
-                    b"existing output",
-                    &Default::default(),
-                ))
-                .unwrap();
-                let mut quiet = vec!["-q".to_owned()];
-                quiet.extend(args.clone());
-                let result = try_run_archive_command(
-                    command,
-                    &quiet,
-                    "",
-                    "/",
-                    &Default::default(),
-                    &fs.fuse(),
-                    &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
-                )
-                .unwrap();
-                assert_ne!(result.exit_code, 0);
+            if command == "pdfinfo" && bytes == broken_content {
+                // Poppler reports page metadata without resolving content streams.
+                assert_eq!(result.exit_code, 0, "{}", result.stderr);
+                assert!(result.stdout.contains("Pages:           1"));
+                assert!(result.stdout.contains("24 x 32"));
                 assert!(result.stderr.is_empty());
-                assert_eq!(
-                    run_fuse_future(read_fuse_file(
+            } else {
+                assert_ne!(
+                    result.exit_code, 0,
+                    "{command} accepted malformed PDF: {bytes}"
+                );
+                assert!(result.stdout.is_empty());
+                assert!(!result.stderr.is_empty());
+                assert!(!stat_fuse_path(&fs.fuse(), b"/page-1.png", &Default::default()).is_ok());
+                if command != "pdfinfo" {
+                    run_fuse_future(write_fuse_file(
                         &fs.fuse(),
                         b"/page-1.png",
-                        &Default::default()
+                        b"existing output",
+                        &Default::default(),
                     ))
-                    .unwrap(),
-                    b"existing output"
-                );
+                    .unwrap();
+                    let mut quiet = vec!["-q".to_owned()];
+                    quiet.extend(args.clone());
+                    let result = try_run_archive_command(
+                        command,
+                        &quiet,
+                        "",
+                        "/",
+                        &Default::default(),
+                        &fs.fuse(),
+                        &safe_bash_rust::ExecutionBudget::new(Default::default(), None),
+                    )
+                    .unwrap();
+                    assert_ne!(result.exit_code, 0);
+                    assert!(result.stderr.is_empty());
+                    assert_eq!(
+                        run_fuse_future(read_fuse_file(
+                            &fs.fuse(),
+                            b"/page-1.png",
+                            &Default::default()
+                        ))
+                        .unwrap(),
+                        b"existing output"
+                    );
+                }
             }
             assert_eq!(
                 run_fuse_future(read_fuse_file(

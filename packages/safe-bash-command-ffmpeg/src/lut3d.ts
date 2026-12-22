@@ -16,10 +16,11 @@ export async function lut3d(
     else throw new Error(`lut3d: unsupported option ${option}`);
   }
   if (!filename) throw new Error("lut3d: requires a cube file");
-  if (!["nearest", "0", "trilinear", "1", "pyramid", "3", "prism", "4"].includes(interpolation)) throw new Error("lut3d: unsupported interpolation");
+  if (!["nearest", "0", "trilinear", "1", "tetrahedral", "2", "pyramid", "3", "prism", "4"].includes(interpolation)) throw new Error("lut3d: unsupported interpolation");
   if (!["first", "0", "all", "1"].includes(clut)) throw new Error("lut3d: unsupported clut mode");
   const pyramid = interpolation === "pyramid" || interpolation === "3";
   const prism = interpolation === "prism" || interpolation === "4";
+  const tetrahedral = interpolation === "tetrahedral" || interpolation === "2";
   const nearest = interpolation === "nearest" || interpolation === "0";
   await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
   let scratchBytes = 0, outputBytes = 0;
@@ -82,10 +83,24 @@ export async function lut3d(
           const dr = r < size - 1 ? 3 : 0;
           const dg = g < size - 1 ? size * 3 : 0;
           const db = b < size - 1 ? size * size * 3 : 0;
+          let high = red - r, middle = green - g, low = blue - b;
+          let first = dr, second = dg;
+          if (tetrahedral) {
+            // Sort fractions with their cube strides: black -> first -> second -> white.
+            if (high < middle) { const f = high; high = middle; middle = f; const d = first; first = second; second = d; }
+            if (middle < low) { const f = middle; middle = low; low = f; second = db; }
+            if (high < middle) { const f = high; high = middle; middle = f; const d = first; first = second; second = d; }
+          }
           for (let channel = 0; channel < 3; channel++) {
             const index = corner + channel;
             let value = lut[index]!;
-            if (prism) {
+            if (tetrahedral) {
+              // Preserve FFmpeg's float32 weighted-sum order before byte truncation.
+              value = Math.fround(Math.fround(value * Math.fround(1 - high)) +
+                Math.fround(lut[index + first]! * Math.fround(high - middle)));
+              value = Math.fround(value + Math.fround(lut[index + first + second]! * Math.fround(middle - low)));
+              value = Math.fround(value + Math.fround(lut[index + dr + dg + db]! * low));
+            } else if (prism) {
               const x = Math.fround(red - r), y = Math.fround(green - g), z = Math.fround(blue - b);
               const c010 = lut[index + dg]!, c101 = lut[index + dr + db]!, c111 = lut[index + dr + dg + db]!;
               // Split each red-blue square along its diagonal, then blend the green planes.

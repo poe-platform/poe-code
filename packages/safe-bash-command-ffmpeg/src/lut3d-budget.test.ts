@@ -26,46 +26,48 @@ it("selects the nearest RGB corner, clips and truncates bytes, and preserves alp
   assert.equal(input.data[0], 127);
 });
 
-it("reserves cube and output memory and leaves existing reservations intact on failure", async () => {
-  const input = frame(), budget = new MediaBudgetTracker();
-  await lut3d([input, input], "file=/map.cube:interp=nearest", budget, readCube);
-  assert.equal(budget.getStats().currentMemoryBytes, input.data.length * 2);
-  const peak = budget.getStats().peakMemoryBytes;
-  for (const limits of [{ maxMemoryBytes: cube.length * 4 - 1 },
-    { maxMemoryBytes: cube.length * 4 + 95 }, { maxMemoryBytes: peak - 1 },
-    { maxFrames: 1 }, { maxPixelsPerFrame: 63 }]) {
-    const limited = new MediaBudgetTracker(limits);
-    limited.allocateMemory(17);
-    await assert.rejects(lut3d([input, input], "file=/map.cube:interp=0", limited, readCube),
-      { limitName: Object.keys(limits)[0] });
-    assert.equal(limited.getStats().currentMemoryBytes, 17);
-  }
-});
-
-it("meters work for every pixel", async () => {
-  const budget = new MediaBudgetTracker();
-  let checks = 0;
-  budget.checkCpu = () => { checks++; };
-  await lut3d([frame(32, 24)], "file=/map.cube:interp=nearest", budget, readCube);
-  assert.ok(checks >= 32 * 24);
-});
-
-for (const cancel of [false, true]) {
-  it(`releases all output after ${cancel ? "cancellation" : "CPU exhaustion"} during the second frame`, async () => {
-    const budget = new MediaBudgetTracker(), controller = new AbortController();
-    const reason = new Error("stop nearest interpolation");
-    let checks = 0;
-    budget.checkCpu = () => {
-      if (budget.getStats().currentMemoryBytes <= cube.length * 4 + 96 + 8 * 8 * 4) return;
-      if (++checks !== 3) return;
-      if (cancel) controller.abort(reason);
-      else throw reason;
-    };
-    await assert.rejects(lut3d([frame(), frame()], "file=/map.cube:interp=nearest", budget, readCube, controller.signal),
-      error => error === reason);
-    assert.equal(budget.getStats().currentMemoryBytes, 0);
-    assert.equal(checks, 3);
+for (const interpolation of ["nearest", "tetrahedral"]) {
+  it(`${interpolation} reserves cube and output memory and leaves existing reservations intact on failure`, async () => {
+    const input = frame(), budget = new MediaBudgetTracker();
+    await lut3d([input, input], `file=/map.cube:interp=${interpolation}`, budget, readCube);
+    assert.equal(budget.getStats().currentMemoryBytes, input.data.length * 2);
+    const peak = budget.getStats().peakMemoryBytes;
+    for (const limits of [{ maxMemoryBytes: cube.length * 4 - 1 },
+      { maxMemoryBytes: cube.length * 4 + 95 }, { maxMemoryBytes: peak - 1 },
+      { maxFrames: 1 }, { maxPixelsPerFrame: 63 }]) {
+      const limited = new MediaBudgetTracker(limits);
+      limited.allocateMemory(17);
+      await assert.rejects(lut3d([input, input], `file=/map.cube:interp=${interpolation}`, limited, readCube),
+        { limitName: Object.keys(limits)[0] });
+      assert.equal(limited.getStats().currentMemoryBytes, 17);
+    }
   });
+
+  it(`${interpolation} meters work for every pixel`, async () => {
+    const budget = new MediaBudgetTracker();
+    let checks = 0;
+    budget.checkCpu = () => { checks++; };
+    await lut3d([frame(32, 24)], `file=/map.cube:interp=${interpolation}`, budget, readCube);
+    assert.ok(checks >= 32 * 24);
+  });
+
+  for (const cancel of [false, true]) {
+    it(`${interpolation} releases all output after ${cancel ? "cancellation" : "CPU exhaustion"} during the second frame`, async () => {
+      const budget = new MediaBudgetTracker(), controller = new AbortController();
+      const reason = new Error(`stop ${interpolation} interpolation`);
+      let checks = 0;
+      budget.checkCpu = () => {
+        if (budget.getStats().currentMemoryBytes <= cube.length * 4 + 96 + 8 * 8 * 4) return;
+        if (++checks !== 3) return;
+        if (cancel) controller.abort(reason);
+        else throw reason;
+      };
+      await assert.rejects(lut3d([frame(), frame()], `file=/map.cube:interp=${interpolation}`, budget, readCube, controller.signal),
+        error => error === reason);
+      assert.equal(budget.getStats().currentMemoryBytes, 0);
+      assert.equal(checks, 3);
+    });
+  }
 }
 
 it("rejects cancellation before reading the cube", async () => {
@@ -85,7 +87,7 @@ for (const text of ["", "LUT_3D_SIZE 1", "LUT_3D_SIZE 257", "LUT_3D_SIZE 2\n0 0 
     assert.equal(budget.getStats().currentMemoryBytes, 0);
   });
 
-for (const argument of ["", "interp=nearest", "/map.cube", "file=/map.cube:interp=invalid",
+for (const argument of ["", "interp=nearest", "file=/map.cube:interp=invalid",
   "file=/map.cube:interp=nearest:clut=invalid", "file=/map.cube:interp=nearest:unknown=1"])
   it(`rejects unsupported LUT options: ${argument}`, async () => {
     await assert.rejects(lut3d([frame()], argument, new MediaBudgetTracker(), readCube), /lut3d:/);

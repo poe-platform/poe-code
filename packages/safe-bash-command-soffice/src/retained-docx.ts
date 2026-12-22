@@ -16,9 +16,12 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
     if (await text.table?.(snapshot, block)) continue;
     for await (const bytes of text.streamBlock(snapshot, block)) if (bytes.includes(9)) { hasTabs = true; break; }
   }
-  const metadata = {...hasTabs ? docxTabMetadata : docxMetadata};
+  const metadata: Record<string, string> = {...hasTabs ? docxTabMetadata : docxMetadata};
   const stories = await text.sectionStories?.(snapshot.firstBlock) ?? text.stories;
   const storyReferences = rtfDocxStories(stories, metadata);
+  const relationships = metadata["word/_rels/document.xml.rels"];
+  delete metadata["word/_rels/document.xml.rels"];
+  let linkCount = 0;
   return retainOfficeXml(storage, (async function* () {
     yield encoder.encode(docxDocumentPrefix);
     for (let block = 0; block < snapshot.count; block++) {
@@ -42,9 +45,10 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       // Table blocks retain their existing flattened text route; their styles use cell offsets.
       let hasStyle = false;
       if (text.styles && !table) for await (const run of text.styles(snapshot, block)) {
-        if (run.pageField || run.highlight || run.documentField?.name === "bibliography-mark" || run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign) { hasStyle = true; break; }
+        if (run.uri || run.pageField || run.highlight || run.documentField?.name === "bibliography-mark" || run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign) { hasStyle = true; break; }
       }
       let pageField: "PAGE" | "NUMPAGES" | false | undefined;
+      let uri: {position: number; size: number} | undefined;
       let citation: number | undefined, highlight: string | undefined;
       let verticalAlign: "superscript" | "subscript" | undefined, strike: boolean | "double" | undefined, underline: number | undefined, autoKerning: boolean | undefined, bold: boolean | undefined, italic: boolean | undefined, family: string | undefined, size: number | undefined, color: string | undefined;
       if (hasStyle) for await (const run of text.styles!(snapshot, block)) {
@@ -55,13 +59,18 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
         const textColor = run.color;
         const runUnderline = run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 ? run.underline : 0;
         const background = Object.entries(docxNoteHighlightColors).find(([, color]) => color === run.highlight)?.[0];
-        if (run.pageField || pageField || verticalAlign !== run.verticalAlign || highlight !== background || citation !== field?.id || strike !== (run.strike === "double" ? "double" : run.strike === true) || underline !== runUnderline || autoKerning !== run.autoKerning || bold !== run.bold || italic !== run.italic || family !== font || size !== fontSize || color !== textColor) {
+        if (uri?.position !== run.uri?.position || uri?.size !== run.uri?.size || run.pageField || pageField || verticalAlign !== run.verticalAlign || highlight !== background || citation !== field?.id || strike !== (run.strike === "double" ? "double" : run.strike === true) || underline !== runUnderline || autoKerning !== run.autoKerning || bold !== run.bold || italic !== run.italic || family !== font || size !== fontSize || color !== textColor) {
           if (bold !== undefined) yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>");
           if (pageField) yield encoder.encode("</w:fldSimple>");
           if (citation !== field?.id) {
             if (citation !== undefined) yield encoder.encode('<w:r><w:fldChar w:fldCharType="end"/></w:r>');
             if (field) yield encoder.encode(`<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve">${escape(field.identifier)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`);
             citation = field?.id;
+          }
+          if (uri?.position !== run.uri?.position || uri?.size !== run.uri?.size) {
+            if (uri) yield encoder.encode("</w:hyperlink>");
+            uri = run.uri;
+            if (uri) yield encoder.encode(`<w:hyperlink xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="link${++linkCount}">`);
           }
           pageField = run.pageField;
           if (pageField) yield encoder.encode(`<w:fldSimple w:instr="${pageField}" w:dirty="true">`);
@@ -84,7 +93,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
         yield encoder.encode("<w:r><w:t>");
         for await (const bytes of text.streamBlock(snapshot, block)) yield encoder.encode(escape(decoder.decode(bytes, { stream: true })).replaceAll("\n", !table ? '</w:t><w:br/><w:t xml:space="preserve">' : "\n").replaceAll("\t", text.defaultTabStop === 36 && !table ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t"));
       }
-      yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>" + (pageField ? "</w:fldSimple>" : "") + (citation !== undefined ? '<w:r><w:fldChar w:fldCharType="end"/></w:r>' : ""));
+      yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>" + (pageField ? "</w:fldSimple>" : "") + (uri ? "</w:hyperlink>" : "") + (citation !== undefined ? '<w:r><w:fldChar w:fldCharType="end"/></w:r>' : ""));
       // A page marker ends the preceding paragraph; consecutive markers own blank pages.
       if (!table && block + 1 < snapshot.count && await text.pageBreak?.(snapshot, block + 1) === "always") {
         yield encoder.encode('<w:r><w:br w:type="page"/></w:r>');
@@ -102,7 +111,31 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       if (size || margin || storyReferences) yield encoder.encode(`<w:sectPr>${storyReferences}${size}${margin}</w:sectPr>`);
     }
     yield encoder.encode(docxDocumentSuffix);
-  })(), signal, {metadata, documentPath: "word/document.xml"});
+  })(), signal, {metadata, documentPath: "word/document.xml", resources: (async function* () {
+    if (!relationships && !linkCount) return;
+    yield {name: "word/_rels/document.xml.rels", source: (async function* () {
+      yield encoder.encode((relationships ?? '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>').replace("</Relationships>", ""));
+      let id = 0;
+      for (let block = 0; block < snapshot.count; block++) {
+        signal.throwIfAborted();
+        if (await text.table?.(snapshot, block) || await text.pageBreak?.(snapshot, block) === "always" || !text.styles) continue;
+        let uri: {position: number; size: number} | undefined;
+        for await (const run of text.styles(snapshot, block)) {
+          if (uri?.position === run.uri?.position && uri?.size === run.uri?.size) continue;
+          uri = run.uri;
+          if (!uri) continue;
+          yield encoder.encode(`<Relationship Id="link${++id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" TargetMode="External" Target="`);
+          const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+          for (let offset = 0; offset < uri.size; offset += 2048) {
+            signal.throwIfAborted();
+            yield encoder.encode(escape(decoder.decode(await storage.read(uri.position + offset, Math.min(2048, uri.size - offset)), {stream: true})).replaceAll('"', "&quot;"));
+          }
+          yield encoder.encode(escape(decoder.decode()).replaceAll('"', "&quot;") + '"/>');
+        }
+      }
+      yield encoder.encode("</Relationships>");
+    })()};
+  })()});
 }
 
 /** Package a bounded document XML stream with the format-owned metadata. */

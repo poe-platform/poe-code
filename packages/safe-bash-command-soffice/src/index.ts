@@ -2221,7 +2221,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       }
       const bidiStyles = styles.map(style => ({...style, ...(rtf ? {autoKerning: undefined} : {}), start: byteOffsets[style.start]!, length: byteOffsets[style.end]! - byteOffsets[style.start]!}));
       const largeBody = bodyFit && !!bodyTextOriginOffset && !odtFonts && (text.length > 65536 || bidiStyles.length > 65536);
-      const bidi = styles.some(style => style.pageField) ? undefined : docxBidiText(text, bidiStyles, heading, new AbortController().signal, block.direction, block.paragraphFont, !largeBody, false, bodyFit && !!bodyTextOriginOffset)
+      // Keep the segmented ligature line in the inferred renderer union.
+      const bidi: ReturnType<typeof docxLigatureText<(typeof bidiStyles)[number]>> = styles.some(style => style.pageField) ? undefined : docxBidiText(text, bidiStyles, heading, new AbortController().signal, block.direction, block.paragraphFont, !largeBody, false, bodyFit && !!bodyTextOriginOffset)
         ?? (bodyFit && bodyTextOriginOffset && !odtFonts || rtfLigatures ? docxLigatureText(text, rtfLigatures
           ? (block.styles ?? []).map(style => ({...style, start: byteOffsets[style.start]!, length: byteOffsets[style.end]! - byteOffsets[style.start]!})) : bidiStyles, heading, new AbortController().signal, block.paragraphFont) : undefined);
       const graphicOnly = twipSpacing && styles.length > 0 && styles.every(style => style.image) && text === "\ufffc".repeat(styles.length);
@@ -5494,6 +5495,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
   const esc = (s: string) =>
     s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const bodyParts: string[] = [];
+  let relationships = "", linkCount = 0;
   for (let block = 0; block < blocks.length; block++) {
     const b = blocks[block]!;
     if (rtf && b.kind === "pageBreak") {
@@ -5511,8 +5513,9 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
     } else {
       const text = b.text ?? "";
       let runs = "";
-      if (rtf && b.styles?.some(style => style.pageField || style.highlight || style.documentField?.name === "bibliography-mark" || style.bold || style.italic || style.sourceFontFamily && style.sourceFontFamily !== "Calibri" || style.size !== undefined && style.size !== 11 || style.color || style.autoKerning === false || style.underline === 1 || style.underline === 2 || style.underline === 3 || style.underline === 4 || style.strike === true || style.strike === "double" || style.verticalAlign)) {
+      if (rtf && b.styles?.some(style => style.uri || style.pageField || style.highlight || style.documentField?.name === "bibliography-mark" || style.bold || style.italic || style.sourceFontFamily && style.sourceFontFamily !== "Calibri" || style.size !== undefined && style.size !== 11 || style.color || style.autoKerning === false || style.underline === 1 || style.underline === 2 || style.underline === 3 || style.underline === 4 || style.strike === true || style.strike === "double" || style.verticalAlign)) {
         let pageField: "PAGE" | "NUMPAGES" | false | undefined;
+        let uri: string | undefined;
         let citation: number | undefined, highlight: string | undefined;
         let verticalAlign: "superscript" | "subscript" | undefined, strike: boolean | "double" | undefined, underline: number | undefined, autoKerning: boolean | undefined, bold: boolean | undefined, italic: boolean | undefined, family: string | undefined, size: number | undefined, color: string | undefined;
         for (const style of b.styles) {
@@ -5522,13 +5525,22 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
           const textColor = style.color;
           const runUnderline = style.underline === 1 || style.underline === 2 || style.underline === 3 || style.underline === 4 ? style.underline : 0;
           const background = Object.entries(docxNoteHighlightColors).find(([, color]) => color === style.highlight)?.[0];
-          if (style.pageField || pageField || verticalAlign !== style.verticalAlign || highlight !== background || citation !== field?.id || strike !== (style.strike === "double" ? "double" : style.strike === true) || underline !== runUnderline || autoKerning !== style.autoKerning || bold !== style.bold || italic !== style.italic || family !== font || size !== fontSize || color !== textColor) {
+          if (uri !== style.uri || style.pageField || pageField || verticalAlign !== style.verticalAlign || highlight !== background || citation !== field?.id || strike !== (style.strike === "double" ? "double" : style.strike === true) || underline !== runUnderline || autoKerning !== style.autoKerning || bold !== style.bold || italic !== style.italic || family !== font || size !== fontSize || color !== textColor) {
             if (bold !== undefined) runs += "</w:t></w:r>";
             if (pageField) runs += "</w:fldSimple>";
             if (citation !== field?.id) {
               if (citation !== undefined) runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
               if (field) runs += `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve">${esc(field.identifier)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`;
               citation = field?.id;
+            }
+            if (uri !== style.uri) {
+              if (uri) runs += "</w:hyperlink>";
+              uri = style.uri;
+              if (uri) {
+                const id = `link${++linkCount}`;
+                relationships += `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" TargetMode="External" Target="${esc(uri).replaceAll('"', "&quot;")}"/>`;
+                runs += `<w:hyperlink xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="${id}">`;
+              }
             }
             pageField = style.pageField;
             if (pageField) runs += `<w:fldSimple w:instr="${pageField}" w:dirty="true">`;
@@ -5549,6 +5561,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
         }
         runs += "</w:t></w:r>";
         if (pageField) runs += "</w:fldSimple>";
+        if (uri) runs += "</w:hyperlink>";
         if (citation !== undefined) runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
       } else runs = `<w:r><w:t>${esc(text).replaceAll("\n", rtf ? '</w:t><w:br/><w:t xml:space="preserve">' : "\n").replaceAll("\t", rtf ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t")}</w:t></w:r>`;
       if (rtf && blocks[block + 1]?.kind === "pageBreak") {
@@ -5564,8 +5577,9 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
       bodyParts.push(`<w:p>${b.kind === "heading" || widowControl || keepNext || keepLines || alignment || leftIndent || firstLineIndent || rightIndent || before || after || line ? `<w:pPr>${b.kind === "heading" ? '<w:pStyle w:val="Heading1"/>' : ""}${keepNext ? "<w:keepNext/>" : ""}${keepLines ? '<w:keepLines w:val="1"/>' : ""}${widowControl ? '<w:widowControl w:val="1"/>' : ""}${before || after || line ? `<w:spacing${before ? ` w:before="${Math.round(before * 20)}"` : ""}${after ? ` w:after="${Math.round(after * 20)}"` : ""}${line ? ` w:line="${line.line}" w:lineRule="${line.rule}"` : ""}/>` : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${leftIndent || firstLineIndent || rightIndent ? `<w:ind${leftIndent ? ` w:left="${Math.round(leftIndent * 20)}"` : ""}${firstLineIndent ? ` w:${firstLineIndent < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}</w:pPr>` : ""}${runs}</w:p>`);
     }
   }
-  const metadata = {...rtf && blocks.some(block => block.kind !== "table" && block.text?.includes("\t")) ? docxTabMetadata : docxMetadata};
+  const metadata: Record<string, string> = {...rtf && blocks.some(block => block.kind !== "table" && block.text?.includes("\t")) ? docxTabMetadata : docxMetadata};
   const storyReferences = rtfDocxStories(rtf ? stories : undefined, metadata);
+  if (relationships) metadata["word/_rels/document.xml.rels"] = (metadata["word/_rels/document.xml.rels"] ?? '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>').replace("</Relationships>", relationships + "</Relationships>");
   const pageSize = rtf ? blocks[0]?.pageSize : undefined;
   if (pageSize) {
     const width = Math.round(docxPageDimension(String(Math.round(pageSize.width * 20)), 612) * 20);

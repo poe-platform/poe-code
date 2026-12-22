@@ -1,0 +1,49 @@
+[
+  {
+    "name": "plain",
+    "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Value 1.\\par\\pard\\plain\\f0\\fs22\\kerning1 RESET.\\par}",
+    "inputSHA256": "d67918da5556c13c43abc5469fad03ba9e3f99ad2eb8eedeccbb3ef2198db0e0",
+    "referenceSHA256": "99a21eeff90a24f8f06f4839517d744058f55624ab6e0246bdb907d417dcf0e9",
+    "links": [],
+    "paragraphs": [
+      "Value 1.",
+      "RESET."
+    ]
+  },
+  {
+    "name": "link",
+    "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\field{\\*\\fldinst HYPERLINK \"https://example.com/word?chapter=2&mode=read\"}{\\fldrslt LINK}} After.\\par\\pard\\plain\\f0\\fs22\\kerning1 RESET.\\par}",
+    "inputSHA256": "79fb98b58b7b5dd514bf1bf947c33466b66120ab9a4fe9595a909ef0d51d5124",
+    "referenceSHA256": "9f2cd55ec16127328265733bc81e1834add25a240edf831f881e84430f9844a6",
+    "links": [
+      {
+        "label": "LINK",
+        "target": "https://example.com/word?chapter=2&mode=read"
+      }
+    ],
+    "paragraphs": [
+      "Before LINK After.",
+      "RESET."
+    ]
+  },
+  {
+    "name": "two-links",
+    "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\field{\\*\\fldinst HYPERLINK \"https://example.com/first\"}{\\fldrslt FIRST}} and {\\field{\\*\\fldinst HYPERLINK \"https://example.com/second\"}{\\fldrslt SECOND}} After.\\par\\pard\\plain\\f0\\fs22\\kerning1 RESET.\\par}",
+    "inputSHA256": "824e070fd7aec93b87d7f16d241ef4dde90db0b7cf8d5a085e615c804a362d70",
+    "referenceSHA256": "8bb0bae1375e134b21f37a6f2d5981b1411b5142cbfce0a5c1a721095b2aa3e0",
+    "links": [
+      {
+        "label": "FIRST",
+        "target": "https://example.com/first"
+      },
+      {
+        "label": "SECOND",
+        "target": "https://example.com/second"
+      }
+    ],
+    "paragraphs": [
+      "Before FIRST and SECOND After.",
+      "RESET."
+    ]
+  }
+]

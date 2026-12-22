@@ -2509,6 +2509,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const lineLeft = columnLeft() + (rtl ? (indent?.right ?? 0) + inset("left") : lineIndent(firstLine)) + alignmentOffset;
       if (pdf.tags && !hasInlineImages) await pdf.append(await pdf.tags.begin(outline?.level ?? (heading ? 1 : 0)));
       await pdf.append(`q\n${paint} rg\nBT\n/${heading ? "Heading" : "Body"} ${heading ? 18 : 11} Tf\n1 0 0 1 ${lineLeft + textOriginOffset} ${y} Tm\n`);
+      const bodySelection = bodyFit && text instanceof RetainedOfficeBlocks && !!text.bodyTextOriginOffset
+        && text.bodyGlyphOriginOffset === undefined && !rtl && firstLine && end === count && !hasTab
+        && (!shaped || !shaped.glyphs.some(glyph => glyph.rotation || (glyph.style?.horizontalScale ?? 100) !== 100)) && !hasInlineImages;
       const manualBreak = end < count && await words.get(BigInt(end * 9 + 1)) === 0n;
       // SwTextMargin::GetLineWidth includes the right endpoint; CalcNewBlock
       // distributes integer glue after rounding each complete layout portion.
@@ -2585,8 +2588,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           comment = await comments!.next();
         }
       };
+      let selectionUri: number | undefined, selectionLoss = 0;
       const finishLink = async () => {
         if (link) {
+          if (bodySelection && !shaped) {
+            link.bottom = Math.round((y - descent) * 20) / 20;
+            link.top = Math.round((y + ascent) * 20) / 20;
+            link.left = Math.round(link.left * 20) / 20 - 0.007;
+            link.right = Math.round(link.right * 20) / 20 + 0.057;
+          }
           const corners = [[link.left, link.bottom], [link.right, link.bottom], [link.right, link.top], [link.left, link.top]]
             .map(([x, y]) => frameTransform ? [frameTransform[0]! * x! + frameTransform[2]! * y! + frameTransform[4]!,
               frameTransform[1]! * x! + frameTransform[3]! * y! + frameTransform[5]!] : [x!, y!]);
@@ -2946,7 +2956,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (shaped) for await (const segment of "segments" in shaped ? shaped.segments() : [{line: shaped, left: 0,
         end: Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1)))}]) {
         const shaped = segment.line, shapedLeft = lineLeft + segment.left;
-        await pdf.shapedLine(shaped, shapedLeft, y, textOriginOffset, bodyFit && !!text.bodyTextOriginOffset, selection);
+        await pdf.shapedLine(shaped, shapedLeft, y, textOriginOffset, bodyFit && !!text.bodyTextOriginOffset, selection, bodySelection && !shaped.images.length && !shaped.equations.length
+          && shaped.glyphs.every(glyph => !glyph.rotation && !glyph.cluster && glyph.paintIndex === undefined && (glyph.style?.horizontalScale ?? 100) === 100)
+          ? {bottom: Math.round((y - descent) * 20) / 20, top: Math.round((y + ascent) * 20) / 20} : undefined);
         if (shaped.images.length) {
           await pdf.append("ET\n");
           for (const {image, x} of shaped.images) {
@@ -3136,7 +3148,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               && !active.smallCaps && !active.image && !active.math && !active.pageField && (active.horizontalScale ?? 100) === 100);
             // SwTextCursor::GetCharRect_ uses SwFntObj::GetTextSize, not PDF widths.
             // Courier paints through Standard 14 but its cursor uses physical hmtx.
-            const commentFont = text.writerPageGeometry && bodyFit && comment && !comment.done && !wordSpacing
+            const commentFont = text.writerPageGeometry && bodyFit && (comment && !comment.done || bodySelection) && !wordSpacing
               && active?.fontFamily === "Courier" && !active.verticalAlign && !active.rotation && !active.smallCaps
               ? docxEmbeddedFont((active.bold ?? heading) ? active.italic ? "BoldItalic" : "Bold" : active.italic ? "Italic" : "Regular", active.fontFamily) : undefined;
             const endnoteLayout = endnotePaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation
@@ -3292,11 +3304,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               await pdf.append(`ET\nq\n${transform} cm\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
             }
             if (active?.outline && !active.emboss && !active.imprint) await pdf.append(`2 Tr\n0.25 w\n${paint} RG\n1 1 1 rg\n`);
+            if (bodySelection && selectionUri !== active?.uri?.position) {
+              const cursor = x + layoutLoss + commentLayoutLoss + selectionLoss;
+              selectionLoss += Math.round(cursor * 20) / 20 - cursor;
+              selectionUri = active?.uri?.position;
+            }
             if (link?.uri.position !== active?.uri?.position) await finishLink();
-            // Clickable bounds follow glyph paint, not the authored layout origin.
-            if (active?.uri && !link) link = {uri: active.uri, left: x + textOriginOffset, right: x, bottom: y - descent, top: y + ascent};
+            // Selection retains the logical cursor independently of the glyph device offset.
+            if (active?.uri && !link) link = {uri: active.uri, left: bodySelection ? x + layoutLoss + commentLayoutLoss + selectionLoss : x + textOriginOffset, right: x, bottom: y - descent, top: y + ascent};
             const runSize = active?.math ? docxMathSize : active?.size ?? size;
-            if (link) {
+            if (link && !bodySelection) {
               const font = docxEmbeddedFont((active?.bold ?? heading) ? active?.italic ? "BoldItalic" : "Bold" : active?.italic ? "Italic" : "Regular", paintFamily);
               link.bottom = Math.min(link.bottom, y + Math.min(font.bbox[1], font.descender) * runSize / 1000);
               link.top = Math.max(link.top, y + Math.max(font.bbox[3], font.ascender) * runSize / 1000);
@@ -3555,6 +3572,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 if (odtBodyPaint && paintFamily !== active?.fontFamily)
                   odtFontLoss += (docxFitWidth(value, fontSize, active?.bold ?? heading, !!active?.italic, paintFamily)
                     - docxFitWidth(value, fontSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * scale;
+                if (bodySelection && !preciseLayout && active?.fontFamily !== "Courier" && !active?.verticalAlign)
+                  selectionLoss += (docxCursorWidth(value, fontSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) - painted) * scale;
                 if (preciseLayout || endnoteLayout)
                   layoutLoss += (docxFitWidth(value, fontSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) - painted) * scale;
                 return rotation ? docxRotationAdvance(value, {...active, size: fontSize, horizontalScale: 100, characterSpacing: 0}) : painted;
@@ -3861,7 +3880,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               await pdf.append(`ET\nQ\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
               paintedCharacter = ""; paintedStyle = undefined;
             }
-            if (link) link.right = x + (rotation ? 0 : textOriginOffset);
+            if (link) link.right = bodySelection ? x + layoutLoss + commentLayoutLoss + selectionLoss : x + (rotation ? 0 : textOriginOffset);
             offset = end;
             await emitComments(offset);
           }
@@ -3909,15 +3928,20 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const tracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
             const color = active?.color ? [0, 2, 4].map(i => parseInt(active.color!.slice(i, i + 2), 16) / 255).join(" ") : defaultPaint;
             const rise = active?.baselineRise ?? script.baselineRise;
+            if (bodySelection && selectionUri !== active?.uri?.position) {
+              const cursor = spaceX + layoutLoss + commentLayoutLoss + selectionLoss;
+              selectionLoss += Math.round(cursor * 20) / 20 - cursor;
+              selectionUri = active?.uri?.position;
+            }
             if (link?.uri.position !== active?.uri?.position) await finishLink();
-            if (active?.uri && !link) link = {uri: active.uri, left: spaceX + textOriginOffset, right: spaceX, bottom: y - descent, top: y + ascent};
+            if (active?.uri && !link) link = {uri: active.uri, left: bodySelection ? spaceX + layoutLoss + commentLayoutLoss + selectionLoss : spaceX + textOriginOffset, right: spaceX, bottom: y - descent, top: y + ascent};
             // Emit incrementally without allocating the authored gap.
             for (let position = offset; position < next; position++) {
               await pdf.append(`${scale} 0 0 1 ${spaceX + textOriginOffset} ${y + rise} Tm\n${color} rg\n`);
               const deviceSize = text.roundBodyFontHeight && !active?.verticalAlign && active?.escapementSize === undefined && !active?.smallCaps ? Math.round(paintSize * 10) / 10 : undefined;
               spaceX += await pdf.text(" ", active?.bold ?? heading, paintSize, active?.italic, paintFamily, 0, active?.verticalAlign ? script.layoutSize : undefined, bodyPaint, deviceSize) * scale + tracking;
             }
-            if (link) link.right = spaceX + textOriginOffset;
+            if (link) link.right = bodySelection ? spaceX + layoutLoss + commentLayoutLoss + selectionLoss : spaceX + textOriginOffset;
             await pdf.append(`1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
           }
           if (active?.highlight && !frame && retainGaps && !active.math && !active.image) {

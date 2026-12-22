@@ -216,7 +216,7 @@ export class RetainedPdf {
     await this.fillOpacity(opacity);
     await this.append(`/Form${this.formCount++} Do\nQ\n`);
   }
-  async shapedLine(line: {text: string; glyphs: DocxShapedGlyph[]; borders: DocxShapedBorder[]; tabs?: Parameters<typeof docxBidiTabPaths>[0]}, x: number, y: number, textOriginOffset = 0, bodyBidiOrigin = false, selection?: (uri: {position: number; size: number} | undefined, rect: readonly number[]) => Promise<void>): Promise<void> {
+  async shapedLine(line: {text: string; glyphs: DocxShapedGlyph[]; borders: DocxShapedBorder[]; tabs?: Parameters<typeof docxBidiTabPaths>[0]}, x: number, y: number, textOriginOffset = 0, bodyBidiOrigin = false, selection?: (uri: {position: number; size: number} | undefined, rect: readonly number[]) => Promise<void>, selectionBounds?: {bottom: number; top: number}): Promise<void> {
     // A line form keeps PDFium from guessing vertical page flow from repeated
     // columns of individually positioned glyphs. Coordinates and fonts stay put.
     const page = this.page;
@@ -232,6 +232,7 @@ export class RetainedPdf {
       await this.append("\n");
     }
     await this.append(`BT\n1 0 0 1 ${x} ${y} Tm\n`);
+    let selectionX = x;
     const glyphs = bodyBidiOrigin || line.glyphs.some(glyph => glyph.notePaintOffset !== undefined) ? [...line.glyphs].sort((a, b) => (a.paintIndex ?? a.index) - (b.paintIndex ?? b.index)) : line.glyphs;
     for (const [index, glyph] of glyphs.entries()) {
       this.signal.throwIfAborted();
@@ -318,13 +319,19 @@ export class RetainedPdf {
         await this.flushReliefText();
         await this.append("ET\nQ\nBT\n");
       }
-      // Body selections cover paint bounds, including a terminal glyph whose
-      // fitting advance is shorter than its physical PDF width.
-      if (selection) await selection(style?.uri, [left + paintOffset,
+      if (selectionBounds && glyphs[index - 1]?.style?.uri?.position !== style?.uri?.position) selectionX = Math.round(selectionX * 20) / 20;
+      // Ordinary single-line body selections use twip cursor extents and the
+      // inclusive right endpoint, with PDFWriter's 0.007 pt horizontal expansion.
+      // Other selections retain their existing physical glyph coverage.
+      if (selection) await selection(style?.uri, selectionBounds ? [
+        Math.round(selectionX * 20) / 20 - 0.007, selectionBounds.bottom,
+        Math.round((selectionX + glyph.advance) * 20) / 20 + 0.057, selectionBounds.top
+      ] : [left + paintOffset,
         bottom + Math.min(glyph.font.bbox[1], glyph.font.descender) * glyph.size / 1000,
         left + paintOffset + Math.max(glyph.advance, glyph.font.getAdvanceWidthUnits(glyph.id) * glyph.size * scale / glyph.font.unitsPerEm),
         bottom + Math.max(glyph.font.bbox[3], glyph.font.ascender) * glyph.size / 1000]);
       else if (style?.uri) await this.link(style.uri, [left, bottom - glyph.size * 0.25, left + glyph.advance, bottom + glyph.size]);
+      selectionX += glyph.advance;
       if (glyph.cluster && glyph.cluster !== glyphs[index + 1]?.cluster)
         await (this.reliefForeground ?? this.page).append(this.encoder.encode("EMC\n"));
     }

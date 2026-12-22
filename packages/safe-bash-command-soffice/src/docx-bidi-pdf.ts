@@ -15,7 +15,7 @@ import type {DocBlock} from "./html.js";
 
 /** Keep each shaped line in a form, as in the retained writer, so extraction
  * follows authored text rather than guessing columns from individual glyphs. */
-export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: number; images: {image: NonNullable<NonNullable<DocBlock["styles"]>[number]["image"]>; x: number}[]; glyphs: DocxShapedGlyph<NonNullable<DocBlock["styles"]>[number]>[]; borders: DocxShapedBorder[]; tabs?: Parameters<typeof docxBidiTabPaths>[0]}, x: number, y: number, size: number, textOriginOffset = 0, bodyBidiOrigin = false): void {
+export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: number; images: {image: NonNullable<NonNullable<DocBlock["styles"]>[number]["image"]>; x: number}[]; glyphs: DocxShapedGlyph<NonNullable<DocBlock["styles"]>[number]>[]; borders: DocxShapedBorder[]; tabs?: Parameters<typeof docxBidiTabPaths>[0]}, x: number, y: number, size: number, textOriginOffset = 0, bodyBidiOrigin = false, selectionBounds?: {bottom: number; top: number}): void {
   const fonts = new Map<ParsedTrueTypeFont, {name: string; glyphs: Map<number, string>}>();
   const content: PdfContentNode[] = [...docxBidiBorderPaths(line.borders, x, y), ...docxBidiTabPaths(line.tabs ?? [], x, y)];
   let reliefStart = 0, reliefStyle: (typeof line.glyphs)[number]["style"];
@@ -51,6 +51,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
   const isolatedUnderlines = latinBody && !!textOriginOffset && !deviceUnderline && !line.images.length
     && glyphs.every(glyph => !glyph.style?.border && glyph.style?.escapementSize === undefined);
   let underlineEnd = -1, underlineLeft = 0, underlineWidth = 0, isolatedUnderline = false;
+  let selectionX = x;
   let link: {uri: string; rect: [number, number, number, number]} | undefined;
   for (const [index, glyph] of glyphs.entries()) {
     if (glyph.cluster && glyph.cluster !== glyphs[index - 1]?.cluster) content.push({
@@ -107,15 +108,20 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {width: 
       }
       glyphOffset = origin + painted + trackedGlyphs(glyph.unicode, kern, expansion) - glyph.x;
     }
-    // Link bounds follow final glyph paint, including fitting trailing gaps.
+    if (selectionBounds && glyphs[index - 1]?.style?.uri !== style?.uri) selectionX = Math.round(selectionX * 20) / 20;
+    // Writer selects integer-twip cursor extents, including the right endpoint.
+    // PDFWriter expands each horizontal edge by seven thousandths of a point.
+    // Only the qualified body caller supplies selection bounds.
     if (link && link.uri !== style?.uri) { page.addLinkAnnotation(link); link = undefined; }
     if (style?.uri) {
-      const start = left + paintOffset + glyphOffset;
-      const low = bottom + Math.min(glyph.font.bbox[1], glyph.font.descender) * glyph.size / 1000;
-      const high = bottom + Math.max(glyph.font.bbox[3], glyph.font.ascender) * glyph.size / 1000;
-      if (link) link.rect = [Math.min(link.rect[0], start), Math.min(link.rect[1], low), Math.max(link.rect[2], start + glyph.advance), Math.max(link.rect[3], high)];
-      else link = {uri: style.uri, rect: [start, low, start + glyph.advance, high]};
+      const start = selectionBounds ? Math.round(selectionX * 20) / 20 - 0.007 : left + paintOffset + glyphOffset;
+      const end = selectionBounds ? Math.round((selectionX + glyph.advance) * 20) / 20 + 0.057 : start + glyph.advance;
+      const low = selectionBounds?.bottom ?? bottom + Math.min(glyph.font.bbox[1], glyph.font.descender) * glyph.size / 1000;
+      const high = selectionBounds?.top ?? bottom + Math.max(glyph.font.bbox[3], glyph.font.ascender) * glyph.size / 1000;
+      if (link) link.rect = [Math.min(link.rect[0], start), Math.min(link.rect[1], low), Math.max(link.rect[2], end), Math.max(link.rect[3], high)];
+      else link = {uri: style.uri, rect: [start, low, end, high]};
     }
+    selectionX += glyph.advance;
     const rgb = color ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255) : [0, 0, 0];
     if (style?.highlight) {
       const {ascent, descent} = docxHighlightMetrics(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font);

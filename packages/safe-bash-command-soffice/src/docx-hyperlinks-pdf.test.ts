@@ -62,8 +62,22 @@ for (const route of ["sync", "bytes", "file", "soffice", "libreoffice"] as const
         const start = label.indexOf(compact);
         assert.ok(start >= 0, label);
         const linkedGlyphs = glyphs.slice(start, start + compact.length);
-        for (const glyph of linkedGlyphs) assert.ok(display.annotations.some(a => a.uri === uri && glyph.bbox[0] >= a.rect[0] - 0.01 && glyph.bbox[2] <= a.rect[2] + 0.01 && glyph.bbox[1] >= a.rect[1] - 0.01 && glyph.bbox[3] <= a.rect[3] + 0.01), `uncovered ${glyph.unicode}`);
+        // Writer selects the logical line box; font ink may extend outside it.
+        for (const glyph of linkedGlyphs) {
+          const x = (glyph.bbox[0] + glyph.bbox[2]) / 2, y = (glyph.bbox[1] + glyph.bbox[3]) / 2;
+          assert.ok(display.annotations.some(a => a.uri === uri && x >= a.rect[0] - 0.01 && x <= a.rect[2] + 0.01 && y >= a.rect[1] - 0.01 && y <= a.rect[3] + 0.01), `uncovered ${glyph.unicode}`);
+        }
       }
+      // Actual Matbee 2.7.2 / LibreOffice WASM 24.8.8 gives the 706.55..720 band
+      // and 108.993 left edge. Preserve this renderer's mixed sup/port fonts:
+      // physical cursor portions are 37, 15.85, 19.55, 21.8 and 24.6 pt.
+      // The reference imports all of support as bold, adding 0.35 pt; that
+      // separate font difference must not be hidden by moving glyphs or edges.
+      const firstLine = display.annotations.filter(a => Math.abs(a.rect[3] - 720) < 0.01).sort((a, b) => a.rect[0] - b.rect[0]);
+      assert.equal(firstLine.length, 2);
+      for (const [index, rect] of [[108.993, 706.55, 144.457, 720], [166.193, 706.55, 190.857, 720]].entries())
+        for (const [edge, value] of rect.entries()) assert.ok(Math.abs(firstLine[index]!.rect[edge]! - value) < 0.01,
+          `first-line link ${index}, edge ${edge}: ${firstLine[index]!.rect[edge]} vs ${value}`);
       for (const text of ["Contact", "and", "today", "Préface", "after"]) {
         const start = label.indexOf(text);
         for (const glyph of glyphs.slice(start, start + text.length)) assert.ok(!display.annotations.some(a => (glyph.bbox[0] + glyph.bbox[2]) / 2 > a.rect[0] && (glyph.bbox[0] + glyph.bbox[2]) / 2 < a.rect[2] && (glyph.bbox[1] + glyph.bbox[3]) / 2 > a.rect[1] && (glyph.bbox[1] + glyph.bbox[3]) / 2 < a.rect[3]), `unrelated ${text} linked`);

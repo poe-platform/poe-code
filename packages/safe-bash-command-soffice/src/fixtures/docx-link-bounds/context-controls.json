@@ -1,0 +1,104 @@
+[
+  {
+    "id": "calibri-endnote",
+    "text": "Bodyiioffice staff",
+    "links": [
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          74.06543,
+          687,
+          78.811523,
+          698.25
+        ]
+      },
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          78.80843,
+          687,
+          86.076984,
+          698.25
+        ]
+      },
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          86.06243,
+          687,
+          89.868094,
+          698.25
+        ]
+      },
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          89.86943,
+          687,
+          94.347457,
+          698.25
+        ]
+      },
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          94.34243,
+          687,
+          96.377098,
+          698.25
+        ]
+      },
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          96.37643,
+          687,
+          99.795375,
+          698.25
+        ]
+      },
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          99.79643,
+          687,
+          102.701215,
+          698.25
+        ]
+      },
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          102.70343,
+          687,
+          106.96173,
+          698.25
+        ]
+      },
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          106.96043,
+          687,
+          112.211895,
+          698.25
+        ]
+      }
+    ]
+  },
+  {
+    "id": "arial-endnote",
+    "text": "Bodyiioffice staff",
+    "links": [
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          74.098,
+          688.123,
+          114.794805,
+          699.67
+        ]
+      }
+    ]
+  }
+]

@@ -1,0 +1,338 @@
+[
+  {
+    "id": "calibri-whole9",
+    "text": "office staff",
+    "links": [
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          71.993,
+          709.0,
+          110.207,
+          720.0
+        ]
+      }
+    ]
+  },
+  {
+    "id": "calibri-whole13_5",
+    "text": "office staff",
+    "links": [
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          71.993,
+          703.5,
+          129.307,
+          720.0
+        ]
+      }
+    ]
+  },
+  {
+    "id": "calibri-whole24",
+    "text": "office staff",
+    "links": [
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          71.993,
+          690.7,
+          173.857,
+          720.0
+        ]
+      }
+    ]
+  },
+  {
+    "id": "calibri-bolditalic12",
+    "text": "office staff",
+    "links": [
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          71.993,
+          705.35,
+          124.057,
+          720.0
+        ]
+      }
+    ]
+  },
+  {
+    "id": "calibri-two-uri12",
+    "text": "Before office gap staff after",
+    "links": [
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          106.843,
+          705.35,
+          133.957,
+          720.0
+        ]
+      },
+      {
+        "uri": "https://example.org/second",
+        "rect": [
+          156.793,
+          705.35,
+          177.957,
+          720.0
+        ]
+      }
+    ]
+  },
+  {
+    "id": "arial-whole9",
+    "text": "office staff",
+    "links": [
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          71.993,
+          709.65,
+          112.757,
+          720.0
+        ]
+      }
+    ]
+  },
+  {
+    "id": "arial-whole13_5",
+    "text": "office staff",
+    "links": [
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          71.993,
+          704.45,
+          133.107,
+          720.0
+        ]
+      }
+    ]
+  },
+  {
+    "id": "arial-whole24",
+    "text": "office staff",
+    "links": [
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          71.993,
+          692.4,
+          180.557,
+          720.0
+        ]
+      }
+    ]
+  },
+  {
+    "id": "arial-bolditalic12",
+    "text": "office staff",
+    "links": [
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          71.993,
+          706.2,
+          132.307,
+          720.0
+        ]
+      }
+    ]
+  },
+  {
+    "id": "arial-two-uri12",
+    "text": "Before office gap staff after",
+    "links": [
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          110.693,
+          706.2,
+          139.207,
+          720.0
+        ]
+      },
+      {
+        "uri": "https://example.org/second",
+        "rect": [
+          165.843,
+          706.2,
+          188.357,
+          720.0
+        ]
+      }
+    ]
+  },
+  {
+    "id": "times-new-roman-whole9",
+    "text": "office staff",
+    "links": [
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          71.993,
+          709.65,
+          110.957,
+          720.0
+        ]
+      }
+    ]
+  },
+  {
+    "id": "times-new-roman-whole13_5",
+    "text": "office staff",
+    "links": [
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          71.993,
+          704.45,
+          130.407,
+          720.0
+        ]
+      }
+    ]
+  },
+  {
+    "id": "times-new-roman-whole24",
+    "text": "office staff",
+    "links": [
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          71.993,
+          692.4,
+          175.807,
+          720.0
+        ]
+      }
+    ]
+  },
+  {
+    "id": "times-new-roman-bolditalic12",
+    "text": "office staff",
+    "links": [
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          71.993,
+          706.2,
+          124.607,
+          720.0
+        ]
+      }
+    ]
+  },
+  {
+    "id": "times-new-roman-two-uri12",
+    "text": "Before office gap staff after",
+    "links": [
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          107.643,
+          706.2,
+          135.457,
+          720.0
+        ]
+      },
+      {
+        "uri": "https://example.org/second",
+        "rect": [
+          158.743,
+          706.2,
+          179.907,
+          720.0
+        ]
+      }
+    ]
+  },
+  {
+    "id": "courier-new-whole9",
+    "text": "office staff",
+    "links": [
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          71.993,
+          709.8,
+          136.857,
+          720.0
+        ]
+      }
+    ]
+  },
+  {
+    "id": "courier-new-whole13_5",
+    "text": "office staff",
+    "links": [
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          71.993,
+          704.7,
+          169.257,
+          720.0
+        ]
+      }
+    ]
+  },
+  {
+    "id": "courier-new-whole24",
+    "text": "office staff",
+    "links": [
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          71.993,
+          692.8,
+          244.907,
+          720.0
+        ]
+      }
+    ]
+  },
+  {
+    "id": "courier-new-bolditalic12",
+    "text": "office staff",
+    "links": [
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          71.993,
+          706.4,
+          158.457,
+          720.0
+        ]
+      }
+    ]
+  },
+  {
+    "id": "courier-new-two-uri12",
+    "text": "Before office gap staff after",
+    "links": [
+      {
+        "uri": "https://example.org/help?a=1&b=2",
+        "rect": [
+          122.393,
+          706.4,
+          165.657,
+          720.0
+        ]
+      },
+      {
+        "uri": "https://example.org/second",
+        "rect": [
+          201.593,
+          706.4,
+          237.657,
+          720.0
+        ]
+      }
+    ]
+  }
+]

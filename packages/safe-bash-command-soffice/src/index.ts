@@ -2704,6 +2704,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const line = next.value!;
         const lastLine = flowingColumns ? wrappedComplete : lineIndex === lines.length - 1;
         const {start, end, shaped, equations, ascent, descent, natural, fontHeight, gaps, spacingWidth, wordSpacing, alignmentWidth, extraAbove, leading, advance, border, borderHeight, baselineOffset, lineNeeded} = measureLine(line, lineIndex, offset, lastLine);
+        // Ordinary DOCX single-line selections use the logical line box.
+        // Other stories and wrapped continuations retain their geometry.
+        const bodySelection = bodyFit && !!bodyTextOriginOffset && !rtf && !odtFonts
+          && block.direction !== "rtl" && lineIndex === 0 && lastLine && !hasTab
+          && styles.every(style => !style.image && !style.math && !style.rotation && (style.horizontalScale ?? 100) === 100);
         if (hardBreakStyles.has(lineIndex - 1)) offset = start;
         const leadingChange = lineIndex === 0 ? 0 : leading - previousLeading;
         // Measure at most two following lines: pairs may split 2+2, but a
@@ -2848,7 +2853,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
           }
           for (const segment of "segments" in shaped ? shaped.segments() : [{line: shaped, left: 0, end: byteOffsets[end]!}]) {
-            drawDocxBidiLine(doc, page, segment.line, lineLeft + segment.left, y, size, textOriginOffset, bodyFit && !!bodyTextOriginOffset);
+            drawDocxBidiLine(doc, page, segment.line, lineLeft + segment.left, y, size, textOriginOffset, bodyFit && !!bodyTextOriginOffset, bodySelection && segment.line.glyphs.every(glyph => !glyph.cluster && glyph.paintIndex === undefined)
+              ? {bottom: Math.round((y - descent) * 20) / 20, top: Math.round((y + ascent) * 20) / 20} : undefined);
             for (const object of segment.line.equations) paintMath(object.math, lineLeft + segment.left + object.x);
             while (comments[commentIndex] && byteOffsets[comments[commentIndex]!.offset]! <= segment.end) {
               const offset = comments[commentIndex]!.offset;
@@ -2862,8 +2868,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           let x = display ? left() + lineIndent(lineIndex === 0) + (lineWidth(lineIndex === 0) - display.width * size) / 2 : lineLeft, link: {uri: string; left: number; right: number} | undefined;
           emitComments(start, x);
           let rotationPaint: {start: number; x: number; advance: number} | undefined;
+          let selectionUri: string | undefined, selectionLoss = 0;
           const finishLink = () => {
-            if (link) page.addLinkAnnotation({uri: link.uri, rect: [link.left, y - descent, link.right, y + ascent]});
+            if (link) page.addLinkAnnotation({uri: link.uri, rect: bodySelection ? [Math.round(link.left * 20) / 20 - 0.007, Math.round((y - descent) * 20) / 20, Math.round(link.right * 20) / 20 + 0.057, Math.round((y + ascent) * 20) / 20] : [link.left, y - descent, link.right, y + ascent]});
             link = undefined;
           };
           // CheckSpecialUnderline clips its selection to the current line.
@@ -3313,7 +3320,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               // Compatibility expansion is a PDF adjustment, not a new styled portion.
               const spaceExpansion = -Math.trunc(-(active?.spaceExpansion ?? 0) / spaceSize * 1000 + 0.5) * spaceSize / 1000;
               const expansion = spaceExpansion + Math.max(0, tracking);
-              if (writerPageGeometry && bodyFit && comments[commentIndex] && !wordSpacing && active?.fontFamily === "Courier"
+              if (writerPageGeometry && bodyFit && (comments[commentIndex] || bodySelection) && !wordSpacing && active?.fontFamily === "Courier"
                 && !active.verticalAlign && !active.rotation && !active.smallCaps) {
                 const physical = docxEmbeddedFont((active.bold ?? heading) ? active.italic ? "BoldItalic" : "Bold" : active.italic ? "Italic" : "Regular", active.fontFamily);
                 commentLayoutLoss += (physical.getAdvanceWidthUnits(physical.getGlyphId(32)) * spaceSize / physical.unitsPerEm
@@ -3322,6 +3329,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (odtFonts && bodyPaint && paintFamily !== active?.fontFamily && !wordSpacing)
                 odtFontLoss += (docxFitWidth(" ", spaceSize, active?.bold ?? heading, !!active?.italic, paintFamily)
                   - docxFitWidth(" ", spaceSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * (active?.horizontalScale ?? 100) / 100;
+              if (bodySelection && !preciseLayout && active?.fontFamily !== "Courier" && !active?.verticalAlign)
+                selectionLoss += (docxCursorWidth(" ", spaceSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) - font.widthOfTextAtSize(" ", spaceSize)) * (active?.horizontalScale ?? 100) / 100;
               const spaceLayoutLoss = preciseLayout
                 ? (docxFitWidth(" ", spaceSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) - font.widthOfTextAtSize(" ", spaceSize)) * (active?.horizontalScale ?? 100) / 100 : 0;
               const advance = (!block.pagePosition && active?.verticalAlign ? docxFitWidth(" ", script.layoutSize, active.bold ?? heading, !!active.italic, active.fontFamily) : font.widthOfTextAtSize(" ", spaceSize)) * (active?.horizontalScale ?? 100) / 100 + expansion + beforeSpace + afterSpace;
@@ -3533,9 +3542,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 x = rotationPaint.x + rotationPaint.advance;
               }
               const bold = active?.bold ?? heading, italic = active?.italic, runSize = active?.math ? docxMathSize : active?.size ?? size;
+              if (bodySelection && selectionUri !== active?.uri) {
+                const cursor = x + layoutLoss + commentLayoutLoss + selectionLoss;
+                selectionLoss += Math.round(cursor * 20) / 20 - cursor;
+                selectionUri = active?.uri;
+              }
               if (link?.uri !== active?.uri) finishLink();
-              // Clickable bounds follow glyph paint, not the authored layout origin.
-              if (active?.uri && !link) link = {uri: active.uri, left: x + (rotation ? 0 : textOriginOffset), right: x};
+              // Selection retains the logical cursor independently of the glyph device offset.
+              if (active?.uri && !link) link = {uri: active.uri, left: bodySelection ? x + layoutLoss + commentLayoutLoss + selectionLoss : x + (rotation ? 0 : textOriginOffset), right: x};
               let part = paintHyphen ? "-" : active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : text.slice(offset, end);
               if (bodyPaint) part = part.replaceAll("\u2011", "-");
               if (active?.image) {
@@ -3586,7 +3600,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   const trackingLoss = preciseTracking ? docxFitSpacing(active?.characterSpacing, segment.size) - tracking : 0;
                   // SwTextCursor::GetCharRect_ measures physical hmtx advances even
                   // when Courier's body glyphs paint through Standard 14.
-                  if (writerPageGeometry && bodyFit && comments[commentIndex] && !wordSpacing && active?.fontFamily === "Courier"
+                  if (writerPageGeometry && bodyFit && (comments[commentIndex] || bodySelection) && !wordSpacing && active?.fontFamily === "Courier"
                     && !active.verticalAlign && !active.rotation && !active.smallCaps) {
                     const physical = docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", active.fontFamily);
                     for (const character of segment.text) {
@@ -3598,6 +3612,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   if (odtFonts && bodyPaint && paintFamily !== active?.fontFamily)
                     odtFontLoss += (docxFitWidth(segment.text, segment.size, bold, !!italic, paintFamily)
                       - docxFitWidth(segment.text, segment.size, bold, !!italic, active?.fontFamily)) * (active?.horizontalScale ?? 100) / 100;
+                  if (bodySelection && !preciseLayout && active?.fontFamily !== "Courier" && !active?.verticalAlign)
+                    selectionLoss += (docxCursorWidth(segment.text, segment.size, bold, !!italic, active?.fontFamily) - font.widthOfTextAtSize(segment.text, segment.size)) * (active?.horizontalScale ?? 100) / 100;
                   const segmentLayoutLoss = (preciseLayout
                     ? (docxFitWidth(segment.text, segment.size, bold, !!italic, active?.fontFamily) - font.widthOfTextAtSize(segment.text, segment.size)) * (active?.horizontalScale ?? 100) / 100 : 0)
                     + Math.max(0, trackingLoss) + (tracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(text[offset - 1] ?? "", segment.text[0]!, trackingLoss) : 0);
@@ -3805,7 +3821,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 previousStyle = undefined;
               }
               if (active && end === active.end) x += active.markerAdvance ?? 0;
-              if (link) link.right = x + (rotation ? 0 : textOriginOffset);
+              if (link) link.right = bodySelection ? x + layoutLoss + commentLayoutLoss + selectionLoss : x + (rotation ? 0 : textOriginOffset);
               offset = end;
               emitComments(offset, x);
             }
@@ -3847,8 +3863,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 const paintFamily = odtFonts && active?.fontFamily === "Times-Roman" && active.sourceFontFamily?.toLowerCase() === "times new roman"
                   ? "Times New Roman" : active?.fontFamily;
                 const font = runFont(paintFamily, active?.bold ?? heading, active?.italic, " ", bodyPaint);
+                if (bodySelection && selectionUri !== active?.uri) {
+                  const cursor = spaceX + layoutLoss + commentLayoutLoss + selectionLoss;
+                  selectionLoss += Math.round(cursor * 20) / 20 - cursor;
+                  selectionUri = active?.uri;
+                }
                 if (link?.uri !== active?.uri) finishLink();
-                if (active?.uri && !link) link = {uri: active.uri, left: spaceX + textOriginOffset, right: spaceX};
+                if (active?.uri && !link) link = {uri: active.uri, left: bodySelection ? spaceX + layoutLoss + commentLayoutLoss + selectionLoss : spaceX + textOriginOffset, right: spaceX};
                 const paintX = spaceX + textOriginOffset + (active?.rotation ? 0 : bodyGlyphOriginOffset);
                 paintText(" ", {x: paintX, y: y + rise, size: paintSize, font, color: spaceColor});
                 if (active?.horizontalScale !== undefined && active.horizontalScale !== 100) {
@@ -3867,7 +3888,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     docxFitWidth(" ", paintSize, active.bold ?? heading, !!active.italic, paintFamily) * (active.horizontalScale ?? 100) / 100);
                 }
                 spaceX += font.widthOfTextAtSize(" ", paintSize) * (active?.horizontalScale ?? 100) / 100 + docxCharacterSpacing(active?.characterSpacing, paintSize);
-                if (link) link.right = spaceX + textOriginOffset;
+                if (link) link.right = bodySelection ? spaceX + layoutLoss + commentLayoutLoss + selectionLoss : spaceX + textOriginOffset;
               }
               if (active?.highlight && !active.math && !active.image) {
                 const portionSize = active.escapementSize ?? active.size ?? size;

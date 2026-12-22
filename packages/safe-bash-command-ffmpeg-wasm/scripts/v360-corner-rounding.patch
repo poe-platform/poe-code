@@ -1,0 +1,19 @@
+--- a/libavfilter/vf_v360.c
++++ b/libavfilter/vf_v360.c
+@@ -44,6 +44,7 @@
+ #include "formats.h"
+ #include "video.h"
+ #include "v360.h"
++#include "v360-asinf.h"
+ 
+ typedef struct ThreadData {
+     AVFrame *in;
+@@ -1139,7 +1140,7 @@
+                         float *uf, float *vf, int *direction)
+ {
+     const float phi   = atan2f(vec[0], vec[2]);
+-    const float theta = asinf(vec[1]);
++    const float theta = v360_asinf(vec[1]);
+     float phi_norm, theta_threshold;
+     int face;
+ 

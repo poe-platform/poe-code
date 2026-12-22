@@ -120,6 +120,10 @@ await mkdir(join(assets, 'fonts'), { recursive: true });
 await writeFile(join(assets, 'fonts/fallback.otf'), defaultCaptionFont);
 await writeFile(join(assets, 'fonts.conf'), '<fontconfig><dir>/.media-runtime/fonts</dir><cachedir>/.media-runtime/cache</cachedir></fontconfig>\n');
 const directory = join(root, 'ffmpeg-8.0.1');
+// Preserve native single-precision face selection at padded cubemap corners.
+await copyFile(new URL('./v360-asinf.h', import.meta.url), join(directory, 'libavfilter/v360-asinf.h'));
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
+  fileURLToPath(new URL('./v360-corner-rounding.patch', import.meta.url))]);
 // Compile the bounded portable GraphDef subset without a TensorFlow dependency.
 await copyFile(new URL('./derain.c', import.meta.url), join(directory, 'libavfilter/vf_derain.c'));
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
@@ -288,6 +292,8 @@ const notices = await Promise.all(['vmaf-3.0.0/LICENSE', 'vid.stab-1.1.1/LICENSE
   'fontconfig-2.16.0/COPYING', 'harfbuzz-863d3f7787c6df18d20e4535c5906bf3eb803bd5/COPYING', 'libass-0.17.5/COPYING', 'libunibreak-6.1/LICENCE']
   .map(async name => name + '\n\n' + await readFile(join(root, name), 'utf8')));
 notices.push(await readFile(join(emscripten, 'LICENSE'), 'utf8'));
+notices.push(await readFile(join(directory, 'COPYING.LGPLv2.1'), 'utf8'));
+notices.push(await readFile(new URL('./v360-asinf.h', import.meta.url), 'utf8'));
 notices.push(await readFile(new URL('../../safe-bash-command-imagemagick/src/font/Z003-LICENSE.txt', import.meta.url), 'utf8'));
 await writeFile(join(destination, 'THIRD_PARTY_LICENSES.txt'), notices.join('\n\n'));
 console.log('Prepared FFmpeg runtime; build directory: ' + root);

@@ -11591,9 +11591,9 @@ export function evalSyncFfmpeg(
         outputColors.push(parseOutputColorOption(arg, args[++i]));
       } else if (arg === "-aspect" || arg.startsWith("-aspect:")) {
         displayAspects.push(parseDisplayAspect(arg, args[++i]));
-      } else if (arg === "-noautorotate") {
+      } else if (arg === "-autorotate" || arg === "-noautorotate") {
         if (i >= lastInputIndex) return undefined;
-        pendingAutorotate = false;
+        pendingAutorotate = arg === "-autorotate";
       } else if (["-display_rotation", "-display_hflip", "-display_vflip"].some(option => arg === option || arg.startsWith(`${option}:`))) {
         pendingDisplayTransforms.push(parseDisplayTransform(arg, arg.split(":")[0] === "-display_rotation" ? args[++i] : undefined));
         if (i >= lastInputIndex) return undefined;
@@ -14466,12 +14466,12 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               return { exitCode: 234 };
             }
             autoscale = arg === "-autoscale";
-          } else if (arg === "-noautorotate") {
+          } else if (arg === "-autorotate" || arg === "-noautorotate") {
             if (i >= lastInputIndex) {
-              await writeBytes(context.stderr, encodeUtf8("ffmpeg: -noautorotate must precede an input\n"), context.signal);
+              await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${arg} must precede an input\n`), context.signal);
               return { exitCode: 234 };
             }
-            pendingAutorotate = false;
+            pendingAutorotate = arg === "-autorotate";
           } else if (["-display_rotation", "-display_hflip", "-display_vflip"].some(option => arg === option || arg.startsWith(`${option}:`))) {
             try {
               pendingDisplayTransforms.push(parseDisplayTransform(arg, arg.split(":")[0] === "-display_rotation" ? args[++i] : undefined));

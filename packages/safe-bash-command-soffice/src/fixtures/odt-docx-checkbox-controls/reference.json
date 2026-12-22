@@ -1,0 +1,34 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "archiveSha256": "f603b84a99e3d29c9675b87835c7eaa15e7c08e5ba6aaebd9c843be7eb8937da",
+  "cases": [
+    {
+      "name": "checkbox-off",
+      "sha256": "ffec8edc4c2880b7f508325dc32adbe5fd01e446540afec7f561c33118a6473e",
+      "docxSha256": "063536a8843230294dfa007025a6dff09c3270aa1076ed5bc6da1155dc31e9b5",
+      "control": {
+        "alias": "Recipient checkbox-off",
+        "tag": "recipient-tag",
+        "id": "12345",
+        "checked": "0",
+        "checkedState": "2612",
+        "uncheckedState": "2610",
+        "text": "\u2610"
+      }
+    },
+    {
+      "name": "checkbox-on",
+      "sha256": "f5b87ce37b37391002ea698ab9847992a1e87ff99ad7ca671cfe50dcad3a5575",
+      "docxSha256": "6741b53a7f09805c075336cc3956e10ff25200adcfced6920453c156bf398302",
+      "control": {
+        "alias": "Recipient checkbox-on",
+        "tag": "recipient-tag",
+        "id": "12345",
+        "checked": "1",
+        "checkedState": "2612",
+        "uncheckedState": "2610",
+        "text": "\u2612"
+      }
+    }
+  ]
+}

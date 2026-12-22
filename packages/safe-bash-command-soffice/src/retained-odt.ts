@@ -985,7 +985,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         await runProperties(token.range.start); await markup('<w:fldChar w:fldCharType="end"/></w:r>');
         collapseSpace = false;
       } else if (token.kind === "start-name" && await name(token) === "loext:content-control") {
-        let attribute = "", empty = false, plain = false, otherKind = false, dropdown = false;
+        let attribute = "", empty = false, plain = false, checkbox = false, checked = false, otherKind = false, dropdown = false;
+        let checkedState = 0x2612, uncheckedState = 0x2610;
         const metadata: Partial<Record<"alias" | "tag" | "id", SofficeSnapshot>> = {};
         for (;;) {
           signal.throwIfAborted();
@@ -997,10 +998,14 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           if (part.kind !== "attribute-value") continue;
           if (attribute === "loext:alias" || attribute === "loext:tag" || attribute === "loext:id") {
             metadata[attribute.slice(6) as keyof typeof metadata] = await retainXmlText(storage, xml.read(part.range), signal, false);
-          } else if (["loext:plain-text", "loext:checkbox", "loext:combo-box", "loext:dropdown", "loext:date", "loext:picture"].includes(attribute)) {
+          } else if (["loext:plain-text", "loext:checkbox", "loext:checked", "loext:checked-state", "loext:unchecked-state", "loext:combo-box", "loext:dropdown", "loext:date", "loext:picture"].includes(attribute)) {
             let value = "";
             if (part.range.length <= 32) for await (const bytes of xml.value(part.range, true)) value += decoder.decode(bytes);
             if (attribute === "loext:plain-text") plain = value === "true" || value === "1";
+            else if (attribute === "loext:checkbox") checkbox = value === "true" || value === "1";
+            else if (attribute === "loext:checked") checked = value === "true" || value === "1";
+            else if (attribute === "loext:checked-state") checkedState = value.codePointAt(0) ?? checkedState;
+            else if (attribute === "loext:unchecked-state") uncheckedState = value.codePointAt(0) ?? uncheckedState;
             else {
               if (attribute === "loext:dropdown") dropdown = value === "true" || value === "1";
               otherKind ||= value === "true" || value === "1";
@@ -1042,7 +1047,10 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           for (const key of ["alias", "tag", "id"] as const) if (metadata[key]) {
             await markup(`<w:${key} w:val="`); await add(await escaped(metadata[key], true)); await markup('"/>');
           }
-          await markup(`${plain ? "<w:text/>" : ""}</w:sdtPr><w:sdtContent>`);
+          if (checkbox) {
+            await markup(`<w14:checkbox xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"><w14:checked w14:val="${Number(checked)}"/><w14:checkedState w14:val="${checkedState.toString(16).toUpperCase()}"/><w14:uncheckedState w14:val="${uncheckedState.toString(16).toUpperCase()}"/></w14:checkbox>`);
+          } else if (plain) await markup("<w:text/>");
+          await markup("</w:sdtPr><w:sdtContent>");
           if (empty) await markup("</w:sdtContent></w:sdt>");
         }
         // Store nesting in retained storage; text, styling and whitespace keep

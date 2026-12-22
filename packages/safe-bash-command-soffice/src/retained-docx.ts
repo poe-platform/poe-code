@@ -22,7 +22,8 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       const alignment = table ? undefined : await text.alignment?.(snapshot, block);
       const indent = table ? undefined : await text.indent?.(snapshot, block);
       const leftIndent = indent?.left, firstLineIndent = indent?.firstLine, rightIndent = indent?.right;
-      yield encoder.encode(`<w:p>${heading || alignment || leftIndent || firstLineIndent || rightIndent ? `<w:pPr>${heading ? '<w:pStyle w:val="Heading1"/>' : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${leftIndent || firstLineIndent || rightIndent ? `<w:ind${leftIndent ? ` w:left="${Math.round(leftIndent * 20)}"` : ""}${firstLineIndent ? ` w:${firstLineIndent < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}</w:pPr>` : ""}`);
+      const before = table ? undefined : (await text.paragraphSpacing?.(snapshot, block))?.before;
+      yield encoder.encode(`<w:p>${heading || alignment || leftIndent || firstLineIndent || rightIndent || before ? `<w:pPr>${heading ? '<w:pStyle w:val="Heading1"/>' : ""}${before ? `<w:spacing w:before="${Math.round(before * 20)}"/>` : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${leftIndent || firstLineIndent || rightIndent ? `<w:ind${leftIndent ? ` w:left="${Math.round(leftIndent * 20)}"` : ""}${firstLineIndent ? ` w:${firstLineIndent < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}</w:pPr>` : ""}`);
       const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
       // Table blocks retain their existing flattened text route; their styles use cell offsets.
       let hasStyle = false;

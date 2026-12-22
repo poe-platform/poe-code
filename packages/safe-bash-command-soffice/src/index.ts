@@ -5531,7 +5531,8 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false): Uint8Arr
         if (citation !== undefined) runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
       } else runs = `<w:r><w:t>${esc(text).replaceAll("\n", rtf ? '</w:t><w:br/><w:t xml:space="preserve">' : "\n").replaceAll("\t", rtf ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t")}</w:t></w:r>`;
       const alignment = rtf ? b.alignment : undefined, leftIndent = rtf ? b.indent?.left : undefined, firstLineIndent = rtf ? b.indent?.firstLine : undefined, rightIndent = rtf ? b.indent?.right : undefined;
-      bodyParts.push(`<w:p>${b.kind === "heading" || alignment || leftIndent || firstLineIndent || rightIndent ? `<w:pPr>${b.kind === "heading" ? '<w:pStyle w:val="Heading1"/>' : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${leftIndent || firstLineIndent || rightIndent ? `<w:ind${leftIndent ? ` w:left="${Math.round(leftIndent * 20)}"` : ""}${firstLineIndent ? ` w:${firstLineIndent < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}</w:pPr>` : ""}${runs}</w:p>`);
+      const before = rtf ? b.spaceBefore : undefined;
+      bodyParts.push(`<w:p>${b.kind === "heading" || alignment || leftIndent || firstLineIndent || rightIndent || before ? `<w:pPr>${b.kind === "heading" ? '<w:pStyle w:val="Heading1"/>' : ""}${before ? `<w:spacing w:before="${Math.round(before * 20)}"/>` : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${leftIndent || firstLineIndent || rightIndent ? `<w:ind${leftIndent ? ` w:left="${Math.round(leftIndent * 20)}"` : ""}${firstLineIndent ? ` w:${firstLineIndent < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}</w:pPr>` : ""}${runs}</w:p>`);
     }
   }
   const pageSize = rtf ? blocks[0]?.pageSize : undefined;

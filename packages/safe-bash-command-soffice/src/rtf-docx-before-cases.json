@@ -1,0 +1,78 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 WASM",
+  "wrapper": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "archiveSHA256": "1117b8d0a5e8149636b4645dc0e93ba649a287cf9e64d1412acc1d38ee343bbd",
+  "baseline": {
+    "[Content_Types].xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Default Extension=\"png\" ContentType=\"image/png\"/><Default Extension=\"jpeg\" ContentType=\"image/jpeg\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>",
+    "_rels/.rels": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>",
+    "word/document.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>FIRST.</w:t></w:r></w:p><w:p><w:r><w:t>MIDDLE.</w:t></w:r></w:p><w:p><w:r><w:t>LAST.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  "cases": [
+    {
+      "name": "plain",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 FIRST.\\par\\pard\\plain\\f0\\fs22\\kerning1 MIDDLE.\\par\\pard\\plain\\f0\\fs22\\kerning1 LAST.\\par}",
+      "inputSHA256": "9529fc3a51d60c268f529dea6cc2d28ff6ad29519d8d6c0104524e38d45474f0",
+      "referenceSHA256": "4ec9ed2ac566a0373a2369ca6fdea1843bfd50457d8e9ceda8a416f64944b703",
+      "before": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "before-12",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\sb0 FIRST.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sb240 MIDDLE.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sb0 LAST.\\par}",
+      "inputSHA256": "1b7531f77644d2b46817cdd36871152c7f12216922bfaad28018223b3a153ed6",
+      "referenceSHA256": "3d8c766b60848436fc59853b223cce9177be06ae78c6b13a3ffc69121dac67ff",
+      "before": [
+        0,
+        240,
+        0
+      ]
+    },
+    {
+      "name": "before-24",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\sb0 FIRST.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sb480 MIDDLE.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sb0 LAST.\\par}",
+      "inputSHA256": "2d685dfa25340237298406a00c961de870fab401389976192969a2db10137498",
+      "referenceSHA256": "85a52db5222775dccfc446e36c3294bf0b696ec5d8c72315f1025925f1d202ad",
+      "before": [
+        0,
+        480,
+        0
+      ]
+    },
+    {
+      "name": "before-zero",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\sb0 FIRST.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sb0 MIDDLE.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sb0 LAST.\\par}",
+      "inputSHA256": "a206257ef0dea20ca0bba0596b27a195ac4e779ffb2382528aa8d95ad54b9a1a",
+      "referenceSHA256": "f9876e17da42d2559d245e436e4aa2b903e4836c5961eb0b9bc5d997db4bcc75",
+      "before": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "before-reset",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\sb240 FIRST.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sb0 MIDDLE.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sb240 LAST.\\par}",
+      "inputSHA256": "153e1233b53c5bd0348935b34ac7f8a7622708421fd444142c65c8686c2e4102",
+      "referenceSHA256": "f36789505650a05bc83516c4a476fb265a8a89fb3062a2fb525012a55f78e83c",
+      "before": [
+        240,
+        0,
+        240
+      ]
+    },
+    {
+      "name": "after-24",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\sa0 FIRST.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sa480 MIDDLE.\\par\\pard\\plain\\f0\\fs22\\kerning1\\sa0 LAST.\\par}",
+      "inputSHA256": "1d0794d8491f2fc7615a7ca04f74b10f7dd00fbcf1b677f1755cf5f81f3c3be8",
+      "referenceSHA256": "be4d2c5eb311be7dc4e5d920afe5a9c487ba1d00f1e024ffca6efc0129dd486f",
+      "before": [
+        0,
+        0,
+        0
+      ]
+    }
+  ]
+}

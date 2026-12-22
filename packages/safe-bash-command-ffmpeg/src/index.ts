@@ -6763,8 +6763,8 @@ async function applyVideoFilterChain(
                 // Packed 16-bit alpha rounds directly, without the RGBA8 expansion.
                 data[i + 3] = Math.min(255, (alpha16.getUint16(i * 2 + 6, native!.format === 105) + 128) >> 8);
               }
-              else if (previousPixelFormat !== "ya8" && previousPixelFormat !== "gbrap") {
-                // Packed RGB alpha expands before rounding; planar GBRAP8 alpha stays unchanged.
+              else if (previousPixelFormat !== "ya8" && previousPixelFormat !== "gbrap" && previousPixelFormat !== "gbrapf32le") {
+                // Packed RGB alpha expands before rounding; planar alpha is already reduced.
                 data[i + 3] = Math.min(255, Math.round(data[i + 3]! * 257 / 256));
               }
             }

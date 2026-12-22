@@ -5,6 +5,7 @@ import { inflateSync } from "node:zlib";
 import { Volume } from "memfs";
 import { createFfmpegCommand } from "./index.js";
 import planarAlpha from "./fixtures/rawvideo-ya8-planar-alpha.json" with { type: "json" };
+import floatAlpha from "./fixtures/rawvideo-ya8-float-alpha.json" with { type: "json" };
 
 // Native FFmpeg 7.0.2 reference bytes for two 2x2 frames.
 const ya8 = Buffer.from("113a638cb5de07305982abd4fd264f78", "hex");
@@ -79,6 +80,20 @@ for (const fixture of planarAlpha) {
       assert.deepEqual(result.output, expected);
     });
   }
+}
+
+// Recorded FFmpeg 7.0.2 alpha, identical with scalar, single and 16 threads.
+for (const fixture of floatAlpha) {
+  it(`rounds planar float alpha once in YA8 (${fixture.size})`, async () => {
+    const input = inflateSync(Buffer.from(fixture.input, "base64"));
+    const expected = Buffer.from(fixture.alpha, "hex");
+    const result = await run(input, "gbrapf32le", ["-vf", "null", "-fps_mode", "passthrough", "-pix_fmt", "ya8", "-bitexact"], {}, fixture.size);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.output.length, expected.length * 2);
+    for (let pixel = 0; pixel < expected.length; pixel++) {
+      assert.equal(result.output[pixel * 2 + 1], expected[pixel], `alpha byte ${pixel * 2 + 1}`);
+    }
+  });
 }
 
 it("retains packed RGBA8 alpha rounding when converting to YA8", async () => {

@@ -48,11 +48,11 @@ it(`preserves recorded RTF DOCX single underline: ${sample.name} (${route})`, as
     const result = route === "sync" ? runSofficeCliSync(args, files) : await runSofficeFileCli(args, {filesystem: fs, ...sinks});
     assert.equal(result.exitCode, 0);
     const bytes = route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx"), actual = inspect(bytes), before = inspectXml(sample.baselineXml);
-    if (sample.preserveOnly) assert.deepEqual(actual, before, "word-only and wave remain outside single/double-underline scope");
-    else assert.deepEqual(actual.paragraphs.flatMap(p => p.characters.map(c => [c.text, c.underline])), sample.runs.flatMap(r => [...r.text].map(c => [c, r.underline])));
+    if (sample.preserveOnly && sample.name !== "underline-word-control") assert.deepEqual(actual, before, "wave remains outside single/double/word-only underline scope");
+    else assert.deepEqual(actual.paragraphs.flatMap(p => p.characters.map(c => [c.text, c.underline])), sample.runs.flatMap(r => [...r.text].map(c => [c, sample.name === "underline-word-control" && r.underline === "single" ? "words" : r.underline])));
     assert.deepEqual(actual.paragraphs.map(p => ({...p, characters: p.characters.map(({text, properties}) => ({text, properties}))})), before.paragraphs.map(p => ({...p, characters: p.characters.map(({text, properties}) => ({text, properties}))})));
     assert.deepEqual(actual.sections, before.sections);
-    if (sample.preserveOnly || sample.runs.every(r => r.underline === "none")) assert.equal(hash(bytes), route === "file" ? sample.baselineFileSHA256 : sample.baselineSHA256, "plain/off underline retains original bytes");
+    if (sample.name !== "underline-word-control" && (sample.preserveOnly || sample.runs.every(r => r.underline === "none"))) assert.equal(hash(bytes), route === "file" ? sample.baselineFileSHA256 : sample.baselineSHA256, "plain/off underline retains original bytes");
     assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), input);
   } finally {await fs.destroy();}
 });
@@ -135,7 +135,8 @@ it(`bounds underlined DOCX I/O and preserves atomic output on ${mode}`, async t 
 });
 
 // Actual reference word-only export serializes single and loses segmentation on reread.
-// Word-only/wave stay baseline controls; the qualified ulc probes paint black.
+// DOCX word-only expectations preserve source semantics despite that reference limitation.
+// Wave stays a baseline control; the qualified ulc probes paint black.
 for (const route of ["file", "async"] as const) for (const sample of cases.filter(c => c.format === "odt"))
 it(`preserves ODT underline bytes: ${sample.name} (${route})`, async () => {
   const input = encode(sample.rtf), files = new Map([["/input.rtf", input]]), fs = createMemoryFuseFileSystem();

@@ -95,6 +95,11 @@ const unsignedRawBits = new Map([
   ["u4", 32], ["u32", 32]
 ]);
 
+const floatingRawBits = new Map([
+  ["f4", 32], ["f32", 32],
+  ["f8", 64], ["f64", 64]
+]);
+
 export const formatNames = [
   "wav",
   "raw",
@@ -108,14 +113,20 @@ export const formatNames = [
   "ogg",
   "vorbis",
   ...signedRawBits.keys(),
-  ...unsignedRawBits.keys()
+  ...unsignedRawBits.keys(),
+  ...floatingRawBits.keys()
 ];
 
 export function resolveFileFormat(options: FormatOptions, name: string): void {
   const extension = name.slice(name.lastIndexOf(".") + 1).toLowerCase();
   if (!options.type && formatNames.includes(extension)) options.type = extension;
   const type = options.type ?? "";
-  const bits = signedRawBits.get(type) ?? unsignedRawBits.get(type);
+  const bits = signedRawBits.get(type) ?? unsignedRawBits.get(type) ?? floatingRawBits.get(type);
   if (bits !== undefined)
-    Object.assign(options, { type: "raw", encoding: unsignedRawBits.has(type) ? "unsigned-integer" : "signed-integer", bits });
+    Object.assign(options, {
+      type: "raw",
+      encoding: unsignedRawBits.has(type) ? "unsigned-integer"
+        : floatingRawBits.has(type) ? "floating-point" : "signed-integer",
+      bits
+    });
 }

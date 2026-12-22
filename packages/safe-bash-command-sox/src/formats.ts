@@ -208,11 +208,11 @@ export function writeFormat(
   const samples = duration * pcm.channels.length;
   const narrow = (type === "raw" || id === "aiff") &&
     ["pcm_s8", "pcm_s16le", "pcm_s16be", "pcm_s24le", "pcm_s24be"].includes(codec);
-  let narrowBytes = 0;
-  if (narrow || (type === "raw" && options.encoding === "unsigned-integer")) {
-    narrowBytes = samples * bits / 8;
+  let pcmBytes = 0;
+  if (narrow || (type === "raw" && (floating || options.encoding === "unsigned-integer"))) {
+    pcmBytes = samples * bits / 8;
     if (id === "aiff") {
-      narrowBytes += 54 + narrowBytes % 2;
+      pcmBytes += 54 + pcmBytes % 2;
       for (const value of [tags.title, tags.custom?.author, tags.copyright, tags.comment]) {
         if (!value) continue;
         charge(value.length);
@@ -221,11 +221,11 @@ export function writeFormat(
           const point = character.codePointAt(0)!;
           bytes += point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
         }
-        narrowBytes += 8 + bytes + bytes % 2;
+        pcmBytes += 8 + bytes + bytes % 2;
       }
     }
     // Include AIFF chunks and padding before the serializer allocates any buffers.
-    if (!Number.isSafeInteger(narrowBytes) || narrowBytes > maxOutputBytes)
+    if (!Number.isSafeInteger(pcmBytes) || pcmBytes > maxOutputBytes)
       throw new Error("Output byte limit exceeded");
     charge(samples);
   }
@@ -265,7 +265,7 @@ export function writeFormat(
   // The external serializers retain packet arrays and codec scratch. Admit
   // their existing codec ceiling plus linear PCM/packet storage before entry.
   const compressed = ["flac", "mp3", "ogg", "vorbis"].includes(type);
-  const maximum = Math.max(65536 + samples * 16, narrowBytes);
+  const maximum = Math.max(65536 + samples * 16, pcmBytes);
   const releaseEncoding = memory.reserve(maximum * 4 + (compressed ? 64 * 65536 * 8 : 0));
   const bytes = memory.allocate(maximum, () => {
     if (narrow) {

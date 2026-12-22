@@ -5011,6 +5011,9 @@ export class Runtime {
     const previous = state.status;
     state.status = status;
     state.extensions.eventDepth = (state.extensions.eventDepth ?? 0) + 1;
+    const monitor = stateMonitor(state)!;
+    const pipelineStatuses = monitor.lazyPipeStatus;
+    const pipelineBinding = monitor.store?.get("PIPESTATUS")?.retain();
     try {
       for (const entry of state.extensions.entries) {
         this.signal.throwIfAborted();
@@ -5038,7 +5041,25 @@ export class Runtime {
       throw error;
     } finally {
       state.extensions.eventDepth!--;
-      if (!this.signal.aborted) state.status = previous;
+      try {
+        if (!this.signal.aborted) {
+          state.status = previous;
+          if (pipelineStatuses) {
+            await publishPipelineStatus(state, pipelineStatuses, this.signal, io[invocationScope]);
+          } else if (pipelineBinding) {
+            const store = monitor.activate(true);
+            const owner = monitor.internalOwner();
+            const tickets = owner.charge({ generation: true, version: true, epoch: true, work: 8 });
+            const prepared = store.prepareExistingName("PIPESTATUS", 10, owner, this.signal);
+            let released: Promise<void> | undefined;
+            monitor.publish(tickets, "PIPESTATUS", () => {
+              delete state.variables.PIPESTATUS;
+              released = store.publish("PIPESTATUS", pipelineBinding.retain(), tickets, prepared, false, owner);
+            });
+            await released;
+          }
+        }
+      } finally { await pipelineBinding?.release(); }
     }
   }
   private async extensionCheckpoint(point: ShellExecutionCheckpoint, state: State, io: IO): Promise<void> {

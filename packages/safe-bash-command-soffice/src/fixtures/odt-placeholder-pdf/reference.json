@@ -1,31 +1,36 @@
 {
-  "source": "Recorded LibreOffice WASM @matbee/libreoffice-converter 2.7.2 default PDF exports; angle field After minus Before origin is 100.79999542236328pt. Other field widths are independently scoped.",
+  "source": "Recorded LibreOffice WASM @matbee/libreoffice-converter 2.7.2 default PDF exports; advances are After minus Before origins in points.",
   "angleAdvance": 100.79999542236328,
   "cases": [
     {
       "id": "angle",
       "sha256": "fdbf50ad14081c66b1525168fdc015b4aa8eefd49802d149100e0e8e4cd35b19",
-      "visiblePrompt": false
+      "visiblePrompt": false,
+      "advance": 100.8
     },
     {
       "id": "name",
       "sha256": "9989289175530da8af7740390214c895e4e5167092a7fb36db0ea38a03f42615",
-      "visiblePrompt": false
+      "visiblePrompt": false,
+      "advance": 100.8
     },
     {
       "id": "text",
       "sha256": "c21c76f93256fe4cee3b31d380ca06492aed856aa20fe7eb4ba286e1e0fa19d1",
-      "visiblePrompt": false
+      "visiblePrompt": false,
+      "advance": 115.2
     },
     {
       "id": "empty",
       "sha256": "9a9ec9ee23b88ffcc954dc79a0b9bb32d96bb2e5a902b09833eb31e24c314b6c",
-      "visiblePrompt": false
+      "visiblePrompt": false,
+      "advance": 72
     },
     {
       "id": "plain",
       "sha256": "4498bf6c7025ed4d1299247eb030202865ac90acf7cb37c865df98f3bb89e51b",
-      "visiblePrompt": true
+      "visiblePrompt": true,
+      "advance": 100.8
     }
   ]
 }

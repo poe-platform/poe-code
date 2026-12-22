@@ -460,9 +460,29 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         if (at >= end) break;
       }
       const token = await index.token(at);
+      let placeholderRun: SofficeSnapshot | undefined;
       if (token.kind === "start-name" && await index.name(token.range) === "placeholder") {
         for await (const field of index.elements(at, end, ["placeholder"], true)) {
-          if (await attribute(field, "placeholder-type") === "text") placeholderEnd = field.end;
+          if (await attribute(field, "placeholder-type") === "text") {
+            placeholderEnd = field.end;
+            let label = await retainXmlText(storage, (async function* () {
+              for (let part = field.open + 1; part < field.end; part++) {
+                const token = await index.token(part);
+                if (token.kind === "text") yield* xml.read(token.range);
+              }
+            })(), signal, false);
+            // Writer normalizes the authored name, then lays out its angle-bracket
+            // expansion even when PDF painting hides the field (including <>).
+            if (label.size && (await storage.read(label.position, 1))[0] === 60) label = {position: label.position + 1, size: label.size - 1};
+            if (label.size && (await storage.read(label.position + label.size - 1, 1))[0] === 62) label = {position: label.position, size: label.size - 1};
+            const position = await storage.append(Uint8Array.of(60));
+            for (let offset = 0; offset < label.size; offset += 16384) {
+              await yieldTurn(signal);
+              await storage.append(await storage.read(label.position + offset, Math.min(16384, label.size - offset)));
+            }
+            await storage.append(Uint8Array.of(62));
+            placeholderRun = {position, size: label.size + 2};
+          }
           break;
         }
       }
@@ -789,15 +809,16 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         await formats.add({position: await storage.append(bytes), size: bytes.length});
         if (trim < 0) trim = length;
         last = ++length; terminalSpace = false; rawSpace = false; hasTabs = true; wordStart = true;
-      } else if (bibliography || citation || pageField || token.kind === "text" || pageCount || lineBreak || token.kind === "start-name" && await index.name(token.range) === "s") {
-        if (hidden) { at = Math.max(at, noteEnd, fieldEnd); continue; }
+      } else if (placeholderRun || bibliography || citation || pageField || token.kind === "text" || pageCount || lineBreak || token.kind === "start-name" && await index.name(token.range) === "s") {
+        if (hidden) { at = Math.max(at, noteEnd, fieldEnd, placeholderRun ? placeholderEnd : at); continue; }
         if (documentField?.emitted) continue;
-        const counted = !documentField && token.kind === "start-name" && !bibliography && !citation && !lineBreak && !pageCount && !pageField;
+        const counted = !placeholderRun && !documentField && token.kind === "start-name" && !bibliography && !citation && !lineBreak && !pageCount && !pageField;
         let run;
         if (documentField) {
           run = documentField.value ?? {position: 0, size: 0};
           documentField.emitted = true;
-        } else if (bibliography) run = bibliography;
+        } else if (placeholderRun) run = placeholderRun;
+        else if (bibliography) run = bibliography;
         else if (citation) run = citation;
         else if (pageField) run = {position: await storage.append(Uint8Array.of(49)), size: 1};
         else if (counted) {
@@ -1048,6 +1069,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             at = field.end; break;
           }
         }
+        if (placeholderRun) at = placeholderEnd;
         if (pageField || bibliography) at = fieldEnd;
         if (citation) at = noteEnd;
       }

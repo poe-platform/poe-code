@@ -1,0 +1,48 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { setup } from "./helpers.js";
+
+for (const [declaration, expected] of [
+  ["declare -ai x=([2]=10 [5]=20)", "2 ai\n5 ai\n"],
+  ["declare -ai x=(10 20)", "0 ai\n1 ai\n"],
+  ["declare -ai x=([2]=10)", "2 ai\n"],
+] as const) {
+  test(`quoted array attributes preserve key pairing: ${declaration}`, async () => {
+    const { shell } = setup();
+    try {
+      const result = await shell.exec(`set -u; ${declaration}; ` +
+        'keys=("${!x[@]}"); flags=("${x[@]@a}"); for i in "${!keys[@]}"; do say "${keys[i]} ${flags[i]}"; done');
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, "");
+      assert.equal(result.stdout, expected);
+    } finally { await shell.dispose(); }
+  });
+}
+
+for (const [source, expected] of [
+  ['declare -ai x=(10 20); flags=("${x[@]@a}"); args "${#flags[@]}" "${flags[@]}"', ["2", "ai", "ai"]],
+  ['declare -ai x=([2]=10 [5]=20); args "${x[@]@a}"', ["ai", "ai"]],
+  ['declare -a x=([2]="" [5]=""); args "${x[@]@a}"', ["a", "a"]],
+  ['declare -Ai x=([one]=10 [two]=20); args "${x[@]@a}"', ["Ai", "Ai"]],
+  ['declare -ai x=(); args "${x[@]@a}"', []],
+  ['set -u; declare -ai x=(); args "${x[@]@a}"', []],
+  ['declare -ai x; args "${x[@]@a}"', []],
+  ['args "${missing[@]@a}"', []],
+  ['declare -ai x=(); args "before${x[@]@a}after"', ["beforeafter"]],
+  ['declare -ai x=(10 20); args "before${x[@]@a}after"', ["beforeai", "aiafter"]],
+  ['declare -ai x=([2]=10 [5]=20); args "${x[2]@a}" "${x[5]@a}"', ["ai", "ai"]],
+  ['declare -i x=10; args "${x@a}" "${x[@]@a}"', ["i", "i"]],
+  ['x=; args "${x[@]@a}"', [""]],
+  ['declare -ai x=(10 20); declare -n ref=x; args "${ref[@]@a}"', ["ai", "ai"]],
+  ['declare -ai x=(10 20); IFS=i; args "${x[@]@a}"', ["ai", "ai"]],
+] as const) {
+  test(`quoted array attribute fields: ${source}`, async () => {
+    const { shell } = setup();
+    try {
+      const result = await shell.exec(source);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, "");
+      assert.deepEqual(JSON.parse(result.stdout), expected);
+    } finally { await shell.dispose(); }
+  });
+}

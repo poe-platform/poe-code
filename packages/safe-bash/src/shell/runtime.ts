@@ -13961,13 +13961,24 @@ export class Runtime {
             if (transformed[1]) append(transformed[1], false, true);
           } else {
             const value = Array.isArray(transformed) ? transformed.join("") : transformed;
-            const emptyMembers = part.transform === "A" && split && selector?.kind === "members" && selector.separator === "@" && shellValueByteLength(value) === 0;
+            let attributeMemberCount: number | undefined;
+            if (part.transform === "a" && part.quoted && split && selector?.kind === "members" && selector.separator === "@") {
+              const baseName = this.referenceName(state, part.name);
+              const name = part.indirect ? shellValueText(state.variables[baseName] ?? "") : baseName;
+              attributeMemberCount = arrayStore(state)?.get(name)?.values.size ?? this.presenceArrayLength(state, name) ?? (state.variables[name] === undefined ? 0 : 1);
+            }
+            const emptyMembers = attributeMemberCount === 0 || part.transform === "A" && split && selector?.kind === "members" && selector.separator === "@" && shellValueByteLength(value) === 0;
             if (emptyMembers && quoteGroup) {
               io[valueScope]?.reserve(32, 0);
               emptyNameGroups ??= new Set<object>();
               emptyNameGroups.add(quoteGroup);
             }
-            if (part.quoted || !split || this.ifs(state) === "") append(value, !part.quoted, !emptyMembers && (quotedPresence || !split || shellValueByteLength(value) > 0));
+            if (attributeMemberCount !== undefined) {
+              for (let position = 0; position < attributeMemberCount; position++) {
+                if (position > 0) addField();
+                append(value, false, true);
+              }
+            } else if (part.quoted || !split || this.ifs(state) === "") append(value, !part.quoted, !emptyMembers && (quotedPresence || !split || shellValueByteLength(value) > 0));
             else await appendSplit(value);
           }
         }

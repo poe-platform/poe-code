@@ -1,0 +1,14 @@
+--- a/libavfilter/avf_ahistogram.c
++++ b/libavfilter/avf_ahistogram.c
+@@ -411,8 +411,9 @@
+                 float *cb = &s->combine_buffer[3 * n];
+ 
+                 s->out->data[0][s->ypos * s->out->linesize[0] + n] = cb[0];
+-                s->out->data[1][s->ypos * s->out->linesize[1] + n] = cb[1];
+-                s->out->data[2][s->ypos * s->out->linesize[2] + n] = cb[2];
++                /* Truncate signed chroma before the defined unsigned-byte wrap. */
++                s->out->data[1][s->ypos * s->out->linesize[1] + n] = (int)cb[1];
++                s->out->data[2][s->ypos * s->out->linesize[2] + n] = (int)cb[2];
+                 s->out->data[3][s->ypos * s->out->linesize[3] + n] = 255;
+             }
+         }

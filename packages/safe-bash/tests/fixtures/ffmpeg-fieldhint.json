@@ -94,5 +94,67 @@
       "field.txt": "eJwFwTcBADAMwLDfWHw0mz+zSs9HGKRJWbTNOKzLeXxRmATp"
     },
     "expected": "eJzt3VVQlWEUhWHsbsXu7u4OTCxMLEwsTCwssDCxMLG7u7sFu7u7u9vvlhmZOWd+3pkzzrrnau/v8Oyb9S+nBBkKVmrg2XfUzJW7Tt56/Sd++gIV67frM3LGip0nbr76HS9d/gr12vb2n758x/EbL3/FTZuvvFubXiOmLdt+7PqLn3HS5C1Xt7X38KlLt4Vce/4jduo8Zeu06jlsypKtwVeffY+VKneZ2jb8ScseQwMXbzl65em3mClzla7l0X3I5EWbj1x+8jVGipylarbo5jdp4abDlx5/iZ48R0nX5l19Jy7YeOjio8/RkmUvUaOZDX/SZfCE+RsOXnj4KWrSbMWrN/UaNH7e+gPnH3yM4py1WLUmnQcGzF23/9z9D5GTZCla1b3TgHFz1u47e+99pMSZi1Rp3NGGP+k/dvaavWfuvouYKFPhyo06+IyZtXrP6TtvIyTMWMilYft+o4NW7T51+43Tvwdtw59Y2oWd67J7F3auy+5d2Lkuu3dh57rs3oWFn45Nu7Dw07FpFxZ+OjbtwsJPx6ZdhNO/sTB3EU7/xsLcRTj9GwtzF+H0byzMXQCkhBo0QEqoQQOkhBo0QEqoQcO8t4R57wLz3h/mfSTM+xSY9wUw72th3nfBvIfAvF+Ceb8P8/4G5v0nzHsMmHdnmPeMMO/5YN5Lw7xXh3lvBPPeFua9B8z7YJj3sTDvM2Del8C8b4R53wfzfhLm/RrM+2OY9w8w704w73Fg3lPAvGeFeS8E814e5r0WzHtTmPcOMO+9Yd6Hsq/TpSH7Ot3asK/Tozv7Or0Gsa/TZwz7Ov2ns68zcDF6fJpBo8enGTR6fJpBo8enGTR6fJpBo8enGTR6fJpBo8enGTR6fJpBo8enGTR6fJpBo8enGTR6fJpBo8enGTTMe3uY914w70Ng3sfDvM+CeV8O874F5v0gzPsZmPebMO/PYN4/w7xHgnmPD/OeGuY9B8x7UZj3SjDvdWHeW8C8d4Z57wfzPgLmfTLM+zyY99Uw7ztg3o/CvF+Aeb8L8/4K5v07zHs0mPfEMO/pYd7zwLyXhHmvCvPeAOa9Ncx7N5j3gTDvo9nX6dqcfZ3undjX6dmXfZ3ew9nX6TeJfZ0Bc9nXGbQKPT7NoNHj0wwaPT7NoNHj0wwaPT7NoNHj0wwaPT7NoNHj0wwaPT7NoNHj0wwaPT7NoNHj0wwaPT7NoNHj0wwa5r0rzPsAmPdRMO9TYd4Xwryvg3nfDfN+DOb9Msz7A5j3tzDvv2DeY8K8J4V5zwTznh/mvQzMew2Y98Yw7+1g3nvCvPvCvI+DeZ8J874U5n0TzPt+mPdTMO/XYd6fwLx/hHmPAPMeF+Y9Jcx7Npj3wjDvFWDe9f2W//z7LconKp+ofKLyiconKp+ofKLyiY6WT4R5nwDzPhvmfQXM+1aY90Mw72dh3m/BvD+Hef8C8x4Z5j0BzHsamPecMO/FYN5dYN7dYN49YN69YN59YN79Yd4DYd7nw7yvgXnfCfMeDPN+Eeb9Hsz7a5j3HzDv0WHek8C8Z4B5zwvzXgrmvZq+36Lvt1jZhfKJyicqn6h8ovKJyicqn6h8oqPlE2Hep8G8L4J5Xw/zvgfm/TjM+xWY94cw7+9g3n/DvMeCeU8G854Z5r0AzHtZmHdXmHd3mHdPmHdvmHc/mPcAmPcgmPdlMO+bYd4PwLyfhnm/AfP+FOb9E8x7RJj3eDDvqWDes8O8F4F5rwjzXkffb9H3W6zsQvlE5ROVT1Q+UflE5ROVT1Q+0dHyieqXV7+8+uXVL69+efXLq19e/fLql1e/vPrl1S+vfnn1y+v7LdZ3oXyi8onKJyqfqHyi8onKJyqf6Gj5RPXLq19e/fLql1e/vPrl1S+vfnn1y6tfXv3y6pdXv7z65fX9Fuu7UD5R+UTlE5VPVD5R+UTlE5VPdLR8ovrl1S+vfnn1y6tfXv3y6pdXv7z65dUvr3559curX1798vp+i/Vd/AUeLIaS"
+  },
+  {
+    "name": "16x16/4/identity-control",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "rawvideo",
+      "-pixel_format",
+      "gray",
+      "-video_size",
+      "16x16",
+      "-framerate",
+      "4",
+      "-i",
+      "/in",
+      "-vf",
+      "fieldhint=hint=/map0.txt",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "gray",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "files": {
+      "in": "eJxdwUWCAQAAAECsWP0X3fEX7Or6i+74p7OZCQS+BRHCD8KIIIoYfhFHAkmkkEYGWeSQRwFFlFBGBVXUUEcDTbTQRgdd9NDHAH/4xxAjjDHBFDPMscASK6yxwRY77HHAESecccEVN9zxwBMvvPEBcLtKEA==",
+      "map0.txt": "eJwz0DHgMtQx5DLSMeIy1jHmAgAVHAJl"
+    },
+    "expected": "eJxdwUWCAQAAAECsWP0X3fEX7Or6i+74p7OZCQS+BRHCD8KIIIoYfhFHAkmkkEYGWeSQRwFFlFBGBVXUUEcDTbTQRgdd9NDHAH/4xxAjjDHBFDPMscASK6yxwRY77HHAESecccEVN9zxwBMvvPEBcLtKEA=="
+  },
+  {
+    "name": "16x16/4/neighboring-fields-repeat-last",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "rawvideo",
+      "-pixel_format",
+      "gray",
+      "-video_size",
+      "16x16",
+      "-framerate",
+      "4",
+      "-i",
+      "/in",
+      "-vf",
+      "fieldhint=hint=/map1.txt",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "gray",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "files": {
+      "in": "eJxdwUWCAQAAAECsWP0X3fEX7Or6i+74p7OZCQS+BRHCD8KIIIoYfhFHAkmkkEYGWeSQRwFFlFBGBVXUUEcDTbTQRgdd9NDHAH/4xxAjjDHBFDPMscASK6yxwRY77HHAESecccEVN9zxwBMvvPEBcLtKEA==",
+      "map1.txt": "eJwz0DHkMtQx4jLSMeYyBmIAFToCaA=="
+    },
+    "expected": "eJxdz1cOwQAAANBGRETEYezduotd211o7XlP3967wQuCfxVkUEMWDeTQQh4dFNBDESFKGKCMEaqYoI4ZmojRxhJdrNHHFhH2GOKIMVJMccYcVyxwxwpPbPDGDl8c4D+B/xP8X+D/Bv8P+H/B/wf+f8kSlRA="
   }
 ]

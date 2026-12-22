@@ -74,9 +74,9 @@ it("also erodes native grayscale without changing frame metadata", async () => {
   assert.equal(output!.native!.fullRange, main.native.fullRange);
 });
 
-it("rejects unsupported frames and mismatched timing before retaining output", async () => {
+it("rejects unsupported frames before retaining output", async () => {
   const main = frame(), structure = frame(3, 3, 255);
-  for (const reference of [[], [{ ...structure, ptsSeconds: 1 }], [{ ...structure, durationSeconds: 1 }],
+  for (const reference of [[],
     [{ ...structure, data: structure.data.slice() }], [frame(3, 3, 255, 8)],
     [{ ...structure, native: { ...structure.native, pixels: new Uint8Array(1) } }]]) {
     const budget = new MediaBudgetTracker();

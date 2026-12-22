@@ -1,0 +1,11 @@
+--- a/libavfilter/vf_scale.c
++++ b/libavfilter/vf_scale.c
+@@ -820,6 +820,8 @@
+         in->color_trc = scale->in_transfer;
+     if (scale->in_range != AVCOL_RANGE_UNSPECIFIED)
+         in->color_range = scale->in_range;
++    else if (in->color_range == AVCOL_RANGE_UNSPECIFIED && scale->sws->src_range)
++        in->color_range = AVCOL_RANGE_JPEG;
+     in->chroma_location = scale->in_chroma_loc;
+ 
+     flags_orig = in->flags;

@@ -7,7 +7,8 @@ export async function runMagickFiles(context: CommandContext, runtime: MediaWasm
   const stagingBytes = limits.memoryBytes;
   const release = context.memoryBudget?.reserve(stagingBytes + 65536);
   const upper = createMemoryFuseFileSystem({ maxRetainedBytes: stagingBytes, maxFileBytes: limits.maxFileBytes });
-  const overlay = createOverlayFuseFileSystem({ lower: context.fs, upper, maxBufferBytes: 65536 });
+  // The overlay limit bounds the whole copy-up, not each transferred chunk.
+  const overlay = createOverlayFuseFileSystem({ lower: context.fs, upper, maxBufferBytes: stagingBytes });
   try {
     // Exclusive scratch creation cannot be guarded against a remote lower layer.
     // A private mount shares the staging budget without entering that overlay.

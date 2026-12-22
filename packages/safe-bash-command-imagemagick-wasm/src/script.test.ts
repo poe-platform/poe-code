@@ -7,6 +7,30 @@ import { createMagickCommand, preloadImageMagickWasm } from './index.js';
 before(() => preloadImageMagickWasm(new URL('../dist/runtime/', import.meta.url)));
 const encode = (text: string) => new TextEncoder().encode(text);
 
+for (const fail of [false, true]) {
+  test(`replacing an existing image larger than a transfer block (${fail ? 'failure' : 'success'})`, async () => {
+    const fs = createMemoryFuseFileSystem();
+    const original = new Uint8Array(1024 * 1024).fill(42);
+    const stderr: Uint8Array[] = [];
+    try {
+      await writeFuseFile(fs, '/out.raw', original);
+      const result = await createMagickCommand().execute({ command: 'magick',
+        args: ['-size', '1x1', 'xc:blue', '-depth', '8',
+          ...(fail ? ['-write', 'rgba:/out.raw', '-no-such-option'] : []), 'rgba:/out.raw'],
+        fs, cwd: '/', env: {}, stdin: toByteSource(''), stdout: { async write() {} },
+        stderr: { async write(bytes) { stderr.push(bytes.slice()); } }, signal: AbortSignal.timeout(5000) });
+      if (fail) {
+        assert.notEqual(result.exitCode, 0);
+        assert.ok(Buffer.concat(stderr).toString().includes('-no-such-option'));
+        assert.deepEqual(await readFuseFile(fs, '/out.raw'), original);
+      } else {
+        assert.equal(result.exitCode, 0, Buffer.concat(stderr).toString());
+        assert.deepEqual(await readFuseFile(fs, '/out.raw'), Uint8Array.of(0, 0, 255, 255));
+      }
+    } finally { await fs.destroy(); }
+  });
+}
+
 for (const tail of ["-print 'unterminated", '-resize', '-no-such-option', '-read /missing.png', '-script /render.txt', '-limit width 1 -size 2x1 -read xc:blue']) {
   test(`failed script preserves existing images: ${tail}`, async () => {
     const fs = createMemoryFuseFileSystem();

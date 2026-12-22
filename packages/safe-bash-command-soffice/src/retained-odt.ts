@@ -196,7 +196,8 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         tables = await retainOdtDocxTableWidths(xml, styleXml, storage, signal);
       } finally { await styleXml?.close(); }
       const storyLevels = new Set<number>();
-      for (const part of page.stories?.footer ?? []) if ("text" in part && part.chapterLevel) storyLevels.add(part.chapterLevel);
+      for (const kind of ["header", "footer"] as const)
+        for (const part of page.stories?.[kind] ?? []) if ("text" in part && part.chapterLevel) storyLevels.add(part.chapterLevel);
       chapters = await retainOdtChapters(xml, storage, signal, options.docx, storyLevels);
       for (const kind of ["header", "footer"] as const) {
         const story = page.stories?.[kind];

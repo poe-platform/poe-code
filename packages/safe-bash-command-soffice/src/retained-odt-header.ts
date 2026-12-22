@@ -203,7 +203,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
           story.add(decoder.decode(), style);
         } else if (token.kind === "start-name") {
           const name = await styles.name(token.range), first = index;
-          if (kind === "footer" && name === "chapter") {
+          if (name === "chapter") {
             for await (const field of styles.elements(first, paragraph.end, [name], true)) {
               const read = async (attribute: string) => {
                 const range = await styles.attribute(field, attribute);
@@ -228,7 +228,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
                     }
                     for await (const bytes of styles.xml.value(token.range, token.kind === "text")) {
                       text += decoder.decode(bytes, {stream: true});
-                      if (text.length > 65536) throw new Error("ODT footer chapter cache exceeds limit");
+                      if (text.length > 65536) throw new Error("ODT story chapter cache exceeds limit");
                     }
                   }
                   text += decoder.decode();

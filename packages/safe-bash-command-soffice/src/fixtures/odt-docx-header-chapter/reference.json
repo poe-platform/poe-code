@@ -1,0 +1,198 @@
+{
+  "oracle": "@matbee/libreoffice-converter@2.7.2 (actual WASM)",
+  "wrapperCommit": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "id": "arial-plain",
+      "sha256": "73daf9f1583f3e7daeb84fff2bee918f09b72cca27d8116ac52a241fdd850fbe",
+      "font": "Arial",
+      "level": null,
+      "instructions": [],
+      "paragraphs": [
+        "Alpha Chapter",
+        "Beta Section",
+        "Page 1 body.",
+        "Gamma Chapter",
+        "Delta Section",
+        "Page 2 body."
+      ],
+      "pages": [
+        "Header: Plain body end.",
+        "Header: Plain body end."
+      ],
+      "referenceDocxSha256": "70fb6f19a55725e9874830620e10a66d2e2cb84a61be97ece8f4a4f6020f04b2"
+    },
+    {
+      "id": "arial-level1",
+      "sha256": "c0b0d31f76fa107f70822c346d99f1bc3290fb845a27b5ea883e143fce1fcaad",
+      "font": "Arial",
+      "level": 1,
+      "instructions": [
+        " STYLEREF  1 \\* MERGEFORMAT "
+      ],
+      "paragraphs": [
+        "Alpha Chapter",
+        "Beta Section",
+        "Page 1 body.",
+        "Gamma Chapter",
+        "Delta Section",
+        "Page 2 body."
+      ],
+      "pages": [
+        "Header: Alpha Chapter end.",
+        "Header: Gamma Chapter end."
+      ],
+      "referenceDocxSha256": "c3e9fde44920e0d105aa8cb12cf1008a79756ce76777b3371248d8353cb0d215"
+    },
+    {
+      "id": "arial-level2",
+      "sha256": "97112a3ec87d09f0ace760a5a9527019b9b055c02c385b29fe461d25f5ca07d9",
+      "font": "Arial",
+      "level": 2,
+      "instructions": [
+        " STYLEREF  2 \\* MERGEFORMAT "
+      ],
+      "paragraphs": [
+        "Alpha Chapter",
+        "Beta Section",
+        "Page 1 body.",
+        "Gamma Chapter",
+        "Delta Section",
+        "Page 2 body."
+      ],
+      "pages": [
+        "Header: Beta Section end.",
+        "Header: Delta Section end."
+      ],
+      "referenceDocxSha256": "8a5abb586811e3cdbde7d719642abfc166e1fd1ee3d09bc4c0971fe46e19e8f3"
+    },
+    {
+      "id": "times-plain",
+      "sha256": "11b11bee0cd295a1e6a09178f9ca1b044fd6e73c357cf4d625ca5eab50b3af32",
+      "font": "Times New Roman",
+      "level": null,
+      "instructions": [],
+      "paragraphs": [
+        "Alpha Chapter",
+        "Beta Section",
+        "Page 1 body.",
+        "Gamma Chapter",
+        "Delta Section",
+        "Page 2 body."
+      ],
+      "pages": [
+        "Header: Plain body end.",
+        "Header: Plain body end."
+      ],
+      "referenceDocxSha256": "e21af69151492b79606c5bcf67cf4fa19a547b93ebbefd8f7e8ab37d9116ffb0"
+    },
+    {
+      "id": "times-level1",
+      "sha256": "0e932eea7960e27646dabe5139dad36493df420cb6fb834950f0af7a9f16f779",
+      "font": "Times New Roman",
+      "level": 1,
+      "instructions": [
+        " STYLEREF  1 \\* MERGEFORMAT "
+      ],
+      "paragraphs": [
+        "Alpha Chapter",
+        "Beta Section",
+        "Page 1 body.",
+        "Gamma Chapter",
+        "Delta Section",
+        "Page 2 body."
+      ],
+      "pages": [
+        "Header: Alpha Chapter end.",
+        "Header: Gamma Chapter end."
+      ],
+      "referenceDocxSha256": "1d2bace3d232429b179e7c81f1145b776aa03c4f4483d6735545c7ec4b6c798d"
+    },
+    {
+      "id": "times-level2",
+      "sha256": "be2031576ee6332e61940eaf818e90795692f8c3c36595451e0c49daf6400cb7",
+      "font": "Times New Roman",
+      "level": 2,
+      "instructions": [
+        " STYLEREF  2 \\* MERGEFORMAT "
+      ],
+      "paragraphs": [
+        "Alpha Chapter",
+        "Beta Section",
+        "Page 1 body.",
+        "Gamma Chapter",
+        "Delta Section",
+        "Page 2 body."
+      ],
+      "pages": [
+        "Header: Beta Section end.",
+        "Header: Delta Section end."
+      ],
+      "referenceDocxSha256": "82adee0eb1442231a77773c8ec3b3a157f4373323cbc33666de3ff5d8f243105"
+    },
+    {
+      "id": "courier-plain",
+      "sha256": "294c4ca403b696826ee3dc66202e08759002ef38060955ae0311623e5891a852",
+      "font": "Courier New",
+      "level": null,
+      "instructions": [],
+      "paragraphs": [
+        "Alpha Chapter",
+        "Beta Section",
+        "Page 1 body.",
+        "Gamma Chapter",
+        "Delta Section",
+        "Page 2 body."
+      ],
+      "pages": [
+        "Header: Plain body end.",
+        "Header: Plain body end."
+      ],
+      "referenceDocxSha256": "cad034c7fd4ae2306d174a74fee0032293ba2b44050d11a55683d18261cfd7b9"
+    },
+    {
+      "id": "courier-level1",
+      "sha256": "01c2cc8a0c3eb1f19d6ce29033fd677d85fbd50d08baef808d3a32459c626dc9",
+      "font": "Courier New",
+      "level": 1,
+      "instructions": [
+        " STYLEREF  1 \\* MERGEFORMAT "
+      ],
+      "paragraphs": [
+        "Alpha Chapter",
+        "Beta Section",
+        "Page 1 body.",
+        "Gamma Chapter",
+        "Delta Section",
+        "Page 2 body."
+      ],
+      "pages": [
+        "Header: Alpha Chapter end.",
+        "Header: Gamma Chapter end."
+      ],
+      "referenceDocxSha256": "7ec1258883bc44fe319e3a43793ecee06da07ef01b323357c7661da6f975a300"
+    },
+    {
+      "id": "courier-level2",
+      "sha256": "dbbd6203ab7ca28fb9a81be6570c95038e3a30d6e3fa2745935d80548dc848a8",
+      "font": "Courier New",
+      "level": 2,
+      "instructions": [
+        " STYLEREF  2 \\* MERGEFORMAT "
+      ],
+      "paragraphs": [
+        "Alpha Chapter",
+        "Beta Section",
+        "Page 1 body.",
+        "Gamma Chapter",
+        "Delta Section",
+        "Page 2 body."
+      ],
+      "pages": [
+        "Header: Beta Section end.",
+        "Header: Delta Section end."
+      ],
+      "referenceDocxSha256": "5e0da55349ea09146a1f1f823ab0e7b6b6eddb38badab87c8c2599238615b475"
+    }
+  ]
+}

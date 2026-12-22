@@ -6,6 +6,7 @@ import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedXml, XmlLexicalToken } from "@poe-code/office-xml";
 import { odfDrawTransform } from "./odf-draw-transform.js";
 import { odtImagePath, odtImagePlacement } from "./odt-image.js";
+import { odtPictureContour } from "./odt-picture-contour.js";
 import { odtLength } from "./odt-length.js";
 import { retainXmlText } from "./retained-xml-text.js";
 import { SpanMap } from "./retained-office-xml.js";
@@ -144,7 +145,7 @@ export class OdtDocxParts {
   }
 
   async frame(xml: RetainedXml, tokens: AsyncIterator<XmlLexicalToken>, resources: SpanMap, start: number, click = ""): Promise<string> {
-    const attributes = new Map<string, string>(), metadata = new Map<string, string>();
+    const attributes = new Map<string, string>(), metadata = new Map<string, string>(), contour = new Map<string, string>();
     let attribute = "", element = "draw:frame", image = false;
     for (;;) {
       this.signal.throwIfAborted();
@@ -177,7 +178,9 @@ export class OdtDocxParts {
       if (token.kind === "start-name") element = value;
       if (token.kind === "end-name") element = "";
       if (token.kind === "attribute-name") attribute = value;
-      if (token.kind === "attribute-value" && ["draw:transform", "draw:name", "xlink:href", "svg:width", "svg:height", "text:anchor-type", "svg:x", "svg:y"].includes(attribute)) attributes.set(attribute, value);
+      if (token.kind === "attribute-value" && (element === "draw:contour-polygon" || element === "draw:contour-path")) {
+        if (["svg:width", "svg:height", "svg:viewBox", "svg:d", "draw:points", "draw:recreate-on-edit"].includes(attribute)) contour.set(attribute, value);
+      } else if (token.kind === "attribute-value" && ["draw:transform", "draw:name", "xlink:href", "svg:width", "svg:height", "text:anchor-type", "svg:x", "svg:y"].includes(attribute)) attributes.set(attribute, value);
     }
     if (!image) return "";
     const path = new TextEncoder().encode(odtImagePath(attributes.get("xlink:href")));
@@ -227,16 +230,24 @@ export class OdtDocxParts {
     const span = await this.imageProperties?.outlines.get({position: await this.storage.append(key), size: key.length});
     const outline = span ? JSON.parse(new TextDecoder().decode(await this.storage.read(span.position, span.size))) as {width: number; color: string} : undefined;
     const wrapPosition = await this.imageProperties?.wrapping.get(BigInt(start));
-    let wrap: {wrapText: "bothSides" | "left" | "right" | "largest" | undefined; distances: number[]} | undefined;
+    let wrap: {wrapText: "bothSides" | "left" | "right" | "largest" | undefined; distances: number[]; polygon?: {x: number; y: number}[]} | undefined;
     if (wrapPosition !== undefined) {
-      const bytes = await this.storage.read(Number(wrapPosition), 33), view = new DataView(bytes.buffer, bytes.byteOffset, 33);
+      const bytes = await this.storage.read(Number(wrapPosition), 34), view = new DataView(bytes.buffer, bytes.byteOffset, 34);
       wrap = {wrapText: ([undefined, "bothSides", "left", "right", "largest"] as const)[view.getUint8(32)], distances: [0, 1, 2, 3].map(index => view.getFloat64(index * 8))};
+      if (wrap.wrapText && view.getUint8(33) && contour.size) {
+        const metadata = await readImageMetadataFromSource({size: resource.size, read: (offset, length) => this.storage.read(resource.position + offset, length)}, this.signal);
+        const resolution = metadata.resolution;
+        const inches = resolution?.unit === "inch" ? 1 : resolution?.unit === "cm" ? 2.54 : resolution?.unit === "meter" ? 0.0254 : 0;
+        const widthTwips = Math.round(metadata.width * 1440 / (inches && resolution!.x > 0 ? resolution!.x * inches : 96));
+        const polygon = odtPictureContour(contour, metadata.width, metadata.height, widthTwips);
+        if (polygon) wrap.polygon = polygon;
+      }
     }
     const behindText = await this.imageProperties?.behindText.get(BigInt(start)) === 1n;
     return this.image(resource, placement.width, placement.height, undefined, attributes.get("draw:name"), title ? title + (description ? "\n" + description : "") : description, flipHorizontal, crop, rotation ? {rotation, margins} : undefined, await this.imageProperties?.monochrome.get(BigInt(start)) === 1n, await this.imageProperties?.grayscale.get(BigInt(start)) === 1n, await this.imageProperties?.watermark.get(BigInt(start)) === 1n, outline, shadow, drawShadow, click, textPosition ? {...textPosition, behindText, wrap, relativeTo: anchor === "char" ? "character" : "paragraph"} : placement.pagePosition ? {...placement.pagePosition, behindText, wrap, relativeTo: "page"} : undefined);
   }
 
-  async image(resource: SofficeSnapshot, width: number, height: number, story?: "header" | "footer", sourceName?: string, description?: string, flipHorizontal = false, crop?: number[], transform?: {rotation: number; margins: number[]}, monochrome = false, grayscale = false, watermark = false, outline?: {width: number; color: string}, shadow?: {width: number; direction: number; color: string; alpha: number}, drawShadow = "", click = "", anchorPosition?: {x: number; y: number; behindText: boolean; wrap: {wrapText: "bothSides" | "left" | "right" | "largest" | undefined; distances: number[]} | undefined; relativeTo: "page" | "paragraph" | "character"}): Promise<string> {
+  async image(resource: SofficeSnapshot, width: number, height: number, story?: "header" | "footer", sourceName?: string, description?: string, flipHorizontal = false, crop?: number[], transform?: {rotation: number; margins: number[]}, monochrome = false, grayscale = false, watermark = false, outline?: {width: number; color: string}, shadow?: {width: number; direction: number; color: string; alpha: number}, drawShadow = "", click = "", anchorPosition?: {x: number; y: number; behindText: boolean; wrap: {wrapText: "bothSides" | "left" | "right" | "largest" | undefined; distances: number[]; polygon?: {x: number; y: number}[]} | undefined; relativeTo: "page" | "paragraph" | "character"}): Promise<string> {
     const header = await this.storage.read(resource.position, Math.min(8, resource.size));
     const png = header.length === 8 && [137, 80, 78, 71, 13, 10, 26, 10].every((value, index) => header[index] === value);
     if (!png && !(header[0] === 255 && header[1] === 216 && header[2] === 255)) throw new Error("Unsupported ODT image format");
@@ -291,8 +302,15 @@ export class OdtDocxParts {
       images.push(id);
       this.storyImages.set(story, images);
     }
+    let wrapping = "";
+    if (anchorPosition) {
+      const wrap = anchorPosition.wrap;
+      wrapping = !wrap ? "<wp:wrapNone/>" : !wrap.wrapText ? "<wp:wrapTopAndBottom/>"
+        : wrap.polygon ? `<wp:wrapTight wrapText="${wrap.wrapText}"><wp:wrapPolygon edited="0">${wrap.polygon.map((point, index) => `<wp:${index ? "lineTo" : "start"} x="${point.x}" y="${point.y}"/>`).join("")}</wp:wrapPolygon></wp:wrapTight>`
+        : `<wp:wrapSquare wrapText="${wrap.wrapText}"/>`;
+    }
     const alternative = description ? ` descr="${escapeHtmlText(description).replaceAll("\n", "&#10;").replaceAll("\r", "&#13;").replaceAll("\t", "&#9;")}"` : "";
-    return `<w:r><w:drawing><wp:${anchorPosition ? "anchor" : "inline"} xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="${anchorPosition?.wrap?.distances[1] ?? 0}" distB="${anchorPosition?.wrap?.distances[3] ?? 0}" distL="${anchorPosition?.wrap?.distances[0] ?? 0}" distR="${anchorPosition?.wrap?.distances[2] ?? 0}"${anchorPosition ? ` simplePos="0" relativeHeight="${id + 1}" behindDoc="${anchorPosition.behindText ? 1 : 0}" locked="0" layoutInCell="${anchorPosition.relativeTo === "paragraph" ? 1 : 0}" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="${anchorPosition.relativeTo === "paragraph" ? "column" : anchorPosition.relativeTo}"><wp:posOffset>${Math.round(anchorPosition.x * 12700)}</wp:posOffset></wp:positionH><wp:positionV relativeFrom="${anchorPosition.relativeTo === "character" ? "line" : anchorPosition.relativeTo}"><wp:posOffset>${Math.round(anchorPosition.y * 12700)}</wp:posOffset></wp:positionV>` : ">"}<wp:extent cx="${extentX}" cy="${extentY}"/>${effectExtent}${anchorPosition ? anchorPosition.wrap ? anchorPosition.wrap.wrapText ? `<wp:wrapSquare wrapText="${anchorPosition.wrap.wrapText}"/>` : "<wp:wrapTopAndBottom/>" : "<wp:wrapNone/>" : ""}<wp:docPr id="${++this.drawingCount}" name="${name}"${alternative}${click ? `>${click}</wp:docPr>` : "/>"}<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}"${alternative}${click ? `>${click}</pic:cNvPr>` : "/>"}<pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="image${id}"${watermark ? '><a:lum bright="70000" contrast="-70000"/></a:blip>' : grayscale ? "><a:grayscl/></a:blip>" : monochrome ? '><a:biLevel thresh="50000"/></a:blip>' : watermark ? '><a:lum bright="70000" contrast="-70000"/></a:blip>' : "/>"}${sourceRect}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm${flipHorizontal ? ' flipH="1"' : ""}${transform ? ` rot="${transform.rotation * 6000}"` : ""}><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${outline ? `<a:ln w="${Math.round(outline.width * 12700)}"><a:solidFill><a:srgbClr val="${outline.color.toUpperCase()}"/></a:solidFill></a:ln>` : ""}${shadowEffect}</pic:spPr></pic:pic></a:graphicData></a:graphic></wp:${anchorPosition ? "anchor" : "inline"}></w:drawing></w:r>`;
+    return `<w:r><w:drawing><wp:${anchorPosition ? "anchor" : "inline"} xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="${anchorPosition?.wrap?.distances[1] ?? 0}" distB="${anchorPosition?.wrap?.distances[3] ?? 0}" distL="${anchorPosition?.wrap?.distances[0] ?? 0}" distR="${anchorPosition?.wrap?.distances[2] ?? 0}"${anchorPosition ? ` simplePos="0" relativeHeight="${id + 1}" behindDoc="${anchorPosition.behindText ? 1 : 0}" locked="0" layoutInCell="${anchorPosition.relativeTo === "paragraph" ? 1 : 0}" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="${anchorPosition.relativeTo === "paragraph" ? "column" : anchorPosition.relativeTo}"><wp:posOffset>${Math.round(anchorPosition.x * 12700)}</wp:posOffset></wp:positionH><wp:positionV relativeFrom="${anchorPosition.relativeTo === "character" ? "line" : anchorPosition.relativeTo}"><wp:posOffset>${Math.round(anchorPosition.y * 12700)}</wp:posOffset></wp:positionV>` : ">"}<wp:extent cx="${extentX}" cy="${extentY}"/>${effectExtent}${wrapping}<wp:docPr id="${++this.drawingCount}" name="${name}"${alternative}${click ? `>${click}</wp:docPr>` : "/>"}<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}"${alternative}${click ? `>${click}</pic:cNvPr>` : "/>"}<pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="image${id}"${watermark ? '><a:lum bright="70000" contrast="-70000"/></a:blip>' : grayscale ? "><a:grayscl/></a:blip>" : monochrome ? '><a:biLevel thresh="50000"/></a:blip>' : watermark ? '><a:lum bright="70000" contrast="-70000"/></a:blip>' : "/>"}${sourceRect}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm${flipHorizontal ? ' flipH="1"' : ""}${transform ? ` rot="${transform.rotation * 6000}"` : ""}><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${outline ? `<a:ln w="${Math.round(outline.width * 12700)}"><a:solidFill><a:srgbClr val="${outline.color.toUpperCase()}"/></a:solidFill></a:ln>` : ""}${shadowEffect}</pic:spPr></pic:pic></a:graphicData></a:graphic></wp:${anchorPosition ? "anchor" : "inline"}></w:drawing></w:r>`;
   }
 
   async *parts(): AsyncGenerator<{ name: string; source: AsyncIterable<Uint8Array> }> {

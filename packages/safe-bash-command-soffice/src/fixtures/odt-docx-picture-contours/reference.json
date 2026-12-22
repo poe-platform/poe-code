@@ -1,0 +1,1051 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 (recorded DOCX exports)",
+  "cases": [
+    {
+      "file": "odt-picture-contours-jpeg-disabled-triangle.odt",
+      "sha256": "113c80fdec80c0b4b71028ca734ba24f1d47fc38c3da78330498cf52d857ce97",
+      "wrap": "wrapSquare",
+      "wrapText": "bothSides",
+      "edited": null,
+      "points": [],
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "1828800",
+        "cy": "1371600"
+      },
+      "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+    },
+    {
+      "file": "odt-picture-contours-jpeg-half-outside.odt",
+      "sha256": "f82dc432209562776f5845a915691a1cb3030a1eb41cdda8f6d14f69b1c4dd90",
+      "wrap": "wrapTight",
+      "wrapText": "bothSides",
+      "edited": "0",
+      "points": [
+        {
+          "x": "-900",
+          "y": "0"
+        },
+        {
+          "x": "10350",
+          "y": "0"
+        },
+        {
+          "x": "10350",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "0"
+        }
+      ],
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "1828800",
+        "cy": "1371600"
+      },
+      "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+    },
+    {
+      "file": "odt-picture-contours-jpeg-notch-full.odt",
+      "sha256": "1200077f7d30603052649927fd270bb8286754b3b171b1145498ef10ecd99505",
+      "wrap": "wrapThrough",
+      "wrapText": "bothSides",
+      "edited": "0",
+      "points": [
+        {
+          "x": "-900",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "20700"
+        },
+        {
+          "x": "17850",
+          "y": "20700"
+        },
+        {
+          "x": "17850",
+          "y": "6900"
+        },
+        {
+          "x": "2850",
+          "y": "6900"
+        },
+        {
+          "x": "2850",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "0"
+        }
+      ],
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "1828800",
+        "cy": "1371600"
+      },
+      "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+    },
+    {
+      "file": "odt-picture-contours-jpeg-notch-outside.odt",
+      "sha256": "63c2ad111943b48452007f05daf6e9b60a172cc9ce71e8794bce14c04402e950",
+      "wrap": "wrapTight",
+      "wrapText": "bothSides",
+      "edited": "0",
+      "points": [
+        {
+          "x": "-900",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "20700"
+        },
+        {
+          "x": "17850",
+          "y": "20700"
+        },
+        {
+          "x": "17850",
+          "y": "6900"
+        },
+        {
+          "x": "2850",
+          "y": "6900"
+        },
+        {
+          "x": "2850",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "0"
+        }
+      ],
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "1828800",
+        "cy": "1371600"
+      },
+      "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+    },
+    {
+      "file": "odt-picture-contours-jpeg-notch-path-full.odt",
+      "sha256": "ac1f8ddac13f33b78e971a34b3644b1a7d7eb66dd38f80b7a3ff6b688fc9e2af",
+      "wrap": "wrapThrough",
+      "wrapText": "bothSides",
+      "edited": "0",
+      "points": [
+        {
+          "x": "-900",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "20700"
+        },
+        {
+          "x": "17850",
+          "y": "20700"
+        },
+        {
+          "x": "17850",
+          "y": "6900"
+        },
+        {
+          "x": "2850",
+          "y": "6900"
+        },
+        {
+          "x": "2850",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "0"
+        }
+      ],
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "1828800",
+        "cy": "1371600"
+      },
+      "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+    },
+    {
+      "file": "odt-picture-contours-jpeg-plain.odt",
+      "sha256": "7d94f1548a86f6e1f87093abe4698bd648b48483f047e7ba566a3e55f04b7125",
+      "wrap": "wrapSquare",
+      "wrapText": "bothSides",
+      "edited": null,
+      "points": [],
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "1828800",
+        "cy": "1371600"
+      },
+      "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+    },
+    {
+      "file": "odt-picture-contours-jpeg-rect-outside.odt",
+      "sha256": "9f6fdf79c5a5b34e6cb8030c179d3eae8076889fe8b1f0b3674baada2f5eae71",
+      "wrap": "wrapTight",
+      "wrapText": "bothSides",
+      "edited": "0",
+      "points": [
+        {
+          "x": "-900",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "0"
+        }
+      ],
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "1828800",
+        "cy": "1371600"
+      },
+      "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+    },
+    {
+      "file": "odt-picture-contours-jpeg-triangle-full.odt",
+      "sha256": "a4bdd95b164389ba881040f885021390a4120713dd0d22a85adbb9ac66ebd9c2",
+      "wrap": "wrapThrough",
+      "wrapText": "bothSides",
+      "edited": "0",
+      "points": [
+        {
+          "x": "-900",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "0"
+        },
+        {
+          "x": "-900",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "0"
+        }
+      ],
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "1828800",
+        "cy": "1371600"
+      },
+      "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+    },
+    {
+      "file": "odt-picture-contours-jpeg-triangle-outside.odt",
+      "sha256": "e5f55e6c76757af60f4519c5749607dfa6b68ae6cc9acf812c08e41da58a65b3",
+      "wrap": "wrapTight",
+      "wrapText": "bothSides",
+      "edited": "0",
+      "points": [
+        {
+          "x": "-900",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "0"
+        },
+        {
+          "x": "-900",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "0"
+        }
+      ],
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "1828800",
+        "cy": "1371600"
+      },
+      "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+    },
+    {
+      "file": "odt-picture-contours-jpeg-triangle-path.odt",
+      "sha256": "60f7c21ae519dfd6573c8e3d26d6d560676303b285bb0c4bb77db3f304dff90a",
+      "wrap": "wrapTight",
+      "wrapText": "bothSides",
+      "edited": "0",
+      "points": [
+        {
+          "x": "-900",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "0"
+        },
+        {
+          "x": "-900",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "0"
+        }
+      ],
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "1828800",
+        "cy": "1371600"
+      },
+      "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+    },
+    {
+      "file": "odt-picture-contours-png-disabled-triangle.odt",
+      "sha256": "f8bf9c13876e9d55b19424fef6b56e6e1c5cfa7c716e9b3b2f969ef01f96b311",
+      "wrap": "wrapSquare",
+      "wrapText": "bothSides",
+      "edited": null,
+      "points": [],
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "1828800",
+        "cy": "1371600"
+      },
+      "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+    },
+    {
+      "file": "odt-picture-contours-png-half-outside.odt",
+      "sha256": "08ea6aa2fe218ec2206561892d15537de4b3449fec696e67c22cfcd57dd37ef0",
+      "wrap": "wrapTight",
+      "wrapText": "bothSides",
+      "edited": "0",
+      "points": [
+        {
+          "x": "-900",
+          "y": "0"
+        },
+        {
+          "x": "10350",
+          "y": "0"
+        },
+        {
+          "x": "10350",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "0"
+        }
+      ],
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "1828800",
+        "cy": "1371600"
+      },
+      "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+    },
+    {
+      "file": "odt-picture-contours-png-notch-full.odt",
+      "sha256": "ebdc5731345075629b8ee8d9ba06764f641c3a769779c7d059ab266d12c35301",
+      "wrap": "wrapThrough",
+      "wrapText": "bothSides",
+      "edited": "0",
+      "points": [
+        {
+          "x": "-900",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "20700"
+        },
+        {
+          "x": "17850",
+          "y": "20700"
+        },
+        {
+          "x": "17850",
+          "y": "6900"
+        },
+        {
+          "x": "2850",
+          "y": "6900"
+        },
+        {
+          "x": "2850",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "0"
+        }
+      ],
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "1828800",
+        "cy": "1371600"
+      },
+      "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+    },
+    {
+      "file": "odt-picture-contours-png-notch-outside.odt",
+      "sha256": "ee37f43e9164b8420f6dad3a7ce437d9e3d3e7818cf2b83c94fea9bd74038365",
+      "wrap": "wrapTight",
+      "wrapText": "bothSides",
+      "edited": "0",
+      "points": [
+        {
+          "x": "-900",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "20700"
+        },
+        {
+          "x": "17850",
+          "y": "20700"
+        },
+        {
+          "x": "17850",
+          "y": "6900"
+        },
+        {
+          "x": "2850",
+          "y": "6900"
+        },
+        {
+          "x": "2850",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "0"
+        }
+      ],
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "1828800",
+        "cy": "1371600"
+      },
+      "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+    },
+    {
+      "file": "odt-picture-contours-png-notch-path-full.odt",
+      "sha256": "178198e4c3f657be1e53ed0f855d02000a3a5a13f4faba2fedf7e750837e4ed1",
+      "wrap": "wrapThrough",
+      "wrapText": "bothSides",
+      "edited": "0",
+      "points": [
+        {
+          "x": "-900",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "20700"
+        },
+        {
+          "x": "17850",
+          "y": "20700"
+        },
+        {
+          "x": "17850",
+          "y": "6900"
+        },
+        {
+          "x": "2850",
+          "y": "6900"
+        },
+        {
+          "x": "2850",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "0"
+        }
+      ],
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "1828800",
+        "cy": "1371600"
+      },
+      "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+    },
+    {
+      "file": "odt-picture-contours-png-plain.odt",
+      "sha256": "e31aded3daffb388ba0879f523194a2da011993324781fa39d5749af3aa37238",
+      "wrap": "wrapSquare",
+      "wrapText": "bothSides",
+      "edited": null,
+      "points": [],
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "1828800",
+        "cy": "1371600"
+      },
+      "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+    },
+    {
+      "file": "odt-picture-contours-png-rect-outside.odt",
+      "sha256": "c47199e07d33b7a2dbae9df709c1dbd7a42b7eeb29c8960a59d737bc158100a9",
+      "wrap": "wrapTight",
+      "wrapText": "bothSides",
+      "edited": "0",
+      "points": [
+        {
+          "x": "-900",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "0"
+        }
+      ],
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "1828800",
+        "cy": "1371600"
+      },
+      "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+    },
+    {
+      "file": "odt-picture-contours-png-triangle-full.odt",
+      "sha256": "b7230c61efc3898a434bfcb3e0162fe7884e3e45e1ba67eacd49ffec9d532dc3",
+      "wrap": "wrapThrough",
+      "wrapText": "bothSides",
+      "edited": "0",
+      "points": [
+        {
+          "x": "-900",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "0"
+        },
+        {
+          "x": "-900",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "0"
+        }
+      ],
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "1828800",
+        "cy": "1371600"
+      },
+      "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+    },
+    {
+      "file": "odt-picture-contours-png-triangle-outside.odt",
+      "sha256": "06e4bde2ff942d921c6f9ed0561d75bdec9656f98cca3ab6b1755b70989439a2",
+      "wrap": "wrapTight",
+      "wrapText": "bothSides",
+      "edited": "0",
+      "points": [
+        {
+          "x": "-900",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "0"
+        },
+        {
+          "x": "-900",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "0"
+        }
+      ],
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "1828800",
+        "cy": "1371600"
+      },
+      "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+    },
+    {
+      "file": "odt-picture-contours-png-triangle-path.odt",
+      "sha256": "6dcc95cdd1e720bc0774c9a7338b6d0315f4b4c1195f3d3417c0da02c2f0f0b1",
+      "wrap": "wrapTight",
+      "wrapText": "bothSides",
+      "edited": "0",
+      "points": [
+        {
+          "x": "-900",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "0"
+        },
+        {
+          "x": "-900",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "0"
+        }
+      ],
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "1828800",
+        "cy": "1371600"
+      },
+      "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+    },
+    {
+      "file": "odt-picture-contour-controls-jpeg-triangle-relative-path.odt",
+      "sha256": "7e6a1b5fcfd65532dc688077a64bbf3b4734d9f841344005f7eab4bf787f00ad",
+      "wrap": "wrapTight",
+      "wrapText": "bothSides",
+      "edited": "0",
+      "points": [
+        {
+          "x": "-900",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "0"
+        },
+        {
+          "x": "-900",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "0"
+        }
+      ],
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "1828800",
+        "cy": "1371600"
+      },
+      "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+    },
+    {
+      "file": "odt-picture-contour-controls-jpeg-triangle-shifted.odt",
+      "sha256": "87e3d2d06275924e60a3d5b8a323c33222c12dfee597bf54358c0e9954afe788",
+      "wrap": "wrapTight",
+      "wrapText": "bothSides",
+      "edited": "0",
+      "points": [
+        {
+          "x": "-900",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "0"
+        },
+        {
+          "x": "-900",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "0"
+        }
+      ],
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "1828800",
+        "cy": "1371600"
+      },
+      "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+    },
+    {
+      "file": "odt-picture-contour-controls-png-triangle-relative-path.odt",
+      "sha256": "82c2ebc20e7fb2dd98d0ef8defc58477d8db8b90707f188f13b15f6655c925f1",
+      "wrap": "wrapTight",
+      "wrapText": "bothSides",
+      "edited": "0",
+      "points": [
+        {
+          "x": "-900",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "0"
+        },
+        {
+          "x": "-900",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "0"
+        }
+      ],
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "1828800",
+        "cy": "1371600"
+      },
+      "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+    },
+    {
+      "file": "odt-picture-contour-controls-png-triangle-shifted.odt",
+      "sha256": "06d4ebc58d770a0fce999041cdb40438fbfd7fdff406223ec4fefc0f240b7e1a",
+      "wrap": "wrapTight",
+      "wrapText": "bothSides",
+      "edited": "0",
+      "points": [
+        {
+          "x": "-900",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "0"
+        },
+        {
+          "x": "-900",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "0"
+        }
+      ],
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "1828800",
+        "cy": "1371600"
+      },
+      "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+    },
+    {
+      "file": "odt-picture-contour-alpha-png-notch-full.odt",
+      "sha256": "327d52066a1436e0d3c2af3070b7fd235dd7760c7cce26d10599272bc3dd7a4c",
+      "wrap": "wrapThrough",
+      "wrapText": "bothSides",
+      "edited": "0",
+      "points": [
+        {
+          "x": "-900",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "20700"
+        },
+        {
+          "x": "17850",
+          "y": "20700"
+        },
+        {
+          "x": "17850",
+          "y": "6900"
+        },
+        {
+          "x": "2850",
+          "y": "6900"
+        },
+        {
+          "x": "2850",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "0"
+        }
+      ],
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "1828800",
+        "cy": "1371600"
+      },
+      "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+    },
+    {
+      "file": "odt-picture-contour-alpha-png-notch-outside.odt",
+      "sha256": "ec990e8110882dcb7b71543d7d9dd0300d1aa0688f83ecc6f70212f64c4085d0",
+      "wrap": "wrapTight",
+      "wrapText": "bothSides",
+      "edited": "0",
+      "points": [
+        {
+          "x": "-900",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "20700"
+        },
+        {
+          "x": "17850",
+          "y": "20700"
+        },
+        {
+          "x": "17850",
+          "y": "6900"
+        },
+        {
+          "x": "2850",
+          "y": "6900"
+        },
+        {
+          "x": "2850",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "0"
+        }
+      ],
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "1828800",
+        "cy": "1371600"
+      },
+      "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+    },
+    {
+      "file": "odt-picture-contour-alpha-png-notch-path-full.odt",
+      "sha256": "51c214eb13cbdaf2236e3c242fa0255f91ebc0cffa91a29fdd54abf3a6ec04c8",
+      "wrap": "wrapThrough",
+      "wrapText": "bothSides",
+      "edited": "0",
+      "points": [
+        {
+          "x": "-900",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "0"
+        },
+        {
+          "x": "21600",
+          "y": "20700"
+        },
+        {
+          "x": "17850",
+          "y": "20700"
+        },
+        {
+          "x": "17850",
+          "y": "6900"
+        },
+        {
+          "x": "2850",
+          "y": "6900"
+        },
+        {
+          "x": "2850",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "20700"
+        },
+        {
+          "x": "-900",
+          "y": "0"
+        }
+      ],
+      "position": [
+        "2743200",
+        "609600"
+      ],
+      "extent": {
+        "cx": "1828800",
+        "cy": "1371600"
+      },
+      "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+    }
+  ]
+}

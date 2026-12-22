@@ -12106,12 +12106,20 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       let imageSequenceBytes = 0;
       let parentFailure: { reason: unknown } | undefined;
       let maxAlloc: number | undefined;
+      let timeLimit: number | undefined;
+      let cpuStarted: number | undefined;
+      const process = (globalThis as { process?: { cpuUsage?: () => { user: number } } }).process;
       const budget = new class extends MediaBudgetTracker {
         override checkCpu(): void {
           if (parentFailure) throw parentFailure.reason;
           try { context.checkBudget?.(); }
           catch (reason) { parentFailure = { reason }; throw reason; }
           super.checkCpu();
+          if (timeLimit !== undefined) {
+            const elapsed = cpuStarted === undefined ? Date.now() - this.startTimeMs
+              : (process!.cpuUsage!().user - cpuStarted) / 1000;
+            if (elapsed >= timeLimit) throw new Error(`-timelimit exceeded: ${elapsed} >= ${timeLimit} ms`);
+          }
         }
         override allocateMemory(bytes: number): void {
           if (parentFailure) throw parentFailure.reason;
@@ -12547,6 +12555,15 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             overwrite = arg === "-y";
           } else if (arg === "-progress") {
             progressTarget = args[++i];
+          } else if (arg === "-timelimit") {
+            const value = args[++i];
+            const seconds = Number(value);
+            if (!value?.trim() || !Number.isInteger(seconds) || seconds < 0 || seconds > 2147483647) {
+              await writeBytes(context.stderr, encodeUtf8("ffmpeg: -timelimit requires an integer from 0 to 2147483647\n"), context.signal);
+              return { exitCode: 234 };
+            }
+            if (timeLimit === undefined) cpuStarted = process?.cpuUsage?.().user;
+            timeLimit = seconds * 1000;
           } else if (arg === "-stats_period") {
             const value = args[++i];
             if (value !== undefined) {

@@ -12,6 +12,7 @@ flowchart LR
 
 | Task                      | Use                                                     |
 | ------------------------- | ------------------------------------------------------- |
+| Limit conversion CPU time | `-timelimit 2` sets a two-second user CPU ceiling. Runtimes without CPU accounting use elapsed time. Caller CPU, memory, and output limits still apply. |
 | List named colors | `ffmpeg -hide_banner -colors` (140 supported names with their `#RRGGBB` values) |
 | Set the initial audio input burst | `-readrate 1 -readrate_initial_burst 0.25 -i /input.wav` allows a quarter-second of audio before pacing. Zero selects the default half-second allowance; without `-readrate` or `-re`, the burst is ignored. |
 | Accept legacy audio drift options | `-adrift_threshold 0.1` consumes its argument without changing audio, matching FFmpeg 7's deprecated option; it does not enable drift correction. |

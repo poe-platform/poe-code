@@ -12,6 +12,7 @@ flowchart LR
 
 | Task                      | Use                                                     |
 | ------------------------- | ------------------------------------------------------- |
+| Stretch RGB channels to selected colors | `-vf "normalize=blackpt=0x112233:whitept=0xe5d4c3"` maps each channel’s frame minimum and maximum to the selected endpoints, rounds and clips to bytes, and preserves alpha and timing. Supports 8-bit RGB/RGBA with `smoothing=0`, `independence=1`, and `strength=1` (the defaults). |
 | Fade borders toward a color | `-vf "fillborders=left=2:right=2:top=2:bottom=2:mode=fade:color=0x22446680"` (8-bit GBRP or GBRAP; blends alpha too, applies vertical then horizontal fades at corners, and preserves the interior and frame timing) |
 | Apply a pyramid 3D cube lookup | `-vf "lut3d=file=/map.cube:interp=pyramid:clut=first"` interpolates the cube face selected by the two largest RGB fractions, then adds the remaining corner contribution; `interp=3` is equivalent and `clut=all` gives the same static-file result. RGB clips and truncates to bytes while alpha and frame timing stay unchanged. |
 | Apply a nearest 3D cube lookup | `-vf "lut3d=file=/map.cube:interp=nearest:clut=first"` selects the nearest RGB corner from normalized, red-fastest `LUT_3D_SIZE` cube rows; `interp=0` is equivalent and `clut=all` gives the same static-file result. RGB clips and truncates to bytes; alpha and frame timing are preserved. |

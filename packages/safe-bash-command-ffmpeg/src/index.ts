@@ -100,6 +100,7 @@ import { extractStereoColumns } from "./stereo3d-columns.js";
 import { packStereoPair } from "./stereo3d-pack.js";
 import { colorcorrect } from "./colorcorrect.js";
 import { createEq } from "./eq.js";
+import { normalize } from "./normalize.js";
 import { lutyuv } from "./lutyuv.js";
 import { lut1d } from "./lut1d.js";
 import { lut3d } from "./lut3d.js";
@@ -6169,6 +6170,8 @@ async function applyVideoFilterChain(
         }
         return { ...frame, data };
       }, signal);
+    } else if (name === "normalize") {
+      current = await normalize(current, argStr, budget, signal);
     } else if (name === "eq") {
       current = await mapWork(current, createEq(argStr, budget, signal), signal);
     } else if (name === "hue") {

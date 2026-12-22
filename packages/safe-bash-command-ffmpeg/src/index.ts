@@ -12167,11 +12167,12 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       const process = (globalThis as { process?: { cpuUsage?: () => { user: number } } }).process;
       let videoStatsFile: Awaited<ReturnType<typeof openFileOutput>> | undefined;
       let videoStatsBytes = 0;
+      let streamGroupReportBytes = 0;
       const muxStatsFiles = new Map<string, Awaited<ReturnType<typeof openFileOutput>>>();
       const encoderStatsPaths = new Set<string>();
       const budget = new class extends MediaBudgetTracker {
         override checkOutputBytes(bytes: number): void {
-          super.checkOutputBytes(bytes + videoStatsBytes);
+          super.checkOutputBytes(bytes + videoStatsBytes + streamGroupReportBytes);
         }
         override checkCpu(): void {
           if (parentFailure) throw parentFailure.reason;
@@ -12346,6 +12347,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         const outputTimeBaseOptions: [string, number][] = [];
 
         let outputFormat: string | undefined;
+        const streamGroups: number[] = [];
         let hashAlgorithm: string | undefined;
         let frameHashVersion = 2;
         let frameHashVersionArg = "2";
@@ -12736,6 +12738,39 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             const value = args[++i];
             if (i < lastInputIndex) pendingPixelFormat = value;
             else rawPixelFormat = value;
+          } else if (arg === "-stream_group") {
+            const value = args[++i];
+            try {
+              if (value === undefined) throw new Error("Missing value for -stream_group");
+              if (i < lastInputIndex) throw new Error("-stream_group must be applied to an output file");
+              // Bound parser scratch and retained stream indexes before splitting.
+              budget.allocateMemory(value.length * 64 + 64);
+              const [description, layer, extra] = value.split(",");
+              const fields = new Map<string, string>();
+              for (const option of description!.split(":")) {
+                budget.checkCpu();
+                const [key, field, extra] = option.split("=");
+                if (!key || !field || extra !== undefined || fields.has(key) || !["type", "id", "st"].includes(key)) {
+                  throw new Error("Invalid -stream_group audio element options");
+                }
+                fields.set(key, field);
+              }
+              if (fields.get("type") !== "iamf_audio_element" || layer !== "layer=ch_layout=mono" || extra !== undefined) {
+                throw new Error("-stream_group supports an IAMF audio element with one mono layer");
+              }
+              for (const key of ["id", "st"]) {
+                const field = fields.get(key);
+                if (!field || Array.from(field).some(char => char < "0" || char > "9") || !Number.isSafeInteger(Number(field))) {
+                  throw new Error(`Invalid -stream_group ${key}`);
+                }
+              }
+              streamGroups.push(Number(fields.get("st")));
+              budget.releaseMemory(value.length * 64);
+            } catch (error) {
+              rethrowExecutionError(error);
+              await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${(error as Error).message}\n`), context.signal);
+              return { exitCode: 234 };
+            }
           } else if (arg === "-tag:a") {
             audioTag = args[++i];
             if (audioTag === undefined) {
@@ -14703,6 +14738,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         const fragmented = emptyMoov || fragmentKeyframes || fragmentEveryFrame || (fragmentDuration ?? 0) > 0;
 
         if (pendingDumpAttachments.length) throw new Error("-dump_attachment must precede its input file");
+        if (streamGroups.length && outputFormat !== "null") {
+          await writeBytes(context.stderr, encodeUtf8("ffmpeg: -stream_group currently requires null output\n"), context.signal);
+          return { exitCode: 234 };
+        }
         const frameHashOutput = outputFormat === "framemd5" || outputFormat === "framehash";
         const frameChecksumOutput = frameHashOutput || outputFormat === "framecrc";
         const checksumOutput = frameChecksumOutput || outputFormat === "streamhash" || outputFormat === "hash" || outputFormat === "md5" || outputFormat === "crc";
@@ -24708,6 +24747,22 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
 
             // Null muxer (`-f null -`)
             if (outputFormat === "null") {
+              for (const streamIndex of streamGroups) {
+                budget.checkCpu();
+                const track = workingDoc.tracks[streamIndex];
+                if (!track || track.type !== "audio" || (track.decodedAudio?.channels ?? track.codecDescriptions[0]?.channels) !== 1) {
+                  throw new Error(`-stream_group stream ${streamIndex} must select a mono audio output stream`);
+                }
+              }
+              if (logLevel >= 32) for (const [groupIndex] of streamGroups.entries()) {
+                const prefix = logSeverity ? "[info] " : "";
+                const report = `${prefix}  Stream group #${progressOutputIndex}:${groupIndex}: IAMF Audio Element:\n${prefix}    Layer 0: mono\n`;
+                streamGroupReportBytes += report.length;
+                budget.checkOutputBytes(0);
+                budget.allocateMemory(report.length * 3);
+                try { await writeBytes(context.stderr, encodeUtf8(report), context.signal); }
+                finally { budget.releaseMemory(report.length * 3); }
+              }
               options.onMetrics?.(budget.getStats());
               return { exitCode: decodeExitCode };
             }

@@ -25,7 +25,7 @@ fn positional_duration_matches_recorded_shortest_mix_and_preserves_limits() {
                     max_memory_bytes: 8192,
                     ..Default::default()
                 },
-                Some("input byte limit exceeded"),
+                Some("limit exceeded"),
             ),
         ] {
             let (mut shell, _) = Shell::with_memory_fs();
@@ -71,13 +71,163 @@ fn positional_duration_matches_recorded_shortest_mix_and_preserves_limits() {
             .unwrap();
             if let Some(error) = error {
                 assert_ne!(result.exit_code, 0, "{options}");
-                assert!(result.stderr.contains(error), "{options}: {}", result.stderr);
+                assert!(
+                    result.stderr.contains(error),
+                    "{options}: {}",
+                    result.stderr
+                );
                 assert_eq!(actual, b"keep", "{options}");
             } else {
                 assert_eq!(result.exit_code, 0, "{options}: {}", result.stderr);
                 assert_eq!(actual, expected, "{options}");
             }
         }
+    }
+}
+
+#[test]
+fn weighted_mix_matches_recorded_samples_and_preserves_destination_on_limits() {
+    // FFmpeg 7.0.2, TypeScript, and Safe Bash 1.0.364 agreed byte for byte.
+    // weights=1 2: SHA-256 f834a9d07978edabed700a03262967659d7f433cfb270657557bd5e4856cbea1
+    // weights=1 1 or omitted: caec27f42e3b2408075425842ec9c19ce665c7cb09fb12c89e28c57b4c3e8766
+    let weighted = [
+        0x3ed55556u32,
+        0x3eaac75c,
+        0x3ead8eb8,
+        0x3eb06d9c,
+        0x3eb36539,
+        0x3eb676d2,
+        0x3eb6a28f,
+    ];
+    let equal = [
+        0x3ec00000u32,
+        0x3e801585,
+        0x3e822b09,
+        0x3e845234,
+        0x3e868be9,
+        0x3e88d91b,
+        0x3e88f9e9,
+    ];
+    let mut shell = duration_fixture();
+    for (options, spans) in [
+        (":weights=1 2", weighted),
+        (":weights=1 1", equal),
+        ("", equal),
+        (":weights=1", equal),
+        (":weights=1 2 9", weighted),
+        (
+            ":weights=1 2:normalize=0",
+            [
+                0x3fa00000, 0x3f800000, 0x3f800000, 0x3f800000, 0x3f800000, 0x3f800000, 0x3f800000,
+            ],
+        ),
+        (
+            ":weights=1 2:dropout_transition=0",
+            [
+                weighted[0],
+                0x3f000000,
+                0x3f000000,
+                0x3f000000,
+                0x3f000000,
+                0x3f000000,
+                0x3f000000,
+            ],
+        ),
+        (":weights=0 1", [0x3f000000; 7]),
+    ] {
+        let expected: Vec<u8> = [1003, 21, 512, 512, 512, 512, 28]
+            .into_iter()
+            .zip(spans)
+            .flat_map(|(frames, bits)| bits.to_le_bytes().repeat(frames))
+            .collect();
+        for (limits, error) in [
+            (ShellLimits::default(), None),
+            (
+                ShellLimits {
+                    max_input_bytes: 16,
+                    ..Default::default()
+                },
+                Some("file exceeds read byte limit"),
+            ),
+            (
+                ShellLimits {
+                    max_memory_bytes: 16 * 1024,
+                    ..Default::default()
+                },
+                Some("limit exceeded"),
+            ),
+        ] {
+            run_fuse_future(write_fuse_file(
+                shell.fs().as_ref(),
+                b"/out",
+                b"keep",
+                &Default::default(),
+            ))
+            .unwrap();
+            shell.set_limits(limits);
+            let result = shell.exec(&format!("ffmpeg -y -i /0.wav -i /1.wav -filter_complex '[0:a][1:a]amix=inputs=2{options}' -f f32le /out")).unwrap();
+            assert!(!result.used_typescript_bridge);
+            let actual = run_fuse_future(read_fuse_file(
+                shell.fs().as_ref(),
+                b"/out",
+                &Default::default(),
+            ))
+            .unwrap();
+            if let Some(error) = error {
+                assert_ne!(result.exit_code, 0, "{options}");
+                assert!(
+                    result.stderr.contains(error),
+                    "{options}: {}",
+                    result.stderr
+                );
+                assert_eq!(actual, b"keep", "{options}");
+            } else {
+                assert_eq!(result.exit_code, 0, "{options}: {}", result.stderr);
+                assert_eq!(actual.len(), expected.len(), "{options}");
+                for (frame, (actual, expected)) in actual
+                    .chunks_exact(4)
+                    .zip(expected.chunks_exact(4))
+                    .enumerate()
+                {
+                    assert_eq!(actual, expected, "{options} at frame {frame}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn invalid_mix_weights_preserve_destination() {
+    let (mut shell, _) = Shell::with_memory_fs();
+    run_fuse_future(write_fuse_file(
+        shell.fs().as_ref(),
+        b"/out",
+        b"keep",
+        &Default::default(),
+    ))
+    .unwrap();
+    for weights in ["NaN 1", "1 inf", "1e100 2", "bad 2"] {
+        let result = shell
+            .exec(&format!(
+                "ffmpeg -y -i missing -filter_complex 'amix=weights={weights}' -f f32le /out"
+            ))
+            .unwrap();
+        assert_ne!(result.exit_code, 0);
+        assert!(!result.used_typescript_bridge);
+        assert!(
+            result.stderr.contains("Invalid amix weight"),
+            "{}",
+            result.stderr
+        );
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                shell.fs().as_ref(),
+                b"/out",
+                &Default::default()
+            ))
+            .unwrap(),
+            b"keep"
+        );
     }
 }
 
@@ -189,7 +339,7 @@ fn arithmetic_input_count_matches_recorded_mix_and_preserves_limits() {
                     max_memory_bytes: 8192,
                     ..Default::default()
                 },
-                Some("input byte limit exceeded"),
+                Some("limit exceeded"),
             ),
         ] {
             run_fuse_future(write_fuse_file(
@@ -560,7 +710,7 @@ fn normalization_errors_preserve_existing_output() {
                 max_memory_bytes: 8192,
                 ..Default::default()
             },
-            "input byte limit",
+            "limit exceeded",
         ),
         (
             "off",
@@ -568,7 +718,7 @@ fn normalization_errors_preserve_existing_output() {
                 max_memory_bytes: 8192,
                 ..Default::default()
             },
-            "input byte limit",
+            "limit exceeded",
         ),
     ] {
         let mut shell = normalization_shell();

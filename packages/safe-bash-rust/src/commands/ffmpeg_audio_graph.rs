@@ -12,6 +12,7 @@ pub(super) struct Graph<'a> {
     normalize: bool,
     duration: &'a str,
     dropout_transition: f32,
+    weights: Vec<f32>,
 }
 
 impl<'a> Graph<'a> {
@@ -64,6 +65,7 @@ impl<'a> Graph<'a> {
         };
         let (mut count, mut normalize, mut duration) = (2usize, true, "longest");
         let mut dropout_transition = 2.0f32;
+        let mut weight_list = "1";
         for (i, option) in args.split(':').filter(|s| !s.is_empty()).enumerate() {
             let (key, value) = option.split_once('=').unwrap_or((
                 match i {
@@ -74,9 +76,7 @@ impl<'a> Graph<'a> {
                 option,
             ));
             match key.trim() {
-                "inputs" => {
-                    count = input_count(value).ok_or("Invalid audio graph input count")?
-                }
+                "inputs" => count = input_count(value).ok_or("Invalid audio graph input count")?,
                 "normalize" if !merge => {
                     normalize = match value.trim() {
                         "0" | "false" | "off" => false,
@@ -96,6 +96,7 @@ impl<'a> Graph<'a> {
                         .filter(|n| n.is_finite() && *n >= 0. && *n <= i32::MAX as f32)
                         .ok_or("Invalid amix dropout transition")?;
                 }
+                "weights" if !merge => weight_list = value,
                 "duration" if !merge => {
                     duration = match value {
                         "longest" | "0" => "longest",
@@ -113,6 +114,19 @@ impl<'a> Graph<'a> {
         if inputs.len() != count {
             return Err("Audio graph input count does not match its labels".into());
         }
+        // Ignore surplus weights and repeat the last one for omitted inputs.
+        // Parse only after the final input count is known to bound all weight state.
+        let mut weights = Vec::with_capacity(count);
+        for value in weight_list.split_whitespace().take(count) {
+            weights.push(
+                value
+                    .parse::<f32>()
+                    .ok()
+                    .filter(|n| n.is_finite())
+                    .ok_or("Invalid amix weight")?,
+            );
+        }
+        weights.resize(count, weights.last().copied().unwrap_or(1.0));
         Ok(Some(Self {
             inputs,
             output,
@@ -120,6 +134,7 @@ impl<'a> Graph<'a> {
             normalize,
             duration,
             dropout_transition,
+            weights,
         }))
     }
 
@@ -145,7 +160,12 @@ impl<'a> Graph<'a> {
         let codec = if self.merge { "pcm_f64le" } else { "pcm_f32le" };
         let width = usize::from(encoding.bits() / 8);
         let (mut rate, mut channels) = (None, None);
-        let mut remaining = opts.limit;
+        let weight_memory = self.weights.capacity() * size_of::<f32>()
+            + self.weights.len() * size_of::<(f32, f32)>();
+        let mut remaining = opts
+            .limit
+            .checked_sub(weight_memory)
+            .ok_or("Audio graph memory limit exceeded")?;
         for selector in &self.inputs {
             let pcm = mux::remux(
                 sources,
@@ -216,7 +236,12 @@ impl<'a> Graph<'a> {
             .filter(|&n| n <= remaining)
             .ok_or("Audio graph memory limit exceeded")?;
         let mut data = vec![0u8; size];
-        let mut normalization = waves.len() as f32;
+        let total_weight: f32 = self.weights.iter().map(|weight| weight.abs()).sum();
+        let mut scales: Vec<_> = self
+            .weights
+            .iter()
+            .map(|weight| (total_weight / weight.abs(), 0.0f32))
+            .collect();
         let mut block_end = 0;
         for frame in 0..length {
             if frame == block_end {
@@ -226,12 +251,35 @@ impl<'a> Graph<'a> {
                 let packet = leading.packet_frames();
                 block_end = ((frame / packet + 1) * packet).min(length);
                 for wave in &waves {
-                    if frames(wave) > frame { block_end = block_end.min(frames(wave)); }
+                    if frames(wave) > frame {
+                        block_end = block_end.min(frames(wave));
+                    }
                 }
-                let active = waves.iter().filter(|w| frame < frames(w)).count() as f32;
-                if normalization > active {
-                    normalization = (normalization - (block_end - frame) as f32
-                        / (self.dropout_transition * first.rate as f32)).max(active);
+                let active_weight: f32 = waves
+                    .iter()
+                    .zip(&self.weights)
+                    .filter(|(wave, _)| frame < frames(wave))
+                    .map(|(_, weight)| weight.abs())
+                    .sum();
+                for ((wave, weight), (normalization, gain)) in
+                    waves.iter().zip(&self.weights).zip(&mut scales)
+                {
+                    if frame >= frames(wave) {
+                        continue;
+                    }
+                    let target = active_weight / weight.abs();
+                    if *normalization > target {
+                        *normalization = (*normalization
+                            - (total_weight / weight.abs()) / waves.len() as f32
+                                * (block_end - frame) as f32
+                                / (self.dropout_transition * first.rate as f32))
+                            .max(target);
+                    }
+                    *gain = if self.normalize {
+                        weight.signum() / *normalization
+                    } else {
+                        weight.abs()
+                    };
                 }
             }
             for channel in 0..channels {
@@ -241,14 +289,11 @@ impl<'a> Graph<'a> {
                 } else {
                     let sum: f32 = waves
                         .iter()
-                        .filter(|w| frame < frames(w))
-                        .map(|w| w.sample(frame, channel))
+                        .zip(&scales)
+                        .filter(|(wave, _)| frame < frames(wave))
+                        .map(|(wave, (_, gain))| wave.sample(frame, channel) * gain)
                         .sum();
-                    if self.normalize {
-                        f64::from(sum * (1.0 / normalization))
-                    } else {
-                        f64::from(sum)
-                    }
+                    f64::from(sum)
                 };
                 let offset = (frame * channels + channel) * width;
                 encoding.write_float(sample, &mut data[offset..offset + width]);
@@ -276,7 +321,10 @@ impl<'a> Graph<'a> {
         drop(waves);
         drop(decoded);
         drop(data);
-        let limit = opts.limit.saturating_sub(pcm.capacity());
+        let limit = opts
+            .limit
+            .saturating_sub(pcm.capacity())
+            .saturating_sub(weight_memory);
         mux::remux(
             &[MediaInput::Bytes("wav", pcm)],
             Remux {

@@ -3,7 +3,7 @@ import { it } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
-for (const flag of ["-h", "-help", "--help"]) {
+for (const flag of ["-h", "-?", "-help", "--help"]) {
   it(`${flag} filter=atempo describes the working tempo filter in both execution paths`, async () => {
     const fs = createMemoryFuseFileSystem();
     let stdout = "";

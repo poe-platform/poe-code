@@ -1597,6 +1597,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
             arg === "-version" ||
             arg === "--version" ||
             arg === "-h" ||
+            arg === "-?" ||
             arg === "-help" ||
             arg === "--help" ||
             arg === "-formats" ||
@@ -1901,6 +1902,7 @@ export function evalSyncFfprobe(
         arg === "-version" ||
         arg === "--version" ||
         arg === "-h" ||
+        arg === "-?" ||
         arg === "-help" ||
         arg === "--help" ||
         arg === "-formats" ||

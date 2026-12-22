@@ -10955,6 +10955,7 @@ export function evalSyncFfmpeg(
         arg === "-version" ||
         arg === "--version" ||
         arg === "-h" ||
+        arg === "-?" ||
         arg === "-help" ||
         arg === "--help" ||
         arg === "-formats" ||
@@ -10967,7 +10968,7 @@ export function evalSyncFfmpeg(
         arg === "-protocols" ||
         arg === "-filters"
       ) {
-        if ((arg === "-h" || arg === "-help" || arg === "--help") && args[i + 1] === "filter=atempo")
+        if ((arg === "-h" || arg === "-?" || arg === "-help" || arg === "--help") && args[i + 1] === "filter=atempo")
           return tempoHelp;
         return formatIntrospectionOutput(arg, astPlugins);
       }
@@ -12479,6 +12480,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             arg === "-version" ||
             arg === "--version" ||
             arg === "-h" ||
+            arg === "-?" ||
             arg === "-help" ||
             arg === "--help" ||
             arg === "-formats" ||
@@ -12491,7 +12493,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             arg === "-protocols" ||
             arg === "-filters"
           ) {
-            const bytes = encodeUtf8((arg === "-h" || arg === "-help" || arg === "--help") && args[i + 1] === "filter=atempo"
+            const bytes = encodeUtf8((arg === "-h" || arg === "-?" || arg === "-help" || arg === "--help") && args[i + 1] === "filter=atempo"
               ? tempoHelp : formatIntrospectionOutput(arg, astPlugins));
             try {
               budget.checkOutputBytes(bytes.byteLength);

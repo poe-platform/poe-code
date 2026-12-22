@@ -517,7 +517,11 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
         }
         const grayscale = native && [29, 30].includes(native.format)
           ? new DataView(native.pixels.buffer, native.pixels.byteOffset, native.pixels.byteLength) : undefined;
-        const planar = native && [0, 4, 5, 12, 13, 14].includes(native.format) ? native : undefined;
+        const planar = native && [0, 4, 5, 12, 13, 14, 45, 49, 62, 68].includes(native.format) ? native : undefined;
+        const planarDepth = planar && [62, 68].includes(planar.format) ? 10
+          : planar && [45, 49].includes(planar.format) ? 16 : 8;
+        const planar16 = planar && planarDepth > 8
+          ? new DataView(planar.pixels.buffer, planar.pixels.byteOffset, planar.pixels.byteLength) : undefined;
         const packed = native && [34, 35, 104, 105].includes(native.format) ? native : undefined;
         const rgb16 = packed ? new DataView(packed.pixels.buffer, packed.pixels.byteOffset, packed.pixels.byteLength) : undefined;
         const length = frame.width * frame.height * 2;
@@ -539,17 +543,19 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
           const stride = packed && [104, 105].includes(packed.format) ? 8 : 6;
           const offset = pixel * stride;
           const sourceLittleEndian = packed?.format === 35 || packed?.format === 105;
+          // Read retained luma words before range conversion, without the RGB8 preview.
+          const sample = planar16 ? planar16.getUint16(pixel * 2, true) : planar?.pixels[pixel];
           const luma = rgb16
             // Packed RGB16 rounds to 16-bit limited luma before range expansion.
             ? Math.floor((8414 * rgb16.getUint16(offset, sourceLittleEndian) +
                 16519 * rgb16.getUint16(offset + 2, sourceLittleEndian) +
                 3208 * rgb16.getUint16(offset + 4, sourceLittleEndian)) / 32768 + 4096.5) / 4
             : planar
-            ? planar.pixels[pixel]! * 64
+            ? sample! * 2 ** (14 - planarDepth)
             : (8414 * frame.data[pixel * 4]! + 16519 * frame.data[pixel * 4 + 1]! +
               3208 * frame.data[pixel * 4 + 2]! + 524544) >> 9;
           const gray = planar && (planar.fullRange || [12, 13, 14].includes(planar.format))
-            ? planar.pixels[pixel]! * 257
+            ? planarDepth === 10 ? (sample! << 6) | (sample! >> 4) : planarDepth === 16 ? sample! : sample! * 257
             : (Math.floor((Math.min(luma * 32, 30189 * 16) * 4769 - 156229444) / 4096) + 4) >> 3;
           view.setUint16(pixel * 2, Math.max(0, Math.min(65535, gray)), littleEndian);
         }

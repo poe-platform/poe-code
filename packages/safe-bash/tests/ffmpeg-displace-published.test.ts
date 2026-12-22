@@ -5,9 +5,10 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-co
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
 import fixtures from "./fixtures/ffmpeg-displace.json" with { type: "json" };
 import blankFixtures from "./fixtures/ffmpeg-displace-blank.json" with { type: "json" };
+import smearFixtures from "./fixtures/ffmpeg-displace-smear.json" with { type: "json" };
 
-// Recorded FFmpeg 7.0.2 outputs for gray maps and signed YUV offsets with blank edges.
-for (const fixture of [...fixtures, ...blankFixtures]) {
+// Recorded FFmpeg 7.0.2 outputs for gray maps and signed YUV offsets with blank and smear edges.
+for (const fixture of [...fixtures, ...blankFixtures, ...smearFixtures]) {
   test(`bundled FFmpeg matches recorded pixels and frame order for ${fixture.name}`, async () => {
     const fs = createMemoryFuseFileSystem();
     let reserved = 0;

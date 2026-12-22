@@ -223,7 +223,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         // Page fields carry decimal identity; text fields keep their current result.
         const field = instruction.length < 128 && (words.length === 1 || words.length === 3 && words[1] === "\\*" && words[2]?.toUpperCase() === "MERGEFORMAT") && words[0]?.toUpperCase();
         if (fieldDepth) {
-          const form = editable === "docx" && instruction.length < 128 ? instruction.trim().toUpperCase() : "";
+          const form = (editable === "docx" || editable === "odt" && instruction.trim().toUpperCase() === "FORMTEXT") && instruction.length < 128 ? instruction.trim().toUpperCase() : "";
           const checked = form === "FORMCHECKBOX" && (yield {kind: "group-read", index: (fieldDepth - 1) * 23 + 12}) === 5;
           yield {kind: "group-write", index: (fieldDepth - 1) * 23 + 12, value: field === "PAGE" ? 2 : field === "NUMPAGES" ? 1 : form === "FORMTEXT" ? 3 : form === "FORMCHECKBOX" ? checked ? 5 : 4 : 0};
         }

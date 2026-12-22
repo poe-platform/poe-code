@@ -5222,7 +5222,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
   let html = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(title)}</title></head><body>\n`;
   for (const [blockIndex, b] of blocks.entries()) {
     // Empty paragraphs after hard breaks are emitted directly by the ODT writer.
-    if (authoredFonts && b.kind === "paragraph" && b.text === "" && blocks[blockIndex - 1]?.kind === "pageBreak") continue;
+    if (authoredFonts && b.kind === "paragraph" && b.text === "" && !b.styles?.some(style => style.documentField?.name === "form-text") && blocks[blockIndex - 1]?.kind === "pageBreak") continue;
     let leadingSpaces = 0;
     if (authoredFonts && b.kind === "paragraph") while (b.text?.[leadingSpaces] === " ") leadingSpaces++;
     const escapeText = (value: string, start: number, citation = false) => {
@@ -5235,15 +5235,15 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
       let paragraphIndex = 0, paragraphStart = 0, paragraphStyleIndex = 0;
       let text = "", offset = 0, uri: string | undefined, endLink = "</a>", citation: NonNullable<DocBlock["styles"]>[number]["documentField"];
       for (const [styleIndex, style] of (styles ?? []).entries()) {
-        const field = authoredFonts && style.documentField?.name === "bibliography-mark" ? style.documentField : undefined;
+        const field = authoredFonts && (style.documentField?.name === "bibliography-mark" || style.documentField?.name === "form-text") ? style.documentField : undefined;
         if (!field && !style.image && !style.uri && !style.fontFamily && !style.size && !style.color && !style.highlight && !style.bold && !style.italic && style.underline !== 1 && style.strike !== true && style.verticalAlign !== "superscript" && style.verticalAlign !== "subscript") continue;
-        if (uri && (style.start > offset || (field ? field !== citation : citation || style.uri !== uri))) { text += endLink; uri = undefined; citation = undefined; }
+        if (uri && (style.start > offset || (field ? field.name === "form-text" ? citation?.name !== field.name || citation.id !== field.id : field !== citation : citation || style.uri !== uri))) { text += endLink; uri = undefined; citation = undefined; }
         text += escapeText(value.slice(offset, style.start), offset);
         if ((field || style.uri) && !uri) {
-          citation = field; uri = field ? `rtf-citation:${blockIndex}:${styleIndex}${row === undefined ? "" : `:${row}:${column}`}` : style.uri!;
+          citation = field; uri = field ? `rtf-${field.name === "form-text" ? "formtext" : "citation"}:${blockIndex}:${styleIndex}${row === undefined ? "" : `:${row}:${column}`}` : style.uri!;
           endLink = "</a>";
-          let appearance = field && b.kind === "paragraph" ? b.paragraphFont : undefined;
-          if (field && paragraphs) {
+          let appearance = field?.name === "bibliography-mark" && b.kind === "paragraph" ? b.paragraphFont : undefined;
+          if (field?.name === "bibliography-mark" && paragraphs) {
             while (paragraphs[paragraphIndex] && style.start >= paragraphStart + paragraphs[paragraphIndex]!.text.length) {
               paragraphStart += paragraphs[paragraphIndex++]!.text.length;
               if (value[paragraphStart] === "\n") paragraphStart++;
@@ -5258,9 +5258,16 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
             text += `<span${appearance.sourceFontFamily ? ` data-rtf-font-family="${escapeHtmlText(appearance.sourceFontFamily)}"` : ""}${appearance.size !== undefined ? ` data-rtf-font-size="${appearance.size}pt"` : ""}${appearance.color ? ` data-rtf-color="${appearance.color === "auto" ? "auto" : `#${appearance.color}`}"` : ""}${appearance.autoKerning !== undefined ? ` data-rtf-auto-kerning="${appearance.autoKerning}"` : ""}>${appearance.bold ? "<b>" : ""}${appearance.italic ? "<i>" : ""}`;
             endLink += `${appearance.italic ? "</i>" : ""}${appearance.bold ? "</b>" : ""}</span>`;
           }
-          text += `<a href="${escapeHtmlText(uri)}"${field ? ' data-rtf-citation="true"' : ""}>`;
+          text += `<a href="${escapeHtmlText(uri)}"${field ? ` data-rtf-${field.name === "form-text" ? "formtext" : "citation"}="true"` : ""}>`;
+          if (field?.name === "form-text") {
+            let end = style.end;
+            for (let at = styleIndex + 1; at < styles!.length && styles![at]!.documentField?.name === field.name && styles![at]!.documentField?.id === field.id && styles![at]!.start === end; at++) end = styles![at]!.end;
+            // Keep empty fields through HTML normalization. The ODT writer
+            // removes this owned placeholder when restoring the field marks.
+            if (end === style.start) text += "\ufffc";
+          }
         }
-        if (field) {
+        if (field?.name === "bibliography-mark") {
           text += escapeText(value.slice(style.start, style.end), style.start, true); offset = style.end;
           continue;
         }
@@ -5277,7 +5284,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
         }
         const css = [style.color ? `color:#${escapeHtmlText(style.color.toLowerCase())}` : "", style.highlight ? `background-color:#${typeof style.highlight === "string" ? escapeHtmlText(style.highlight) : "FFFF00"}` : "", style.size ? `font-size:${style.size}pt` : "", style.fontFamily ? `font-family:&quot;${escapeHtmlText(style.fontFamily)}&quot;` : ""].filter(Boolean).join(";");
         text += (css ? `<span${authoredFonts && style.pageField ? ` data-rtf-page-field="${style.pageField}"` : ""}${authoredFonts && style.sourceFontFamily ? ` data-rtf-font-family="${escapeHtmlText(style.sourceFontFamily)}"` : ""}${authoredFonts && style.size !== undefined ? ` data-rtf-font-size="${style.size}pt"` : ""}${authoredFonts ? ` data-rtf-color="${style.color ? `#${escapeHtmlText(style.color)}` : "auto"}"` : ""}${authoredFonts && style.highlight ? ` data-rtf-highlight="#${typeof style.highlight === "string" ? escapeHtmlText(style.highlight) : "ffff00"}"` : ""}${authoredFonts && style.autoKerning !== undefined ? ` data-rtf-auto-kerning="${style.autoKerning}"` : ""}${authoredFonts && b.kind !== "table" && (style.underline === 2 || style.underline === 3 || style.underline === 4) ? ` data-rtf-underline="${style.underline}"` : ""}${authoredFonts && b.kind !== "table" && style.strike === "double" ? ' data-rtf-strike="double"' : ""} style="${css}">` : "") + (style.verticalAlign === "superscript" ? "<sup>" : style.verticalAlign === "subscript" ? "<sub>" : "") + (style.bold ? "<b>" : "") + (style.italic ? "<i>" : "") + (style.underline === 1 ? "<u>" : "") + (style.strike === true ? "<s>" : "") +
-          escapeText(value.slice(style.start, style.end), style.start) +
+          escapeText(value.slice(style.start, style.end), style.start, field?.name === "form-text") +
           (style.strike === true ? "</s>" : "") + (style.underline === 1 ? "</u>" : "") + (style.italic ? "</i>" : "") + (style.bold ? "</b>" : "") + (style.verticalAlign === "superscript" ? "</sup>" : style.verticalAlign === "subscript" ? "</sub>" : "") + (css ? "</span>" : "");
         offset = style.end;
       }

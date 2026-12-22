@@ -29,7 +29,6 @@ function inspect(bytes: Uint8Array) {
   for (const node of elements(root)) if (node.name === "w:ind") {
     assert.ok(attr(node, "w:firstLine") === undefined || attr(node, "w:hanging") === undefined);
     for (const name of ["w:firstLine", "w:hanging"]) if (attr(node, name) !== undefined) assert.ok(Number(attr(node, name)) > 0);
-    assert.equal(attr(node, "w:right"), undefined);
   }
   return {parts, root, values};
 }
@@ -38,13 +37,13 @@ function unchangedProperties(actual: ReturnType<typeof inspect>, digest: string)
   for (const [name, value] of Object.entries(controls.parts)) assert.equal(hash(actual.parts.get(name)!), value, name);
   const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
   const canonical = (node: XmlElement): string => {
-    const attributes = node.name === "w:ind" ? node.attributes.filter(a => a.name !== "w:firstLine" && a.name !== "w:hanging") : node.attributes;
+    const attributes = node.name === "w:ind" ? node.attributes.filter(a => a.name !== "w:firstLine" && a.name !== "w:hanging" && a.name !== "w:right") : node.attributes;
     if (node.name === "w:ind" && !attributes.length) return "";
     const content = node.content.map(child => child.kind === "element" ? canonical(child) : child.kind === "text" ? escape(child.text) : "").join("");
     if (node.name === "w:pPr" && !content) return "";
     return `<${node.name}${attributes.map(a => ` ${a.name}="${escape(a.value)}"`).sort().join("")}>${content}</${node.name}>`;
   };
-  assert.equal(hash(canonical(actual.root)), digest, "only first-line/hanging indent may change; preserve left/right, alignment, numbering limitations, geometry and character properties");
+  assert.equal(hash(canonical(actual.root)), digest, "only first-line/hanging and right indents may change; preserve left, alignment, numbering limitations, geometry and character properties");
 }
 const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};
 
@@ -85,6 +84,11 @@ it(`preserves first-line-indent ${name} (${route})`, async () => {
     assert.equal(result.exitCode, 0);
     const actual = inspect(route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx"));
     assert.deepEqual(actual.values.map(value => value.firstLine), expected);
+    const rightIndents = [...elements(actual.root)].filter(node => node.name === "w:p").map(node => {
+      const indent = node.children.find(node => node.name === "w:pPr")?.children.find(node => node.name === "w:ind");
+      return Number(indent && attr(indent, "w:right") || 0);
+    });
+    assert.deepEqual(rightIndents, name === "independent LI and RI" ? [540, 720, 720, 720, 0] : expected.map(() => 0));
     // The existing writer normalizes a soft line break into another paragraph.
     if (name === "whitespace across emphasis") assert.deepEqual(actual.values.map(value => value.text), ["A B  C\tD", "E", "F"]);
     assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), input);

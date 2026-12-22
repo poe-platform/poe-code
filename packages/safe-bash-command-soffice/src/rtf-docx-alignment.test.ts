@@ -28,12 +28,12 @@ function unchangedProperties(actual: ReturnType<typeof inspect>) {
   for (const [name, digest] of Object.entries(controls.parts)) assert.equal(hash(actual.parts.get(name)!), digest, name);
   const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
   const canonical = (node: XmlElement): string => {
-    if (node.name === "w:jc" || node.name === "w:ind" && node.attributes.every(a => ["w:left", "w:firstLine", "w:hanging"].includes(a.name))) return "";
+    if (node.name === "w:jc" || node.name === "w:ind" && node.attributes.every(a => ["w:left", "w:firstLine", "w:hanging", "w:right"].includes(a.name))) return "";
     const content = node.content.map(child => child.kind === "element" ? canonical(child) : child.kind === "text" ? escape(child.text) : "").join("");
     if (node.name === "w:pPr" && !content) return "";
     return `<${node.name}${node.attributes.map(a => ` ${a.name}="${escape(a.value)}"`).sort().join("")}>${content}</${node.name}>`;
   };
-  assert.equal(hash(canonical(actual.root)), controls.contentSHA256, "only paragraph alignment and left/first-line indents may change; preserve RI, geometry and text properties");
+  assert.equal(hash(canonical(actual.root)), controls.contentSHA256, "only paragraph alignment and indents may change; preserve geometry and text properties");
 }
 const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};
 

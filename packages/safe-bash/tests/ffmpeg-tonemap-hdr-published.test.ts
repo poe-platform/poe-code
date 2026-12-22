@@ -38,25 +38,27 @@ for (const fixture of reference.cases) {
 
 const gamma = reference.cases.find(fixture => fixture.name === "16x12 gamma")!;
 
-test("bundled gamma tone mapping retains two 16x12 frames at 2 fps", async t => {
-  const fs = createMemoryFuseFileSystem();
-  t.after(() => fs.destroy());
-  await writeFuseFile(fs, "/in", inflateSync(Buffer.from(gamma.input, "base64")));
-  let stderr = "";
-  const result = await createFfmpegCommand().execute({
-    command: "ffmpeg", args: [...gamma.args.slice(0, -3), "-f", "framecrc", "/out"],
-    fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
-    stdin: (async function* () {})(), stdout: { async write() {} },
-    stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+for (const fixture of reference.cases.filter(fixture => ["16x12 gamma", "16x12 reinhard"].includes(fixture.name))) {
+  test(`bundled ${fixture.name} tone mapping retains two 16x12 frames at 2 fps`, async t => {
+    const fs = createMemoryFuseFileSystem();
+    t.after(() => fs.destroy());
+    await writeFuseFile(fs, "/in", inflateSync(Buffer.from(fixture.input, "base64")));
+    let stderr = "";
+    const result = await createFfmpegCommand().execute({
+      command: "ffmpeg", args: [...fixture.args.slice(0, -3), "-f", "framecrc", "/out"],
+      fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
+      stdin: (async function* () {})(), stdout: { async write() {} },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+    });
+    assert.equal(result.exitCode, 0, stderr);
+    const lines = new TextDecoder().decode(await readFuseFile(fs, "/out")).trim().split("\n");
+    assert.ok(lines.includes("#dimensions 0: 16x12"));
+    assert.ok(lines.includes("#tb 0: 1/2"));
+    assert.deepEqual(lines.filter(line => !line.startsWith("#")).map(line =>
+      line.split(",").slice(0, 5).map(Number)
+    ), [[0, 0, 0, 1, 2304], [0, 1, 1, 1, 2304]]);
   });
-  assert.equal(result.exitCode, 0, stderr);
-  const lines = new TextDecoder().decode(await readFuseFile(fs, "/out")).trim().split("\n");
-  assert.ok(lines.includes("#dimensions 0: 16x12"));
-  assert.ok(lines.includes("#tb 0: 1/2"));
-  assert.deepEqual(lines.filter(line => !line.startsWith("#")).map(line =>
-    line.split(",").slice(0, 5).map(Number)
-  ), [[0, 0, 0, 1, 2304], [0, 1, 1, 1, 2304]]);
-});
+}
 
 test("bundled gamma tone mapping admits memory before allocating worker buffers", async t => {
   const fs = createMemoryFuseFileSystem();

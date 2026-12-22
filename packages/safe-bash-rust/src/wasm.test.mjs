@@ -18619,7 +18619,7 @@ test("xq streams XML operands in query order and charges their cumulative input 
     const options = { limits: { maxInputBytes: 64 } };
     for (const [cmd, code, stdout, stderr] of [
       ["{ xq -c . f; head -c1; } <broken", 0, '{"r":null}\n<', ""],
-      ["{ xq .; head -c2; } <broken", 1, "", "jq: Invalid XML: multiple root elements\nhead: EFBIG: file too large, read '/broken'\n"],
+      ["{ xq .; head -c2; } <broken", 1, "", "xq: Invalid XML: multiple root elements\nhead: EFBIG: file too large, read '/broken'\n"],
       ["xq --version <broken", 0, "jq-1.7.1\n", ""],
     ]) {
       const r = await rs.exec(cmd, options);
@@ -18885,7 +18885,7 @@ test("XML and Markdown queries render private-use text once in results and diagn
       ["xq -r env.V " + n, 0, n + "\n", ""],
       ["xq -c --arg " + n + " val '$ARGS.named' " + n, 0, '{"' + n + '":"val"}\n', ""],
       ["xq --" + n, 2, "", "jq: unsupported option --" + n + "\n"],
-      ["xq . missing" + n, 1, "", "jq: error: Could not open file missing" + n + ": No such file or directory\njq: Invalid XML: incomplete document\n"],
+      ["xq . missing" + n, 1, "", "jq: error: Could not open file missing" + n + ": No such file or directory\nxq: Invalid XML: incomplete document\n"],
       ["mdq . missing" + n, 1, "", 'entity not found while reading file "missing' + n + '"\n'],
     ]) {
       const r = await sh.exec(script);
@@ -18997,7 +18997,7 @@ test("xq converts deep XML to raw JSON with ordered groups and mixed content", a
     assert.deepEqual([r.exitCode, r.stderr], [0, ""]);
     assert.equal(r.stdout, '{"r":'.repeat(depth) + '{"m":{"@a":"1","x":[null,"3"],"y":"2","#text":"before  after"}}' + '}'.repeat(depth) + "\n");
     await writeFuseFile(sh.fs, "/doc", Buffer.from(xml + "<extra/>"));
-    for (const [cmd, diagnostic] of [["xq .", "jq: Invalid XML: multiple root elements"], ["yq -p xml .", "Error: bad xml input: Invalid XML: multiple root elements"]]) {
+    for (const [cmd, diagnostic] of [["xq .", "xq: Invalid XML: multiple root elements"], ["yq -p xml .", "Error: bad xml input: Invalid XML: multiple root elements"]]) {
       const bad = await sh.exec(cmd + " /doc");
       assert.deepEqual([bad.exitCode, bad.stdout, bad.stderr], [1, "", diagnostic + "\n"]);
     }

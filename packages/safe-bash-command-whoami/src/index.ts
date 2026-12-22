@@ -68,23 +68,25 @@ async function resolvePasswdUser(context: CommandContext, euid: number, maxBytes
     for (let start = 0; start < bytes.length;) {
       const newline = bytes.indexOf(10, start);
       const end = newline === -1 ? bytes.length : newline;
-      const line = bytes.subarray(start, end);
+      const row = start;
       start = end + 1;
-      if (line.length === 0 || line[0] === 35) continue;
-      const fields: Uint8Array[] = [];
-      let fieldStart = 0;
-      for (let i = 0; i <= line.length; i++) {
-        if (i === line.length || line[i] === 58) {
-          fields.push(line.subarray(fieldStart, i));
-          fieldStart = i + 1;
-        }
+      if (row === end || bytes[row] === 35) continue;
+      let fields = 1, nameEnd = row, uidStart = row, uidEnd = row;
+      for (let i = row; i < end; i++) {
+        if (bytes[i] !== 58) continue;
+        if (fields === 1) nameEnd = i;
+        if (fields === 2) uidStart = i + 1;
+        if (fields === 3) uidEnd = i;
+        if (++fields > 7) break;
       }
-      if (fields.length !== 7 || fields[0]!.length === 0) continue;
-      const uid = fields[2]!;
-      if (uid.length === 0 || !uid.every(byte => byte >= 48 && byte <= 57)) continue;
+      if (fields !== 7 || nameEnd === row || uidStart === uidEnd) continue;
       let value = 0;
-      for (const byte of uid) value = value * 10 + byte - 48;
-      if (Number.isSafeInteger(value) && value === euid) return fields[0];
+      for (let i = uidStart; i < uidEnd; i++) {
+        const byte = bytes[i]!;
+        if (byte < 48 || byte > 57) { value = NaN; break; }
+        value = value * 10 + byte - 48;
+      }
+      if (Number.isSafeInteger(value) && value === euid) return bytes.subarray(row, nameEnd);
     }
   } catch (error) {
     context.signal.throwIfAborted();

@@ -47,3 +47,22 @@ test("keeps built-in virtual identities when malformed records are skipped", asy
     exitCode: 0, stdout: Buffer.from("root\n"), stderr: "",
   });
 });
+
+test("bounds field views for a long malformed row before a byte-preserving first match", async (t) => {
+  const subarray = Uint8Array.prototype.subarray;
+  let views = 0;
+  t.mock.method(Uint8Array.prototype, "subarray", function (this: Uint8Array, begin?: number, end?: number) {
+    views++;
+    return subarray.call(this, begin, end);
+  });
+  const name = Buffer.from([0xff, 0x80, 0x61]);
+  const passwd = Buffer.concat([
+    Buffer.from("wrong:x:1000:1000::/:/bin/sh" + ":".repeat(32768) + "\nempty:x::1000::/:/bin/sh\n"),
+    name,
+    Buffer.from(":x:01000:1000::/:/bin/sh\nsecond:x:1000:1000::/:/bin/sh"),
+  ]);
+  assert.deepEqual(await run(passwd, 1000), {
+    exitCode: 0, stdout: Buffer.concat([name, Buffer.from("\n")]), stderr: "",
+  });
+  assert.ok(views < 100, `malformed fields must not allocate a view each (got ${views})`);
+});

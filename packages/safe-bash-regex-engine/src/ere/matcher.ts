@@ -1208,6 +1208,38 @@ async function runMatcher(program: EreProgram, subject: string, ledger: EreLedge
 async function runMatcher(program: EreProgram, subject: string, ledger: EreLedger, signal: AbortSignal | undefined, from: number, materialize: false, leftmostFirst?: boolean, word?: boolean): Promise<EreSpan | undefined>;
 async function runMatcher(program: EreProgram, subject: string, ledger: EreLedger, signal: AbortSignal | undefined, from: number, materialize: boolean, leftmostFirst = false, word = false): Promise<EreResult | EreSpan | undefined> {
   const root = resolveEreProgram(program, ledger);
+  // A wildcard context prefix otherwise explores every repeat length at every
+  // starting position, even when the required following text is absent.
+  if (root.kind === "sequence" && root.children[0]?.kind === "repeat" && root.children[0].child.kind === "dot") {
+    ledger.charge("allocationUnits", 1, signal);
+    const characters: string[] = [];
+    for (let index = 1; index < root.children.length; index++) {
+      ledger.charge("work", 1, signal);
+      const child = root.children[index]!;
+      if (child.kind !== "literal" || child.insensitive) break;
+      ledger.charge("allocationUnits", 3, signal);
+      characters.push(String.fromCodePoint(child.code));
+      const pendingCheck = ledger.checkpoint(signal);
+      if (pendingCheck) await pendingCheck;
+    }
+    ledger.charge("allocationUnits", characters.length * 2 + 1, signal);
+    const required = characters.join("");
+    if (required.length > 0) {
+      let found = false;
+      for (let offset = from; offset <= subject.length - required.length; offset++) {
+        ledger.charge("work", required.length, signal);
+        const pendingCheck = ledger.checkpoint(signal);
+        if (pendingCheck) await pendingCheck;
+        if (subject.startsWith(required, offset)) { found = true; break; }
+      }
+      if (!found) {
+        ledger.check(signal);
+        if (!materialize) return undefined;
+        ledger.charge("allocationUnits", 3, signal);
+        return Object.freeze({ matched: false, captures: Object.freeze([] as const), values: Object.freeze([] as const) });
+      }
+    }
+  }
   const initial = !program.ascii ? undefined : await prepareInitialCharacters(root, ledger, signal);
   const isWord = (position: number): boolean => {
     const code = subject.codePointAt(position);

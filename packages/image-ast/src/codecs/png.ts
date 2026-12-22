@@ -509,7 +509,8 @@ export function encodePngImage(
   // setUint32 truncates fractional pixels per meter, matching ImageMagick.
   const ppu = density / 0.0254;
   physView.setUint32(0, resolution ? resolution.x * scale : ppu, false);
-  physView.setUint32(4, resolution ? resolution.y * scale : ppu, false);
+  // ImageMagick adds 0.5 before dividing the vertical inch resolution by 2.54.
+  physView.setUint32(4, resolution && resolution.unit !== "inch" ? resolution.y * scale : (100 * (resolution?.y ?? density) + 0.5) / 2.54, false);
   phys[8] = resolution?.unit === "unknown" ? 0 : 1; // meter
 
   const orientation = options?.orientation ?? img.orientation;

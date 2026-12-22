@@ -409,7 +409,10 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
   const scale = resolution?.unit === "inch" ? 1 / 0.0254 : resolution?.unit === "cm" ? 100 : 1;
   const physical = new Uint8Array(9), physicalView = new DataView(physical.buffer);
   // setUint32 truncates fractional pixels per meter, matching ImageMagick.
-  physicalView.setUint32(0,resolution ? resolution.x * scale : density / 0.0254); physicalView.setUint32(4,resolution ? resolution.y * scale : density / 0.0254); physical[8] = resolution?.unit === "unknown" ? 0 : 1;
+  physicalView.setUint32(0,resolution ? resolution.x * scale : density / 0.0254);
+  // ImageMagick adds 0.5 before dividing the vertical inch resolution by 2.54.
+  physicalView.setUint32(4,resolution && resolution.unit !== "inch" ? resolution.y * scale : (100 * (resolution?.y ?? density) + 0.5) / 2.54);
+  physical[8] = resolution?.unit === "unknown" ? 0 : 1;
   if (!options.omitPngResolution && !excludePngChunk("pHYs", options.pngExcludeChunks) && (resolution !== undefined || options.density !== undefined)) {signal.throwIfAborted(); yield makeChunk("pHYs",physical);}
   if (!excludePngChunk("caNv", options.pngExcludeChunks) && image.virtualCanvas !== undefined && (image.virtualCanvas.width !== image.width || image.virtualCanvas.height !== image.height || image.virtualCanvas.x !== 0 || image.virtualCanvas.y !== 0)) {signal.throwIfAborted(); yield canvasChunk(image.virtualCanvas);}
   for (const chunk of textChunks(excludePngChunk("iTXt", options.pngExcludeChunks) ? undefined : image.properties)) {

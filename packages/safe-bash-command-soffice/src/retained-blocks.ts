@@ -154,6 +154,7 @@ export interface RetainedImage {
   readonly contrast?: number | undefined;
   /** DrawingML brightness in thousandths of a percent. */
   readonly brightness?: number | undefined;
+  readonly colorInversion?: boolean | undefined;
   readonly colorMode?: "greyscale" | "mono" | "watermark" | undefined;
   readonly blue?: number | undefined;
   readonly chart?: {readonly theme?: SofficeSnapshot | undefined} | undefined;

@@ -1,3 +1,4 @@
+import { invertPicturePixels } from "./odt-picture-inversion.js";
 import {odtPictureTone, applyPictureTone} from "./odt-picture-tone.js";
 import { odtImageRotation } from "./odt-image-rotation.js";
 import { odtFontFamily } from "./retained-odt-families.js";
@@ -303,9 +304,10 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     const crop = clip === undefined ? undefined : odtImageCrop(clip, readImageMetadata(imageBytes));
     const localName = attribute(element, "style-name");
     const local = word && localName !== undefined ? styles.get(`graphic:${localName}`)?.children.find(child => child.localName === "graphic-properties") : undefined;
+    const colorInversion = local && ["true", "1"].includes(attribute(local, "color-inversion")?.trim() ?? "");
     const imageOpacity = odtPictureOpacity(local && attribute(local, "image-opacity"));
     const tone = local ? odtPictureTone(attribute(local, "luminance"), attribute(local, "contrast"), attribute(local, "green"), attribute(local, "red")) : undefined;
-    if (tone || gamma !== 1 || blue || colorMode === "greyscale" || colorMode === "watermark" || colorMode?.trim() === "mono") {
+    if (colorInversion || tone || gamma !== 1 || blue || colorMode === "greyscale" || colorMode === "watermark" || colorMode?.trim() === "mono") {
       const decoded = imageBytes[0] === 137 ? decodePngImage(imageBytes) : decodeJpegImage(imageBytes);
       if (tone) applyPictureTone(decoded.data, tone);
       if (colorMode === "watermark") watermarkPicturePixels(decoded.data);
@@ -313,6 +315,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       else if (colorMode?.trim() === "mono") monochromePicturePixels(decoded.data);
       if (blue) bluePicturePixels(decoded.data, blue);
       if (gamma !== 1) gammaPicturePixels(decoded.data, gamma);
+      if (colorInversion) invertPicturePixels(decoded.data);
       imageBytes = encodePngImage(decoded);
     }
     const placement = odtImagePlacement(attribute(element, "width"), attribute(element, "height"), attribute(element, "anchor-type"), attribute(element, "x"), attribute(element, "y"));

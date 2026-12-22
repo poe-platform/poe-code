@@ -1,0 +1,93 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "file": "odt-picture-color-adjustments-png-baseline.odt",
+      "kind": "png",
+      "mode": "baseline",
+      "group": "png",
+      "sha256": "e1483562cd7cf045b6a4773f17a43dc0279e6627baf382271ec07e78d44e569e",
+      "rgbSha256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+    },
+    {
+      "file": "odt-picture-color-adjustments-png-invert-true.odt",
+      "kind": "png",
+      "mode": "invert-true",
+      "group": "png",
+      "sha256": "60d6cc45864706fd19ebbdd359dea77a9cb177c11da68e5ef57c5c2975d952df",
+      "rgbSha256": "a48fe4f4833689e81ffb13e83f9b7260f5804c2a8e905919967aa7237f56e282"
+    },
+    {
+      "file": "odt-picture-color-adjustments-png-invert-false.odt",
+      "kind": "png",
+      "mode": "invert-false",
+      "group": "png",
+      "sha256": "e1483562cd7cf045b6a4773f17a43dc0279e6627baf382271ec07e78d44e569e",
+      "rgbSha256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+    },
+    {
+      "file": "odt-picture-color-adjustments-png-combined.odt",
+      "kind": "png",
+      "mode": "combined",
+      "group": "png",
+      "sha256": "813140739e5d80992b0e5fa16edb76119c72f0f2f4d717e32c2e10856f57ba9a",
+      "rgbSha256": "34660ad8597f7bccdcb0ac23a185c0fc737d660374f742b25b27549363d2bf9b"
+    },
+    {
+      "file": "odt-picture-color-adjustments-jpeg-baseline.odt",
+      "kind": "jpeg",
+      "mode": "baseline",
+      "group": "jpeg",
+      "sha256": "91038d95824e6c1b51fdd24dab02d5cff9173559c41367f46903cc4c4d0d6d80",
+      "rgbSha256": "5036dabfe1709a38a684ca9ae1cecc84067d530fabef6444edc691a0c4a68f21"
+    },
+    {
+      "file": "odt-picture-color-adjustments-jpeg-invert-true.odt",
+      "kind": "jpeg",
+      "mode": "invert-true",
+      "group": "jpeg",
+      "sha256": "d861f859f9ac5085d67193ed624e1cfaf71ff536fe5907aefb06782d594534d2",
+      "rgbSha256": "e57c839f541445e11de2528a46521cf4a3c46f07b7088dbd22a294d1584f757d"
+    },
+    {
+      "file": "odt-picture-color-adjustments-jpeg-invert-false.odt",
+      "kind": "jpeg",
+      "mode": "invert-false",
+      "group": "jpeg",
+      "sha256": "91038d95824e6c1b51fdd24dab02d5cff9173559c41367f46903cc4c4d0d6d80",
+      "rgbSha256": "5036dabfe1709a38a684ca9ae1cecc84067d530fabef6444edc691a0c4a68f21"
+    },
+    {
+      "file": "odt-picture-color-adjustments-jpeg-combined.odt",
+      "kind": "jpeg",
+      "mode": "combined",
+      "group": "jpeg",
+      "sha256": "7bdaa7ae8e5c61e39d62a2e0fdf596b96adcd19f0b66eb2683445c151ee2926a",
+      "rgbSha256": "0bd27d71534c9a716c0bdcb920edd5478bfc95a05be73915c800dc022b5535ab"
+    },
+    {
+      "file": "odt-picture-adjustment-inheritance-baseline.odt",
+      "kind": "png",
+      "mode": "baseline",
+      "group": "inheritance",
+      "sha256": "f745314085f5197a46dc6b01a6069f4ee66f39d350499417d47c3bcad9b4b3e4",
+      "rgbSha256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+    },
+    {
+      "file": "odt-picture-adjustment-inheritance-color-inversion-inherited.odt",
+      "kind": "png",
+      "mode": "color-inversion-inherited",
+      "group": "inheritance",
+      "sha256": "c7b2d5dbd6a2b31ab553a559ee972bea12a7dae13d7e9d5c55c3d811b6a9b371",
+      "rgbSha256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+    },
+    {
+      "file": "odt-picture-adjustment-inheritance-color-inversion-reset.odt",
+      "kind": "png",
+      "mode": "color-inversion-reset",
+      "group": "inheritance",
+      "sha256": "2e051b75a02c25060fdd037260f94aa4c8a009e898b9a977e781b412fb51d510",
+      "rgbSha256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+    }
+  ]
+}

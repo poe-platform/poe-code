@@ -434,15 +434,50 @@ export async function htmlTreeDocument(tree: H.Document, ctx: AdapterContext, fo
       if ("childNodes" in node) for (const child of node.childNodes) result += await literal(child);
       return result;
     }
-    async function math(node: H.Node): Promise<string> {
+    async function math(node: H.Node, matrix = false): Promise<string> {
       await ctx.cooperate();
       const escape = (text: string) => Array.from(text, c =>
         "\\{}#$%&_".includes(c) ? `\\${c}` : c === "^" ? "\\hat{}" : c === "~" ? "\\sim" : c
       ).join("");
       if (!element(node)) return node.nodeName === "#text" ? escape((node as H.TextNode).value.trim()) : "";
       const tag = node.tagName;
+      const unsupported = (): never => {throw new PandocError("E_UNSUPPORTED_FEATURE", "read", `Unsupported or malformed MathML ${tag}`, "html");};
+      const nodes = node.childNodes.filter(child => child.nodeName !== "#comment" &&
+        !(child.nodeName === "#text" && !(child as H.TextNode).value.trim()));
+      if (tag === "mtable") {
+        const structural = (parent: H.Element, name: string): H.Element[] => {
+          if (parent.attrs.some(attr => !["id", "class"].includes(attr.name))) unsupported();
+          const items = parent.childNodes.filter(child => child.nodeName !== "#comment" &&
+            !(child.nodeName === "#text" && !(child as H.TextNode).value.trim()));
+          if (!items.length || items.some(child => !element(child) || child.tagName !== name)) unsupported();
+          return items as H.Element[];
+        };
+        const rows: string[] = [];
+        let columns = 0;
+        for (const row of structural(node, "mtr")) {
+          await ctx.cooperate();
+          const cells = structural(row, "mtd");
+          if (columns && cells.length !== columns) unsupported();
+          columns = cells.length;
+          const values: string[] = [];
+          for (const cell of cells) {
+            if (cell.attrs.some(attr => !["id", "class"].includes(attr.name))) unsupported();
+            const contents: string[] = [];
+            for (const child of cell.childNodes) contents.push(await math(child, true));
+            values.push(contents.filter(Boolean).join(" "));
+          }
+          rows.push(values.join(" & "));
+        }
+        const result = `\\begin{matrix}${rows.join(" \\\\ ")}\\end{matrix}`;
+        ctx.charge("retainedBytes", result.length * 2);
+        return result;
+      }
+      if (["mtr", "mtd", "mlabeledtr"].includes(tag)) unsupported();
+      if (matrix && !["mi", "mn", "mo", "mtext", "ms", "mrow", "mfrac", "msqrt", "mroot", "msup", "msub", "msubsup", "mfenced"].includes(tag)) unsupported();
+      if (["mfrac", "mroot", "msup", "msub"].includes(tag) && nodes.length !== 2 || tag === "msubsup" && nodes.length !== 3) unsupported();
       if (dropped.has(tag) || tag === "annotation" || tag === "annotation-xml") return "";
       if (["mi", "mn", "mo", "mtext", "ms"].includes(tag)) {
+        if (matrix && nodes.some(element)) unsupported();
         const text = escape((await literal(node)).trim());
         return tag === "mtext" || tag === "ms" ? `\\text{${text}}` : text;
       }
@@ -450,12 +485,23 @@ export async function htmlTreeDocument(tree: H.Document, ctx: AdapterContext, fo
       for (const child of node.childNodes) {
         // Formatting whitespace between MathML elements has no mathematical meaning.
         if (child.nodeName === "#text" && !(child as H.TextNode).value.trim()) continue;
-        children.push(await math(child));
+        children.push(await math(child, matrix));
       }
       const [first = "", second = "", third = ""] = children;
       const base = first.length === 1 ? first : `{${first}}`;
       let result: string;
-      if (tag === "mfrac" && children.length === 2) result = `\\frac{${first}}{${second}}`;
+      if (tag === "mfenced") {
+        if (node.attrs.some(attr => !["id", "class", "open", "close", "separators"].includes(attr.name))) unsupported();
+        const delimiters: Record<string, string> = {"": ".", "(": "(", ")": ")", "[": "[", "]": "]", "{": "\\{", "}": "\\}", "|": "|", "‖": "\\Vert ", "⟨": "\\langle ", "⟩": "\\rangle ", "⌊": "\\lfloor ", "⌋": "\\rfloor ", "⌈": "\\lceil ", "⌉": "\\rceil "};
+        const open = node.attrs.find(attr => attr.name === "open")?.value ?? "(";
+        const close = node.attrs.find(attr => attr.name === "close")?.value ?? ")";
+        if (!Object.hasOwn(delimiters, open) || !Object.hasOwn(delimiters, close)) unsupported();
+        const separators = Array.from(node.attrs.find(attr => attr.name === "separators")?.value ?? ",").filter(c => !ws(c));
+        result = `\\left${delimiters[open]}${children.map((child, index) =>
+          (index && separators.length ? escape(separators[Math.min(index - 1, separators.length - 1)]!) : "") + child
+        ).join(" ")}\\right${delimiters[close]}`;
+      }
+      else if (tag === "mfrac" && children.length === 2) result = `\\frac{${first}}{${second}}`;
       else if (tag === "msqrt") result = `\\sqrt{${children.join(" ")}}`;
       else if (tag === "mroot" && children.length === 2) result = `\\sqrt[${second}]{${first}}`;
       else if (tag === "msup" && children.length === 2) result = `${base}^{${second}}`;

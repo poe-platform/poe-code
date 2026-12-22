@@ -109,7 +109,7 @@ it("keeps TeX source whitespace in JSON and the document while rendering ordinar
 });
 
 it.each([
-  String.raw`\unknown{x}`, String.raw`\begin{matrix}x\end{matrix}`, String.raw`\text{hello}`,
+  String.raw`\unknown{x}`, String.raw`\begin{matrix}x\end{pmatrix}`, String.raw`\text{hello}`,
   "x^{2", "x}", "x^", "x^^2", "x_1_2", String.raw`\frac{x}`,
   "{".repeat(70) + "x" + "}".repeat(70)
 ])("rejects unsupported or malformed TeX %s atomically in the writer and CLI", async source => {

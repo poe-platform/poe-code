@@ -1,0 +1,85 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "file": "odt-picture-color-adjustments-png-baseline.odt",
+      "kind": "png",
+      "mode": "baseline",
+      "group": "png",
+      "sha256": "e1483562cd7cf045b6a4773f17a43dc0279e6627baf382271ec07e78d44e569e",
+      "rgbSha256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+    },
+    {
+      "file": "odt-picture-color-adjustments-png-green-plus25.odt",
+      "kind": "png",
+      "mode": "green-plus25",
+      "group": "png",
+      "sha256": "a3d618a68d6e17d3d2bade5f3ff5298af74c041ce2ed3fa8944bada1d1311c49",
+      "rgbSha256": "405725b012edc6dff62e82c889ccb76f6c4435ca6002d255d2e673bc40046aae"
+    },
+    {
+      "file": "odt-picture-color-adjustments-png-green-minus25.odt",
+      "kind": "png",
+      "mode": "green-minus25",
+      "group": "png",
+      "sha256": "e18ef0fcd6e3118696a0158e20c55c631d4e75014f4d56c4d44106252427b4ca",
+      "rgbSha256": "fd58e77728ecb6b79c0cc9231a531a81c59670204d0b04b38600dddedd4b5704"
+    },
+    {
+      "file": "odt-picture-color-adjustments-jpeg-baseline.odt",
+      "kind": "jpeg",
+      "mode": "baseline",
+      "group": "jpeg",
+      "sha256": "91038d95824e6c1b51fdd24dab02d5cff9173559c41367f46903cc4c4d0d6d80",
+      "rgbSha256": "5036dabfe1709a38a684ca9ae1cecc84067d530fabef6444edc691a0c4a68f21"
+    },
+    {
+      "file": "odt-picture-color-adjustments-jpeg-green-plus25.odt",
+      "kind": "jpeg",
+      "mode": "green-plus25",
+      "group": "jpeg",
+      "sha256": "f82fd04b662a54c834b831a485640ef98977da1135cf24fff3e10cabeb487fab",
+      "rgbSha256": "2c3f236cb23530107affdb9e5d1e944190f461bbeec14366ff1bc18afe98961f"
+    },
+    {
+      "file": "odt-picture-color-adjustments-jpeg-green-minus25.odt",
+      "kind": "jpeg",
+      "mode": "green-minus25",
+      "group": "jpeg",
+      "sha256": "df609fea1cfdd96c5c664ddab7107913546e83e41649ce4898efaf88d7307e90",
+      "rgbSha256": "ab3a06cffa14e4e7c04049762d00d82645ce9e4ca9e5f4fd80742ef7b55bfe8f"
+    },
+    {
+      "file": "odt-picture-adjustment-inheritance-baseline.odt",
+      "kind": "png",
+      "mode": "baseline",
+      "group": "inheritance",
+      "sha256": "f745314085f5197a46dc6b01a6069f4ee66f39d350499417d47c3bcad9b4b3e4",
+      "rgbSha256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+    },
+    {
+      "file": "odt-picture-adjustment-inheritance-green-inherited.odt",
+      "kind": "png",
+      "mode": "green-inherited",
+      "group": "inheritance",
+      "sha256": "c3d618096e37bf4e7c11571a1c117e995db3a407cac6977d508c89fec6ef27d4",
+      "rgbSha256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+    },
+    {
+      "file": "odt-picture-adjustment-inheritance-green-override.odt",
+      "kind": "png",
+      "mode": "green-override",
+      "group": "inheritance",
+      "sha256": "3aa6f8e36d298ef1c3bc62d6f71a32fc8762bedf744260af415bd39412b2d9d8",
+      "rgbSha256": "fd58e77728ecb6b79c0cc9231a531a81c59670204d0b04b38600dddedd4b5704"
+    },
+    {
+      "file": "odt-picture-adjustment-inheritance-green-reset.odt",
+      "kind": "png",
+      "mode": "green-reset",
+      "group": "inheritance",
+      "sha256": "8e8190a1495191067a7cf9a23eaa74a7dc8975561bca1f907d602637b2d3dc1c",
+      "rgbSha256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+    }
+  ]
+}

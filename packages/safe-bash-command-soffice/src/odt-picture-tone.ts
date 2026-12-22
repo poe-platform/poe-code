@@ -4,8 +4,8 @@ import {yieldTurn} from "safe-bash-contracts/yield";
 import type {SofficeSnapshot} from "./retained-input.js";
 import {RetainedSpans} from "./retained-spans.js";
 
-export function odtPictureTone(luminance?: string, contrast?: string): Uint8Array | undefined {
-  const [brightness, amount] = [luminance, contrast].map(value => {
+export function odtPictureTone(luminance?: string, contrast?: string, green?: string): Uint8Array | undefined {
+  const [brightness, amount, greenAmount] = [luminance, contrast, green].map(value => {
     if (value === undefined) return 0;
     const text = value.trim(), number = Number(text.slice(0, -1));
     if (text.length > 64 || !text.endsWith("%") || !text.slice(0, -1).trim()
@@ -13,16 +13,20 @@ export function odtPictureTone(luminance?: string, contrast?: string): Uint8Arra
       throw new Error("Invalid ODT picture tone");
     return number;
   });
-  if (!brightness && !amount) return undefined;
-  // Writer applies contrast before brightness, with a single rounding/clamp.
+  if (!brightness && !amount && !greenAmount) return undefined;
+  // Writer adds brightness and channel offsets after contrast, then rounds/clamps once.
   const slope = amount! >= 0 ? 128 / (128 - 1.27 * amount!) : (128 + 1.27 * amount!) / 128;
   const offset = brightness! * 2.55 + 128 - slope * 128;
-  return Uint8Array.from({length: 256}, (_, channel) => Math.max(0, Math.min(255, Math.round(channel * slope + offset))));
+  // Retain one 256-entry lookup per RGB channel; alpha is unchanged.
+  return Uint8Array.from({length: 3 * 256}, (_, index) => {
+    const channelOffset = index >= 256 && index < 512 ? greenAmount! * 2.55 : 0;
+    return Math.max(0, Math.min(255, Math.round(index % 256 * slope + (offset + channelOffset))));
+  });
 }
 
 export function applyPictureTone(bytes: Uint8Array, channels: Uint8Array): void {
   for (let pixel = 0; pixel < bytes.length; pixel += 4)
-    for (let channel = 0; channel < 3; channel++) bytes[pixel + channel] = channels[bytes[pixel + channel]!]!;
+    for (let channel = 0; channel < 3; channel++) bytes[pixel + channel] = channels[channel * 256 + bytes[pixel + channel]!]!;
 }
 
 export async function retainOdtPictureTone(storage: PagedStorage, image: SofficeSnapshot, channels: Uint8Array, signal: AbortSignal): Promise<SofficeSnapshot> {

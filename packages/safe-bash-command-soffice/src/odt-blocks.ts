@@ -298,7 +298,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     const crop = clip === undefined ? undefined : odtImageCrop(clip, readImageMetadata(imageBytes));
     const localName = attribute(element, "style-name");
     const local = word && localName !== undefined ? styles.get(`graphic:${localName}`)?.children.find(child => child.localName === "graphic-properties") : undefined;
-    const tone = local ? odtPictureTone(attribute(local, "luminance"), attribute(local, "contrast")) : undefined;
+    const tone = local ? odtPictureTone(attribute(local, "luminance"), attribute(local, "contrast"), attribute(local, "green")) : undefined;
     if (tone || colorMode === "greyscale" || colorMode === "watermark" || colorMode?.trim() === "mono") {
       const decoded = imageBytes[0] === 137 ? decodePngImage(imageBytes) : decodeJpegImage(imageBytes);
       if (tone) applyPictureTone(decoded.data, tone);

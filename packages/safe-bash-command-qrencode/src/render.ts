@@ -152,40 +152,45 @@ export async function renderQr(
     }
     text += "showpage\n%%EOF\n";
   } else if (type === "ASCII" || type === "ASCIIi") {
+    const quiet = (type === "ASCIIi" ? "##" : "  ").repeat(margin);
     for (let y = 0; y < width; y++) {
       checkBudget?.();
-      for (let x = 0; x < width; x++) text += dark(x, y) !== (type === "ASCIIi") ? "##" : "  ";
-      text += "\n";
+      text += quiet;
+      for (let x = margin; x < width - margin; x++) text += dark(x, y) !== (type === "ASCIIi") ? "##" : "  ";
+      text += quiet + "\n";
     }
   } else if (type === "ANSI" || type === "ANSI256") {
     const white = type === "ANSI" ? "\x1b[47m" : "\x1b[48;5;231m",
       black = type === "ANSI" ? "\x1b[40m" : "\x1b[48;5;16m";
+    const quiet = "  ".repeat(margin);
     for (let y = 0; y < width; y++) {
       checkBudget?.();
-      text += white;
+      text += white + quiet;
       let previous = false;
-      for (let x = 0; x < width; x++) {
+      for (let x = margin; x < width - margin; x++) {
         const value = dark(x, y);
         if (value !== previous) text += value ? black : white;
         previous = value;
         text += "  ";
       }
       if (previous) text += white;
-      text += "\x1b[0m\n";
+      text += quiet + "\x1b[0m\n";
     }
   } else {
     const inverted = type === "UTF8i" || type === "ANSIUTF8i";
     const colors = type === "ANSI256UTF8" ? "\x1b[38;5;231m\x1b[48;5;16m"
       : type.startsWith("ANSI") ? "\x1b[40;37;1m" : "";
+    const quiet = (inverted ? " " : "█").repeat(margin);
     // The vertical quiet zone uses whole terminal rows, each two modules high.
     for (let y = margin % 2; y < width; y += 2) {
       checkBudget?.();
-      text += colors;
-      for (let x = 0; x < width; x++) {
+      text += colors + quiet;
+      for (let x = margin; x < width - margin; x++) {
         const top = dark(x, y) !== inverted,
           bottom = dark(x, y + 1) !== inverted;
         text += ["█", "▄", "▀", " "][Number(top) + 2 * Number(bottom)];
       }
+      text += quiet;
       if (colors) text += "\x1b[0m";
       text += "\n";
     }

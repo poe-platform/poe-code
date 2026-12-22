@@ -99,16 +99,16 @@ export function createXfadeTransition(option: string, expression?: string) {
       return (input === 0 ? a : b).data[(yy * w + xx) * 4 + (gray ? 0 : [1, 2, 0, 3][plane]!)]!;
     };
     let work = 0;
+    const blurSize = Math.trunc(f(1 + f(halfW * f((p <= 0.5 ? p : f(1 - p)) * 2))));
     for (let y = 0; y < h; y++) {
       // Rolling sums keep hblur linear in the number of pixels.
-      const blurSize = Math.trunc(1 + halfW * Math.min(p, 1 - p) * 2);
       const sumA = [0, 0, 0, 0], sumB = [0, 0, 0, 0];
       if (transition === "hblur") {
         for (let x = 0; x < blurSize; x++) {
           if (++work % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
           for (let c = 0; c < 4; c++) {
-            sumA[c]! += a.data[(y * w + x) * 4 + c]!;
-            sumB[c]! += b.data[(y * w + x) * 4 + c]!;
+            sumA[c] = f(sumA[c]! + a.data[(y * w + x) * 4 + c]!);
+            sumB[c] = f(sumB[c]! + b.data[(y * w + x) * 4 + c]!);
           }
         }
       }
@@ -263,12 +263,14 @@ export function createXfadeTransition(option: string, expression?: string) {
             value = mix(av, bv, Math.pow(p, 1 + Math.log(transition === "fadefast" ? 1 + difference : 2 - difference)));
           } else if (transition === "hblur") {
             const count = Math.min(blurSize, w - x);
-            value = mix(sumA[c]! / count, sumB[c]! / count, p);
-            sumA[c]! -= av;
-            sumB[c]! -= bv;
+            // Upstream rounds both averages and each mix operation to float32.
+            value = f(f(f(sumA[c]! / count) * p) + f(f(sumB[c]! / count) * f(1 - p)));
             if (x + blurSize < w) {
-              sumA[c]! += a.data[(y * w + x + blurSize) * 4 + c]!;
-              sumB[c]! += b.data[(y * w + x + blurSize) * 4 + c]!;
+              sumA[c] = f(sumA[c]! + (a.data[(y * w + x + blurSize) * 4 + c]! - av));
+              sumB[c] = f(sumB[c]! + (b.data[(y * w + x + blurSize) * 4 + c]! - bv));
+            } else {
+              sumA[c] = f(sumA[c]! - av);
+              sumB[c] = f(sumB[c]! - bv);
             }
           } else if (transition === "custom") {
             variables.X = x; variables.Y = y; variables.A = av; variables.B = bv;

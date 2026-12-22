@@ -1001,14 +1001,19 @@ for (const option of ["-D", "-DD"]) test(`unzip ${option} suppresses the selecte
   const actual = (await statFusePath(fs, "/work/dir/file")).mtimeNs;
   if (option === "-D") assert.equal(actual, modified); else assert.notEqual(actual, modified);
 });
-for (const overwrite of [false, true]) test(`unzip -B backs up overwritten files, overwrite all=${overwrite}`, async () => {
+for (const [flags, overwrite] of [["-Bqq", false], ["-nBqq", false], ["-Bnqq", false], ["-noBqq", false], ["-onBqq", false], ["-Boqq", true], ["-oBqq", true]] as const) test(`unzip ${flags} backs up existing files without reading stdin`, async () => {
   const fs = await fixture([{ name: "file", body: "new" }]);
   await writeFuseFile(fs, "/work/file", Buffer.from("old"));
   await writeFuseFile(fs, "/work/file~", Buffer.from("older"));
-  const result = await run(fs, [overwrite ? "-Boqq" : "-Bqq", "sample.zip"], "y\n");
+  await writeFuseFile(fs, "/work/file~1", Buffer.from("oldest"));
+  let reads = 0;
+  const stdin = { async *[Symbol.asyncIterator]() { reads++; yield Buffer.from("n\n"); } };
+  const result = await run(fs, [flags, "sample.zip"], "", {}, { stdin });
   assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(reads, 0, "backup extraction consumed overwrite input");
   assert.equal(Buffer.from(await readFuseFile(fs, "/work/file")).toString(), "new");
-  assert.equal(Buffer.from(await readFuseFile(fs, overwrite ? "/work/file~" : "/work/file~1")).toString(), "old");
+  assert.equal(Buffer.from(await readFuseFile(fs, overwrite ? "/work/file~" : "/work/file~2")).toString(), "old");
+  assert.equal(Buffer.from(await readFuseFile(fs, "/work/file~1")).toString(), "oldest");
   if (!overwrite) assert.equal(Buffer.from(await readFuseFile(fs, "/work/file~")).toString(), "older");
 });
 test("unzip -T updates only the archive timestamp without extracting entries", async () => {

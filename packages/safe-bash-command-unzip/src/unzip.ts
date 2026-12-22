@@ -230,7 +230,7 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
           const rootRaw = parsed.destination === undefined ? context.cwd : vfsPath(context.cwd, parsed.destination);
           const root = parsed.list || parsed.pipe || parsed.test ? resolvePath(rootRaw) : await extraction.directory(rootRaw, true);
           if (!parsed.list && !parsed.pipe && !parsed.test) answers = new Answers(extraction.source(context.stdin), limits, context.signal);
-          let overwrite: "ask" | "all" | "none" = parsed.neverOverwrite ? "none" : parsed.overwrite ? "all" : "ask";
+          let overwrite: "ask" | "all" | "none" = parsed.backup ? "all" : parsed.neverOverwrite ? "none" : parsed.overwrite ? "all" : "ask";
           let exitCode = 0;
           let selected = 0;
           let badPasswords = 0;
@@ -314,7 +314,7 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
             }
           };
           const progress = (entry: ZipEntry, name: string) => `${entry.method === 0 ? " extracting" : "  inflating"}: ${padded(filtered(name))}${parsed.textMode === 1 ? (entry.internalAttributes ?? 0) & 1 ? "  [text]  " : "  [binary]" : "  "}\n`;
-          const backup = parsed.backup ? parsed.overwrite ? "replace" as const : "number" as const : undefined;
+          const backup = parsed.backup ? parsed.overwrite && !parsed.neverOverwrite ? "replace" as const : "number" as const : undefined;
           type Link = { path: string; shown: string; target: string; existing: StoredStat | undefined; parent: StoredStat; attributes: FuseAttributes };
           type Directory = { path: string; identity: StoredStat; parent: StoredStat; attributes: FuseAttributes };
           const links = scratch ? new ZipMetadataMap<Link>(scratch, context.signal) : new Map<string, Link>();

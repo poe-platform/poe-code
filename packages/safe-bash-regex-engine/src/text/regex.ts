@@ -772,6 +772,13 @@ export class Pattern {
     };
     const finish = (frame: ParseFrame): Node => {
       frame.alternatives.push(sequence(frame.nodes));
+      // GNU awk tries bare empty alternatives last, as a greedy optional branch.
+      // Groups and repetitions that can match empty keep their source order.
+      if (dialect === "awk" && frame.alternatives.length > 1) {
+        let next = 0;
+        for (const node of frame.alternatives) if (node.type !== "empty") frame.alternatives[next++] = node;
+        while (next < frame.alternatives.length) frame.alternatives[next++] = { type: "empty" };
+      }
       return frame.alternatives.length === 1 ? frame.alternatives[0]! : { type: "alternate", nodes: frame.alternatives };
     };
     while (offset < source.length) {
@@ -1800,7 +1807,9 @@ export class Pattern {
               if (matches) enqueue(position + end - begin, thread.pc + 1, thread.start, thread.captures);
             } else if (instruction.kind === "match") {
               let preferred = bestStart === undefined || thread.start < bestStart || thread.start === bestStart && position > bestEnd!;
-              if (thread.start === bestStart && position === bestEnd) for (let index = 1; index <= this.groupCount; index++) {
+              // Awk keeps the first alternative for equal whole-match spans.
+              // The ordered threads already preserve alternation and greediness.
+              if (this.dialect !== "awk" && thread.start === bestStart && position === bestEnd) for (let index = 1; index <= this.groupCount; index++) {
                 const compared = work();
                 if (compared) await compared;
                 const begin = thread.captures[index * 2];

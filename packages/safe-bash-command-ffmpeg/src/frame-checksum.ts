@@ -53,7 +53,8 @@ export async function serializeFrameChecksum(
   encoder?: MediaAstPlugin,
   encoderOptions?: SerializeMediaOptions,
   pixelFormat?: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  outputTimeBases: ReadonlyMap<number, number> = new Map()
 ): Promise<Uint8Array> {
   const flacStreamInfo = new Map<number, Uint8Array>();
   doc = { ...doc, tracks: doc.tracks.map((track, index) => {
@@ -101,7 +102,7 @@ export async function serializeFrameChecksum(
       } finally { hash.destroy(); }
     }
   }
-  const clocks = doc.tracks.map((track, index): [number, number] => {
+  const packetClocks = doc.tracks.map((track, index): [number, number] => {
     const audioCodec = audioCodecs.get(index) ?? defaultAudioCodec;
     const copy = (track.type === "video" ? videoCodec : track.type === "subtitle" ? subtitleCodec : audioCodec) === "copy";
     // Image packets use a synthetic MP4 clock internally; expose the image2 demux clock.
@@ -111,6 +112,10 @@ export async function serializeFrameChecksum(
     if (selected !== undefined) return encoderClock(selected);
     return track.type === "video" ? videoTimeBase(track)
       : [1, track.decodedAudio?.sampleRate ?? track.codecDescriptions[0]?.sampleRate ?? track.timescale];
+  });
+  const clocks = packetClocks.map((clock, index) => {
+    const selected = outputTimeBases.get(index);
+    return selected === undefined ? clock : encoderClock(selected);
   });
   const lines = format === "framecrc" ? [] : ["#format: frame checksums", `#version: ${formatVersion}`, `#hash: ${name === "adler32" || name === "murmur3" ? name : name.toUpperCase()}`];
   for (const [index, track] of doc.tracks.entries()) {
@@ -140,7 +145,8 @@ export async function serializeFrameChecksum(
       continue;
     }
     if (track.type === "subtitle" && subtitleCodec === "copy") {
-      lines.push(`#tb ${index}: 1/${track.timescale}`, `#media_type ${index}: subtitle`,
+      const [num, den] = clocks[index]!;
+      lines.push(`#tb ${index}: ${num}/${den}`, `#media_type ${index}: subtitle`,
         `#codec_id ${index}: ${track.codecDescriptions[0]?.codecName}`);
       continue;
     }
@@ -290,6 +296,8 @@ export async function serializeFrameChecksum(
     })) : decodedAudioPackets ?? (audioPackets.length ? audioPackets : payload.length ? [{ dts: 0, pts: 0, duration: track.duration, data: payload }] : []);
     const [clockNum, clockDen] = clocks[index]!;
     const clockRate = clockDen / clockNum;
+    const [packetNum, packetDen] = packetClocks[index]!;
+    const packetRate = packetDen / packetNum;
     let nextAudioPts = 0;
     let previousDts = -Infinity;
     for (const [packetIndex, packet] of packets.entries()) {
@@ -299,13 +307,14 @@ export async function serializeFrameChecksum(
           packet === track.samples.at(-1) && packet.duration === 0 && "data" in packet &&
           (packet.data.length === 0 || packet.data.length === 2 && packet.data[0] === 0 && packet.data[1] === 0)) continue;
       const sampleCount = Math.round(packet.duration * rate / track.timescale);
-      const ticks = packet.duration * clockRate / track.timescale;
+      const ticks = packet.duration * packetRate / track.timescale;
       // Passthrough video uses llrint for retained positive durations; packet
       // rescaling otherwise retains its nearest-away rounding.
       const durationTicks = "frame" in packet && packet.duration > 0 && ticks % 1 === 0.5
         ? 2 * Math.round(ticks / 2) : Math.round(ticks);
       // Encoded video packets occupy at least one tick, including partial tile sheets.
-      const duration = "frame" in packet ? Math.max(1, durationTicks) : durationTicks;
+      const packetDuration = "frame" in packet ? Math.max(1, durationTicks) : durationTicks;
+      const duration = Math.round(packetDuration * clockRate / packetRate);
       const memoryBefore = budget.getStats().currentMemoryBytes;
       let size: number, digest: string;
       try {
@@ -344,14 +353,17 @@ export async function serializeFrameChecksum(
             (codec?.codecName === "aac" && packet === track.samples[0] && packet.pts < mediaStart);
         if (skip || ("discardPadding" in packet && packet.discardPadding)) annotations += ", S=1,       10";
       }
-      let dts = Math.round((packet.dts + timestampOffset - dtsShift) * clockRate / track.timescale);
-      let pts = Math.round((packet.pts + timestampOffset) * clockRate / track.timescale);
+      let dts = Math.round((packet.dts + timestampOffset - dtsShift) * packetRate / track.timescale);
+      let pts = Math.round((packet.pts + timestampOffset) * packetRate / track.timescale);
       if (track.type === "audio" && !copy) {
         // The audio encoder fills missing timestamps before muxer corrections.
         if (Number.isNaN(pts)) pts = nextAudioPts;
         if (Number.isNaN(dts)) dts = pts;
-        nextAudioPts = pts + duration;
+        nextAudioPts = pts + packetDuration;
       }
+      // Muxer clocks rescale encoded packets, independently of encoder timing.
+      dts = Math.round(dts * clockRate / packetRate);
+      pts = Math.round(pts * clockRate / packetRate);
       // FFmpeg corrects backward audio/video DTS before interleaving; negative starts remain valid.
       if ((track.type === "audio" || video) && dts < previousDts) {
         dts = previousDts;

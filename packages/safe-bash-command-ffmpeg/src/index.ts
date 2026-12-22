@@ -12301,6 +12301,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         let truncateImage = true;
         let framePts = false;
         const encoderTimeBaseOptions: [string, number | "demux" | "filter" | undefined][] = [];
+        const outputTimeBaseOptions: [string, number][] = [];
 
         let outputFormat: string | undefined;
         let hashAlgorithm: string | undefined;
@@ -12864,10 +12865,13 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             else if (arg === "-reset_timestamps") resetTimestamps = enabled;
             else if (arg === "-write_empty_segments") writeEmptySegments = enabled;
             else atomicWriting = enabled;
-          } else if (arg === "-enc_time_base" || arg.startsWith("-enc_time_base:")) {
+          } else if (arg === "-enc_time_base" || arg.startsWith("-enc_time_base:") ||
+              arg === "-time_base" || arg.startsWith("-time_base:")) {
+            const outputClock = arg === "-time_base" || arg.startsWith("-time_base:");
+            const option = outputClock ? "-time_base" : "-enc_time_base";
             const value = args[++i] ?? "";
             let timeBase: number | "demux" | "filter" | undefined;
-            if (value === "demux" || value === "filter") {
+            if (!outputClock && (value === "demux" || value === "filter")) {
               timeBase = value;
             } else {
               const parts = value.split(value.includes(":") ? ":" : "/");
@@ -12875,16 +12879,17 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               const denominator = parts.length === 1 ? 1 : Number(parts[1]);
               timeBase = numerator / denominator;
               if (parts.length > 2 || parts.some(part => !part.trim()) ||
-                  !Number.isFinite(timeBase) || numerator < 0 || denominator <= 0) {
-                await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Invalid value for -enc_time_base: ${value}\n`), context.signal);
+                  !Number.isFinite(timeBase) || (outputClock ? timeBase <= 0 : numerator < 0 || denominator <= 0)) {
+                await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Invalid value for ${option}: ${value}\n`), context.signal);
                 return { exitCode: 234 };
               }
               if (timeBase === 0) timeBase = undefined;
             }
-            const specifier = arg === "-enc_time_base" ? "" : arg.slice("-enc_time_base:".length);
+            const specifier = arg === option ? "" : arg.slice(option.length + 1);
             const selector = specifier.startsWith("V") ? `v${specifier.slice(1)}` : specifier;
             metadataMapTracks([], selector);
-            encoderTimeBaseOptions.push([selector, timeBase]);
+            if (outputClock && typeof timeBase === "number") outputTimeBaseOptions.push([selector, timeBase]);
+            else encoderTimeBaseOptions.push([selector, timeBase]);
           } else if (arg === "-vsync") {
             const value = args[++i] ?? "";
             const mode = value.toLowerCase();
@@ -17440,6 +17445,12 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             for (const [specifier, timeBase] of encoderTimeBaseOptions) {
               for (const track of metadataMapTracks(workingDoc.tracks, specifier)) {
                 encoderTimeBaseModes.set(workingDoc.tracks.indexOf(track), timeBase);
+              }
+            }
+            const outputTimeBases = new Map<number, number>();
+            for (const [specifier, timeBase] of outputTimeBaseOptions) {
+              for (const track of metadataMapTracks(workingDoc.tracks, specifier)) {
+                outputTimeBases.set(workingDoc.tracks.indexOf(track), timeBase);
               }
             }
             // Retain demux clocks before filters replace track timing.
@@ -25241,6 +25252,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               const duration = outputFps ? 1 / outputFps : Math.max(frames[0]?.durationSeconds ?? 1,
                 maxFrameRate === undefined ? 0 : 1 / maxFrameRate);
               const imageTimeBase = encoderTimeBases.get(workingDoc.tracks.indexOf(vTrack!)) ?? duration;
+              const outputTimeBase = outputTimeBases.get(workingDoc.tracks.indexOf(vTrack!)) ?? imageTimeBase;
               const videoSync = videoSyncModes[workingDoc.tracks.indexOf(vTrack!)] ?? defaultVideoSync;
               const constantRate = ["auto", "-1", "cfr", "1"].includes(videoSync);
               let nextPts = (frames[0]?.ptsSeconds ?? 0) / duration;
@@ -25273,7 +25285,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   const f = copy < previousCopies && sourceIndex > 0 ? frames[sourceIndex - 1]! : source;
                   if (copy > 0) budget.recordFrame(f.width, f.height);
                   const number = framePts
-                    ? Math.round((constantRate ? nextPts * duration : source.ptsSeconds) / imageTimeBase)
+                    ? Math.round(Math.round((constantRate ? nextPts * duration : source.ptsSeconds) / imageTimeBase)
+                      * imageTimeBase / outputTimeBase)
                     : idx + (outputStartNumber ?? 1);
                   const fileName = imageFileName(number);
                   const fullOutPath = resolvePath(context.cwd, fileName);
@@ -25578,7 +25591,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               minPartitionOrder, maxPartitionOrder, exactRiceParameters };
             const serializedBytes = checksumOutput
               ? (frameChecksumOutput
-                ? await serializeFrameChecksum(workingDoc, outputFormat!, hashAlgorithm ?? (outputFormat === "framemd5" ? "md5" : "sha256"), audioCodec, registry.findByFormatName("s16le"), budget, frameHashVersion, videoCodec, subtitleCodec, outputBitexact, copyTimestamps && !startAtZero, encoderTimeBases, audioCodecs, registry.findByFormatName("flac"), checksumEncoderOptions, rawPixelFormat, context.signal)
+                ? await serializeFrameChecksum(workingDoc, outputFormat!, hashAlgorithm ?? (outputFormat === "framemd5" ? "md5" : "sha256"), audioCodec, registry.findByFormatName("s16le"), budget, frameHashVersion, videoCodec, subtitleCodec, outputBitexact, copyTimestamps && !startAtZero, encoderTimeBases, audioCodecs, registry.findByFormatName("flac"), checksumEncoderOptions, rawPixelFormat, context.signal, outputTimeBases)
                 : serializeChecksum(workingDoc, outputFormat!, hashAlgorithm ?? (outputFormat === "md5" ? "md5" : "sha256"), audioCodec, registry.findByFormatName("s16le"), budget,
                   registry, checksumEncoderOptions, audioCodecs))
               : serializeLimitedOutput(workingDoc, outPlugin!, {

@@ -8,6 +8,7 @@ import { parseXmlSteps, type XmlElement } from "@poe-code/xml-ast";
 import { parseColor } from "@poe-code/image-ast";
 import { lexer } from "css-tree";
 import { normalizeColor } from "./color.js";
+import { svgFillPath } from "./fill-path.js";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosString, cosStream, dictDelete, dictGet, dictSet, renderDisplayListToPngSteps, renderDisplayListToSvgSteps, renderDisplayListToBitmapSteps, canEncodePostscriptPaintSteps, encodePostscriptPaintSteps, type PdfContentNode, type PdfPathSegment } from "@poe-code/pdf-ast";
 import { drainCooperativeSteps, yieldTurn } from "safe-bash-contracts/yield";
 
@@ -284,7 +285,13 @@ async function renderSvgPage(source: string, format: "pdf" | "png", options: Svg
       const fill = a.fill === "none" || node.localName === "line" ? undefined : color(a.fill ?? "black", a.color);
       const stroke = !a.stroke || a.stroke === "none" ? undefined : color(a.stroke, a.color);
       if (fill || stroke) {
-        page.setContentAst([]); page.drawPath(segments, { fill, stroke, strokeWidth: n("stroke-width", 1), fillRule: a["fill-rule"] === "evenodd" ? "evenodd" : "nonzero" });
+        const filled = fill ? await svgFillPath(segments, signal) : segments;
+        page.setContentAst([]);
+        if (filled === segments) page.drawPath(segments, { fill, stroke, strokeWidth: n("stroke-width", 1), fillRule: a["fill-rule"] === "evenodd" ? "evenodd" : "nonzero" });
+        else {
+          if (filled.length) page.drawPath(filled, { fill, fillRule: a["fill-rule"] === "evenodd" ? "evenodd" : "nonzero" });
+          if (stroke) page.drawPath(segments, { stroke, strokeWidth: n("stroke-width", 1) });
+        }
         ops.push(...paintAlpha(fill?.alpha, stroke?.alpha), ...page.getContentAst());
       }
     }

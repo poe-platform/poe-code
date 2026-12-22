@@ -44,8 +44,10 @@ export function* whiteBalancePixelSteps(image: Pick<RgbaImage, "width" | "height
             for (let offset = 0; offset < length; offset += 4) {
                 if (pass === 0) { a += samples[offset + 1]! / 255 - 0.5; b += samples[offset + 2]! / 255 - 0.5; }
                 else {
-                    samples[offset + 1]! -= 1.1 * samples[offset]! * a;
-                    samples[offset + 2]! -= 1.1 * samples[offset]! * b;
+                    // Native stores corrected Lab chroma as float Q16 before
+                    // mask blending and conversion back to RGB.
+                    samples[offset + 1] = Math.fround(samples[offset + 1]! * 257 - 1.1 * (samples[offset]! * 257) * a) / 257;
+                    samples[offset + 2] = Math.fround(samples[offset + 2]! * 257 - 1.1 * (samples[offset]! * 257) * b) / 257;
                     blendMaskedPixel(samples, uncorrected!, samples, offset, protection[offset / 4]!, 255, undefined, image.hasAlpha);
                     if (vibrance !== undefined) {
                         // ImageMagick 7.1.2 aliases both aChannel and bChannel to

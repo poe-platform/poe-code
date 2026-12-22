@@ -94,8 +94,19 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       await escaped(decoder.decode());
     };
     let uri: SofficeSnapshot | undefined;
+    let formText = false;
     for await (const run of styles) {
       const start = Math.max(position, run.start), end = run.start + run.length;
+      if (run.formTextBoundary) {
+        await text(start);
+        if (uri) { await append("}}"); uri = undefined; }
+        if (formText) { await append("}}"); formText = false; }
+        if (run.formTextBoundary === "start") {
+          await append("{\\field{\\*\\fldinst FORMTEXT}{\\fldrslt ");
+          formText = true;
+        }
+        continue;
+      }
       const dropdown = run.documentField?.name === "form-dropdown" ? run.documentField : undefined;
       if (end <= start && !dropdown) continue;
       if (uri && (start > position || uri.position !== run.uri?.position || uri.size !== run.uri.size)) {
@@ -160,6 +171,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       if (run.pageField === "NUMPAGES") await append("}}");
     }
     if (uri) await append("}}");
+    if (formText) await append("}}");
     await text(Infinity);
   };
   if (document.hasUnsupportedOdtTable) throw new Error("Unsupported ODT-to-RTF table structure");

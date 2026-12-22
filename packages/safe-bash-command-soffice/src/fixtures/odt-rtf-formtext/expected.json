@@ -1,0 +1,45 @@
+[
+  {
+    "name": "text",
+    "odtSHA256": "a8a5caab358895ea84548563175410a967b359285825f6e483b01fcb49a849b6",
+    "rtfSHA256": "6ea712653922e428e4dfb4d7c122f225818697716009ff5f43af06e83500b4cc",
+    "docxSHA256": "e128027362f924427214c2eb68b6e5fa2fdaaf1e995f5ef555effe815f50a2af",
+    "fields": 1,
+    "text": "Before Alex AfterUnchanged ordinary text.",
+    "results": [
+      "Alex"
+    ]
+  },
+  {
+    "name": "empty",
+    "odtSHA256": "4178f6d941f0ae62ff2dbef8cf8e65c9a2bab4bc09f583828b49b9e2eb42a04c",
+    "rtfSHA256": "8d1630960034e6056f5fd24962a56cc31eb0394f79c53df70d5b429c344ed9c5",
+    "docxSHA256": "c638470b7c14c9cfe553e1cad6efbc4bd25b538aae0c89104f7f88c43855a46e",
+    "fields": 1,
+    "text": "Before  AfterUnchanged ordinary text.",
+    "results": [
+      ""
+    ]
+  },
+  {
+    "name": "pair",
+    "odtSHA256": "699a6f5856f78b633f776a5e07cb01888bc7e1b07510e1b63e14ce7446ebc638",
+    "rtfSHA256": "10e8ddc6ddda066b691d8d1b65d5a97b231e1d5d4ce934805a01721dcc08c2a5",
+    "docxSHA256": "48564fe901164b05c77d46712be0f8bbcd5da2512c83b913ca0f2f0ab90764a7",
+    "fields": 2,
+    "text": "Before Alex / Sam AfterUnchanged ordinary text.",
+    "results": [
+      "Alex",
+      "Sam"
+    ]
+  },
+  {
+    "name": "plain",
+    "odtSHA256": "497d52611a6ae5ea48f86c77e508b8c9a40cf5b79f94b7d0b4bd5414658ef708",
+    "rtfSHA256": "fbe91de0997988bc4423886279305ef8b58aa5c17c40a531e846b1cb848925b7",
+    "docxSHA256": "a615d70d360e4e8688f66483b12f089f64661c4949582fab0c9a3c73323efa54",
+    "fields": 0,
+    "text": "Before Alex AfterUnchanged ordinary text.",
+    "results": []
+  }
+]

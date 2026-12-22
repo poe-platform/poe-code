@@ -176,6 +176,7 @@ font-face declarations, and nested inline overrides. Body total-page fields rema
 `NUMPAGES` fields, retaining their cached text and recalculating when opened in Word or LibreOffice.
 Default-page footer text stays in a separate DOCX footer and repeats across body pages.
 Legacy ODT text fields remain editable in DOCX, including empty fields, with their names, help and status text, defaults, and independent current values.
+RTF export preserves empty and populated legacy text fields and their independent current values.
 Legacy ODT dropdown fields remain editable in DOCX through the command, file and asynchronous byte APIs, preserving their names, ordered choices and selected index. ODT-to-RTF also retains editable legacy dropdowns with ordered choices and independent selections, including XML special characters and Unicode labels. Editing one dropdown keeps adjacent fields independent. PDF export displays each field’s selected label as ordinary text, including XML-escaped and Unicode choices.
 Footer font sizes retain paragraph inheritance, nested span overrides, and half-point sizes
 without changing body fonts.

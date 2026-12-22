@@ -451,6 +451,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
     }
     let placeholderEnd = -1;
+    let formText = false;
     let documentField: {end: number; emitted: boolean; value: typeof blocks.documentTitle} | undefined;
     let resume: {at: number; first: number; end: number; face: typeof face; size: typeof size; bold: typeof bold; italic: typeof italic; strikeWords: boolean | undefined; underlineWords: boolean | undefined; overlineWords: boolean | undefined; combine: typeof combine; rotation: typeof rotation; emphasis: typeof emphasis; overline: typeof overline; underline: typeof underline; strike: typeof strike; textPosition: typeof textPosition; hidden: typeof hidden; outline: typeof outline; shadow: typeof shadow; relief: typeof relief; autoKerning: typeof autoKerning; characterSpacing: typeof characterSpacing; horizontalScale: typeof horizontalScale; smallCaps: typeof smallCaps; textTransform: typeof textTransform; turkishCase: typeof turkishCase} | undefined;
     for (let at = first; at < end || resume; at++) {
@@ -460,6 +461,28 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         if (at >= end) break;
       }
       const token = await index.token(at);
+      if (token.kind === "start-name" && ["fieldmark-start", "fieldmark-end"].includes(await index.name(token.range))) {
+        const starting = await index.name(token.range) === "fieldmark-start";
+        for await (const field of index.elements(at, end, ["fieldmark-start", "fieldmark-end"], true)) {
+          if (starting ? await attribute(field, "type") === "vnd.oasis.opendocument.field.FORMTEXT" : formText) {
+            if (starting && formText) throw new Error("Unsupported nested ODT text field");
+            formText = starting;
+            // Zero-length boundary runs retain empty fields without inserting glyphs.
+            const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
+            view.setFloat64(0, length);
+            const payload = new TextEncoder().encode(JSON.stringify({formTextBoundary: starting ? "start" : "end"}));
+            view.setFloat64(48, await storage.append(payload)); view.setFloat64(56, payload.length);
+            bytes[118] = 2;
+            await formats.add({position: await storage.append(bytes), size: bytes.length});
+            normalRun = undefined;
+            if (trim < 0) trim = length;
+            last = length; terminalSpace = false;
+          }
+          at = field.end;
+          break;
+        }
+        continue;
+      }
       let checkbox: boolean | undefined, checkboxEnd = at;
       let dropdown: SofficeSnapshot | undefined, dropdownEnd = at;
       if (token.kind === "start-name" && await index.name(token.range) === "fieldmark") {

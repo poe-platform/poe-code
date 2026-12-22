@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
+import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
+import { createFfprobeCommand } from "../src/commands/ffprobe/index.js";
+
+// Recorded FFmpeg 7.0.2 inputs and outputs; these neutral fixtures establish
+// single-CPU option acceptance, not scheduling or host CPU capabilities.
+for (const command of ["ffmpeg", "ffprobe"] as const) {
+  test(`bundled ${command} accepts -cpucount 1 and preserves ordinary media output`, async t => {
+    const fs = createMemoryFuseFileSystem();
+    t.after(() => fs.destroy());
+    const input = command === "ffmpeg"
+      ? Buffer.from(Array.from({ length: 192 }, (_, i) => i % 96))
+      : Buffer.concat([
+        Buffer.from("524946462421000057415645666d74201000000001000100401f0000803e0000020010006461746100210000", "hex"),
+        Buffer.from(Array.from({ length: 8448 }, (_, i) => i % 256))
+      ]);
+    await writeFuseFile(fs, "/in", input);
+    const args = command === "ffmpeg"
+      ? ["-y", "-cpucount", "1", "-f", "rawvideo", "-video_size", "8x8", "-pixel_format", "yuv420p",
+        "-framerate", "2", "-i", "/in", "-f", "rawvideo", "/out"]
+      : ["-v", "error", "-cpucount", "1", "-show_entries", "format=duration", "-of", "json", "/in"];
+    const create = command === "ffmpeg" ? createFfmpegCommand : createFfprobeCommand;
+    let stdout = "", stderr = "", reserved = 0, checks = 0;
+    const result = await create().execute({
+      command, args, fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
+      stdin: (async function* () {})(),
+      stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+      checkBudget() { checks++; },
+      memoryBudget: { reserve(bytes) { reserved += bytes; return () => { reserved -= bytes; }; } }
+    });
+    assert.equal(result.exitCode, 0, stderr);
+    if (command === "ffmpeg") {
+      assert.equal(stdout, "");
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/out")), input);
+    } else {
+      assert.equal(stderr, "");
+      assert.deepEqual(JSON.parse(stdout), { format: { duration: "0.528000" } });
+    }
+    assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in")), input);
+    assert.ok(checks > 0);
+    assert.equal(reserved, 0);
+  });
+}

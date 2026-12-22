@@ -5,7 +5,7 @@ import { inspectExif, type AddJpegTag } from "./jpeg-exif.js";
 import type { MetadataTag, TagAssignment } from "./png.js";
 import { Resources, type EngineOptions } from "./resources.js";
 
-export const jpegWriteTags: Readonly<Record<string, number>> = Object.freeze({ Comment: -1, ...tiffWriteTags });
+export const jpegWriteTags: Readonly<Record<string, number>> = Object.freeze({ Comment: -1, ThumbnailImage: 0x0201, ...tiffWriteTags });
 const encodingProcesses: Readonly<Record<number, string>> = {
   0xc0: "Baseline DCT, Huffman coding",
   0xc1: "Extended sequential DCT, Huffman coding",
@@ -195,6 +195,7 @@ export function editJpeg(input: Uint8Array, assignments: readonly TagAssignment[
     for (const assignment of assignments) {
       const name = Object.keys(jpegWriteTags).find(name => name.toLowerCase() === assignment.name.toLowerCase());
       if (!name) throw new Error("Tag write not yet supported: " + assignment.name);
+      if (name === "ThumbnailImage" && (assignment.operation !== "set" || assignment.value !== "")) throw new Error("ThumbnailImage only supports deletion");
       if (assignment.value.includes("\0")) throw new Error("EXIF text cannot contain NUL");
       resources.admit("decoded", assignment.value.length * 2);
       resources.admit("retained", assignment.value.length * 8 + 256);

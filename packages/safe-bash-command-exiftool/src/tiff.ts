@@ -74,7 +74,12 @@ let bytes: Uint8Array = base.bytes;
 type Value = { type: number; count: number; bytes: Uint8Array };
 const rootChanges = new Map<number, Value | undefined>();
 const exifChanges = new Map<number, Value | undefined>();
+const deleteThumbnail = compact && changes.has(0x0201);
+const thumbnailIfd = deleteThumbnail ? base.view.getUint32(base.offset + 2 + base.count * 12, base.little) : 0;
+const thumbnailChanges = new Map<number, Value | undefined>([[0x0201, undefined], [0x0202, undefined]]);
+let thumbnailOffset: number | undefined, thumbnailLength: number | undefined;
 for (const [tag, change] of changes) {
+  if (deleteThumbnail && tag === 0x0201) continue;
   let value = change.value;
   let encoded: Value | undefined;
   if (value !== "") {
@@ -166,6 +171,7 @@ for (let i = 0; i < base.count; i++) {
 resources.admit("retained", base.bytes.length * 2);
 const reclaim = new Uint8Array(base.bytes.length);
 const protectedBytes = new Uint8Array(base.bytes.length);
+protectedBytes.fill(1, 0, 8);
 const widths: Readonly<Record<number, number>> = {1:1,2:1,3:2,4:4,5:8,6:1,7:1,8:2,9:4,10:8,11:4,12:8,13:4};
 const visited = new Set<number>();
 const pending: {offset:number; updates?:Map<number,Value | undefined>; names?:Readonly<Record<number,string>>}[] = [
@@ -173,7 +179,14 @@ const pending: {offset:number; updates?:Map<number,Value | undefined>; names?:Re
   {offset:base.offset,updates:rootChanges,names:jpegReadIfd0Tags}
 ];
 while (pending.length) {
-  const {offset,updates,names} = pending.pop()!;
+  const directory = pending.pop()!;
+  const { offset } = directory;
+  let { updates, names } = directory;
+  if (thumbnailIfd && offset === thumbnailIfd) {
+    if (updates) throw new Error("Overlapping EXIF thumbnail directory");
+    updates = thumbnailChanges;
+    names = { 0x0201: "ThumbnailOffset", 0x0202: "ThumbnailLength" };
+  }
   if (!offset || visited.has(offset)) continue;
   resources.signal.throwIfAborted();
   visited.add(offset);
@@ -187,6 +200,17 @@ while (pending.length) {
     const tag = base.view.getUint16(entry, base.little), type = base.view.getUint16(entry + 2, base.little);
     const count = base.view.getUint32(entry + 4, base.little), width = widths[type];
     if (!width) throw new Error("Unsupported EXIF field type: " + type);
+    if (offset === thumbnailIfd && (tag === 0x0201 || tag === 0x0202)) {
+      if (type !== 4 || count !== 1) throw new Error("Invalid EXIF thumbnail reference");
+      const value = base.view.getUint32(entry + 8, base.little);
+      if (tag === 0x0201) {
+        if (thumbnailOffset !== undefined) throw new Error("Duplicate EXIF thumbnail offset");
+        thumbnailOffset = value;
+      } else {
+        if (thumbnailLength !== undefined) throw new Error("Duplicate EXIF thumbnail length");
+        thumbnailLength = value;
+      }
+    }
     const length = count * width, start = length <= 4 ? entry + 8 : base.view.getUint32(entry + 8, base.little);
     if (start > base.bytes.length || length > base.bytes.length - start) throw new Error("Truncated EXIF value");
     resources.admit("work", length);
@@ -211,9 +235,26 @@ while (pending.length) {
   resources.admit("retained", 64);
   pending.push({offset:base.view.getUint32(end - 4, base.little)});
 }
+if (thumbnailOffset !== undefined || thumbnailLength !== undefined) {
+  if (!thumbnailOffset || !thumbnailLength || thumbnailOffset > base.bytes.length || thumbnailLength > base.bytes.length - thumbnailOffset) throw new Error("Invalid EXIF thumbnail range");
+  resources.admit("work", thumbnailLength);
+  for (let i = thumbnailOffset; i < thumbnailOffset + thumbnailLength; i++) {
+    if (reclaim[i] || protectedBytes[i]) throw new Error("Overlapping EXIF thumbnail data");
+  }
+  reclaim.fill(1, thumbnailOffset, thumbnailOffset + thumbnailLength);
+}
 let retainedEnd = base.bytes.length;
 while (compact && retainedEnd > 8 && reclaim[retainedEnd - 1] && !protectedBytes[retainedEnd - 1]) retainedEnd--;
 bytes = base.bytes.subarray(0, retainedEnd);
+if (deleteThumbnail) {
+  resources.admit("retained", retainedEnd);
+  resources.admit("work", retainedEnd);
+  bytes = bytes.slice();
+  // Erase reclaimed directories as well as the payload: no stale references or
+  // recoverable thumbnail remain in padding. Opaque metadata keeps its offsets.
+  for (let i = 8; i < retainedEnd; i++) if (reclaim[i] && !protectedBytes[i]) bytes[i] = 0;
+}
+let nextThumbnailIfd = thumbnailIfd;
 const appendDirectory = (oldOffset: number, updates: Map<number, Value | undefined>): number => {
   const entries = new Map<number, Uint8Array>();
   let next = 0;
@@ -226,7 +267,7 @@ const appendDirectory = (oldOffset: number, updates: Map<number, Value | undefin
       const tag = base.view.getUint16(start, base.little);
       if (!updates.has(tag)) entries.set(tag, base.bytes.subarray(start, start + 12));
     }
-    next = base.view.getUint32(oldOffset + 2 + count * 12, base.little);
+    next = oldOffset === base.offset && deleteThumbnail ? nextThumbnailIfd : base.view.getUint32(oldOffset + 2 + count * 12, base.little);
   }
   for (const [tag, value] of updates) if (value) entries.set(tag, new Uint8Array(12));
   const offset = bytes.length + bytes.length % 2;
@@ -261,6 +302,7 @@ const appendDirectory = (oldOffset: number, updates: Map<number, Value | undefin
   bytes = result;
   return offset;
 };
+if (thumbnailIfd) nextThumbnailIfd = appendDirectory(thumbnailIfd, thumbnailChanges);
 if (exifChanges.size || oldExifOffset) {
   const offset = appendDirectory(oldExifOffset, exifChanges);
   const pointer = new Uint8Array(4);

@@ -72,7 +72,7 @@ export function trimAudio(
   const length = pcm.channels[0]!.length;
   let previous = 0;
   let unreached = 0;
-  const positions = args.map((text) => {
+  const positions = args.map((text, index) => {
     const at = position(
       "=+-".includes(text[0] ?? "") ? text : "+" + text,
       pcm.sampleRate,
@@ -81,7 +81,8 @@ export function trimAudio(
     );
     if (at < previous) throw new Error("Trim positions must be increasing");
     previous = at;
-    if (at > length) unreached++;
+    // A start needs a remaining frame; a stop can be reached while draining at EOF.
+    if (at > length || (at === length && index % 2 === 0)) unreached++;
     return Math.min(at, length);
   });
   if (positions.length % 2) positions.push(length);

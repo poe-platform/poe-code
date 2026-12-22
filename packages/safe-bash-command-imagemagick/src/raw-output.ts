@@ -18,7 +18,7 @@ import { encodeYuvImage, encodeYuvFromStorage } from "./yuv-output.js";
 import { encodeSvgImage, encodeSvgFromStorage } from "./svg-output.js";
 import { encodeSgiImageSteps, encodeSgiFromStorage } from "./sgi-output.js";
 import { encodeBrfImage, encodeBrfFromStorage } from "./brf-output.js";
-import { encodeDdsImage, encodeDdsFromStorage } from "./dds-output.js";
+import { encodeDdsImageSteps, encodeDdsFromStorage } from "./dds-output.js";
 import { encodeDcxImage, encodeDcxFromStorage } from "./dcx-output.js";
 import { magickInput, type MagickFormatContext } from "./stored-stack.js";
 
@@ -135,6 +135,7 @@ function* encodeAaiImageSteps(image: RawImage): Generator<void, Uint8Array> {
 }
 
 export function* encodeImageSteps(image: RawImage, options: OutputEncodeOptions): Generator<void, ReturnType<typeof encodeRaster>, void> {
+    if (options.format === "dds") return { data: yield* encodeDdsImageSteps(image, options), format: "raw", channels: image.hasAlpha ? 4 : 3 };
     if (options.format === "cip") return { data: yield* encodeCipImageSteps(image, options), format: "raw", channels: 1 };
     if (options.format === "rgf") return { data: yield* encodeRgfImageSteps(image), format: "raw", channels: 1 };
     if (options.format === "mat") return { data: yield* encodeMatImageSteps(image), format: "raw", channels: 3 };
@@ -261,7 +262,12 @@ export function encodeImage(image: RawImage, options: OutputEncodeOptions): Retu
         return { data: next.value, format: "raw", channels: next.value[11]! };
     }
     if (format === "dcx") return { data: encodeDcxImage(image, { ...options, format: "pcx" }), format: "raw", channels: 3 };
-    if (format === "dds") return { data: encodeDdsImage(image), format: "raw", channels: image.hasAlpha ? 4 : 3 };
+    if (format === "dds") {
+        const steps = encodeDdsImageSteps(image, options);
+        let next = steps.next();
+        while (!next.done) next = steps.next();
+        return { data: next.value, format: "raw", channels: image.hasAlpha ? 4 : 3 };
+    }
     if (format === "brf") return { data: encodeBrfImage(image), format: "raw", channels: 1 };
     if (format === "isobrl" || format === "isobrl6") return { data: encodeIsobrlImage(image, format === "isobrl6" ? 3 : 4), format: "raw", channels: 1 };
     if (format === "yuv") return { data: encodeYuvImage(image, options), format: "raw", channels: 3 };
@@ -560,7 +566,7 @@ export async function* encodeStoredImage(image: StoredRawImage, storage: ImageBy
     }
     if (options.format === "dds") {
         let size = 0;
-        for await (const chunk of encodeDdsFromStorage(image, storage, signal)) { size += chunk.length; yield chunk; }
+        for await (const chunk of encodeDdsFromStorage(image, storage, signal, options)) { size += chunk.length; yield chunk; }
         return { format: "raw", width: image.width, height: image.height, channels: image.hasAlpha ? 4 : 3, premultiplied: false, size };
     }
     if (options.format === "brf") {

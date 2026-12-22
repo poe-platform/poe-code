@@ -15247,7 +15247,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             const alphaInputs = filterComplex ? parseAlphamergeGraph(filterComplex, maps) : undefined;
             const decimateGraph = filterComplex ? parseDecimateGraph(filterComplex, maps) : undefined;
             const pairedVideoGraph = filterComplex ? parsePairedVideoGraph(filterComplex, maps) : undefined;
-            const feedback = filterComplex ? parseFeedbackGraph(filterComplex, maps) : undefined;
+            const feedback = filterComplex ? parseFeedbackGraph(filterComplex, [...audioOutputMaps]) : undefined;
             const videoSegment = filterComplex ? parseVideoSegmentGraph(filterComplex, audioOutputMaps) : undefined;
             if (filterComplex) {
               if (features.filterGraph === false) {
@@ -15462,7 +15462,12 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const doc = loadedDocs[feedback.input];
                 const track = doc?.tracks.filter(track => track.type === "video")[feedback.ordinal];
                 if (!doc || !track) throw new Error("feedback: video input is unavailable");
-                graphDoc = { ...doc, tracks: [track] };
+                if (feedback.independent && !loadedDocs[feedback.independent.input]?.tracks
+                    .filter(track => track.type === "video")[feedback.independent.ordinal]) {
+                  throw new Error("feedback: second video input is unavailable");
+                }
+                graphDoc = { ...doc, tracks: maps.map(map => map === feedback.cropOutput
+                  ? { ...track, samples: [], decodedVideoFrames: [] } : track) };
                 vfFilters.push("null");
               } else if (alphaInputs) {
                 if (features.videoTranscode === false) throw new Error("Video transcoding is disabled by consumer feature configuration");
@@ -16860,7 +16865,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   const inputFrames = feedback
                     ? await applyFeedback(displayed, feedback.rectangle, tiles => applyVideoFilterChain(
                       tiles, feedback.filter, budget, { ...diagnostics }, filename => readInput(resolvePath(context.cwd, filename)), registry, context.signal
-                    ), budget, context.signal)
+                    ), budget, context.signal, feedback.disabled)
                     : displayed;
                   const cleanFrames = decimateSource
                     ? await ensureDecodedFrames(decimateSource.track, decimateSource.doc.timescale, budget, context.signal) : undefined;

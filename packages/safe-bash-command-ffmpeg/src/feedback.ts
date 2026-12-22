@@ -35,23 +35,43 @@ export function parseFeedbackGraph(graph: string, maps: string[]) {
   if (feedback.length !== 1 || node.inputs.length !== 2 || node.outputs.length !== 2) {
     throw new Error("feedback: expected two inputs and two outputs for one feedback filter");
   }
-  if (maps.length !== 1 || maps[0] !== `[${node.outputs[0]}]`) {
-    throw new Error("feedback: the main output must be mapped exactly once");
-  }
   const outputs = new Set<string>();
   for (const chain of chains) for (const output of chain.outputs) {
     if (!output || outputs.has(output)) throw new Error("feedback: duplicate or empty output label");
     outputs.add(output);
   }
-  const [input, selector, ordinal = "0", ...extra] = node.inputs[0]!.split(":");
-  if (selector !== "v" || extra.length || ![input, ordinal].every(value =>
-    value && [...value].every(char => char >= "0" && char <= "9") && Number.isSafeInteger(Number(value)))) {
-    throw new Error("feedback: expected a video input label such as 0:v:0");
+  const rectangle = { x: 0, y: 0, w: 0, h: 0 };
+  const equals = node.expression.indexOf("=");
+  let named = false;
+  let disabled = false;
+  for (const [index, part] of (equals < 0 ? [] : node.expression.slice(equals + 1).split(":")).entries()) {
+    const separator = part.indexOf("=");
+    const key = separator < 0 ? ["x", "y", "w", "h"][index] : part.slice(0, separator).trim();
+    const raw = (separator < 0 ? part : part.slice(separator + 1)).trim();
+    const value = Number(raw);
+    if (key === "enable" && (raw === "0" || raw === "1")) {
+      disabled = raw === "0";
+      named = true;
+      continue;
+    }
+    if ((key !== "x" && key !== "y" && key !== "w" && key !== "h") ||
+        (separator < 0 && named) || !raw || !Number.isInteger(value) || value < 0 || value > 2147483647) {
+      throw new Error(`feedback: invalid rectangle option ${part}`);
+    }
+    named ||= separator >= 0;
+    rectangle[key] = value;
+  }
+  const main = parseVideoInput(node.inputs[0]!);
+  const independent = disabled && node.inputs[1]!.includes(":")
+    ? parseVideoInput(node.inputs[1]!) : undefined;
+  const allowedMaps = independent ? node.outputs.map(label => `[${label}]`) : [`[${node.outputs[0]}]`];
+  if (maps.length !== allowedMaps.length || maps.some(map => !allowedMaps.includes(map)) || new Set(maps).size !== maps.length) {
+    throw new Error("feedback: each output must be mapped exactly once");
   }
   const filters: string[] = [];
   const visited = new Set([node]);
   let label = node.inputs[1]!;
-  while (label !== node.outputs[1]) {
+  while (!independent && label !== node.outputs[1]) {
     const chain = chains.find(chain => chain.outputs.includes(label));
     if (!chain || visited.has(chain) || chain.inputs.length !== 1 || chain.outputs.length !== 1 || !chain.expression) {
       throw new Error("feedback: return branch must connect the cropped output to the second input");
@@ -61,22 +81,17 @@ export function parseFeedbackGraph(graph: string, maps: string[]) {
     label = chain.inputs[0]!;
   }
   if (visited.size !== chains.length) throw new Error("feedback: unconnected filter chain");
-  const rectangle = { x: 0, y: 0, w: 0, h: 0 };
-  const equals = node.expression.indexOf("=");
-  let named = false;
-  for (const [index, part] of (equals < 0 ? [] : node.expression.slice(equals + 1).split(":")).entries()) {
-    const separator = part.indexOf("=");
-    const key = separator < 0 ? ["x", "y", "w", "h"][index] : part.slice(0, separator).trim();
-    const raw = (separator < 0 ? part : part.slice(separator + 1)).trim();
-    const value = Number(raw);
-    if ((key !== "x" && key !== "y" && key !== "w" && key !== "h") ||
-        (separator < 0 && named) || !raw || !Number.isInteger(value) || value < 0 || value > 2147483647) {
-      throw new Error(`feedback: invalid rectangle option ${part}`);
-    }
-    named ||= separator >= 0;
-    rectangle[key] = value;
+  return { ...main, rectangle, filter: filters.join(",") || "null", disabled,
+    independent, cropOutput: independent ? `[${node.outputs[1]}]` : undefined };
+}
+
+function parseVideoInput(label: string) {
+  const [input, selector, ordinal = "0", ...extra] = label.split(":");
+  if (selector !== "v" || extra.length || ![input, ordinal].every(value =>
+    value && [...value].every(char => char >= "0" && char <= "9") && Number.isSafeInteger(Number(value)))) {
+    throw new Error("feedback: expected a video input label such as 0:v:0");
   }
-  return { input: Number(input), ordinal: Number(ordinal), rectangle, filter: filters.join(",") || "null" };
+  return { input: Number(input), ordinal: Number(ordinal) };
 }
 
 export async function applyFeedback(
@@ -84,8 +99,19 @@ export async function applyFeedback(
   rectangle: { x: number; y: number; w: number; h: number },
   filter: (tiles: MediaVideoFrame[]) => Promise<MediaVideoFrame[]>,
   budget: MediaBudgetTracker,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  disabled = false
 ): Promise<MediaVideoFrame[]> {
+  if (disabled) {
+    // Disabled main-pad arrivals bypass both the crop queue and the return input.
+    // Reuse already-reserved frames; no rectangle buffers are allocated.
+    for (let index = 0; index < frames.length; index++) {
+      await yieldTurn(signal);
+      signal?.throwIfAborted();
+      budget.checkCpu();
+    }
+    return frames;
+  }
   if (!frames.length) return frames;
   const first = frames[0]!;
   let { x, y, w, h } = rectangle;

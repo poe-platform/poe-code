@@ -1,6 +1,7 @@
 import { mkdirFusePath, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createFs } from "../../tests/helpers/config-filesystem.js";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { resolveConfigPath } from "@poe-code/poe-code-config/core";
 import { cloudflareProvider } from "@poe-code/providers";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
@@ -89,14 +90,15 @@ async function createMemFs(): Promise<FuseFileSystem> {
   return fs;
 }
 
+vi.mock("@poe-code/agent-harness-tools/node-host", () => ({ createNodeHost: vi.fn() }));
 vi.mock("@poe-code/safe-fs/fs/real", () => ({
-  openRealFuseFileSystem: vi.fn()
+  openRealFuseFileSystem: () => { throw new Error("Native filesystem unavailable"); }
 }));
-import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
+import { createNodeHost } from "@poe-code/agent-harness-tools/node-host";
 
 beforeEach(() => {
   process.env = { ...originalEnv, POE_API_KEY: "test-key" };
-  vi.mocked(openRealFuseFileSystem).mockImplementation(createMemFs);
+  vi.mocked(createNodeHost).mockImplementation(() => createMemoryFuseFileSystem());
   vi.mocked(spawnStreaming).mockReset();
   vi.mocked(spawnInteractive).mockReset();
   vi.mocked(agentSpawn).mockReset();
@@ -181,7 +183,7 @@ describe("SDK spawn()", () => {
   it("keeps owned storage alive until the fallback agent finishes", async () => {
     const fs = await createMemFs();
     const destroy = vi.spyOn(fs, "destroy");
-    vi.mocked(openRealFuseFileSystem).mockResolvedValueOnce(fs);
+    vi.mocked(createNodeHost).mockReturnValueOnce(fs);
     vi.mocked(createSdkContainer).mockReturnValue({
       fs,
       env: { configPath: resolveConfigPath(homeDir), projectConfigPath: resolveConfigPath(homeDir), variables: {} },
@@ -208,7 +210,7 @@ describe("SDK spawn()", () => {
   it("preserves fallback failure when storage cleanup also fails", async () => {
     const fs = await createMemFs();
     vi.spyOn(fs, "destroy").mockRejectedValueOnce(new Error("storage cleanup failed"));
-    vi.mocked(openRealFuseFileSystem).mockResolvedValueOnce(fs);
+    vi.mocked(createNodeHost).mockReturnValueOnce(fs);
     vi.mocked(createSdkContainer).mockReturnValue({
       fs,
       env: { configPath: resolveConfigPath(homeDir), projectConfigPath: resolveConfigPath(homeDir), variables: {} },

@@ -1,4 +1,4 @@
-import { openRealFuseFileSystem } from "@poe-code/safe-fs/fs/real";
+import { createNodeHost } from "@poe-code/agent-harness-tools/node-host";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import os from "node:os";
 import { assertUsableThreadId, resolveConfiguredModel, spawnCore } from "./spawn-core.js";
@@ -169,7 +169,7 @@ export function spawn(
     let failed = false;
 
     try {
-      fs = await openRealFuseFileSystem("/");
+      fs = createNodeHost(os.homedir());
       workspace = await resolveSpawnWorkspace(options.cwd, {
         baseDir: process.cwd(),
         homeDir: os.homedir(),

@@ -1,6 +1,6 @@
 import { createFs } from "../../tests/helpers/config-filesystem.js";
 const openHost = vi.hoisted(() => vi.fn());
-vi.mock("@poe-code/safe-fs/fs/real", () => ({ openRealFuseFileSystem: openHost }));
+vi.mock("@poe-code/agent-harness-tools/node-host", () => ({ createNodeHost: openHost }));
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { Command } from "commander";
 import { CommanderError } from "commander";
@@ -51,7 +51,7 @@ describe("createCliMain", () => {
 
   beforeEach(async () => {
     openHost.mockReset();
-    openHost.mockResolvedValue(await createFs());
+    openHost.mockReturnValue(await createFs());
     originalExitCode = process.exitCode;
     process.exitCode = undefined;
     capturedOptions = undefined;

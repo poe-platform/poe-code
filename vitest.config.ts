@@ -205,7 +205,7 @@ export default defineConfig({
     alias: getPackageAliases()
   },
   test: {
-    server: { deps: { inline: ["@poe-code/task-list", "toolcraft-design", "@poe-code/agent-spawn"] } },
+    server: { deps: { inline: ["@poe-code/agent-harness-tools", "@poe-code/task-list", "toolcraft-design", "@poe-code/agent-spawn"] } },
     testTimeout: 30000,
     hookTimeout: 60000,
     silent: "passed-only",

@@ -116,7 +116,7 @@ export async function unconfigureAgent(input: UnconfigureAgentInput): Promise<bo
   const canonicalService = adapter.name;
   const providerContext = buildProviderContext(container, adapter, resources);
   const mutationLogger = createMutationReporter(resources.logger);
-  const transaction = flags.dryRun
+  const transaction = flags.dryRun || !providerContext.command.fs.publish
     ? undefined
     : createConfigTransaction(providerContext.command.fs);
   let transactionFailed = false;

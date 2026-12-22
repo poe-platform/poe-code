@@ -168,7 +168,7 @@ export async function executeConfigure(
     const observers = combineMutationObservers(tracker.observers, mutationLogger);
     const isolated = adapter.isolatedEnv;
     const transaction =
-      !flags.dryRun && isolated && isolated.requiresConfig !== false
+      !flags.dryRun && providerContext.command.fs.publish && isolated && isolated.requiresConfig !== false
         ? createConfigTransaction(providerContext.command.fs)
         : undefined;
     let transactionFailed = false;

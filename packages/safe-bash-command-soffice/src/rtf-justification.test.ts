@@ -42,7 +42,7 @@ async function convert(rtf: string, route: "sync" | "async" | "file" | "command"
   }
   return [...lines.values()].map(line => ({
     text: line.map(g => g.unicode).join("").trim(),
-    positions: line.filter((g, i) => g.unicode !== " " && (i === 0 || line[i - 1]!.unicode === " ")).map(g => g.bbox[0] - line[0]!.bbox[0])
+    positions: line.filter((g, i) => g.unicode !== " " && (i === 0 || line[i - 1]!.unicode === " ")).map(g => (Math.round(g.bbox[0] * 1e9) - Math.round(line[0]!.bbox[0] * 1e9)) / 1e9)
   }));
 }
 

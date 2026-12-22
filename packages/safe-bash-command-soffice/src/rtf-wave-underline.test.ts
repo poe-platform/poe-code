@@ -137,9 +137,12 @@ it(`keeps NBSP wave portions independent in ${kind}: ${content} (${mode})`, asyn
     const path = waves[index]!, start = path.segments[0]!, last = path.segments.at(-1)!;
     assert.ok(start.kind === "move" && last.kind === "cubic");
     const firstGlyph = glyphs[offset]!, lastGlyph = glyphs[offset + length - 1]!;
-    assert.ok(Math.abs(start.x - firstGlyph.matrix[4]) < 0.1, "each wave starts at its portion origin");
+    // Recorded NBSP selections retain the logical wave origin; ordinary body
+    // glyph paint starts one 720dpi pixel to its right. Stories are unchanged.
+    const origin = kind === "body" ? 0.1 : 0;
+    assert.ok(Math.abs(start.x - (firstGlyph.matrix[4] - origin)) < 0.1, "each wave starts at its logical portion origin");
     assert.ok(Math.abs(start.y - firstGlyph.baselineY + 2.6) < 0.001);
-    const right = lastGlyph.matrix[4] + lastGlyph.advanceWidth;
+    const right = lastGlyph.matrix[4] + lastGlyph.advanceWidth - origin;
     assert.ok(Math.abs(last.x - (start.x + Math.ceil((right - start.x - 0.001) / 5.2) * 5.2)) < 0.1, "the last half-wave may overlap the next portion");
     assert.equal(path.strokeWidth, 0.05);
     assert.deepEqual(path.strokeColor, firstGlyph.color);

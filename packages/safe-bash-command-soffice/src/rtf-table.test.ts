@@ -64,7 +64,7 @@ for (const [size, firstY, pitch, widths] of [
         `cell ${cell}: expected X ${expectedX}, got ${glyphs[cell * 2]!.matrix[4]}`);
       expectedX += widths[cell]!;
     }
-    assert.equal(after.matrix[4], 72);
+    assert.equal(after.matrix[4], 72.1);
     assert.ok([...parseContentOperators(pdf.getPage(0).getRawContentStream())].every(command => !["S", "W", "W*"].includes(command.operator)), "borderless auto-height tables must not acquire borders or clip text");
     const tagged = await PDFDocument.load(output);
     const root = tagged.catalog.lookup(PDFName.of("StructTreeRoot"), PDFDict);

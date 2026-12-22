@@ -33,7 +33,7 @@ for (const [size, firstY, pitch] of [[8, 79.5, 9.2], [12, 83.25, 13.8], [24, 94.
         const expected = firstY + Math.floor(index / 2) * pitch;
         assert.ok(Math.abs(page.height - glyph.baselineY - expected) < 0.01,
           `${glyph.unicode} at row ${Math.floor(index / 2) + 1}: ${page.height - glyph.baselineY} != ${expected}`);
-        assert.equal(glyph.matrix[4], index < 20 && index % 2 ? 144 : 72);
+        assert.equal(glyph.matrix[4], index < 20 ? index % 2 ? 144 : 72 : 72.1);
       }
       assert.ok([...parseContentOperators(page.getRawContentStream())].every(command => !["S", "W", "W*"].includes(command.operator)));
     } finally { await fs.destroy(); }

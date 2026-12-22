@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {it} from "node:test";
+import {PdfDocument, type PdfDisplayList} from "@poe-code/pdf-ast";
 import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
@@ -8,6 +9,7 @@ import {createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeFi
 import inputs from "./rtf-docx-family-cases.json" with {type: "json"};
 import controls from "./rtf-odt-family-controls.json" with {type: "json"};
 import recorded from "./rtf-odt-size-cases.json" with {type: "json"};
+import paintControls from "./fixtures/rtf-body-origin/odt-size-paint.json" with {type: "json"};
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM ODT exports,
 // wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; no live reference tool.
@@ -83,14 +85,35 @@ it(`preserves normalized size ownership for ${sample.name}`, async () => {
   assert.deepEqual(files.get("/input.rtf"), input);
 });
 
+// Pristine paint, removing only the measured RTF body X translation.
+// Advance endpoints avoid subtraction noise in evaluated PDF glyph widths.
+// Maximum observed inverse-X noise is 2.85e-14pt; all other paint stays exact.
+function paintHash(display: PdfDisplayList, offset: number) {
+  const x = (value: number) => Math.round((value + 1e-10) * 1e9) / 1e9;
+  const {operations: ignoredOperations, ...paint} = display;
+  return createHash("sha256").update(JSON.stringify({...paint, glyphs: display.glyphs.map(glyph => {
+    const {advanceWidth, ...paint} = glyph;
+    return {...paint, advanceEnd: x(glyph.matrix[4] + advanceWidth - offset),
+      matrix: glyph.matrix.map((value, index) => index === 4 ? x(value - offset) : value),
+      bbox: glyph.bbox.map((value, index) => index === 0 || index === 2 ? x(value - offset) : value),
+      ...(glyph.outline ? {outline: {...glyph.outline, segments: glyph.outline.segments.map(segment =>
+        Object.fromEntries(Object.entries(segment).map(([key, value]) =>
+          [key, (key === "x" || key === "x1" || key === "x2") && typeof value === "number" ? x(value - offset) : value])))}} : {})};
+  })})).digest("hex");
+}
+
 for (const sample of recorded)
-it(`keeps direct DOCX/PDF/HTML exports unchanged for ${sample.name}`, async () => {
+it(`preserves direct DOCX/HTML bytes and PDF paint apart from the body origin for ${sample.name}`, async () => {
   const input = encode(inputs.find(input => input.name === sample.name)!.rtf);
   for (const [format, digest] of Object.entries(sample.unchanged)) {
     const files = new Map([["/input.rtf", input]]);
     const result = await runSofficeCli(["--convert-to", format, "/input.rtf"], files);
     assert.equal(result.exitCode, 0, result.stderr);
-    assert.equal(createHash("sha256").update(files.get(`/input.${format}`)!).digest("hex"), digest, format);
+    const output = files.get(`/input.${format}`)!;
+    if (format === "pdf") {
+      const pdf = PdfDocument.load(output);
+      assert.deepEqual(Array.from({length: pdf.pageCount}, (_, page) => paintHash(pdf.getPage(page).evaluateDisplayList(), 0.1)), paintControls[sample.name as keyof typeof paintControls]);
+    } else assert.equal(createHash("sha256").update(output).digest("hex"), digest, format);
     assert.deepEqual(files.get("/input.rtf"), input);
   }
 });

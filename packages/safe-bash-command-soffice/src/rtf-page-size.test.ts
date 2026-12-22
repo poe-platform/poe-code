@@ -64,7 +64,7 @@ for (const mode of ["command", "file", "async", "sync"] as const) {
     assert.deepEqual([page.width, page.height], [width, height]);
     assert.equal(pdf.extractText().trim(), "Page marker");
     const glyph = pdf.getPage(0).evaluateDisplayList().glyphs[0]!;
-    assert.equal(glyph.matrix[4], 72);
+    assert.equal(glyph.matrix[4], 72.1);
     assert.ok(Math.abs(height - glyph.matrix[5] - 83.25) < 1, "preserves the one-inch top margin and text baseline");
   });
 

@@ -44,7 +44,7 @@ for (const mode of ["sync", "async", "command", "file"] as const) {
       const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
       assert.equal(glyphs.map(g => g.unicode).join(""), expected);
       if (!expected) continue;
-      assert.equal(glyphs[0]!.matrix[4], name === "scoped styles and margins" ? 144 : 72);
+      assert.equal(glyphs[0]!.matrix[4], name === "scoped styles and margins" ? 144.1 : 72.1);
       assert.equal(new Set(glyphs.map(g => g.baselineY)).size, 1);
       if (name === "reference" || name === "scoped styles and margins") {
         assert.equal(glyphs[0]!.baselineY, pdf.getPage(0).evaluateDisplayList().glyphs[0]!.baselineY);
@@ -87,9 +87,9 @@ it("keeps retained RTF page breaks and margins separate across repeated inputs",
   for (const [page, expected] of ["First page", "Second page"].entries()) {
     const glyphs = one.getPage(page).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), expected);
-    assert.equal(glyphs[0]!.matrix[4], 72);
+    assert.equal(glyphs[0]!.matrix[4], 72.1);
   }
   const glyphs = two.getPage(0).evaluateDisplayList().glyphs;
   assert.equal(glyphs.map(g => g.unicode).join(""), "Other");
-  assert.equal(glyphs[0]!.matrix[4], 144);
+  assert.equal(glyphs[0]!.matrix[4], 144.1);
 });

@@ -67,7 +67,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     for (const [index, line] of lines!.entries()) {
       const centered = [1, 2, 4, 6, 9].includes(index);
       const actual = centered ? (line[0]!.bbox[0] + line.at(-1)!.bbox[2]) / 2 : line[0]!.bbox[0];
-      assert.ok(Math.abs(actual - (centered ? 306 : 72)) < (centered ? 0.04 : 0.02), `${expected[index]}: ${actual}`);
+      assert.ok(Math.abs(actual - (centered ? 306 : 72.1)) < (centered ? 0.04 : 0.02), `${expected[index]}: ${actual}`);
     }
     assert.ok(lines![6]!.slice(0, 4).every(g => g.fontName === "Helvetica-Bold"));
     assert.ok(lines![6]!.slice(4).every(g => g.fontName === "Helvetica"));
@@ -78,7 +78,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.deepEqual(lines!.map(line => line.map(g => g.unicode).join("")),
       ["Target", "Target", "Target", "Right", "Inherited", "Group", "Restored", "Reset"]);
     for (const index of [0, 3, 4, 6]) assert.ok(Math.abs(lines![index]!.at(-1)!.bbox[2] - 540) < 0.08);
-    for (const index of [1, 5, 7]) assert.equal(lines![index]![0]!.bbox[0], 72);
+    for (const index of [1, 5, 7]) assert.equal(lines![index]![0]!.bbox[0], 72.1);
     const center = lines![2]!;
     assert.ok(Math.abs((center[0]!.bbox[0] + center.at(-1)!.bbox[2]) / 2 - 306) < 0.04);
     assert.deepEqual(lines![0]!.map(g => [g.unicode, g.fontName, g.fontSize]),
@@ -91,7 +91,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.ok(lines!.length > 1);
     assert.equal(lines!.map(line => line.map(g => g.unicode).join("")).join(" "), `Bold ${text}`);
     for (const line of lines!) assert.ok(Math.abs(line.at(-1)!.bbox[2] - 582) < 0.08);
-    assert.equal(ordinary![0]![0]!.bbox[0], 72);
+    assert.equal(ordinary![0]![0]!.bbox[0], 72.1);
   });
 
   if (mode !== "async") it(`centers wrapped RTF runs within asymmetric margins and isolates inputs (${mode})`, async () => {
@@ -100,6 +100,6 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.ok(lines!.length > 1);
     assert.equal(lines!.map(line => line.map(g => g.unicode).join("")).join(" "), `Bold ${text}`);
     for (const line of lines!) assert.ok(Math.abs((line[0]!.bbox[0] + line.at(-1)!.bbox[2]) / 2 - 336) < 0.04);
-    assert.equal(ordinary![0]![0]!.bbox[0], 72);
+    assert.equal(ordinary![0]![0]!.bbox[0], 72.1);
   });
 }

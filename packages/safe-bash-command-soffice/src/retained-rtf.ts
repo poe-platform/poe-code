@@ -13,6 +13,7 @@ import type { RetainedTable, RetainedTextSnapshot } from "./retained-blocks.js";
 
 /** One shared bounded metadata cache covers every input in an invocation. */
 export class RetainedRtfText {
+  readonly bodyGlyphOriginOffset = 0.1;
   readonly stories = {header: [], footer: [], margins: {left: 72, right: 72, top: 72, bottom: 72, header: 36, footer: 36}};
   private readonly spacing: IntegerTable;
   private readonly lineSpacings: IntegerTable;

@@ -57,13 +57,13 @@ for (const route of routes) for (const [name, controls, first, next] of [
   ["negative left", String.raw`\li-360\fi180`, 63, 54]
 ] as const) if (route === "sync" || route === "command" || name === "hanging") it(`preserves RTF ${name} indentation across an authored soft break (${route})`, async () => {
   const lines = await convert(document(String.raw`\pard${controls} Alpha\line Beta\par`), route);
-  assert.deepEqual(lines.map(({text, x}) => ({text, x})), [{text: "Alpha", x: first}, {text: "Beta", x: next}]);
+  assert.deepEqual(lines.map(({text, x}) => ({text, x})), [{text: "Alpha", x: first + 0.1}, {text: "Beta", x: next + 0.1}]);
 });
 
 for (const route of routes) {
   it(`resets and scopes RTF paragraph indents without resetting them at soft breaks (${route})`, async () => {
     const lines = await convert(document(String.raw`\pard\li720\fi360 Alpha\line Beta\par Gamma\line Delta\par{\li1440\fi-360 Nested\line Continuation\par}Restored\line Body\par\plain Plain\line Continuation\par\pard Reset\line Body\par`), route);
-    assert.deepEqual(lines.map(line => line.x), [126, 108, 126, 108, 126, 144, 126, 108, 126, 108, 72, 72]);
+    assert.deepEqual(lines.map(line => line.x), [126.1, 108.1, 126.1, 108.1, 126.1, 144.1, 126.1, 108.1, 126.1, 108.1, 72.1, 72.1]);
     assert.deepEqual(lines.map(line => line.text), ["Alpha", "Beta", "Gamma", "Delta", "Nested", "Continuation", "Restored", "Body", "Plain", "Continuation", "Reset", "Body"]);
   });
 
@@ -72,10 +72,10 @@ for (const route of routes) {
     const lines = await convert(document(String.raw`\pard\li720\fi720 ${text}\line Beta\par Next\line Final\par`), route);
     assert.ok(lines.length > 5);
     const next = lines.findIndex(line => line.text === "Next");
-    assert.equal(lines[0]!.x, 144);
-    for (const line of lines.slice(1, next)) assert.equal(line.x, 108);
-    assert.equal(lines[next]!.x, 144);
-    assert.equal(lines[next + 1]!.x, 108);
+    assert.equal(lines[0]!.x, 144.1);
+    for (const line of lines.slice(1, next)) assert.equal(line.x, 108.1);
+    assert.equal(lines[next]!.x, 144.1);
+    assert.equal(lines[next + 1]!.x, 108.1);
     assert.ok(lines.every(line => line.right <= 540.01));
     assert.equal(lines.slice(0, next - 1).map(line => line.text.trimEnd()).join(" "), text);
     assert.equal(lines[next - 1]!.text, "Beta");
@@ -84,7 +84,7 @@ for (const route of routes) {
 
   if (route === "sync" || route === "command") it(`keeps a leading soft break inside its indented paragraph (${route})`, async () => {
     const lines = await convert(document(String.raw`\pard\li720\fi360\line Alpha\par Beta`), route);
-    assert.deepEqual(lines.map(({text, x}) => ({text, x})), [{text: "Alpha", x: 108}, {text: "Beta", x: 126}]);
+    assert.deepEqual(lines.map(({text, x}) => ({text, x})), [{text: "Alpha", x: 108.1}, {text: "Beta", x: 126.1}]);
   });
 }
 
@@ -175,9 +175,9 @@ for (const route of ["sync", "file"] as const) {
     assert.deepEqual(lines.map(line => line.text.trimEnd()), ["Alpha beta gamma delta", "epsilon zeta eta theta iota", "kappa lambda mu."]);
     assert.ok(plain[0]!.text.includes("epsilon"));
     const hanging = await convert(smallDocument(String.raw`\li360\fi-180\ri720 ${text}\line End\par Next`), route);
-    assert.equal(hanging[0]!.x, 45);
-    for (const line of hanging.slice(1, -1)) assert.equal(line.x, 54);
-    assert.equal(hanging.at(-1)!.x, 45);
+    assert.equal(hanging[0]!.x, 45.1);
+    for (const line of hanging.slice(1, -1)) assert.equal(line.x, 54.1);
+    assert.equal(hanging.at(-1)!.x, 45.1);
     assert.ok(hanging.every(line => line.right <= 168.01));
   });
 }

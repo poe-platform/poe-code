@@ -2152,8 +2152,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       // Writer's 720dpi PDF device moves LTR glyph paint by one pixel.
       // Layout and backgrounds retain their authored positions.
       const textOriginOffset = !block.pagePosition && block.direction !== "rtl" ? bodyTextOriginOffset : 0;
-      // ODT carries glyph paint separately from DOCX layout/decoration rules.
-      const bodyGlyphOriginOffset = bodyPaint && block.direction !== "rtl" ? block.bodyGlyphOriginOffset ?? 0 : 0;
+      // RTF and ODT carry glyph paint separately from DOCX layout rules.
+      const bodyGlyphOriginOffset = (rtf ? bodyFit && !block.alignment && (!bidi || rtfLigatures) : bodyPaint)
+        && block.direction !== "rtl" ? block.bodyGlyphOriginOffset ?? 0 : 0;
       const glyphOriginOffset = textOriginOffset + bodyGlyphOriginOffset;
       const underlineStyle = styles[0];
       const hasTab = text.includes("\t"), hasHardBlank = text.includes("\u00a0");
@@ -2935,7 +2936,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
           }
           for (const segment of "segments" in shaped ? shaped.segments() : [{line: shaped, left: 0, end: byteOffsets[end]!}]) {
-            drawDocxBidiLine(doc, page, segment.line, lineLeft + segment.left, y, size, textOriginOffset, bodyFit && !!bodyTextOriginOffset, bodySelection && segment.line.glyphs.every(glyph => !glyph.cluster && glyph.paintIndex === undefined)
+            drawDocxBidiLine(doc, page, segment.line, lineLeft + segment.left, y, size, glyphOriginOffset, bodyFit && !!bodyTextOriginOffset, bodySelection && segment.line.glyphs.every(glyph => !glyph.cluster && glyph.paintIndex === undefined)
               ? {bottom: Math.round((y - descent) * 20) / 20, top: Math.round((y + ascent) * 20) / 20} : undefined,
               continuationUri && segment.end >= byteOffsets[end]! ? {uri: continuationUri, right: Math.round((left() + contentWidth()) * 20) / 20 + 0.057} : undefined, bodySelection ? addBodyLink : undefined);
             for (const object of segment.line.equations) paintMath(object.math, lineLeft + segment.left + object.x);
@@ -2955,6 +2956,28 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const finishLink = () => {
             if (link) addBodyLink({uri: link.uri, rect: bodySelection ? [Math.round(link.left * 20) / 20 - 0.007, Math.round((y - descent) * 20) / 20, Math.round(link.right * 20) / 20 + 0.057, Math.round((y + ascent) * 20) / 20] : [link.left, y - descent, link.right, y + ascent]});
             link = undefined;
+          };
+          // NBSP common underlines retain their logical origin only within
+          // the current visual line and matching contiguous paint selection.
+          let rtfUnderlineIndex = styleIndex, rtfUnderlineEnd = 0, rtfUnderlineOrigin = 0;
+          const rtfUnderlineOffset = (active: typeof styles[number]) => {
+            if (!rtf || !bodyGlyphOriginOffset || active.rotation) return 0;
+            if (active.underline !== 1 && active.underline !== 2 && active.underline !== 4) return bodyGlyphOriginOffset;
+            const from = Math.max(start, active.start);
+            if (from < rtfUnderlineEnd) return rtfUnderlineOrigin;
+            while (styles[rtfUnderlineIndex] && styles[rtfUnderlineIndex]!.end <= from) rtfUnderlineIndex++;
+            let selected = styles[rtfUnderlineIndex]!;
+            rtfUnderlineEnd = Math.min(end, selected.end);
+            while (rtfUnderlineEnd < end && styles[rtfUnderlineIndex + 1]?.start === rtfUnderlineEnd
+              && sameDocxRunProperties(active, styles[rtfUnderlineIndex + 1])) {
+              selected = styles[++rtfUnderlineIndex]!;
+              rtfUnderlineEnd = Math.min(end, selected.end);
+            }
+            rtfUnderlineOrigin = bodyGlyphOriginOffset;
+            for (let position = from; position < rtfUnderlineEnd; position++) {
+              if (text[position] === "\u00a0") {rtfUnderlineOrigin = 0; break;}
+            }
+            return rtfUnderlineOrigin;
           };
           // CheckSpecialUnderline clips its selection to the current line.
           const localUnderline = uniformUnderline && !(controlUnderline && underlineStyle?.underline === 1
@@ -3011,6 +3034,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           let underlineFontEnd = -1;
           let underlineFont: ReturnType<typeof docxEmbeddedFont> | undefined;
           const drawUnderline = (options: Parameters<typeof page.drawLine>[0], baseline: number, style: typeof styles[number], underlineSize: number, local: boolean, width = options.x2 - options.x1) => {
+            if (rtf) {
+              const origin = rtfUnderlineOffset(style);
+              options = {...options, x1: options.x1 + origin, x2: options.x2 + origin};
+            }
             // CheckSpecialUnderline keeps the normal portion's font and baseline
             // across equivalent superscript portions; CalcEsc only raises glyphs.
             if (commonUnderlines.get(style) && !wordSpacing) {
@@ -3097,7 +3124,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             joinedStrike = undefined;
           };
           const drawStrike = (style: typeof styles[number], left: number, right: number, width: number, size: number, rise: number, paint: ReturnType<typeof rgb>, physicalWidth?: number) => {
-            const local = style.noteLabel && style.strike === true || bodyPaint && !!glyphOriginOffset && !style.characterSpacing && !style.rotation;
+            if (rtf && !style.rotation) { left += bodyGlyphOriginOffset; right += bodyGlyphOriginOffset; }
+            const local = style.noteLabel && style.strike === true || bodyPaint && !!(rtf ? textOriginOffset : glyphOriginOffset) && !style.characterSpacing && !style.rotation;
             const device = local && (style.noteLabel && style.strike === true || bodyPaint && !!textOriginOffset && (!style.verticalAlign || style.citationSize !== undefined && style.strike === true) && !style.smallCaps && !style.emphasis && !wordSpacing);
             const join = style.strike === "/" || style.strike === "X" || bodyPaint && !block.pagePosition && !style.characterSpacing && !style.rotation && (!style.autoKerning || rtf)
               && !style.verticalAlign && !style.smallCaps && !style.emphasis && !wordSpacing;
@@ -3106,10 +3134,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             else joinedStrike = {style, left, right, width: physicalWidth ?? width, size, rise, paint, local, device, physical: physicalWidth !== undefined};
             if (!join) finishStrike();
           };
-          let patternUnderline: {style: typeof styles[number]; left: number; right: number; portionLeft: number; width: number; size: number; rise: number; paint: ReturnType<typeof rgb>} | undefined;
+          let patternUnderline: {style: typeof styles[number]; left: number; right: number; portionLeft: number; width: number; size: number; rise: number; paint: ReturnType<typeof rgb>; origin: number} | undefined;
           const finishPatternUnderline = () => {
             if (!patternUnderline) return;
-            const {style, left, right, width, size, rise, paint} = patternUnderline;
+            const {style, left: logicalLeft, right: logicalRight, width, size, rise, paint, origin} = patternUnderline;
+            const left = logicalLeft + origin, right = logicalRight + origin;
             const color = style.underlineColor;
             const local = localUnderline || isolatedUnderlines.has(style) && !wordSpacing;
             const pattern = docxPatternUnderline(style.underline!, local ? 0 : left, style.noteLabel ? (local ? 0 : left) + Math.trunc(width * 10 + 1e-9) / 10 : local ? deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : right - left : right, local ? 0 : y + rise, size, style.bold, !!style.italic, style.fontFamily);
@@ -3129,7 +3158,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             // hard blanks and other explicit boundaries still finish it below.
             if (patternUnderline && (patternUnderline.style !== style || patternUnderline.size !== size || patternUnderline.rise !== rise || (patternUnderline.portionLeft !== portionLeft || !endnotePaint) && Math.abs(patternUnderline.right - left) > 0.001)) finishPatternUnderline();
             if (patternUnderline) { patternUnderline.right = right; patternUnderline.width += width; }
-            else patternUnderline = {style, left, right, portionLeft, width, size, rise, paint};
+            else patternUnderline = {style, left, right, portionLeft, width, size, rise, paint, origin: rtfUnderlineOffset(style)};
           };
           // PDF glyph widths are truncated; the next styled portion and its
           // background still use the font's full layout advances.
@@ -5223,7 +5252,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
     } else if (value) blocks.push({kind: "paragraph", text: value, pageSize, lineSpacing, keepLines, keepNext, widowControl, indent: pdf || html || editable === "docx" || editable === "odt" ? {left: leftIndent / 20, firstLine: firstLineIndent / 20, right: rightIndent / 20} : undefined, alignment, spaceBefore, spaceAfter,
       // RTF hyperlink ownership ends a Writer layout portion even when its
       // font properties are unchanged. Reuse the PDF painter's portion cursor.
-      ...(pdf ? {portionBoundaries: styles.filter((style, index) => index > 0 && styles[index - 1]!.uri !== style.uri).map(style => style.start)} : {}),
+      ...(pdf ? {bodyGlyphOriginOffset: 0.1, portionBoundaries: styles.filter((style, index) => index > 0 && styles[index - 1]!.uri !== style.uri).map(style => style.start)} : {}),
       styles: styles.filter(style => style.start < value.length).map(style => ({...style, end: Math.min(style.end, value.length)}))});
     text = ""; styles = [];
   };

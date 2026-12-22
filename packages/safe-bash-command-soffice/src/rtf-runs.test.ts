@@ -115,7 +115,9 @@ for (const mode of ["sync", "async", "command"] as const) {
       const glyph = glyphs[index]!;
       if (glyph.unicode !== "W" && glyph.unicode !== "i") continue;
       const width = glyph.fontName === "LiberationMono" ? 600 : glyph.unicode === "W" ? 944 : glyph.fontName === "LiberationSerif" ? 278 : 222;
-      assert.ok(Math.abs(glyphs[index + 1]!.matrix[4] - glyph.matrix[4] - width * 12 / 1000) < 0.02);
+      // Remove only the body device origin before the existing width check.
+      const logicalX = (x: number) => Math.round((x - 0.1) * 1e9) / 1e9;
+      assert.ok(Math.abs(logicalX(glyphs[index + 1]!.matrix[4]) - logicalX(glyph.matrix[4]) - width * 12 / 1000) < 0.02);
     }
   });
 }

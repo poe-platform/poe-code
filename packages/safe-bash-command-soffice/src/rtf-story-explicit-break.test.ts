@@ -58,8 +58,8 @@ for (const spaces of [1, 3]) it(`ends ${kind} ${underline} before ${spaces} trai
   for (const path of paths) {
     const start = path.segments[0]!, end = path.segments.at(-1)!;
     assert.ok(start.kind === "move" && "x" in end);
-    assert.ok(Math.abs(start.x - 72) < 0.05);
-    assert.ok(Math.abs(end.x - (underline === "ul" ? 141.4 : 144.9)) < 0.2, `underline ends at ${end.x}`);
+    assert.ok(Math.abs(start.x - (kind === "body" ? 72.1 : 72)) < 0.05);
+    assert.ok(Math.abs(end.x - ((underline === "ul" ? 141.4 : 144.9) + (kind === "body" ? 0.1 : 0))) < 0.2, `underline ends at ${end.x}`);
   }
   if (kind !== "body") assert.equal(glyphs.filter(g => g.unicode === " ").length, spaces, "authored blanks remain in the PDF");
 });

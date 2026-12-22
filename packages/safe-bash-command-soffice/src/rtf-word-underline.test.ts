@@ -36,11 +36,11 @@ async function convert(source: string, mode: typeof modes[number] | "file" | "as
 }
 
 // Recorded LibreOffice WASM 24.8.8.0.0: word strokes use logical layout
-// spans, independently of glyph paint. The existing RTF x origin is 0.1pt lower.
+// spans, independently of glyph endpoints, at the same device paint origin.
 for (const mode of modes) it(`matches recorded RTF body word-stroke spans (${mode})`, async () => {
   const actual = await convert(prefix + "\\pard \\f0\\fs48 Before {\\ulw Two   Words} After\\par}", mode);
   assert.equal(actual.paths.length, 2);
-  for (const [index, [left, right]] of [[148.95, 192.95], [224.95, 293.85]].entries()) {
+  for (const [index, [left, right]] of [[149.05, 193.05], [225.05, 293.95]].entries()) {
     const line = actual.paths[index]!, [start, end] = line.segments;
     assert.ok(start?.kind === "move" && end?.kind === "line");
     assert.ok(Math.abs(start.x - left!) < 0.001, `${start.x} vs ${left}`);
@@ -73,7 +73,7 @@ for (const mode of modes) for (const [id, starts, widths, y, thickness] of [
   for (const [index, line] of actual.paths.entries()) {
     const [start, end] = line.segments;
     assert.ok(start?.kind === "move" && end?.kind === "line");
-    assert.ok(Math.abs(start.x - (starts[index]! - 0.1)) < 0.001, `${start.x} vs ${starts[index]! - 0.1}`);
+    assert.ok(Math.abs(start.x - starts[index]!) < 0.001, `${start.x} vs ${starts[index]!}`);
     assert.ok(Math.abs(end.x - start.x - widths[index]!) < 0.001, `${end.x - start.x} vs ${widths[index]}`);
     assert.ok(Math.abs(start.y - y) < 0.001);
     assert.equal(end.y, start.y);

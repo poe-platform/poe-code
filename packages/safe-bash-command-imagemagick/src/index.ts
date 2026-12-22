@@ -13545,14 +13545,16 @@ async function remapStoredImageList(stack: StoredImageStack, backend: CompareFil
 // Compare the first frame with an empty canvas to trim its transparent margins.
 // Crop restoring frames here so the encoder also receives consistent first-frame bounds.
 function* optimizeFrameRectanglesSteps(stack: RgbaImage[], fuzz: number, optimize: boolean): Generator<void, void, void> {
+    // Index -1 is the empty canvas restored by the first Previous disposal.
     const restoredCanvases = new Map<number, number>();
-    for (let n = 2; n < stack.length; n++) {
+    for (let n = optimize ? 2 : 1; n < stack.length; n++) {
         const current = stack[n]!, previous = stack[n - 1]!;
         const restoredIndex = restoredCanvases.get(n - 1) ?? n - 2;
-        const restored = stack[restoredIndex]!;
-        if ([current, previous, restored].some(frame => frame.width !== current.width || frame.height !== current.height ||
+        const restored = restoredIndex < 0 ? { ...previous, width: 0, height: 0 } : stack[restoredIndex]!;
+        if (n > 1 && [current, previous, ...(restoredIndex < 0 ? [] : [restored])].some(frame => frame.width !== current.width || frame.height !== current.height ||
             typeof frame.disposal === "number" && frame.disposal > 1)) continue;
-        const restoring = shouldRestorePrevious(restored, previous, current, fuzz);
+        const restoring = n === 1 ? initialFrameRestoreBounds(previous, current, fuzz, false)
+            : shouldRestorePrevious(restored, previous, current, fuzz);
         let next = restoring.next();
         while (!next.done) {
             if (!next.value) { yield; next = restoring.next(); }
@@ -13570,7 +13572,7 @@ function* optimizeFrameRectanglesSteps(stack: RgbaImage[], fuzz: number, optimiz
         const restoreCurrent = restoredCanvases.has(n + 1) || n === stack.length - 1 && restoredCanvases.has(n);
         let current = stack[n]!;
         const previousIndex = restoredCanvases.get(n) ?? n - 1;
-        const previous = n > 0 ? stack[previousIndex]! : { ...current, width: 0, height: 0 };
+        const previous = previousIndex >= 0 ? stack[previousIndex]! : { ...current, width: 0, height: 0 };
         const disposalArea = clearingArea;
         clearingArea = undefined;
         const predecessor = previousIndex > 0 ? stack[restoredCanvases.get(previousIndex) ?? previousIndex - 1] : undefined;
@@ -13627,24 +13629,6 @@ function* optimizeFrameRectanglesSteps(stack: RgbaImage[], fuzz: number, optimiz
             area = { left, top, width: Math.max(disposalArea.left + disposalArea.width, background.area.left + background.area.width) - left,
                 height: Math.max(disposalArea.top + disposalArea.height, background.area.top + background.area.height) - top };
         }
-        if (!restoreCurrent && n === 1 && area && current.hasAlpha && !optimize) {
-            const restoring = initialFrameRestoreBounds(previous, current, fuzz, false);
-            let back = restoring.next();
-            while (!back.done) {
-                if (!back.value) { yield; back = restoring.next(); }
-                else {
-                    const { image, position, length, hue } = back.value;
-                    const source = image ? current : previous;
-                    back = restoring.next(hue ? source.hueSamples?.subarray(position, position + length) : (source.evaluateSamples ?? source.data16 ?? source.data).subarray(position, position + length));
-                }
-            }
-            if (back.value) {
-                stack[n - 1] = { ...previous, disposal: 3 };
-                current = { ...current, disposal: n === stack.length - 1 ? 3 : 1 };
-                area = back.value;
-                stack[n] = current;
-            }
-        }
         if (!area) {
             // An empty difference is a transparent pause, not a crop of an opaque pixel.
             const color = optimize ? { r: 0, g: 0, b: 0 } : current.backgroundColor ?? { r: 255, g: 255, b: 255 };
@@ -13662,14 +13646,16 @@ function* optimizeFrameRectanglesSteps(stack: RgbaImage[], fuzz: number, optimiz
 }
 
 async function optimizeStoredFrameRectangles(stack: StoredImageStack, backend: CompareFileSession, signal: AbortSignal, fuzz: number, optimize: boolean): Promise<void> {
+    // Index -1 is the empty canvas restored by the first Previous disposal.
     const restoredCanvases = new Map<number, number>();
-    for (let n = 2; n < stack.length; n++) {
+    for (let n = optimize ? 2 : 1; n < stack.length; n++) {
         const current = (await stack.get(n))!, previous = (await stack.get(n - 1))!;
         const restoredIndex = restoredCanvases.get(n - 1) ?? n - 2;
-        const restored = (await stack.get(restoredIndex))!;
-        if ([current, previous, restored].some(frame => frame.width !== current.width || frame.height !== current.height ||
+        const restored = restoredIndex < 0 ? { ...previous, width: 0, height: 0 } : (await stack.get(restoredIndex))!;
+        if (n > 1 && [current, previous, ...(restoredIndex < 0 ? [] : [restored])].some(frame => frame.width !== current.width || frame.height !== current.height ||
             typeof frame.disposal === "number" && frame.disposal > 1)) continue;
-        const restoring = shouldRestorePrevious(restored, previous, current, fuzz);
+        const restoring = n === 1 ? initialFrameRestoreBounds(previous, current, fuzz, false)
+            : shouldRestorePrevious(restored, previous, current, fuzz);
         let next = restoring.next();
         while (!next.done) {
             if (!next.value) { await yieldTurn(signal); next = restoring.next(); }
@@ -13690,7 +13676,7 @@ async function optimizeStoredFrameRectangles(stack: StoredImageStack, backend: C
         const restoreCurrent = restoredCanvases.has(n + 1) || n === stack.length - 1 && restoredCanvases.has(n);
         let current = (await stack.get(n))!;
         const previousIndex = restoredCanvases.get(n) ?? n - 1;
-        const previous = n > 0 ? (await stack.get(previousIndex))! : { ...current, width: 0, height: 0 };
+        const previous = previousIndex >= 0 ? (await stack.get(previousIndex))! : { ...current, width: 0, height: 0 };
         const disposalArea = clearingArea;
         clearingArea = undefined;
         const predecessor = previousIndex > 0 ? await stack.get(restoredCanvases.get(previousIndex) ?? previousIndex - 1) : undefined;
@@ -13751,28 +13737,6 @@ async function optimizeStoredFrameRectangles(stack: StoredImageStack, backend: C
             const left = Math.min(disposalArea.left, background.area.left), top = Math.min(disposalArea.top, background.area.top);
             area = { left, top, width: Math.max(disposalArea.left + disposalArea.width, background.area.left + background.area.width) - left,
                 height: Math.max(disposalArea.top + disposalArea.height, background.area.top + background.area.height) - top };
-        }
-        if (!restoreCurrent && n === 1 && area && current.hasAlpha && !optimize) {
-            const restoring = initialFrameRestoreBounds(previous, current, fuzz, false);
-            let back = restoring.next();
-            while (!back.done) {
-                if (!back.value) { await yieldTurn(signal); back = restoring.next(); }
-                else {
-                    const { image, position, length, hue } = back.value;
-                    const source = image ? current : previous;
-                    const data = hue ? source.storedHueSamples === undefined ? undefined : new Float64Array((await backend.storage.read(source.storedHueSamples + position * 8, length * 8)).slice().buffer) : source.storedEvaluateSamples !== undefined
-                        ? new Float64Array((await backend.storage.read(source.storedEvaluateSamples + position * 8, length * 8)).slice().buffer) : source.storedData16
-                        ? new Uint16Array((await backend.storage.read(source.storedData16.position + position * 2, length * 2)).slice().buffer)
-                        : await backend.storage.read(source.position + position, length);
-                    back = restoring.next(data);
-                }
-            }
-            if (back.value) {
-                await stack.set(n - 1, { ...previous, disposal: 3 });
-                current = { ...current, disposal: n === stack.length - 1 ? 3 : 1 };
-                area = back.value;
-                await stack.set(n, current);
-            }
         }
         if (!area) {
             const color = optimize ? { r: 0, g: 0, b: 0 } : current.backgroundColor ?? { r: 255, g: 255, b: 255 };

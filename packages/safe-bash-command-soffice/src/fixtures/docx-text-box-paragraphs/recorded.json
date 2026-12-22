@@ -1,0 +1,92 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "baselineAdvance": 13.8,
+  "font": "LiberationSans",
+  "fontSize": 12,
+  "color": [
+    0,
+    0.4,
+    0.8
+  ],
+  "cases": [
+    {
+      "name": "page-double",
+      "sha256": "00b1b7690032432237b2daa4336cff3dd69079a888a76721814684774e083c46",
+      "paragraphs": [
+        "BOX FIRST",
+        "BOX SECOND"
+      ]
+    },
+    {
+      "name": "paragraph-double",
+      "sha256": "00b1b7690032432237b2daa4336cff3dd69079a888a76721814684774e083c46",
+      "paragraphs": [
+        "BOX FIRST",
+        "BOX SECOND"
+      ]
+    },
+    {
+      "name": "inline-double",
+      "sha256": "ea757e6bcd94759719f2345da6bb45002c8e01da83ca99388643181f2cd2e6ba",
+      "paragraphs": [
+        "BOX FIRST",
+        "BOX SECOND"
+      ]
+    },
+    {
+      "name": "page-single",
+      "sha256": "5c7159842de2f9960d310e8902a6f3e59c06e84465638dfd1f5ac8da9bd1cb33",
+      "paragraphs": [
+        "BOX FIRST"
+      ]
+    },
+    {
+      "name": "paragraph-single",
+      "sha256": "5c7159842de2f9960d310e8902a6f3e59c06e84465638dfd1f5ac8da9bd1cb33",
+      "paragraphs": [
+        "BOX FIRST"
+      ]
+    },
+    {
+      "name": "inline-single",
+      "sha256": "bebac5eb7dd222befa9d8f5b6641ccf4b5a29312a0bb6444e8d2698c5162f3b3",
+      "paragraphs": [
+        "BOX FIRST"
+      ]
+    },
+    {
+      "name": "no-frame",
+      "sha256": "570772285c7f7ee9cbbc73d6339a384ade308d9389acdefd7a90e20d84fc8c8c",
+      "paragraphs": []
+    },
+    {
+      "name": "body-text",
+      "sha256": "07d025f70f8a0365bef888da469906c6d7065fef74855da48e9e35d17a0db926",
+      "paragraphs": [
+        "BOX FIRST",
+        "BOX SECOND"
+      ]
+    },
+    {
+      "name": "page-softbreak",
+      "sha256": "f0ec1681cf6d0cc8fcbca7f84aa366a1e3edd4202dbd1f57a64b1a1f4d52b377",
+      "paragraphs": [
+        "BOX FIRST\nBOX SECOND"
+      ]
+    },
+    {
+      "name": "paragraph-softbreak",
+      "sha256": "f0ec1681cf6d0cc8fcbca7f84aa366a1e3edd4202dbd1f57a64b1a1f4d52b377",
+      "paragraphs": [
+        "BOX FIRST\nBOX SECOND"
+      ]
+    },
+    {
+      "name": "inline-softbreak",
+      "sha256": "cfe09f0f18e84f4c154ff695e1fac181bee434df775e545bd386209e4399b69e",
+      "paragraphs": [
+        "BOX FIRST\nBOX SECOND"
+      ]
+    }
+  ]
+}

@@ -3408,7 +3408,16 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               if (inline || paragraphPictures === "all") continue;
             }
             if (item.first > first + 1) yield {element: {...block, open: first, end: item.first}, pageBreak: undefined};
-            yield {element: {...block, open: item.first - 1, end: item.end + 1}, pageBreak: undefined};
+            let textBox = false;
+            if (name === "pict") for await (const box of xml.elements(item.open + 1, item.end, ["txbxContent"])) {
+              // Keep authored paragraphs as separate retained blocks. A line
+              // break would render two lines but flatten editable paragraph structure.
+              for await (const paragraph of xml.elements(box.open + 1, box.end, ["p"], true)) {
+                textBox = true;
+                yield {element: paragraph, pageBreak: undefined};
+              }
+            }
+            if (!textBox) yield {element: {...block, open: item.first - 1, end: item.end + 1}, pageBreak: undefined};
             first = item.end;
           }
           if (pending) {
@@ -3462,7 +3471,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 if (emptyEndnote) break;
               }
             }
-            if (value.size || value.formText || documentBlocks?.preserveTextCase && (value.hiddenAssignment || value.variableReference) || emptyEndnote || value.comments?.size || value.bookmarks?.size || list || plainText ||
+            if (value.size || element.first !== block.first || value.formText || documentBlocks?.preserveTextCase && (value.hiddenAssignment || value.variableReference) || emptyEndnote || value.comments?.size || value.bookmarks?.size || list || plainText ||
               html && !(await xml.elements(block.open + 1, block.end, ["bookmarkStart", "inline"], true).next()).done) {
               const inherited = await runProperties?.runs.get(BigInt(block.name.start)) ?? 0n;
               const marker = documentBlocks && list?.marker && (list.caps ?? Boolean(inherited & 1n))
@@ -3566,6 +3575,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 await documentBlocks.addFootnotes(segmentNotes);
                 if (value.comments?.size) await comments.attach(documentBlocks.snapshot().count, value.comments, prefix.length, marked.size);
                 if (value.bookmarks?.size) await bookmarks.attach(documentBlocks.snapshot().count, value.bookmarks, prefix.length);
+                if (element.first !== block.first) {
+                  const index = documentBlocks.snapshot().count;
+                  await documentBlocks.setParagraphSpacing(index, index, undefined, spaceAfter ?? 0);
+                }
                 await documentBlocks.paragraph(marked, paragraphHeading, value.styles, prefix.length, alignment, indent, tabStops);
                 if (indent) indent = {...indent, firstLine: 0};
               }

@@ -38,7 +38,8 @@ it(`preserves standalone VML labels: ${sample.id} (${route})`, async () => {
       assert.ok(run.every(glyph => glyph.fontName.split("+").at(-1) === sample.boxFont.name && glyph.fontSize === sample.boxFont.size));
       for (const glyph of run) assert.deepEqual(glyph.color, {r: 0, g: 0.4, b: 0.8});
     }
-    // The retained route currently flattens frame paragraphs.
+    const firstBox = glyphs[text.indexOf("BOX FIRST")]!, secondBox = glyphs[text.indexOf("BOX SECOND")]!;
+    assert.ok(Math.abs(firstBox.baselineY - secondBox.baselineY - 13.8) < 0.01, String(firstBox.baselineY - secondBox.baselineY));
     if (route === "sync") {
       const lines = new Map<number, string>();
       for (const glyph of glyphs) lines.set(glyph.baselineY, (lines.get(glyph.baselineY) ?? "") + glyph.unicode);

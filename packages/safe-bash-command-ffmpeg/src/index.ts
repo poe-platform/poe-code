@@ -1101,7 +1101,8 @@ async function* lavfiSteps(
       t.type === "video"
         ? { ...t, duration: Math.round(frameCount / fps * t.timescale), samples: [], decodedVideoFrames: frames,
           // Generated frames do not inherit the synthetic H.264 track's chroma siting.
-          codecDescriptions: t.codecDescriptions.map(codec => ({ ...codec, sarWidth, sarHeight, chromaLocation: undefined })) }
+          codecDescriptions: t.codecDescriptions.map(codec => ({ ...codec, sarWidth, sarHeight, chromaLocation: undefined,
+            colorRange: filterName === "smptebars" ? "tv" : codec.colorRange })) }
         : t
     )
   };

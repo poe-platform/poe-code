@@ -63,8 +63,17 @@ it("reports interlaced field order and paired timestamps downstream", async () =
   }
 });
 
+it("accepts default and named linear filtering for gray frames", async () => {
+  const input = Buffer.from([16, 229, 223, 217, 181, 175, 169, 163]);
+  for (const filter of ["interlace", "interlace=tff:linear", "interlace=lowpass=1"]) {
+    const { result, stderr, output } = await run(input, 1, 4, filter);
+    assert.equal(result.exitCode, 0, stderr);
+    assert.deepEqual(output, Buffer.from([69, 173, 224, 164]));
+  }
+});
+
 it("rejects unsupported interlace options without replacing output", async () => {
-  for (const argument of ["scan=wrong:lowpass=off", "scan=2:lowpass=off", "lowpass=linear", "lowpass=complex", "unknown=0", "tff:off:extra"]) {
+  for (const argument of ["scan=wrong:lowpass=off", "scan=2:lowpass=off", "lowpass=complex", "lowpass=-1", "unknown=0", "tff:off:extra"]) {
     const { result, stderr, output } = await run(Buffer.alloc(8), 2, 2, `interlace=${argument}`);
     assert.notEqual(result.exitCode, 0);
     assert.ok(stderr.includes("interlace:"), stderr);

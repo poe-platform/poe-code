@@ -5,7 +5,7 @@ export async function maskedthreshold(
   main: MediaVideoFrame[], reference: MediaVideoFrame[],
   argument: string, budget: MediaBudgetTracker, signal?: AbortSignal
 ): Promise<MediaVideoFrame[]> {
-  const options = { threshold: 1, planes: 15 };
+  const options = { threshold: 1, planes: 15, difference: false };
   const parts = argument ? argument.split(":") : [];
   if (parts.at(-1) === "") parts.pop();
   for (const [index, part] of parts.entries()) {
@@ -13,7 +13,8 @@ export async function maskedthreshold(
     const key = separator < 0 ? ["threshold", "planes", "mode"][index] : part.slice(0, separator).trim();
     const text = (separator < 0 ? part : part.slice(separator + 1)).trim();
     if (key === "mode") {
-      if (text !== "abs" && text !== "0") throw new Error("maskedthreshold: only absolute mode is supported");
+      if (!["abs", "0", "diff", "1"].includes(text)) throw new Error("maskedthreshold: invalid mode");
+      options.difference = text === "diff" || text === "1";
       continue;
     }
     if (key !== "threshold" && key !== "planes") {
@@ -61,7 +62,9 @@ export async function maskedthreshold(
           if (offset % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
           const position = base + offset;
           const source = native.pixels[position]!, reference = comparison[position]!;
-          const value = selected && Math.abs(source - reference) <= options.threshold ? source : reference;
+          const value = !selected ? reference : options.difference
+            ? reference - source <= options.threshold ? Math.max(0, reference - options.threshold) : source
+            : Math.abs(source - reference) <= options.threshold ? source : reference;
           pixels[base + offset] = value;
           if (planes === 1) {
             data[offset * 4] = data[offset * 4 + 1] = data[offset * 4 + 2] = value;

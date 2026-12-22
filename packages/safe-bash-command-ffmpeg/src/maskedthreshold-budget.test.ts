@@ -34,19 +34,19 @@ it("defaults to an absolute threshold of one for grayscale", async () => {
     101, 101, 101, 255, 100, 100, 100, 255]);
 });
 
-for (const format of [5, 8]) it(`reserves outputs and bounded conversion scratch (${format})`, async () => {
+for (const mode of ["abs", "diff"]) for (const format of [5, 8]) it(`reserves outputs and bounded conversion scratch (${mode}, ${format})`, async () => {
   const input = frame(128, 128, format);
   const retained = input.data.length + input.native.pixels.length;
   const scratch = format === 5 ? 4096 * 14 + 128 : 0;
   const peak = 2 * retained + scratch;
   for (const maxMemoryBytes of [retained - 1, peak - 1]) {
     const budget = new MediaBudgetTracker({ maxMemoryBytes });
-    await assert.rejects(maskedthreshold([input, input], [input, input], "", budget),
+    await assert.rejects(maskedthreshold([input, input], [input, input], `mode=${mode}`, budget),
       { limitName: "maxMemoryBytes" });
     assert.equal(budget.getStats().currentMemoryBytes, 0);
   }
   const budget = new MediaBudgetTracker({ maxMemoryBytes: peak });
-  const output = await maskedthreshold([input, input], [input, input], "", budget);
+  const output = await maskedthreshold([input, input], [input, input], `mode=${mode}`, budget);
   assert.equal(budget.getStats().peakMemoryBytes, peak);
   assert.equal(budget.getStats().currentMemoryBytes, 2 * retained);
   assert.equal(budget.getStats().decodedFrames, 2);
@@ -64,7 +64,7 @@ it("charges frame and pixel work before allocating", async () => {
 
 it("releases outputs and scratch when CPU limits or cancellation interrupt work", async () => {
   const input = frame();
-  for (const planes of [0, 7]) for (const stop of [3, 8, 15, 22]) for (const cancel of [false, true]) {
+  for (const mode of ["abs", "diff"]) for (const planes of [0, 7]) for (const stop of [3, 8, 15, 22]) for (const cancel of [false, true]) {
     const budget = new MediaBudgetTracker(), controller = new AbortController(), reason = new Error("stop maskedthreshold");
     let checks = 0;
     budget.checkCpu = () => {
@@ -73,7 +73,7 @@ it("releases outputs and scratch when CPU limits or cancellation interrupt work"
         else throw reason;
       }
     };
-    await assert.rejects(maskedthreshold([input, input], [input, input], `planes=${planes}`, budget, controller.signal),
+    await assert.rejects(maskedthreshold([input, input], [input, input], `planes=${planes}:mode=${mode}`, budget, controller.signal),
       error => error === reason);
     assert.equal(budget.getStats().currentMemoryBytes, 0);
   }
@@ -93,7 +93,7 @@ it("yields for cancellation during a large frame", async () => {
 
 it("rejects invalid options and mismatched inputs", async () => {
   const input = frame(4, 4);
-  for (const option of ["threshold=", "threshold=-1", "threshold=65536", "threshold=NaN", "threshold=1.5", "mode=diff", "mode=1",
+  for (const option of ["threshold=", "threshold=-1", "threshold=65536", "threshold=NaN", "threshold=1.5", "mode=invalid", "mode=2",
     "planes=1.5", "planes=16", "unknown=1"]) {
     await assert.rejects(maskedthreshold([input], [input], option, new MediaBudgetTracker()), /maskedthreshold:/);
   }
@@ -104,4 +104,18 @@ it("rejects invalid options and mismatched inputs", async () => {
     await assert.rejects(maskedthreshold([input], other, "", budget), /maskedthreshold:/);
     assert.equal(budget.getStats().currentMemoryBytes, 0);
   }
+});
+
+for (const mode of ["diff", "1"]) it(`applies signed differences and saturation with mode=${mode}`, async () => {
+  const main = frame(8, 1), reference = frame(8, 1);
+  for (let plane = 0; plane < 3; plane++) {
+    main.native.pixels.set([91, 92, 93, 108, 109, 255, 0, 0], plane * 8);
+    reference.native.pixels.set([100, 100, 100, 100, 100, 0, 7, 8], plane * 8);
+  }
+  const original = main.native.pixels.slice();
+  const [output] = await maskedthreshold([main], [reference], `8:5:${mode}`, new MediaBudgetTracker());
+  assert.deepEqual([...output!.native!.pixels], [91, 92, 92, 92, 92, 0, 0, 0,
+    100, 100, 100, 100, 100, 0, 7, 8, 91, 92, 92, 92, 92, 0, 0, 0]);
+  assert.deepEqual(main.native.pixels, original);
+  assert.deepEqual(output!.data, scaleVideoPicture(output!, main.width, main.height));
 });

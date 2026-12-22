@@ -1,0 +1,251 @@
+[
+  {
+    "size": 24,
+    "input": "eJzt0gnWczoAAFC0iuBDQqJpRY0xKzWU7H9f/9vGO6dbuOdyd8Rzt461SOQ1mpz6cgCNsN0J01vuSINNPfPcpxC8P1ed86euS7tkTzbYAfSt9NtWttlZR4hkQoEw3GuAlrKQyrYPrggviHW+yVhvXlx5xNtdzmZKwmKVnkpvckt7O2KJ8AsfiTtFt2KcPmSHykO1gxcnpxF4oktV1PrI/KiVMXSIgeGilqm4K85Y4sWNampczkr5xMFq60OuV8dMb+BBjMtGoREJvoEkirvBZx5k98PQwiU1KxHvganG3mvO9he5zvOEu6JR3ohkfeOtsTt1PQxqs9gklk2u33gRXF51+8HYq/G4UixWc9+7JwkSIwHWSsTGYKcOzUABn0SRNIIink175Q2yBYonr82/d2tWvcL+wOXQtf9crEyhEQ4bfi1spz+IhO/eRnetWzOiZBzdYPoKCogXndIlr1MSGaAMc2bppYqXo5HCm5+fPDX86nvk4ePxF0PWh+F2grJ0RxS7VPZRLKDBZK3hTwcqs77cJZZmniPYrDixtxkDhHHJknovv+OhyW8dwbQPOBwSOcKkHZdCVyQ3i9rz9m1TS3pMn0eZd31Vs+3kvz+/P78/vz+/P78//8M//wB7wQiI",
+    "cases": [
+      {
+        "mode": "absent",
+        "filter": "cropdetect=mode=mvedges:round=2:skip=0:low=0.26:high=0.28:mv_threshold=0,metadata=mode=print",
+        "rectangle": [
+          0,
+          23,
+          0,
+          23,
+          24,
+          24,
+          0,
+          0
+        ],
+        "reports": [
+          "x1:0 x2:23 y1:0 y2:23 w:24 h:24 x:0 y:0 pts:0 t:0.000000 limit:0.094118 crop=24:24:0:0",
+          "x1:0 x2:23 y1:0 y2:23 w:24 h:24 x:0 y:0 pts:1 t:0.250000 limit:0.094118 crop=24:24:0:0",
+          "x1:0 x2:23 y1:0 y2:23 w:24 h:24 x:0 y:0 pts:2 t:0.500000 limit:0.094118 crop=24:24:0:0",
+          "x1:0 x2:23 y1:0 y2:23 w:24 h:24 x:0 y:0 pts:3 t:0.750000 limit:0.094118 crop=24:24:0:0"
+        ]
+      },
+      {
+        "mode": "baseline",
+        "filter": "mestimate=mb_size=8:search_param=4,cropdetect=mode=mvedges:round=2:skip=0:low=0:high=0.28:mv_threshold=0,metadata=mode=print",
+        "rectangle": [
+          0,
+          23,
+          0,
+          23,
+          24,
+          24,
+          0,
+          0
+        ],
+        "reports": [
+          "x1:0 x2:23 y1:0 y2:23 w:24 h:24 x:0 y:0 pts:0 t:0.000000 limit:0.094118 crop=24:24:0:0",
+          "x1:0 x2:23 y1:0 y2:23 w:24 h:24 x:0 y:0 pts:1 t:0.250000 limit:0.094118 crop=24:24:0:0",
+          "x1:0 x2:23 y1:0 y2:23 w:24 h:24 x:0 y:0 pts:2 t:0.500000 limit:0.094118 crop=24:24:0:0"
+        ]
+      },
+      {
+        "mode": "low",
+        "filter": "mestimate=mb_size=8:search_param=4,cropdetect=mode=mvedges:round=2:skip=0:low=0.26:high=0.28:mv_threshold=0,metadata=mode=print",
+        "rectangle": [
+          3,
+          23,
+          0,
+          23,
+          20,
+          24,
+          4,
+          0
+        ],
+        "reports": [
+          "x1:3 x2:23 y1:0 y2:23 w:20 h:24 x:4 y:0 pts:0 t:0.000000 limit:0.094118 crop=20:24:4:0",
+          "x1:3 x2:23 y1:0 y2:23 w:20 h:24 x:4 y:0 pts:1 t:0.250000 limit:0.094118 crop=20:24:4:0",
+          "x1:3 x2:23 y1:0 y2:23 w:20 h:24 x:4 y:0 pts:2 t:0.500000 limit:0.094118 crop=20:24:4:0"
+        ]
+      },
+      {
+        "mode": "high",
+        "filter": "mestimate=mb_size=8:search_param=4,cropdetect=mode=mvedges:round=2:skip=0:low=0:high=0.9:mv_threshold=0,metadata=mode=print",
+        "rectangle": [
+          3,
+          21,
+          3,
+          21,
+          18,
+          18,
+          4,
+          4
+        ],
+        "reports": [
+          "x1:3 x2:21 y1:3 y2:21 w:18 h:18 x:4 y:4 pts:0 t:0.000000 limit:0.094118 crop=18:18:4:4",
+          "x1:3 x2:21 y1:3 y2:21 w:18 h:18 x:4 y:4 pts:1 t:0.250000 limit:0.094118 crop=18:18:4:4",
+          "x1:3 x2:21 y1:3 y2:21 w:18 h:18 x:4 y:4 pts:2 t:0.500000 limit:0.094118 crop=18:18:4:4"
+        ]
+      }
+    ]
+  },
+  {
+    "size": 32,
+    "input": "eJzt04exozAAAFEQGIHB5IwRScLknOm/r/t9HBXszM48haS8c+WoIGxOXStSM1lqUbpmyCt2QS6E/U7cnqpG9j0QYIz0smso767Dbacr8LoZf2/+cDjARx+1DsZiM/x4dbGdEp/Ip1VfN71pedW8m91MT4y5tvwUK9Z0yKKtQC97Zv1ToPVg9HcI8t8A3JZY2XFrsQIMiuXyFEi+/lOFBuyW6fDn7rrhnrjlntcZ95tjLSi6VrmNQE2MzKImn5i0+yMFzxSFFdr1Zeet1kc0YWraUYvQILkpOqI5OFuuGpPLjQuN6543YrmcNcUU66BsOC43rXqVv/P2fll9+TnwV5MnCBLJnNcVi7tmzUv5mn824X09mTYttAtf97EPLl+QKLQevzjI7lYGfbgOVZ/oqXXIO7sRHc4KAOfcxLd0HmeAGQr18B0bSkUnqc9cP2jx6p6ieWJsWYLpscC3MmnXMfPLRUUF3j1m0BTtlyQBg8xxoTZm5AFkWAS29hXHkfk2WdstXWI4qmQFkM+otnOnFxaBE+bllLrFDH5HwDhFNDSm3/ghrXxSrSHsHMgBf9C36ZzZtKswbODSVduRTG7FdSZOuZm0FBKU0QXJC3PV4YoLba0bpDdYo7XRiTG/wIjjpFW4rOfujMnMHYsLq4ilEv6awVOd3LMz/+XGyu2v/dtv8EDqO6mRUHrnIby5qEdXk3xJt4m8NkgCic1b3pp01Kt28/ONEO34GLSGZlcSsaOYaNwFv0FN/gnJei5lRqOO3bypO0B4yadStmPNfjZVOaRR5cVfW2/gvNX3DkwxeHXzC77U9dKB/desLYq2rMCN2E9J+sjjUxMeGlsF8Hskl8oljVOPzvDVq7oq50XlBqvGaQKrKLaZVq873Itl2RWC6BxXGcK/BcJllV2Z+5lRiiEyJrFluVYcshT3ns1pmsvsPECxpjRjbB+W903nkbWjDQoa4WqIx6uDYiNhv+q9pedJLuzeLKXJG4vSrjqTTq/z9/QX18xOYhRRUrfGuVeIzqWuoLhxqORITIpQkqbkA5b4Lr8Q69WpPP4f/4//x//j//H/+H/8P/4f/4///8b/P/a94Zg=",
+    "cases": [
+      {
+        "mode": "absent",
+        "filter": "cropdetect=mode=mvedges:round=2:skip=0:low=0.26:high=0.28:mv_threshold=0,metadata=mode=print",
+        "rectangle": [
+          0,
+          31,
+          0,
+          31,
+          32,
+          32,
+          0,
+          0
+        ],
+        "reports": [
+          "x1:0 x2:31 y1:0 y2:31 w:32 h:32 x:0 y:0 pts:0 t:0.000000 limit:0.094118 crop=32:32:0:0",
+          "x1:0 x2:31 y1:0 y2:31 w:32 h:32 x:0 y:0 pts:1 t:0.250000 limit:0.094118 crop=32:32:0:0",
+          "x1:0 x2:31 y1:0 y2:31 w:32 h:32 x:0 y:0 pts:2 t:0.500000 limit:0.094118 crop=32:32:0:0",
+          "x1:0 x2:31 y1:0 y2:31 w:32 h:32 x:0 y:0 pts:3 t:0.750000 limit:0.094118 crop=32:32:0:0"
+        ]
+      },
+      {
+        "mode": "baseline",
+        "filter": "mestimate=mb_size=8:search_param=4,cropdetect=mode=mvedges:round=2:skip=0:low=0:high=0.28:mv_threshold=0,metadata=mode=print",
+        "rectangle": [
+          0,
+          31,
+          0,
+          31,
+          32,
+          32,
+          0,
+          0
+        ],
+        "reports": [
+          "x1:0 x2:31 y1:0 y2:31 w:32 h:32 x:0 y:0 pts:0 t:0.000000 limit:0.094118 crop=32:32:0:0",
+          "x1:0 x2:31 y1:0 y2:31 w:32 h:32 x:0 y:0 pts:1 t:0.250000 limit:0.094118 crop=32:32:0:0",
+          "x1:0 x2:31 y1:0 y2:31 w:32 h:32 x:0 y:0 pts:2 t:0.500000 limit:0.094118 crop=32:32:0:0"
+        ]
+      },
+      {
+        "mode": "low",
+        "filter": "mestimate=mb_size=8:search_param=4,cropdetect=mode=mvedges:round=2:skip=0:low=0.26:high=0.28:mv_threshold=0,metadata=mode=print",
+        "rectangle": [
+          0,
+          31,
+          0,
+          29,
+          32,
+          30,
+          0,
+          0
+        ],
+        "reports": [
+          "x1:0 x2:31 y1:0 y2:29 w:32 h:30 x:0 y:0 pts:0 t:0.000000 limit:0.094118 crop=32:30:0:0",
+          "x1:0 x2:31 y1:0 y2:29 w:32 h:30 x:0 y:0 pts:1 t:0.250000 limit:0.094118 crop=32:30:0:0",
+          "x1:0 x2:31 y1:0 y2:29 w:32 h:30 x:0 y:0 pts:2 t:0.500000 limit:0.094118 crop=32:30:0:0"
+        ]
+      },
+      {
+        "mode": "high",
+        "filter": "mestimate=mb_size=8:search_param=4,cropdetect=mode=mvedges:round=2:skip=0:low=0:high=0.9:mv_threshold=0,metadata=mode=print",
+        "rectangle": [
+          3,
+          29,
+          3,
+          29,
+          26,
+          26,
+          4,
+          4
+        ],
+        "reports": [
+          "x1:3 x2:29 y1:3 y2:29 w:26 h:26 x:4 y:4 pts:0 t:0.000000 limit:0.094118 crop=26:26:4:4",
+          "x1:3 x2:29 y1:3 y2:29 w:26 h:26 x:4 y:4 pts:1 t:0.250000 limit:0.094118 crop=26:26:4:4",
+          "x1:3 x2:29 y1:3 y2:29 w:26 h:26 x:4 y:4 pts:2 t:0.500000 limit:0.094118 crop=26:26:4:4"
+        ]
+      }
+    ]
+  },
+  {
+    "size": 48,
+    "input": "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",
+    "cases": [
+      {
+        "mode": "absent",
+        "filter": "cropdetect=mode=mvedges:round=2:skip=0:low=0.26:high=0.28:mv_threshold=0,metadata=mode=print",
+        "rectangle": [
+          0,
+          47,
+          0,
+          47,
+          48,
+          48,
+          0,
+          0
+        ],
+        "reports": [
+          "x1:0 x2:47 y1:0 y2:47 w:48 h:48 x:0 y:0 pts:0 t:0.000000 limit:0.094118 crop=48:48:0:0",
+          "x1:0 x2:47 y1:0 y2:47 w:48 h:48 x:0 y:0 pts:1 t:0.250000 limit:0.094118 crop=48:48:0:0",
+          "x1:0 x2:47 y1:0 y2:47 w:48 h:48 x:0 y:0 pts:2 t:0.500000 limit:0.094118 crop=48:48:0:0",
+          "x1:0 x2:47 y1:0 y2:47 w:48 h:48 x:0 y:0 pts:3 t:0.750000 limit:0.094118 crop=48:48:0:0"
+        ]
+      },
+      {
+        "mode": "baseline",
+        "filter": "mestimate=mb_size=8:search_param=4,cropdetect=mode=mvedges:round=2:skip=0:low=0:high=0.28:mv_threshold=0,metadata=mode=print",
+        "rectangle": [
+          0,
+          47,
+          0,
+          47,
+          48,
+          48,
+          0,
+          0
+        ],
+        "reports": [
+          "x1:0 x2:47 y1:0 y2:47 w:48 h:48 x:0 y:0 pts:0 t:0.000000 limit:0.094118 crop=48:48:0:0",
+          "x1:0 x2:47 y1:0 y2:47 w:48 h:48 x:0 y:0 pts:1 t:0.250000 limit:0.094118 crop=48:48:0:0",
+          "x1:0 x2:47 y1:0 y2:47 w:48 h:48 x:0 y:0 pts:2 t:0.500000 limit:0.094118 crop=48:48:0:0"
+        ]
+      },
+      {
+        "mode": "low",
+        "filter": "mestimate=mb_size=8:search_param=4,cropdetect=mode=mvedges:round=2:skip=0:low=0.26:high=0.28:mv_threshold=0,metadata=mode=print",
+        "rectangle": [
+          3,
+          47,
+          0,
+          47,
+          44,
+          48,
+          4,
+          0
+        ],
+        "reports": [
+          "x1:3 x2:47 y1:0 y2:47 w:44 h:48 x:4 y:0 pts:0 t:0.000000 limit:0.094118 crop=44:48:4:0",
+          "x1:3 x2:47 y1:0 y2:47 w:44 h:48 x:4 y:0 pts:1 t:0.250000 limit:0.094118 crop=44:48:4:0",
+          "x1:3 x2:47 y1:0 y2:47 w:44 h:48 x:4 y:0 pts:2 t:0.500000 limit:0.094118 crop=44:48:4:0"
+        ]
+      },
+      {
+        "mode": "high",
+        "filter": "mestimate=mb_size=8:search_param=4,cropdetect=mode=mvedges:round=2:skip=0:low=0:high=0.9:mv_threshold=0,metadata=mode=print",
+        "rectangle": [
+          3,
+          45,
+          3,
+          45,
+          42,
+          42,
+          4,
+          4
+        ],
+        "reports": [
+          "x1:3 x2:45 y1:3 y2:45 w:42 h:42 x:4 y:4 pts:0 t:0.000000 limit:0.094118 crop=42:42:4:4",
+          "x1:3 x2:45 y1:3 y2:45 w:42 h:42 x:4 y:4 pts:1 t:0.250000 limit:0.094118 crop=42:42:4:4",
+          "x1:3 x2:45 y1:3 y2:45 w:42 h:42 x:4 y:4 pts:2 t:0.500000 limit:0.094118 crop=42:42:4:4"
+        ]
+      }
+    ]
+  }
+]

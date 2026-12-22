@@ -1,0 +1,363 @@
+{
+  "input": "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",
+  "windows": [
+    {
+      "name": "bartlett",
+      "id": 4,
+      "sha256": "c77d0747cbcb93d210a779fd3ea391536344992feea2a065aa5f2aadc779d14d",
+      "overlap": 0.5,
+      "even": [
+        0,
+        0.158113882,
+        0.241522953,
+        0.241522953,
+        0.158113882,
+        0
+      ],
+      "odd": [
+        0,
+        0.171498582,
+        0.242535621,
+        0.171498582,
+        0
+      ]
+    },
+    {
+      "name": "bhann",
+      "id": 11,
+      "sha256": "61e6b5e0f0db748c5ad55cc2b641301301bd57013e883402386a978d84a5ffc8",
+      "overlap": 0.5,
+      "even": [
+        0,
+        0.149702534,
+        0.246943325,
+        0.246943325,
+        0.149702534,
+        0
+      ],
+      "odd": [
+        0,
+        0.171498582,
+        0.242535621,
+        0.171498582,
+        0
+      ]
+    },
+    {
+      "name": "bharris",
+      "id": 7,
+      "sha256": "2f6dbf035726abe3790dc995eabd28309eb6fbc64cd12cb5de1a3db70dc92636",
+      "overlap": 0.661000013,
+      "even": [
+        0.0019364917,
+        0.0802385062,
+        0.246840626,
+        0.246840626,
+        0.0802385062,
+        0.0019364917
+      ],
+      "odd": [
+        0.00187867286,
+        0.113103285,
+        0.242535621,
+        0.113103285,
+        0.00187867286
+      ]
+    },
+    {
+      "name": "bnuttall",
+      "id": 8,
+      "sha256": "fe7f46749274a66c28f0071eb82d3d89ebdc9fdae90a39cd0510283a6a907b5e",
+      "overlap": 0.661000013,
+      "even": [
+        0.00476182718,
+        0.0831095874,
+        0.246914506,
+        0.246914506,
+        0.0831095874,
+        0.00476182718
+      ],
+      "odd": [
+        0.00461965101,
+        0.115550451,
+        0.242535621,
+        0.115550451,
+        0.00461965101
+      ]
+    },
+    {
+      "name": "bohman",
+      "id": 19,
+      "sha256": "caf40cfdb55533a752b09a69bfdfd08e8c3226a74aaec7fa8d075aee8078bc71",
+      "overlap": 0.75,
+      "even": [
+        1.56088353e-09,
+        0.10580758,
+        0.247375995,
+        0.247375995,
+        0.10580758,
+        1.56088353e-09
+      ],
+      "odd": [
+        1.51427948e-09,
+        0.136836067,
+        0.242535621,
+        0.136836067,
+        1.51427948e-09
+      ]
+    },
+    {
+      "name": "cauchy",
+      "id": 16,
+      "sha256": "0991020c38230a74fbba6a1c91d31f50482ff5e7efb733a09b5e268e22637345",
+      "overlap": 0.75,
+      "even": [
+        0,
+        0,
+        0.220588237,
+        0.220588237,
+        0,
+        0
+      ],
+      "odd": [
+        0,
+        0,
+        0.242535621,
+        0,
+        0
+      ]
+    },
+    {
+      "name": "dolph",
+      "id": 15,
+      "sha256": "70d7ef4724a8783ccfe36200969f672ba7a115bd0e3ad7d614d05854a8fa3b0a",
+      "overlap": 0.5,
+      "even": [
+        0.038795691,
+        0.145252988,
+        0.25,
+        0.25,
+        0.145252988,
+        0.038795691
+      ],
+      "odd": [
+        0.0365240835,
+        0.166509554,
+        0.242535621,
+        0.166509554,
+        0.0365240835
+      ]
+    },
+    {
+      "name": "flattop",
+      "id": 6,
+      "sha256": "e595cebf33d435d88cc1e2d0d7382a122ed389f76f97b41ec9e62d736662bdf3",
+      "overlap": 0.841000021,
+      "even": [
+        1.43889423e-09,
+        null,
+        0.6225546,
+        0.6225546,
+        null,
+        1.43889423e-09
+      ],
+      "odd": [
+        1.39593248e-09,
+        null,
+        0.643175483,
+        null,
+        1.39593248e-09
+      ]
+    },
+    {
+      "name": "gauss",
+      "id": 13,
+      "sha256": "b9ab3de8c06ad5dcba7c5bc2f80d5fd4f1c3ba8949113b1f9451e83369d26e08",
+      "overlap": 0.75,
+      "even": [
+        0.06409394,
+        0.160295099,
+        0.25,
+        0.243151113,
+        0.124837942,
+        0.0422533266
+      ],
+      "odd": [
+        0.0508382283,
+        0.164107814,
+        0.242535621,
+        0.164107814,
+        0.0508382283
+      ]
+    },
+    {
+      "name": "kaiser",
+      "id": 20,
+      "sha256": "f7316074bf65b3b56523288ec40d9fa4f6287e6327d96bc2d0248908e5c785ed",
+      "overlap": 0.75,
+      "even": [
+        0.00181613327,
+        0.0797338113,
+        0.246825665,
+        0.246825665,
+        0.0797338113,
+        0.00181613327
+      ],
+      "odd": [
+        0.00176190806,
+        0.112634949,
+        0.242535621,
+        0.112634949,
+        0.00176190806
+      ]
+    },
+    {
+      "name": "lanczos",
+      "id": 12,
+      "sha256": "cd9123b0a7b17f57c5d5f09b7e5d010b5be0e352b5a1faa7af1d91eb66172d4c",
+      "overlap": 0.75,
+      "even": [
+        1.56088353e-09,
+        0.177579418,
+        0.249086484,
+        0.249086484,
+        0.177579418,
+        1.56088353e-09
+      ],
+      "odd": [
+        1.51427948e-09,
+        0.19351542,
+        0.242535621,
+        0.19351542,
+        1.51427948e-09
+      ]
+    },
+    {
+      "name": "nuttall",
+      "id": 10,
+      "sha256": "e595cebf33d435d88cc1e2d0d7382a122ed389f76f97b41ec9e62d736662bdf3",
+      "overlap": 0.662999988,
+      "even": [
+        null,
+        0.0785274878,
+        0.246788442,
+        0.246788442,
+        0.0785274878,
+        null
+      ],
+      "odd": [
+        null,
+        0.111549519,
+        0.242535621,
+        0.111549519,
+        null
+      ]
+    },
+    {
+      "name": "parzen",
+      "id": 17,
+      "sha256": "c2942a769bd1a94d5104369fe31ff3a12ac1901a9bcfea6d3d6f2d35218037f7",
+      "overlap": 0.75,
+      "even": [
+        0,
+        0,
+        0.238164276,
+        0.238164276,
+        0,
+        0
+      ],
+      "odd": [
+        0,
+        0,
+        0.242535621,
+        -0.0,
+        0
+      ]
+    },
+    {
+      "name": "poisson",
+      "id": 18,
+      "sha256": "47b23d39c96f2b524ed3ae8ada5e35d9d6085225162bd9752d3f1ef620cad852",
+      "overlap": 0.75,
+      "even": [
+        0,
+        0,
+        0.204682693,
+        0.204682693,
+        0,
+        0
+      ],
+      "odd": [
+        0,
+        0.0541170128,
+        0.242535621,
+        0.0541170128,
+        0
+      ]
+    },
+    {
+      "name": "sine",
+      "id": 9,
+      "sha256": "367f65d836deef2aa29fbcf8ac8af7e19f255b0bbb5b946fdfea2aa881e1fcb4",
+      "overlap": 0.75,
+      "even": [
+        0,
+        0.191667885,
+        0.249314293,
+        0.249314293,
+        0.191667885,
+        5.95059824e-09
+      ],
+      "odd": [
+        0,
+        0.203947335,
+        0.242535621,
+        0.203947335,
+        2.68399059e-09
+      ],
+      "pcm": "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"
+    },
+    {
+      "name": "tukey",
+      "id": 14,
+      "sha256": "f6d68ebf3ca31fc2d2b580fdbdf905d87dc116c9cab98488ecce294fcbae15a9",
+      "overlap": 0.330000013,
+      "even": [
+        0,
+        0.195457876,
+        0.25,
+        0.25,
+        0.195457876,
+        0
+      ],
+      "odd": [
+        0,
+        0.21851705,
+        0.242535621,
+        0.21851705,
+        0
+      ]
+    },
+    {
+      "name": "welch",
+      "id": 5,
+      "sha256": "cf8f9964e46fe666c5b574444f36ee1e96d7611bdc3d46d462d5f37c7ae4c9a7",
+      "overlap": 0.293000013,
+      "even": [
+        0,
+        0.200000003,
+        0.249443829,
+        0.249443829,
+        0.200000003,
+        0
+      ],
+      "odd": [
+        0,
+        0.210042015,
+        0.242535621,
+        0.210042015,
+        0
+      ]
+    }
+  ]
+}

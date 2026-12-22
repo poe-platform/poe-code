@@ -24565,6 +24565,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       ? undefined : stretched[surroundUpmix ? inputSpeakers.indexOf(outputSpeakers[c]!) : centerLfeFront ? c < 2 ? 0 : 1 : origCh === 1 ? 0 : c];
                     const rightCh = (origCh === 2 && !centerLfe || threeChannelDownmix) && targetCh === 1 ? stretched[1] : undefined;
                     if (srcCh && srcCh.length > 0) {
+                      let outputFrameIndex = 0;
                       for (let i = 0; i < targetSamples; i++) {
                         if (++work % 1024 === 0) { await yieldTurn(context.signal); context.signal?.throwIfAborted(); }
 
@@ -24628,7 +24629,15 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         if (matrixSample !== undefined && pcm16StereoMono) matrixSample = Math.floor(matrixSample * 32768 + 0.5) / 32768;
                         const scaled = (matrixSample ?? (sevenOneSample === undefined ? mixed : pcm16SevenOne
                           ? Math.floor(sevenOneSample + 0.5) / 32768 : sevenOneSample)) * volFactor;
-                        dst[i] = pcm16Output && !Number.isFinite(scaled) ? 0 : scaled;
+                        if (pcm16Output && !Number.isFinite(scaled)) {
+                          // FFmpeg's planar float-to-s16 SIMD conversion saturates NaN
+                          // to INT16_MIN; the scalar tail converts it to zero.
+                          while (audioTimestamps && outputFrameIndex + 1 < audioTimestamps.length
+                            && audioTimestamps[outputFrameIndex]!.end <= i) outputFrameIndex++;
+                          const frame = audioTimestamps?.[outputFrameIndex];
+                          const start = frame?.start ?? 0, end = frame?.end ?? targetSamples;
+                          dst[i] = filteredSampleFormat === "fltp" && targetCh <= 2 && i - start < ((end - start) & ~15) ? -1 : 0;
+                        } else dst[i] = scaled;
                       }
                     }
                     newChannelData.push(dst);

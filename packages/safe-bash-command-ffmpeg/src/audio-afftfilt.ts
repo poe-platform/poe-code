@@ -1,6 +1,7 @@
 import type { MediaBudgetTracker } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { splitRadixTransform } from "./audio-fft.js";
+import { createFftWindow, fftWindows } from "./audio-afftfilt-window.js";
 import { parseFilterExpression } from "./filter-expression.js";
 
 // Windows, normalization and overlap-add follow FFmpeg 7's window_func.h and af_afftfilt.c
@@ -11,7 +12,7 @@ export async function filterFft(
   budget: MediaBudgetTracker, signal?: AbortSignal
 ) {
   let size = 4096, overlap = 0.75, realExpression = "re", imaginaryExpression = "im";
-  let windowFunction = "hann";
+  let windowFunction = fftWindows[1]!;
   let enable: string | undefined;
   const enableVariables = { n: 0, t: 0, pos: NaN, w: 0, h: 0 };
   const enableRegisters = new Float64Array(10);
@@ -33,11 +34,10 @@ export async function filterFft(
       if (key === "win_size") size = value % 1 === 0.5 ? 2 * Math.round(value / 2) : Math.round(value);
       else overlap = Math.fround(value);
     } else if (key === "win_func") {
-      if (raw === "rect" || raw === "0") windowFunction = "rect";
-      else if (raw === "hann" || raw === "hanning" || raw === "1") windowFunction = "hann";
-      else if (raw === "hamming" || raw === "2") windowFunction = "hamming";
-      else if (raw === "blackman" || raw === "3") windowFunction = "blackman";
-      else throw new Error(`afftfilt: unsupported option ${key}`);
+      const selected = fftWindows.find((window, id) => window.name === raw || String(id) === raw
+        || (id === 1 && raw === "hanning"));
+      if (!selected) throw new Error(`afftfilt: unsupported option ${key}`);
+      windowFunction = selected;
     } else {
       throw new Error(`afftfilt: unsupported option ${key}`);
     }
@@ -46,7 +46,7 @@ export async function filterFft(
     parseFilterExpression(enable, "afftfilt: enable", enableVariables, undefined, enableRegisters);
     enableRegisters.fill(0);
   }
-  if (overlap === 1) overlap = windowFunction === "rect" ? 0 : windowFunction === "blackman" ? Math.fround(0.661) : 0.5;
+  if (overlap === 1) overlap = Math.fround(windowFunction.overlap);
   const hop = Math.trunc(Math.fround(size * Math.fround(1 - overlap)));
   if (hop <= 0) throw new Error("afftfilt: invalid overlap");
   const length = channels[0]?.length ?? 0;
@@ -56,14 +56,7 @@ export async function filterFft(
     + size * 12 + scratchLength * 4 + Math.ceil(length / hop) * 32 + 80);
   signal?.throwIfAborted(); budget.checkCpu();
   const output = channels.map(() => new Float32Array(length));
-  const window = Float32Array.from({ length: size }, (_, i) => {
-    const angle = 2 * Math.PI * i / (size - 1);
-    const weight = windowFunction === "rect" ? 1
-      : windowFunction === "hamming" ? 0.54 - 0.46 * Math.cos(angle)
-      : windowFunction === "blackman" ? 0.42659 - 0.49656 * Math.cos(angle) + 0.076849 * Math.cos(2 * angle)
-      : 0.5 * (1 - Math.cos(angle));
-    return Math.sqrt(Math.fround(Math.fround(weight) / size));
-  });
+  const window = await createFftWindow(size, windowFunction.name, budget, signal);
   // AV_TX_FLOAT_FFT rounds intermediate butterfly sums, before expressions read bins.
   const real = new Float32Array(size), imaginary = new Float32Array(size);
   const scratch = new Float32Array(scratchLength);

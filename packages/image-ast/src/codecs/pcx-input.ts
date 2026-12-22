@@ -15,20 +15,31 @@ export function readPcxHeader(bytes: Uint8Array, size = bytes.length) {
   const height = view.getUint16(10, true) - view.getUint16(6, true) + 1;
   const stride = view.getUint16(66, true), encoding = bytes[2]!, planes = bytes[65]!;
   const bilevel = bytes[3] === 1 && planes === 1;
+  const indexed = bytes[3] === 8 && planes === 1;
   if (width <= 0 || height <= 0 || stride < (bilevel ? Math.ceil(width / 8) : width)) throw new Error("Invalid PCX dimensions or scanline size");
-  if (encoding > 1 || (!bilevel && (bytes[3] !== 8 || (planes !== 3 && planes !== 4)))) throw new Error("Unsupported PCX pixel layout");
+  if (encoding > 1 || (!bilevel && (bytes[3] !== 8 || (planes !== 1 && planes !== 3 && planes !== 4)))) throw new Error("Unsupported PCX pixel layout");
   const x = view.getUint16(12, true), y = view.getUint16(14, true);
-  const metadata: ImageMetadata = { format: "pcx", width, height, channels: planes, space: "srgb", depth: "uchar",
+  const metadata: ImageMetadata = { format: "pcx", width, height, channels: indexed ? 3 : planes, space: "srgb", depth: "uchar",
     density: x || 72, resolution: { x, y, unit: "inch" }, hasAlpha: planes === 4, size };
-  return { metadata, stride, encoding, size, planes, bilevel };
+  return { metadata, stride, encoding, size, planes, bilevel, indexed };
 }
 
-// PCX stores padded monochrome or RGB(A) planes per row. Share RLE validation between input paths.
+// PCX stores padded monochrome, palette-indexed or RGB(A) rows. Share RLE validation between input paths.
 function* pcxPixels(header: ReturnType<typeof readPcxHeader>): Generator<number | Uint8Array, void, number | undefined> {
-  const { metadata: { width, height }, stride, encoding, size, planes, bilevel } = header;
+  const { metadata: { width, height }, stride, encoding, size, planes, bilevel, indexed } = header;
+  const pixelEnd = indexed ? size - 769 : size;
+  const palette = indexed ? new Uint8Array(768) : undefined;
+  if (palette) {
+    if (pixelEnd < 128 || (yield pixelEnd) !== 12) throw new Error("Invalid PCX palette");
+    for (let i = 0; i < palette.length; i++) {
+      const value = yield pixelEnd + 1 + i;
+      if (value === undefined) throw new Error("Truncated PCX palette");
+      palette[i] = value;
+    }
+  }
   let offset = 128;
   function* byte(): Generator<number, number, number | undefined> {
-    if (offset >= size) throw new Error("Truncated PCX pixels");
+    if (offset >= pixelEnd) throw new Error("Truncated PCX pixels");
     const value = yield offset++;
     if (value === undefined) throw new Error("Truncated PCX pixels");
     return value;
@@ -52,9 +63,10 @@ function* pcxPixels(header: ReturnType<typeof readPcxHeader>): Generator<number 
           const value = row[(x + i) >> 3]! & (128 >> ((x + i) & 7)) ? 0 : 255;
           pixels[i * 4] = pixels[i * 4 + 1] = pixels[i * 4 + 2] = value;
         } else {
-          pixels[i * 4] = row[x + i]!;
-          pixels[i * 4 + 1] = row[stride + x + i]!;
-          pixels[i * 4 + 2] = row[stride * 2 + x + i]!;
+          const index = row[x + i]!;
+          pixels[i * 4] = palette ? palette[index * 3]! : index;
+          pixels[i * 4 + 1] = palette ? palette[index * 3 + 1]! : row[stride + x + i]!;
+          pixels[i * 4 + 2] = palette ? palette[index * 3 + 2]! : row[stride * 2 + x + i]!;
         }
         pixels[i * 4 + 3] = planes === 4 ? row[stride * 3 + x + i]! : 255;
       }
@@ -64,11 +76,13 @@ function* pcxPixels(header: ReturnType<typeof readPcxHeader>): Generator<number 
 }
 
 export function decodePcxImage(bytes: Uint8Array, options?: SharpInputOptions): RgbaImage {
+  options?.signal?.throwIfAborted();
   const header = readPcxHeader(bytes), { metadata } = header;
   checkLimitInputPixels(metadata.width, metadata.height, options);
   const data = new Uint8Array(metadata.width * metadata.height * 4), steps = pcxPixels(header);
   let step = steps.next(), offset = 0;
   while (!step.done) {
+    options?.signal?.throwIfAborted();
     if (typeof step.value === "number") step = steps.next(bytes[step.value]);
     else { data.set(step.value, offset); offset += step.value.length; step = steps.next(); }
   }

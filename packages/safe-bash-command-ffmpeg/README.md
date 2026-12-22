@@ -105,6 +105,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+`palettegen=reserve_transparent=1` collects opaque RGB colors across the input into one 16×16 palette. Colors are sorted by RGB value, and unused entries repeat the final color. The last entry is transparent lime by default; use `reserve_transparent=0` to keep all 256 entries opaque. Supports up to 255 distinct colors with transparency reserved or 256 without; color reduction and other palette generation options are not supported.
+
 `lagfun=decay=0.75:planes=8` fades bright alpha samples across GBRAP frames. The plane mask selects G/B/R/A with bits 1/2/4/8; selected planes retain float32 history, and unselected planes pass through unchanged.
 
 `eq=saturation=0.5` reduces color saturation on 8-bit planar YUV video; `saturation=1.5` increases it. Both chroma planes use FFmpeg’s fixed-point rounding. `eq=gamma=1.5:gamma_weight=0.5` blends luma gamma correction with the original luminance while preserving chroma. Frame timing stays unchanged. Add `eval=frame` to reevaluate gamma using the zero-based frame number `n`: `eq=gamma=1.5+0.25*n:eval=frame:gamma_weight=0.5` uses gamma 1.5, 1.75, then 2. The default `eval=init` evaluates gamma once at `n=0`. Saturation, gamma weight, and `gamma_r`, `gamma_g`, and `gamma_b` accept constant expressions. Channel gamma controls derive Y gamma as `gamma*gamma_g`, Cb gamma as `sqrt(gamma_b/gamma_g)`, and Cr gamma as `sqrt(gamma_r/gamma_g)`; chroma saturation is applied before the weighted gamma curve. Saturation is clipped to 0–3, gamma to 0.1–10, and gamma weight to 0–1. Brightness and contrast must retain their defaults.

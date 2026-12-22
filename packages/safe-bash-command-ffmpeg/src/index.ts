@@ -151,6 +151,7 @@ import { ssim } from "./ssim.js";
 import { varblur } from "./varblur.js";
 import { midequalizer } from "./midequalizer.js";
 import { paletteuse } from "./paletteuse.js";
+import { palettegen } from "./palettegen.js";
 import { haldclut } from "./haldclut.js";
 import { morpho } from "./morpho.js";
 import { cutSubAudio } from "./audio-asubcut.js";
@@ -5355,6 +5356,10 @@ async function applyVideoFilterChain(
         }
       }
       current = selected;
+    } else if (name === "palettegen") {
+      current = await palettegen(current, argStr, budget, signal);
+      pixelFormat = diagnostics.pixelFormat = "bgra";
+      diagnostics.sar = diagnostics.sarWidth = diagnostics.sarHeight = 1;
     } else if (name === "histogram") {
       if (argStr) throw new Error("histogram: options are not supported");
       current = await mapWork(current, async (f) => {

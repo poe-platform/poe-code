@@ -14,6 +14,7 @@ import { zlibSource } from './zlib.js';
 import { zlibStreamsSource } from './zlib-streams.js';
 import { timersSource } from './timers.js';
 import { childProcessSource } from './child-process.js';
+import { intlSource } from './intl.js';
 
 /** Executed only inside QuickJS. Private bridges never expose host objects to the guest. */
 export const bootstrap = String.raw`
@@ -80,6 +81,7 @@ const call = (op, ...args) => {
   }
   return result.value;
 };
+${intlSource}
 const encoding = value => {
   if (value != null && !Buffer.isEncoding(value)) throw Object.assign(new TypeError('Unknown encoding: ' + value), {code:'ERR_INVALID_ARG_VALUE'});
   return value;

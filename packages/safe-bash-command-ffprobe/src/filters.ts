@@ -5,7 +5,7 @@ export const mediaFilters: Readonly<Record<string, readonly string[]>> = {
     "alphaextract", "ass", "atadenoise", "avgblur", "bilateral", "bitplanenoise",
     "blackdetect", "blackframe", "boxblur", "ciescope", "colorbalance", "colorchannelmixer",
     "colorcontrast", "colorcorrect", "colorlevels", "colortemperature", "crop", "datascope",
-    "deband", "decimate", "deflate", "deflicker", "dilation", "doubleweave",
+    "deband", "deflate", "deflicker", "dilation", "doubleweave",
     "drawbox", "drawgrid", "drawtext", "edgedetect", "epx", "erosion",
     "fade", "field", "fieldmatch", "fieldorder", "format", "fps",
     "framerate", "framestep", "freezedetect", "gblur", "gradfun", "hflip",
@@ -49,7 +49,7 @@ export const mediaFilters: Readonly<Record<string, readonly string[]>> = {
     "feedback",
   ],
   "N->V": [
-    "hstack", "vstack", "xstack",
+    "decimate", "hstack", "vstack", "xstack",
   ],
   "N->N": [
     "astreamselect", "concat",

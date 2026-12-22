@@ -1901,8 +1901,8 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
         if (parentFailed) throw parentFailure;
         rethrowRuntimeError(context, err);
         let failure = err;
-        if (parsed && (parsed.showError && !parsed.missingInput || detectionFailed ||
-            parseWriterOptions(parsed.printFormat).format === "ini" && (parsed.missingInput || isFsError(err, "ENOENT"))) &&
+        if (parsed && (parsed.showError || detectionFailed || parsed.missingInput ||
+            parseWriterOptions(parsed.printFormat).format === "ini" && isFsError(err, "ENOENT")) &&
             !publishing && !(err instanceof MediaLimitExceededError)) {
           try {
             await writeProbeOutput(context, formatFfprobeSourceChunks({

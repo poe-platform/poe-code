@@ -89,8 +89,8 @@ export function rawRasterInput(width: number, height: number, depth: number, end
                             let input = yield { channel: interlace === "partition" ? sourceChannel : 0, position: offset + page * frameLength / (interlace === "partition" ? channels : 1) + source * inputSampleBytes, length: length * inputSampleBytes / sampleBytes };
                             if (input.length !== length * inputSampleBytes / sampleBytes) throw new Error(`unexpected end-of-file in ${coder} input`);
                             if (floatingPoint || depth >= 32) input = rawSamplesTo16(input, depth, endian, floatingPoint, minimum, scale);
-                            // Native imports .A into a color channel, leaving partition alpha zero.
-                            const zero = interlace === "partition" && (bgr && channel === 0 || channel === channels - 1 && (layout === 2 || layout === 5 || typeof layout === "string" && channels === 4));
+                            // Native RGB/GRAY/CMYK partitions leave alpha zero; YCbCr imports .A.
+                            const zero = interlace === "partition" && (bgr && channel === 0 || channel === channels - 1 && (layout === 2 || layout === 5 || typeof layout === "string" && channels === 4 && !ycbcr));
                             for (let i = 0; i < length; i++) {
                                 // Native Plane reads RGB order for every coder; only Line swaps BGR.
                                 const outputChannel = interlace === "line" && bgr && channel < 3 ? 2 - channel : channel;
@@ -187,9 +187,10 @@ export function rawRasterInput(width: number, height: number, depth: number, end
 export function rawPartitionPaths(path: string, format = "rgb", scene?: number): string[] {
     const dot = path.lastIndexOf("."), slash = path.lastIndexOf("/");
     const stem = dot > slash ? path.slice(0, dot) : path;
-    const channels = format === "gray" ? "G" : format === "graya" ? "GA" : (format.endsWith("o") ? format.slice(0, -1) : format).toUpperCase();
+    const channels = format === "ycbcr" ? ["Y", "Cb", "Cr"] : format === "ycbcra" ? ["Y", "Cb", "Cr", "A"]
+        : [...(format === "gray" ? "G" : format === "graya" ? "GA" : (format.endsWith("o") ? format.slice(0, -1) : format).toUpperCase())];
     // Split image lists reopen each channel with the scene appended again.
-    return [...channels].map((channel, index) => `${stem}${scene === undefined ? "" : `-${scene}`.repeat(index)}.${channel}`);
+    return channels.map((channel, index) => `${stem}${scene === undefined ? "" : `-${scene}`.repeat(index)}.${channel}`);
 }
 
 function rawSamplesTo16(input: Uint8Array, depth: number, endian: string, floatingPoint: boolean, minimum: number, scale: number): Uint8Array {

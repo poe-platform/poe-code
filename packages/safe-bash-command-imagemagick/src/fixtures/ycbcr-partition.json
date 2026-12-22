@@ -1,0 +1,300 @@
+[
+  {
+    "name": "write ycbcr/8/part.bin",
+    "args": [
+      "/in.pam",
+      "-scene",
+      "7",
+      "-depth",
+      "8",
+      "-endian",
+      "MSB",
+      "-interlace",
+      "Partition",
+      "ycbcr:/part.bin"
+    ],
+    "files": {
+      "/in.pam": "50370a574944544820330a48454947485420320a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520a005f0b0815b1205a2b0335ac40554afe55a760506af975a2804b8af4959da046aaefb598c041caead593e03ceae5f58e"
+    },
+    "outputs": {
+      "/part.Y": "09335e88b3dd",
+      "/part.Cb": "878787878787",
+      "/part.Cr": "797a797a797a"
+    }
+  },
+  {
+    "name": "write ycbcr/8/part-%02d.bin",
+    "args": [
+      "/in.pam",
+      "-scene",
+      "7",
+      "-depth",
+      "8",
+      "-endian",
+      "MSB",
+      "-interlace",
+      "Partition",
+      "ycbcr:/part-%02d.bin"
+    ],
+    "files": {
+      "/in.pam": "50370a574944544820330a48454947485420320a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520a005f0b0815b1205a2b0335ac40554afe55a760506af975a2804b8af4959da046aaefb598c041caead593e03ceae5f58e"
+    },
+    "outputs": {
+      "/part-07.Y": "09335e88b3dd",
+      "/part-07.Cb": "878787878787",
+      "/part-07.Cr": "797a797a797a"
+    }
+  },
+  {
+    "name": "write ycbcr/16/part.bin",
+    "args": [
+      "/in.pam",
+      "-scene",
+      "7",
+      "-depth",
+      "16",
+      "-endian",
+      "MSB",
+      "-interlace",
+      "Partition",
+      "ycbcr:/part.bin"
+    ],
+    "files": {
+      "/in.pam": "50370a574944544820330a48454947485420320a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520a005f0b0815b1205a2b0335ac40554afe55a760506af975a2804b8af4959da046aaefb598c041caead593e03ceae5f58e"
+    },
+    "outputs": {
+      "/part.Y": "091133b55e5988fdb3a1de45",
+      "/part.Cb": "872087208720872087208720",
+      "/part.Cr": "79cd79cd79cd79cd79cd79cd"
+    }
+  },
+  {
+    "name": "write ycbcr/16/part-%02d.bin",
+    "args": [
+      "/in.pam",
+      "-scene",
+      "7",
+      "-depth",
+      "16",
+      "-endian",
+      "MSB",
+      "-interlace",
+      "Partition",
+      "ycbcr:/part-%02d.bin"
+    ],
+    "files": {
+      "/in.pam": "50370a574944544820330a48454947485420320a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520a005f0b0815b1205a2b0335ac40554afe55a760506af975a2804b8af4959da046aaefb598c041caead593e03ceae5f58e"
+    },
+    "outputs": {
+      "/part-07.Y": "091133b55e5988fdb3a1de45",
+      "/part-07.Cb": "872087208720872087208720",
+      "/part-07.Cr": "79cd79cd79cd79cd79cd79cd"
+    }
+  },
+  {
+    "name": "write ycbcra/8/part.bin",
+    "args": [
+      "/in.pam",
+      "-scene",
+      "7",
+      "-depth",
+      "8",
+      "-endian",
+      "MSB",
+      "-interlace",
+      "Partition",
+      "ycbcra:/part.bin"
+    ],
+    "files": {
+      "/in.pam": "50370a574944544820330a48454947485420320a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520a005f0b0815b1205a2b0335ac40554afe55a760506af975a2804b8af4959da046aaefb598c041caead593e03ceae5f58e"
+    },
+    "outputs": {
+      "/part.Y": "09335e88b3dd",
+      "/part.Cb": "878787878787",
+      "/part.Cr": "797a797a797a",
+      "/part.A": "204b75a0caf5"
+    }
+  },
+  {
+    "name": "write ycbcra/8/part-%02d.bin",
+    "args": [
+      "/in.pam",
+      "-scene",
+      "7",
+      "-depth",
+      "8",
+      "-endian",
+      "MSB",
+      "-interlace",
+      "Partition",
+      "ycbcra:/part-%02d.bin"
+    ],
+    "files": {
+      "/in.pam": "50370a574944544820330a48454947485420320a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520a005f0b0815b1205a2b0335ac40554afe55a760506af975a2804b8af4959da046aaefb598c041caead593e03ceae5f58e"
+    },
+    "outputs": {
+      "/part-07.Y": "09335e88b3dd",
+      "/part-07.Cb": "878787878787",
+      "/part-07.Cr": "797a797a797a",
+      "/part-07.A": "204b75a0caf5"
+    }
+  },
+  {
+    "name": "write ycbcra/16/part.bin",
+    "args": [
+      "/in.pam",
+      "-scene",
+      "7",
+      "-depth",
+      "16",
+      "-endian",
+      "MSB",
+      "-interlace",
+      "Partition",
+      "ycbcra:/part.bin"
+    ],
+    "files": {
+      "/in.pam": "50370a574944544820330a48454947485420320a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520a005f0b0815b1205a2b0335ac40554afe55a760506af975a2804b8af4959da046aaefb598c041caead593e03ceae5f58e"
+    },
+    "outputs": {
+      "/part.Y": "091133b55e5988fdb3a1de45",
+      "/part.Cb": "872087208720872087208720",
+      "/part.Cr": "79cd79cd79cd79cd79cd79cd",
+      "/part.A": "205a4afe75a2a046caeaf58e"
+    }
+  },
+  {
+    "name": "write ycbcra/16/part-%02d.bin",
+    "args": [
+      "/in.pam",
+      "-scene",
+      "7",
+      "-depth",
+      "16",
+      "-endian",
+      "MSB",
+      "-interlace",
+      "Partition",
+      "ycbcra:/part-%02d.bin"
+    ],
+    "files": {
+      "/in.pam": "50370a574944544820330a48454947485420320a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520a005f0b0815b1205a2b0335ac40554afe55a760506af975a2804b8af4959da046aaefb598c041caead593e03ceae5f58e"
+    },
+    "outputs": {
+      "/part-07.Y": "091133b55e5988fdb3a1de45",
+      "/part-07.Cb": "872087208720872087208720",
+      "/part-07.Cr": "79cd79cd79cd79cd79cd79cd",
+      "/part-07.A": "205a4afe75a2a046caeaf58e"
+    }
+  },
+  {
+    "name": "read ycbcr/8/part.bin",
+    "args": [
+      "-size",
+      "3x2",
+      "-depth",
+      "8",
+      "-endian",
+      "MSB",
+      "-interlace",
+      "Partition",
+      "ycbcr:/part.bin",
+      "-interlace",
+      "None",
+      "-depth",
+      "8",
+      "rgba:/out.raw"
+    ],
+    "files": {
+      "/part.Y": "09335e88b3dd",
+      "/part.Cb": "878787878787",
+      "/part.Cr": "797a797a797a"
+    },
+    "outputs": {
+      "/out.raw": "000b16ff2b3440ff55606bff808995ffaab5c0ffd5deeaff"
+    }
+  },
+  {
+    "name": "read ycbcr/16/part.bin",
+    "args": [
+      "-size",
+      "3x2",
+      "-depth",
+      "16",
+      "-endian",
+      "MSB",
+      "-interlace",
+      "Partition",
+      "ycbcr:/part.bin",
+      "-interlace",
+      "None",
+      "-depth",
+      "8",
+      "rgba:/out.raw"
+    ],
+    "files": {
+      "/part.Y": "091133b55e5988fdb3a1de45",
+      "/part.Cb": "872087208720872087208720",
+      "/part.Cr": "79cd79cd79cd79cd79cd79cd"
+    },
+    "outputs": {
+      "/out.raw": "000b16ff2b3641ff55606bff7f8a95ffaab5c0ffd4dfeaff"
+    }
+  },
+  {
+    "name": "read ycbcra/8/part.bin",
+    "args": [
+      "-size",
+      "3x2",
+      "-depth",
+      "8",
+      "-endian",
+      "MSB",
+      "-interlace",
+      "Partition",
+      "ycbcra:/part.bin",
+      "-interlace",
+      "None",
+      "-depth",
+      "8",
+      "rgba:/out.raw"
+    ],
+    "files": {
+      "/part.Y": "09335e88b3dd",
+      "/part.Cb": "878787878787",
+      "/part.Cr": "797a797a797a",
+      "/part.A": "204b75a0caf5"
+    },
+    "outputs": {
+      "/out.raw": "000b16202b34404b55606b75808995a0aab5c0cad5deeaf5"
+    }
+  },
+  {
+    "name": "read ycbcra/16/part.bin",
+    "args": [
+      "-size",
+      "3x2",
+      "-depth",
+      "16",
+      "-endian",
+      "MSB",
+      "-interlace",
+      "Partition",
+      "ycbcra:/part.bin",
+      "-interlace",
+      "None",
+      "-depth",
+      "8",
+      "rgba:/out.raw"
+    ],
+    "files": {
+      "/part.Y": "091133b55e5988fdb3a1de45",
+      "/part.Cb": "872087208720872087208720",
+      "/part.Cr": "79cd79cd79cd79cd79cd79cd",
+      "/part.A": "205a4afe75a2a046caeaf58e"
+    },
+    "outputs": {
+      "/out.raw": "000b16202b36414b55606b757f8a95a0aab5c0cad4dfeaf5"
+    }
+  }
+]

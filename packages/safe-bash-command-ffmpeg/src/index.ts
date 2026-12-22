@@ -275,6 +275,7 @@ import { datascopeFrame } from "./datascope.js";
 import { scaleFrame, scaleNeighborGray16 } from "./scale.js";
 import { scaleNeighborYuv } from "./scale-neighbor-yuv.js";
 import { scaleYuv444 } from "./scale-yuv444.js";
+import { zscaleFrame } from "./zscale.js";
 import { scaleNeighborRgba } from "./scale-neighbor-rgba.js";
 import { xbrFrame } from "./xbr.js";
 import { super2xsaiFrame } from "./super2xsai.js";
@@ -4147,6 +4148,39 @@ async function applyVideoFilterChain(
       frameRateKnown = true;
       frameRateScale = 1;
       endTimeSeconds = undefined;
+    } else if (name === "zscale") {
+      for (const key of Object.keys(named)) {
+        if (!["w", "width", "h", "height", "s", "size", "f", "filter"].includes(key)) {
+          throw new Error(`zscale: unsupported option ${key}`);
+        }
+      }
+      if (positional.some((part, index) => index > 1 && !part.includes("="))) throw new Error("zscale: unsupported positional option");
+      const algorithm = named.filter ?? named.f ?? "bilinear";
+      if (!["point", "bilinear", "0", "1"].includes(algorithm)) throw new Error("zscale: unsupported filter");
+      let wSpec = named.w ?? named.width ?? (positional[0]?.includes("=") ? undefined : positional[0] || undefined);
+      let hSpec = named.h ?? named.height ?? (positional[1]?.includes("=") ? undefined : positional[1] || undefined);
+      const size = named.size ?? named.s;
+      if (size !== undefined) {
+        if (wSpec !== undefined || hSpec !== undefined) throw new Error("zscale: size and width/height cannot be set together");
+        const parts = size.split("x");
+        if (parts.length !== 2 || parts.some(part => !part || !Array.from(part).every(char => char >= "0" && char <= "9") || Number(part) <= 0)) {
+          throw new Error("zscale: invalid size");
+        }
+        [wSpec, hSpec] = parts;
+      }
+      current = await mapWork(current, async frame => {
+        const variables = { iw: frame.width, ih: frame.height, in_w: frame.width, in_h: frame.height, ow: NaN, oh: NaN, out_w: NaN, out_h: NaN };
+        variables.ow = variables.out_w = Math.trunc(parseFilterExpression(wSpec ?? "iw", "zscale", variables));
+        variables.oh = variables.out_h = Math.trunc(parseFilterExpression(hSpec ?? "ih", "zscale", variables));
+        const evaluatedWidth = Math.trunc(parseFilterExpression(wSpec ?? "iw", "zscale", variables));
+        const width = evaluatedWidth === 0 ? frame.width : evaluatedWidth;
+        const height = variables.oh === 0 ? frame.height : variables.oh;
+        if (![width, height].every(value => Number.isSafeInteger(value) && value > 0)) throw new Error("zscale: invalid dimensions");
+        const scaled = await zscaleFrame(frame, width, height, algorithm === "point" || algorithm === "0", budget, signal);
+        const [sarWidth, sarHeight] = timingRatio((frame.sarWidth ?? diagnostics.sarWidth) * frame.width * height /
+          ((frame.sarHeight ?? diagnostics.sarHeight) * frame.height * width));
+        return { ...scaled, sarWidth, sarHeight };
+      }, signal);
     } else if (name === "scale") {
       for (const key of Object.keys(named)) {
         if (!["w", "width", "h", "height", "s", "size", "flags", "param0", "param1", "eval", "force_original_aspect_ratio", "force_divisible_by"].includes(key)) {

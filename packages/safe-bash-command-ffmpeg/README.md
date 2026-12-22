@@ -239,6 +239,8 @@ Stereo modes also accept FFmpeg numeric values: `stereo3d=in=18:out=14` matches 
 
 `scale=640:360:flags=bicubic:param0=0.5:param1=0.25` tunes the bicubic kernel. `param0` (B) and `param1` (C) accept floating-point values independently; omitted values default to 0 and 0.6. Unchanged dimensions preserve the original samples.
 
+`zscale=w=12:h=8` resizes native 8-bit YUV444P planes with bilinear filtering. `width`/`height` and `size=12x8`/`s=12x8` are aliases; dimension expressions accept `iw` and `ih`. Use `filter=point` (or `f=point`) for nearest sampling. Unchanged dimensions preserve the original samples.
+
 `scale=w=iw*(1+n):h=ih:eval=frame` reevaluates dimensions for every input frame. Expressions can use the zero-based frame number `n`, timestamp in seconds `t`, and input byte position `pos` (when available). The default `eval=init` evaluates on input configuration and rejects frame variables. Use `-noautoscale` when raw-video output should retain changing frame dimensions.
 
 `sendcmd=filename=events` (or `sendcmd=f=events`) reads a video command schedule from the virtual filesystem, relative to the shell’s working directory. Use either a file or inline `commands=` / `c=`, for example `sendcmd=f=events,negate=components=u` with `0.25 negate components y` in `events`. Schedule files share the input and memory limits. Change color-mixing coefficients at a chosen frame with `sendcmd=c='0.25 colorchannelmixer@mix rr 0.5',colorchannelmixer@mix`. Coefficient commands retain the other channels and apply from the first frame at or after the scheduled time.

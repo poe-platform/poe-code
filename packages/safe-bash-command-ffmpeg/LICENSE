@@ -588,3 +588,8 @@ PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
 LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
 NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+The integer Oklab conversion in src/palettegen-color.ts and weighted median cut
+in src/palettegen.ts are adapted from FFmpeg 7.0.2 libavfilter/palette.c and
+libavfilter/vf_palettegen.c, copyright (c) 2015 Stupeflix, (c) 2020 Björn Ottosson,
+and (c) 2022 Clément Bœsch, under LGPL-2.1-or-later (license text above).

@@ -63,9 +63,10 @@ for (const cancel of [false, true]) it(`checks ${cancel ? "cancellation" : "CPU"
   assert.equal(budget.getStats().currentMemoryBytes, 0);
 });
 
-it("rejects color reduction and unsupported options without leaking memory", async () => {
-  for (const [input, argument] of [[frame(256, 256), ""], [frame(257, 257), "reserve_transparent=0"],
-    [frame(), "reserve_transparent=2"], [frame(), "stats_mode=single"]] as const) {
+it("rejects invalid and unsupported options without leaking memory", async () => {
+  for (const [input, argument] of [[frame(), "max_colors=1"], [frame(), "max_colors=257"], [frame(), "max_colors=2"],
+    [frame(), "max_colors=4.5"], [frame(), "max_colors=NaN"], [frame(), "max_colors="],
+    [frame(), "reserve_transparent=2"], [frame(), "stats_mode=single"], [frame(), "stats_mode=unknown"]] as const) {
     const budget = new MediaBudgetTracker();
     await assert.rejects(palettegen([input], argument, budget), /palettegen:/);
     assert.equal(budget.getStats().currentMemoryBytes, 0);
@@ -82,4 +83,63 @@ it("returns no palette for no frames and checks an already cancelled call", asyn
   const budget = new MediaBudgetTracker();
   await assert.rejects(palettegen([frame()], "", budget, controller.signal), error => error === reason);
   assert.equal(budget.getStats().peakMemoryBytes, 0);
+});
+
+for (const mode of ["full", "diff"]) it(`bounds growing ${mode} histograms without releasing caller-owned memory`, async () => {
+  const input = frame(1024, 1024);
+  const baseline = new MediaBudgetTracker();
+  const argument = `stats_mode=${mode}:max_colors=4:reserve_transparent=0`;
+  await palettegen([input, input], argument, baseline);
+  const peak = baseline.getStats().peakMemoryBytes;
+  for (const limit of [Math.floor(peak / 2), peak - 1]) {
+    const budget = new MediaBudgetTracker({ maxMemoryBytes: input.data.length + limit });
+    budget.allocateMemory(input.data.length);
+    await assert.rejects(palettegen([input, input], argument, budget), { limitName: "maxMemoryBytes" });
+    assert.equal(budget.getStats().currentMemoryBytes, input.data.length);
+  }
+  const output = await palettegen([input, input], argument, new MediaBudgetTracker({ maxMemoryBytes: peak }));
+  assert.equal(output.length, 1);
+});
+
+it("diff counts the previous color and ignores unchanged pixels", async () => {
+  const first = frame(2);
+  first.data.set([255, 0, 0, 255, 255, 0, 0, 255]);
+  const second = { ...first, data: first.data.slice() };
+  second.data.set([0, 0, 255, 255]);
+  const argument = "max_colors=4:reserve_transparent=0";
+  const [diff] = await palettegen([first, second, second], `stats_mode=diff:${argument}`, new MediaBudgetTracker());
+  const [full] = await palettegen([first, second, second], `stats_mode=full:${argument}`, new MediaBudgetTracker());
+  for (let offset = 0; offset < diff!.data.length; offset += 4) {
+    assert.deepEqual(diff!.data.subarray(offset, offset + 4), new Uint8Array([255, 0, 0, 255]));
+  }
+  assert.notDeepEqual(diff!.data, full!.data);
+});
+
+it("rejects mismatched diff dimensions and nonopaque frames with no retained scratch", async () => {
+  const transparent = frame(2);
+  transparent.data[3] = 0;
+  for (const inputs of [[frame(2), frame(3)], [frame(2), transparent], [{ ...frame(2), width: 3 }]]) {
+    const budget = new MediaBudgetTracker();
+    await assert.rejects(palettegen(inputs, "stats_mode=diff", budget), /palettegen:/);
+    assert.equal(budget.getStats().currentMemoryBytes, 0);
+  }
+});
+
+for (const cancel of [false, true]) it(`checks ${cancel ? "cancellation" : "CPU"} during color reduction`, async () => {
+  const controller = new AbortController();
+  const reason = new Error("stop reducing colors");
+  const budget = new MediaBudgetTracker();
+  const input = frame(4096, 4096);
+  let checks = 0;
+  budget.checkCpu = () => {
+    // Beyond the input/histogram scans, before a palette is emitted.
+    if (++checks === 80) {
+      if (cancel) controller.abort(reason);
+      else throw reason;
+    }
+  };
+  await assert.rejects(palettegen([input], "max_colors=4", budget, controller.signal), error => error === reason);
+  assert.equal(checks, 80);
+  assert.equal(budget.getStats().decodedFrames, 0);
+  assert.equal(budget.getStats().currentMemoryBytes, 0);
 });

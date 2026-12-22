@@ -105,7 +105,7 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-`palettegen=reserve_transparent=1` collects opaque RGB colors across the input into one 16×16 palette. Colors are sorted by RGB value, and unused entries repeat the final color. The last entry is transparent lime by default; use `reserve_transparent=0` to keep all 256 entries opaque. Supports up to 255 distinct colors with transparency reserved or 256 without; color reduction and other palette generation options are not supported.
+`palettegen=reserve_transparent=1` collects opaque RGB colors across the input into one 16×16 palette. Colors are sorted by RGB value, and unused entries repeat the final color. The last entry is transparent lime by default; use `reserve_transparent=0` to keep all 256 entries opaque. Use `max_colors=4` (2–256, at least 3 when reserving transparency) to reduce colors with weighted Oklab quantization. `stats_mode=full` counts every input pixel; `stats_mode=diff` counts the first frame and then the previous color at changed pixels. Both emit one palette at the end. Per-frame `stats_mode=single` is not supported.
 
 `lagfun=decay=0.75:planes=8` fades bright alpha samples across GBRAP frames. The plane mask selects G/B/R/A with bits 1/2/4/8; selected planes retain float32 history, and unselected planes pass through unchanged.
 

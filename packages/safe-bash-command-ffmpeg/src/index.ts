@@ -93,6 +93,7 @@ import { createScroll } from "./scroll.js";
 import { createIl } from "./il.js";
 import { createGeq } from "./geq.js";
 import { createMaskfun } from "./maskfun.js";
+import { createFillbordersFade } from "./fillborders-fade.js";
 import { createFloodfill } from "./floodfill.js";
 import { createColorkey } from "./colorkey.js";
 import { extractStereoColumns } from "./stereo3d-columns.js";
@@ -5774,6 +5775,8 @@ async function applyVideoFilterChain(
       current = await mapWork(current, createColorkey(argStr, pixelFormat, budget, signal), signal);
     } else if (name === "floodfill") {
       current = await mapWork(current, createFloodfill(argStr, pixelFormat, budget, signal), signal);
+    } else if (name === "fillborders") {
+      current = await mapWork(current, createFillbordersFade(argStr, pixelFormat, budget, signal), signal);
     } else if (name === "maskfun") {
       current = await mapWork(current, createMaskfun(argStr, pixelFormat, budget, signal), signal);
     } else if (name === "scroll") {

@@ -12,6 +12,7 @@ flowchart LR
 
 | Task                      | Use                                                     |
 | ------------------------- | ------------------------------------------------------- |
+| Fade borders toward a color | `-vf "fillborders=left=2:right=2:top=2:bottom=2:mode=fade:color=0x22446680"` (8-bit GBRP or GBRAP; blends alpha too, applies vertical then horizontal fades at corners, and preserves the interior and frame timing) |
 | Apply a pyramid 3D cube lookup | `-vf "lut3d=file=/map.cube:interp=pyramid:clut=first"` interpolates the cube face selected by the two largest RGB fractions, then adds the remaining corner contribution; `interp=3` is equivalent and `clut=all` gives the same static-file result. RGB clips and truncates to bytes while alpha and frame timing stay unchanged. |
 | Apply a nearest 3D cube lookup | `-vf "lut3d=file=/map.cube:interp=nearest:clut=first"` selects the nearest RGB corner from normalized, red-fastest `LUT_3D_SIZE` cube rows; `interp=0` is equivalent and `clut=all` gives the same static-file result. RGB clips and truncates to bytes; alpha and frame timing are preserved. |
 | Interpolate a 3D cube lookup | `-vf "lut3d=file=/map.cube:interp=tetrahedral"` blends four RGB corners from normalized, red-fastest cube rows. Tetrahedral is the default (`interp=2`); `clut=first` and `clut=all` apply the same static file. RGB clips and truncates to bytes; alpha and frame timing are preserved. |

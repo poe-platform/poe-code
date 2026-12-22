@@ -1,0 +1,69 @@
+[
+  {
+    "name": "font-next-mixed-center",
+    "sha256": "e97877c91ca9412dc745ed3159cea66f35f38c7525cad0865e3825edc8e582cd",
+    "instructions": [
+      "EQ \\\\* jc0 \\\\* \"Font:Courier New\" \\\\* hps18 \\\\o(\\\\s\\\\up 23(Ruby),Base)"
+    ]
+  },
+  {
+    "name": "font-next-widebase-center",
+    "sha256": "fdba630ad25313f2ae025f7611e2b22258cee0cdf5def0802819a9a71b627305",
+    "instructions": [
+      "EQ \\\\* jc0 \\\\* \"Font:Arial\" \\\\* hps12 \\\\o(\\\\s\\\\up 17(i),Ab12CD)"
+    ]
+  },
+  {
+    "name": "font-next-widehint-center",
+    "sha256": "218c664ae696c342474eb48d69431729db310648629f2a54d9e46bc910c290d8",
+    "instructions": [
+      "EQ \\\\* jc0 \\\\* \"Font:Arial\" \\\\* hps24 \\\\o(\\\\s\\\\up 11(Long annotation),A)"
+    ]
+  },
+  {
+    "name": "literal",
+    "sha256": "46e4797e9205c8ddd4cde6d45b8bb6ae0d1c1b583722fa42b54ef1bf16308b2d",
+    "instructions": []
+  },
+  {
+    "name": "next-body-center",
+    "sha256": "8bf32776337ffc5e14b71b77e875b53abd6ffed7312e83465afe3b4994699e34",
+    "instructions": [
+      "EQ \\\\* jc0 \\\\* \"Font:Arial\" \\\\* hps12 \\\\o(\\\\s\\\\up 11(hint),Base)"
+    ]
+  },
+  {
+    "name": "next-body-distributeSpace",
+    "sha256": "fd642cc5276cf83a41fc1f9575173351964dbd060545d84fe477c531bace9964",
+    "instructions": [
+      "EQ \\\\* jc2 \\\\* \"Font:Arial\" \\\\* hps12 \\\\o\\\\ad(\\\\s\\\\up 11(hint),Base)"
+    ]
+  },
+  {
+    "name": "next-body-left",
+    "sha256": "e52bc6d8ec41e99b2e0d8807799c051874105cf20bdfc84d6f16e50af1895e6a",
+    "instructions": [
+      "EQ \\\\* jc3 \\\\* \"Font:Arial\" \\\\* hps12 \\\\o\\\\al(\\\\s\\\\up 11(hint),Base)"
+    ]
+  },
+  {
+    "name": "next-body-plain",
+    "sha256": "5045b9322c203cf280f89ccac7039b1f62144037b11712c58746d302ea0de1db",
+    "instructions": []
+  },
+  {
+    "name": "next-body-right",
+    "sha256": "499ddedfbbda3c925e5e782466655b1aab8ca250ffff88fcba2a02e1d808916e",
+    "instructions": [
+      "EQ \\\\* jc4 \\\\* \"Font:Arial\" \\\\* hps12 \\\\o\\\\ar(\\\\s\\\\up 11(hint),Base)"
+    ]
+  },
+  {
+    "name": "pair",
+    "sha256": "aa31e21b31b2240af4fad004f85ed1482c8f3a09d812c6de8d9096f1964d4352",
+    "instructions": [
+      "EQ \\\\* jc0 \\\\* \"Font:Arial\" \\\\* hps12 \\\\o(\\\\s\\\\up 11(hint),Base)",
+      "EQ \\\\* jc0 \\\\* \"Font:Arial\" \\\\* hps12 \\\\o(\\\\s\\\\up 11(note),Other)"
+    ]
+  }
+]

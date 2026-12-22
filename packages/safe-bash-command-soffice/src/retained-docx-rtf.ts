@@ -1,6 +1,7 @@
 import { decodeJpegToStorage } from "@poe-code/image-ast";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
+import type { DocxRuby } from "./docx-ruby.js";
 import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import { docxCustomProperties } from "./retained-docx-custom-properties.js";
 import { retainDocxText } from "./retained-docx-text.js";
@@ -182,6 +183,12 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     let uri: SofficeSnapshot | undefined;
     let field: number | undefined;
     let formResult: RetainedSpans | undefined;
+    let ruby: {id: number; alignment: DocxRuby["alignment"]; annotation: RetainedSpans; font: string; size: number; started: boolean} | undefined;
+    const finishRuby = async () => {
+      if (!ruby) return;
+      if (ruby.started) await append(")}{\\fldrslt }}}");
+      ruby = undefined;
+    };
     const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
     const inputField = async (description: string) => {
       // DoFormText maps Input hints to names, and the current answer to both
@@ -194,6 +201,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     };
     const text = async (value: string) => {
       const escaped = escape(value);
+      if (ruby && !ruby.started) {await append(escaped, ruby.annotation); return;}
       if (formResult) await append(escaped);
       await append(escaped, formResult);
     };
@@ -208,6 +216,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     };
     const advanceStyles = async () => {
       while (!next.done && position >= next.value.start + next.value.length) {
+        if (ruby && !ruby.started) await text(decoder.decode());
         if (closing) { await text(decoder.decode()); await append(closing, formResult); closing = ""; }
         if (next.value.start === position && next.value.documentField?.name === "form-dropdown") {
           const dropdown = next.value.documentField;
@@ -238,6 +247,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         }
         await yieldTurn(signal);
         next = await iterator.next();
+        if (ruby && (next.done || next.value.ruby?.id !== ruby.id)) await finishRuby();
         const fieldEnd = field !== undefined && (next.done || next.value.start !== position || next.value.documentField?.id !== field);
         if (uri && (fieldEnd || next.done || next.value.start !== position || next.value.uri?.position !== uri.position || next.value.uri.size !== uri.size)) {
           await append("}}", formResult); uri = undefined;
@@ -251,6 +261,13 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
       while (offset < chunk.length) {
         await advanceStyles();
         const run = next.done ? undefined : next.value;
+        if (run?.ruby?.annotation && position >= run.start) {
+          ruby ??= {id: run.ruby.id, alignment: run.ruby.alignment, annotation: new RetainedSpans(storage, signal), font: run.sourceFontFamily ?? "Arial", size: run.size ?? 6, started: false};
+          const end = Math.min(chunk.length, offset + run.start + run.length - position);
+          await text(decoder.decode(chunk.subarray(offset, end), {stream: true}));
+          position += end - offset; offset = end;
+          continue;
+        }
         if (run && position >= run.start && !closing) {
           await text(decoder.decode());
           let properties = `\\cf${run.color ? await colors.get(BigInt(parseInt(run.color, 16))) : 0}`;
@@ -259,6 +276,17 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
           if (run.characterSpacing !== undefined) properties += `\\expndtw${run.characterSpacing}`;
           if (run.horizontalScale !== undefined) properties += `\\charscalex${run.horizontalScale}`;
           properties += `\\kerning${run.autoKerning ? 1 : 0}${run.bold ? "\\b" : ""}${run.italic ? "\\i" : ""}${run.underline === 2 ? "\\uldb" : run.underline ? "\\ul" : ""}${run.strike ? "\\strike" : ""}${run.caps ? "\\caps" : ""}${run.smallCaps ? "\\scaps" : ""}${run.verticalAlign === "superscript" ? "\\super" : run.verticalAlign === "subscript" ? "\\sub" : ""}${run.sourceFontFamily ? `\\f${await fontId(run.sourceFontFamily)}` : ""}${run.size === undefined ? "" : `\\fs${run.size * 2}`}`;
+          if (ruby && !ruby.started) {
+            // Writer puts the base style on the field, with annotation text in
+            // the EQ instruction. Keep the two ranges separate in paged storage.
+            const jc = {center: 0, distributeLetter: 1, distributeSpace: 2, left: 3, right: 4}[ruby.alignment];
+            const directive = jc === 3 ? "\\al" : jc === 4 ? "\\ar" : jc ? "\\ad" : "";
+            await append(`{${properties}{\\field{\\*\\fldinst ${escape(`EQ \\* jc${jc} \\* "Font:${ruby.font}" \\* hps${Math.round(ruby.size * 2)} \\o${directive}(\\s\\up ${Math.round(run.size ?? 12) - 1}(`)}`);
+            // Annotation bytes were charged when buffered.
+            await output.add(await ruby.annotation.finish());
+            await append("),");
+            ruby.started = true;
+          }
           if ((run.documentField?.name === "form-text" || run.documentField?.name === "text-input" || run.documentField?.name === "conditional-text" || run.documentField?.name === "database-display" || run.documentField?.name === "user-defined" || run.documentField?.name === "sequence" || run.documentField?.name === "table-formula" || run.documentField?.name === "bibliography-mark") && field === undefined) {
             field = run.documentField.id;
             // Quote field operands before escaping RTF syntax.
@@ -293,7 +321,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
             }
             await append(escape(target.decode(), true) + '"}{\\fldrslt ', formResult);
           }
-          await append(`{${run.documentField?.name === "bibliography-mark" ? "\\plain" : ""}${properties} `, formResult);
+          await append(`{${(ruby?.started || run.documentField?.name === "bibliography-mark") ? "\\plain" : ""}${properties} `, formResult);
           if (run.pageField === "NUMPAGES") await append("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt }}", formResult);
           if (run.pageField === "PAGE") await append("{\\field{\\*\\fldinst PAGE}{\\fldrslt ", formResult);
           closing = run.pageField === "PAGE" ? "}}}" : "}";
@@ -308,6 +336,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     await advanceStyles();
     await text(decoder.decode());
     await append(closing + (uri ? "}}" : ""), formResult);
+    await finishRuby();
     if (field !== undefined) await closeField();
     await append("}");
   };

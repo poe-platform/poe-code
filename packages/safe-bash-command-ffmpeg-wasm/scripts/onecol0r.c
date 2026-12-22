@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: MIT
- * Portable frei0r onecol0r source, without a host plugin loader.
+ * Portable frei0r sources, without a host plugin loader.
  */
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include "libavutil/eval.h"
 #include "libavutil/imgutils.h"
 #include "libavutil/opt.h"
 #include "libavutil/parseutils.h"
@@ -26,7 +28,7 @@ static const AVOption frei0r_src_options[] = {
     { "size", "Dimensions of the generated video", OFFSET(w), AV_OPT_TYPE_IMAGE_SIZE, { .str = "320x240" }, .flags = FLAGS },
     { "framerate", NULL, OFFSET(framerate), AV_OPT_TYPE_VIDEO_RATE, { .str = "25" }, 0, INT_MAX, FLAGS },
     { "filter_name", NULL, OFFSET(filter_name), AV_OPT_TYPE_STRING, .flags = FLAGS },
-    { "filter_params", NULL, OFFSET(filter_params), AV_OPT_TYPE_STRING, { .str = "black" }, .flags = FLAGS },
+    { "filter_params", NULL, OFFSET(filter_params), AV_OPT_TYPE_STRING, .flags = FLAGS },
     { NULL }
 };
 
@@ -36,17 +38,34 @@ static av_cold int init(AVFilterContext *ctx)
 {
     Onecol0rContext *s = ctx->priv;
     float rgb[3];
+    const char *params = s->filter_params ? s->filter_params : "black";
+    if (s->filter_name && !strcmp(s->filter_name, "test_pat_B")) {
+        if (s->filter_params && *s->filter_params) {
+            char *tail;
+            float type = av_strtod(s->filter_params, &tail);
+            if (*tail || !isfinite(type))
+                return AVERROR(EINVAL);
+            /* frei0r ignores out-of-range types, retaining the default bars. */
+            if (type < 1)
+                type *= 7.9999;
+            if (type >= 1 && type < 8) {
+                av_log(ctx, AV_LOG_ERROR, "test_pat_B supports only the default color bars\n");
+                return AVERROR(EINVAL);
+            }
+        }
+        return av_image_check_size(s->w, s->h, 0, ctx);
+    }
     if (!s->filter_name || strcmp(s->filter_name, "onecol0r")) {
-        av_log(ctx, AV_LOG_ERROR, "frei0r_src supports only onecol0r\n");
+        av_log(ctx, AV_LOG_ERROR, "frei0r_src supports only onecol0r and test_pat_B\n");
         return AVERROR(EINVAL);
     }
-    if (sscanf(s->filter_params, "%f/%f/%f", &rgb[0], &rgb[1], &rgb[2]) == 3) {
+    if (sscanf(params, "%f/%f/%f", &rgb[0], &rgb[1], &rgb[2]) == 3) {
         for (int i = 0; i < 3; i++) {
             if (!(rgb[i] >= 0 && rgb[i] <= 1))
                 return AVERROR(EINVAL);
             s->rgba[i] = rgb[i] * 255;
         }
-    } else if (av_parse_color(s->rgba, s->filter_params, -1, ctx) < 0) {
+    } else if (av_parse_color(s->rgba, params, -1, ctx) < 0) {
         return AVERROR(EINVAL);
     }
     /* onecol0r always generates opaque pixels. */
@@ -75,11 +94,22 @@ static int activate(AVFilterContext *ctx)
     frame = ff_get_video_buffer(outlink, s->w, s->h);
     if (!frame)
         return AVERROR(ENOMEM);
-    for (int y = 0; y < s->h; y++) {
-        uint8_t *row = frame->data[0] + y * frame->linesize[0];
+    if (!strcmp(s->filter_name, "test_pat_B")) {
+        static const uint8_t bars[8][4] = {
+            {255, 255, 255, 255}, {255, 255,   0, 255},
+            {  0, 255, 255, 255}, {  0, 255,   0, 255},
+            {255,   0, 255, 255}, {255,   0,   0, 255},
+            {  0,   0, 255, 255}, {  0,   0,   0, 255},
+        };
+        for (int bar = 0; bar < 8; bar++)
+            for (int x = bar * s->w / 8; x < (bar + 1) * s->w / 8; x++)
+                memcpy(frame->data[0] + x * 4, bars[bar], 4);
+    } else {
         for (int x = 0; x < s->w; x++)
-            memcpy(row + x * 4, s->rgba, 4);
+            memcpy(frame->data[0] + x * 4, s->rgba, 4);
     }
+    for (int y = 1; y < s->h; y++)
+        memcpy(frame->data[0] + y * frame->linesize[0], frame->data[0], s->w * 4);
     frame->pts = s->pts++;
     frame->duration = 1;
     frame->flags |= AV_FRAME_FLAG_KEY;
@@ -93,7 +123,7 @@ static const AVFilterPad outputs[] = {
 
 const FFFilter ff_vsrc_frei0r_src = {
     .p.name = "frei0r_src",
-    .p.description = NULL_IF_CONFIG_SMALL("Generate a portable frei0r onecol0r source."),
+    .p.description = NULL_IF_CONFIG_SMALL("Generate a portable frei0r source."),
     .p.priv_class = &frei0r_src_class,
     .priv_size = sizeof(Onecol0rContext),
     .init = init,

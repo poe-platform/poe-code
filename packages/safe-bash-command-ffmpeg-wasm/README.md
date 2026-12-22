@@ -183,7 +183,10 @@ available, including `mptestsrc=rate=4` at its fixed 512×512 dimensions.
 Use `frei0r_src=size=32x32:framerate=4:filter_name=onecol0r:filter_params=red`
 for an opaque solid-color source, with `-frames:v 3` to emit three frames.
 The bundled `onecol0r` source supports FFmpeg color names and RGB fractions
-such as `1/0/0`; other frei0r source plugins are unavailable.
+such as `1/0/0`. Use `filter_name=test_pat_B` for eight opaque color bars
+(white, yellow, cyan, green, magenta, red, blue, black) at the requested frame
+rate. Its default pattern is supported; other test cards and frei0r source
+plugins are unavailable.
 Unscaled YUV420-to-RGB24/BGR24 conversion preserves native fixed-point rounding.
 Text and subtitle filters include a fallback font; custom fonts can be
 read from the virtual filesystem. Use `subtitles=filename=/captions.srt:wrap_unicode=1`

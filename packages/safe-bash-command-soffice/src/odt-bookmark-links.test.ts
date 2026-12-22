@@ -8,7 +8,8 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from "./index.js";
 
 function document(linked = true, prefix = "Before ", name = "target") {
-  const link = (target: string, text: string) => linked ? `<text:a xlink:href="${target}">${text}</text:a>` : text;
+  // Keep text portion boundaries identical when disabling the annotations.
+  const link = (target: string, text: string) => `<text:a xlink:href="${linked ? target : ""}">${text}</text:a>`;
   return createStoredZipArchive({"content.xml": new TextEncoder().encode(`<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:automatic-styles><style:style style:name="Next" style:family="paragraph"><style:paragraph-properties fo:break-before="page"/></style:style></office:automatic-styles><office:body><office:text>
   <text:p>Before <text:bookmark text:name="start"/>START ${link(`#${name}`, "FORWARD")} ${link("#missing", "MISSING")} ${link("https://example.test/target", "EXTERNAL")}</text:p>
   <text:p text:style-name="Next">Second page</text:p>

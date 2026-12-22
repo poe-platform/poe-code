@@ -38,10 +38,8 @@ export const GOOSE_INSTALL_DEFINITION: ServiceInstallDefinition = {
       args: [
         "-c",
         [
-          "if command -v brew >/dev/null 2>&1; then",
-          "  brew install block-goose-cli || curl -fsSL https://github.com/block/goose/releases/download/stable/download_cli.sh | CONFIGURE=false bash;",
-          "else",
-          "  curl -fsSL https://github.com/block/goose/releases/download/stable/download_cli.sh | CONFIGURE=false bash;",
+          "if ! command -v brew >/dev/null 2>&1 || ! brew install block-goose-cli; then",
+          '  prefix=$(npm prefix -g) && curl -fsSL https://github.com/block/goose/releases/download/stable/download_cli.sh | GOOSE_BIN_DIR="${GOOSE_BIN_DIR:-$prefix/bin}" CONFIGURE=false bash;',
           "fi"
         ].join(" ")
       ],
@@ -52,7 +50,7 @@ export const GOOSE_INSTALL_DEFINITION: ServiceInstallDefinition = {
       command: "sh",
       args: [
         "-c",
-        "curl -fsSL https://github.com/block/goose/releases/download/stable/download_cli.sh | CONFIGURE=false bash"
+        'prefix=$(npm prefix -g) && curl -fsSL https://github.com/block/goose/releases/download/stable/download_cli.sh | GOOSE_BIN_DIR="${GOOSE_BIN_DIR:-$prefix/bin}" CONFIGURE=false bash'
       ],
       platforms: ["linux"]
     },

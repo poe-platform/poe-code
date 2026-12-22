@@ -1,0 +1,158 @@
+[
+  {
+    "size": 8,
+    "inputHex": "3365093ae54fd35ea7f758f66c361860d1385720a6177031dae16eb4b010350ba1b3ce15d2240823d44a583f1000afcf5ce3c6ffb3d5a08148159b3529f294666c7d51a47154c1074aca8975e961c67cb47c0074a85df663822fb77ead50b892400a36313806b8e5c10a9dd490481667d4c5ed16d07a2f7c146af33ba86a4fc270261e0522577fb342df4a44ba5f2a85afa85c68c43b6d7980afede679aa41e931160b614b43dbb94f781d1deae3b7a956aa234293f3df188da7d9fd1a8c71d0",
+    "outputs": [
+      {
+        "filter": "ciescope=size=256:system=hdtv:gamuts=0:intensity=0.02:contrast=0.75:corrgamma=1:showwhite=0:gamma=2.6:fill=1:cie=ucs",
+        "framecrc": "#tb 0: 1/3\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 256x256\n#sar 0: 1/1\n0,          0,          0,        1,   196608, 0xeb461edf\n",
+        "sha256": "218ddedf7936b9a105ed327423bd355ad7754650760ab52bcdfb7f5c8fe776e1",
+        "pixels": [
+          {
+            "x": 4,
+            "y": 155,
+            "rgb": "00c078"
+          },
+          {
+            "x": 5,
+            "y": 155,
+            "rgb": "00c077"
+          },
+          {
+            "x": 6,
+            "y": 155,
+            "rgb": "00c075"
+          },
+          {
+            "x": 7,
+            "y": 155,
+            "rgb": "00c073"
+          },
+          {
+            "x": 8,
+            "y": 155,
+            "rgb": "00c071"
+          }
+        ]
+      },
+      {
+        "filter": "ciescope=size=256:system=hdtv:cie=xyy:gamuts=0:intensity=0.02:corrgamma=1:showwhite=0:gamma=2.6:fill=1:contrast=0.3",
+        "framecrc": "#tb 0: 1/3\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 256x256\n#sar 0: 1/1\n0,          0,          0,        1,   196608, 0xde31d229\n",
+        "sha256": "3454a7bbca5197f9394e1577621a0de32ffbb2cc2927ddf6cd395ac53f8648e9",
+        "pixels": [
+          {
+            "x": 15,
+            "y": 42,
+            "rgb": "004d31"
+          },
+          {
+            "x": 16,
+            "y": 42,
+            "rgb": "004d31"
+          },
+          {
+            "x": 17,
+            "y": 42,
+            "rgb": "004d30"
+          },
+          {
+            "x": 18,
+            "y": 42,
+            "rgb": "004d30"
+          },
+          {
+            "x": 19,
+            "y": 42,
+            "rgb": "004d30"
+          }
+        ]
+      },
+      {
+        "filter": "ciescope=size=256:system=hdtv:cie=xyy:gamuts=0:intensity=0.02:contrast=0.75:corrgamma=1:showwhite=0:gamma=2.6:fill=1",
+        "framecrc": "#tb 0: 1/3\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 256x256\n#sar 0: 1/1\n0,          0,          0,        1,   196608, 0xa192d9eb\n",
+        "sha256": "bd5cfdc7edc4a209ead9f1b0dc7700594a76ecac53617e54f4cc7c293e2f653d",
+        "pixels": [
+          {
+            "x": 15,
+            "y": 42,
+            "rgb": "00c07a"
+          },
+          {
+            "x": 16,
+            "y": 42,
+            "rgb": "00c07a"
+          },
+          {
+            "x": 17,
+            "y": 42,
+            "rgb": "00c079"
+          },
+          {
+            "x": 18,
+            "y": 42,
+            "rgb": "00c078"
+          },
+          {
+            "x": 19,
+            "y": 42,
+            "rgb": "00c078"
+          }
+        ]
+      },
+      {
+        "filter": "ciescope=size=256:system=hdtv:cie=xyy:gamuts=0:intensity=0.02:contrast=0.75:corrgamma=1:showwhite=0:gamma=2.6:fill=0",
+        "framecrc": "#tb 0: 1/3\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 256x256\n#sar 0: 1/1\n0,          0,          0,        1,   196608, 0x6f3e4245\n",
+        "sha256": "beac544f5084554a7c39c6bda865c1a0c8a7edd06b4af8984f07623e6b317251",
+        "pixels": [
+          {
+            "x": 16,
+            "y": 42,
+            "rgb": "ababab"
+          },
+          {
+            "x": 14,
+            "y": 43,
+            "rgb": "ababab"
+          },
+          {
+            "x": 16,
+            "y": 43,
+            "rgb": "ababab"
+          },
+          {
+            "x": 28,
+            "y": 43,
+            "rgb": "ababab"
+          },
+          {
+            "x": 14,
+            "y": 44,
+            "rgb": "ababab"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "size": 12,
+    "inputHex": "de767d796adadc442c1e50a84c1d758779e099aadb888b59e5748124ff39b361f2bfc7027ba222ff11e9ef5fe2a9877bdb0428468c6fb6a458f872cf66ddd0751caecab01caf45ddb116f999b0e6463a068be58ec72c6d00b9564ca9e1b9cd9f41903225d6db60fa496ea77078a91e5ef8598a29ab47f55667d8ede7740dd335691c0f0f71cc829324329ed1b32f1b33e09d1913980976831da9dbaf0f5cbad1fe9a4556ff9a72ae2ecd94675e9a41cc5ebfa7d72b985c165b40c30473783debef958f0fb3d2d4d11ca53fea25cc7ba903f848827b8426394f554a17b3b84cfd2bd0b4fc15c57e6ccfc85bf290279971779cce1c956b2ea9bc44576c1885a8f828ea9322220f1c8ab4aa0250b0a7cce18179179fade9e38e9cb7dc29fb3ce5f9a4be63b2e10ab5e2a27d250d40551e8ec1afd42bbbfbda81b08fd1d020fe6615bf648866471f819ba91c396bface0babd88d9198d40e3778da7b0d7a4fd9fa9b06ed736267c0888ade7ace070cbf06a42598f0b95d752915a862abf71c281e313c0beff9dfd98cc9276ee1a95ed7f5423770395baa21ebf024fef55cb1d0badd7a57abb0fe4cb6623b607cac3dc7554f",
+    "outputs": [
+      {
+        "filter": "ciescope=size=256:system=hdtv:gamuts=0:intensity=0.02:contrast=0.75:corrgamma=1:showwhite=0:gamma=2.6:fill=1:cie=ucs",
+        "framecrc": "#tb 0: 1/3\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 256x256\n#sar 0: 1/1\n0,          0,          0,        1,   196608, 0xef5c72b7\n"
+      },
+      {
+        "filter": "ciescope=size=256:system=hdtv:cie=xyy:gamuts=0:intensity=0.02:corrgamma=1:showwhite=0:gamma=2.6:fill=1:contrast=0.3",
+        "framecrc": "#tb 0: 1/3\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 256x256\n#sar 0: 1/1\n0,          0,          0,        1,   196608, 0x2fe71e33\n"
+      },
+      {
+        "filter": "ciescope=size=256:system=hdtv:cie=xyy:gamuts=0:intensity=0.02:contrast=0.75:corrgamma=1:showwhite=0:gamma=2.6:fill=1",
+        "framecrc": "#tb 0: 1/3\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 256x256\n#sar 0: 1/1\n0,          0,          0,        1,   196608, 0xf4852613\n"
+      },
+      {
+        "filter": "ciescope=size=256:system=hdtv:cie=xyy:gamuts=0:intensity=0.02:contrast=0.75:corrgamma=1:showwhite=0:gamma=2.6:fill=0",
+        "framecrc": "#tb 0: 1/3\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 256x256\n#sar 0: 1/1\n0,          0,          0,        1,   196608, 0x117046f5\n"
+      }
+    ]
+  }
+]

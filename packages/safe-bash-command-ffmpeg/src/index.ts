@@ -3438,7 +3438,7 @@ async function applyVideoFilterChain(
   registry: ReturnType<typeof createMediaAstRegistry>,
   signal?: AbortSignal,
   cleanFrames?: MediaVideoFrame[],
-  output?: { frames: number | undefined; start: number | undefined; end: number | undefined; synchronization?: { filterIndex: number; duplicates: number } | undefined }
+  output?: { frames: number | undefined; start: number | undefined; end: number | undefined; pixelFormat?: string | undefined; synchronization?: { filterIndex: number; duplicates: number } | undefined }
 ): Promise<(MediaVideoFrame & { colorRange?: string; colorTransfer?: string; colorSpace?: string; colorPrimaries?: string; colorMetadata?: MediaTrack["codecDescriptions"][number]["colorMetadata"]; interlaced?: boolean; topFieldFirst?: boolean })[]> {
   let work = 0;
 
@@ -4188,6 +4188,11 @@ async function applyVideoFilterChain(
         hSpec = parts[1]!;
       }
       const inputSarWidth = diagnostics.sarWidth, inputSarHeight = diagnostics.sarHeight;
+      // A following format constraint is negotiated by scale, including chroma geometry.
+      const nextFilter = filters[filterIndex + 1];
+      const expandChroma = named.flags === "neighbor" && (pixelFormat === "yuv420p" || pixelFormat === "yuv422p") &&
+        (nextFilter === "format=yuv444p" || nextFilter === "format=pix_fmts=yuv444p" ||
+          nextFilter === undefined && output?.pixelFormat === "yuv444p");
       let inputWidth = 0, inputHeight = 0, targetW = 0, targetH = 0;
       current = await mapWork(current, async (f, n) => {
         // Init expressions run on configuration; frame expressions see each input frame.
@@ -4247,6 +4252,10 @@ async function applyVideoFilterChain(
           f = { ...f, sarWidth, sarHeight };
         }
         budget.recordFrame(targetW, targetH);
+        if (named.flags === "neighbor" && (expandChroma || targetW !== f.width || targetH !== f.height)) {
+          const yuvScaled = await scaleNeighborYuv(f, targetW, targetH, budget, signal, expandChroma ? 5 : undefined);
+          if (yuvScaled) return yuvScaled;
+        }
         // Retain native samples when scaling leaves the frame dimensions unchanged.
         if (targetW === f.width && targetH === f.height) return f;
         if (!named.flags || named.flags === "bicubic") {
@@ -4264,8 +4273,6 @@ async function applyVideoFilterChain(
             data: await scaleFrame(f.data, f.width, f.height, targetW, targetH, budget, signal, named.flags)
           };
         }
-        const yuvScaled = await scaleNeighborYuv(f, targetW, targetH, budget, signal);
-        if (yuvScaled) return yuvScaled;
         if ((pixelFormat === "rgba" || pixelFormat === "bgra") && targetW >= f.width && targetH >= f.height) {
           return scaleNeighborRgba(f, targetW, targetH, budget, signal);
         }
@@ -4288,6 +4295,9 @@ async function applyVideoFilterChain(
           data: resized.data
         };
       }, signal);
+      if (expandChroma && current.every(frame => frame.native?.format === 5 && frame.native.rgba === frame.data)) {
+        pixelFormat = diagnostics.pixelFormat = "yuv444p";
+      }
     } else if (name === "super2xsai") {
       if (argStr) throw new Error("super2xsai: unsupported option");
       current = await mapWork(current, async (f) => {
@@ -17033,7 +17043,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   const synchronization = synchronizationFilterIndex === undefined ? undefined
                     : { filterIndex: synchronizationFilterIndex, duplicates: 0 };
                   let filtered = await applyVideoFilterChain(inputFrames, combinedChain, budget, diagnostics, filename => readInput(resolvePath(context.cwd, filename)), registry, context.signal, cleanFrames, {
-                    frames: streamFrameLimits[index], start: outputSs, synchronization,
+                    frames: streamFrameLimits[index], start: outputSs, synchronization, pixelFormat: rawPixelFormat,
                     end: outputDuration === undefined ? outputTo : (outputSs ?? 0) + outputDuration
                   });
                   progressDuplicates += synchronization?.duplicates ?? 0;

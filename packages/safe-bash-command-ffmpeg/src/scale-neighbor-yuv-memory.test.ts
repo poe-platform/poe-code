@@ -60,3 +60,26 @@ it("ignores stale retained pixels after an RGBA edit", async () => {
   assert.equal(await scaleNeighborYuv({ ...frame, data: new Uint8Array(data) }, 8, 6, budget), undefined);
   assert.equal(budget.getStats().currentMemoryBytes, 0);
 });
+
+it("admits expanded chroma and converter scratch before allocating unchanged-size YUV444", async t => {
+  const outputBytes = 4 * 4 * 7;
+  const budget = new MediaBudgetTracker({ maxMemoryBytes: 16 + 2 * outputBytes + 128 - 1 });
+  budget.allocateMemory(16);
+  const arrays = t.mock.method(globalThis, "Uint8Array", new Proxy(Uint8Array, {}));
+  await assert.rejects(scaleNeighborYuv(frame, 4, 4, budget, undefined, 5), /maxMemoryBytes/);
+  assert.equal(arrays.mock.callCount(), 0);
+  assert.equal(budget.getStats().currentMemoryBytes, 16);
+});
+
+it("retains expanded chroma and releases its conversion scratch", async () => {
+  const outputBytes = 4 * 4 * 7;
+  const budget = new MediaBudgetTracker({ maxMemoryBytes: 2 * outputBytes + 128 });
+  const output = (await scaleNeighborYuv(frame, 4, 4, budget, undefined, 5))!;
+  assert.equal(budget.getStats().currentMemoryBytes, outputBytes);
+  assert.equal(budget.getStats().peakMemoryBytes, 2 * outputBytes + 128);
+  assert.equal(output.native!.format, 5);
+  assert.equal(output.native!.pixels.length, 48);
+  assert.equal(output.native!.rgba, output.data);
+  assert.equal(output.ptsSeconds, frame.ptsSeconds);
+  assert.equal(output.durationSeconds, frame.durationSeconds);
+});

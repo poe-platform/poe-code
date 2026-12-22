@@ -16,8 +16,10 @@ export async function lut3d(
     else throw new Error(`lut3d: unsupported option ${option}`);
   }
   if (!filename) throw new Error("lut3d: requires a cube file");
-  if (!["nearest", "0"].includes(interpolation)) throw new Error("lut3d: unsupported interpolation");
+  if (!["nearest", "0", "trilinear", "1", "pyramid", "3"].includes(interpolation)) throw new Error("lut3d: unsupported interpolation");
   if (!["first", "0", "all", "1"].includes(clut)) throw new Error("lut3d: unsupported clut mode");
+  const pyramid = interpolation === "pyramid" || interpolation === "3";
+  const nearest = interpolation === "nearest" || interpolation === "0";
   await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
   let scratchBytes = 0, outputBytes = 0;
   try {
@@ -68,13 +70,29 @@ export async function lut3d(
         for (let pixel = start; pixel < end; pixel++) {
           budget.checkCpu(); signal?.throwIfAborted();
           const offset = pixel * 4;
-          const red = Math.min(size - 1, Math.round(Math.fround(frame.data[offset]! * scale)));
-          const green = Math.min(size - 1, Math.round(Math.fround(frame.data[offset + 1]! * scale)));
-          const blue = Math.min(size - 1, Math.round(Math.fround(frame.data[offset + 2]! * scale)));
+          const red = Math.fround(frame.data[offset]! * scale);
+          const green = Math.fround(frame.data[offset + 1]! * scale);
+          const blue = Math.fround(frame.data[offset + 2]! * scale);
+          const r = Math.min(size - 1, nearest ? Math.round(red) : Math.floor(red));
+          const g = Math.min(size - 1, nearest ? Math.round(green) : Math.floor(green));
+          const b = Math.min(size - 1, nearest ? Math.round(blue) : Math.floor(blue));
           // Cube rows advance red first, then green, then blue.
-          const corner = (red + size * (green + size * blue)) * 3;
+          const corner = (r + size * (g + size * b)) * 3;
+          const dr = r < size - 1 ? 3 : 0;
+          const dg = g < size - 1 ? size * 3 : 0;
+          const db = b < size - 1 ? size * size * 3 : 0;
           for (let channel = 0; channel < 3; channel++) {
-            data[offset + channel] = Math.max(0, Math.min(255, Math.trunc(Math.fround(lut[corner + channel]! * 255))));
+            const index = corner + channel;
+            let value = lut[index]!;
+            if (!nearest) {
+              // Blend red, green, then blue in FFmpeg's float32 operation order.
+              const c00 = mix(value, lut[index + dr]!, red - r);
+              const c10 = mix(lut[index + dg]!, lut[index + dg + dr]!, red - r);
+              const c01 = mix(lut[index + db]!, lut[index + db + dr]!, red - r);
+              const c11 = mix(lut[index + db + dg]!, lut[index + db + dg + dr]!, red - r);
+              value = mix(mix(c00, c10, green - g), mix(c01, c11, green - g), blue - b);
+            }
+            data[offset + channel] = Math.max(0, Math.min(255, Math.trunc(Math.fround(value * 255))));
           }
           data[offset + 3] = frame.data[offset + 3]!;
         }
@@ -86,4 +104,8 @@ export async function lut3d(
     outputBytes = 0;
     return output;
   } finally { budget.releaseMemory(scratchBytes + outputBytes); }
+}
+
+function mix(a: number, b: number, fraction: number): number {
+  return Math.fround(a + Math.fround(Math.fround(b - a) * fraction));
 }

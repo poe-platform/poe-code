@@ -15545,6 +15545,19 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   videoSegmentOutputs.set(filterComplex, pending);
                 }
                 const selected = await pending;
+                // FFmpeg 7's empty-output fallback uses the graph's shared
+                // got_frame state. Once another output has emitted a frame,
+                // an empty segment reaches its encoder without initialization.
+                let graphEmittedFrame = false;
+                for (const [label, output] of selected) {
+                  context.signal?.throwIfAborted();
+                  budget.checkCpu();
+                  if (output.decodedVideoFrames!.length) graphEmittedFrame = true;
+                  else if (graphEmittedFrame && maps.includes(label)) {
+                    await writeBytes(context.stderr, encodeUtf8("ffmpeg: Could not open encoder before EOF\n"), context.signal);
+                    return { exitCode: 234 };
+                  }
+                }
                 graphDoc = { ...doc, tracks: maps.map(map => {
                   const output = selected.get(map);
                   if (!output) throw new Error(`segment: unavailable output ${map}`);

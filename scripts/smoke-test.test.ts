@@ -74,6 +74,25 @@ afterEach(() => {
 });
 
 describe("packed smoke build selection", () => {
+  it("configures and restores real files inside each disposable consumer home", async () => {
+    await import("./smoke-test.js");
+    for (const installer of ["npm", "bun"]) {
+      const directory = `/smoke-owned/sdk/${installer}`;
+      for (const agent of ["claude-code", "codex", "opencode"]) {
+        for (const command of ["configure", "unconfigure"]) {
+          expect(spawnSync).toHaveBeenCalledWith(directory + "/node_modules/.bin/poe-code",
+            command === "configure" ? [command, agent, "--provider", "cloudflare", "--yes", "--verbose"] : [command, agent, "--yes", "--verbose"],
+            expect.objectContaining({ env: expect.objectContaining({
+              HOME: directory + "/home", USERPROFILE: directory + "/home",
+              XDG_CONFIG_HOME: directory + "/home/.config", POE_AUTH_BACKEND: "file",
+              CF_AIG_TOKEN: "smoke-test-key", CF_AIG_BASE_URL: "https://gateway.example.test"
+            }) }));
+        }
+      }
+    }
+    expect(spawnSync.mock.calls.every(([, args]) => !args.includes("--dry-run"))).toBe(true);
+  });
+
   it.each(["npm", "bun"].flatMap(installer => [
     "https://npm.pkg.github.com/download/helper/1.0.0/archive",
     "git+https://github.com/example/helper.git#abcdef",

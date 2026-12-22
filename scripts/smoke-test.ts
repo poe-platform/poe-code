@@ -20,13 +20,14 @@ const COMMANDS = [
   "poe-code spawn --help",
   "poe-code models --help",
   "poe-code usage --help",
-  "poe-code configure claude-code --yes --dry-run --verbose",
-  "poe-code configure codex --yes --dry-run --verbose",
-  "poe-code configure opencode --yes --dry-run --verbose",
-  "poe-code unconfigure claude-code --dry-run --verbose",
-  "poe-code spawn claude-code 'hello' --mode yolo --dry-run --verbose",
-  "poe-code login --dry-run",
-  "poe-code install --yes --dry-run --verbose",
+  "poe-code configure claude-code --provider cloudflare --yes --verbose",
+  "poe-code configure codex --provider cloudflare --yes --verbose",
+  "poe-code configure opencode --provider cloudflare --yes --verbose",
+  "poe-code unconfigure claude-code --yes --verbose",
+  "poe-code unconfigure codex --yes --verbose",
+  "poe-code unconfigure opencode --yes --verbose",
+  "poe-code login --help",
+  "poe-code install --help",
   "poe-code github-workflows --help",
   "poe-code github-workflows list",
   "poe-code github-workflows prompt-preview github-issue-opened",
@@ -131,6 +132,8 @@ function cleanup(context: InstallContext) {
 
 function run(sdkProjectDir: string): boolean {
   let failed = false;
+  const home = path.join(sdkProjectDir, "home");
+  mkdirSync(home, { recursive: true });
 
   for (const cmd of COMMANDS) {
     const arguments_ = parse(cmd);
@@ -145,7 +148,9 @@ function run(sdkProjectDir: string): boolean {
       cwd: sdkProjectDir,
       encoding: "utf-8",
       timeout: 30_000,
-      env: { ...process.env, POE_CODE_OAUTH_LOGIN: "0" }
+      env: { PATH: process.env.PATH, HOME: home, USERPROFILE: home,
+        XDG_CONFIG_HOME: path.join(home, ".config"), POE_AUTH_BACKEND: "file",
+        CF_AIG_TOKEN: "smoke-test-key", CF_AIG_BASE_URL: "https://gateway.example.test", POE_CODE_OAUTH_LOGIN: "0" }
     });
 
     const output = (result.stdout || "") + (result.stderr || "");

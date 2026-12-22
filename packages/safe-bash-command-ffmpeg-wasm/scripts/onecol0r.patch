@@ -1,0 +1,18 @@
+--- a/configure
++++ b/configure
+@@ -3967,4 +3967,3 @@
+-frei0r_src_filter_deps="frei0r"
+ fspp_filter_deps="gpl"
+ fsync_filter_deps="avformat"
+ gblur_vulkan_filter_deps="vulkan spirv_compiler"
+--- a/libavfilter/Makefile
++++ b/libavfilter/Makefile
+@@ -608,7 +608,7 @@
+ OBJS-$(CONFIG_COREIMAGESRC_FILTER)           += vf_coreimage.o
+ OBJS-$(CONFIG_DDAGRAB_FILTER)                += vsrc_ddagrab.o
+-OBJS-$(CONFIG_FREI0R_SRC_FILTER)             += vf_frei0r.o
++OBJS-$(CONFIG_FREI0R_SRC_FILTER)             += vsrc_onecol0r.o
+ OBJS-$(CONFIG_GRADIENTS_FILTER)              += vsrc_gradients.o
+ OBJS-$(CONFIG_HALDCLUTSRC_FILTER)            += vsrc_testsrc.o
+ OBJS-$(CONFIG_LIFE_FILTER)                   += vsrc_life.o
+ OBJS-$(CONFIG_MANDELBROT_FILTER)             += vsrc_mandelbrot.o

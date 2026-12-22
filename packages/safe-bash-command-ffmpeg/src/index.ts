@@ -3775,10 +3775,16 @@ async function applyVideoFilterChain(
     } else if (name === "bitplanenoise") {
       const bitplane = Number(named.bitplane ?? (positional[0]?.includes("=") ? undefined : positional[0] || undefined) ?? 1);
       const filter = named.filter ?? (positional[1]?.includes("=") ? undefined : positional[1]) ?? "0";
-      if (Object.keys(named).some(key => key !== "bitplane" && key !== "filter") || positional.length > 2 ||
+      if (Object.keys(named).some(key => key !== "bitplane" && key !== "filter" && key !== "threads") ||
+          positional.filter(value => !value.includes("=")).length > 2 ||
           !Number.isInteger(bitplane) || bitplane < 1 || bitplane > 16 ||
           !["0", "1", "true", "false", "yes", "no", "on", "off"].includes(filter)) {
         throw new Error("bitplanenoise: options must be bitplane=1..16 and filter=boolean");
+      }
+      if (named.threads !== undefined) {
+        const threads = parseFilterExpression(named.threads, "bitplanenoise: threads", { default: 0, min: 0, max: 2147483647 });
+        if (threads < 0 || threads > 2147483647) throw new RangeError("bitplanenoise: threads is out of range");
+        // Scheduling stays serial and retains the existing CPU and memory budgets.
       }
       const render = ["1", "true", "yes", "on"].includes(filter);
       const mask = 1 << (bitplane - 1);

@@ -106,13 +106,28 @@ describe("binary PowerPoint text editing", () => {
     expect(texts).not.toContain("Overview");
     expect(texts).toContain("LOCK Overview 000073");
     expect(texts).toContain("NOTES Overview 000073");
-    // The fixture has one paragraph, character and language run. Properties stay intact.
-    const style = next.data.subarray(50298 + delta + 8, 50348 + delta);
+    // Locate the title's sibling atoms by their records, independently of relocation.
+    const titleRecord = [...next.boundaries].find(([at, record]) => record.type === 4000
+      && next.data.subarray(at + 8, record.end).toString("utf16le") === title)![1];
+    const siblings = [...next.boundaries].filter(([, record]) => record.parent === titleRecord.parent);
+    const [styleAt, styleRecord] = siblings.find(([, record]) => record.type === 4001)!;
+    const [specAt] = siblings.find(([, record]) => record.type === 4010)!;
+    const style = next.data.subarray(styleAt + 8, styleRecord.end);
+    // This fixture has a single paragraph and character run with these property masks.
+    expect(style.readUInt32LE(6)).toBe(0x2a7801);
+    expect(style.readUInt32LE(28)).toBe(0xf0000);
     expect(style.readUInt32LE(0)).toBe(title.length + 1);
     expect(style.readUInt32LE(24)).toBe(title.length + 1);
+    expect(style.readUInt16LE(12)).toBe(0); // Original paragraph alignment.
+    expect(style.readUInt16LE(34)).toBe(18); // Point size.
+    expect(style.readUInt32LE(36)).toBe(0xfe000000); // Explicit black RGB.
+    const fontId = style.readUInt16LE(32);
+    const [fontAt] = [...next.boundaries].find(([at, record]) => record.type === 4023
+      && next.data.readUInt16LE(at) >>> 4 === fontId)!;
+    expect(next.data.subarray(fontAt + 8, fontAt + 72).toString("utf16le").split("\0")[0]).toBe("Calibri");
     expect(style.subarray(4, 24)).toEqual(old.data.subarray(50310, 50330));
     expect(style.subarray(28)).toEqual(old.data.subarray(50334, 50348));
-    expect(next.data.readUInt32LE(50348 + delta + 8)).toBe(title.length + 1);
+    expect(next.data.readUInt32LE(specAt + 8)).toBe(title.length + 1);
   });
   it("supports repeated edits without stale relocation arithmetic", async () => {
     const first = await replacePresentationText(original, options, context);
@@ -145,6 +160,17 @@ describe("binary PowerPoint text editing", () => {
     ["cyclic history", (document: Buffer) => document.writeUInt32LE(61080, 61080 + 16)],
     ["truncated record", (document: Buffer) => document.writeUInt32LE(document.length, 50274 + 4)],
     ["incomplete character coverage", (document: Buffer) => document.writeUInt32LE(8, 50298 + 8 + 24)],
+    ["mixed character runs", (document: Buffer) => {
+      // Two valid CFRuns covering the original nine code units: four plain, five bold.
+      const runs = document.subarray(50330, 50348);
+      runs.fill(0);
+      runs.writeUInt32LE(4, 0);
+      runs.writeUInt32LE(5, 8);
+      runs.writeUInt32LE(1, 12);
+      runs.writeUInt16LE(1, 16);
+    }],
+    ["incomplete paragraph coverage", (document: Buffer) => document.writeUInt32LE(8, 50298 + 8)],
+    ["incomplete language coverage", (document: Buffer) => document.writeUInt32LE(8, 50348 + 8)],
     ["unsupported paragraph properties", (document: Buffer) => document.writeUInt32LE(0x100000, 50298 + 14)],
     ["unsupported text range", (document: Buffer) => document.writeUInt16LE(4063, 50370 + 2)]
   ] as const)("rejects %s without mutating input", async (_name, corrupt) => {

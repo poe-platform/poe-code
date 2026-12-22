@@ -1,0 +1,216 @@
+[
+  {
+    "name": "minimal-cached",
+    "inputSHA256": "189f04c019d35a3ffb87c9cf923b177592ded270a76d99073a9a8410cfd84fea",
+    "rubies": [
+      {
+        "base": "Base",
+        "annotation": "hint",
+        "alignment": "center",
+        "position": "above",
+        "size": "6pt"
+      }
+    ],
+    "paragraphs": [
+      "Before BasehintSTALE after"
+    ]
+  },
+  {
+    "name": "minimal-empty",
+    "inputSHA256": "1777ef81a08f9907929e05c1882f33b8100b410b2924f4f50d0fb4a166b8ed3f",
+    "rubies": [
+      {
+        "base": "Base",
+        "annotation": "hint",
+        "alignment": "center",
+        "position": "above",
+        "size": "6pt"
+      }
+    ],
+    "paragraphs": [
+      "Before Basehint after"
+    ]
+  },
+  {
+    "name": "minimal-literal",
+    "inputSHA256": "1fcc3ff6f167b92424d139d5519d71ced3c83aae8aee6be0b84e397443b338e4",
+    "rubies": [],
+    "paragraphs": [
+      "Before Basehint after"
+    ]
+  },
+  {
+    "name": "pair-edited",
+    "inputSHA256": "dae82251d5edde637bcc14094ae32a355d8058a5bb889ec815978ac56cd5b5f2",
+    "rubies": [
+      {
+        "base": "Base",
+        "annotation": "read",
+        "alignment": "center",
+        "position": "above",
+        "size": "6pt"
+      },
+      {
+        "base": "Other",
+        "annotation": "note",
+        "alignment": "center",
+        "position": "above",
+        "size": "6pt"
+      }
+    ],
+    "paragraphs": [
+      "Before Baseread between Othernote after"
+    ]
+  },
+  {
+    "name": "font-next-mixed-center",
+    "inputSHA256": "ee95f6402d49d4f51dbb26c6d0b72d361061646fb4d95cd39ee2215f8a0bdd52",
+    "rubies": [
+      {
+        "base": "Base",
+        "annotation": "Ruby",
+        "alignment": "center",
+        "position": "above",
+        "size": "9pt"
+      }
+    ],
+    "paragraphs": [
+      "Before BaseRuby after"
+    ]
+  },
+  {
+    "name": "font-next-widebase-center",
+    "inputSHA256": "558bb84bb8592adb1461d1d53c7d4f8eab485f4c9b4494a261dcfc3bdc50a5c6",
+    "rubies": [
+      {
+        "base": "Ab12CD",
+        "annotation": "i",
+        "alignment": "center",
+        "position": "above",
+        "size": "6pt"
+      }
+    ],
+    "paragraphs": [
+      "Before Ab12CDi after"
+    ]
+  },
+  {
+    "name": "font-next-widehint-center",
+    "inputSHA256": "41575aa196e8c946f51b066403d8137d99ab81120c31b36594aa2d2121dae5f4",
+    "rubies": [
+      {
+        "base": "A",
+        "annotation": "Long annotation",
+        "alignment": "center",
+        "position": "above",
+        "size": "12pt"
+      }
+    ],
+    "paragraphs": [
+      "Before ALong annotation after"
+    ]
+  },
+  {
+    "name": "literal",
+    "inputSHA256": "720f7a764bf1284174baa74166b85b5a5d8aa13fb0b6a148392e91d0c6fa999d",
+    "rubies": [],
+    "paragraphs": [
+      "Before Basehint after"
+    ]
+  },
+  {
+    "name": "next-body-center",
+    "inputSHA256": "3716298e622e590f01912454ac435507ad400f8fe94b07af5648b0c99481fe44",
+    "rubies": [
+      {
+        "base": "Base",
+        "annotation": "hint",
+        "alignment": "center",
+        "position": "above",
+        "size": "6pt"
+      }
+    ],
+    "paragraphs": [
+      "Before Basehint after"
+    ]
+  },
+  {
+    "name": "next-body-distributeSpace",
+    "inputSHA256": "cc65a97d9c7da0bbb4327fa7ec03a2ebe43943bc65eae34405c64d1e6c0d6173",
+    "rubies": [
+      {
+        "base": "Base",
+        "annotation": "hint",
+        "alignment": "distribute-space",
+        "position": "above",
+        "size": "6pt"
+      }
+    ],
+    "paragraphs": [
+      "Before Basehint after"
+    ]
+  },
+  {
+    "name": "next-body-left",
+    "inputSHA256": "7ecc966c23dd0c2a9e47c481be4dfcb6af00a00acfd94a7bd3dd0ce4a6ca8b2c",
+    "rubies": [
+      {
+        "base": "Base",
+        "annotation": "hint",
+        "alignment": "left",
+        "position": "above",
+        "size": "6pt"
+      }
+    ],
+    "paragraphs": [
+      "Before Basehint after"
+    ]
+  },
+  {
+    "name": "next-body-plain",
+    "inputSHA256": "5b964f51237c6c4cfcb7a2ca94bdd2036877215bcdcf88b5fe96b1a310f5c874",
+    "rubies": [],
+    "paragraphs": [
+      "Before Base after"
+    ]
+  },
+  {
+    "name": "next-body-right",
+    "inputSHA256": "a613b3cfc6ffcd3aedd2f9d9dd11f2d98384fb2bc9f7ef8ae5051210aafe6be9",
+    "rubies": [
+      {
+        "base": "Base",
+        "annotation": "hint",
+        "alignment": "right",
+        "position": "above",
+        "size": "6pt"
+      }
+    ],
+    "paragraphs": [
+      "Before Basehint after"
+    ]
+  },
+  {
+    "name": "pair",
+    "inputSHA256": "900dea8f6ee711103c3c2530c8e5ba4384a3c41b87d962fb268ffb60e486cfa4",
+    "rubies": [
+      {
+        "base": "Base",
+        "annotation": "hint",
+        "alignment": "center",
+        "position": "above",
+        "size": "6pt"
+      },
+      {
+        "base": "Other",
+        "annotation": "note",
+        "alignment": "center",
+        "position": "above",
+        "size": "6pt"
+      }
+    ],
+    "paragraphs": [
+      "Before Basehint between Othernote after"
+    ]
+  }
+]

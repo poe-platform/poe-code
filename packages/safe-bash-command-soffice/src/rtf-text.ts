@@ -66,7 +66,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   function* instructionText(value: string): Generator<RtfTextStep, void, number | undefined> {
     // Match the existing bounded DOCX field grammar; oversized instructions stay opaque.
     if (citationInstruction.length <= 256) citationInstruction += value;
-    if ((pdf || editable === "docx" || txt) && rubyInstruction.length <= 65536) rubyInstruction += value;
+    if ((pdf || editable === "docx" || editable === "odt" || txt) && rubyInstruction.length <= 65536) rubyInstruction += value;
     const whitespace = value.trim().length === 0;
     if (instructionState === "keyword") {
       if (!keywordLength && whitespace) return;
@@ -238,7 +238,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         yield { kind: storyKind, active: false }; storyDepth = 0;
       }
       if (uriInstructionDepth && depth === uriInstructionDepth) {
-        if (((pdf || editable === "docx") && fieldDepth || txt && field) && !storyDepth && !inRow) completedRuby = rtfRubyInstruction(rubyInstruction);
+        if (((pdf || editable === "docx" || editable === "odt") && fieldDepth || txt && field) && !storyDepth && !inRow) completedRuby = rtfRubyInstruction(rubyInstruction);
         yield* finishUri(); uriInstructionDepth = 0; uriText = ""; rubyInstruction = "";
       }
       if (depth === colorTableDepth) colorTableDepth = 0;

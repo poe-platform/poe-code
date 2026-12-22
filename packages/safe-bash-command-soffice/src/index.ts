@@ -5248,11 +5248,25 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
       const leading = Math.min(value.length, Math.max(0, leadingSpaces - start));
       return (leading ? `<code>${value.slice(0, leading)}</code>` : "") + escapeHtmlText(value.slice(leading)).replaceAll("\n", (rtf || authoredFonts && b.kind !== "table") ? "<br>" : "\n").replaceAll("\t", authoredFonts ? "<code>\t</code>" : "\t");
     };
-    const styledText = (value: string, styles: DocBlock["styles"], row?: number, column?: number) => {
+    const styledText = (value: string, styles: DocBlock["styles"], row?: number, column?: number): string => {
       const paragraphs = row === undefined || column === undefined ? undefined : b.cellParagraphs?.[row]?.[column];
       let paragraphIndex = 0, paragraphStart = 0, paragraphStyleIndex = 0;
       let text = "", offset = 0, uri: string | undefined, endLink = "</a>", citation: NonNullable<DocBlock["styles"]>[number]["documentField"];
+      let rubyEnd = 0;
       for (const [styleIndex, style] of (styles ?? []).entries()) {
+        if (styleIndex < rubyEnd) continue;
+        if (authoredFonts && style.ruby && b.kind === "paragraph") {
+          if (uri) {text += endLink; uri = undefined; citation = undefined;}
+          text += escapeText(value.slice(offset, style.start), offset);
+          rubyEnd = styleIndex + 1;
+          while (styles![rubyEnd]?.ruby?.id === style.ruby.id) rubyEnd++;
+          const base = styles!.slice(styleIndex, rubyEnd).filter(run => !run.ruby!.annotation);
+          const first = base[0]!.start, end = base.at(-1)!.end;
+          const content = styledText(value.slice(first, end), base.map(run => ({...run, ruby: undefined, start: run.start - first, end: run.end - first})));
+          text += `<a href="rtf-ruby:${blockIndex}:${styleIndex}" data-rtf-ruby="true">${content}</a>`;
+          offset = styles![rubyEnd - 1]!.end;
+          continue;
+        }
         if (authoredFonts && (style.legacyDropdown || style.documentField?.name === "form-checkbox")) {
           if (uri) { text += endLink; uri = undefined; citation = undefined; }
           text += escapeText(value.slice(offset, style.start), offset);

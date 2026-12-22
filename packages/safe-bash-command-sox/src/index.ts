@@ -235,8 +235,7 @@ export async function audioInfo(
         } else if (!totals) text += values[flag] + "\n";
       } else {
         const sampleBits = bits ? `${bits}-bit ` : "";
-        const comments = Object.entries(audio.tags)
-          .flatMap(([key, value]) => (key === "comment" ? value : `${key}=${value}`).split("\n"));
+        const comments = await audioAnnotations(audio, context.signal);
         const format = audio.format === "ogg" ? s.codec
           : audio.format === "aiff" && data[11] === 67 ? "aifc" : audio.format;
         const aliases: Record<string, string[]> = {

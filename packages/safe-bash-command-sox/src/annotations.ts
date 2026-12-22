@@ -29,5 +29,6 @@ export async function audioAnnotations(audio: AudioAst, signal: AbortSignal): Pr
     });
     return records;
   }
-  return Object.entries(audio.tags).map(([key, value]) => key === "comment" ? value : `${key}=${value}`);
+  return Object.entries(audio.tags)
+    .flatMap(([key, value]) => (key === "comment" ? value : `${key}=${value}`).split("\n"));
 }

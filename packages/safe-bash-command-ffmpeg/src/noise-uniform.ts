@@ -31,8 +31,8 @@ export async function noiseUniform(
     strength: all.strength || option.strength,
     flags: all.flags || option.flags
   }));
-  if (planes.some(plane => plane.strength && plane.flags !== 1 && plane.flags !== 3)) {
-    throw new Error("noise: only uniform noise (flags=u or u+t) is supported");
+  if (planes.some(plane => plane.strength && plane.flags > 3)) {
+    throw new Error("noise: only Gaussian or uniform noise (flags=0, t, u or u+t) is supported");
   }
   signal?.throwIfAborted();
   budget.checkCpu();
@@ -46,7 +46,7 @@ export async function noiseUniform(
     budget.allocateMemory(temporaryBytes);
     const tables: (undefined | { noise: Int8Array; shifts: Uint16Array; next: () => number })[] = [];
     let work = 0;
-    for (const [component, { strength }] of planes.entries()) {
+    for (const [component, { strength, flags }] of planes.entries()) {
       if (!strength) { tables.push(undefined); continue; }
       // Upstream replaces component seeds, even when explicitly supplied.
       const seed = (all.seed >= 0 ? all.seed : 123457) + component * 31415;
@@ -69,7 +69,21 @@ export async function noiseUniform(
       const shifts = new Uint16Array(4096);
       for (let i = 0; i < noise.length; i++) {
         if (++work % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
-        noise[i] = Math.floor(strength * next() / 0x100000000) - Math.trunc(strength / 2);
+        if (flags & 1) {
+          noise[i] = Math.floor(strength * next() / 0x100000000) - Math.trunc(strength / 2);
+        } else {
+          let x, radius;
+          do {
+            if (++work % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+            // Upstream converts UINT_MAX to float, rounding it to 2^32.
+            x = 2 * next() / 0x100000000 - 1;
+            const y = 2 * next() / 0x100000000 - 1;
+            radius = x * x + y * y;
+          } while (radius >= 1);
+          const gaussian = x * Math.sqrt(-2 * Math.log(radius) / radius) * (strength / Math.sqrt(3));
+          // av_clipf rounds to float before the signed-byte conversion.
+          noise[i] = Math.max(-128, Math.min(127, Math.fround(gaussian)));
+        }
         next(); // Pattern draw is consumed even without the pattern flag.
       }
       for (let i = 0; i < 4096 * 3; i++) {

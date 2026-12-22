@@ -85,8 +85,8 @@ it("keeps double strike within mixed runs and streamed table-cell text", async (
   const runs = inspect(files.get("/source.odt")!);
   const content = parseXml(decode(readZipArchiveEntries(files.get("/source.odt")!).get("content.xml")), {retainContent: true});
   assert.equal(text([...elements(content)].find(node => node.localName === "p")!), cases.map(([text]) => text).join(""));
-  assert.deepEqual(runs.map(({text, strike}) => [text, strike]), cases.filter(([, , strike]) => strike !== "none").map(([text, , strike]) => [text, strike]));
-  const properties = runs[0]!.properties;
+  assert.deepEqual(runs.flatMap(({text, strike}) => [...text].map(character => [character, strike])), cases.flatMap(([text, , strike]) => [...text].map(character => [character, strike])));
+  const properties = runs.find(run => run.strike === "double")!.properties;
   for (const [name, value] of [["font-weight", "bold"], ["font-style", "italic"], ["text-underline-type", "double"], ["color", "#123456"]]) assert.equal(attr(properties, name!), value);
 });
 

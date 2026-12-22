@@ -83,7 +83,7 @@ export async function retainOdtColors(content: OfficeXml, styles: OfficeXml | un
         active = await inherit(element, content, paragraphs, defaults);
         if (active) await colors.set(BigInt(first), active);
       }
-      else if (name === "span" || name === "a" && property === "color") active = await inherit(element, content, spans, active);
+      else if (name === "span" || name === "ruby-text" || name === "a" && property === "color") active = await inherit(element, content, spans, active);
     } else if (token.kind === "end-name" && depth) active = await scopes.get(BigInt(--depth)) ?? 0n;
     else if ((token.kind === "text" || token.kind === "cdata") && active) await colors.set(BigInt(at), active);
   }

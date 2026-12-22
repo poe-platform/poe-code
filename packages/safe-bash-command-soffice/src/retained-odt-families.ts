@@ -94,7 +94,7 @@ export async function retainOdtFamilies(content: OfficeXml, styles: OfficeXml | 
         active = await inherit(element, paragraphs, defaults);
         if (active) await fonts.set(BigInt(element.open), active);
       }
-      else if (name === "span") {
+      else if (name === "span" || name === "ruby-text") {
         active = await inherit(element, spans, active);
         if (active) await fonts.set(BigInt(element.open), active);
       }

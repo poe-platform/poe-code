@@ -1,3 +1,4 @@
+import { docxRubyAlignment, type DocxRuby } from "./docx-ruby.js";
 import {odtSoftEdgeRadius, softEdgePicture} from "./odt-picture-soft-edge.js";
 import {odtPictureGlow} from "./odt-picture-glow.js";
 import {odtPictureShadow} from "./odt-picture-shadow.js";
@@ -52,7 +53,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     if (element.localName === "font-face") faces.set(attribute(element, "name") ?? "", element);
     if (element.localName === "text-properties") faceScopes.set(element, faces);
     if (element.localName === "styles") for (const child of element.children) if (child.localName === "style") namedStyles.add(child);
-    if ((element.localName === "style" || element.localName === "default-style") && ["graphic", "paragraph", "text"].includes(attribute(element, "family") ?? "") && !(pageStoryStyles && attribute(element, "family") === "graphic")) styles.set(`${attribute(element, "family")}:${attribute(element, "name") ?? ""}`, element);
+    if ((element.localName === "style" || element.localName === "default-style") && ["graphic", "paragraph", "text", "ruby"].includes(attribute(element, "family") ?? "") && !(pageStoryStyles && attribute(element, "family") === "graphic")) styles.set(`${attribute(element, "family")}:${attribute(element, "name") ?? ""}`, element);
     for (const child of element.children) collect(child, faces, pageStoryStyles || element.localName === "document-styles" && child.localName === "automatic-styles");
   };
   const commonStyles = resources.get("styles.xml");
@@ -367,6 +368,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     if (element.localName === "frame" && element.children.some(child => child.localName === "image")) { blocks.push(frame(element)!); return; }
     if (element.localName === "p" || element.localName === "h") {
       const firstBlock = blocks.length, heading = element.localName === "h", format = font(element, "paragraph"), {defaultTabStop, tabStops, ...spacing} = paragraphProperties(element);
+      let ruby: DocxRuby | undefined;
       let wordStart = true, explicitTabs = false, ignoreLeadingSpace = true;
       let text = "", styles: NonNullable<DocBlock["styles"]> = [];
       let portionBoundaries: number[] = [];
@@ -422,10 +424,36 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
         const capitalized = format.textTransform === "capitalize" ? odtCapitalize(source, wordStart, turkishCase) : undefined;
         const value = capitalized?.text ?? (format.textTransform === "uppercase" ? docxDisplayUppercase(source, turkishCase) : format.textTransform === "lowercase" ? odtLowercase(source, turkishCase) : source);
         if (source.length) wordStart = capitalized?.wordStart ?? (source.endsWith(" ") || source.endsWith("\t"));
-        if (preserveSpace || format.color !== undefined || format.fontFamily !== undefined || bold !== undefined || italic !== undefined || format.overline !== undefined || format.emphasis !== undefined || format.size !== undefined || format.strikeWords !== undefined || strike !== undefined || format.underline !== undefined || format.underlineColor !== undefined || format.emboss !== undefined || format.imprint !== undefined || format.shadow !== undefined || format.combine !== undefined || format.rotation !== undefined || format.autoKerning !== undefined || format.horizontalScale !== undefined || format.characterSpacing !== undefined || format.outline !== undefined || format.smallCaps || format.textTransform === "uppercase" || format.textTransform === "lowercase" || format.textTransform === "capitalize") styles.push({...(preserveSpace ? {preserveSpace} : {}), start: text.length, end: text.length + value.length, bold: bold ?? heading, italic: italic ?? false, ...font, underline: underlineWords && font.underline === 1 ? 3 : font.underline, underlineColor: font.underlineColor === "font-color" ? undefined : font.underlineColor, turkishCase, ...(strike === undefined ? {} : {strike}), smallCaps: format.smallCaps && (format.textTransform === undefined || format.textTransform === "none")});
+        if (ruby || preserveSpace || format.color !== undefined || format.fontFamily !== undefined || bold !== undefined || italic !== undefined || format.overline !== undefined || format.emphasis !== undefined || format.size !== undefined || format.strikeWords !== undefined || strike !== undefined || format.underline !== undefined || format.underlineColor !== undefined || format.emboss !== undefined || format.imprint !== undefined || format.shadow !== undefined || format.combine !== undefined || format.rotation !== undefined || format.autoKerning !== undefined || format.horizontalScale !== undefined || format.characterSpacing !== undefined || format.outline !== undefined || format.smallCaps || format.textTransform === "uppercase" || format.textTransform === "lowercase" || format.textTransform === "capitalize") styles.push({ruby, ...(preserveSpace ? {preserveSpace} : {}), start: text.length, end: text.length + value.length, bold: bold ?? heading, italic: italic ?? false, ...font, underline: underlineWords && font.underline === 1 ? 3 : font.underline, underlineColor: font.underlineColor === "font-color" ? undefined : font.underlineColor, turkishCase, ...(strike === undefined ? {} : {strike}), smallCaps: format.smallCaps && (format.textTransform === undefined || format.textTransform === "none")});
         text += value;
       };
       const inline = (element: XmlElement, format: ReturnType<typeof font>) => {
+        if (word && element.localName === "ruby") {
+          if (ruby) throw new Error("Unsupported nested ODT ruby");
+          let name = attribute(element, "style-name"), alignment: string | undefined, position: string | undefined;
+          let remaining = stylesByName.size + 1;
+          while (name !== undefined) {
+            if (!remaining--) throw new Error("Invalid ODT ruby style inheritance cycle");
+            const style = stylesByName.get(`ruby:${name}`);
+            if (!style) break;
+            const properties = style.children.find(child => child.localName === "ruby-properties");
+            alignment ??= properties && attribute(properties, "ruby-align");
+            position ??= properties && attribute(properties, "ruby-position");
+            name = attribute(style, "parent-style-name");
+          }
+          if (position && position !== "above") throw new Error(`Unsupported ODT ruby position: ${position}`);
+          const align = docxRubyAlignment(alignment === "distribute-space" ? "distributeSpace" : alignment === "distribute-letter" ? "distributeLetter" : alignment);
+          const base = element.children.find(child => child.localName === "ruby-base");
+          const annotation = element.children.find(child => child.localName === "ruby-text");
+          if (!base || !annotation) throw new Error("Invalid ODT ruby ranges");
+          const id = text.length;
+          ruby = {id, annotation: true, alignment: align};
+          inline(annotation, font(annotation, "text", {...format, size: (format.size ?? 11) / 2}));
+          ruby = {id, annotation: false, alignment: align};
+          inline(base, format);
+          ruby = undefined;
+          return;
+        }
         if (word && !bibliographyNumbered && element.localName === "bibliography-mark") {
           const identifier = attribute(element, "identifier") ?? "";
           // Imported DOCX CITATION marks keep their cached title display.

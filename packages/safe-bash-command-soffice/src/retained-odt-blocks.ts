@@ -95,6 +95,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     }
   }
   const bibliographyNumbers = bibliographyNumbered && bibliographyByPosition ? await retainOdtBibliographySequence(index, storage, signal) : undefined;
+  const rubyStyles = new SpanMap(storage, signal);
   const pageStyles = new SpanMap(storage, signal), rowStyles = new SpanMap(storage, signal);
   const strokeDashes = new SpanMap(storage, signal), markers = new SpanMap(storage, signal);
   const graphicStyles = new SpanMap(storage, signal), cellStyles = new SpanMap(storage, signal), tableStyles = new SpanMap(storage, signal), columnStyles = new SpanMap(storage, signal);
@@ -136,6 +137,18 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       const family = await attribute(style, "family", 64, source);
       // styles.xml automatic graphic styles belong to page stories, not body frames.
       if (family === "graphic" && pageStoryStyles && style.first > pageStoryStyles.open && style.first < pageStoryStyles.end) continue;
+      if (family === "ruby") {
+        const name = await attribute(style, "name", 4096, source);
+        if (name === undefined) continue;
+        let alignment: string | undefined, position: string | undefined;
+        for await (const properties of source.elements(style.open + 1, style.end, ["ruby-properties"], true)) {
+          alignment = await attribute(properties, "ruby-align", 64, source);
+          position = await attribute(properties, "ruby-position", 64, source);
+        }
+        await rubyStyles.set(await key(name), await key(JSON.stringify({alignment, position, parent: await attribute(style, "parent-style-name", 4096, source)})));
+        styleCount++;
+        continue;
+      }
       if (family === "table-row") {
         let height: number | undefined, minimumHeight: number | undefined;
         for await (const properties of source.elements(style.open + 1, style.end, ["table-row-properties"], true)) {
@@ -451,6 +464,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         await formats.add({position: await storage.append(style), size: style.length});
       }
     }
+    let ruby: import("./docx-ruby.js").DocxRuby | undefined;
+    let rubyRange: {base: OfficeElement; annotation: OfficeElement; end: number} | undefined;
     let placeholderEnd = -1, textControlEnd = -1;
     let textControl: {value: SofficeSnapshot; description?: SofficeSnapshot | undefined; checked?: boolean | undefined} | undefined;
     let contentControl: RetainedContentControl | undefined, contentControlEnd = -1;
@@ -463,7 +478,44 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         resume = undefined;
         if (at >= end) break;
       }
+      // Visit annotation before base so the existing ruby shaper keeps both
+      // rows together, while each row restores its own character-style scope.
+      if (rubyRange && ruby) {
+        if (ruby.annotation && at > rubyRange.annotation.end) {
+          at = rubyRange.base.first;
+          ruby = {...ruby, annotation: false};
+        } else if (!ruby.annotation && at > rubyRange.base.end) {
+          at = rubyRange.end;
+          ruby = undefined; rubyRange = undefined;
+        }
+      }
       const token = await index.token(at);
+      if (token.kind === "start-name" && await index.name(token.range) === "ruby") {
+        if (ruby) throw new Error("Unsupported nested ODT ruby");
+        for await (const pair of index.elements(at, end, ["ruby"], true)) {
+          let alignment: string | undefined, position: string | undefined;
+          let name = await attribute(pair, "style-name", 4096);
+          for (let visited = 0; name; visited++) {
+            signal.throwIfAborted();
+            if (visited >= styleCount) throw new Error("Invalid ODT ruby style inheritance cycle");
+            const record = await rubyStyles.get(await key(name));
+            if (!record) break;
+            const style = JSON.parse(new TextDecoder().decode(await storage.read(record.position, record.size))) as {alignment?: string; position?: string; parent?: string};
+            alignment ??= style.alignment; position ??= style.position; name = style.parent;
+          }
+          if (position && position !== "above") throw new Error(`Unsupported ODT ruby position: ${position}`);
+          const align = alignment === "distribute-space" ? "distributeSpace" : alignment === "distribute-letter" ? "distributeLetter" : alignment ?? "center";
+          if (align !== "center" && align !== "left" && align !== "right" && align !== "distributeSpace" && align !== "distributeLetter") throw new Error(`Unsupported ODT ruby alignment: ${alignment}`);
+          const base = (await index.elements(pair.open + 1, pair.end, ["ruby-base"]).next()).value;
+          const annotation = (await index.elements(pair.open + 1, pair.end, ["ruby-text"]).next()).value;
+          if (!base || !annotation) throw new Error("Invalid ODT ruby ranges");
+          ruby = {id: pair.first, annotation: true, alignment: align};
+          rubyRange = {base, annotation, end: pair.end};
+          at = annotation.first - 1;
+          break;
+        }
+        continue;
+      }
       if (at >= contentControlEnd) contentControl = undefined;
       if (!blocks.authoredOdtTabStops && token.kind === "start-name" && await index.name(token.range) === "content-control") {
         for await (const field of index.elements(at, end, ["content-control"], true)) {
@@ -882,9 +934,10 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         }
       } else if (token.kind === "end-name" && await index.name(token.range) === "a") {
         uri = undefined;
-      } else if (token.kind === "start-name" && await index.name(token.range) === "span") {
-        for await (const span of index.elements(at, end, ["span"], true, true)) {
+      } else if (token.kind === "start-name" && (await index.name(token.range) === "span" || ruby?.annotation && await index.name(token.range) === "ruby-text")) {
+        for await (const span of index.elements(at, end, ["span", "ruby-text"], true, true)) {
           const resolved = await font(span, "text", {face, size, bold, italic, strikeWords, underlineWords, overlineWords, combine, rotation, emphasis, overline, underline, strike, textPosition, hidden, outline, shadow, relief, autoKerning, characterSpacing, horizontalScale, smallCaps, textTransform, turkishCase});
+          if (ruby?.annotation && !resolved.hasFontSize && await index.name(span.name) === "ruby-text") resolved.size = (size ?? bodyFontSize) / 2;
           if (emptyParagraph && length === emptyParagraph.start) emptyParagraph = {start: length,
             size: resolved.size, bold: resolved.bold, italic: resolved.italic,
             family: await families.get(BigInt(span.open)) ?? emptyParagraph.family};
@@ -923,7 +976,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           }
           at = span.open; break;
         }
-      } else if (token.kind === "end-name" && await index.name(token.range) === "span" && stack) {
+      } else if (token.kind === "end-name" && (await index.name(token.range) === "span" || ruby?.annotation && await index.name(token.range) === "ruby-text") && stack) {
         const bytes = await storage.read(stack, 104), view = new DataView(bytes.buffer, bytes.byteOffset, 104);
         namedHint = view.getFloat64(96);
         // Compare effective byte offsets, after ordinary whitespace collapse.
@@ -1125,7 +1178,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const underlineColor = placeholder ? undefined : runUnderline ? await underlineColors.get(BigInt(at)) : undefined;
         const overlineColor = overline ? await overlineColors.get(BigInt(at)) : undefined;
         // Plain body runs need a scoped i0 when the RTF paragraph mark is italic.
-        const formatted = contentControl || checkbox !== undefined || textControl || placeholder || bibliographyIdentifier || portionStart !== undefined && run.size || combine !== undefined || rotation !== undefined || emphasis !== undefined || overline !== undefined || overlineWords !== undefined || autoKerning !== undefined || smallCaps || horizontalScale !== undefined || characterSpacing !== undefined || runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || blocks.authoredOdtTabStops && paragraphFont.rtfItalic && !cell && !textFrame && !list && !endnotesStarted || runUnderline || runStrike || outline || shadow || relief !== undefined || color || (background && background <= 0x1000000n) || family || uri;
+        const formatted = ruby || contentControl || checkbox !== undefined || textControl || placeholder || bibliographyIdentifier || portionStart !== undefined && run.size || combine !== undefined || rotation !== undefined || emphasis !== undefined || overline !== undefined || overlineWords !== undefined || autoKerning !== undefined || smallCaps || horizontalScale !== undefined || characterSpacing !== undefined || runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || blocks.authoredOdtTabStops && paragraphFont.rtfItalic && !cell && !textFrame && !list && !endnotesStarted || runUnderline || runStrike || outline || shadow || relief !== undefined || color || (background && background <= 0x1000000n) || family || uri;
         if (formatted || blocks.authoredOdtTabStops && italic === false) {
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
           view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? heading)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : bodyFontSize) : 0));
@@ -1190,8 +1243,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             && ["arial", "helvetica", "liberation sans", "times new roman"].includes(new TextDecoder().decode(await storage.read(face.position, face.size)).toLowerCase())) {
             view.setFloat64(96, face.position); view.setFloat64(104, face.size);
           }
-          if (contentControl || checkbox !== undefined || textControl || placeholder || bibliographyIdentifier || blocks.authoredOdtTabStops && autoKerning === undefined || portionStart !== undefined && run.size || runStrike === "/" || runStrike === "X" || rotation === 270 && !lineBreak || overline === "dotted" || overline === "dash" || overline === "long-dash" || overline === "dot-dash" || overline === "dot-dot-dash" || overline === "wave" || overline === "double-wave" || overlineColor && overlineColor <= 0x1000000n) {
+          if (ruby || contentControl || checkbox !== undefined || textControl || placeholder || bibliographyIdentifier || blocks.authoredOdtTabStops && autoKerning === undefined || portionStart !== undefined && run.size || runStrike === "/" || runStrike === "X" || rotation === 270 && !lineBreak || overline === "dotted" || overline === "dash" || overline === "long-dash" || overline === "dot-dash" || overline === "dot-dot-dash" || overline === "wave" || overline === "double-wave" || overlineColor && overlineColor <= 0x1000000n) {
             const payload = new TextEncoder().encode(JSON.stringify({
+              ruby,
               // RTF distinguishes omitted kerning from an authored false value.
               autoKerningAbsent: blocks.authoredOdtTabStops && autoKerning === undefined ? true : undefined,
               checkbox,

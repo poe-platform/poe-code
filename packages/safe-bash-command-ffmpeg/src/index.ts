@@ -6586,6 +6586,7 @@ async function applyVideoFilterChain(
             [32, 64, 56, 88, 38, 70, 62, 94], [96, 0, 120, 24, 102, 6, 126, 30],
             [48, 80, 40, 72, 54, 86, 46, 78], [112, 16, 104, 8, 118, 22, 110, 14]
           ];
+          const dither10 = [[1, 2], [3, 0]];
           current = await mapWork(current, async ({ native, ...f }) => {
             if ((pixelFormat === "gray16be" || pixelFormat === "gray16le") &&
                 native?.rgba === f.data && native.width === f.width && native.height === f.height &&
@@ -6609,6 +6610,9 @@ async function applyVideoFilterChain(
             const gray16 = native?.rgba === f.data && native.width === f.width && native.height === f.height &&
               [29, 30].includes(native.format) && (pixelFormat === "gray" || pixelFormat === "gray8")
               ? new DataView(native.pixels.buffer, native.pixels.byteOffset, native.pixels.byteLength) : undefined;
+            const grayFloat = native?.rgba === f.data && native.width === f.width && native.height === f.height &&
+              native.format === 183 && (pixelFormat === "gray" || pixelFormat === "gray8")
+              ? new DataView(native.pixels.buffer, native.pixels.byteOffset, native.pixels.byteLength) : undefined;
             budget.allocateMemory(f.data.byteLength + 128);
             const data = f.data.slice();
             const depth = pixelFormat === "gray16be" || pixelFormat === "gray16le" ? 2 : 1;
@@ -6627,7 +6631,12 @@ async function applyVideoFilterChain(
               const sample = gray16?.getUint16(i / 2, native!.format === 30) ?? 0;
               // Unscaled full-range depth reduction adjusts endpoints and restarts dithering per slice.
               const row = Math.floor(i / 4 / f.width) % Math.ceil(f.height / 16);
-              const gray = gray16
+              const gray = grayFloat
+                ? Math.max(0, Math.min(255, Math.round(grayFloat.getFloat32(i, true) * 255)))
+                : gray16 && previousPixelFormat === "gray10le"
+                // The decoder expands 10-bit words; reduce the original samples with 2-bit dithering.
+                ? ((sample >> 6) - (sample >> 14) + dither10[Math.floor(i / 4 / f.width) & 1]![i / 4 % f.width & 1]!) >> 2
+                : gray16
                 ? (sample - (sample >> 8) + dither[row & 7]![i / 4 % f.width & 7]!) >> 8
                 : highDepthLuma
                 ? Math.max(0, Math.min(255, ((native!.fullRange ? luma :
@@ -15601,12 +15610,21 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 });
                 const main = selected[0]!;
                 const matte = selected[1]!;
-                if (!["gray", "gray8"].includes(matte.track.codecDescriptions[0]?.pixFmt ?? "")) {
-                  throw new Error("alphamerge: expected an 8-bit grayscale matte");
+                const codec = matte.track.codecDescriptions[0];
+                if (!["gray", "gray8", "gray16le", "gray16be", "gray10le", "grayf32le"].includes(codec?.pixFmt ?? "")) {
+                  throw new Error("alphamerge: expected a grayscale matte");
                 }
+                const decoded = await ensureDecodedFrames(matte.track, matte.doc.timescale, budget, context.signal);
+                const mattes = await applyVideoFilterChain(decoded, "format=gray", budget, {
+                  frameDuration: decoded[0]?.durationSeconds ?? 1 / matte.track.timescale,
+                  timescale: matte.track.timescale, sarWidth: codec?.sarWidth ?? 1, sarHeight: codec?.sarHeight || 1,
+                  sar: (codec?.sarWidth || 1) / (codec?.sarHeight || 1), codec,
+                  pixelFormat: codec?.pixFmt, chromaLocation: codec?.chromaLocation,
+                  logLevel, write: async () => {}, writeReport: async () => {}
+                }, readInput, registry, context.signal);
                 const frames = await alphamerge(
                   await ensureDecodedFrames(main.track, main.doc.timescale, budget, context.signal),
-                  await ensureDecodedFrames(matte.track, matte.doc.timescale, budget, context.signal), alphaInputs.repeatLast, budget, context.signal, alphaInputs.shortest, alphaInputs.nearest);
+                  mattes, alphaInputs.repeatLast, budget, context.signal, alphaInputs.shortest, alphaInputs.nearest);
                 graphDoc = { ...main.doc, tracks: [{ ...main.track, samples: [],
                   codecDescriptions: main.track.codecDescriptions.map(description => ({ ...description, pixFmt: "rgba" })),
                   decodedVideoFrames: frames }] };

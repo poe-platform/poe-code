@@ -10743,6 +10743,10 @@ export class Runtime {
       try {
         const savedArray = previous && !previous.superseded && suppliedName === name
           ? typedSavedVariables.get(previous)?.binding : undefined;
+        if (!index && !savedArray && previous && !previous.superseded && suppliedName === name && previous.attributes !== undefined) {
+          // The prefix scalar supplies the value, but the caller owns its attributes.
+          writableVariableAttributes(state).set(name, previous.attributes);
+        }
         if (savedArray && (!index || !savedArray.associative)) {
           // Resolve against the temporary scalar, then write through the caller's
           // binding so only the destination element changes, retaining attributes.

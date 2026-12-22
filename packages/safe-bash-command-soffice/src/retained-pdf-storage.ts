@@ -18,6 +18,7 @@ import type { DocxShapedBorder, DocxShapedGlyph } from "./docx-bidi.js";
 import { ParsedCosDocument, serializeContentAst, embedTrueTypeFontInCos, type ParsedTrueTypeFont, type PdfContentNode } from "@poe-code/pdf-ast";
 import { docxFontName, type DocxFontFamily } from "./docx-run-font.js";
 import type { RetainedImage } from "./retained-blocks.js";
+import { renderSlideShadow } from "./retained-slide-shadow.js";
 import { pdfOpeningDestination, pdfPageIndices, pdfPageLayout } from "./pdf-filter.js";
 import { pdfaCjkFont, pdfaMetadata, pdfaStandardFont, pdfaPart } from "./pdfa.js";
 import { finalizeRetainedPdfa } from "./pdfa-flatten.js";
@@ -544,12 +545,19 @@ export class RetainedPdf {
   async image(image: NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>, placement: {x: number; y: number; width: number; height: number; rotation?: number}, crop?: RetainedImage["crop"], opacity = 1, frameBorders?: RetainedImage["frameBorders"], frameShadow?: RetainedImage["frameShadow"], framePadding?: RetainedImage["framePadding"], drawShadow?: RetainedImage["drawShadow"]): Promise<void> {
     if (opacity === 0) return;
     if (image.chart) { await renderDocxChart(this, this.storage, image, placement, this.context); return; }
+    const rotation = placement.rotation ? docxImageRotationMatrix(placement.rotation, placement.x, placement.y, placement.width, placement.height).map(formatPdfNumber).join(" ") + " cm\n" : "";
+    if (drawShadow && drawShadow.blur > 0) {
+      const left = Math.min(placement.x, placement.x + placement.width), top = Math.max(placement.y, placement.y + placement.height);
+      await this.append(`q\n${rotation}`);
+      await renderSlideShadow(this, this.storage, this.signal, left + drawShadow.x, top - drawShadow.y,
+        Math.abs(placement.width), Math.abs(placement.height), 0, drawShadow.color, drawShadow.opacity, drawShadow.blur);
+      await this.append("Q\n");
+    }
     const values = [image.width, image.height, image.components, Number(image.jpeg), image.position, image.size, image.alpha];
     for (const [offset, value] of values.entries()) await this.images.set(BigInt(this.imageCount * 7 + offset), BigInt(value));
-    const rotation = placement.rotation ? docxImageRotationMatrix(placement.rotation, placement.x, placement.y, placement.width, placement.height).map(formatPdfNumber).join(" ") + " cm\n" : "";
     let {x, y, width, height} = placement;
     await this.append(`q\n${rotation}`);
-    if (drawShadow) {
+    if (drawShadow && drawShadow.blur === 0) {
       await this.append("q\n");
       await this.fillOpacity(drawShadow.opacity);
       await this.append(`${[16, 8, 0].map(shift => (drawShadow.color >> shift & 255) / 255).join(" ")} rg\n${formatPdfNumber(Math.min(x, x + width) + drawShadow.x)} ${formatPdfNumber(Math.min(y, y + height) - drawShadow.y)} ${formatPdfNumber(Math.abs(width))} ${formatPdfNumber(Math.abs(height))} re f\nQ\n`);

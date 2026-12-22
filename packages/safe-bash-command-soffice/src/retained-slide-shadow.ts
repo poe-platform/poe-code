@@ -2,8 +2,8 @@ import type { PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { RetainedPdf } from "./retained-pdf-storage.js";
 
-/** Object-local mask, capped independently of slide size and authored blur radius. */
-export async function renderSlideShadow(pdf: RetainedPdf, storage: PagedStorage, signal: AbortSignal, x: number, top: number, width: number, height: number, geometry: number, color: number, opacity: number, blur: number): Promise<void> {
+/** Two object-local masks, capped independently of page size and blur radius. */
+export function* shadowMask(width: number, height: number, geometry: number, blur: number): Generator<void, {mask: Uint8Array; columns: number; rows: number; extentX: number; extentY: number}> {
   const extentX = width + 2 * blur, extentY = height + 2 * blur;
   const scale = Math.min(300 / 72, Math.sqrt(250000 / (extentX * extentY)), 4096 / Math.max(extentX, extentY));
   const columns = Math.max(1, Math.floor(extentX * scale)), rows = Math.max(1, Math.floor(extentY * scale));
@@ -27,7 +27,7 @@ export async function renderSlideShadow(pdf: RetainedPdf, storage: PagedStorage,
         mask[row * columns + col] = Math.round(255 * coverageX * coverageY);
       }
     }
-    await yieldTurn(signal);
+    yield;
   }
   // Stack blur is a separable triangular kernel. Running left/right sums keep
   // work linear in the mask size, independent of the authored radius.
@@ -52,10 +52,18 @@ export async function renderSlideShadow(pdf: RetainedPdf, storage: PagedStorage,
         left += pixel(i + 1) - pixel(i - radius);
         right += entering - pixel(i + 1);
       }
-      if (line % 32 === 0) await yieldTurn(signal);
+      if (line % 32 === 0) yield;
     }
     [mask, target] = [target, mask];
   }
+  return {mask, columns, rows, extentX, extentY};
+}
+
+export async function renderSlideShadow(pdf: RetainedPdf, storage: PagedStorage, signal: AbortSignal, x: number, top: number, width: number, height: number, geometry: number, color: number, opacity: number, blur: number): Promise<void> {
+  const steps = shadowMask(width, height, geometry, blur);
+  let step = steps.next();
+  while (!step.done) { await yieldTurn(signal); step = steps.next(); }
+  const {mask, columns, rows, extentX, extentY} = step.value, count = mask.length;
   const alpha = storage.allocate(count);
   for (let first = 0; first < count; first += 4096) {
     const chunk = mask.subarray(first, Math.min(first + 4096, count));

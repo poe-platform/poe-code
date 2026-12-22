@@ -98,6 +98,7 @@ impl Renderers {
         Ok(())
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn page(
         &mut self,
         engine: &TesseractAPI,
@@ -106,6 +107,7 @@ impl Renderers {
         text: &str,
         tsv: &str,
         hocr: &str,
+        recovered: &[crate::framed::Word],
     ) -> Result<(), String> {
         for (index, (_, extension)) in FORMATS.iter().enumerate() {
             if !self.enabled[index] {
@@ -185,12 +187,27 @@ impl Renderers {
                     if value.is_null() {
                         return Err("Could not render OCR output".into());
                     }
-                    let data = unsafe { CStr::from_ptr(value).to_bytes() };
-                    let result = self.append(extension, data);
+                    let data = unsafe { CStr::from_ptr(value).to_bytes().to_vec() };
                     unsafe {
                         TessDeleteText(value);
                     }
-                    result?;
+                    if recovered.is_empty() || index == 6 {
+                        self.append(extension, &data)?;
+                        // UNLV is Latin-1, unlike the UTF-8 layout renderers.
+                        if index == 6 {
+                            for word in recovered {
+                                let character = word.text.chars().next().unwrap();
+                                self.append(
+                                    extension,
+                                    &[u8::try_from(character).unwrap_or(b'~'), b'\n'],
+                                )?;
+                            }
+                        }
+                    } else {
+                        let mut data = String::from_utf8(data).map_err(|e| e.to_string())?;
+                        crate::framed::append(&mut data, recovered, index, page);
+                        self.append(extension, data.as_bytes())?;
+                    }
                     if index == 3 {
                         self.append(extension, b"</Page>\n")?;
                     }

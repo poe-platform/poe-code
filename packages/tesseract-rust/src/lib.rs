@@ -10,6 +10,7 @@ use std::{
 };
 
 pub mod cli;
+mod framed;
 mod image_density;
 #[cfg(test)]
 mod image_tests;
@@ -387,6 +388,7 @@ pub fn recognize_images(images: &[&[u8]], options: &Options<'_>) -> Result<Recog
                 result.text.push_str(&text);
             }
         } else {
+            let components = framed::components(&engine, options)?;
             let monitor = Monitor::new(options, remaining_time(options, started)?)?;
             let handle = engine
                 .handle
@@ -406,9 +408,15 @@ pub fn recognize_images(images: &[&[u8]], options: &Options<'_>) -> Result<Recog
             if status != 0 {
                 return Err("OCR recognition failed or exceeded its deadline".into());
             }
-            let text = engine.get_utf8_text().map_err(|e| e.to_string())?;
-            let tsv = engine.get_tsv_text(page).map_err(|e| e.to_string())?;
-            let hocr = engine.get_hocr_text(page).map_err(|e| e.to_string())?;
+            let mut text = engine.get_utf8_text().map_err(|e| e.to_string())?;
+            let mut tsv = engine.get_tsv_text(page).map_err(|e| e.to_string())?;
+            let mut hocr = engine.get_hocr_text(page).map_err(|e| e.to_string())?;
+            let recovered = framed::recover(&components, &page_bytes, options, started, &tsv)?;
+            for word in &recovered {
+                text.push_str(&format!("\n{}\n", word.text));
+                tsv.push_str(&word.render(4, page));
+            }
+            framed::append(&mut hocr, &recovered, 1, page);
             let separator = if page == 0 { "" } else { "\u{c}" };
             let total = [
                 result.text.len(),
@@ -424,7 +432,7 @@ pub fn recognize_images(images: &[&[u8]], options: &Options<'_>) -> Result<Recog
             if total > options.limits.max_output_bytes {
                 return Err("OCR output byte limit exceeded".into());
             }
-            renderers.page(&engine, &page_bytes, page, &text, &tsv, &hocr)?;
+            renderers.page(&engine, &page_bytes, page, &text, &tsv, &hocr, &recovered)?;
             result.text.push_str(separator);
             result.text.push_str(&text);
             result.tsv.push_str(&tsv);

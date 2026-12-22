@@ -47,6 +47,11 @@ otherwise let Tesseract estimate it. Set `dpi` (`--dpi`) to override it.
 `inputName` labels hOCR pages without reading a path; the CLI preserves its input
 operand, including relative spelling, on every page.
 
+Automatic and sparse page segmentation recover isolated digits inside rectangular
+frames when the selected model recognizes them confidently. The recovered words
+retain their image coordinates in text layouts and searchable PDFs; the original
+scan pixels and explicit block, line, word, and character modes are preserved.
+
 For `recognizePdf`, PNG and JPEG inputs use embedded density or an explicit `imageDpi` (`--image-dpi`
 on the CLI). DPI sets the PDF page size; `oversample` controls OCR rasterization.
 Images without usable density require an explicit DPI. Remove alpha channels

@@ -162,6 +162,56 @@ extern "C" unsigned char *PoeTesseractThreshold(void *handle, unsigned int *widt
 }
 extern "C" void PoeTesseractFreePixels(unsigned char *pixels) { delete[] pixels; }
 
+extern "C" Boxa *pixConnComp(Pix *, void *, int);
+extern "C" int boxaGetCount(Boxa *);
+extern "C" int boxaGetBoxGeometry(Boxa *, int, int *, int *, int *, int *);
+extern "C" void boxaDestroy(Boxa **);
+
+// Connected components retain isolated glyphs that automatic textline finding
+// discards. Return their bounds and whether all four sides form a closed frame.
+extern "C" int *PoeTesseractComponents(void *handle, size_t *count) {
+  auto *api = static_cast<tesseract::TessBaseAPI *>(handle);
+  // Inspect before segmentation removes ruling lines from the binary image.
+  Pix *pix = api->GetThresholdedImage();
+  if (!pix) return nullptr;
+  Boxa *boxes = pixConnComp(pix, nullptr, 8);
+  if (!boxes) { pixDestroy(&pix); return nullptr; }
+  *count = boxaGetCount(boxes);
+  auto *result = new int[*count * 5];
+  const int scale = api->GetThresholdedImageScaleFactor();
+  for (size_t i = 0; i < *count; ++i) {
+    int x, y, w, h;
+    boxaGetBoxGeometry(boxes, i, &x, &y, &w, &h);
+    int top = 0, bottom = 0, left = 0, right = 0;
+    unsigned int value;
+    for (int dx = 0; dx < w; ++dx) {
+      pixGetPixel(pix, x + dx, y, &value); top += value != 0;
+      pixGetPixel(pix, x + dx, y + h - 1, &value); bottom += value != 0;
+    }
+    for (int dy = 0; dy < h; ++dy) {
+      pixGetPixel(pix, x, y + dy, &value); left += value != 0;
+      pixGetPixel(pix, x + w - 1, y + dy, &value); right += value != 0;
+    }
+    int *box = result + i * 5;
+    box[0] = x / scale; box[1] = y / scale;
+    box[2] = (x + w + scale - 1) / scale;
+    box[3] = (y + h + scale - 1) / scale;
+    bool hollow = false;
+    if (w > 2 && h > 2 && top * 10LL >= w * 9LL && bottom * 10LL >= w * 9LL &&
+        left * 10LL >= h * 9LL && right * 10LL >= h * 9LL) {
+      for (int dx = 1; dx < w - 1 && !hollow; ++dx) {
+        pixGetPixel(pix, x + dx, y + h / 2, &value);
+        hollow = value == 0;
+      }
+    }
+    box[4] = hollow;
+  }
+  boxaDestroy(&boxes);
+  pixDestroy(&pix);
+  return result;
+}
+extern "C" void PoeTesseractFreeComponents(int *boxes) { delete[] boxes; }
+
 // OSD is loaded lazily by FindLines. Scope its byte reader to recognition too;
 // no reader may fall back to host paths or another task's models.
 extern "C" int PoeTesseractRecognize(void *handle, void *monitor, const unsigned char *osd, int size) {

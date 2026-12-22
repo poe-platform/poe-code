@@ -3828,6 +3828,7 @@ const syncExtraRuntimeMethods = {
           if (!fastFailed && fastAssigned !== undefined) {
             const locals = state.locals[state.locals.length - 1]!;
             if (!locals.has(assignment.name)) locals.set(assignment.name, saveVariable(state, assignment.name));
+            if (assignment.name === "DIRSTACK") state.dirstackDisabled = true;
             state.substitutionStatus = 0;
             const rawState = stateMonitor(state)?.raw ?? state;
             if (rawState.variables._ !== undefined) delete rawState.variables._;

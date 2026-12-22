@@ -11809,6 +11809,8 @@ export class Runtime {
             await cleanup(() => holding?.release());
           }
           if (primaryPresent) throw primary;
+          // Initializers read the caller; only the published local loses the live stack.
+          if (localDeclaration && targetName === "DIRSTACK") state.dirstackDisabled = true;
           if (globalFrame && indexed && !compound && assignedText !== undefined) visibleAssignment = assignedValue();
           if (targetName === "OPTIND") this.syncGetopts(state);
           if (enabled.has("x")) state.exported.add(targetName);
@@ -11872,6 +11874,7 @@ export class Runtime {
             && saved.value === undefined && saved.attributes === undefined && !saved.exported && !saved.readOnly && !saved.getopts && saved.dirstackDisabled === undefined) {
             locals.setUnset(name);
           } else locals!.set(name, saved);
+          if (name === "DIRSTACK") state.dirstackDisabled = true;
           if (shadowReadonly) state.readonlyVariables?.delete(name);
           if (!inheritLocal) writableVariableAttributes(state).delete(name);
           else if (state.variableAttributes?.has(name)) writableVariableAttributes(state).set(name, state.variableAttributes.get(name)!.split("n").join(""));

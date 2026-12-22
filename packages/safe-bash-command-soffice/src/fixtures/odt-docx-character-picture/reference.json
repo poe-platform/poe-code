@@ -1,0 +1,172 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 WASM",
+  "wrapperRevision": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "sourceArchiveSha256": "ca2b8fca92b4232b1feb1cd432bd1e4528f4f1da465642ce310579e1aa986d89",
+  "scope": "Character/line-relative pictures on both pages. Saved DOCX rereads are the visual oracle; original ODT PDFs have different vertical placement.",
+  "cases": [
+    {
+      "file": "png-char.odt",
+      "sha256": "14e7f50bd7005d642d13c8083ea4d5ae831f63f65145e35578533d6468fba541",
+      "paragraphs": [
+        "Alpha  Gamma",
+        "Body marker",
+        "Second page marker"
+      ],
+      "picture": {
+        "holder": "anchor",
+        "attrs": {
+          "behindDoc": "0",
+          "distT": "0",
+          "distB": "0",
+          "distL": "0",
+          "distR": "0",
+          "simplePos": "0",
+          "locked": "0",
+          "layoutInCell": "0",
+          "allowOverlap": "1",
+          "relativeHeight": "2"
+        },
+        "extent": {
+          "cx": "914400",
+          "cy": "457200"
+        },
+        "mediaSHA256": "195dfc822b3e5ee9dcd7c3b32c55b5bd7d0b50ec2a6dd82b78e69714dc599ea3",
+        "paragraph": 0
+      },
+      "textBeforePicture": "Alpha ",
+      "position": [
+        {
+          "relativeFrom": "character",
+          "offset": "304800"
+        },
+        {
+          "relativeFrom": "line",
+          "offset": "457200"
+        }
+      ]
+    },
+    {
+      "file": "png-char2.odt",
+      "sha256": "dbd2c3cbe64840db7b8ebbcb36d0dfcc6a6cb5bba13760d60c4767f6df29a46c",
+      "paragraphs": [
+        "Alpha  Gamma",
+        "Body marker",
+        "Second  page marker"
+      ],
+      "picture": {
+        "holder": "anchor",
+        "attrs": {
+          "behindDoc": "0",
+          "distT": "0",
+          "distB": "0",
+          "distL": "0",
+          "distR": "0",
+          "simplePos": "0",
+          "locked": "0",
+          "layoutInCell": "0",
+          "allowOverlap": "1",
+          "relativeHeight": "2"
+        },
+        "extent": {
+          "cx": "914400",
+          "cy": "457200"
+        },
+        "mediaSHA256": "195dfc822b3e5ee9dcd7c3b32c55b5bd7d0b50ec2a6dd82b78e69714dc599ea3",
+        "paragraph": 2
+      },
+      "textBeforePicture": "Second ",
+      "position": [
+        {
+          "relativeFrom": "character",
+          "offset": "304800"
+        },
+        {
+          "relativeFrom": "line",
+          "offset": "457200"
+        }
+      ]
+    },
+    {
+      "file": "jpeg-char.odt",
+      "sha256": "c36053d32a51042f51b632d17d40c6894d2fa1a5df6d49531482f19ec45fdba3",
+      "paragraphs": [
+        "Alpha  Gamma",
+        "Body marker",
+        "Second page marker"
+      ],
+      "picture": {
+        "holder": "anchor",
+        "attrs": {
+          "behindDoc": "0",
+          "distT": "0",
+          "distB": "0",
+          "distL": "0",
+          "distR": "0",
+          "simplePos": "0",
+          "locked": "0",
+          "layoutInCell": "0",
+          "allowOverlap": "1",
+          "relativeHeight": "2"
+        },
+        "extent": {
+          "cx": "914400",
+          "cy": "457200"
+        },
+        "mediaSHA256": "483c50c0c285dad4818e2b91c6a4faf4707cf9e0a5823c234b1b8eeea3d44ac4",
+        "paragraph": 0
+      },
+      "textBeforePicture": "Alpha ",
+      "position": [
+        {
+          "relativeFrom": "character",
+          "offset": "304800"
+        },
+        {
+          "relativeFrom": "line",
+          "offset": "457200"
+        }
+      ]
+    },
+    {
+      "file": "jpeg-char2.odt",
+      "sha256": "e6a1243b4fed4ea3c59bd57e2ecb0b55023157791cafba43a995ba4bb28f39ec",
+      "paragraphs": [
+        "Alpha  Gamma",
+        "Body marker",
+        "Second  page marker"
+      ],
+      "picture": {
+        "holder": "anchor",
+        "attrs": {
+          "behindDoc": "0",
+          "distT": "0",
+          "distB": "0",
+          "distL": "0",
+          "distR": "0",
+          "simplePos": "0",
+          "locked": "0",
+          "layoutInCell": "0",
+          "allowOverlap": "1",
+          "relativeHeight": "2"
+        },
+        "extent": {
+          "cx": "914400",
+          "cy": "457200"
+        },
+        "mediaSHA256": "483c50c0c285dad4818e2b91c6a4faf4707cf9e0a5823c234b1b8eeea3d44ac4",
+        "paragraph": 2
+      },
+      "textBeforePicture": "Second ",
+      "position": [
+        {
+          "relativeFrom": "character",
+          "offset": "304800"
+        },
+        {
+          "relativeFrom": "line",
+          "offset": "457200"
+        }
+      ]
+    }
+  ]
+}

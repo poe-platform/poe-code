@@ -15818,11 +15818,11 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const filters = parseFilterChain(pairedVideoGraph.expression);
                 const spec = filters.shift()!;
                 const separator = spec.indexOf("=");
-                const render = name === "lut2" ? lut2 : name === "mix" ? mix : name === "multiply" ? multiply : name === "maskedthreshold" ? maskedthreshold : name === "corr" ? corr : name === "msad" ? msad : name === "identity" ? identity : name === "ssim360" ? ssim360 : name === "varblur" ? varblur : name === "blend" ? blendFrames : name === "guided" ? guided : name === "morpho" ? morpho : name === "haldclut" ? haldclut : midequalizer;
+                const render = name === "lut2" ? lut2 : name === "mix" ? mix : name === "multiply" ? multiply : name === "maskedthreshold" ? maskedthreshold : name === "corr" ? corr : name === "msad" ? msad : name === "identity" ? identity : name === "varblur" ? varblur : name === "blend" ? blendFrames : name === "guided" ? guided : name === "morpho" ? morpho : name === "haldclut" ? haldclut : midequalizer;
                 const main = await ensureDecodedFrames(top.track, top.doc.timescale, budget, context.signal);
                 const reference = await ensureDecodedFrames(bottom.track, bottom.doc.timescale, budget, context.signal);
                 const argument = separator < 0 ? "" : spec.slice(separator + 1);
-                const frames = name === "psnr" || name === "ssim" ? await (name === "ssim" ? ssim : psnr)(main, reference, argument, budget, async (file, text) => {
+                const frames = name === "psnr" || name === "ssim" || name === "ssim360" ? await (name === "ssim360" ? ssim360 : name === "ssim" ? ssim : psnr)(main, reference, argument, budget, async (file, text) => {
                   if (file === "-") await writeBytes(context.stdout, encodeUtf8(text), context.signal);
                   else await writeFileOutput(context, encodeUtf8(text), data =>
                     writeFuseFile(context.fs, resolvePath(context.cwd, file), data, { signal: context.signal }));
@@ -15839,7 +15839,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     await writeFileOutput(context, encodeUtf8(text), data =>
                       writeFuseFile(context.fs, resolvePath(context.cwd, file), data, { signal: context.signal }));
                   }) : await render(main, reference, argument, budget, context.signal);
-                if (name === "ssim360" && frames.length && logLevel >= 32) {
+                if (name === "ssim360" && !argument && frames.length && logLevel >= 32) {
                   await writeBytes(context.stderr, encodeUtf8(
                     "[Parsed_ssim360_0] SSIM360 Y:1.000000 All:1.000000\n"), context.signal);
                 }

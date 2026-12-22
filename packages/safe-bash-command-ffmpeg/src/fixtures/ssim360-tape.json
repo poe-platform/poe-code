@@ -1,0 +1,18 @@
+[
+  {
+    "width": 64,
+    "height": 32,
+    "inputSha256": "72d11166bb9e0ea8429d432183af2ef280fa699ef616955bbd352b1905d36ed7",
+    "referenceSha256": "3dd42a5543e44b884701a060a2d2beceb7e5161e1910d7728801b435b629dcdf",
+    "framecrc": "#tb 0: 1/4\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 64x32\n#sar 0: 0/1\n0,          0,          0,        1,     6144, 0x8e828b25\n",
+    "stats": "n:1 Y:0.673226 U:0.605572 V:0.521886 All:0.607884 (4.065857)\n"
+  },
+  {
+    "width": 96,
+    "height": 48,
+    "inputSha256": "718697308e5fe75936ffe3b6fda5786942ebcee030d79680fd8e3fdcb2e94008",
+    "referenceSha256": "1b34a8aed5cf4b1ac190645f459c719173cc7a2df65a27d764c9efa16c7efed7",
+    "framecrc": "#tb 0: 1/4\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 96x48\n#sar 0: 0/1\n0,          0,          0,        1,    13824, 0xbf7bf764\n",
+    "stats": "n:1 Y:0.686286 U:0.610639 V:0.524583 All:0.574935 (3.715449)\n"
+  }
+]

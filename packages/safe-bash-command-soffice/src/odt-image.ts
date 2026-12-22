@@ -98,3 +98,17 @@ export function monochromePicturePixels(bytes: Uint8Array): void {
     bytes[pixel] = bytes[pixel + 1] = bytes[pixel + 2] = gray < 128 ? 0 : 255;
   }
 }
+
+/** ODF stores gamma as a percentage: 100% is the identity exponent. */
+export function odtImageGamma(value: string | undefined): number {
+  value = value?.trim();
+  const gamma = value?.endsWith("%") ? Number(value.slice(0, -1)) / 100 : NaN;
+  return Number.isFinite(gamma) && gamma > 0 ? gamma : 1;
+}
+
+/** Apply to clamped RGB channels before inversion, leaving alpha unchanged. */
+export function gammaPicturePixels(bytes: Uint8Array, gamma: number): void {
+  const channels = Uint8Array.from({length: 256}, (_, value) => Math.round((value / 255) ** (1 / gamma) * 255));
+  for (let pixel = 0; pixel < bytes.length; pixel += 4)
+    for (let channel = 0; channel < 3; channel++) bytes[pixel + channel] = channels[bytes[pixel + channel]!]!;
+}

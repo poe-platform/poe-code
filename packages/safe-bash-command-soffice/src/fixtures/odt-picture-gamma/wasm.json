@@ -1,0 +1,57 @@
+[
+  {
+    "name": "png-baseline",
+    "sha256": "e1483562cd7cf045b6a4773f17a43dc0279e6627baf382271ec07e78d44e569e",
+    "pixelsSHA256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+  },
+  {
+    "name": "png-gamma50",
+    "sha256": "a7569a594b77e8bea74e3ae24cdb846e0cbe738c48d3590e310cb698cbf62f8a",
+    "pixelsSHA256": "01aec1e3f156e315d8424a0558e5b52b47306149ebb5527534803a8811627814"
+  },
+  {
+    "name": "png-gamma100",
+    "sha256": "e1483562cd7cf045b6a4773f17a43dc0279e6627baf382271ec07e78d44e569e",
+    "pixelsSHA256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+  },
+  {
+    "name": "png-gamma200",
+    "sha256": "a75609f0fac62ffe4b019aec20c199d7848dcd2d0c393303dcc933b3127139c0",
+    "pixelsSHA256": "cca3587eb3430bda83d1de9c00ea0a5084b3112c2022d8919764152d7fc857a5"
+  },
+  {
+    "name": "jpeg-baseline",
+    "sha256": "91038d95824e6c1b51fdd24dab02d5cff9173559c41367f46903cc4c4d0d6d80",
+    "pixelsSHA256": "5036dabfe1709a38a684ca9ae1cecc84067d530fabef6444edc691a0c4a68f21"
+  },
+  {
+    "name": "jpeg-gamma50",
+    "sha256": "faa539559d5ba3217a7a6f7258722b0e3c2d64924ce708f40fa7f25b5fbe0840",
+    "pixelsSHA256": "40c53c30d21540776553ea2a988248cb0f6e8ec5437118a1278c58a145747383"
+  },
+  {
+    "name": "jpeg-gamma100",
+    "sha256": "91038d95824e6c1b51fdd24dab02d5cff9173559c41367f46903cc4c4d0d6d80",
+    "pixelsSHA256": "5036dabfe1709a38a684ca9ae1cecc84067d530fabef6444edc691a0c4a68f21"
+  },
+  {
+    "name": "jpeg-gamma200",
+    "sha256": "4594d07d5380603d176e2827a43a62400f5a03124f6a9814759ec6cfc2bcac23",
+    "pixelsSHA256": "8b32d50c39ae69f27af0e4cc794aaedd46bfe10bd13d646b2a27cffd786ad4ec"
+  },
+  {
+    "name": "gamma-inherited",
+    "sha256": "550def7c11cf1fea1b0f241e37bde4ebaa5a757d0d5236dfd75cdcf413e91489",
+    "pixelsSHA256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+  },
+  {
+    "name": "gamma-override",
+    "sha256": "6c9716c5b43932ddf5152fc0a03e2cee5eb5a0ca51da69b623bac9e11dfdbcf5",
+    "pixelsSHA256": "01aec1e3f156e315d8424a0558e5b52b47306149ebb5527534803a8811627814"
+  },
+  {
+    "name": "gamma-reset",
+    "sha256": "2b32842c1a964435a5cac0e4c7f129c2bbbba114c58844297969e6a5b119a416",
+    "pixelsSHA256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+  }
+]

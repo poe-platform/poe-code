@@ -149,6 +149,7 @@ export interface RetainedTable {
 export interface RetainedImage {
   /** Constant PDF alpha, independent of the picture's decoded pixels. */
   readonly opacity?: number | undefined;
+  readonly gamma?: number | undefined;
   /** DrawingML contrast in thousandths of a percent. */
   readonly contrast?: number | undefined;
   /** DrawingML brightness in thousandths of a percent. */

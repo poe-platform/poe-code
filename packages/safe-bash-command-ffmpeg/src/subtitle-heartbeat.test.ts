@@ -17,6 +17,7 @@ async function run(inputHex: string, heartbeat: string[] = [], options: {
   const result = await executeWithVolume(createFfmpegCommand({ limits: {
     maxCpuMs: 2000, maxMemoryBytes: 16 * 1024 * 1024, maxOutputBytes: 262144, ...options.limits
   } }), {
+    command: "ffmpeg",
     args: ["-v", "error", "-y", ...(options.fix === false ? [] : ["-fix_sub_duration"]), "-i", "/in",
       ...(options.extraInputs ?? []), ...(options.maps ?? ["-map", "0:v", "-map", "0:s"]), "-c:v", "copy", "-c:s", options.copy ? "copy" : "srt",
       ...heartbeat, "-t", "6", "-bitexact", "-f", "matroska", "/out"],

@@ -4,6 +4,7 @@ import {it} from "node:test";
 import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
+import {PdfDocument} from "@poe-code/pdf-ast";
 import {retainDocxText} from "./retained-docx-text.js";
 import {RetainedOfficeBlocks} from "./retained-office-blocks.js";
 import {createStoredZipArchive, readZipArchiveEntries, runSofficeFileCli} from "./index.js";
@@ -15,7 +16,7 @@ async function retained(input: Uint8Array, signal = new AbortController().signal
     const source = {position: storage.allocate(0), size: input.length};
     for (let offset = 0; offset < input.length; offset += 16384) await storage.append(input.subarray(offset, offset + 16384));
     const blocks = new RetainedOfficeBlocks(storage, signal);
-    await retainDocxText(storage, source, context, "\n", undefined, blocks, "all");
+    await retainDocxText(storage, source, context, "\n", undefined, blocks, "inline");
     const snapshot = blocks.snapshot(), result = [];
     for (let index = 0; index < snapshot.count; index++) {
       let text = "";
@@ -97,14 +98,29 @@ it("exports standalone WPS paragraphs to ODT without losing text or changing inp
     assert.equal(result.exitCode, 0, stderr);
     const content = new TextDecoder().decode(readZipArchiveEntries(await readFuseFile(fs, "/input.odt")).get("content.xml"));
     const paragraphs: string[] = [];
-    const text = (node: XmlElement): string => node.localName === "s" ? " ".repeat(Number(node.attributes.find(attr => attr.localName === "c")?.value ?? 1))
+    const text = (node: XmlElement): string => node.localName === "custom-shape" || node.localName === "frame" ? "" : node.localName === "s" ? " ".repeat(Number(node.attributes.find(attr => attr.localName === "c")?.value ?? 1))
       : node.content.map(part => part.kind === "text" ? part.text : part.kind === "element" ? text(part) : "").join("");
     const visit = (node: XmlElement) => {
       if (node.localName === "p") paragraphs.push(text(node));
-      else for (const child of node.children) visit(child);
+      for (const child of node.children) visit(child);
     };
     visit(parseXml(content));
-    assert.deepEqual(paragraphs.filter(Boolean), ["BOX FIRST", "BOX SECOND", "BEFORE  AFTER", "BODY SECOND"]);
+    assert.deepEqual(paragraphs.filter(Boolean), ["BEFORE  AFTER", "BOX FIRST", "BOX SECOND", "BODY SECOND"]);
+    assert.ok(input.equals(await readFuseFile(fs, "/input.docx")));
+  } finally {await fs.destroy();}
+});
+
+for (const anchor of ["page", "paragraph", "inline"]) it(`renders standalone WPS ${anchor} content once in PDF`, async () => {
+  const input = await readFile(new URL(`./fixtures/docx-wps-text-frame/${anchor}.docx`, import.meta.url)), fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/input.docx", input);
+    let stderr = "";
+    const result = await runSofficeFileCli(["--convert-to", "pdf", "/input.docx"], {filesystem: fs, stdout: {async write() {}}, stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}});
+    assert.equal(result.exitCode, 0, stderr);
+    const pdf = PdfDocument.load(await readFuseFile(fs, "/input.pdf"));
+    assert.equal(pdf.pageCount, 1);
+    const text = pdf.getPage(0).extractText();
+    for (const label of ["BOX FIRST", "BOX SECOND", "BEFORE", "AFTER", "BODY SECOND"]) assert.equal(text.split(label).length - 1, 1, label);
     assert.ok(input.equals(await readFuseFile(fs, "/input.docx")));
   } finally {await fs.destroy();}
 });

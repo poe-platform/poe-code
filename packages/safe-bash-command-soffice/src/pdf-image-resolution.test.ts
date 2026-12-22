@@ -88,7 +88,7 @@ it("reduces a 300-DPI image to 150 DPI without changing placement, text or input
 for (const [options, expected] of [
   [{ReduceImageResolution: true, MaxImageResolution: 150}, [30, 15]],
   [{ReduceImageResolution: false, MaxImageResolution: 150}, [120, 60]],
-  [{MaxImageResolution: 150}, [120, 60]],
+  [{MaxImageResolution: 150}, [30, 15]],
   [{ReduceImageResolution: true, MaxImageResolution: 600}, [120, 60]],
   [{ReduceImageResolution: true, MaxImageResolution: 0}, [120, 60]],
   [{ReduceImageResolution: true, MaxImageResolution: "invalid"}, [120, 60]]

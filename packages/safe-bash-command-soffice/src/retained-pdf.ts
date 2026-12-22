@@ -78,7 +78,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       before: previous?.context?.style === spacing.context.style && (!text.addParaTableSpacing || previous.context.enabled) ? 0 : spacing.before,
       after: next?.context?.style === spacing.context.style && (!text.addParaTableSpacing || next.context.enabled) ? 0 : spacing.after};
   };
-  let skipEmptyPages = true, exportNotes = true, losslessImages = false, imageQuality = 80, maxImageResolution = 0;
+  let skipEmptyPages = true, exportNotes = true, losslessImages = false, imageQuality = 80, maxImageResolution = 300;
   if (filterOptions?.trim().startsWith("{")) {
     try {
       const options = JSON.parse(filterOptions);
@@ -97,9 +97,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const value = option && typeof option === "object" ? option.value : option;
       // Empty FilterData uses the configured false default; nonempty data defaults to true.
       exportNotes = Object.keys(options).length > 0 && value !== false && value !== "false";
-      const reduce = options.ReduceImageResolution?.value ?? options.ReduceImageResolution;
+      const reduce = options.ReduceImageResolution?.value ?? options.ReduceImageResolution ?? true;
       const resolution = Number(options.MaxImageResolution?.value ?? options.MaxImageResolution ?? 300);
-      if ((reduce === true || reduce === "true") && Number.isFinite(resolution) && resolution > 0) maxImageResolution = resolution;
+      maxImageResolution = (reduce === true || reduce === "true") && Number.isFinite(resolution) && resolution > 0 ? resolution : 0;
     } catch { /* Malformed filters retain the default PDF export settings. */ }
   }
   const paintMath = async (math: DocxMathBox, x: number, mathY: number, color: string) => {

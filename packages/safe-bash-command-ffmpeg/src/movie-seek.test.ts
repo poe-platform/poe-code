@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
+import { parseMovie } from "./movie.js";
 import { createFfmpegCommand } from "./index.js";
 import { executeWithFiles } from "./test-filesystem.test.js";
 
@@ -54,4 +55,14 @@ it("movie seek honors cancellation", async () => {
     stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} }
   }, files));
   assert.equal(files.has("/out"), false);
+});
+
+it("movie accepts both seek aliases and positional seconds, rejecting invalid positions", () => {
+  for (const argument of ["/in:yuv4mpegpipe:-1:0.5", "filename=/in:seek_point=0.5", "filename=/in:sp=0.5"]) {
+    assert.equal(parseMovie(argument).seekPoint, 0.5);
+  }
+  assert.equal(parseMovie("filename=/in:sp=0").seekPoint, 0);
+  for (const value of ["", "-1", "NaN", "Infinity", "1e20"]) {
+    assert.throws(() => parseMovie(`filename=/in:sp=${value}`), /invalid seek_point/);
+  }
 });

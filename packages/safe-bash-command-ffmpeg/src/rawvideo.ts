@@ -376,6 +376,12 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
         budget.checkOutputBytes(size + frame.width * frame.height + 2 * Math.ceil(frame.width / 2) * Math.ceil(frame.height / 2));
         append((await formatYuv(frame, format, signal)).native!.pixels);
       } else if (format === "gray" || format === "gray8" || format === "ya8") {
+        const native = frame.native;
+        if (format !== "ya8" && native?.format === 8 && native.rgba === frame.data &&
+            native.width === frame.width && native.height === frame.height) {
+          append(native.pixels);
+          continue;
+        }
         const channels = format === "ya8" ? 2 : 1;
         const length = frame.width * frame.height * channels;
         budget.checkOutputBytes(size + length);

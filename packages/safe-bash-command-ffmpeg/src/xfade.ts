@@ -32,6 +32,17 @@ function mix(a: number, b: number, p: number): number {
   return a * p + b * (1 - p);
 }
 
+function mixFloat32(a: number, b: number, p: number): number {
+  const f = Math.fround;
+  return f(f(a * p) + f(b * f(1 - p)));
+}
+
+function smoothstepFloat32(low: number, high: number, value: number): number {
+  const f = Math.fround;
+  const t = Math.max(0, Math.min(1, f(f(value - low) / f(high - low))));
+  return f(f(t * t) * f(3 - f(2 * t)));
+}
+
 export function createXfadeTransition(option: string, expression?: string) {
   let value: number;
   try {
@@ -51,6 +62,7 @@ export function createXfadeTransition(option: string, expression?: string) {
   const transition = index === -1 ? "custom" : transitions[index]!;
   if (transition === "custom" && !expression) throw new Error("xfade: custom transition requires expr");
   const wind = transition.endsWith("wind");
+  const backgroundFade = transition === "fadeblack" || transition === "fadewhite";
   const f = Math.fround;
   const registers = new Float64Array(10);
   const randomStates: BigUint64Array[] = [];
@@ -75,6 +87,10 @@ export function createXfadeTransition(option: string, expression?: string) {
     const packetA = rawVideoPackets.get(a), packetB = rawVideoPackets.get(b);
     const directPacket = packetA && packetA.format === packetB?.format ? packetA : undefined;
     const halfW = Math.floor(w / 2), halfH = Math.floor(h / 2);
+    // Native FADEBLACK/FADEWHITE round every smoothstep and nested mix operation
+    // to float32. These two weights are constant for the entire frame.
+    const fadeOut = backgroundFade ? smoothstepFloat32(f(1 - f(0.2)), 1, p) : 0;
+    const fadeIn = backgroundFade ? smoothstepFloat32(f(0.2), 1, p) : 0;
     const variables = { X: 0, Y: 0, W: w, H: h, A: 0, B: 0, PLANE: 0, P: p };
     const sample = (input: number, plane: number, x: number, y: number) => {
       const xx = Math.max(0, Math.min(w - 1, Math.trunc(x)));
@@ -232,11 +248,15 @@ export function createXfadeTransition(option: string, expression?: string) {
           }
           let value = wind ? f(f(bv * weight) + f(av * f(1 - weight))) : mix(av, bv, weight);
           if (background !== undefined) value = c === 3 ? 255 : background;
-          if (transition === "fadeblack" || transition === "fadewhite" || transition === "fadegrays") {
+          if (backgroundFade) {
+            const bg = transition === "fadewhite" ? 255 : 0;
+            value = mixFloat32(mixFloat32(av, c === 3 ? av : bg, fadeOut),
+              mixFloat32(c === 3 ? bv : bg, bv, fadeIn), p);
+          } else if (transition === "fadegrays") {
             const grayA = Math.trunc((a.data[index]! + a.data[index + 1]! + a.data[index + 2]!) / 3);
             const grayB = Math.trunc((b.data[index]! + b.data[index + 1]! + b.data[index + 2]!) / 3);
-            const bgA = c === 3 ? av : transition === "fadegrays" ? grayA : transition === "fadewhite" ? 255 : 0;
-            const bgB = c === 3 ? bv : transition === "fadegrays" ? grayB : bgA;
+            const bgA = c === 3 ? av : grayA;
+            const bgB = c === 3 ? bv : grayB;
             value = mix(mix(av, bgA, smoothstep(0.8, 1, p)), mix(bgB, bv, smoothstep(0.2, 1, p)), p);
           } else if (transition === "fadefast" || transition === "fadeslow") {
             const difference = Math.abs(av - bv) / 255;

@@ -1,5 +1,6 @@
 import { scaleVideoPicture, type MediaBudgetTracker, type MediaVideoFrame } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
+import { validateWeaveGenericOption } from "./weave-generic-option.js";
 
 export function parseFeedbackGraph(graph: string, maps: string[]) {
   const chains: { inputs: string[]; outputs: string[]; expression: string }[] = [];
@@ -48,6 +49,11 @@ export function parseFeedbackGraph(graph: string, maps: string[]) {
     const separator = part.indexOf("=");
     const key = separator < 0 ? ["x", "y", "w", "h"][index] : part.slice(0, separator).trim();
     const raw = (separator < 0 ? part : part.slice(separator + 1)).trim();
+    if (key === "threads") {
+      validateWeaveGenericOption(key, raw, "feedback");
+      named = true;
+      continue;
+    }
     const value = Number(raw);
     if (key === "enable" && (raw === "0" || raw === "1")) {
       disabled = raw === "0";

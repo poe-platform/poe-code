@@ -2396,7 +2396,7 @@ export const textGetSchema = {
 
 export const textReplaceSchema = {
   description:
-    "Replace literal Unicode text across adjacent runs. Paragraphs, fields and breaks stop matches. Replacement inherits the first affected run style. No Unicode normalization or fine-grained range selectors.",
+    "Replace literal Unicode text across adjacent runs. Paragraphs, fields and breaks stop matches. Replacement inherits the first affected run style. No Unicode normalization or fine-grained range selectors. Binary PPT supports an exact whole text-box match on an explicit slide with first=true and single paragraph/character/language runs; other binary edits are rejected.",
   input: inspectSchema.input,
   options: {
     ...textGetSchema.options,

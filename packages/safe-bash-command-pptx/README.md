@@ -14,6 +14,7 @@ flowchart LR
 | ----------------------- | --------------------------- |
 | Inspect a presentation  | `pptx inspect slides.pptx`  |
 | Read slide text         | `pptx text get slides.pptx` |
+| Edit a binary PPT title | `pptx text replace slides.ppt --slide 1 --find "Overview" --with "Overview revised" --first --output revised.ppt` |
 | Fit formatted text | `pptx text fit slides.pptx --slide 1 --shape Caption --metrics "$METRICS" --output fitted.pptx` |
 | Edit a comment          | `pptx comments set slides.pptx --slide 1 --id ID --text "Reviewed" --in-place` |
 | Replace an equation     | `pptx equations set slides.pptx --slide 1 --shape Formula --file formula.xml --in-place` |
@@ -34,6 +35,8 @@ console.log(result.stdout);
 ```
 
 ## Behavior and limits
+
+Binary PowerPoint 97–2003 `.ppt` supports exact whole text-box replacement on an explicit slide with `--first`. The editor preserves OLE format, relocates edit and persistence pointers, and updates single-run text coverage. Unrelated streams, body/notes substrings, links and custom shows are preserved. Mixed runs, additional text-range records, encrypted files, nested OLE storages, extended DIFAT and edits requiring new FAT sectors are rejected before publication. Inspection and other operations remain PPTX-only.
 
 Image insertion and replacement accept PNG, JPEG, GIF, BMP, TIFF, WMF, SVG and EMF. SVG and EMF insertion requires explicit width and height with stretch fit; vector bytes are retained without rendering or fetching external links. SVG document type declarations are rejected. Encoded image size follows configured document and archive limits, with no separate 32 MiB cap.
 

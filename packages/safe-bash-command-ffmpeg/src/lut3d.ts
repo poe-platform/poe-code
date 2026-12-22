@@ -16,9 +16,10 @@ export async function lut3d(
     else throw new Error(`lut3d: unsupported option ${option}`);
   }
   if (!filename) throw new Error("lut3d: requires a cube file");
-  if (!["nearest", "0", "trilinear", "1", "pyramid", "3"].includes(interpolation)) throw new Error("lut3d: unsupported interpolation");
+  if (!["nearest", "0", "trilinear", "1", "pyramid", "3", "prism", "4"].includes(interpolation)) throw new Error("lut3d: unsupported interpolation");
   if (!["first", "0", "all", "1"].includes(clut)) throw new Error("lut3d: unsupported clut mode");
   const pyramid = interpolation === "pyramid" || interpolation === "3";
+  const prism = interpolation === "prism" || interpolation === "4";
   const nearest = interpolation === "nearest" || interpolation === "0";
   await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
   let scratchBytes = 0, outputBytes = 0;
@@ -84,7 +85,25 @@ export async function lut3d(
           for (let channel = 0; channel < 3; channel++) {
             const index = corner + channel;
             let value = lut[index]!;
-            if (pyramid) {
+            if (prism) {
+              const x = Math.fround(red - r), y = Math.fround(green - g), z = Math.fround(blue - b);
+              const c010 = lut[index + dg]!, c101 = lut[index + dr + db]!, c111 = lut[index + dr + dg + db]!;
+              // Split each red-blue square along its diagonal, then blend the green planes.
+              const side = z > x ? db : dr;
+              const lower = lut[index + side]!, upper = lut[index + side + dg]!;
+              const fromBlack = Math.fround(lower - value), toWhite = Math.fround(c101 - lower);
+              const blackCross = Math.fround(Math.fround(Math.fround(value - c010) - lower) + upper);
+              const whiteCross = Math.fround(Math.fround(Math.fround(lower - upper) - c101) + c111);
+              const blueSlope = z > x ? fromBlack : toWhite, redSlope = z > x ? toWhite : fromBlack;
+              const blueCross = z > x ? blackCross : whiteCross, redCross = z > x ? whiteCross : blackCross;
+              const greenSlope = Math.fround(c010 - value);
+              // Keep FFmpeg's float32 operation order before clipping and byte truncation.
+              value = Math.fround(value + Math.fround(blueSlope * z));
+              value = Math.fround(value + Math.fround(redSlope * x));
+              value = Math.fround(value + Math.fround(greenSlope * y));
+              value = Math.fround(value + Math.fround(Math.fround(blueCross * z) * y));
+              value = Math.fround(value + Math.fround(Math.fround(redCross * x) * y));
+            } else if (pyramid) {
               const x = Math.fround(red - r), y = Math.fround(green - g), z = Math.fround(blue - b);
               const white = lut[index + dr + dg + db]!;
               let cr: number, cg: number, cb: number, cross: number;

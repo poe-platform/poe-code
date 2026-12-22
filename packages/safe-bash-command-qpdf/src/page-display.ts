@@ -1,13 +1,15 @@
 import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
-import { PdfMutableObjectStore, cosDict, dictGet, type PdfCosDict, type PdfCosNode, type PdfIndexStorage, type PdfRetainedDocument } from "@poe-code/pdf-ast";
+import { PdfMemoryArena, cosDict, dictGet, type PdfCosDict, type PdfCosNode, type PdfIndexStorage, type PdfRetainedDocument } from "@poe-code/pdf-ast";
 
-/** Match resource-order image listings, keeping traversal frames and membership
- * on caller storage even for broad or deeply nested form graphs. */
+/** Borrow already-admitted resource trees only along the active traversal path.
+ * Frame memory is charged separately; Form membership stays on caller storage. */
 async function* imageParts(document: PdfRetainedDocument, page: PdfCosDict, storage: PdfIndexStorage, signal: AbortSignal): AsyncGenerator<string> {
-  const values = new PdfMutableObjectStore(storage, { signal });
+  const memory = new PdfMemoryArena(storage.memoryBudget);
+  type Frame = { objects: PdfCosDict; index: number; bytes: number; parent: Frame | undefined };
+  let top: Frame | undefined;
   const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
   const visited = new IntegerTable(backing);
-  let top = -1, failed = false, work = 0, hasImages = false;
+  let failed = false, work = 0, hasImages = false;
   async function pageResources() {
     const direct = await document.lookup(dictGet(page, "Resources"));
     if (direct?.value.kind === "dict") return { value: direct.value, inherited: false };
@@ -37,22 +39,18 @@ async function* imageParts(document: PdfRetainedDocument, page: PdfCosDict, stor
     if (found?.value.kind !== "dict" || (found.stream && !inherited)) return;
     // PdfPage materializes inherited resource subdictionaries using last-key
     // precedence and JavaScript's property order, including numeric names.
+    const bytes = 128 + (inherited ? 256 + found.value.entries.reduce((sum, entry) => sum + 256 + entry.key.decoded.length * 4, 0) : 0);
+    memory.retain(bytes);
     const objects = inherited ? cosDict(Object.fromEntries(found.value.entries.map(entry => [entry.key.decoded, entry.value]))) : found.value;
-    const ref = await values.allocate(objects), bytes = new Uint8Array(24), view = new DataView(bytes.buffer);
-    view.setFloat64(0, top); view.setFloat64(8, ref.objectNumber);
-    const next = backing.allocate(24); await backing.write(next, bytes); top = next;
+    top = { objects, index: 0, bytes, parent: top };
   }
   try {
     const resources = await pageResources();
     if (resources) await push(resources.value, resources.inherited);
-    while (top >= 0) {
+    while (top) {
       signal.throwIfAborted(); if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
-      const bytes = await backing.read(top, 24), frame = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-      const objects = (await values.get(frame.getFloat64(8)))!.value;
-      if (objects.kind !== "dict") throw new Error("Invalid retained image traversal frame");
-      const index = frame.getFloat64(16), entry = objects.entries[index];
-      if (!entry) { top = frame.getFloat64(0); continue; }
-      frame.setFloat64(16, index + 1); await backing.write(top, bytes);
+      const frame = top, entry = frame.objects.entries[frame.index++];
+      if (!entry) { top = frame.parent; memory.release(frame.bytes); continue; }
       const reference = entry.value.kind === "ref" ? entry.value : undefined;
       const value = (await document.lookup(entry.value))?.value;
       if (value?.kind !== "dict") continue;
@@ -73,8 +71,8 @@ async function* imageParts(document: PdfRetainedDocument, page: PdfCosDict, stor
     }
   } catch (error) { failed = true; throw error; }
   finally {
-    const results = await Promise.allSettled([values.close(), backing.close()]);
-    if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
+    top = undefined; memory.close();
+    try { await backing.close(); } catch (error) { if (!failed) await Promise.reject(error); }
   }
 }
 

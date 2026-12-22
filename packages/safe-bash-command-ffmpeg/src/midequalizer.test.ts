@@ -49,7 +49,7 @@ for (const [graph, expected, error] of [
   ["[0:v]midequalizer[out]", [], "two video inputs"],
   ["[0:v][2:v]midequalizer[out]", [], "unavailable"],
   ["[0:v][1:v]midequalizer[wrong]", [], "mapped exactly once"],
-  ["[0:v][1:v]midequalizer=unknown=1[out]", [], "options are not supported"]
+  ["[0:v][1:v]midequalizer=unknown=1[out]", [], "unsupported option"]
 ] as const) {
   it(`handles paired grayscale graph ${graph}`, async () => {
     const volume = Volume.fromJSON({ "/in": Buffer.from([0, 0, 20, 20]), "/in2": Buffer.from([0, 0, 0, 255]), "/out": "KEEP" });

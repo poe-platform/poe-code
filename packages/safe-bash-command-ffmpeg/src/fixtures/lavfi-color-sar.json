@@ -1,0 +1,191 @@
+[
+  {
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=c=red:s=8x8:r=4:d=0.5:sar=8/6",
+      "-frames:v",
+      "5",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "yuv420p",
+      "-bitexact",
+      "-f",
+      "framecrc",
+      "/out"
+    ],
+    "output": "#tb 0: 1/4\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 8x8\n#sar 0: 8/6\n0,          0,          0,        1,       96, 0x23ca28e0\n0,          1,          1,        1,       96, 0x23ca28e0\n"
+  },
+  {
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=c=black:s=8x8:r=4:d=0.5:sar=8/6",
+      "-frames:v",
+      "5",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "yuv420p",
+      "-bitexact",
+      "-f",
+      "framecrc",
+      "/out"
+    ],
+    "output": "#tb 0: 1/4\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 8x8\n#sar 0: 8/6\n0,          0,          0,        1,       96, 0x0a1e1400\n0,          1,          1,        1,       96, 0x0a1e1400\n"
+  },
+  {
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=c=blue:s=8x8:r=4:d=0.5:sar=8/6",
+      "-frames:v",
+      "5",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "yuv420p",
+      "-bitexact",
+      "-f",
+      "framecrc",
+      "/out"
+    ],
+    "output": "#tb 0: 1/4\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 8x8\n#sar 0: 8/6\n0,          0,          0,        1,       96, 0x3f4c2020\n0,          1,          1,        1,       96, 0x3f4c2020\n"
+  },
+  {
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=c=red:s=16x16:r=4:d=0.5:sar=8/6",
+      "-frames:v",
+      "5",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "yuv420p",
+      "-bitexact",
+      "-f",
+      "framecrc",
+      "/out"
+    ],
+    "output": "#tb 0: 1/4\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 16x16\n#sar 0: 8/6\n0,          0,          0,        1,      384, 0x476fa380\n0,          1,          1,        1,      384, 0x476fa380\n"
+  },
+  {
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=c=black:s=16x16:r=4:d=0.5:sar=8/6",
+      "-frames:v",
+      "5",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "yuv420p",
+      "-bitexact",
+      "-f",
+      "framecrc",
+      "/out"
+    ],
+    "output": "#tb 0: 1/4\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 16x16\n#sar 0: 8/6\n0,          0,          0,        1,      384, 0x29e05000\n0,          1,          1,        1,      384, 0x29e05000\n"
+  },
+  {
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=c=blue:s=16x16:r=4:d=0.5:sar=8/6",
+      "-frames:v",
+      "5",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "yuv420p",
+      "-bitexact",
+      "-f",
+      "framecrc",
+      "/out"
+    ],
+    "output": "#tb 0: 1/4\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 16x16\n#sar 0: 8/6\n0,          0,          0,        1,      384, 0x342d8080\n0,          1,          1,        1,      384, 0x342d8080\n"
+  },
+  {
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=c=red:s=32x32:r=4:d=0.5:sar=8/6",
+      "-frames:v",
+      "5",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "yuv420p",
+      "-bitexact",
+      "-f",
+      "framecrc",
+      "/out"
+    ],
+    "output": "#tb 0: 1/4\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 32x32\n#sar 0: 8/6\n0,          0,          0,        1,     1536, 0xa1f08e1e\n0,          1,          1,        1,     1536, 0xa1f08e1e\n"
+  },
+  {
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=c=black:s=32x32:r=4:d=0.5:sar=8/6",
+      "-frames:v",
+      "5",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "yuv420p",
+      "-bitexact",
+      "-f",
+      "framecrc",
+      "/out"
+    ],
+    "output": "#tb 0: 1/4\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 32x32\n#sar 0: 8/6\n0,          0,          0,        1,     1536, 0xbe00400f\n0,          1,          1,        1,     1536, 0xbe00400f\n"
+  },
+  {
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "color=c=blue:s=32x32:r=4:d=0.5:sar=8/6",
+      "-frames:v",
+      "5",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "yuv420p",
+      "-bitexact",
+      "-f",
+      "framecrc",
+      "/out"
+    ],
+    "output": "#tb 0: 1/4\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 32x32\n#sar 0: 8/6\n0,          0,          0,        1,     1536, 0x3fd0021e\n0,          1,          1,        1,     1536, 0x3fd0021e\n"
+  }
+]

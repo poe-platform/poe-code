@@ -918,7 +918,11 @@ function* lavfiSteps(
   const fps = parseFrameRate(kv.rate ?? kv.r ?? "25") ?? 25;
   const sar = parseFilterExpression(kv.sar ?? "1", filterName, {});
   if (!Number.isFinite(sar) || sar < 0) throw new Error(`${filterName}: invalid sample aspect ratio`);
-  const [sarWidth, sarHeight] = timingRatio(sar);
+  const sarParts = kv.sar?.split("/").map(Number);
+  // AV_OPT_TYPE_RATIONAL retains bounded integer pairs without reducing them.
+  const [sarWidth, sarHeight] = sarParts?.length === 2 && sarParts.every(
+    value => Number.isInteger(value) && value > 0 && value <= 0x7fffffff
+  ) ? [sarParts[0]!, sarParts[1]!] : timingRatio(sar);
   const duration =
     durationOverride ?? (parseHlsDuration(kv.duration ?? kv.d ?? "1") || 1);
   const frameCount = Math.min(Math.max(1, Math.ceil(duration * fps)),

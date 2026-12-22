@@ -1,0 +1,51 @@
+{
+  "model": "rnnoise-nu model file version 1\n42 1 0\n0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n0\n1 1 0\n0 0 0\n0 0 0\n0 0 0\n44 1 0\n0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n0 0 0\n0 0 0\n44 1 0\n0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n0 0 0\n0 0 0\n1 22 0\n0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0\n1 1 0\n0\n0\n",
+  "inputs": {
+    "1": "eJztzj8KglAcAOAHgdIf0AdBESFZvIhKaW5wC8cO0dLoJp4g3BpbOkRjuDk0pxVRhpQiCIEKkWA05BE6wG/49g8hXOAoUmxXMJNgo6rUyg29GXKElzoj8umueqX+dDAbykImaOJOvOc0MRNkYTacDkr9Ve/THRGpQ/iQ05vlhlIzqgnGTLtCihyFCwjFXy9zUvcVJ2w0eS7Dd6D69Yfjmrf9lbrMz+lpc1wftjZtL6yx1cotLNre2uvD5pie5mfqsr+aN8etP1T/HSzDyZON4sR9OamXxV8Ef/jDH/7whz/84Q9/+MMf/vCH/x//H4v2VL4=",
+    "2": "eJztld9rU3cYxo+LJjatJmdWU2Mbm7QnpknOIWy7WXGFwbq6H1ARBjLBjXUXhYmruNkVxDkRurqJnTjoxTo2wSEMxMI27ToYdNLdbCPnJGnMD2Ob2Bqt64mtyZpY3fqxf8PuzlVIcs73+77P83l4BEEQRNOra13mz9ZLVaM1npo/7KJtrLYgHqsbq62p73Hs317tPOAZqA9JedeFHZL7Wktb06lASFoIVrxlecj3tWL131Q6A2NKV/BZpUPukMtyJdCndPonlFd8U8o9aUJpa+pTXmosy+saOuRPt3YFI5s7AwXR6p/dMOT7tariPbEuJLWuaWvSlyX390t515EHA/VvFqqdb9/rcQzmx2oXbhXEM9Oi7UDGU3M2JVWZEy7zX5OiSY8KwnsRfXmXli33q6lSi5pZDKl64SvVPn9Aa58bjgzm5Vhxxhnvze1P1E2XUqlMKjOetmTDycMz5sTWO91x/V4pphdGorbicOTl8qj2+SOLFl/Tr7rMrepea6N6dGOr+snT/er+LRat2jmqHW8YjvzYOBK90FSK7fJ2x4d85sRZfzgZCo6n35dTmdeVuukJpTeXVoozp5XBfFJun7sWtM93BvTC0ZbM4u4dqVK4OVsWPPpy3iUIp7eJpiWHy6zUSlXP2z0rDoi2gqUgXjKN1Xb92+NwPqx2pkoD9ZcX8q5v5yX31bttTY9mQ1JvruJVpoZ8/htW/6FkZ2D99a5gKdYhvxAtyzmtT7mjTih71Cml8ckn3/md/3mO53mP9zmH8ziX87mH+7iX+5mDeZiL+ZiTeZmb+dmDfdiL/diTfdmb/dEBPdAFfdAJvdAN/dARPdEVfdEZvdF9Vf+9VvzAF/zBJ/zCN/zDR/zEV/zFZ/zGd/yHA3iAC/iAE3iBG/iBI3iCK/iCM3iDO/iDQ3iES/iEU3iFW/iFY3iGa/iGc3iH+1X+X/GRB3JBPsgJeSE35IcckSdyRb7IGXkjd+SPHJJHckk+ySl5Jbcr8RX05Z8eZssf/pMqdSxmFp/T9UL7nH3+xO32uQe5wfz5qeLMuRu9uXCybnrf9VRm5+R4+kg0nNwYMScsWnf8HbUUc6sj0XZ1OPKnOqqNahbNHO1XR2Kt6pV4o1qbbFXH0/3qLzct2sPsqPbR7HBEvjsStc+XYs6F7viLJXPiWCWcnHg8nhZNqcwblrrpU9W9ue9sxZlvNg3mexztcxu32ecPufTCOXdm8WBzqlTxZsvPtOjLYkAQvgyKpquyy9ynSFVxxVMTVkTbu0pBPCevcBfscUT81c5Z30D9eW/eZW2W3JK7rancEJJOOyve21uGfOImq1+0dQbuW7uCP5s75A+eKsstj/uUbHlCuVicUk7en1A+/rtPOX+nvEJih3w82xV87WZnYF/a6r+aGPJ1xyveg7GQFI60NX2hSe4f1LyrVR2ob1arnYfVHodXG6vdGSmII1HRdnLSU3P5ulQVSrnMQkY01U0LwuFb+vL6fLaszaVKv+uZFQf0gn3JPr9neYU7YTA/u7Y4I1X15nZvqJt+S0xldm0eT5u2hpMD9eaEtr07Pukpxc5II9GlHcMRq39U+y1g0RrkftWhtKqXVtI79eST7/zO/zzH87zH+5zDeZzL+dzDfdzL/czBPMzFfMzJvMzN/OzBPuzFfuzJvuzN/uiAHuiCPuiEXuiGfuiInuiKvuiM3ui+qv/FIn7gC/7gE37hG/7hI37iK/7iM37jO/7DATzABXzACbzADfzAETzBFXzBGbzBHfzBITzCJXzCKbzCLfzCMTzDNXzDObzD/Sr/V+LkgVyQD3JCXsgN+SFH5IlckS9yRt7IHfkjh+SRXJJPckpeya1g9K/Rv0b/Gv1r9K/Rv0b/Gv1r9K/Rv0b/Gv1r9K/Rv0b/Gv1r9K/Rv0b/Gv1r9K/Rv/9D//4Hut7Bcw=="
+  },
+  "cases": [
+    {
+      "filter": "arnndn=voice.rnnn",
+      "channels": 1,
+      "frames": 480,
+      "sha256": "3dc463a76fc170607c07b104c3cb531362ce7d6e10c1a34e0c0f370aeae08ce8"
+    },
+    {
+      "filter": "arnndn=voice.rnnn",
+      "channels": 1,
+      "frames": 960,
+      "sha256": "155e437b946ac82ae591ff382b8d19efda9397b2282672dbabd91ec31ce8a651"
+    },
+    {
+      "filter": "arnndn=voice.rnnn",
+      "channels": 1,
+      "frames": 1920,
+      "sha256": "a8eac8b0d3b1fde368813438dd5ba415a796fd6dd0a2a42fb6a5a2dfb2429576"
+    },
+    {
+      "filter": "arnndn=m=voice.rnnn:mix=0",
+      "channels": 1,
+      "frames": 1920,
+      "sha256": "e41860c20424e1dad08f200145a82c3465a6eb11f6cc54d651d0250b89984a8d"
+    },
+    {
+      "filter": "arnndn=model=voice.rnnn:mix=-1",
+      "channels": 1,
+      "frames": 1920,
+      "sha256": "e41860c20424e1dad08f200145a82c3465a6eb11f6cc54d651d0250b89984a8d"
+    },
+    {
+      "filter": "arnndn=m=voice.rnnn",
+      "channels": 2,
+      "frames": 1920,
+      "sha256": "f6e28ad1753237d42be72be187a88f09a269097eeda24bcf12908db6bd361246"
+    },
+    {
+      "filter": "arnndn=model=voice.rnnn:mix=0.5",
+      "channels": 2,
+      "frames": 1920,
+      "sha256": "6111f8ff1e7e4bac1e29643792c5e6c46f152177acb71aa4babd851e7e0ef83e"
+    }
+  ]
+}

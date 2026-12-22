@@ -1,0 +1,48 @@
+--- a/libavfilter/vf_overlay.c
++++ b/libavfilter/vf_overlay.c
+@@ -905,8 +905,9 @@
+
+         td.dst = mainpic;
+         td.src = second;
++        /* Chroma reads two alpha rows; another slice must not composite them first. */
+         ff_filter_execute(ctx, s->blend_slice, &td, NULL, FFMIN(FFMAX(1, FFMIN3(s->y + second->height, FFMIN(second->height, mainpic->height), mainpic->height - s->y)),
+-                                                                ff_filter_get_nb_threads(ctx)));
++                                                                s->main_has_alpha && s->vsub ? 1 : ff_filter_get_nb_threads(ctx)));
+     }
+     return ff_filter_frame(ctx->outputs[0], mainpic);
+ }
+--- a/libswscale/swscale.c
++++ b/libswscale/swscale.c
+@@ -256,6 +256,19 @@
+     if (DEBUG_SWSCALE_BUFFERS)                  \
+         av_log(c, AV_LOG_DEBUG, __VA_ARGS__)
+
++/* Match the native default vertical filter: truncate each product before summing. */
++static void yuv2planeX_8_native_c(const int16_t *filter, int filterSize,
++                                const int16_t **src, uint8_t *dest, int dstW,
++                                const uint8_t *dither, int offset)
++{
++    for (int i = 0; i < dstW; i++) {
++        int val = (dither[(i + offset) & 7] + (filterSize - 1) * 8) >> 4;
++        for (int j = 0; j < filterSize; j++)
++            val += (src[j][i] * filter[j]) >> 16;
++        dest[i] = av_clip_uint8(val >> 3);
++    }
++}
++
+ int ff_swscale(SwsInternal *c, const uint8_t *const src[], const int srcStride[],
+                int srcSliceY, int srcSliceH, uint8_t *const dst[],
+                const int dstStride[], int dstSliceY, int dstSliceH)
+@@ -383,6 +396,12 @@
+         c->chrDither8 = c->lumDither8 = sws_pb_64;
+     }
+     lastDstY = dstY;
++
++    /* Keep the scalar tail reset below, matching native last-two-row rounding. */
++    if (!(flags & (SWS_ACCURATE_RND | SWS_BITEXACT)) &&
++        ((c->opts.src_format == AV_PIX_FMT_YUVA444P && dstFormat == AV_PIX_FMT_YUVA420P) ||
++         (c->opts.src_format == AV_PIX_FMT_YUVA420P && dstFormat == AV_PIX_FMT_YUVA444P)))
++        yuv2planeX = yuv2planeX_8_native_c;
+
+     ff_init_vscale_pfn(c, yuv2plane1, yuv2planeX, yuv2nv12cX,
+                    yuv2packed1, yuv2packed2, yuv2packedX, yuv2anyX, c->use_mmx_vfilter);

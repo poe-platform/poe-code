@@ -1,0 +1,59 @@
+{
+  "input": "eNpjYPihxeVRJPAvft7DbFvfG7d/MzB8P7BZfdXyJLmJe/req/ziuKrm2PdeKzlJrsd1szpI/toO3xt1S+Y9LD1cJMAA1N9tUyTQFD3voZa77w1VFgaGkl2b1a/NSZK7ta/v/R1Wjqv5zn3vwyKS5DjtN6uD5Kce8r3BtGDew2/bQfq3iHyWecPOpxzzMUTo/huQ+XxvFIVnPVnCt+K5yA+VXz6v+cVEflipLeErlVIUBsm/fXz/Td7DmI/d796wg/SXCr5hnyQX81FY5v4bkPndTxWFj91cwvfxpciPO6w+ryMkRH6kSS/h+ySsKAySX/P2/ptPd2I+8j6G6B9Y+0fDfzT8B87/AG8yzyg=",
+  "cases": [
+    {
+      "args": [
+        "-v",
+        "error",
+        "-f",
+        "s16le",
+        "-ar",
+        "8000",
+        "-ac",
+        "2",
+        "-i",
+        "/in",
+        "-filter_complex",
+        "[0:a]showfreqs=size=32x32:rate=250:win_size=32:overlap=0:data=magnitude[v]",
+        "-map",
+        "[v]",
+        "-fps_mode",
+        "passthrough",
+        "-pix_fmt",
+        "rgba",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "output": "eNrt2tsOwiAQRVE+nT+vxtsDBq2lXIQ1ccf4dKgRkz0zIXyu7frabm99qlf+MzclxAet8+OdkCK/S/7r8+L5te5nLv+NyfJz/zvd8uM+mj/3JPmluaXnOCv36DnOyjt6jtr56T1N72uz/Mw5mucDAIYgqKFL/0P/YST/n92/5et/9Og/DNd/6dV/KPXSH38PtTx4lP7Ht+9juf5Heh4OAID/K/7P//k//5XP//k//+f//B8AFvV/+//8V779f/v//Nf+v/1/+//2/wEA5v9K/0P/wfxfvnz9D/N/83/zf/N/AOD/iv/zf/4vXz7/5//8n//zfwCw/89/+S///t98/st/7f/b/7f/b/8fAGD+r/Q/9B/M/+XL1/8w/zf/N/83/weAcbgAmsGDng=="
+    },
+    {
+      "args": [
+        "-v",
+        "error",
+        "-f",
+        "s16le",
+        "-ar",
+        "8000",
+        "-ac",
+        "2",
+        "-i",
+        "/in",
+        "-filter_complex",
+        "[0:a]showfreqs=size=32x32:rate=250:win_size=32:overlap=0:data=delay[v]",
+        "-map",
+        "[v]",
+        "-fps_mode",
+        "passthrough",
+        "-pix_fmt",
+        "rgba",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "output": "eNrt1zEKwDAMBEE9PT+/GGJS2BgV6cIIplEh1ZuqZKhlMvev61FTVoc73Wx/Tj7+7+4CAADAr+l/AAAA0P/6HwAAAPS//gcAAAD9r/8BAABA/+t/AAAA0P/6HwAAAPS//gcAAIDWDboghgQ="
+    }
+  ]
+}

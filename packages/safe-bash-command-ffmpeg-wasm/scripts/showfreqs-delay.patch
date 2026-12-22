@@ -1,0 +1,16 @@
+--- a/libavfilter/avf_showfreqs.c
++++ b/libavfilter/avf_showfreqs.c
+@@ -452,8 +452,11 @@
+             break;
+         case DELAY:
+             for (f = 0; f < s->nb_freq; f++) {
+-                a = av_clipd((M_PI - P(IM(f, ch) * RE(f-1, ch) - IM(f-1, ch) * RE(f, ch),
+-                                       RE(f, ch) * RE(f-1, ch) + IM(f, ch) * IM(f-1, ch))) / (2. * M_PI), 0, 1);
++                /* Anchor DC to zero phase instead of reading before the FFT buffer. */
++                const float prev_re = f ? RE(f-1, ch) : 1.f;
++                const float prev_im = f ? IM(f-1, ch) : 0.f;
++                a = av_clipd((M_PI - P(IM(f, ch) * prev_re - prev_im * RE(f, ch),
++                                       RE(f, ch) * prev_re + IM(f, ch) * prev_im)) / (2. * M_PI), 0, 1);
+
+                 plot_freq(s, ch, a, f, fg, &prev_y, out, outlink);
+             }

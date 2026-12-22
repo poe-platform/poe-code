@@ -120,6 +120,9 @@ await mkdir(join(assets, 'fonts'), { recursive: true });
 await writeFile(join(assets, 'fonts/fallback.otf'), defaultCaptionFont);
 await writeFile(join(assets, 'fonts.conf'), '<fontconfig><dir>/.media-runtime/fonts</dir><cachedir>/.media-runtime/cache</cachedir></fontconfig>\n');
 const directory = join(root, 'ffmpeg-8.0.1');
+// Give the first group-delay bin a defined reference before using adjacent bins.
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
+  fileURLToPath(new URL('./showfreqs-delay.patch', import.meta.url))]);
 // Preserve native single-precision face selection at padded cubemap corners.
 await copyFile(new URL('./v360-asinf.h', import.meta.url), join(directory, 'libavfilter/v360-asinf.h'));
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',

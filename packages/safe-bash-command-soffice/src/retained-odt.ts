@@ -1,3 +1,4 @@
+import { retainOdtDocxTextFrames } from "./retained-odt-docx-text-frames.js";
 import { retainOdtImageProperties } from "./retained-odt-image-properties.js";
 import {retainOdtChapters} from "./retained-odt-chapters.js";
 import { retainOdtDocxSettings } from "./retained-odt-docx-settings.js";
@@ -184,6 +185,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       try {
         if (styleXml) page.pageSize.margins = await retainOdtHeader(xml, styleXml, storage, signal, page, resources, await retainOdtDocxTableWidths(styleXml, xml, storage, signal));
         if (page.pageBackground) documentPrefix = docxDocumentPrefix.replace("<w:body>", `<w:background w:color="${page.pageBackground.toUpperCase()}"/><w:body>`);
+        options.docx.textFrames = await retainOdtDocxTextFrames(xml, styleXml, storage, signal, options.docx);
         options.docx.imageProperties = await retainOdtImageProperties(xml, styleXml, storage, signal);
         lists = await retainOdtDocxLists(xml, styleXml, storage, signal, options.docx);
         paragraphs = await retainOdtDocxParagraphProperties(xml, styleXml, storage, signal);
@@ -524,7 +526,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   }
   const deletions = new SpanMap(storage, signal);
   let revisionCount = 0;
-  let bookmarkCount = 0, inNote = false, inComment = false;
+  let bookmarkCount = 0, inNote = false, inComment = false, inTextFrame = false;
   const docxRuns = async (end: string, deleted = false) => {
     wordStart = true;
     let hyperlink = false, dateField = 0, pageField = false, cachedPropertyField = false, conditionalField = false, collapseSpace = false;
@@ -1277,12 +1279,38 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         pictureLink = "";
       } else if (token.kind === "start-name" && await name(token) === "draw:frame") {
         const target = await pictureStyles?.pages.get(BigInt(token.range.start));
-        if (target !== undefined && !inNote && !inComment && !deleted) {
+        if (target !== undefined && !inNote && !inComment && !deleted && !inTextFrame) {
           await pagePictures.set(BigInt(pagePictureCount * 2), target);
           await pagePictures.set(BigInt(pagePictureCount * 2 + 1), BigInt(count));
           pagePictureCount++;
         }
-        await markup(await options.docx!.frame(xml, tokens, resources, token.range.start, pictureLink));
+        const offset = BigInt(token.range.start * 4), wrappers = options.docx!.textFrames;
+        const length = Number(await wrappers?.get(offset + 1n) ?? 0n);
+        if (!length) {await markup(await options.docx!.frame(xml, tokens, resources, token.range.start, pictureLink)); continue;}
+        const first = count, bodySize = size, outerWordStart: boolean = wordStart, outerFrame: boolean = inTextFrame, outerOrdinary: boolean = ordinaryParagraph;
+        inTextFrame = true;
+        await add({position: Number(await wrappers!.get(offset)), size: length});
+        let paragraphs = 0;
+        await opening();
+        for (;;) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done) break;
+          const part = next.value, tag = await name(part);
+          if (part.kind === "end-name" && tag === "draw:frame") break;
+          if (part.kind !== "start-name" || tag !== "text:p" && tag !== "text:h") continue;
+          const content = await opening(tag === "text:h");
+          await paragraphStart(tag, part);
+          if (content) await docxRuns(tag);
+          await paragraphEnd(part); paragraphs++;
+        }
+        if (!paragraphs) await markup("<w:p/>");
+        await add({position: Number(await wrappers!.get(offset + 2n)), size: Number(await wrappers!.get(offset + 3n))});
+        // Page-anchored drawings relocate as one retained span, including their text.
+        const frame = await collect(first, size - bodySize);
+        count = first; size = bodySize;
+        await add(frame);
+        wordStart = outerWordStart; inTextFrame = outerFrame; ordinaryParagraph = outerOrdinary;
       } else if (token.kind === "start-name" && await name(token) === "text:tab") {
         await markup("<w:r>");
         await runProperties(token.range.start);
@@ -1391,8 +1419,10 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     const widowControl = await paragraphs?.widowControl.get(BigInt(token.range.start));
     const background = await paragraphs?.backgrounds.get(BigInt(token.range.start));
     const breakBefore = await paragraphs?.breaks.get(BigInt(token.range.start));
-    if (breakBefore && breakBefore & 1n && pageStarted) page++;
-    pageStarted = true;
+    if (!inTextFrame) {
+      if (breakBefore && breakBefore & 1n && pageStarted) page++;
+      pageStarted = true;
+    }
     const list = await lists?.get(BigInt(token.range.start));
     const encodedLeft = await paragraphs?.left.get(BigInt(token.range.start));
     const left = encodedLeft === undefined ? undefined : encodedLeft % 2n ? -(encodedLeft + 1n) / 2n : encodedLeft / 2n;
@@ -1428,12 +1458,12 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       }
     }
     await markup("</w:pPr>");
-    if (await pageParagraphs.get(page) === undefined) await pageParagraphs.set(page, BigInt(count - 1));
+    if (!inTextFrame && await pageParagraphs.get(page) === undefined) await pageParagraphs.set(page, BigInt(count - 1));
   };
   const paragraphEnd = async (token: XmlLexicalToken) => {
     if ((await paragraphs?.breaks.get(BigInt(token.range.start)) ?? 0n) & 2n) {
       await markup('<w:r><w:br w:type="page"/></w:r>');
-      page++; pageStarted = false;
+      if (!inTextFrame) {page++; pageStarted = false;}
     }
     await markup("</w:p>");
   };

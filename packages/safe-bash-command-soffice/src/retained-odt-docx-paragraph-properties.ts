@@ -27,7 +27,7 @@ export async function retainOdtDocxParagraphProperties(xml: RetainedXml, styles:
   }
   const keepNext = new IntegerTable(storage), keepLines = new IntegerTable(storage), widowControl = new IntegerTable(storage), left = new IntegerTable(storage), right = new IntegerTable(storage);
   const before = new IntegerTable(storage), after = new IntegerTable(storage), firstLine = new IntegerTable(storage), line = new IntegerTable(storage);
-  for await (const paragraph of content.elements(0, content.count, ["p", "h"], true)) {
+  for await (const paragraph of content.elements(0, content.count, ["p", "h"], true, true)) {
     const {alignment: value, box, background, breakBefore, breakAfter, indent, keepNext: keep, keepLines: together, widowControl: widow} = await properties(paragraph);
     let borders = "";
     for (const edge of ["top", "left", "bottom", "right"] as const) {

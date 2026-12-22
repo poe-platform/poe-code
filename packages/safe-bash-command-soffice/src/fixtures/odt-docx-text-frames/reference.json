@@ -1,0 +1,134 @@
+{
+  "reference": "@matbee/libreoffice-converter@2.7.2",
+  "gitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "font": "Arial",
+  "size": "24",
+  "color": "0066CC",
+  "cases": [
+    {
+      "id": "body-text",
+      "sha256": "3d8f1a8c66b2e850e4543ea89fa5765d7b2d087b478c38932d1926b95566dfff",
+      "referenceSha256": "07d025f70f8a0365bef888da469906c6d7065fef74855da48e9e35d17a0db926",
+      "paragraphs": []
+    },
+    {
+      "id": "inline-double",
+      "sha256": "c201e225ae64540d60ba024f825b653e4ebad9b797fc11ef9a72106694d85bea",
+      "referenceSha256": "ea757e6bcd94759719f2345da6bb45002c8e01da83ca99388643181f2cd2e6ba",
+      "paragraphs": [
+        "BOX FIRST",
+        "BOX SECOND"
+      ],
+      "anchor": "inline",
+      "extent": {
+        "cx": "2743200",
+        "cy": "1143000"
+      }
+    },
+    {
+      "id": "inline-single",
+      "sha256": "b4cfd2706aab9e8d1643406a75e96641da9bd16b241823c6fbc0149af6e7a816",
+      "referenceSha256": "bebac5eb7dd222befa9d8f5b6641ccf4b5a29312a0bb6444e8d2698c5162f3b3",
+      "paragraphs": [
+        "BOX FIRST"
+      ],
+      "anchor": "inline",
+      "extent": {
+        "cx": "2743200",
+        "cy": "1143000"
+      }
+    },
+    {
+      "id": "no-frame",
+      "sha256": "8adf63d62cd1be195cf2e68e2459b887e4899c279fd70fceefbbf72908f80207",
+      "referenceSha256": "570772285c7f7ee9cbbc73d6339a384ade308d9389acdefd7a90e20d84fc8c8c",
+      "paragraphs": []
+    },
+    {
+      "id": "page-double",
+      "sha256": "af9e06ec993425891d72f7c3232c6b7713a86b61dd934a4babbdd358fba046d0",
+      "referenceSha256": "00b1b7690032432237b2daa4336cff3dd69079a888a76721814684774e083c46",
+      "paragraphs": [
+        "BOX FIRST",
+        "BOX SECOND"
+      ],
+      "anchor": "anchor",
+      "extent": {
+        "cx": "2743200",
+        "cy": "1143000"
+      },
+      "positionH": {
+        "relativeFrom": "page",
+        "offset": "2286000"
+      },
+      "positionV": {
+        "relativeFrom": "page",
+        "offset": "1828800"
+      }
+    },
+    {
+      "id": "page-single",
+      "sha256": "db976ac91a99262e540da589714e838e50b041833f8bb42e27390c8361744068",
+      "referenceSha256": "5c7159842de2f9960d310e8902a6f3e59c06e84465638dfd1f5ac8da9bd1cb33",
+      "paragraphs": [
+        "BOX FIRST"
+      ],
+      "anchor": "anchor",
+      "extent": {
+        "cx": "2743200",
+        "cy": "1143000"
+      },
+      "positionH": {
+        "relativeFrom": "page",
+        "offset": "2286000"
+      },
+      "positionV": {
+        "relativeFrom": "page",
+        "offset": "1828800"
+      }
+    },
+    {
+      "id": "paragraph-double",
+      "sha256": "3f706e2071a77d7656c4e011ca4d09743c1fa38222a771806950f7cec36778e3",
+      "referenceSha256": "00b1b7690032432237b2daa4336cff3dd69079a888a76721814684774e083c46",
+      "paragraphs": [
+        "BOX FIRST",
+        "BOX SECOND"
+      ],
+      "anchor": "anchor",
+      "extent": {
+        "cx": "2743200",
+        "cy": "1143000"
+      },
+      "positionH": {
+        "relativeFrom": "page",
+        "offset": "2286000"
+      },
+      "positionV": {
+        "relativeFrom": "page",
+        "offset": "1828800"
+      }
+    },
+    {
+      "id": "paragraph-single",
+      "sha256": "11852e95564b81dcd5e395843c7c5ff87b5b7c5255e7c34b54027e36497f17f4",
+      "referenceSha256": "5c7159842de2f9960d310e8902a6f3e59c06e84465638dfd1f5ac8da9bd1cb33",
+      "paragraphs": [
+        "BOX FIRST"
+      ],
+      "anchor": "anchor",
+      "extent": {
+        "cx": "2743200",
+        "cy": "1143000"
+      },
+      "positionH": {
+        "relativeFrom": "page",
+        "offset": "2286000"
+      },
+      "positionV": {
+        "relativeFrom": "page",
+        "offset": "1828800"
+      }
+    }
+  ]
+}

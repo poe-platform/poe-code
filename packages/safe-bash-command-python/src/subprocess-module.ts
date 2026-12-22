@@ -227,13 +227,13 @@ class _Popen:
         self.send_signal(9)
     def communicate(self, input=None, timeout=None):
         self._timeout(timeout)
-        try:
-            if self._communicated:
-                if input is not None:
-                    raise ValueError('Cannot send input after starting communication')
-                return self._communication_result()
-            if self._communicating and input is not None:
+        if self._communicated:
+            if input is not None:
                 raise ValueError('Cannot send input after starting communication')
+            return self._communication_result()
+        if self._communicating and input is not None:
+            raise ValueError('Cannot send input after starting communication')
+        try:
             if not self._communicating:
                 if input is not None and self.stdin is None:
                     raise ValueError('stdin must be PIPE for input')

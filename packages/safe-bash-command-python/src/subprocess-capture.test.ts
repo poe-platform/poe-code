@@ -151,6 +151,10 @@ except subprocess.TimeoutExpired as error:
     assert error.output == b'abcd' and error.stderr == b'xy'
 else: raise AssertionError('expected timeout')
 assert active[first.pid]['captured'] == 6
+try: first.communicate(input=b'new')
+except ValueError: pass
+else: raise AssertionError('retry accepted new input')
+assert active[first.pid]['captured'] == 6
 second = _Popen(['tool'], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 assert second.communicate() == (b'e',b'z')
 assert active[first.pid]['captured'] == 6

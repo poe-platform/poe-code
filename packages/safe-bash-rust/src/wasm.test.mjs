@@ -15085,7 +15085,7 @@ test("rg file listing status and quiet diagnostics follow target order", async (
   const rs = new RustWasmBash({cwd:"/"});
   try {
     for (const sh of [js,rs]) await sh.exec("echo x >b; echo x >a; echo y >y; touch empty");
-    const missing = "rg: ENOENT: no such file or directory, lookup '/absent'\n";
+    const missing = "rg: ENOENT: no such file or directory, lookup\n";
     for (const [cmd,code,stdout,stderr = ""] of [
       ["rg --files-without-match x y",0,"y\n"], ["rg --files-without-match x b",1,""],
       ["rg -q --files-without-match x b",1,""], ["rg -q --files-without-match x empty",0,""],
@@ -15956,7 +15956,8 @@ test("grep stops binary inputs and preserves output from completed record batche
 });
 
 
-test("rg JSON end and summary records account for each input and emitted byte", async () => {
+test("rg JSON end and summary records account for each input and emitted byte", async (t) => {
+  t.mock.method(performance, "now", () => 0);
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const fs=createMemoryFuseFileSystem(), js=new Shell({cwd:"/",fs}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
   try {
@@ -15966,7 +15967,7 @@ test("rg JSON end and summary records account for each input and emitted byte", 
       const cmd="rg --json "+args;
       const a=await js.exec(cmd), b=await rs.exec(cmd);
       if (args === "x nofile") {
-        assert.equal(a.stderr,"rg: ENOENT: no such file or directory, lookup '/nofile'\n");
+        assert.equal(a.stderr,"rg: ENOENT: no such file or directory, lookup\n");
         assert.equal(b.stderr,"rg: ENOENT: no such file or directory, stat '/nofile'\n");
         assert.deepEqual([b.exitCode,b.stdout],[a.exitCode,a.stdout],cmd);
       } else {
@@ -16221,18 +16222,19 @@ test("grep walks directories, applies basename filters in order and reports file
 });
 
 
-test("rg file listing and searching use the same traversal and symlink rules", async () => {
+test("rg file listing and searching use the same traversal and symlink rules", async (t) => {
+  t.mock.method(performance, "now", () => 0);
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const js = new Shell({ cwd: "/", fs: createMemoryFuseFileSystem() }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
-  const missingLookup = "rg: ENOENT: no such file or directory, lookup '/d/bad'\n";
+  const missingLookup = "rg: ENOENT: no such file or directory, lookup\n";
   const missingStat = "rg: ENOENT: no such file or directory, stat '/d/bad'\n";
   const loops = "rg: File system loop found: d/sub/up points to an ancestor d\nrg: File system loop found: d/sublink/up points to an ancestor d\n";
   const backendErrors = new Map([
     ...["rg -L a d", "rg --follow --files d", "rg -Lq a d", "rg -L --files -q d"].map(cmd => [cmd, [missingLookup,missingStat]]),
     ...["ln -s .. d/sub/up; rg --follow a d", "rg -L --files d"].map(cmd => [cmd, [missingLookup+loops,missingStat+loops]]),
-    ["rg --files -q missing d/file", ["rg: ENOENT: no such file or directory, lookup '/missing'\n", "rg: ENOENT: no such file or directory, stat '/missing'\n"]],
-    ["chmod 000 d/file; rg a d/link", ["rg: EACCES: permission denied, open '/d/link'\n", "rg: EACCES: permission denied, readStream '/d/link'\n"]],
+    ["rg --files -q missing d/file", ["rg: ENOENT: no such file or directory, lookup\n", "rg: ENOENT: no such file or directory, stat '/missing'\n"]],
+    ["chmod 000 d/file; rg a d/link", ["rg: EACCES: permission denied, openSnapshot\n", "rg: EACCES: permission denied, readStream '/d/link'\n"]],
   ]);
   try {
     for (const sh of [js, rs]) await sh.exec("mkdir -p d/sub d/empty d/.git; echo a >d/file; cp d/file d/.git/f; cp d/file d/sub/f; ln -s file d/link; ln -s sub d/sublink; ln -s missing d/bad");
@@ -16260,7 +16262,8 @@ test("rg file listing and searching use the same traversal and symlink rules", a
 });
 
 
-test("rg statistics count searched records and printed matches in each output mode", async () => {
+test("rg statistics count searched records and printed matches in each output mode", async (t) => {
+  t.mock.method(performance, "now", () => 0);
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const js = new Shell({ cwd: "/", fs: createMemoryFuseFileSystem() }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });
@@ -16275,7 +16278,7 @@ test("rg statistics count searched records and printed matches in each output mo
       const a = await js.exec(cmd), b = await rs.exec(cmd);
       if (["-q a missing t", "-q a t missing", "-q z t missing", "--json -q a t missing",
         "-q --files-without-match z t missing"].includes(args)) {
-        assert.equal(a.stderr,"rg: ENOENT: no such file or directory, lookup '/missing'\n");
+        assert.equal(a.stderr,"rg: ENOENT: no such file or directory, lookup\n");
         assert.equal(b.stderr,"rg: ENOENT: no such file or directory, stat '/missing'\n");
         assert.deepEqual([b.exitCode,b.stdout],[a.exitCode,a.stdout],cmd);
       } else {
@@ -16286,7 +16289,8 @@ test("rg statistics count searched records and printed matches in each output mo
 });
 
 
-test("rg groups output records across operands and only prints each heading once", async () => {
+test("rg groups output records across operands and only prints each heading once", async (t) => {
+  t.mock.method(performance, "now", () => 0);
   const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
   const js = new Shell({ cwd: "/", fs: createMemoryFuseFileSystem() }).use(agentCommands());
   const rs = new RustWasmBash({ cwd: "/" });

@@ -5451,7 +5451,11 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   };
   let next = steps.next();
   while (!next.done) {
-    const step = next.value;
+    let step = next.value;
+    if (pdf && step.kind === "text" && step.dropdown) {
+      const dropdown = dropdownFields.get(step.dropdown);
+      if (dropdown) step = {...step, value: dropdown.choices[dropdown.selection]!};
+    }
     if (editable === "odt") {
       if (step.kind === "tab-group") {
         if (step.active) {
@@ -5585,7 +5589,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         const highlight = editable !== undefined && step.highlight ? (step.highlight - 1).toString(16).padStart(6, "0") : false;
         const previous = styles.at(-1), uri = uris.get(step.uri), documentField = step.formField ?? citations.get(step.uri);
         const rtfNoLigatures = pdf && !inRow ? step.nonzeroTracking : undefined;
-        const legacyDropdown = step.dropdown ? dropdownFields.get(step.dropdown) : undefined;
+        const legacyDropdown = !pdf && step.dropdown ? dropdownFields.get(step.dropdown) : undefined;
         if (!legacyDropdown && !previous?.legacyDropdown && previous?.verticalAlign === verticalAlign && previous?.documentField?.id === documentField?.id && previous?.documentField?.name === documentField?.name && previous?.rtfNoLigatures === rtfNoLigatures && previous?.autoKerning === (pdf && !inRow || editable !== undefined ? step.autoKerning : undefined) && previous?.spaceExpansion === spaceExpansion && !previous?.image && previous?.uri === uri && !step.pageField && previous?.pageField === step.pageField && previous?.baselineRise === baselineRise && previous?.bold === step.bold && previous.italic === step.italic && previous.strike === step.strike && previous.underline === step.underline && previous.size === size && previous.fontFamily === fontFamily && previous.sourceFontFamily === sourceFontFamily && previous.color === color && previous.highlight === highlight) previous.end = text.length;
         else styles.push({...pdf && documentField?.name === "form-checkbox" ? {checkbox: documentField.checked} : {}, legacyDropdown, highlight, verticalAlign, documentField, ...(rtfNoLigatures === undefined ? {} : {rtfNoLigatures}), ...(pdf && !inRow || editable !== undefined ? {autoKerning: step.autoKerning} : {}), spaceExpansion, preserveSpace: true, start, end: text.length, pageField: step.pageField, bold: step.bold, italic: step.italic, strike: step.strike, underline: step.underline, size, baselineRise, fontFamily, sourceFontFamily, color, ...(uri ? {uri} : {})});
       }

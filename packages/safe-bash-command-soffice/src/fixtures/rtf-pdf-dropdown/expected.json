@@ -1,0 +1,27 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2",
+  "wrapper": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "stale",
+      "inputSha256": "3cd2b984d845be65eaa425c39128a4837d0ecf93461dd231493d8923f65f3091",
+      "referencePdfSha256": "6e7dcd8e751f818ab5e696f1402026c2a2c0a750f97a0490723a9f8ae90bfad2",
+      "text": "Before Sam AfterUnchanged ordinary text.",
+      "annotations": 0
+    },
+    {
+      "name": "dropdown",
+      "inputSha256": "708ce86d4622cffd3b5042f2dfc89049ca21df14618cb0d91c2493c9b7a5c402",
+      "referencePdfSha256": "99ddb56c93f7dd795f890662a8d513a455c14c2bce7413576a96ef99b93260d0",
+      "text": "Before Sam AfterUnchanged ordinary text.",
+      "annotations": 0
+    },
+    {
+      "name": "dropdown-last",
+      "inputSha256": "8f02a4b8419f6a355fccb1e268edf3caf287cb95d98d1a7d0e9b6cd821e011fc",
+      "referencePdfSha256": "4324910729d41c635ab7edd656e37b4d673db6923123212b313773eef916dd48",
+      "text": "Before Taylor AfterUnchanged ordinary text.",
+      "annotations": 0
+    }
+  ]
+}

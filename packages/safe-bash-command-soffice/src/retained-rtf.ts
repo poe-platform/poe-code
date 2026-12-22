@@ -176,7 +176,7 @@ export class RetainedRtfText {
       } else if (step.kind === "dropdown-end") {
         if (step.valid) {
           const first = entrySpans.count;
-          for (let entry = 0; entry < entryCount; entry++) {
+          for (let entry = 0; !pdf && entry < entryCount; entry++) {
             signal.throwIfAborted();
             const position = Number(await entries.get(BigInt(entry * 2))), size = Number(await entries.get(BigInt(entry * 2 + 1)));
             const decoder = new TextDecoder();
@@ -270,7 +270,15 @@ export class RetainedRtfText {
           const sourceFontFamily = docx ? fontSize ? new TextDecoder().decode(await storage.read(fontPosition, fontSize)) : "Times New Roman" : undefined;
           const style = {...metrics, ...(sourceFontFamily ? {sourceFontFamily} : {}), spaceExpansion: step.expandedSpace && fontFamily !== "Courier" ? metrics.size / 6 : 0, autoKerning: step.autoKerning, bold: step.bold, italic: step.italic, underline: step.underline, strike: step.strike, fontFamily, color: step.color.toString(16).padStart(6, "0")};
           if (step.pageField) story.simple(step.pageField, style);
-          else story.add(step.value, style);
+          else if (pdf && step.dropdown) {
+            const dropdown = Number(await dropdownIds.get(BigInt(step.dropdown)) ?? 0n), row = BigInt(dropdown * 5);
+            const position = Number(await this.dropdowns.get(row + 3n)), size = Number(await this.dropdowns.get(row + 4n));
+            const decoder = new TextDecoder();
+            for (let offset = 0; offset < size; offset += 4096) {
+              signal.throwIfAborted();
+              story.add(decoder.decode(await storage.read(position + offset, Math.min(4096, size - offset)), {stream: offset + 4096 < size}), style);
+            }
+          } else story.add(step.value, style);
         }
         next = steps.next();
       }
@@ -371,11 +379,21 @@ export class RetainedRtfText {
             const expandedSpace = !!step.expandedSpace && docxFontFamilies[font] !== "Courier";
             // Multiples of three retain text fields; offsets one/two retain unchecked/checked fields.
             const formField = step.formField ? step.formField.id * 3 + (step.formField.name === "form-checkbox" ? step.formField.checked ? 2 : 1 : 0) : 0;
-            if (runDropdown !== dropdown || runFormField !== formField || runScript !== script || runCitation !== citation || runFontPosition !== fontPosition || runFontSize !== fontSize || runExpandedSpace !== expandedSpace || runAutoKerning !== step.autoKerning || runNoLigatures !== (pdf && step.nonzeroTracking) || runUri !== uri || step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runBold !== step.bold || runItalic !== step.italic || runStrike !== step.strike || runUnderline !== step.underline || runColor !== color || runHighlight !== step.highlight) {
-              await finishRun(); runDropdown = dropdown; runFormField = formField; runScript = script; runCitation = citation; runFontPosition = fontPosition; runFontSize = fontSize; runExpandedSpace = expandedSpace; runAutoKerning = step.autoKerning; runNoLigatures = pdf && step.nonzeroTracking; runUri = uri; runField = step.pageField; runSize = size; runRise = baselineRise; runBold = step.bold; runItalic = step.italic; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = color; runHighlight = step.highlight;
+            if (runDropdown !== (pdf ? 0 : dropdown) || runFormField !== formField || runScript !== script || runCitation !== citation || runFontPosition !== fontPosition || runFontSize !== fontSize || runExpandedSpace !== expandedSpace || runAutoKerning !== step.autoKerning || runNoLigatures !== (pdf && step.nonzeroTracking) || runUri !== uri || step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runBold !== step.bold || runItalic !== step.italic || runStrike !== step.strike || runUnderline !== step.underline || runColor !== color || runHighlight !== step.highlight) {
+              await finishRun(); runDropdown = pdf ? 0 : dropdown; runFormField = formField; runScript = script; runCitation = citation; runFontPosition = fontPosition; runFontSize = fontSize; runExpandedSpace = expandedSpace; runAutoKerning = step.autoKerning; runNoLigatures = pdf && step.nonzeroTracking; runUri = uri; runField = step.pageField; runSize = size; runRise = baselineRise; runBold = step.bold; runItalic = step.italic; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = color; runHighlight = step.highlight;
             }
-            const bytes = encoder.encode(step.value);
-            for (const byte of bytes) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
+            if (pdf && dropdown) {
+              const row = BigInt(dropdown * 5);
+              const position = Number(await this.dropdowns.get(row + 3n)), size = Number(await this.dropdowns.get(row + 4n));
+              for (let offset = 0; offset < size; offset += 4096) {
+                signal.throwIfAborted();
+                const bytes = await storage.read(position + offset, Math.min(4096, size - offset));
+                for (const byte of bytes) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
+              }
+            } else {
+              const bytes = encoder.encode(step.value);
+              for (const byte of bytes) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
+            }
             // A zero-length run anchors an empty editable result.
             if (step.formField && !step.value) await finishRun(true);
             if (step.formField || !whitespace || (pdf || docx && !inRow) && step.value === "\n" || docx && !inRow && step.value === "\t") end = length;

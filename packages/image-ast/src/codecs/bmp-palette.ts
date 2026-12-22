@@ -5,8 +5,9 @@ export class BmpPalette {
  readonly colors = new Map<number,number>();
  private bilevel = true;
  constructor(private readonly gray: boolean) {}
- static forImage(image: Pick<RgbaImage,"hasAlpha"|"space"|"isPalette">): BmpPalette | undefined {
-  return !image.hasAlpha && (image.space === "b-w" || image.isPalette) ? new BmpPalette(image.space === "b-w") : undefined;
+ static forImage(image: Pick<RgbaImage,"hasAlpha"|"space"|"isPalette"|"format"|"indexedColors"|"pngPalette">): BmpPalette | undefined {
+  // Gray PNG has an implicit ramp; explicit palettes use their actual color count.
+  return !image.hasAlpha && image.isPalette ? new BmpPalette(image.format === "png" && image.space === "b-w" && !image.indexedColors && !image.pngPalette) : undefined;
  }
  add(r:number,g:number,b:number,a:number): boolean {
   if(a!==255 || this.gray && (r!==g || r!==b)) return false;

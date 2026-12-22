@@ -22,6 +22,6 @@ for(const subtype of ["RGB565","RGB555","ARGB4444","ARGB1555"] as const) for(con
  });
 }
 it("keeps palette output when an alpha subtype does not apply",()=>{
- const image:RgbaImage={width:1,height:1,data:Uint8Array.of(255,255,255,255),format:"bmp",space:"b-w",channels:1,depth:"uchar",density:72,hasAlpha:false};
+ const image:RgbaImage={width:1,height:1,data:Uint8Array.of(255,255,255,255),format:"bmp",space:"b-w",channels:1,depth:"uchar",density:72,hasAlpha:false,isPalette:true};
  expect(encodeBmpImage(image,{bmpSubtype:"ARGB4444"})).toEqual(encodeBmpImage(image));
 });

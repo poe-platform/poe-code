@@ -18,7 +18,7 @@ export function byteText(bytes: Uint8Array): string {
   }
   if (isAscii) return utf8Decoder.decode(bytes);
   let text = "";
-  for (let offset = 0; offset < len; offset += 4096) text += String.fromCharCode(...bytes.subarray(offset, offset + 4096));
+  for (let offset = 0; offset < len; offset += 4096) text += Reflect.apply(String.fromCharCode, undefined, bytes.subarray(offset, offset + 4096));
   return text;
 }
 

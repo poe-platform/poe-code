@@ -9,10 +9,15 @@ const source = `
 import {parseDecimal, parseSuffix, parseFormat, parseNumber, scaleNumber, formatNumber, unitSize, integerOption} from "./packages/safe-bash-command-numfmt/src/numeric.ts";
 import {fields} from "./packages/safe-bash-command-numfmt/src/selection.ts";
 import {numericLocale, localizeNumber} from "./packages/safe-bash-command-numfmt/src/locale.ts";
+import {byteText, textBytes} from "./packages/safe-bash-command-numfmt/src/presentation.ts";
 export function run() {
   const parsed = parseDecimal(new TextEncoder().encode("-.125Ki"));
   const overflow = parseDecimal(new TextEncoder().encode("0".repeat(1_000_000) + "9".repeat(34)));
+  const bytes = Uint8Array.from({length: 8207}, (_, index) => index % 256).subarray(7, 8200);
+  const text = byteText(bytes);
   return [
+    text.length === bytes.length && bytes.every((value, index) => text.charCodeAt(index) === value),
+    textBytes(text).every((value, index) => value === bytes[index]),
     formatNumber(parseNumber("9007199254740993"), 0n, 0, 0, "from-zero").text,
     formatNumber(parseNumber("1", "1", 10), 0n, 10, 0, "up").text,
     formatNumber(parseNumber("", "9999999999", 10), 0n, 10, 0, "down").text,
@@ -53,7 +58,7 @@ it.each(["browser", "workerd"] as const)("shares numfmt extended precision in %s
     try {results = await (await runtime.dispatchFetch("https://numfmt.test")).json();}
     finally {await runtime.dispose();}
   }
-  expect(results).toEqual(["9007199254740993", "2", "0", "8388609", "1.0",
+  expect(results).toEqual([true, true, "9007199254740993", "2", "0", "8388609", "1.0",
     "1", "2048", "0", "1000", "0", "18446744073709551615", "0", "2048",
     [["1", "5"]], [["4294967296", "4294967296"], ["18446744073709551614", "18446744073709551614"]],
     ["-0.125", 5, 3, 3, false, 0], [2, 1_000_033], "-4294967296", "9223372036854775807",

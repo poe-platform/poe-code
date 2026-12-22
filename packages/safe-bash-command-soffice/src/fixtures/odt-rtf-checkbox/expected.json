@@ -1,0 +1,47 @@
+[
+  {
+    "name": "checkbox-off",
+    "inputSHA256": "6a539b35333c1798a074f42a7b7df5880a0c33b453820e9a506a4629bf2a329d",
+    "referenceRtfSHA256": "aee26bb7b7dbf9d5acc698c4badac9d5841da70041e699c30eb838106cff87ef",
+    "referenceDocxSHA256": "2a002e001866cc5a98f4a710ed00eb376f28bcaf7fb758f74b323658256fbfe4",
+    "fields": 1,
+    "text": [
+      "Before",
+      "AfterUnchanged ordinary text."
+    ]
+  },
+  {
+    "name": "checkbox-on",
+    "inputSHA256": "9f2b24ca4e362a92bf5021057f2bf96154b9f3032d61c15c6676138718ce4cf4",
+    "referenceRtfSHA256": "aee26bb7b7dbf9d5acc698c4badac9d5841da70041e699c30eb838106cff87ef",
+    "referenceDocxSHA256": "2a002e001866cc5a98f4a710ed00eb376f28bcaf7fb758f74b323658256fbfe4",
+    "fields": 1,
+    "text": [
+      "Before",
+      "AfterUnchanged ordinary text."
+    ]
+  },
+  {
+    "name": "checkbox-default",
+    "inputSHA256": "6d3b61ed8095b3319779fa18343b088aae76fa4358f0016f9bd1728b7b2c0bff",
+    "referenceRtfSHA256": "aee26bb7b7dbf9d5acc698c4badac9d5841da70041e699c30eb838106cff87ef",
+    "referenceDocxSHA256": "2a002e001866cc5a98f4a710ed00eb376f28bcaf7fb758f74b323658256fbfe4",
+    "fields": 1,
+    "text": [
+      "Before",
+      "AfterUnchanged ordinary text."
+    ]
+  },
+  {
+    "name": "paired",
+    "inputSHA256": "0a5ccadeb83fbc6b7cbb05578d1d69cd517fe8735be7131e1af22c651649a3d7",
+    "referenceRtfSHA256": "f71f9a96583a08416ee4d8a516b3f38556364efcdbd8624c8df6cca701b08d88",
+    "referenceDocxSHA256": "35f7e3d138b40f1e45db4dd356e2f7b1bb5e6a52a954427c7366f4dbf8a8f6f4",
+    "fields": 2,
+    "text": [
+      "Before",
+      "/",
+      "AfterUnchanged ordinary text."
+    ]
+  }
+]

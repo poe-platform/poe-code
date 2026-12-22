@@ -164,7 +164,12 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
         await escaped(decoder.decode());
         await append('"}{\\fldrslt ');
       }
-      await text(end);
+      if (run.checkbox !== undefined) {
+        await append("{\\field{\\*\\fldinst FORMCHECKBOX}{\\fldrslt }}");
+        // The retained object occupies bytes in the text stream, not RTF text.
+        const previousSkip = skip;
+        skip = end; await text(end); skip = previousSkip;
+      } else await text(end);
       if (run.bibliographyIdentifier) await append("}}");
       if (run.pageField === "PAGE") await append("}}");
       await append("}");

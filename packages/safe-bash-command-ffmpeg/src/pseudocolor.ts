@@ -1,7 +1,7 @@
 import { scaleVideoPicture, type MediaBudgetTracker, type MediaVideoFrame } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { parseFilterExpression } from "./filter-expression.js";
-import { pseudocolorPresets } from "./pseudocolor-presets.js";
+import { pseudocolorPresets, pseudocolorThresholds } from "./pseudocolor-presets.js";
 
 export async function pseudocolor(
   frames: MediaVideoFrame[], argument: string, budget: MediaBudgetTracker, signal?: AbortSignal
@@ -10,6 +10,7 @@ export async function pseudocolor(
   const keys = ["c0", "c1", "c2", "c3", "index", "preset", "opacity"];
   let index = 0, opacity = 1, position = 0;
   let preset: readonly string[] | undefined;
+  let thresholds: (typeof pseudocolorThresholds)[string] | undefined;
   for (const part of argument ? argument.split(":") : []) {
     const separator = part.indexOf("=");
     let key = separator < 0 ? keys[position++] : part.slice(0, separator).trim();
@@ -21,8 +22,9 @@ export async function pseudocolor(
     if (separator >= 0) position = component + 1;
     if (component < 4) { expressions[component] = text; continue; }
     if (key === "preset") {
-      if (text !== "none" && !Object.hasOwn(pseudocolorPresets, text)) throw new Error("pseudocolor: unsupported preset");
-      preset = text === "none" ? undefined : pseudocolorPresets[text];
+      if (text !== "none" && !Object.hasOwn(pseudocolorPresets, text) && !Object.hasOwn(pseudocolorThresholds, text)) throw new Error("pseudocolor: unsupported preset");
+      preset = pseudocolorPresets[text];
+      thresholds = pseudocolorThresholds[text];
       continue;
     }
     const value = parseFilterExpression(text, "pseudocolor", {});
@@ -33,11 +35,16 @@ export async function pseudocolor(
   }
   let retainedBytes = 0;
   try {
-    budget.allocateMemory(1024);
-    const tables = new Uint8Array(1024);
+    budget.allocateMemory(2048);
+    const tables = new Int16Array(1024);
     for (let plane = 0; plane < 4; plane++) {
       await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
       for (let val = 0; val < 256; val++) {
+        if (thresholds) {
+          const fill = thresholds.find(([end]) => val < end)!;
+          tables[plane * 256 + val] = plane === 3 ? 255 : fill[plane + 1]!;
+          continue;
+        }
         const value = preset
           ? plane === 3 ? 255 : Number.parseInt(preset[plane]!.slice(val * 2, val * 2 + 2), 16)
           : parseFilterExpression(expressions[plane]!, "pseudocolor", { val });
@@ -62,7 +69,7 @@ export async function pseudocolor(
           if (offset % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
           const original = source.pixels[plane * size + offset]!;
           const lookup = tables[plane * 256 + source.pixels[index * size + offset]!]!;
-          pixels[plane * size + offset] = original + Math.fround(opacity * (lookup - original));
+          pixels[plane * size + offset] = lookup < 0 ? original : original + Math.fround(opacity * (lookup - original));
         }
       }
       const native = { ...source, pixels };
@@ -72,6 +79,6 @@ export async function pseudocolor(
     retainedBytes = 0;
     return output;
   } finally {
-    budget.releaseMemory(1024 + retainedBytes);
+    budget.releaseMemory(2048 + retainedBytes);
   }
 }

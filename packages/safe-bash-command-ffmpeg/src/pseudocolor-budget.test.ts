@@ -12,9 +12,9 @@ function frame(width = 32, height = 32) {
 
 it("reserves lookup tables and retained frames and releases scratch", async () => {
   const source = frame(), bytes = source.data.length * 2;
-  const budget = new MediaBudgetTracker({ maxMemoryBytes: 1024 + bytes * 2 });
+  const budget = new MediaBudgetTracker({ maxMemoryBytes: 2048 + bytes * 2 });
   const output = await pseudocolor([source, source], "c0=255-val:opacity=0.5", budget);
-  assert.equal(budget.getStats().peakMemoryBytes, 1024 + bytes * 2);
+  assert.equal(budget.getStats().peakMemoryBytes, 2048 + bytes * 2);
   assert.equal(budget.getStats().currentMemoryBytes, bytes * 2);
   for (const result of output) {
     assert.equal(result.ptsSeconds, source.ptsSeconds);
@@ -27,10 +27,10 @@ it("reserves lookup tables and retained frames and releases scratch", async () =
   assert.deepEqual(source.native.pixels, new Uint8Array(source.native.pixels.length).fill(100));
 });
 
-for (const argument of ["", "preset=viridis:i=3", "p=blues"]) {
+for (const argument of ["", "preset=viridis:i=3", "p=blues", "p=highlights"]) {
   it(`rejects allocations before use and restores prior reservations on failure (${argument})`, async () => {
     const source = frame(), bytes = source.data.length * 2;
-    for (const limit of [1023, 1024 + bytes - 1, 1024 + bytes * 2 - 1]) {
+    for (const limit of [2047, 2048 + bytes - 1, 2048 + bytes * 2 - 1]) {
       const budget = new MediaBudgetTracker({ maxMemoryBytes: limit + 200 });
       budget.allocateMemory(200);
       await assert.rejects(pseudocolor([source, source], argument, budget), /maxMemoryBytes/);
@@ -79,3 +79,27 @@ it("presets override expressions and can be disabled or blended", async () => {
   const [reset] = await pseudocolor([source], "p=viridis:p=none:c0=42", new MediaBudgetTracker());
   assert.equal(reset!.native!.pixels[0], 42);
 });
+
+for (const preset of ["highlights", "nominal", "preferred", "range1", "range2", "shadows", "total"]) {
+  it(`preserves each original component and blends threshold fills (${preset})`, async () => {
+    const source = frame(16, 16), size = 256;
+    for (let i = 0; i < size; i++) {
+      source.native.pixels[i] = i;
+      source.native.pixels[size + i] = 255 - i;
+      source.native.pixels[size * 2 + i] = (i * 17) % 256;
+    }
+    const [mapped] = await pseudocolor([source], `p=${preset}:c0=unknown`, new MediaBudgetTracker());
+    const [blended] = await pseudocolor([source], `p=${preset}:opacity=0.5`, new MediaBudgetTracker());
+    const [transparent] = await pseudocolor([source], `p=${preset}:opacity=0`, new MediaBudgetTracker());
+    assert.deepEqual(transparent!.native!.pixels, source.native.pixels);
+    for (let i = 0; i < source.native.pixels.length; i++) {
+      assert.equal(blended!.native!.pixels[i], Math.trunc((source.native.pixels[i]! + mapped!.native!.pixels[i]!) / 2));
+    }
+    // Luma 100 belongs to the preserved interval of every threshold preset.
+    for (let plane = 0; plane < 3; plane++) {
+      assert.equal(mapped!.native!.pixels[plane * size + 100], source.native.pixels[plane * size + 100]);
+    }
+    const [reset] = await pseudocolor([source], `p=${preset}:p=none:c0=42`, new MediaBudgetTracker());
+    assert.equal(reset!.native!.pixels[0], 42);
+  });
+}

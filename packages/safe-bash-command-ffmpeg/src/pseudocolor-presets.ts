@@ -71,3 +71,16 @@ export const pseudocolorPresets: Readonly<Record<string, readonly string[]>> = {
     "c3c3c3c2c1c1c1c0c0c0c0c0c0bfc0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0bfbfbfbfbebebebdbdbdbcbcbbbbbab9b9b8b7b7b6b5b5b4b3b2b2b1b0afaeadadacabaaa9a8a7a6a6a5a4a3a2a1a09f9f9e9d9c9b9a9a99989797969594949392929190908f8e8e8d8d8c8c8b8b8a8a8989888887878686868585848484838382828281818080807f7f7e7e7e7d7d7c7c7c7b7b7a7a7979787877777676757574737372727170706f6e6e6d6c6c6b6a6a6968686766666564646362626160605f5f5e5e5d5d5c5c5b5b5a5a5a595959595959595959595959595a5a5a5b5b5c5c5d5e5f6060616264656667686a6b6d6e7071737577787a7c7e808284",
   ],
 };
+
+// FFmpeg 7.0.2 threshold fills in 8-bit YUV: exclusive interval end, Y, U, V.
+// Ends are ceil(256 * range); RGB fills use BT.709 conversion and truncation.
+// Negative fills preserve the original component, independently of the index plane.
+export const pseudocolorThresholds: Readonly<Record<string, readonly (readonly [number, number, number, number])[]>> = {
+  highlights: [[214, -1, -1, -1], [224, 103, 143, 202], [256, 85, 140, 214]],
+  nominal: [[16, 31, 170, 178], [236, -1, -1, -1], [256, 46, 101, 239]],
+  preferred: [[5, 31, 170, 178], [247, -1, -1, -1], [256, 46, 101, 239]],
+  range1: [[16, 31, 170, 178], [236, -1, -1, -1], [256, 46, 101, 239]],
+  range2: [[16, 31, 170, 178], [22, 172, 153, 15], [226, -1, -1, -1], [236, 203, 15, 137], [256, 46, 101, 239]],
+  shadows: [[32, 112, 162, 168], [256, -1, -1, -1]],
+  total: [[1, 31, 170, 178], [255, -1, -1, -1], [256, 46, 101, 239]]
+};

@@ -1,3 +1,4 @@
+import {docxEmojiFonts, needsEmojiShaping} from "./docx-emoji-font.js";
 import { docxRunFont } from "./docx-run-font.js";
 import { docxCombineBrackets } from "./docx-combine-brackets.js";
 import { docxRotationMetrics } from "./docx-character-rotation.js";
@@ -45,7 +46,7 @@ export async function docxBidiParagraph(stream: () => AsyncIterable<Uint8Array>,
     const decoder = new TextDecoder();
     for await (const bytes of stream()) {
       signal.throwIfAborted();
-      if ([...decoder.decode(bytes, {stream: true})].some(char => char.codePointAt(0)! > 0x3000 && docxCircleFont(char.codePointAt(0)!) || isComplexScript(char.codePointAt(0)!) || isLatinMark(char.codePointAt(0)!) || control(char.codePointAt(0)!))) { needed = true; break; }
+      if ([...decoder.decode(bytes, {stream: true})].some(char => char.codePointAt(0)! > 0x3000 && docxCircleFont(char.codePointAt(0)!) || isComplexScript(char.codePointAt(0)!) || isLatinMark(char.codePointAt(0)!) || needsEmojiShaping(char.codePointAt(0)!) || control(char.codePointAt(0)!))) { needed = true; break; }
       await yieldTurn(signal);
     }
   }
@@ -79,10 +80,11 @@ export function docxBidiText<T extends Pick<Style, "checkbox" | "documentField" 
   // ordinary pairs themselves, retaining their portion and device-rounding rules.
   // Retained Latin windows admit GSUB separately; they do not enable pair kerning.
   let needed = shapeLigatures || direction === "rtl" || styles.some(style => style.ruby || shapeKerning && style.autoKerning || style.combine);
-  for (const char of text) if (char.codePointAt(0)! > 0x3000 && docxCircleFont(char.codePointAt(0)!) || isComplexScript(char.codePointAt(0)!) || isLatinMark(char.codePointAt(0)!) || control(char.codePointAt(0)!)) { needed = true; break; }
+  for (const char of text) if (char.codePointAt(0)! > 0x3000 && docxCircleFont(char.codePointAt(0)!) || isComplexScript(char.codePointAt(0)!) || isLatinMark(char.codePointAt(0)!) || needsEmojiShaping(char.codePointAt(0)!) || control(char.codePointAt(0)!)) { needed = true; break; }
   if (!needed) return undefined;
   if (text.length > 65536) throw new RangeError("Word PDF bidi paragraph working limit exceeded");
   if (styles.length > 65536) throw new RangeError("Word PDF bidi style working limit exceeded");
+  const emojiFonts = docxEmojiFonts(text);
   const byteOffsets: number[] = [], indices = new Map<number, number>();
   let rendered = "";
   const selected: {font?: ParsedTrueTypeFont; primaryFont?: ParsedTrueTypeFont | undefined; style: T | undefined; size: number; skew: number; complexScript: boolean; attached?: boolean; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; rubyMetrics?: {ascent: number; descent: number; textHeight: number}; combineMetrics?: {ascent: number; descent: number}}[] = [];
@@ -114,14 +116,14 @@ export function docxBidiText<T extends Pick<Style, "checkbox" | "documentField" 
     const previous = selected[rendered.length - 1];
     // Paint properties belong to each source run, but a compatible Latin mark
     // needs its base's shaping context and reduced small-caps size.
-    const attached = isLatinMark(cp) && previous &&
+    const attached = (isLatinMark(cp) || emojiFonts.has(i) && emojiFonts.get(i - 1) === emojiFonts.get(i)) && previous &&
       (["bold", "italic", "fontFamily", "size", "smallCaps", "turkishCase", "verticalAlign",
         "rotation", "combineBrackets", "combine", "horizontalScale", "characterSpacing", "autoKerning"] as const).every(key => previous.style?.[key] === style?.[key])
       && sameRunBorder(previous.style?.border, style?.border) ? previous : undefined;
     // These qualified CTL families share DejaVu glyph coverage, independently
     // of the Western face. Noto keeps its primary metrics and its separate space face.
     const complexFamily = style?.fontFamilyCs === "DejaVu Sans" || style?.fontFamilyCs === "Noto Sans" ? "DejaVu Sans" : style?.fontFamily;
-    const simple = attached?.font ?? (isLatinMark(cp) ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", style?.fontFamily) : complex && char === " " && style?.fontFamilyCs === "Noto Sans" ? docxEmbeddedFont("Regular", "Noto Sans") : complex || control(cp) ? docxEmbeddedFont(hebrew && style?.italicCs ? style.boldCs ? "UnicodeBoldItalic" : "UnicodeItalic" : style?.boldCs ? "UnicodeBold" : "Unicode", complexFamily) : docxPdfFont(display, bold, italic, style?.fontFamily));
+    const simple = emojiFonts.get(i) ?? attached?.font ?? (isLatinMark(cp) ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", style?.fontFamily) : complex && char === " " && style?.fontFamilyCs === "Noto Sans" ? docxEmbeddedFont("Regular", "Noto Sans") : complex || control(cp) ? docxEmbeddedFont(hebrew && style?.italicCs ? style.boldCs ? "UnicodeBoldItalic" : "UnicodeItalic" : style?.boldCs ? "UnicodeBold" : "Unicode", complexFamily) : docxPdfFont(display, bold, italic, style?.fontFamily));
     let font = typeof simple !== "string" ? simple : simple === "standard"
       ? docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", style?.fontFamily) : docxEmbeddedFont("Unicode", style?.fontFamily);
     if (isLatinMark(cp) && !font.getGlyphId(cp)) {
@@ -140,7 +142,7 @@ export function docxBidiText<T extends Pick<Style, "checkbox" | "documentField" 
     }
     for (const character of display) {
       const codePoint = character.codePointAt(0)!;
-      if (!control(codePoint) && !font.getGlyphId(codePoint) && character.trim()) throw new PdfError("E_CAPABILITY", `Word PDF has no supported font for U+${codePoint.toString(16).toUpperCase()}`);
+      if (!control(codePoint) && codePoint !== 0xfe0f && !font.getGlyphId(codePoint) && character.trim()) throw new PdfError("E_CAPABILITY", `Word PDF has no supported font for U+${codePoint.toString(16).toUpperCase()}`);
     }
     // The tall circled-number fallback owns the reference line band and rise.
     const circle = cp > 0x3000 ? docxCircleFont(cp) : undefined;

@@ -1,3 +1,4 @@
+import { docxBidiParagraph } from "./docx-bidi.js";
 import { decodeJpegToStorage } from "@poe-code/image-ast";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { formatPdfNumber } from "@poe-code/pdf-ast";
@@ -161,6 +162,22 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
   const layout = async (paragraph: number, fallback: number, maximum: number, heading = false, paragraphs = slide.paragraphs) => {
     const pieces = new SlideRecords(storage, 12), words = new SlideRecords(storage, 5), lines = new SlideRecords(storage, 4);
     const [position, length, first, count, alignment, spacing] = await paragraphs.get(paragraph);
+    const paragraphPosition = position!;
+    const bidi = await docxBidiParagraph(() => read(position!, length!), async function* () {
+      for (let run = first!; run < first! + count!; run++) {
+        const [start, length, size, family, bold, italic, underline, strike, baseline] = await slide.runs.get(run);
+        const runSize = size || fallback, rise = runSize * baseline! / 100000;
+        let offset = start! - position!;
+        for await (const chunk of painted(start!, length!)) {
+          const color = chunk.color?.split(" ").map(value => Math.round(Number(value) * 255).toString(16).padStart(2, "0")).join("");
+          yield {start: offset, length: chunk.bytes.length, size: baseline ? runSize * 0.58 : runSize,
+            bold: bold! < 0 ? heading : !!bold, italic: !!italic, fontFamily: docxFontFamilies[family!],
+            baselineRise: rise, underline: underline ? 1 : undefined, strike: !!strike,
+            ...(color ? {color} : {})};
+          offset += chunk.bytes.length;
+        }
+      }
+    }, heading, signal, "ltr", {size: fallback});
     let wordFirst = 0, wordWidth = 0, wordSize = 0, wordKind = -1;
     const finishWord = async () => {
       if (pieces.count > wordFirst) await words.add([wordFirst, pieces.count - wordFirst, wordWidth, wordSize, wordKind]);
@@ -187,8 +204,11 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
           const length = encoder.encode(char).length;
           bytes += length; offset += length;
           if (kind !== 2) {
-            width += docxRunWidth(char, size, !!bold, !!italic, docxFontFamilies[family]);
-            width += (family === 0 || docxFontFamilies[family] === "Carlito" ? runKerning(previous, char, !!bold, !!italic, docxFontFamilies[family]) : 0) * size;
+            if (bidi) width += bidi.widthAt(position + offset - length - paragraphPosition);
+            else {
+              width += docxRunWidth(char, size, !!bold, !!italic, docxFontFamilies[family]);
+              width += (family === 0 || docxFontFamilies[family] === "Carlito" ? runKerning(previous, char, !!bold, !!italic, docxFontFamilies[family]) : 0) * size;
+            }
             previous = char;
           }
         }
@@ -224,16 +244,20 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       await yieldTurn(signal);
     }
     await finishLine();
-    return {pieces, lines, alignment: alignment!, spacing: spacing!};
+    return {pieces, lines, alignment: alignment!, spacing: spacing!, bidi, position: paragraphPosition};
   };
   const paint = async (content: Awaited<ReturnType<typeof layout>>, x: number, y: number, width = 0, transform?: readonly number[], color = "0 0 0") => {
     const {pieces, lines} = content;
     for (let line = 0; line < lines.count; line++) {
       const [first, end, lineWidth, size] = await lines.get(line);
       let left = x + (width - lineWidth!) * content.alignment;
+      if (content.bidi && end! > first!) {
+        const [start] = await pieces.get(first!), [last, length] = await pieces.get(end! - 1);
+        await pdf.shapedLine(content.bidi.line(start! - content.position, last! + length! - content.position), left, y);
+      }
       for (let piece = first!; piece < end!; piece++) {
         const [position, length, fontSize, width, family, bold, italic, underline, strike, rise, uriPosition, uriSize] = await pieces.get(piece);
-        await text(painted(position!, length!), left, y + rise!, fontSize!, !!bold, color, !!italic, docxFontFamilies[family!], underline ? width! : 0, strike ? width! : 0);
+        if (!content.bidi) await text(painted(position!, length!), left, y + rise!, fontSize!, !!bold, color, !!italic, docxFontFamilies[family!], underline ? width! : 0, strike ? width! : 0);
         if (uriSize) {
           const bottom = y + rise! - fontSize! * 0.25, top = y + rise! + fontSize!;
           const corners = [[left,bottom],[left+width!,bottom],[left,top],[left+width!,top]].map(([x,y]) =>

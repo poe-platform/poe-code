@@ -442,17 +442,25 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
           break;
         }
       }
-      const hyperlinks = new SpanMap(storage, signal), slideIndex = index;
+      const hyperlinks = new SpanMap(storage, signal), slideLinks = new SpanMap(storage, signal), slideIndex = index;
       if (pdf) {
         const path = await key(row), slash = path.lastIndexOf('/');
+        if (!notesPage || onlyNotes) await pdf.bookmark(await literal(path), 0, (notesPage ? notesCy : slideCy)/12700);
         const rels = await resource(path.slice(0,slash+1)+'_rels/'+path.slice(slash+1)+'.rels');
         if (rels) {
           const owner = await open(rels);
           try {
             for await (const rel of owner.elements(0,owner.count,['Relationship'],true,true)) {
               const type = await owner.attribute(rel,'Type'), mode = await owner.attribute(rel,'TargetMode');
-              if (!type || type.length > 128 || !mode || mode.length > 16) continue;
+              if (!type || type.length > 128 || mode && mode.length > 16) continue;
               const kind = await attributeText(owner,rel,'Type');
+              if ((kind === 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide'
+                || kind === 'http://purl.oclc.org/ooxml/officeDocument/relationships/slide')
+                && await attributeText(owner,rel,'TargetMode') !== 'External') {
+                const id = await attributeSpan(owner,rel,'Id'), target = await attributeText(owner,rel,'Target');
+                if (id?.size && target) await slideLinks.set(id,await literal('#'+resolvePath('/'+path.slice(0,slash),target).slice(1)));
+                continue;
+              }
               if (kind !== 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink'
                 && kind !== 'http://purl.oclc.org/ooxml/officeDocument/relationships/hyperlink') continue;
               if (await attributeText(owner,rel,'TargetMode') !== 'External') continue;
@@ -867,6 +875,21 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                 const flipH = await attributeText(index,transform,'flipH');
                 if (flipH !== undefined && !['0','1','false','true'].includes(flipH)) throw new Error('Invalid PPTX gradient reflection');
                 await presentation.gradients.add([presentation.boxes.count,gradient.first,gradient.count,gradient.angle,Number(gradient.scaled),Number((flipH === '1' || flipH === 'true') !== (groupScaleX < 0)),gradient.path,Number(gradient.rotate),gradient.flip,...gradient.tile,...gradient.focus,Number(gradient.transparent)]);
+              }
+              for await (const properties of index.elements(shape.open+1,shape.end,['cNvPr'])) {
+                for await (const link of index.elements(properties.open+1,properties.end,['hlinkClick'],true)) {
+                  if (await attributeText(index,link,'action') !== 'ppaction://hlinksldjump') continue;
+                  const id = await attributeSpan(index,link,'id'), target = id && await slideLinks.get(id);
+                  if (!target) continue;
+                  const angleRadians = -((groupScaleX<0?-angle:angle)+groupAngle)*Math.PI/180;
+                  const cx = (x+Math.abs(width)/2)/12700, cy = (slideCy-y-height/2)/12700;
+                  const corners = [-1,1].flatMap(dx => [-1,1].map(dy => {
+                    const px = cx + (dx*Math.abs(width)*Math.cos(angleRadians)-dy*height*Math.sin(angleRadians))/25400;
+                    const py = cy + (dx*Math.abs(width)*Math.sin(angleRadians)+dy*height*Math.cos(angleRadians))/25400;
+                    return notesPage ? [thumbnail.x+px*thumbnail.width/(slideCx/12700),thumbnail.y+py*thumbnail.height/(slideCy/12700)] : [px,py];
+                  }));
+                  await pdf!.link(target,[Math.min(...corners.map(p=>p[0]!)),Math.min(...corners.map(p=>p[1]!)),Math.max(...corners.map(p=>p[0]!)),Math.max(...corners.map(p=>p[1]!))]);
+                }
               }
               await presentation.boxes.add([first,paragraphs-first,x/12700,(slideCy-y)/12700,Math.abs(width)/12700,height/12700,18,((groupScaleX<0?-angle:angle)+groupAngle)%360,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit),fill,opacity,bottomInset/12700,anchor,geometryKind,0,stroke,strokeWidth,strokePattern,strokeOpacity,Number(flipV),strokeJoin,miterLimit]);
               break;

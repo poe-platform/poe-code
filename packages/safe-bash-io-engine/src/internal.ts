@@ -393,15 +393,25 @@ export function concatenate(chunks: readonly Uint8Array[], size = chunks.reduce(
 export async function collect(source: ByteSource, signal: AbortSignal, limit = bufferLimit): Promise<Uint8Array> {
   signal.throwIfAborted();
   const chunks: Uint8Array[] = [];
-  let size = 0;
+  let size = 0, used = 0;
+  let tail: Uint8Array | undefined;
   for await (const chunk of readBytes(source, signal)) {
     signal.throwIfAborted();
     size += chunk.length;
     if (size > limit) throw new FsError("EFBIG", { message: `buffer limit exceeded (${limit} bytes)` });
-    chunks.push(new Uint8Array(chunk));
+    if (!chunk.length) continue;
+    if (!tail || chunk.length > tail.length - used) {
+      if (tail) chunks.push(used === tail.length ? tail : tail.subarray(0, used));
+      // Keep a single read exact; coalesce subsequent short reads into owned pages.
+      tail = new Uint8Array(tail ? Math.max(chunk.length, 4096) : chunk.length);
+      used = 0;
+    }
+    tail.set(chunk, used);
+    used += chunk.length;
   }
   signal.throwIfAborted();
-  return concatenate(chunks, size);
+  if (tail) chunks.push(used === tail.length ? tail : tail.subarray(0, used));
+  return chunks.length === 1 ? chunks[0]! : concatenate(chunks, size);
 }
 
 export interface Line { readonly bytes: Uint8Array; readonly terminated: boolean }

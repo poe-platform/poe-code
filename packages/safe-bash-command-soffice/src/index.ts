@@ -2226,7 +2226,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       if (rtfLigatures) for (const char of text) {
         if (char > "~" || char < " " && char !== "\n" && char !== "\r") {rtfLigatures = false; break;}
       }
-      const bidiStyles = styles.map(style => ({...style, ...(rtf ? {autoKerning: undefined} : {}), start: byteOffsets[style.start]!, length: byteOffsets[style.end]! - byteOffsets[style.start]!}));
+      // Ruby uses the full paragraph shaper, including kerning in its cached result.
+      const ruby = styles.some(style => style.ruby);
+      const bidiStyles = styles.map(style => ({...style, ...(rtf && !ruby ? {autoKerning: undefined} : {}), start: byteOffsets[style.start]!, length: byteOffsets[style.end]! - byteOffsets[style.start]!}));
       const largeBody = bodyFit && !!bodyTextOriginOffset && !odtFonts && (text.length > 65536 || bidiStyles.length > 65536);
       // Keep the segmented ligature line in the inferred renderer union.
       const bidi: ReturnType<typeof docxLigatureText<(typeof bidiStyles)[number]>> = styles.some(style => style.pageField) ? undefined : docxBidiText(text, bidiStyles, heading, new AbortController().signal, block.direction, block.paragraphFont, !largeBody, false, bodyFit && !!bodyTextOriginOffset)

@@ -210,3 +210,36 @@ test("envsubst budgets selected substitution output independently of the selecte
     assert.equal(Buffer.concat(run.stdout).toString(), maxOutputBytes === 2 ? "ok" : "");
   }
 });
+
+test("envsubst copies short literals and ASCII values without temporary encodings or views", async (t) => {
+  const input = Uint8Array.from(Buffer.from("hi ${A}!${A}"));
+  const run = invocation({ async *[Symbol.asyncIterator]() { yield input; } });
+  const encode = t.mock.method(TextEncoder.prototype, "encode");
+  const decode = t.mock.method(TextDecoder.prototype, "decode");
+  const subarray = t.mock.method(input, "subarray");
+  assert.equal((await createEnvsubstCommand({ maxOutputBytes: 14 }).execute(run.context)).exitCode, 0);
+  assert.equal(Buffer.concat(run.stdout).toString(), "hi alpha!alpha");
+  assert.equal(encode.mock.callCount(), 0);
+  assert.equal(decode.mock.callCount(), 0);
+  assert.equal(subarray.mock.callCount(), 0);
+});
+
+test("envsubst looks up each short replacement and falls back after an ASCII prefix", async () => {
+  const run = invocation({ async *[Symbol.asyncIterator]() { yield Buffer.from("${A}${A}${A}!"); } });
+  let lookups = 0;
+  Object.defineProperty(run.context.env, "A", { get() { return ["ok", "abβ", "ab\ud800"][lookups++]; } });
+  const expected = "okabβab�!";
+  assert.equal((await createEnvsubstCommand({ maxOutputBytes: Buffer.byteLength(expected) }).execute(run.context)).exitCode, 0);
+  assert.equal(lookups, 3);
+  assert.equal(Buffer.concat(run.stdout).toString(), expected);
+});
+
+for (const prefix of [4090, 4091, 4092]) {
+  test(`envsubst preserves full-buffer writes for a short replacement after ${prefix} bytes`, async () => {
+    const run = invocation({ async *[Symbol.asyncIterator]() { yield Buffer.from("x".repeat(prefix) + "${A}!"); } });
+    run.context.stdout.write = async bytes => { run.stdout.push(bytes); };
+    assert.equal((await createEnvsubstCommand().execute(run.context)).exitCode, 0);
+    assert.equal(Buffer.concat(run.stdout).toString(), "x".repeat(prefix) + "alpha!");
+    assert.deepEqual(run.stdout.map(bytes => bytes.length), prefix === 4090 ? [4096] : [4096, prefix - 4090]);
+  });
+}

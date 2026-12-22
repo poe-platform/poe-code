@@ -183,7 +183,7 @@ class Substitution {
     for (let offset = 0; offset < bytes.byteLength;) {
       if (this.work >= 4096) { yield; this.work = 0; }
       const size = Math.min(bytes.byteLength - offset, this.output.byteLength - this.used, 4096 - this.work);
-      this.output.set(bytes.subarray(offset, offset + size), this.used);
+      this.output.set(size === bytes.byteLength ? bytes : bytes.subarray(offset, offset + size), this.used);
       this.used += size;
       offset += size;
       this.work += size;
@@ -230,12 +230,30 @@ class Substitution {
     }
   }
 
-  private *replacement(reference: string): Generator<Uint8Array | undefined> {
+  private replacement(reference: string): Generator<Uint8Array | undefined> | undefined {
     const name = reference.startsWith("${") ? reference.slice(2, -1) : reference.slice(1);
     const value = this.allowedVars !== undefined && !this.allowedVars.has(name)
       ? reference
       : getEnvironmentValue(this.env, name) ?? "";
-    yield* this.appendValue(value);
+    if (typeof value === "string" && value.length <= 32
+        && value.length < this.output.byteLength - this.used
+        && value.length <= this.maxOutputBytes - this.totalOut
+        // Leave admission, encoding and copying below every cooperation boundary.
+        && this.work + value.length * 4 < 4090) {
+      let i = 0;
+      for (; i < value.length; i++) {
+        const code = value.charCodeAt(i);
+        if (code > 127) break;
+        this.output[this.used + i] = code;
+      }
+      if (i === value.length) {
+        this.used += i;
+        this.totalOut += i;
+        this.work += i * (this.maxOutputBytes === Infinity ? 2 : 3);
+        return;
+      }
+    }
+    return this.appendValue(value);
   }
 
   *write(input: Uint8Array, final = false): Generator<Uint8Array | undefined> {
@@ -245,7 +263,17 @@ class Substitution {
       if (this.pending === "") {
         const start = i;
         while (i < input.byteLength && input[i] !== 36 && this.work < 4096) { i++; this.work++; }
-        yield* this.append(input.subarray(start, i));
+        if (start !== i) {
+          const length = i - start;
+          if (length <= 32 && length < this.output.byteLength - this.used
+              && length <= this.maxOutputBytes - this.totalOut && this.work + length < 4096) {
+            for (let j = start; j < i; j++) this.output[this.used++] = input[j]!;
+            this.totalOut += length;
+            this.work += length;
+          } else {
+            yield* this.append(start === 0 && i === input.byteLength ? input : input.subarray(start, i));
+          }
+        }
         if (i < input.byteLength && input[i] === 36) { this.pending = "$"; i++; this.work++; }
       } else if (this.pending === "$" || this.pending === "${") {
         const byte = input[i]!;
@@ -260,18 +288,20 @@ class Substitution {
       } else {
         const start = i;
         while (i < input.byteLength && isIdentPart(input[i]!) && this.work < 4096) { i++; this.work++; }
-        this.pending += sharedDecoder.decode(input.subarray(start, i));
+        if (start !== i) this.pending += sharedDecoder.decode(input.subarray(start, i));
         if (i === input.byteLength || this.work >= 4096) continue;
         const braced = this.pending.startsWith("${");
         if (braced && input[i] === 125) { this.pending += "}"; i++; this.work++; }
-        if (!braced || this.pending.endsWith("}")) yield* this.replacement(this.pending);
-        else yield* this.appendValue(this.pending);
+        const replacement = !braced || this.pending.endsWith("}")
+          ? this.replacement(this.pending) : this.appendValue(this.pending);
+        if (replacement) yield* replacement;
         this.pending = "";
       }
     }
     if (final && this.pending !== "") {
-      if (this.pending.length > 1 && !this.pending.startsWith("${")) yield* this.replacement(this.pending);
-      else yield* this.appendValue(this.pending);
+      const replacement = this.pending.length > 1 && !this.pending.startsWith("${")
+        ? this.replacement(this.pending) : this.appendValue(this.pending);
+      if (replacement) yield* replacement;
       this.pending = "";
     }
     if (this.used > 0) {

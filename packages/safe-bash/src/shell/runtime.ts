@@ -12722,6 +12722,12 @@ export class Runtime {
     return { ...io, parameterDepth };
   }
   private async variableMetaTransform(part: Extract<WordPart, { kind: "variable" }> & { zshType?: boolean }, state: State, io: IO): Promise<ShellValue | [prefix: string, value: string]> {
+    if (part.transform === "A" && (part.name === "@" || part.name === "*")) {
+      if (state.positional.length === (state.positionalOffset ?? 0)) return "";
+      const quoted = await this.valuePart({ ...part, transform: "Q" }, state, io);
+      if (shellValueByteLength(quoted) + 7 > this.budget.limits.maxExpansionBytes) this.budget.fail("maxExpansionBytes");
+      return concatShellValues(["set -- ", quoted], io[valueScope]);
+    }
     if (state.nounset && !part.zshType && getArraySelector(part)?.kind !== "members") {
       const parameter = { ...part };
       delete parameter.transform;

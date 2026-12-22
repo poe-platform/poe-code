@@ -40,6 +40,16 @@ async function withObjectPrototypeProperties<T>(
 }
 
 describe("configured services", () => {
+  it("persists Pi chat completion compatibility", async () => {
+    const fs = await createMockFs(undefined, homeDir);
+    await saveConfiguredService({ fs, filePath: configPath, service: "pi", metadata: { provider: "poe", files: [] } });
+    const warn = vi.fn();
+    await expect(loadConfiguredServices({ fs, filePath: configPath, warn })).resolves.toMatchObject({
+      pi: { provider: "poe", apiShape: "openai-chat-completions" }
+    });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it("derives apiShape when saving a new service entry", async () => {
     const fs = await createMockFs(undefined, homeDir);
 

@@ -6,6 +6,22 @@ import { basicCommands } from "../../src/commands/basic.js";
 import { setup } from "./helpers.js";
 import { bashExecutable, modernBashSkip } from "../helpers/bash-oracle.js";
 
+for (const [name, invocation, value] of [
+  ["temporary nameref target", "x=temp printf 'abc%n' r", "old"],
+  ["temporary direct target", "x=temp printf 'abc%n' x", "3"],
+  ["nameref without temporary assignment", "printf 'abc%n' r", "3"],
+] as const) {
+  test(`printf %n scalar assignment: ${name}`, async context => {
+    const { shell, commands } = setup({ env: { LC_ALL: "C" } });
+    for (const command of basicCommands()) commands.register(command);
+    context.after(() => shell.dispose());
+    const result = await shell.exec(`x=old; declare -n r=x; ${invocation}; echo " [$x]"`);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stdout, `abc [${value}]\n`);
+    assert.equal(result.stderr, "");
+  });
+}
+
 for (const name of ["FUNCNAME", "BASH_ARGV", "BASH_ARGC", "BASH_SOURCE", "BASH_LINENO", "GROUPS", "dest"]) {
   for (const target of [name, `${name}[0]`]) {
     for (const prefix of ["", "builtin ", "command "]) {

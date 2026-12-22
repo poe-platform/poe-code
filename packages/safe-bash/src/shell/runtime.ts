@@ -10693,6 +10693,7 @@ export class Runtime {
       let status: number;
       try { status = (await formatPrintf({ ...context, args: arguments_.args, argumentValues: arguments_, stdout: name ? stdout : context.stdout }, state.shellStartedAt ??= Date.now(), async (target, count) => {
         if (!isShellIdentifier(target)) throw new UsageError(`'${target}': not a valid identifier`);
+        const suppliedName = target;
         target = this.referenceName(state, target);
         if (state.readonlyVariables?.has(target)) {
           await writeDiagnostic(context.stderr, `printf: ${target}: readonly variable\n`);
@@ -10701,7 +10702,7 @@ export class Runtime {
         if (protectedReadArrays.has(target)) return;
         await this.assignVariable(state, target, String(count), context);
         const previous = assignments.get(target);
-        if (previous) {
+        if (previous && suppliedName === target) {
           if (!previous.exported) state.exported.delete(target);
           await this.discardVariable(previous);
           assignments.delete(target);

@@ -85,7 +85,7 @@ function permitted(url: URL, root: URL, args: WgetArguments): boolean {
 }
 
 async function links(text: string, type: string, source: string, context: CommandContext,
-  visit: (url: string, requisite: boolean) => string): Promise<string> {
+  visit: (url: string, requisite: boolean) => string, convert = false): Promise<string> {
   const [{ parse, serialize }, { default: parseCss }, { default: generateCss }, { default: walkCss }] = await Promise.all([
     import("parse5"), import("css-tree/parser"), import("css-tree/generator"), import("css-tree/walker"),
   ]);
@@ -139,7 +139,7 @@ async function links(text: string, type: string, source: string, context: Comman
     }
     if (node.tagName === "style") for (const child of node.childNodes) if (child.nodeName === "#text" && "value" in child) child.value = stylesheet(child.value, base);
   }
-  return serialize(document);
+  return convert ? serialize(document) : text;
 }
 
 export function executeWget(options: NetworkCommandsOptions, profile: Profile): CommandDefinition {
@@ -262,7 +262,7 @@ export function executeWget(options: NetworkCommandsOptions, profile: Profile): 
             const follow = args.recursive && !item.requisite && item.depth < (args.depth ?? 5) || args.requisites && requisite;
             if (follow && permitted(url, item.root, args)) enqueue(url, item.root, requisite && args.requisites ? item.depth : item.depth + 1, !!args.requisites && requisite);
             return value;
-          });
+          }, !!args.convertLinks);
         }
         if (args.convertLinks) for (const page of new Set(saved.values())) {
           if (!["text/html", "application/xhtml+xml", "text/css"].includes(page.type)) continue;
@@ -272,7 +272,7 @@ export function executeWget(options: NetworkCommandsOptions, profile: Profile): 
             const url = new URL(value); const fragment = url.hash; url.hash = "";
             const target = saved.get(url.href);
             return target ? (posix.relative(posix.dirname(page.file), target.file) || posix.basename(target.file)).split("/").map(encodeURIComponent).join("/") + fragment : value;
-          });
+          }, true);
           if (new TextEncoder().encode(converted).length > limits.maxBufferBytes) throw new CurlError(63, "Converted page exceeds host buffer limit");
           await writeOutput(context, page.file, toByteSource(converted), signal);
           if (page.mtimeNs !== undefined) await setattrFusePath(context.fs, pathOf(context, page.file), { mtimeNs: page.mtimeNs }, { signal });

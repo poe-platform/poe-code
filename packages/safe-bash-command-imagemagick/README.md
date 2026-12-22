@@ -20,6 +20,7 @@ flowchart LR
 | Inspect dimensions        | `magick -ping /input.png -format "%w %h" info:`                         |
 | Create a canvas           | `magick -size 320x200 xc:white /canvas.png`                            |
 | Write a monochrome Sun raster | `magick /input.png -type Bilevel /output.sun` (packed 1-bit pixels) |
+| Write an indexed color Sun raster | `magick /input.png -type Palette /output.sun` (8-bit indices and RGB palette) |
 
 ## Use it in Safe Bash
 

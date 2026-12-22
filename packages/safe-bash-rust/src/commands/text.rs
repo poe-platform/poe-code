@@ -9776,7 +9776,7 @@ fn cmd_apply_patch(
                             cursor = apos + 1;
                             anchor_pos = Some(apos);
                         }
-                        let pattern: Vec<String> = hunk
+                        let mut pattern: Vec<String> = hunk
                             .lines
                             .iter()
                             .filter(|(k, _)| *k != '+')
@@ -9793,8 +9793,23 @@ fn cmd_apply_patch(
                         } else {
                             cursor
                         };
-                        let start_opt =
+                        let mut start_opt =
                             find_apply_patch_slice(orig, &offsets, &pattern, search_start, hunk.eof);
+                        let mut length = hunk.lines.len();
+                        // Retry only after every matching pass rejects the full pattern.
+                        if start_opt.is_none() && pattern.last().is_some_and(String::is_empty) {
+                            pattern.pop();
+                            if let Some(i) = hunk.lines.iter().rposition(|(kind, _)| *kind != '-')
+                                && hunk.lines[i].1.is_empty()
+                            {
+                                length = i;
+                            }
+                            start_opt = if pattern.is_empty() {
+                                Some(search_start)
+                            } else {
+                                find_apply_patch_slice(orig, &offsets, &pattern, search_start, hunk.eof)
+                            };
+                        }
                         let Some(start) = start_opt else {
                             return err_out(
                                 &format!("apply_patch: expected context not found: {}\n", f.label),
@@ -9802,7 +9817,7 @@ fn cmd_apply_patch(
                             );
                         };
                         cursor = start + pattern.len();
-                        replacements.push((start, cursor, hunk));
+                        replacements.push((start, cursor, &hunk.lines[..length]));
                     }
 
                     let mut out_str = String::new();
@@ -9818,7 +9833,7 @@ fn cmd_apply_patch(
                         last_ending = ending.len();
                     };
                     let mut pos = 0;
-                    for (start, end, hunk) in replacements {
+                    for (start, end, lines) in replacements {
                         if start < pos {
                             return err_out("apply_patch: overlapping update hunks\n", 1);
                         }
@@ -9827,8 +9842,12 @@ fn cmd_apply_patch(
                             emit(text, ending);
                         }
                         let mut matched = start;
-                        for (kind, text) in &hunk.lines {
+                        for (kind, text) in lines {
                             match kind {
+                                ' ' if matched >= end => {
+                                    emit(text, default_ending);
+                                    matched += 1;
+                                }
                                 ' ' => {
                                     let (text, ending) = patch_record(orig, &offsets, matched);
                                     emit(text, ending);

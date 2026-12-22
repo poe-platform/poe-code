@@ -142,6 +142,8 @@ in 8-bit grayscale video while preserving frame count and timing. USPP also
 processes planar YUV, with `codec=snow` (default) or `codec=mpeg4` selecting its
 compression method, for example `uspp=quality=2:qp=16:codec=mpeg4`. The `pp` filter
 retains the upstream FFmpeg 7.0.2 postprocessor removed in FFmpeg 8.
+For YUV420P video, `pp=de` applies default deblocking and deringing, while
+`pp=al` adjusts luma levels and preserves chroma and frame count.
 
 Use `zscale=w=16:h=16:filter=point` to resize grayscale video with nearest-neighbor
 sampling while preserving frame count and timing.

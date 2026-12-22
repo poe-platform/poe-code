@@ -4,11 +4,12 @@ import { inflateSync } from "node:zlib";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand, preloadFfmpegWasm } from "./index.js";
 import fixtures from "./fixtures/pp.json" with { type: "json" };
+import subfilters from "./fixtures/pp-subfilters.json" with { type: "json" };
 
 before(() => preloadFfmpegWasm(new URL("../dist/runtime/", import.meta.url)));
 
-// Recorded FFmpeg 7.0.2 output for moving rectangles and textured gray frames.
-for (const fixture of fixtures) {
+// Recorded FFmpeg 7.0.2 output for gray frames and paired YUV420P subfilters.
+for (const fixture of [...fixtures, ...subfilters]) {
   test(`pp matches every native byte through EOF: ${fixture.name}`, async t => {
     const fs = createMemoryFuseFileSystem();
     t.after(() => fs.destroy());
@@ -17,6 +18,7 @@ for (const fixture of fixtures) {
     await writeFuseFile(fs, "/in", input);
     let stderr = "";
     let reserved = 0;
+    let peak = 0;
     let checks = 0;
     const result = await createFfmpegCommand().execute({
       command: "ffmpeg", args: fixture.args, fs, cwd: "/", env: {},
@@ -24,7 +26,11 @@ for (const fixture of fixtures) {
       stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
       checkBudget() { checks++; },
-      memoryBudget: { reserve(bytes) { reserved += bytes; return () => { reserved -= bytes; }; } }
+      memoryBudget: { reserve(bytes) {
+        reserved += bytes;
+        peak = Math.max(peak, reserved);
+        return () => { reserved -= bytes; };
+      } }
     });
     assert.equal(result.exitCode, 0, stderr);
     const output = Buffer.from(await readFuseFile(fs, "/out"));
@@ -32,6 +38,7 @@ for (const fixture of fixtures) {
     assert.equal(output.findIndex((value, index) => value !== expected[index]), -1, "first differing native byte");
     assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in")), input);
     assert.ok(checks > 1);
+    assert.ok(peak > input.length && peak <= 514 * 1024 * 1024, "bounds runtime and transfer buffers");
     assert.equal(reserved, 0);
   });
 }
@@ -40,7 +47,7 @@ for (const limits of [{ maxInputBytes: 100 }, { maxFileBytes: 100 }]) {
   test(`pp preserves ${Object.keys(limits)[0]}`, async t => {
     const fs = createMemoryFuseFileSystem();
     t.after(() => fs.destroy());
-    const fixture = fixtures[3]!;
+    const fixture = subfilters[1]!;
     await writeFuseFile(fs, "/in", inflateSync(Buffer.from(fixture.input, "base64")));
     let stderr = "";
     const result = await createFfmpegCommand({ limits }).execute({
@@ -57,7 +64,7 @@ for (const limits of [{ maxInputBytes: 100 }, { maxFileBytes: 100 }]) {
 test("pp admits memory before allocating worker buffers", async t => {
   const fs = createMemoryFuseFileSystem();
   t.after(() => fs.destroy());
-  const fixture = fixtures[0]!;
+  const fixture = subfilters[1]!;
   await writeFuseFile(fs, "/in", inflateSync(Buffer.from(fixture.input, "base64")));
   const reason = new Error("pp memory refused");
   let allocations = 0;
@@ -78,7 +85,7 @@ for (const stop of ["cancel", "budget"]) {
   test(`pp stops active processing on ${stop} and releases memory`, async t => {
     const fs = createMemoryFuseFileSystem();
     t.after(() => fs.destroy());
-    const fixture = fixtures[0]!;
+    const fixture = subfilters[1]!;
     await writeFuseFile(fs, "/in", inflateSync(Buffer.from(fixture.input, "base64")));
     const controller = new AbortController();
     const reason = new Error(`stop pp: ${stop}`);

@@ -90,3 +90,44 @@
  #include <inttypes.h>
  #include <stdio.h>
  #include <stdlib.h>
+--- a/libavfilter/libpostproc/postprocess_template.c
++++ b/libavfilter/libpostproc/postprocess_template.c
+@@ -2726,9 +2726,13 @@
+         : "%"FF_REG_d
+     );
+ #else //TEMPLATE_PP_MMX && HAVE_6REGS
+-    for (int i = 0; i < 8; i++)
+-        memcpy( &(dst[dstStride*i]),
+-                &(src[srcStride*i]), BLOCK_SIZE);
++    /* Match the unsigned multiply-high and signed saturating pack in MMXEXT. */
++    const unsigned scale = (uint16_t)packedOffsetAndScale[1];
++    const int offset = (int16_t)packedOffsetAndScale[0];
++    for (int y = 0; y < 8; y++)
++        for (int x = 0; x < BLOCK_SIZE; x++)
++            dst[y * dstStride + x] = av_clip_uint8(
++                (int16_t)(((src[y * srcStride + x] * 257U * scale) >> 16) - offset));
+ #endif //TEMPLATE_PP_MMX && HAVE_6REGS
+     }else{
+ #if TEMPLATE_PP_MMX && HAVE_6REGS
+@@ -2951,7 +2955,7 @@
+
+         scale = (AVRational){c->ppMode.maxAllowedY - c->ppMode.minAllowedY, white - black};
+
+-#if TEMPLATE_PP_MMXEXT
++#if !TEMPLATE_PP_ALTIVEC
+         c->packedYScale  = (uint16_t)av_rescale(scale.num, 256, scale.den);
+         c->packedYOffset = (((black*c->packedYScale)>>8) - c->ppMode.minAllowedY) & 0xFFFF;
+ #else
+--- a/libavfilter/vf_pp.c
++++ b/libavfilter/vf_pp.c
+@@ -125,7 +125,9 @@
+     int8_t *qp_table = NULL;
+     int ret;
+
+-    outbuf = ff_get_video_buffer(outlink, aligned_w, aligned_h);
++    /* Deringing reads row padding at picture edges. Keep the recorded native
++     * 64-byte plane alignment instead of Wasm's smaller default alignment. */
++    outbuf = ff_default_get_video_buffer2(outlink, aligned_w, aligned_h, 64);
+     if (!outbuf) {
+         av_frame_free(&inbuf);
+         return AVERROR(ENOMEM);

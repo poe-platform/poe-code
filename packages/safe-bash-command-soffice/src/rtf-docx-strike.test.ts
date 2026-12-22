@@ -21,9 +21,10 @@ function inspectXml(xml: string) {
     const characters = [...elements(p)].filter(n => n.name === "w:r").flatMap(run => {
       const props = run.children.find(n => n.name === "w:rPr");
       const strike = props?.children.find(n => n.name === "w:strike");
-      assert.ok(props?.children.every(n => ["w:rFonts", "w:b", "w:i", "w:sz", "w:color", "w:kern", "w:u", "w:strike"].includes(n.name)) ?? true);
-      const properties = props?.children.filter(n => n.name !== "w:strike") ?? [];
-      return run.children.filter(n => n.name === "w:t").flatMap(n => [...n.text].map(text => ({text, strike: strike !== undefined && !["0", "false"].includes(attr(strike, "w:val") ?? ""), properties})));
+      const double = props?.children.find(n => n.name === "w:dstrike");
+      assert.ok(props?.children.every(n => ["w:rFonts", "w:b", "w:i", "w:sz", "w:color", "w:kern", "w:u", "w:strike", "w:dstrike"].includes(n.name)) ?? true);
+      const properties = props?.children.filter(n => n.name !== "w:strike" && n.name !== "w:dstrike") ?? [];
+      return run.children.filter(n => n.name === "w:t").flatMap(n => [...n.text].map(text => ({text, strike: double !== undefined && !["0", "false"].includes(attr(double, "w:val") ?? "") ? "double" : strike !== undefined && !["0", "false"].includes(attr(strike, "w:val") ?? ""), properties})));
     });
     return {characters, properties: p.children.filter(n => n.name !== "w:r")};
   });
@@ -47,17 +48,10 @@ it(`preserves recorded RTF DOCX single-strike scope: ${sample.name} (${route})`,
     const result = route === "sync" ? runSofficeCliSync(args, files) : await runSofficeFileCli(args, {filesystem: fs, ...sinks});
     assert.equal(result.exitCode, 0);
     const bytes = route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx"), actual = inspect(bytes), before = inspectXml(sample.baselineXml);
-    // The parser retains double strike here; DOCX double-strike export remains separate.
-    if (sample.name === "strike-double-then-single-zero") {
-      assert.equal(sample.runs.filter(r => r.strike === "double").map(r => r.text).join(""), "SAMPLE");
-      assert.deepEqual(actual, before);
-      assert.ok(actual.paragraphs.flatMap(p => p.characters).every(c => !c.strike));
-      assert.equal(hash(bytes), route === "file" ? sample.baselineFileSHA256 : sample.baselineSHA256);
-    }
-    else assert.deepEqual(actual.paragraphs.flatMap(p => p.characters.map(c => [c.text, c.strike])), sample.runs.flatMap(r => [...r.text].map(c => [c, r.strike === "single"])));
+    assert.deepEqual(actual.paragraphs.flatMap(p => p.characters.map(c => [c.text, c.strike])), sample.runs.flatMap(r => [...r.text].map(c => [c, r.strike === "double" ? "double" : r.strike === "single"])));
     assert.deepEqual(actual.paragraphs.map(p => ({...p, characters: p.characters.map(({text, properties}) => ({text, properties}))})), before.paragraphs.map(p => ({...p, characters: p.characters.map(({text, properties}) => ({text, properties}))})));
     assert.deepEqual(actual.sections, before.sections);
-    if (sample.runs.every(r => !r.text || r.strike !== "single")) assert.equal(hash(bytes), route === "file" ? sample.baselineFileSHA256 : sample.baselineSHA256, "plain/off strike retains original bytes");
+    if (sample.runs.every(r => !r.text || r.strike !== "single" && r.strike !== "double")) assert.equal(hash(bytes), route === "file" ? sample.baselineFileSHA256 : sample.baselineSHA256, "plain/off strike retains original bytes");
     assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), input);
   } finally {await fs.destroy();}
 });

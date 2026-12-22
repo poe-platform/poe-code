@@ -429,7 +429,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             }
             if (odtControl.date) await append(output, ' loext:date="true"');
             if (odtControl.picture) await append(output, ' loext:picture="true"');
-            if (odtControl.combo) await append(output, ' loext:combobox="true" loext:dropdown="true"');
+            if (odtControl.combo) await append(output, ' loext:combobox="true"');
+            if (odtControl.listItems) await append(output, ' loext:dropdown="true"');
             const attribute = async (name: string, value: SofficeSnapshot) => {
               await append(output, ` loext:${name}="`);
               const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
@@ -444,10 +445,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
               if (value) await attribute(name, value);
             }
             await append(output, ">");
-            if (odtControl.combo) {
-              for (let offset = 0; offset < odtControl.combo.size; offset += 32) {
+            if (odtControl.listItems) {
+              for (let offset = 0; offset < odtControl.listItems.size; offset += 32) {
                 signal.throwIfAborted();
-                const bytes = await storage.read(odtControl.combo.position + offset, 32);
+                const bytes = await storage.read(odtControl.listItems.position + offset, 32);
                 const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
                 await append(output, "<loext:list-item");
                 await attribute("display-text", {position: view.getFloat64(0), size: view.getFloat64(8)});

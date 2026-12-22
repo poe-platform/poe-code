@@ -95,7 +95,7 @@ it("streams control identity and mixed rich text across retained chunks", async 
 });
 
 it("does not mislabel other control types or unknown properties as rich text", async () => {
-  const kinds = ["repeatingSection", "dropDownList", "unknownControl"];
+  const kinds = ["repeatingSection", "unknownControl"];
   const {controls, nodes} = await convert(document(kinds.map(kind => control(run(kind), `<w:${kind}/>`)).join("")), "bytes");
   assert.equal(controls.length, 0);
   assert.equal(text(nodes.find(node => node.name === "office:text")!), kinds.join(""));

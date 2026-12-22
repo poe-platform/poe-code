@@ -586,7 +586,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const token = await xml.token(index);
                 if (token.kind !== "start-name") continue;
                 const name = await xml.name(token.range);
-                if (!["alias", "tag", "id", "checkbox", "comboBox", "date", "picture", "text", "richText", "rPr", "lock", "placeholder", "showingPlcHdr", "dataBinding", "temporary", "color", "appearance", "tabIndex"].includes(name)) supported = false;
+                if (!["alias", "tag", "id", "checkbox", "comboBox", "dropDownList", "date", "picture", "text", "richText", "rPr", "lock", "placeholder", "showingPlcHdr", "dataBinding", "temporary", "color", "appearance", "tabIndex"].includes(name)) supported = false;
                 for await (const property of xml.elements(index, properties.end, [name], true)) {
                   if (name === "text") control.plain = true;
                   if (name === "picture") control.picture = true;
@@ -602,7 +602,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       }
                     }
                   }
-                  if (name === "comboBox") {
+                  if (name === "comboBox" || name === "dropDownList") {
                     const entries = new RetainedSpans(storage, signal);
                     for await (const item of xml.elements(property.open + 1, property.end, ["listItem"], true)) {
                       const bytes = new Uint8Array(32), view = new DataView(bytes.buffer);
@@ -613,7 +613,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       }
                       await entries.add({position: await storage.append(bytes), size: bytes.length});
                     }
-                    control.combo = await entries.finish();
+                    control.listItems = await entries.finish();
+                    control.combo = name === "comboBox";
                   }
                   if (name === "date") {
                     control.date = true;

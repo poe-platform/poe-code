@@ -79,6 +79,12 @@ relationships and embedded content do not grant network or native-process access
 Edits preserve unrelated parts and reject affected structures whose semantics are
 unsupported. Publication is staged so a failed edit does not replace the destination.
 
+The `core-v1` validator rejects duplicate or misplaced table properties and grids,
+including nested tables and active markup-compatibility content. It retains a
+compatibility allowance for omitted `tblPr` and reports that allowance as a warning:
+both Strict and Transitional schemas require exactly one `tblPr` before `tblGrid`.
+A successful `core-v1` result is not full schema certification.
+
 The utility does not paginate or render Word documents, execute fields or embedded
 objects, or recompute cached page numbers. No product environment variables are
 required. `DOCX_SCHEMA_ROOT` is used only by optional independent schema tests.

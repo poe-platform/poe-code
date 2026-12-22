@@ -45,6 +45,13 @@ export const documentValidationProfile = Object.freeze({
 
 type Node = { element: CompatibilityElement; part: string; location: string; story: string; fieldStory: string };
 const wordType = "application/vnd.openxmlformats-officedocument.wordprocessingml.";
+// CT_Tbl permits EG_RangeMarkupElements before its properties and grid.
+const tableLeadingRanges = new Set([
+  "bookmarkStart", "bookmarkEnd", "commentRangeStart", "commentRangeEnd",
+  "moveFromRangeStart", "moveFromRangeEnd", "moveToRangeStart", "moveToRangeEnd",
+  "customXmlInsRangeStart", "customXmlInsRangeEnd", "customXmlDelRangeStart", "customXmlDelRangeEnd",
+  "customXmlMoveFromRangeStart", "customXmlMoveFromRangeEnd", "customXmlMoveToRangeStart", "customXmlMoveToRangeEnd"
+]);
 // ECMA-376 shared-math.xsd element names, identical in Strict and Transitional.
 // This checks the vocabulary, not content models or the narrower editing grammar.
 const mathElements = new Set([
@@ -94,6 +101,7 @@ export function validateDocumentArchive(archive: DocumentArchive, options: Valid
   const diagnostics: ValidationDiagnostic[] = [];
   const failed = new Set<string>();
   let styleFallback = false;
+  let missingTableProperties = false;
   const add = (code: string, part: string, location: string, message: string, check = "references") => {
     if (diagnostics.length >= limits.maxDiagnostics) throw new ResourceLimitError("Validation diagnostic limit exceeded.");
     budget.charge("diagnosticBytes", new TextEncoder().encode(code + part + location + message).length);
@@ -106,6 +114,7 @@ export function validateDocumentArchive(archive: DocumentArchive, options: Valid
       ["container", "protection", "signatures", "extension-coverage"].includes(id) ? "unvalidated" : diagnostics.length ? "unvalidated" : "passed" })),
     warnings: ["Partial schema and semantic validation only; no full conformance certification.",
       "Container integrity requires byte admission; protection, signatures and extension semantics are unvalidated.",
+      ...(missingTableProperties ? ["core-v1 accepts missing tblPr for compatibility; Strict and Transitional schemas require exactly one tblPr before tblGrid."] : []),
       ...(styleFallback ? ["Unresolved style references use document defaults or inherited formatting."] : [])]
   });
   for (const name of ["[Content_Types].xml", "_rels/.rels"]) {
@@ -536,6 +545,23 @@ export function validateDocumentArchive(archive: DocumentArchive, options: Valid
       fields.set(node.fieldStory, stack);
     }
     if (name === "tbl") {
+      // Active MCE content is already projected. Phase: leading ranges, tblPr,
+      // tblGrid, row content. Metadata cannot repeat or move the phase backwards.
+      let phase = 0, hasProperties = false;
+      for (const child of node.element.content) {
+        budget.charge("work", 1);
+        if (!("source" in child) || child.source.namespace !== w) continue;
+        const name = child.source.localName;
+        if (name === "tblPr" || name === "tblGrid") {
+          const next = name === "tblPr" ? 1 : 2;
+          if (phase >= next) add("table-order", node.part, node.location, "Table metadata must occur once in tblPr, tblGrid order before row content.", "structure");
+          phase = Math.max(phase, next);
+          if (name === "tblPr") hasProperties = true;
+        } else if (phase !== 0 || !tableLeadingRanges.has(name)) phase = 3;
+      }
+      // Preserve core-v1's legacy omission allowance, explicitly reported as
+      // weaker than the required CT_Tbl cardinality in both dialects.
+      if (!hasProperties) missingTableProperties = true;
       const grids = children(node, "tblGrid");
       const width = grids.length === 1 ? children(grids[0]!, "gridCol").length : 0;
       let rows: Node[] = [];

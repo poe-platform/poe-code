@@ -1,0 +1,97 @@
+{
+  "reference": "FFmpeg 7.0.2",
+  "input": "eJzt1UEKgDAMRNEcw+P3OD2WCCKCSQcpQlL/bB9dtDNQs27jjL2LqPOHb0Eub27wKi76VfvI7OwfZ/9z+8/gfjc3d7st5OJ+6n3wQNl/DWf/n3iO/ce/6+ntEfyNi/dV/azr7P8Xvuz+d66F7r4=",
+  "frameCount": 6,
+  "cases": [
+    {
+      "args": [
+        "-v",
+        "info",
+        "-f",
+        "rawvideo",
+        "-pixel_format",
+        "gray",
+        "-video_size",
+        "32x24",
+        "-framerate",
+        "4",
+        "-i",
+        "/in",
+        "-vf",
+        "cropdetect=limit=16:round=2:skip=0:reset=0:max_outliers=1:mode=black,metadata=mode=print",
+        "-fps_mode",
+        "passthrough",
+        "-pix_fmt",
+        "gray",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "metadata": [
+        "lavfi.cropdetect.x1=4",
+        "lavfi.cropdetect.x2=27",
+        "lavfi.cropdetect.y1=4",
+        "lavfi.cropdetect.y2=19",
+        "lavfi.cropdetect.w=24",
+        "lavfi.cropdetect.h=16",
+        "lavfi.cropdetect.x=4",
+        "lavfi.cropdetect.y=4",
+        "lavfi.cropdetect.limit=16.000000"
+      ],
+      "reports": [
+        "x1:4 x2:27 y1:4 y2:19 w:24 h:16 x:4 y:4 pts:0 t:0.000000 limit:16.000000 crop=24:16:4:4",
+        "x1:4 x2:27 y1:4 y2:19 w:24 h:16 x:4 y:4 pts:1 t:0.250000 limit:16.000000 crop=24:16:4:4",
+        "x1:4 x2:27 y1:4 y2:19 w:24 h:16 x:4 y:4 pts:2 t:0.500000 limit:16.000000 crop=24:16:4:4",
+        "x1:4 x2:27 y1:4 y2:19 w:24 h:16 x:4 y:4 pts:3 t:0.750000 limit:16.000000 crop=24:16:4:4",
+        "x1:4 x2:27 y1:4 y2:19 w:24 h:16 x:4 y:4 pts:4 t:1.000000 limit:16.000000 crop=24:16:4:4",
+        "x1:4 x2:27 y1:4 y2:19 w:24 h:16 x:4 y:4 pts:5 t:1.250000 limit:16.000000 crop=24:16:4:4"
+      ]
+    },
+    {
+      "args": [
+        "-v",
+        "info",
+        "-f",
+        "rawvideo",
+        "-pixel_format",
+        "gray",
+        "-video_size",
+        "32x24",
+        "-framerate",
+        "4",
+        "-i",
+        "/in",
+        "-vf",
+        "cropdetect=limit=32:round=2:skip=0:reset=0:max_outliers=1:mode=black,metadata=mode=print",
+        "-fps_mode",
+        "passthrough",
+        "-pix_fmt",
+        "gray",
+        "-bitexact",
+        "-f",
+        "rawvideo",
+        "/out"
+      ],
+      "metadata": [
+        "lavfi.cropdetect.x1=5",
+        "lavfi.cropdetect.x2=26",
+        "lavfi.cropdetect.y1=5",
+        "lavfi.cropdetect.y2=18",
+        "lavfi.cropdetect.w=20",
+        "lavfi.cropdetect.h=12",
+        "lavfi.cropdetect.x=6",
+        "lavfi.cropdetect.y=6",
+        "lavfi.cropdetect.limit=32.000000"
+      ],
+      "reports": [
+        "x1:5 x2:26 y1:5 y2:18 w:20 h:12 x:6 y:6 pts:0 t:0.000000 limit:32.000000 crop=20:12:6:6",
+        "x1:5 x2:26 y1:5 y2:18 w:20 h:12 x:6 y:6 pts:1 t:0.250000 limit:32.000000 crop=20:12:6:6",
+        "x1:5 x2:26 y1:5 y2:18 w:20 h:12 x:6 y:6 pts:2 t:0.500000 limit:32.000000 crop=20:12:6:6",
+        "x1:5 x2:26 y1:5 y2:18 w:20 h:12 x:6 y:6 pts:3 t:0.750000 limit:32.000000 crop=20:12:6:6",
+        "x1:5 x2:26 y1:5 y2:18 w:20 h:12 x:6 y:6 pts:4 t:1.000000 limit:32.000000 crop=20:12:6:6",
+        "x1:5 x2:26 y1:5 y2:18 w:20 h:12 x:6 y:6 pts:5 t:1.250000 limit:32.000000 crop=20:12:6:6"
+      ]
+    }
+  ]
+}

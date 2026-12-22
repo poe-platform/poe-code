@@ -593,3 +593,7 @@ The integer Oklab conversion in src/palettegen-color.ts and weighted median cut
 in src/palettegen.ts are adapted from FFmpeg 7.0.2 libavfilter/palette.c and
 libavfilter/vf_palettegen.c, copyright (c) 2015 Stupeflix, (c) 2020 Björn Ottosson,
 and (c) 2022 Clément Bœsch, under LGPL-2.1-or-later (license text above).
+
+Spectral gain and overlap-add in src/audio-adrc.ts are adapted from
+FFmpeg 7.0.2 libavfilter/af_adrc.c, copyright (c) 2022 Paul B Mahol,
+under LGPL-2.1-or-later (license text above).

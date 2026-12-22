@@ -1,0 +1,122 @@
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {it} from "node:test";
+import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
+import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
+import {createCommandArguments, toByteSource} from "safe-bash-contracts";
+import {createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
+import {docxMetadata} from "./docx-parts.js";
+import cases from "./rtf-docx-highlight-cases.json" with {type: "json"};
+
+// Recorded @matbee/libreoffice-converter 2.7.2 WASM exports, wrapper
+// b72a3d584bc28c5111afafcf25def7a24fb5fcb0. No live reference tool is used.
+// LibreOffice d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1:
+// sw/source/writerfilter/rtftok/rtfdispatchvalue.cxx HIGHLIGHT (0 = automatic).
+const encode = (text: string) => new TextEncoder().encode(text);
+const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};
+function* elements(node: XmlElement): Generator<XmlElement> {yield node; for (const child of node.children) yield* elements(child);}
+function inspect(output: Uint8Array) {
+  const parts = readZipArchiveEntries(output);
+  assert.deepEqual([...parts.keys()].sort(), [...Object.keys(docxMetadata), "word/document.xml"].sort());
+  for (const [name, content] of Object.entries(docxMetadata)) assert.deepEqual(parts.get(name), encode(content));
+  const nodes = [...elements(parseXml(new TextDecoder().decode(parts.get("word/document.xml"))))];
+  const characters = nodes.filter(node => node.localName === "r").flatMap(run => {
+    const props = run.children.find(node => node.localName === "rPr");
+    const highlight = props?.children.find(node => node.localName === "highlight")?.attributes.find(a => a.localName === "val")?.value ?? null;
+    return run.children.filter(node => node.localName === "t").flatMap(node => [...node.text].map(char => [char, highlight]));
+  });
+  return {characters, paragraphs: nodes.filter(node => node.localName === "p").map(p => [...elements(p)].filter(node => node.localName === "t").map(node => node.text).join(""))};
+}
+
+// One full matrix per writer: retained file and buffered synchronous byte routes.
+for (const route of ["file", "sync"] as const) for (const sample of cases)
+it(`retains recorded RTF DOCX ${sample.name} (${route})`, async () => {
+  const input = encode(sample.rtf), original = input.slice();
+  assert.equal(createHash("sha256").update(input).digest("hex"), sample.inputSHA256);
+  const args = ["--headless", "--convert-to", "docx", "/input.rtf"];
+  const files = new Map([["/input.rtf", input]]), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.rtf", input);
+  const result = route === "sync" ? runSofficeCliSync(args, files) : await runSofficeFileCli(args, {filesystem: fs, ...sinks});
+  assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : "file export");
+  const output = route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx");
+  const actual = inspect(output);
+  assert.deepEqual(actual.paragraphs, ["BEFORE SAMPLE AFTER.", "SECOND."]);
+  assert.deepEqual(actual.characters, sample.runs.flatMap(({text, highlight}) => [...text].map(char => [char, highlight])));
+  assert.deepEqual(input, original);
+  assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), original);
+});
+
+for (const route of ["command", "async"] as const) it(`exposes scoped RTF DOCX highlight through ${route}`, async () => {
+  const sample = cases.find(sample => sample.name === "highlight-mixed-off")!;
+  const input = encode(sample.rtf), original = input.slice();
+  const fs = createMemoryFuseFileSystem(), files = new Map([["/input.rtf", input]]);
+  await writeFuseFile(fs, "/input.rtf", input);
+  const args = ["--convert-to", "docx", "/input.rtf"];
+  const result = route === "async" ? await runSofficeCli(args, files) : await createSofficeCommand().execute({
+    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...sinks
+  });
+  assert.equal(result.exitCode, 0);
+  const actual = inspect(route === "async" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx"));
+  assert.deepEqual(actual.characters, sample.runs.flatMap(({text, highlight}) => [...text].map(char => [char, highlight])));
+  assert.deepEqual(input, original);
+  assert.deepEqual(route === "async" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), original);
+});
+
+for (const route of ["file", "sync"] as const) it(`keeps paged UTF-8 text, nested highlight colors, bold and resets (${route})`, async () => {
+  const prefix = "a".repeat(4095);
+  const input = encode(String.raw`{\rtf1{\fonttbl{\f0 Calibri;}}{\colortbl;\red255\green255\blue0;\red0\green255\blue255;\red0\green0\blue0;}${prefix}{\highlight1\b \u233?<&\u-10179?\u-8704?{\highlight2 Cyan}{\highlight3 Black}Yellow\highlight0 Reset\highlight1 Again\plain Plain}After\par SECOND.}`);
+  const args = ["--convert-to", "docx", "/input.rtf"], files = new Map([["/input.rtf", input]]), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.rtf", input);
+  const result = route === "sync" ? runSofficeCliSync(args, files) : await runSofficeFileCli(args, {filesystem: fs, ...sinks});
+  assert.equal(result.exitCode, 0);
+  const output = route === "sync" ? files.get("/input.docx")! : await readFuseFile(fs, "/input.docx");
+  const actual = inspect(output);
+  assert.deepEqual(actual.paragraphs, [prefix + "é<&😀CyanBlackYellowResetAgainPlainAfter", "SECOND."]);
+  for (const [color, text] of [["yellow", "é<&😀YellowAgain"], ["cyan", "Cyan"], ["black", "Black"]])
+    assert.equal(actual.characters.filter(([, highlight]) => highlight === color).map(([char]) => char).join(""), text);
+  const nodes = [...elements(parseXml(new TextDecoder().decode(readZipArchiveEntries(output).get("word/document.xml"))))];
+  const bold = nodes.filter(node => node.localName === "r" && node.children.some(p => p.localName === "rPr" && p.children.some(c => c.localName === "b")));
+  assert.equal(bold.flatMap(run => run.children.filter(n => n.localName === "t").map(n => n.text)).join(""), "é<&😀CyanBlackYellowResetAgain");
+});
+
+for (const mode of ["success", "input limit", "output limit", "cancel serialization", "publish"] as const)
+it(`bounds highlighted DOCX IO and preserves atomic output on ${mode}`, async t => {
+  const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
+  const input = encode(cases.find(sample => sample.name === "highlight-mixed-on")!.rtf), original = input.slice(), saved = encode("previous DOCX");
+  const scratch = new Set<unknown>(); let opened = 0, serializedHighlight = false;
+  const write = PagedStorage.prototype.write;
+  t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
+    assert.ok(bytes.length <= 16384);
+    await this.prepare();
+    if (new TextDecoder().decode(bytes).includes('<w:highlight w:val="yellow"/>')) {
+      serializedHighlight = true;
+      if (mode === "cancel serialization") controller.abort(failure);
+    }
+    return write.call(this, position, bytes);
+  });
+  const fs = {...backing,
+    async createAnonymous(...args: Parameters<NonNullable<typeof backing.createAnonymous>>) {const entry = await backing.createAnonymous!(...args); scratch.add(entry.fh); opened++; return entry;},
+    async release(...args: Parameters<typeof backing.release>) {scratch.delete(args[1]); return backing.release(...args);},
+    async read(...args: Parameters<typeof backing.read>) {assert.ok(args[3] <= 16384); return backing.read(...args);},
+    async write(...args: Parameters<NonNullable<typeof backing.write>>) {assert.ok(args[3].length <= 16384); return backing.write!(...args);},
+    async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {if (mode === "publish") throw failure; return backing.publish!(...args);}
+  };
+  await writeFuseFile(backing, "/input.rtf", input); await writeFuseFile(backing, "/input.docx", saved);
+  const execution = runSofficeFileCli(["--convert-to", "docx", "/input.rtf"], {
+    filesystem: fs, signal: controller.signal, ...sinks,
+    limits: mode === "input limit" ? {maxInputBytes: input.length - 1} : mode === "output limit" ? {maxOutputBytes: 1} : {}
+  });
+  if (mode === "success") {
+    assert.equal((await execution).exitCode, 0);
+    assert.equal(inspect(await readFuseFile(backing, "/input.docx")).characters.filter(([, h]) => h).map(([char]) => char).join(""), "SAMPLE");
+  } else {
+    await assert.rejects(execution, error => mode.endsWith("limit") ? error instanceof RangeError : error === failure);
+    assert.deepEqual(await readFuseFile(backing, "/input.docx"), saved);
+  }
+  assert.equal(serializedHighlight, mode !== "input limit");
+  if (mode !== "input limit") assert.ok(opened > 0);
+  assert.equal(scratch.size, 0);
+  assert.deepEqual(await readFuseFile(backing, "/input.rtf"), original);
+  assert.deepEqual((await readFuseDirectory(backing, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.rtf"]);
+});

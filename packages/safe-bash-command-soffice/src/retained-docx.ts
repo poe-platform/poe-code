@@ -2,6 +2,7 @@ import { createZipCodec, type ZipSealedArchive } from "@poe-code/office-package"
 import type { PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedTextSnapshot, RetainedTextBlocks } from "./retained-blocks.js";
 import { docxMetadata, docxTabMetadata, docxDocumentPrefix, docxDocumentSuffix } from "./docx-parts.js";
+import { docxNoteHighlightColors } from "./docx-highlight.js";
 import { docxPageDimension } from "./docx-page-size.js";
 
 /** XML and ZIP records remain in the same caller-owned backing as their text. */
@@ -34,9 +35,9 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       // Table blocks retain their existing flattened text route; their styles use cell offsets.
       let hasStyle = false;
       if (text.styles && !table) for await (const run of text.styles(snapshot, block)) {
-        if (run.documentField?.name === "bibliography-mark" || run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.autoKerning === false || run.underline === 1 || run.strike === true || run.strike === "double" || run.verticalAlign) { hasStyle = true; break; }
+        if (run.highlight || run.documentField?.name === "bibliography-mark" || run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.autoKerning === false || run.underline === 1 || run.strike === true || run.strike === "double" || run.verticalAlign) { hasStyle = true; break; }
       }
-      let citation: number | undefined;
+      let citation: number | undefined, highlight: string | undefined;
       let verticalAlign: "superscript" | "subscript" | undefined, strike: boolean | "double" | undefined, underline: boolean | undefined, autoKerning: boolean | undefined, bold: boolean | undefined, italic: boolean | undefined, family: string | undefined, size: number | undefined, color: string | undefined;
       if (hasStyle) for await (const run of text.styles!(snapshot, block)) {
         signal.throwIfAborted();
@@ -44,7 +45,8 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
         const font = run.sourceFontFamily === "Calibri" ? undefined : run.sourceFontFamily;
         const fontSize = run.size === 11 ? undefined : run.size;
         const textColor = run.color;
-        if (verticalAlign !== run.verticalAlign || citation !== field?.id || strike !== (run.strike === "double" ? "double" : run.strike === true) || underline !== (run.underline === 1) || autoKerning !== run.autoKerning || bold !== run.bold || italic !== run.italic || family !== font || size !== fontSize || color !== textColor) {
+        const background = Object.entries(docxNoteHighlightColors).find(([, color]) => color === run.highlight)?.[0];
+        if (verticalAlign !== run.verticalAlign || highlight !== background || citation !== field?.id || strike !== (run.strike === "double" ? "double" : run.strike === true) || underline !== (run.underline === 1) || autoKerning !== run.autoKerning || bold !== run.bold || italic !== run.italic || family !== font || size !== fontSize || color !== textColor) {
           if (bold !== undefined) yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>");
           if (citation !== field?.id) {
             if (citation !== undefined) yield encoder.encode('<w:r><w:fldChar w:fldCharType="end"/></w:r>');
@@ -52,7 +54,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
             citation = field?.id;
           }
           const fonts = font ? `<w:rFonts w:ascii="${escape(font).replaceAll('"', "&quot;")}" w:hAnsi="${escape(font).replaceAll('"', "&quot;")}"/>` : "";
-          yield encoder.encode(`<w:r>${run.bold || run.italic || fonts || fontSize !== undefined || textColor || run.autoKerning === false || run.underline === 1 || run.strike === true || run.strike === "double" || run.verticalAlign ? `<w:rPr>${fonts}${run.bold ? "<w:b/>" : ""}${run.italic ? "<w:i/>" : ""}${textColor ? `<w:color w:val="${textColor}"/>` : ""}${fontSize !== undefined ? `<w:sz w:val="${fontSize * 2}"/>` : ""}${run.autoKerning === false ? '<w:kern w:val="0"/>' : ""}${run.underline === 1 ? '<w:u w:val="single"/>' : ""}${run.strike === "double" ? "<w:dstrike/>" : run.strike === true ? "<w:strike/>" : ""}${run.verticalAlign ? `<w:vertAlign w:val="${run.verticalAlign}"/>` : ""}</w:rPr>` : ""}<w:t xml:space="preserve">`);
+          yield encoder.encode(`<w:r>${background || run.bold || run.italic || fonts || fontSize !== undefined || textColor || run.autoKerning === false || run.underline === 1 || run.strike === true || run.strike === "double" || run.verticalAlign ? `<w:rPr>${fonts}${run.bold ? "<w:b/>" : ""}${run.italic ? "<w:i/>" : ""}${textColor ? `<w:color w:val="${textColor}"/>` : ""}${fontSize !== undefined ? `<w:sz w:val="${fontSize * 2}"/>` : ""}${run.autoKerning === false ? '<w:kern w:val="0"/>' : ""}${background ? `<w:highlight w:val="${background}"/>` : ""}${run.underline === 1 ? '<w:u w:val="single"/>' : ""}${run.strike === "double" ? "<w:dstrike/>" : run.strike === true ? "<w:strike/>" : ""}${run.verticalAlign ? `<w:vertAlign w:val="${run.verticalAlign}"/>` : ""}</w:rPr>` : ""}<w:t xml:space="preserve">`);
           verticalAlign = run.verticalAlign;
           strike = run.strike === "double" ? "double" : run.strike === true;
           underline = run.underline === 1;
@@ -62,6 +64,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
           family = font;
           size = fontSize;
           color = textColor;
+          highlight = background;
         }
         for await (const bytes of text.streamBlock(snapshot, block, run)) yield encoder.encode(escape(decoder.decode(bytes, { stream: true })).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">').replaceAll("\t", text.defaultTabStop === 36 ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t"));
       }

@@ -1,0 +1,98 @@
+[
+  {
+    "name": "plain",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "c3a9903e716b9a4f3821e3551bbece4a52801ba740b24e3b0c0c5dc4ee2d7f56",
+    "referenceSHA256": "99ca8b35beebcd42ad05850110199772b609bcff5f44ff8b9697fa57784d8ef9",
+    "runs": [
+      {
+        "text": "BEFORE SAMPLE AFTER.",
+        "highlight": null
+      },
+      {
+        "text": "SECOND.",
+        "highlight": null
+      }
+    ]
+  },
+  {
+    "name": "highlight-off",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\highlight0 BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "22c934583af72fe93b81d72243b7fde2db33964612a306b2618baf031784085f",
+    "referenceSHA256": "ad0d93a291b59d66b636cb4a9572ee3174e8329dfe5d3b0401b410e4306c7a8a",
+    "runs": [
+      {
+        "text": "BEFORE SAMPLE AFTER.",
+        "highlight": null
+      },
+      {
+        "text": "SECOND.",
+        "highlight": null
+      }
+    ]
+  },
+  {
+    "name": "highlight-on",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\highlight1 BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "c4022b142d4916cbaf0a8d4da374cf57b15586e7ff1a2e2625ac2f63af396aee",
+    "referenceSHA256": "086ab94d4b7ea76545c73847c11691b9f0f52c202062fa58e7881c0ec5628c40",
+    "runs": [
+      {
+        "text": "BEFORE SAMPLE AFTER.",
+        "highlight": "yellow"
+      },
+      {
+        "text": "SECOND.",
+        "highlight": null
+      }
+    ]
+  },
+  {
+    "name": "highlight-mixed-on",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 BEFORE {\\highlight1 SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "3a2a0a072b305f36d599cf64067aa6389b1a59809c297eb42a65d11726bce759",
+    "referenceSHA256": "d0025c57e933dee40332dace097048a6d5254c397057d9af62b81cfd531fc394",
+    "runs": [
+      {
+        "text": "BEFORE ",
+        "highlight": null
+      },
+      {
+        "text": "SAMPLE",
+        "highlight": "yellow"
+      },
+      {
+        "text": " AFTER.",
+        "highlight": null
+      },
+      {
+        "text": "SECOND.",
+        "highlight": null
+      }
+    ]
+  },
+  {
+    "name": "highlight-mixed-off",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\highlight1 BEFORE {\\highlight0 SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "5c404565eb6d4944ea9c8d3ab21fc155e954e46358583e8489f13fbf61f75a08",
+    "referenceSHA256": "484956555ea28034ca6dd0931d98a886fb938bfcd1f211b755d666ba263d04ff",
+    "runs": [
+      {
+        "text": "BEFORE ",
+        "highlight": "yellow"
+      },
+      {
+        "text": "SAMPLE",
+        "highlight": null
+      },
+      {
+        "text": " AFTER.",
+        "highlight": "yellow"
+      },
+      {
+        "text": "SECOND.",
+        "highlight": null
+      }
+    ]
+  }
+]

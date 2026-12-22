@@ -5,10 +5,10 @@ import test from "node:test";
 import {PdfDocument, cosArray, cosDict, cosName, cosNumber, cosString, cosStream, dictGet, dictSet, dictDelete} from "@poe-code/pdf-ast";
 import {RustWasmBash} from "./index.js";
 
-for (const runtime of ["TypeScript", "Rust"]) for (const mode of ["same-font", "new-font", "font-collision"]) for (const appearance of [false, true]) {
+for (const runtime of ["Published", "Rust"]) for (const mode of ["same-font", "new-font", "font-collision"]) for (const appearance of [false, true]) {
   test(`${runtime} annotation ${appearance ? "appearance preserves Helvetica metrics" : "without appearance preserves its runtime contract"} for ${mode}`, {skip: !WebAssembly.Suspending}, async () => {
     const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
-    const memory = runtime === "TypeScript" ? createMemoryFuseFileSystem() : undefined;
+    const memory = runtime === "Published" ? createMemoryFuseFileSystem() : undefined;
     const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
     const fs = memory ?? shell.fs;
     try {
@@ -38,7 +38,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const mode of ["same-font", "
       const out = PdfDocument.load(await readFuseFile(fs, "/out.pdf"));
       const resources = out.cos.resolveDict(dictGet(out.getPage(0).getResourcesDict(), "Font"));
       const annotations = out.cos.resolve(dictGet(out.getPage(0).dict, "Annots"));
-      if (runtime === "Rust" && !appearance) {
+      if (!appearance) {
         // Native QPDF leaves annotations without /AP unrendered and retained.
         assert.equal(annotations.items.length, 1);
         const retained = out.cos.resolveDict(annotations.items[0]);
@@ -60,22 +60,17 @@ for (const runtime of ["TypeScript", "Rust"]) for (const mode of ["same-font", "
         assert.equal(out.extractText(), "Base");
       } else {
         assert.equal(annotations?.items.length ?? 0, 0);
-        let appearanceFonts = resources;
-        if (runtime === "Rust" && appearance) {
-          // QPDF paints the retained Form with its own resources; page font
-          // names remain independent even when both scopes use F1.
-          assert.equal(resources?.entries.length ?? 0, mode === "new-font" ? 0 : 1);
-          const xobjects = out.cos.resolveDict(dictGet(out.getPage(0).getResourcesDict(), "XObject"));
-          assert.equal(xobjects.entries.length, 1);
-          const form = out.cos.resolve(xobjects.entries[0].value);
-          assert.equal(form.kind, "stream");
-          assert.equal(dictGet(form.dict, "Subtype").decoded, "Form");
-          appearanceFonts = out.cos.resolveDict(dictGet(out.cos.resolveDict(dictGet(form.dict, "Resources")), "Font"));
-          assert.equal(appearanceFonts.entries.length, 1);
-        } else assert.equal(resources.entries.length, mode === "font-collision" ? 2 : 1);
-        const name = appearance
-          ? appearanceFonts.entries.find(entry => dictGet(out.cos.resolveDict(entry.value), "BaseFont").decoded === "Helvetica").key.decoded
-          : mode === "font-collision" ? "F2" : "F1";
+        // Both runtimes use QPDF's native Form resource scopes. Page font names
+        // remain independent even when both scopes use F1.
+        assert.equal(resources?.entries.length ?? 0, mode === "new-font" ? 0 : 1);
+        const xobjects = out.cos.resolveDict(dictGet(out.getPage(0).getResourcesDict(), "XObject"));
+        assert.equal(xobjects.entries.length, 1);
+        const form = out.cos.resolve(xobjects.entries[0].value);
+        assert.equal(form.kind, "stream");
+        assert.equal(dictGet(form.dict, "Subtype").decoded, "Form");
+        const appearanceFonts = out.cos.resolveDict(dictGet(out.cos.resolveDict(dictGet(form.dict, "Resources")), "Font"));
+        assert.equal(appearanceFonts.entries.length, 1);
+        const name = appearanceFonts.entries.find(entry => dictGet(out.cos.resolveDict(entry.value), "BaseFont").decoded === "Helvetica").key.decoded;
         const font = out.cos.resolveDict(dictGet(appearanceFonts, name));
         assert.equal(dictGet(font, "BaseFont").decoded, "Helvetica");
         assert.equal(dictGet(font, "FirstChar")?.value, 32);
@@ -83,12 +78,8 @@ for (const runtime of ["TypeScript", "Rust"]) for (const mode of ["same-font", "
         assert.deepEqual(dictGet(font, "Widths")?.items.map(n => n.value), widths);
         assert.equal(widths[128 - 32], 556);
         if (mode === "font-collision") assert.equal(dictGet(out.cos.resolveDict(dictGet(resources, "F1")), "BaseFont").decoded, "Courier");
-        if (appearance) {
-          assert.match(out.extractText(), /AP CHECK € test/);
-          assert.doesNotMatch(out.extractText(), /Fallback/);
-        } else {
-          assert.match(out.extractText(), /Fallback € test/);
-        }
+        assert.match(out.extractText(), /AP CHECK € test/);
+        assert.doesNotMatch(out.extractText(), /Fallback/);
       }
       assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in.pdf")), Buffer.from(input));
       if (runtime === "Rust") {assert.equal(shell.forceNative, true); assert.equal(shell._companion, null);}

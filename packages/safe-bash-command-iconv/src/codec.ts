@@ -1,3 +1,4 @@
+import { reverseTable } from "./reverse-tables.js";
 import type { Reader } from "./reader.js";
 import { Lifecycle } from "./lifecycle.js";
 import type { Encoding, Parsed } from "./options.js";
@@ -19,18 +20,6 @@ const singleByteTables: Partial<Record<Encoding, string>> = {
   iso8859_9: extended.iso8859_9, iso8859_10: extended.iso8859_10, iso8859_11: extended.iso8859_11,
   iso8859_13: extended.iso8859_13, iso8859_14: extended.iso8859_14, iso8859_16: extended.iso8859_16,
 };
-// Fixed-size reverse indexes keep conversion work constant per input character.
-const reverseTables = new Map([...Object.values(singleByteTables), ...Object.values(multibyteTables), jis0208, jis0212].map(table => {
-  const reverse = new Map<number, number>();
-  for (let index = 0; index < table.length; index++) {
-    const value = table.charCodeAt(index);
-    if (value && !reverse.has(value)) reverse.set(value, index);
-  }
-  return [table, reverse] as const;
-}));
-// Big5 has duplicate byte mappings; GNU uses the ideograph rows when encoding.
-reverseTables.get(multibyteTables.big5)!.set(0x5341, (0xa4 - 0x81) * 191 + 0x51 - 0x40);
-reverseTables.get(multibyteTables.big5)!.set(0x5345, (0xa4 - 0x81) * 191 + 0xca - 0x40);
 
 export function decode(input: Uint8Array, offset: number, encoding: Encoding, swap: boolean, shift?: ShiftState): Decoded {
   if (encoding === "utf7" || encoding === "iso2022jp") return decodeShift(input, offset, encoding === "utf7", shift ?? { mode: 0, bits: 0, carry: 0, high: 0 });
@@ -115,15 +104,18 @@ export function encode(value: number, encoding: Encoding, shift?: ShiftState): r
   if (Object.hasOwn(multibyteTables, encoding)) {
     if (value < (encoding === "euckr" ? 0xa0 : encoding === "big5" ? 0x81 : 128)) return BYTE_ENCODED[value]!;
     if (encoding === "gbk" && value === 0x20ac) return [0x80];
+    // Big5 encodes duplicate ideographs using the preferred GNU byte mappings.
+    if (encoding === "big5" && value === 0x5341) return [0xa4, 0x51];
+    if (encoding === "big5" && value === 0x5345) return [0xa4, 0xca];
     const table = multibyteTables[encoding as MultibyteEncoding];
-    const index = reverseTables.get(table)!.get(value);
+    const index = reverseTable(table).get(value);
     if (index !== undefined) return [Math.floor(index / 191) + 0x81, index % 191 + 0x40];
     return encoding === "gb18030" ? encodeGb18030(value) : undefined;
   }
   const table = singleByteTables[encoding];
   if (table) {
     if (value < 128) return BYTE_ENCODED[value]!;
-    const index = reverseTables.get(table)!.get(value);
+    const index = reverseTable(table).get(value);
     return index === undefined ? undefined : [index + 128];
   }
   if (encoding === "sjis" || encoding === "eucjp") {
@@ -131,10 +123,11 @@ export function encode(value: number, encoding: Encoding, shift?: ShiftState): r
     if (value === 0xa5) return [0x5c];
     if (value === 0x203e) return [0x7e];
     if (value >= 0xff61 && value <= 0xff9f) return encoding === "sjis" ? [value - 0xff61 + 0xa1] : [0x8e, value - 0xff61 + 0xa1];
-    const index = reverseTables.get(jis0208)!.get(value);
+    const index = reverseTable(jis0208).get(value);
     if (index === undefined) {
-      const supplementary = reverseTables.get(jis0212)!.get(value);
-      return encoding === "eucjp" && supplementary !== undefined ? [0x8f, Math.floor(supplementary / 94) + 0xa1, supplementary % 94 + 0xa1] : undefined;
+      if (encoding !== "eucjp") return undefined;
+      const supplementary = reverseTable(jis0212).get(value);
+      return supplementary !== undefined ? [0x8f, Math.floor(supplementary / 94) + 0xa1, supplementary % 94 + 0xa1] : undefined;
     }
     const row = Math.floor(index / 94), column = index % 94;
     if (encoding === "eucjp") return [row + 0xa1, column + 0xa1];

@@ -47,3 +47,26 @@ test("xmllint serialization controls pass through the shell plugin", async () =>
     ]));
   } finally { await shell.dispose(); }
 });
+
+test("xmllint reuses legacy encoders and preserves supplementary JIS output", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs }).use(xmllintCommands());
+  try {
+    for (const [encoding, input, bytes] of [
+      ["EUC-JP", "日丂😀", [0xc6, 0xfc, 0x8f, 0xb0, 0xa1]],
+      ["SHIFT_JIS", "日😀", [0x93, 0xfa]],
+      ["WINDOWS-1252", "€😀", [0x80]],
+    ] as const) {
+      for (let use = 0; use < 2; use++) {
+        const result = await shell.exec(`xmllint --encode ${encoding} -o /out.xml`, { stdin: Buffer.from(`<r>${input}</r>`) });
+        assert.equal(result.exitCode, 0, result.stderr);
+        assert.equal(result.stdout, "");
+        assert.equal(result.stderr, "");
+        assert.deepEqual(await readFuseFile(fs, "/out.xml"), Uint8Array.from([
+          ...Buffer.from(`<?xml version="1.0" encoding="${encoding}"?>\n<r>`),
+          ...bytes, ...Buffer.from('&#128512;</r>\n'),
+        ]));
+      }
+    }
+  } finally { await shell.dispose(); }
+});

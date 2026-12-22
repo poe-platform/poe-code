@@ -1,14 +1,10 @@
+import { reverseTable } from "./reverse-tables.js";
 import { jis0208 } from "./encoding-tables.js";
 
 export interface ShiftState { mode: number; bits: number; carry: number; high: number }
 export type ShiftDecoded = { count: number; value?: number; error?: never } | { count: number; error: "illegal" | "incomplete" };
 const base64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 const direct = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'(),-./:? \t\r\n";
-const jisReverse = new Map<number, number>();
-for (let index = 0; index < jis0208.length; index++) {
-  const value = jis0208.charCodeAt(index);
-  if (value && !jisReverse.has(value)) jisReverse.set(value, index);
-}
 
 export function decodeShift(input: Uint8Array, offset: number, utf7: boolean, state: ShiftState): ShiftDecoded {
   const first = input[offset]!;
@@ -77,7 +73,7 @@ export function encodeShift(value: number, utf7: boolean, state: ShiftState): nu
       bytes = [value];
     } else if (value === 0xa5 || value === 0x203e) { mode = 1; bytes = [value === 0xa5 ? 0x5c : 0x7e]; }
     else {
-      const index = jisReverse.get(value);
+      const index = reverseTable(jis0208).get(value);
       if (index === undefined) return undefined;
       mode = 2; bytes = [Math.floor(index / 94) + 0x21, index % 94 + 0x21];
     }

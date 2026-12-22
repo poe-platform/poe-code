@@ -36,8 +36,7 @@ test("bundled deshake changes only the selected diagnostic path", async t => {
       assert.equal(result.exitCode, 0, stderr);
       assert.deepEqual(Buffer.from(await readFuseFile(fs, "/out")), expected);
       const csv = new TextDecoder().decode(await readFuseFile(fs, entry.filename));
-      // Wasm preserves signed zero; the native reference build prints positive zero.
-      assert.equal(csv.replaceAll("-0.000000", "0.000000"), fixture.motionCsv);
+      assert.equal(csv, fixture.motionCsv);
       if (firstCsv !== undefined) assert.equal(csv, firstCsv);
       firstCsv = csv;
       const other = fixture.cases.find(candidate => candidate.filename !== entry.filename)!;

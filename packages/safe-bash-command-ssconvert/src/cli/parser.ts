@@ -62,6 +62,8 @@ const scalarNames: Readonly<Record<string, string>> = {
   "merge-to": "merge-to",
   "export-type": "export-type",
   "export-options": "export-options",
+  "replace-text": "replace-text",
+  replacement: "replacement",
   resize: "resize",
   clipboard: "clipboard",
   "export-range": "export-range"

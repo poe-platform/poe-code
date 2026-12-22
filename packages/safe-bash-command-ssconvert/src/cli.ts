@@ -172,6 +172,17 @@ export async function runCommand(
         operation.signal.throwIfAborted();
       }
     };
+    const search = parsed.scalars["replace-text"], replacement = parsed.scalars.replacement;
+    if (search !== undefined || replacement !== undefined) {
+      if (!search || replacement === undefined || output === undefined)
+        throw new SsconvertError("invalid-request", "Text replacement requires --replace-text=NAME, --replacement=TEXT and an output file");
+      if (parsed.action !== "convert" || parsed.flags.length || Object.keys(parsed.arrays).length ||
+        Object.keys(parsed.scalars).some(name => !["replace-text", "replacement", "import-type"].includes(name)))
+        throw new SsconvertError("invalid-request", "Text replacement cannot be combined with conversion options");
+      return await engine.replaceText({ input: request.input, destination: output === "fd://1"
+        ? { kind: "stream", sink: operation.stdout } : { kind: "resource", uri: output }, search, replacement,
+        ...(request.importType === undefined ? {} : { importType: request.importType }) }, diagnosticOperation);
+    }
     const result = parsed.action === "merge" ? await engine.merge({
       ...request, inputs: operands.map((uri) => ({ kind: "resource" as const, uri }))
     }, diagnosticOperation) : await engine.convert(request, diagnosticOperation);

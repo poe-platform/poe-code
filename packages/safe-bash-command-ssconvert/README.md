@@ -15,6 +15,7 @@ flowchart LR
 | Convert XLSX to CSV | `ssconvert budget.xlsx budget.csv` |
 | Convert CSV to XLSX | `ssconvert data.csv data.xlsx`     |
 | Convert ODS to XLSX | `ssconvert report.ods report.xlsx` |
+| Replace exact names in XLSX | `ssconvert --replace-text="Mira Vale" --replacement="Reviewer 7" review.xlsx edited.xlsx` |
 
 ## Use in Safe Bash
 
@@ -29,6 +30,14 @@ console.log(result.stdout);
 ```
 
 ## Behavior and limits
+
+Text replacement preserves the XLSX package and uses case-sensitive whole-name
+matching. It edits hidden cells, rich text, formula string literals, validation
+prompts, comments, authors, document properties, and all print headers and footers.
+Print controls, unrelated formulas, formatting, and unknown package parts remain
+intact. It requires an output file and cannot be combined with conversion or
+recalculation options. The SDK offers the same operation as
+`engine.replaceText({ input, destination, search, replacement }, { signal })`.
 
 Built-in codecs are available without injected options. The default environment is the C locale and UTC; callers can provide codecs and environment bindings. Format and formula support varies by profile, and some conversions retain document models in memory. Retained pages and indexes share the shell’s `maxMemoryBytes` allowance; external filesystem backing is still needed to keep spilled data out of RAM. Import working storage uses `TMPDIR` (relative to the current directory when needed), falling back to the current directory when unset or empty; the SDK’s `workingFiles.directory` takes precedence. XLSX files with embedded OLE/package attachments, XML mappings, or Power Pivot models allow worksheet-cell extraction (for example, to CSV) with loss warnings; saving them back to XLSX fails before replacing output. Embedded payloads are not extracted or fetched.
 

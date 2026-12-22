@@ -39,6 +39,8 @@ export function createSyncSsconvertEvaluator(archive: SynchronousSpreadsheetArch
         parsed.scalars["export-range"] !== undefined ||
         parsed.scalars["export-options"] !== undefined ||
         parsed.scalars["import-encoding"] !== undefined ||
+        parsed.scalars["replace-text"] !== undefined ||
+        parsed.scalars.replacement !== undefined ||
         parsed.operands.length !== 2
       ) {
         return undefined;

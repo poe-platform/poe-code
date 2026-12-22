@@ -75,7 +75,7 @@ export async function retainPdfImage(storage: PagedStorage, image: RetainedImage
   if (image.softEdgeRadius) decoded = await retainSoftEdgePicture(decoded, storage, image, image.softEdgeRadius, signal);
   const reduced = dimensions(decoded.width, decoded.height);
   if (reduced.width !== decoded.width || reduced.height !== decoded.height) decoded = await resamplePdfImage(decoded, storage, reduced, signal);
-  const jpeg = !lossless && decoded.width >= 32 && decoded.height >= 32;
+  let jpeg = !lossless && decoded.width >= 32 && decoded.height >= 32;
   const count = decoded.width * decoded.height, rgb = storage.allocate(count * 3), alpha = storage.allocate(count);
   let transparent = false;
   for (let first = 0; first < count; first += 4096) {
@@ -97,12 +97,32 @@ export async function retainPdfImage(storage: PagedStorage, image: RetainedImage
     if (jpeg) await storage.write(decoded.position + first * 4, bytes);
     await storage.write(rgb + first * 3, colors); await storage.write(alpha + first, mask); await yieldTurn(signal);
   }
-  async function* compressedRgb() {
+  async function* compressedRgb(bitmap?: "color" | "alpha") {
     let offset = 0;
+    let palette = bitmap === "alpha";
     const stream = new ReadableStream<BufferSource>({
       async pull(controller) {
         try {
           signal.throwIfAborted();
+          if (palette) {
+            palette = false;
+            const bytes = new Uint8Array(1024);
+            for (let i = 0; i < 256; i++) bytes.fill(i, i * 4, i * 4 + 3);
+            controller.enqueue(bytes); return;
+          }
+          if (bitmap) {
+            if (offset === count) { controller.close(); return; }
+            const x = offset % decoded.width, y = decoded.height - 1 - Math.floor(offset / decoded.width);
+            const length = Math.min(4096, decoded.width - x), channels = bitmap === "color" ? 3 : 1;
+            const padding = x + length === decoded.width ? (4 - decoded.width * channels % 4) % 4 : 0;
+            const bytes = new Uint8Array(length * channels + padding);
+            bytes.set(await storage.read((bitmap === "color" ? rgb : alpha) + (y * decoded.width + x) * channels, length * channels));
+            for (let i = 0; i < length * channels; i += channels) {
+              if (bitmap === "color") [bytes[i], bytes[i + 2]] = [bytes[i + 2]!, bytes[i]!];
+              else bytes[i] = 255 - bytes[i]!;
+            }
+            offset += length; await yieldTurn(signal); controller.enqueue(bytes); return;
+          }
           if (offset === count * 3) { controller.close(); return; }
           const bytes = await storage.read(rgb + offset, Math.min(16384, count * 3 - offset));
           offset += bytes.length; controller.enqueue(new Uint8Array(bytes));
@@ -120,6 +140,33 @@ export async function retainPdfImage(storage: PagedStorage, image: RetainedImage
     const start = await storage.append(bytes);
     position ||= start; size += bytes.length;
     await yieldTurn(signal);
+  }
+  if (jpeg && signature[0] === 137) {
+    // PDFWriterImpl compares newly encoded JPEGs with a compressed DIB, not
+    // with the final PDF Flate stream. Estimate that bitmap in bounded chunks:
+    // bottom-up BGR rows, four-byte padding, and file/info/compression headers
+    // (14 + 40 + 12), followed by BitmapEx's nine-byte transparency marker.
+    // Alpha uses a separate paletted DIB. CompressionStream and its uncompressed
+    // alpha rows are an estimate, not byte-identical to LO's level-3/RLE codec.
+    let bitmapSize = 14 + 40 + 12 + 9;
+    for (const bitmap of transparent ? ["color", "alpha"] as const : ["color"] as const) {
+      if (bitmap === "alpha") bitmapSize += 14 + 40 + 12;
+      for await (const bytes of compressedRgb(bitmap)) {
+        bitmapSize += bytes.length;
+        await yieldTurn(signal);
+        if (bitmapSize >= size) break;
+      }
+      if (bitmapSize >= size) break;
+    }
+    if (size > bitmapSize) {
+      jpeg = false; position = 0; size = 0;
+      for await (const bytes of compressedRgb()) {
+        signal.throwIfAborted();
+        const start = await storage.append(bytes);
+        position ||= start; size += bytes.length;
+        await yieldTurn(signal);
+      }
+    }
   }
   // JPEG retains the decoded color space; the Flate payload always contains RGB.
   const components = jpeg ? decoded.space === "b-w" || decoded.space === "grey16" ? 1 : decoded.space === "cmyk" ? 4 : 3 : 3;

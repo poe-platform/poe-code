@@ -49,7 +49,8 @@ for (const source of [source10, source95]) for (const quality of [0, 90, 10]) {
         assert.ok(Buffer.from(decoded.data).equals(Buffer.from(decodeJpegImage(source).data)), "preserve decoded pixels");
       } else {
         assert.notDeepEqual(stream.rawBytes, source);
-        assert.notDeepEqual(decoded.data, decodeJpegImage(source).data);
+        // Re-encoding at the same quality can preserve the decoded samples.
+        if (source !== source10 || quality !== 10) assert.notDeepEqual(decoded.data, decodeJpegImage(source).data);
         if (source === source95) assert.ok(stream.rawBytes.length < source.length);
       }
     } finally {await fs.destroy();}

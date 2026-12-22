@@ -1,0 +1,65 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, LibreOffice WASM 24.8.8; recorded 2026-12-18",
+  "cases": [
+    {
+      "kind": "pattern",
+      "lossless": false,
+      "filter": "DCTDecode",
+      "dimensions": [
+        64,
+        40
+      ],
+      "rgbSha256": "29483df6c2c32af6ff59c10090ad9e27874c8385d2a8b0687dd6c7690b2d880d"
+    },
+    {
+      "kind": "solid",
+      "lossless": true,
+      "filter": "FlateDecode",
+      "dimensions": [
+        64,
+        40
+      ],
+      "rgbSha256": "70b9da0d94ef3057cf56671766a8f88c7bfd8853234568d0f9a18f03fb1e0427"
+    },
+    {
+      "kind": "solid",
+      "lossless": false,
+      "filter": "FlateDecode",
+      "dimensions": [
+        64,
+        40
+      ],
+      "rgbSha256": "70b9da0d94ef3057cf56671766a8f88c7bfd8853234568d0f9a18f03fb1e0427"
+    },
+    {
+      "kind": "small",
+      "lossless": true,
+      "filter": "FlateDecode",
+      "dimensions": [
+        16,
+        10
+      ],
+      "rgbSha256": "ddf5dfa433622c6731f309e294417e6732bd1c733ad315adfe20a5c9a8bd8ca5"
+    },
+    {
+      "kind": "small",
+      "lossless": false,
+      "filter": "FlateDecode",
+      "dimensions": [
+        16,
+        10
+      ],
+      "rgbSha256": "ddf5dfa433622c6731f309e294417e6732bd1c733ad315adfe20a5c9a8bd8ca5"
+    },
+    {
+      "kind": "pattern",
+      "lossless": true,
+      "filter": "FlateDecode",
+      "dimensions": [
+        64,
+        40
+      ],
+      "rgbSha256": "2c9876c74ba3d3b4f9c7b2133465a56bbdc7e7a1e6d733bc51df7e90905ae5cd"
+    }
+  ]
+}

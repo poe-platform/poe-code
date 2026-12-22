@@ -8185,6 +8185,9 @@ export class Runtime {
                   const option = options.get(name);
                   if (option) option.enabled = enabled;
                 }
+                // Restore these after posix, whose setter can enable both flags.
+                state.inherit_errexit = state.localSetOptions.get("inherit_errexit")!;
+                state.expand_aliases = state.localSetOptions.get("expand_aliases")!;
               }
               state.localSetOptions = callerSetOptions;
               localRestorations.delete(localFrame);
@@ -11496,7 +11499,12 @@ export class Runtime {
       for (let declarationIndex = 0; declarationIndex < declarationArgs.length; declarationIndex++) {
         const arg = declarationArgs[declarationIndex]!;
         if (command === "local" && arg === "-") {
-          state.localSetOptions = new Map([...shellOptions(state, true)].map(([name, option]) => [name, option.enabled]));
+          state.localSetOptions = new Map([
+            ...[...shellOptions(state, true)].map(([name, option]): [string, boolean] => [name, option.enabled]),
+            // Bash local - also saves these flags, but not other shopt options.
+            ["inherit_errexit", !!state.inherit_errexit],
+            ["expand_aliases", !!state.expand_aliases],
+          ]);
           continue;
         }
         const match = /^([a-zA-Z_][a-zA-Z_0-9]*)(?:\+?=(.*))?$/su.exec(arg);

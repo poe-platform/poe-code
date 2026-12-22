@@ -1062,7 +1062,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       let name = await attribute(element, "style-name", 4096), remaining = styleCount + 1;
       const imageMargins = await margins(name);
       const padding = presentation ? {} : await margins(name, "padding");
-      const framePadding = Object.values(padding).some(value => value !== 0) ? padding : undefined;
+      // Transformed Draw pictures use text-box padding, not Writer bitmap insets.
+      const transform = await attribute(element, "transform", 4096);
+      const framePadding = !transform && Object.values(padding).some(value => value !== 0) ? padding : undefined;
       let frameBorders: OdpCellBorders = {};
       let mirror: string | undefined, clip: string | undefined, mode: string | undefined, shadow: string | undefined;
       let blue = 0, gamma = 1, firstStyle = true;
@@ -1101,7 +1103,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const tone = odtPictureTone(style.luminance, style.contrast, style.green, style.red);
         if (tone) picture = await retainOdtPictureTone(storage, resource, tone, signal);
       }
-      const rotation = presentation ? 0 : odtImageRotation(placement, imageMargins, await attribute(element, "transform", 4096));
+      const rotation = presentation ? 0 : odtImageRotation(placement, imageMargins, transform);
       if (inline) {
         const payload = new TextEncoder().encode(JSON.stringify({...picture, uri: inline.uri, softEdgeRadius, drawGlow, drawShadow, colorInversion, ...placement, rotation, crop, margins: imageMargins, flipHorizontal, colorMode, opacity, blue, gamma, frameShadow, framePadding, frameBorders: Object.keys(frameBorders).length ? frameBorders : undefined}));
         const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);

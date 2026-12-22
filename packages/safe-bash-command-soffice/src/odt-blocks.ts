@@ -338,7 +338,10 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
       if (softEdgeRadius) decoded = softEdgePicture(decoded, placement, softEdgeRadius);
       imageBytes = encodePngImage(decoded);
     }
-    const rotation = word ? odtImageRotation(placement, properties.imageMargins, attribute(element, "transform")) : 0;
+    const transform = attribute(element, "transform");
+    // Draw text-box padding does not inset the bitmap in a transformed picture.
+    if (transform) properties.framePadding = undefined;
+    const rotation = word ? odtImageRotation(placement, properties.imageMargins, transform) : 0;
     return {kind: "image", imageOpacity, imageBytes, ...(crop ? {crop} : {}), ...properties, ...placement, rotation};
   };
   const stylesByName = styles;

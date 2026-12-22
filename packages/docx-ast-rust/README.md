@@ -28,7 +28,9 @@ Create editable Word documents with explicit styles, heading hierarchy, tables,
 numbering, links and embedded images from `document-ast-rust` content.
 `math::write` converts TeX expressions into editable Office Math for
 `Inline::RawOpenXml`, including scripts, sums, products, integrals, fractions and
-square roots. Unsupported commands and malformed expressions return an error. No Word
+square roots, rectangular `matrix` environments and `\left`/`\right` delimiters.
+Matrix cells retain nested fractions, scripts and matrices. Unsupported commands,
+unequal row lengths and malformed expressions return an error. No Word
 installation, shell, browser or network service is required.
 
 `to_package_async(document, creator)` accepts optional creator text for the core properties.

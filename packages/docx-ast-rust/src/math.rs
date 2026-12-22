@@ -5,7 +5,7 @@ use super::{xml, yield_now};
 /// a misleading plain-text equation or incomplete package.
 pub async fn write(source: &str, display: bool) -> Result<String, String> {
     let mut parser = Parser { rest: source };
-    let body = parser.expression(false, 0).await?;
+    let body = parser.expression(End::Input, 0).await?;
     let math = format!("<m:oMath>{body}</m:oMath>");
     Ok(if display {
         format!("<m:oMathPara>{math}</m:oMathPara>")
@@ -17,13 +17,20 @@ pub async fn write(source: &str, display: bool) -> Result<String, String> {
 struct Parser<'a> {
     rest: &'a str,
 }
+#[derive(Clone, Copy, PartialEq)]
+enum End {
+    Input,
+    Group,
+    Delimiter,
+    Cell,
+}
 impl Parser<'_> {
     fn take(&mut self) -> Option<char> {
         let c = self.rest.chars().next()?;
         self.rest = &self.rest[c.len_utf8()..];
         Some(c)
     }
-    async fn expression(&mut self, grouped: bool, depth: usize) -> Result<String, String> {
+    async fn expression(&mut self, end: End, depth: usize) -> Result<String, String> {
         if depth > 64 {
             return Err("Math nesting limit exceeded".into());
         }
@@ -31,20 +38,109 @@ impl Parser<'_> {
         loop {
             self.rest = self.rest.trim_start();
             if self.rest.is_empty() {
-                return if grouped {
-                    Err("Unclosed math group".into())
-                } else {
+                return if end == End::Input {
                     Ok(out)
+                } else {
+                    Err("Unclosed math expression".into())
                 };
             }
             if self.rest.starts_with('}') {
-                if !grouped {
+                if end != End::Group {
                     return Err("Unexpected math group end".into());
                 }
                 self.take();
                 return Ok(out);
             }
+            if end == End::Cell
+                && (self.rest.starts_with('&')
+                    || self.rest.starts_with("\\\\")
+                    || self.command("end"))
+                || end == End::Delimiter && self.command("right")
+            {
+                return Ok(out);
+            }
             out.push_str(&self.term(depth).await?);
+        }
+    }
+    fn command(&self, name: &str) -> bool {
+        self.rest
+            .strip_prefix('\\')
+            .and_then(|rest| rest.strip_prefix(name))
+            .is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_alphabetic()))
+    }
+    fn delimiter(&mut self) -> Result<String, String> {
+        self.rest = self.rest.trim_start();
+        let c = self.take().ok_or("Missing math delimiter")?;
+        match c {
+            '.' => Ok(String::new()),
+            '(' | ')' | '[' | ']' | '|' | '‖' | '⟨' | '⟩' | '⌊' | '⌋' | '⌈' | '⌉' => {
+                Ok(c.to_string())
+            }
+            '\\' => {
+                for (name, value) in [
+                    ("{", "{"),
+                    ("}", "}"),
+                    ("Vert", "‖"),
+                    ("langle", "⟨"),
+                    ("rangle", "⟩"),
+                    ("lfloor", "⌊"),
+                    ("rfloor", "⌋"),
+                    ("lceil", "⌈"),
+                    ("rceil", "⌉"),
+                ] {
+                    if let Some(rest) = self.rest.strip_prefix(name)
+                        && (!name.starts_with(|c: char| c.is_ascii_alphabetic())
+                            || !rest.starts_with(|c: char| c.is_ascii_alphabetic()))
+                    {
+                        self.rest = rest;
+                        return Ok(value.into());
+                    }
+                }
+                Err("Unsupported math delimiter".into())
+            }
+            _ => Err("Unsupported math delimiter".into()),
+        }
+    }
+    async fn matrix(&mut self, depth: usize) -> Result<String, String> {
+        self.rest = self.rest.trim_start();
+        self.rest = self
+            .rest
+            .strip_prefix("{matrix}")
+            .ok_or("Unsupported math environment")?;
+        let mut out = String::from("<m:m><m:mr>");
+        let mut columns = None;
+        let mut cells = 0;
+        loop {
+            yield_now().await;
+            let body = Box::pin(self.expression(End::Cell, depth + 1)).await?;
+            out.push_str(&format!("<m:e>{body}</m:e>"));
+            cells += 1;
+            if self.rest.starts_with('&') {
+                self.take();
+                continue;
+            }
+            if columns.is_some_and(|columns| columns != cells) {
+                return Err("Inconsistent math matrix columns".into());
+            }
+            columns = Some(cells);
+            cells = 0;
+            out.push_str("</m:mr>");
+            if let Some(rest) = self.rest.strip_prefix("\\\\") {
+                self.rest = rest;
+                out.push_str("<m:mr>");
+            } else {
+                self.rest = self
+                    .rest
+                    .strip_prefix("\\end")
+                    .ok_or("Missing math matrix end")?
+                    .trim_start();
+                self.rest = self
+                    .rest
+                    .strip_prefix("{matrix}")
+                    .ok_or("Mismatched math matrix end")?;
+                out.push_str("</m:m>");
+                return Ok(out);
+            }
         }
     }
     async fn term(&mut self, depth: usize) -> Result<String, String> {
@@ -84,7 +180,13 @@ impl Parser<'_> {
             *slot = Some(self.atom(depth + 1).await?);
         }
         if let Some((_, symbol)) = nary {
-            let body = if self.rest.is_empty() || self.rest.starts_with('}') {
+            let body = if self.rest.is_empty()
+                || self.rest.starts_with('}')
+                || self.rest.starts_with('&')
+                || self.rest.starts_with("\\\\")
+                || self.command("end")
+                || self.command("right")
+            {
                 String::new()
             } else {
                 Box::pin(self.term(depth + 1)).await?
@@ -121,8 +223,8 @@ impl Parser<'_> {
         self.rest = self.rest.trim_start();
         let c = self.take().ok_or("Missing math argument")?;
         let text = match c {
-            '{' => return Box::pin(self.expression(true, depth + 1)).await,
-            '}' | '^' | '_' => return Err("Missing math argument".into()),
+            '{' => return Box::pin(self.expression(End::Group, depth + 1)).await,
+            '}' | '^' | '_' | '&' => return Err("Missing math argument".into()),
             '\\' => {
                 let end = self
                     .rest
@@ -138,6 +240,14 @@ impl Parser<'_> {
                     let command = &self.rest[..end];
                     self.rest = &self.rest[end..];
                     match command {
+                        "begin" => return self.matrix(depth).await,
+                        "left" => {
+                            let open = self.delimiter()?;
+                            let body = Box::pin(self.expression(End::Delimiter, depth + 1)).await?;
+                            self.rest = self.rest.strip_prefix("\\right").ok_or("Missing right math delimiter")?;
+                            let close = self.delimiter()?;
+                            return Ok(format!("<m:d><m:dPr><m:begChr m:val=\"{}\"/><m:endChr m:val=\"{}\"/></m:dPr><m:e>{body}</m:e></m:d>", xml(&open).await, xml(&close).await));
+                        }
                         "frac" => {
                             let num = Box::pin(self.atom(depth + 1)).await?;
                             let den = Box::pin(self.atom(depth + 1)).await?;

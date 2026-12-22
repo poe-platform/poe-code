@@ -776,12 +776,36 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       let pageField: false | "PAGE" | "NUMPAGES" = false;
       let pageFieldFormat: string | undefined;
       let fieldEnd: typeof fields.document;
+      let dropdownDisplay: SofficeSnapshot | undefined;
       if (name === "instrText") { fields.addInstruction(await fieldValue(run.body, false)); continue; }
       if (name === "fldChar") {
         const type = await fieldValue(await xml.attribute(run, "fldCharType"));
         if (documentBlocks?.preserveTextCase && (type === "separate" || type === "end")) fieldEnd = fields.indexEntry;
         const previous = fields.document ?? (type === "end" ? fields.stringAssignment : undefined);
         pageField = fields.marker(type, run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
+        if (pdf && type === "separate" && fields.dropdown !== undefined && !fields.suppress) {
+          // Read only this field's metadata; retain only the selected entry,
+          // streaming its decoded value through the existing bounded storage.
+          for await (const begin of xml.elements(fields.dropdown, run.first, ["fldChar"])) {
+            for await (const data of xml.elements(begin.open + 1, begin.end, ["ffData"])) {
+              for await (const list of xml.elements(data.open + 1, data.end, ["ddList"])) {
+                let selected = 0;
+                for await (const result of xml.elements(list.open + 1, list.end, ["result"], true))
+                  selected = Number(await fieldValue(await xml.attribute(result, "val")));
+                if (!Number.isSafeInteger(selected) || selected < 0) continue;
+                let index = 0;
+                for await (const entry of xml.elements(list.open + 1, list.end, ["listEntry"], true)) {
+                  if (index++ !== selected) continue;
+                  const value = await xml.attribute(entry, "val");
+                  if (value) dropdownDisplay = await retain(xml.xml.value(value, true));
+                  break;
+                }
+              }
+            }
+            break;
+          }
+          if (dropdownDisplay) fields.suppress = true;
+        }
         if (documentBlocks?.preserveTextCase && type === "separate" && !previous && fields.document?.name === "variable-set" && fields.document.value === "")
           setCacheStart = run.end + 1;
         if (type === "end" && previous?.name === "variable-set" && !fields.document && setCacheStart !== undefined) {
@@ -827,7 +851,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (type === "end" && (previous?.name === "form-text" || previous?.name === "text-input") && !fields.document && documentBlocks) { fieldEnd = previous; formText = true; }
         pageFieldFormat = fields.numberFormat;
         if (!documentBlocks && pageField === "NUMPAGES") { fields.suppress = false; pageField = false; }
-        if (!pageField && !fieldEnd) continue;
+        if (!pageField && !fieldEnd && !dropdownDisplay) continue;
       } else if (fields.suppress) continue;
       if (name === "fldSimple") {
         const field = docxPageInstruction(await fieldValue(await xml.attribute(run, "instr")));
@@ -860,7 +884,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       let span: SofficeSnapshot | undefined;
       let customMark: DocxNoteLabel | undefined;
       // Resolve each conditional once before PDF measurement; editable/text exports keep the cache.
-      if (documentField?.name === "alphabetical-index-mark") { span = {position: 0, size: 0}; indexMark = true; }
+      if (dropdownDisplay) span = dropdownDisplay;
+      else if (documentField?.name === "alphabetical-index-mark") { span = {position: 0, size: 0}; indexMark = true; }
       else if (documentField?.name === "variable-set") { span = {position: 0, size: 0}; hiddenAssignment = true; }
       else if (pdfStringReferences && documentField?.name === "variable-get") {
         if (evaluatedReference === documentField.id) continue;
@@ -956,7 +981,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       // the text range so surrounding runs keep their paragraph and styles.
       if (documentBlocks && !table && name === "br" && ["page", "column"].includes(await fieldValue(await xml.attribute(run, "type")) ?? "")) continue;
       if (plainText && name === "br" && await fieldValue(await xml.attribute(run, "type")) === "page") pageBreaks++;
-      const inherited = (fieldEnd || name === "t" || table && (name === "br" || name === "cr") || math || resolveNotes.has(name)) ? await runProperties?.runs.get(BigInt(run.name.start)) ?? 0n : 0n;
+      const inherited = (dropdownDisplay || fieldEnd || name === "t" || table && (name === "br" || name === "cr") || math || resolveNotes.has(name)) ? await runProperties?.runs.get(BigInt(run.name.start)) ?? 0n : 0n;
       const caps = Boolean(inherited & 1n) && !resolveNotes.has(name);
       // Editable block writers serialize caps as formatting. PDF and text
       // projections still need display letters; other field policies stay separate.

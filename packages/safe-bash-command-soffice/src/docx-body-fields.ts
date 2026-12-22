@@ -413,6 +413,11 @@ export class DocxBodyFields {
   private id = 0;
   private fixed = false;
 
+  get dropdown(): number | undefined {
+    return this.depth === 1 && this.result && this.instruction.length <= 256
+      && this.instruction.trim().toUpperCase() === "FORMDROPDOWN" ? this.id : undefined;
+  }
+
   get indexEntry(): Extract<DocxDocumentField, {name: "alphabetical-index-mark"}> | undefined {
     const key = this.depth === 1 && !this.result ? docxIndexInstruction(this.instruction) : undefined;
     return key === undefined ? undefined : {name: "alphabetical-index-mark", id: this.id, fixed: false, key};

@@ -11097,6 +11097,12 @@ export function evalSyncFfmpeg(
         const modes: Record<string, string> = { "-1": "auto", "0": "disabled", "1": "make_non_negative", "2": "make_zero" };
         avoidNegativeTs = modes[value] ?? value;
         if (!["auto", "disabled", "make_non_negative", "make_zero"].includes(avoidNegativeTs)) throw new Error("Invalid avoid_negative_ts");
+      } else if (arg === "-muxpreload") {
+        const value = args[++i];
+        if (!value?.trim() || !Number.isFinite(Number(value)) || i < lastInputIndex) {
+          throw new Error("Invalid muxpreload: expected seconds before an output");
+        }
+        // Headerless output has no muxer scheduling to preload.
       } else if (arg === "-muxdelay") {
         const value = args[++i];
         muxDelay = value?.trim() ? Number(value) : NaN;
@@ -13425,6 +13431,13 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             const value = parseHlsDuration(args[++i] ?? "");
             const beforeInput = i < lastInputIndex;
             if (!Number.isFinite(value) || (arg === "-itsoffset" ? !beforeInput : beforeInput)) {
+          } else if (arg === "-muxpreload") {
+            const value = args[++i];
+            if (!value?.trim() || !Number.isFinite(Number(value)) || i < lastInputIndex) {
+              await writeBytes(context.stderr, encodeUtf8("ffmpeg: Invalid muxpreload: expected seconds before an output\n"), context.signal);
+              return { exitCode: 1 };
+            }
+            // Headerless output has no muxer scheduling to preload.
               await writeBytes(context.stderr, encodeUtf8(`ffmpeg: invalid ${arg} duration or placement\n`), context.signal);
               return { exitCode: 1 };
             }

@@ -327,7 +327,10 @@ export class AwkRuntime {
       else if (name === "FIELDWIDTHS" && !this.program.compatibility) this.fpatActive = false;
       else if (name === "FPAT" && !this.program.compatibility) this.fpatActive = true;
       else if (name === "IGNORECASE") this.ignoreCase = !this.program.compatibility && truth(owned);
-      else if (name === "RS") this.rsText = this.asText(owned);
+      else if (name === "RS") {
+        this.rsText = this.asText(owned);
+        if (this.rsText.length > 1) this.inspection?.extension("multicharacter value of `RS' is a gawk extension");
+      }
       else if (name === "CONVFMT") this.convfmtText = this.asText(owned);
       else if (name === "NR") { this.nrCount = count!; this.nrDirty = false; }
       else if (name === "FNR") { this.fnrCount = count!; this.fnrDirty = false; }
@@ -409,7 +412,7 @@ export class AwkRuntime {
     if (name === "SYMTAB" && !this.program.compatibility) throw new ProgramError("cannot assign a scalar to array 'SYMTAB'");
     const valNum = (n | 0) === n && (n !== 0 || 1 / n > 0) ? (n | 0) : n;
     const store = this.store(name);
-    if ((name === "NF" || name === "NR" || name === "FNR" || name === "FS" || name === "FIELDWIDTHS" || name === "FPAT" || name === "IGNORECASE") && store === this.variables) {
+    if ((name === "NF" || name === "NR" || name === "FNR" || name === "FS" || name === "RS" || name === "FIELDWIDTHS" || name === "FPAT" || name === "IGNORECASE") && store === this.variables) {
       const val = numeric(valNum);
       this.set(name, val);
       return val;
@@ -419,10 +422,7 @@ export class AwkRuntime {
     this.retention.admit(textSize(existing), 0);
     const box = numeric(valNum);
     store.set(name, box);
-    if (store === this.variables) {
-      if (name === "RS") this.rsText = this.asText(box);
-      else if (name === "CONVFMT") this.convfmtText = this.asText(box);
-    }
+    if (store === this.variables && name === "CONVFMT") this.convfmtText = this.asText(box);
     return box;
   }
   private array(name: string): AwkArray {

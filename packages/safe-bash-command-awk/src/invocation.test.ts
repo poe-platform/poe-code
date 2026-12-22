@@ -71,6 +71,50 @@ test("lint diagnoses extensions and fatal lint prevents all effects", async () =
   assert.equal((await run(["--lint=no-ext", source])).stderr, "");
 });
 
+// GNU awk 5.2.1: diagnose multicharacter RS when it is assigned, before input.
+for (const assignment of ['RS="bc"', 'RS=substr("abcd",2,2)', 'RS=9; RS++']) {
+  test(`lint diagnoses a multicharacter RS once: ${assignment}`, async () => {
+    const source = `BEGIN { ${assignment}; RS="bc" } { print NR,$0 }`;
+    const result = await run(["--lint", source], { stdin: "ab\ncd\n" });
+    assert.deepEqual(result, {
+      exitCode: 0, stdout: "1 ab\ncd\n\n",
+      stderr: "awk: warning: multicharacter value of `RS' is a gawk extension\n", files: {},
+    });
+  });
+
+  test(`fatal lint stops at a multicharacter RS assignment: ${assignment}`, async () => {
+    const source = `BEGIN { ${assignment}; print "wrong" > "/effect" } { print NR,$0 }`;
+    const result = await run(["--lint=fatal", source], { stdin: "ab\ncd\n" });
+    assert.equal(result.exitCode, 2);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /multicharacter value of `RS' is a gawk extension/);
+    assert.deepEqual(result.files, {});
+  });
+}
+
+for (const flags of [[], ["--lint=no-ext"], ["--lint=invalid"]]) {
+  test(`multicharacter RS stays quiet without extension lint: ${flags.join(" ")}`, async () => {
+    assert.deepEqual(await run([...flags, 'BEGIN { RS="bc" } { print NR,$0 }'], { stdin: "ab\ncd\n" }), {
+      exitCode: 0, stdout: "1 ab\ncd\n\n", stderr: "", files: {},
+    });
+  });
+}
+
+for (const separator of ["", "c"]) {
+  test(`fatal lint accepts portable RS ${JSON.stringify(separator)}`, async () => {
+    assert.deepEqual(await run(["--lint=fatal", `BEGIN { RS="${separator}"; print "ok" }`]), {
+      exitCode: 0, stdout: "ok\n", stderr: "", files: {},
+    });
+  });
+}
+
+test("RS lint diagnostics respect the text buffer limit", async () => {
+  const result = await run(["--lint", 'BEGIN { RS="bc" }'], { limits: { maxBufferBytes: 60 } });
+  assert.equal(result.exitCode, 2);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /text buffer limit exceeded/);
+});
+
 for (const flag of ["--bignum", "-M"]) test(`${flag} explicitly reports the build's lack of MPFR`, async () => {
   const result = await run([flag, "BEGIN { print 1+2 }"]);
   // GNU awk builds without MPFR warn and continue with binary64 arithmetic.

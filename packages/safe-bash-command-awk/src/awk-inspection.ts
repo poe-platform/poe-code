@@ -27,6 +27,12 @@ export class AwkInspection {
     this.warnings.add(this.budget.check(message));
   }
 
+  extension(message: string): void {
+    if (this.options.lint !== "all" && this.options.lint !== "fatal") return;
+    if (this.options.lint === "fatal") throw new ProgramError(message);
+    this.warnings.add(this.budget.check(message));
+  }
+
   async observe(statement: Statement, phase: string, variables: ReadonlyMap<string, Value>, locals?: ReadonlyMap<string, Value>, depth = 0): Promise<void> {
     await this.debuggerSession?.observe(statement, variables, locals, depth);
     if (this.options.profile !== undefined) this.counts.set(statement, (this.counts.get(statement) ?? 0) + 1);

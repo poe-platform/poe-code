@@ -15,12 +15,18 @@ export function parseMovie(argument: string) {
   let path = "";
   let format: string | undefined;
   let selector = "v:0";
+  let loop = 1;
   let seekPoint = 0;
   for (const [index, option] of options.entries()) {
     const equals = option.indexOf("=");
     const key = equals < 0 ? ["filename", "format_name", "stream_index", "seek_point"][index] : option.slice(0, equals);
     const value = equals < 0 ? option : option.slice(equals + 1);
-    if (key === "filename") path = value;
+    if (key === "loop") {
+      loop = Number(value);
+      if (!value.trim() || !Number.isInteger(loop) || loop < 1 || loop > 2147483647) {
+        throw new Error("movie: loop requires a finite positive integer");
+      }
+    } else if (key === "filename") path = value;
     else if (key === "format_name" || key === "f") format = value || undefined;
     else if (key === "seek_point" || key === "sp") {
       seekPoint = Number(value);
@@ -45,5 +51,5 @@ export function parseMovie(argument: string) {
   }
   // Movie reads only the command's virtual filesystem, never protocols or stdin.
   if (!path || path.includes(":") || path === "-") throw new Error("movie: expected a local virtual filename");
-  return { path, format, selector, seekPoint };
+  return { path, format, selector, loop, seekPoint };
 }

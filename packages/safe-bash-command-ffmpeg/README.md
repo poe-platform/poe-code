@@ -12,6 +12,7 @@ flowchart LR
 
 | Task                      | Use                                                     |
 | ------------------------- | ------------------------------------------------------- |
+| Replay a virtual movie from a seek point | `-filter_complex "movie=filename=/in:f=yuv4mpegpipe:sp=0.5:loop=2[v]" -map "[v]" -fps_mode passthrough` repeats the selected suffix twice, keeping its original timestamps on every pass. `loop` must be a finite positive integer; all passes share the resource limits. |
 | Select a video from a virtual file | `-filter_complex "movie=filename=/clip.nut:f=nut:si=1:dec_threads=2,showinfo[v]" -map "[v]"` selects stream index 1 without requiring `-i`. Supports `stream_index`/`si`, escaped video ordinals through `streams`/`s`, and `format_name`/`f`. |
 | Reconstruct a grayscale logo area | `-vf "delogo=x=3:y=3:w=6:h=5:show=1"` blends samples from the surrounding edges and draws a black outline inside the rectangle. Use `show=0` (the default) to hide the outline; exterior pixels and frame timing stay unchanged. Requires 8-bit grayscale and a one-pixel margin around the rectangle. |
 | Visualize quantization blocks | `-vf "qp=8+4*x,codecview=qp=1"` paints both YUV420P chroma planes from QP values in 16×16 luma blocks and preserves luma. `qp` also accepts `y`, `w`, `h`, `known`, and the incoming `qp`; without QP data, `codecview=qp=1` leaves pixels unchanged. |

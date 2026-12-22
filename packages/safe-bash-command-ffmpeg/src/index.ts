@@ -11615,6 +11615,7 @@ function inputTrackEnabled(track: MediaTrack, input: InputSpec): boolean {
 }
 
 interface InputSpec {
+  readonly movieLoop?: number;
   readonly movieSeekPoint?: number;
   readonly stripAudio: boolean;
   readonly stripVideo: boolean;
@@ -13944,7 +13945,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
           }
           const source = parseMovie(parseFilterChain(graph.slice(0, end))[0]!.slice(6));
           const inputIndex = inputs.length;
-          inputs.push({ path: source.path, format: source.format, movieSeekPoint: source.seekPoint,
+          inputs.push({ path: source.path, format: source.format, movieLoop: source.loop, movieSeekPoint: source.seekPoint,
             timestampScales: [], displayTransforms: [], autorotate: true,
             stripAudio: false, stripVideo: false, stripSubtitles: false, stripData: false });
           const tail = graph.slice(end);
@@ -14751,6 +14752,26 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 doc = { ...doc, tracks: doc.tracks.map(track => ({ ...track,
                   codecDescriptions: track.codecDescriptions.map(codec => codec.formatFourCC === "Y800"
                     ? { ...codec, codecName: "rawvideo", pixFmt: "gray" } : codec) })) };
+              }
+              if (inp.movieLoop && inp.movieLoop > 1) {
+                doc = { ...doc, tracks: await mapWork(doc.tracks, async track => {
+                  if (track.type !== "video") return track;
+                  const frames = await ensureDecodedFrames(track, doc.timescale, budget, context.signal);
+                  const count = frames.length * inp.movieLoop!;
+                  budget.checkSamples(count);
+                  budget.allocateMemory(count * 8);
+                  const repeated: MediaVideoFrame[] = [];
+                  for (let pass = 0; pass < inp.movieLoop! && frames.length; pass++) {
+                    for (const frame of frames) {
+                      await yieldTurn(context.signal);
+                      context.signal.throwIfAborted();
+                      budget.checkCpu();
+                      if (pass > 0) budget.recordFrame(frame.width, frame.height);
+                      repeated.push(frame);
+                    }
+                  }
+                  return { ...track, samples: [], decodedVideoFrames: repeated };
+                }, context.signal) };
               }
               if (!dumpedInputs.has(inp)) {
                 if (logLevel >= 16 && doc.demuxErrors?.length) {

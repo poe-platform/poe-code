@@ -6,7 +6,7 @@ import { docxFontFamilies, docxRunFont } from "./docx-run-font.js";
 
 /** The RTF compatibility grammar requests bytes and group state from its caller. */
 export type RtfTextStep =
-  | { readonly kind: "footnote-start"; readonly id: number }
+  | { readonly kind: "footnote-start"; readonly id: number; readonly noteKind: "footnote" | "endnote" }
   | { readonly kind: "footnote-text"; readonly value: string }
   | { readonly kind: "footnote-paragraph" }
   | { readonly kind: "footnote-end" }
@@ -54,7 +54,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   let unicodeFallback = 1, skip = 0, storyDepth = 0;
   let noteDepth = 0, noteCount = 0, noteStarted = false, endnote = false, noteText = "", noteParagraphs = 0;
   function* startNote(): Generator<RtfTextStep, void, number | undefined> {
-    if (!noteStarted) { yield {kind: "footnote-start", id: ++noteCount}; noteStarted = true; }
+    if (!noteStarted) { yield {kind: "footnote-start", id: ++noteCount, noteKind: endnote ? "endnote" : "footnote"}; noteStarted = true; }
   }
   function* flushNote(): Generator<RtfTextStep, void, number | undefined> {
     if (noteText) { yield {kind: "footnote-text", value: noteText}; noteText = ""; }
@@ -137,7 +137,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     }
     if (uriInstructionDepth) { if (instructionDepth && instruction.length < 128) instruction += value; yield* instructionText(value); return; }
     if (noteDepth) {
-      if (endnote) return;
+      if (endnote && editable !== "docx") return;
       yield* startNote();
       if (paragraphEnd) { yield* flushNote(); noteParagraphs++; return; }
       while (noteParagraphs) { yield {kind: "footnote-paragraph"}; noteParagraphs--; }
@@ -215,7 +215,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     } else if (byte === 125) {
       let completedRuby: ReturnType<typeof rtfRubyInstruction>;
       if (noteDepth && depth === noteDepth) {
-        if (!endnote) {
+        if (!endnote || editable === "docx") {
           yield* startNote(); yield* flushNote();
           while (noteParagraphs > 1) { yield {kind: "footnote-paragraph"}; noteParagraphs--; }
           yield {kind: "footnote-end"};
@@ -349,7 +349,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         }
         if (noteDepth && word === "ftnalt") {
           if (noteStarted) throw new Error("Invalid RTF endnote destination");
-          endnote = true; hidden = true;
+          endnote = true; hidden = editable !== "docx";
         }
         if (word === "generator") { generatorDepth = depth; generatorPrefix = ""; hidden = true; }
         if (!hidden && (word === "dntblnsbdb" || word === "stshfdbch" && hasParameter && parameter !== 31505)) longerSpaceSequence = false;

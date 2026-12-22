@@ -8,7 +8,7 @@ import { docxMetadata, docxTabMetadata, docxDocumentPrefix, docxDocumentSuffix, 
 import { docxNoteHighlightColors } from "./docx-highlight.js";
 import { docxPageDimension } from "./docx-page-size.js";
 import { rtfDocxStories } from "./rtf-docx-stories.js";
-import {docxFootnotesMetadata} from "./rtf-docx-footnotes.js";
+import {docxNotesMetadata} from "./rtf-docx-notes.js";
 
 /** XML and ZIP records remain in the same caller-owned backing as their text. */
 export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBlocks, snapshot: RetainedTextSnapshot, signal: AbortSignal): Promise<ZipSealedArchive> {
@@ -23,8 +23,8 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
   const metadata: Record<string, string> = {...hasTabs ? docxTabMetadata : docxMetadata};
   const stories = await text.sectionStories?.(snapshot.firstBlock) ?? text.stories;
   const storyReferences = rtfDocxStories(stories, metadata);
-  const footnotes = await text.footnotesPart?.(snapshot);
-  if (footnotes) docxFootnotesMetadata(metadata);
+  const notes = {footnote: await text.notePart?.(snapshot, "footnote"), endnote: await text.notePart?.(snapshot, "endnote")};
+  for (const kind of ["footnote", "endnote"] as const) if (notes[kind]) docxNotesMetadata(metadata, kind);
   const relationships = metadata["word/_rels/document.xml.rels"];
   delete metadata["word/_rels/document.xml.rels"];
   let linkCount = 0, imageCount = 0;
@@ -64,13 +64,13 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
               // Consume text and image spans together, including placeholders that
               // cross a storage-page boundary. No cell text or media is buffered.
               while (run && !run.done) {
-                const {image, noteId, start: from, length} = run.value;
+                const {image, noteId, noteKind, start: from, length} = run.value;
                 if (!image && !noteId) {run = await styles!.next(); continue;}
                 if (from >= offset + bytes.length) break;
                 const before = Math.max(start, from - offset);
                 yield encoder.encode(escape(decoder.decode(bytes.subarray(start, before), {stream: true})).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">').replaceAll("\t", '</w:t><w:tab/><w:t xml:space="preserve">'));
                 if (from >= offset && noteId) {
-                  yield encoder.encode(escape(decoder.decode()) + `</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="${noteId}"/></w:r><w:r><w:t xml:space="preserve">`);
+                  yield encoder.encode(escape(decoder.decode()) + `</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:${noteKind}Reference w:id="${noteId}"/></w:r><w:r><w:t xml:space="preserve">`);
                 } else if (from >= offset && image) {
                   const id = ++imageCount;
                   await images.set(BigInt(id * 2), BigInt(image.position));
@@ -123,7 +123,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
           if (uri) yield encoder.encode("</w:hyperlink>");
           pageField = undefined; uri = undefined;
           if (run.noteId) {
-            yield encoder.encode(`<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="${run.noteId}"/></w:r>`);
+            yield encoder.encode(`<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:${run.noteKind}Reference w:id="${run.noteId}"/></w:r>`);
             continue;
           }
           yield encoder.encode(`<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:ddList><w:result w:val="${run.dropdown!.selection}"/>`);
@@ -208,12 +208,15 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
     }
     yield encoder.encode(docxDocumentSuffix);
   })(), signal, {metadata, documentPath: "word/document.xml", resources: (async function* () {
-    if (footnotes) yield {name: "word/footnotes.xml", source: (async function* () {
-      for (let offset = 0; offset < footnotes.size; offset += 16384) {
-        signal.throwIfAborted();
-        yield await storage.read(footnotes.position + offset, Math.min(16384, footnotes.size - offset));
-      }
-    })()};
+    for (const kind of ["footnote", "endnote"] as const) {
+      const part = notes[kind];
+      if (part) yield {name: `word/${kind}s.xml`, source: (async function* () {
+        for (let offset = 0; offset < part.size; offset += 16384) {
+          signal.throwIfAborted();
+          yield await storage.read(part.position + offset, Math.min(16384, part.size - offset));
+        }
+      })()};
+    }
     if (!relationships && !linkCount && !imageCount) return;
     yield {name: "word/_rels/document.xml.rels", source: (async function* () {
       yield encoder.encode((relationships ?? '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>').replace("</Relationships>", ""));

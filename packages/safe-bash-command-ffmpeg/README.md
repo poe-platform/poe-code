@@ -287,6 +287,8 @@ Video transitions support the 58 built-in `xfade` effects and `transition=custom
 
 MP3 output accepts `-b:a 192k` for fixed bitrate, bounded by the MPEG version's supported rates. It accepts `-q:a` (or `-qscale:a` or `-aq`) for libmp3lame variable bitrate quality: 0 is highest quality and 9 is lowest, with fractional values supported. Quality takes precedence over fixed bitrate when both are supplied. These options work with the default MP3 encoder or explicit `-c:a libmp3lame` and apply only to the next output.
 
+Use `-q:0 2.5` (or `-qscale:0 2.5`) to select quality by absolute output stream index after mapping. The last matching quality option applies, and quality options reset for each output file.
+
 `-map 0:V` selects video without attached pictures or timed thumbnails; `-map 0:v` includes them. `-map 0:V:0` selects the first video after excluding pictures. Add `?` to ignore a map with no matching streams.
 
 For a single video output stream, `-c:v:0` and `-codec:v:0` select its codec, including `copy` to preserve packets. The last matching codec option wins; unmatched video ordinals leave the selection unchanged. Indexed codec options with multiple mapped video outputs fail explicitly. Frame-rate modes accept output stream selectors such as `-fps_mode:v:1 passthrough`; the last matching mode applies to each video stream, and unmatched ordinals leave other streams unchanged.

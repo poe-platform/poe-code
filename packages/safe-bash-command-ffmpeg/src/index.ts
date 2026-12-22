@@ -10664,7 +10664,7 @@ export function evalSyncFfmpeg(
         if (!Number.isInteger(maxBFrames) || maxBFrames < -1 || maxBFrames > 2147483647) return undefined;
       }
       else if (arg === "-b:v") return undefined;
-      else if (arg === "-q:a" || arg === "-qscale:a" || arg === "-aq") return undefined;
+      else if (arg.startsWith("-q:") || arg.startsWith("-qscale:") || arg === "-aq") return undefined;
       else if (arg === "-b:a") {
         audioBitrate = parseBitrate(args[++i]);
         if (audioBitrate === undefined) return undefined;
@@ -11924,7 +11924,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         let audioCodec: string | undefined;
         const indexedAudioCodecs = new Map<number, string>();
         let audioBitrate: number | undefined;
-        let audioQuality: number | undefined;
+        const audioQualityOptions: [string, number][] = [];
         let videoBitrate: number | undefined;
         let subtitleCodec: string | undefined;
         let kaiserBeta = 9;
@@ -12302,13 +12302,22 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: Invalid video bitrate\n"), context.signal);
               return { exitCode: 1 };
             }
-          } else if (arg === "-q:a" || arg === "-qscale:a" || arg === "-aq") {
+          } else if (arg.startsWith("-q:") || arg.startsWith("-qscale:") || arg === "-aq") {
             const value = args[++i];
-            audioQuality = value?.trim() ? Number(value) : NaN;
+            const audioQuality = value?.trim() ? Number(value) : NaN;
             if (!Number.isFinite(audioQuality)) {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: Invalid audio quality\n"), context.signal);
               return { exitCode: 1 };
             }
+            const specifier = arg === "-aq" ? "a" : arg.slice(arg.indexOf(":") + 1);
+            try {
+              if (!specifier) throw new Error("Invalid stream specifier: ");
+              metadataMapTracks([], specifier);
+            } catch (error) {
+              await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${(error as Error).message}\n`), context.signal);
+              return { exitCode: 1 };
+            }
+            audioQualityOptions.push([specifier, audioQuality]);
           } else if (arg === "-b:a") {
             audioBitrate = parseBitrate(args[++i]);
             if (audioBitrate === undefined) {
@@ -16580,6 +16589,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 return { exitCode: 234 };
               }
             }
+            const audioQuality = audioOptionForStream(audioQualityOptions,
+              workingDoc.tracks.findIndex(track => track.type === "audio"), 0);
             const audioCodecs = new Map<number, string>();
             let codecOrdinal = 0;
             for (const [index, track] of workingDoc.tracks.entries()) {

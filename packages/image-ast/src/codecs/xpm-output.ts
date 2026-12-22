@@ -10,6 +10,12 @@ const symbols = " .XoO+@#$%&*=-;:>,<1234567890qwertyuipasdfghjklzxcvbnmMNBVCZASD
 function* xpmChunks(image: Pick<RgbaImage, "width" | "height" | "hasAlpha" | "indexedColors">, filename = "image", indexed = false): Generator<number | Uint8Array, void, Uint8Array> {
   const palette = new Map<number, string>(), encoder = new TextEncoder();
   const stride = indexed ? 1 : 4;
+  let transparent = -1, alpha = -1;
+  if (indexed && image.hasAlpha) for (const [index, value] of image.indexedColors!.entries()) {
+    // Native XPM chooses the greatest non-opaque alpha, keeping the first tie.
+    const candidate = value >>> 24;
+    if (candidate < 255 && candidate > alpha) { transparent = index; alpha = candidate; }
+  }
   for (const [index, value] of (image.indexedColors ?? []).entries()) palette.set(indexed ? index : image.hasAlpha && (value >>> 24) < 128 ? -1 : value & 0xffffff, "");
   const color = (data: Uint8Array, i: number): number => image.hasAlpha && data[i + 3]! < 128 ? -1 : data[i]! * 65536 + data[i + 1]! * 256 + data[i + 2]!;
   if (!indexed) for (let offset = 0; offset < image.width * image.height * 4; offset += 4096) {
@@ -30,7 +36,7 @@ function* xpmChunks(image: Pick<RgbaImage, "width" | "height" | "hasAlpha" | "in
     let key = "", remaining = index++;
     for (let i = 0; i < cpp; i++) { key += symbols[remaining % symbols.length]; remaining = Math.floor(remaining / symbols.length); }
     palette.set(value, key);
-    const rgb = indexed ? image.indexedColors![value]! & 0xffffff : value;
+    const rgb = indexed ? value === transparent ? -1 : image.indexedColors![value]! & 0xffffff : value;
     yield encoder.encode(`"${key} c ${rgb === -1 ? "None" : XPM_COLOR_NAMES.get(rgb) ?? `#${rgb.toString(16).padStart(6, "0").toUpperCase()}`}",\n`);
   }
   yield encoder.encode("/* pixels */\n");
@@ -49,7 +55,7 @@ function* xpmChunks(image: Pick<RgbaImage, "width" | "height" | "hasAlpha" | "in
 }
 
 export function encodeXpmImage(image: RgbaImage, filename?: string): Uint8Array {
-  const indices = image.isPalette && !image.hasAlpha && image.indexedColors?.length ? image.pngIndices : undefined;
+  const indices = image.isPalette && image.indexedColors?.length ? image.pngIndices : undefined;
   const chunks: Uint8Array[] = [], steps = xpmChunks(image, filename, !!indices);
   let step = steps.next(), size = 0;
   while (!step.done) {
@@ -63,7 +69,7 @@ export function encodeXpmImage(image: RgbaImage, filename?: string): Uint8Array 
 }
 
 export async function* encodeXpmFromStorage(image: StoredRgbaImage, storage: ImageByteStorage, signal: AbortSignal, filename?: string): AsyncGenerator<Uint8Array> {
-  const indices = image.isPalette && !image.hasAlpha && image.indexedColors?.length ? image.storedPngIndices : undefined;
+  const indices = image.isPalette && image.indexedColors?.length ? image.storedPngIndices : undefined;
   const steps = xpmChunks(image, filename, !!indices);
   let step = steps.next();
   while (!step.done) {

@@ -11854,7 +11854,9 @@ export class Runtime {
             let value = assignedValue();
             const target = this.referenceName(state, name);
             const element = variableTarget(target)!;
-            if (element.subscript !== undefined && append) {
+            if (element.subscript === undefined && arrayStore(state)?.get(target)) {
+              await this.arrayZero(state, target, context, async () => value, append, command === "readonly");
+            } else if (element.subscript !== undefined && append) {
               await this.arrayAssignment({ kind: "element", name: element.name, append: true, index: stringIndex(element.subscript, this.budget.parsing, parseArraySubscript(element.subscript, this.budget.parsing, byteLocale(state.variables), state.depth, false, state.extensions?.syntax, !!state.extglob)), value: { offset: 0, parts: [{ kind: "text", value: shellValueText(value), quoted: true, ...(typeof value === "string" ? {} : { byteValue: value }) }] } }, state, context);
             } else {
               if (append) value = state.variableAttributes?.get(target)?.includes("i")

@@ -32,6 +32,7 @@ function* elements(node: XmlElement): Generator<XmlElement> {
   for (const child of node.children) yield* elements(child);
 }
 function text(node: XmlElement): string {
+  if (node.localName === "frame" || node.localName === "custom-shape") return "";
   if (node.localName === "line-break") return "\n";
   if (node.localName === "s") return " ".repeat(Number(node.attributes.find(attr => attr.localName === "c")?.value ?? 1));
   return node.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" ? part.text : "").join("");
@@ -83,8 +84,8 @@ it("keeps empty box paragraphs, adjacent runs and explicit breaks in bounded sto
     return write.call(this, offset, bytes);
   });
   const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
-    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:v="urn:schemas-microsoft-com:vml"><w:body><w:p><w:r><w:pict><v:rect><v:textbox><w:txbxContent>' +
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:v="urn:schemas-microsoft-com:vml"><w:body><w:p><w:r><w:t>ANCHOR</w:t><w:pict><v:rect style="width:216pt;height:90pt"><v:textbox><w:txbxContent>' +
     '<w:p/><w:p><w:r><w:t xml:space="preserve">BOX </w:t></w:r><w:r><w:t>FIRST</w:t><w:br/><w:t>SOFT</w:t></w:r></w:p><w:p/><w:p><w:r><w:t>BOX SECOND</w:t></w:r></w:p><w:p/>' +
     '</w:txbxContent></v:textbox></v:rect></w:pict></w:r></w:p><w:p><w:r><w:t>BODY</w:t></w:r></w:p></w:body></w:document>')});
-  assert.deepEqual(paragraphs(await convert(input, "odt")), ["", "BOX FIRST\nSOFT", "", "BOX SECOND", "", "BODY"]);
+  assert.deepEqual(paragraphs(await convert(input, "odt")), ["ANCHOR", "", "BOX FIRST\nSOFT", "", "BOX SECOND", "", "BODY"]);
 });

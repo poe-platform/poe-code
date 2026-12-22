@@ -9935,7 +9935,7 @@ const subtitleCharencModeNames = new Map([
   ["-1", "do_nothing"], ["0", "auto"], ["1", "pre_decoder"], ["2", "ignore"]
 ]);
 
-function sliceInputMedia(doc: MediaDocument, options: SliceMediaOptions, copySubtitles: boolean): MediaDocument {
+function sliceInputMedia(doc: MediaDocument, options: SliceMediaOptions & { accurateSeek?: boolean | undefined }, copySubtitles: boolean): MediaDocument {
   if (!options.copyAudio) doc = { ...doc, tracks: doc.tracks.map(track =>
     !track.decodedAudio && track.codecDescriptions[0]?.codecName === "mp3"
       ? { ...track, decodedAudio: decodeMp3Track(track) } : track) };
@@ -9945,6 +9945,15 @@ function sliceInputMedia(doc: MediaDocument, options: SliceMediaOptions, copySub
     track.type === "subtitle" && !copySubtitles
       ? { ...options, endSeconds: undefined, durationSeconds: undefined }
       : options).tracks[0]!).map(track => {
+        if (track.type === "video" && options.accurateSeek === false && options.startSeconds !== undefined && track.editList?.length) {
+          // Input seeking already retained the preceding GOP. Expose its decoded
+          // preroll at negative timestamps instead of hiding it behind the edit.
+          const offset = track.editList[0]!.mediaTime;
+          return { ...track, editList: undefined, samples: track.samples.map(sample => {
+            options.budget?.checkCpu();
+            return { ...sample, pts: sample.pts - offset, dts: sample.dts - offset };
+          }) };
+        }
         if (!track.decodedAudio || track.codecDescriptions[0]?.codecName !== "mp3") return track;
         // Input cuts already removed the encoder delay and padding from PCM and
         // clipped packet durations. Do not subtract that metadata again in filters.
@@ -11734,7 +11743,7 @@ export function evalSyncFfmpeg(
         doc = loopInputMedia(doc, inp.streamLoop, inp.accurateSeek === false || audioCodec === "copy" || isStdin(inp.path) ? undefined : startSeconds, budget);
       }
       if (startSeconds !== undefined || inp.endSeconds !== undefined || inp.durationSeconds !== undefined) {
-        doc = sliceInputMedia(doc, { inputSeek: startSeconds !== undefined, startSeconds, endSeconds: inp.endSeconds, durationSeconds: inp.durationSeconds, copyAudio: audioCodec === "copy", resetTimestamps: !copyTimestamps }, subtitleCodec === "copy");
+        doc = sliceInputMedia(doc, { inputSeek: startSeconds !== undefined, startSeconds, endSeconds: inp.endSeconds, durationSeconds: inp.durationSeconds, copyAudio: audioCodec === "copy", resetTimestamps: !copyTimestamps, accurateSeek: videoCodec === "copy" ? undefined : inp.accurateSeek, budget }, subtitleCodec === "copy");
         if (videoCodec === "copy" && !copyPriorStart && startSeconds !== undefined) doc = discardOutputPreroll(doc, { video: videoCodec }, copyInitialNonKeyframes);
       }
       if (inp.streamLoop === -1) {
@@ -15893,7 +15902,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   endSeconds: (rawSeek || concatInputSeek) && inp.endSeconds !== undefined ? inp.endSeconds - startSeconds! : inp.endSeconds,
                   durationSeconds: inp.durationSeconds,
                   copyAudio: audioCodec === "copy",
-                  resetTimestamps: !copyTimestamps
+                  resetTimestamps: !copyTimestamps,
+                  accurateSeek: videoCodec === "copy" ? undefined : inp.accurateSeek,
+                  budget
                 }, subtitleCodec === "copy");
                 if (videoCodec === "copy" && !copyPriorStart && startSeconds !== undefined) doc = discardOutputPreroll(doc, { video: videoCodec }, copyInitialNonKeyframes);
               }

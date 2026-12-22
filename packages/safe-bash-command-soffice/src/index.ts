@@ -2635,7 +2635,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         pageNotes.push(...block.footnotes);
       }
-      const color = heading ? rgb(0.1, 0.15, 0.28) : rgb(0, 0, 0);
+      // Imported Writer headings have no implicit palette; authored run colors still win.
+      const color = heading && !writerPageGeometry ? rgb(0.1, 0.15, 0.28) : rgb(0, 0, 0);
       const balanceFirst = balanceLines.length;
       const preceding = blocks[blockIndex - 1];
       const balanceBefore = Math.max(0, (spacing.before ?? 0) - (!addParaTableSpacing && preceding?.pageSize?.sectionIndex === sectionIndex ? paragraphSpacing(blockIndex - 1).after ?? (preceding.kind === "heading" ? 4 : 5) : 0));

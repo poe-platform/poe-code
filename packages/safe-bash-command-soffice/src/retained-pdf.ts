@@ -2809,7 +2809,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         paragraphPictures = -1;
       }
       if (firstLine && outline) await pdf.outline(outline.level, outline.title, y + ascent - ascentOffset);
-      const defaultPaint = heading ? "0.1 0.15 0.28" : "0 0 0";
+      // Imported Writer headings have no implicit palette; authored run colors still win.
+      const defaultPaint = heading && !text.writerPageGeometry ? "0.1 0.15 0.28" : "0 0 0";
       let paint = defaultPaint;
       let hasRevision = !!shaped?.glyphs.some(glyph => glyph.style?.revision);
       // Rotated character runs retain their separate local paint coordinates.

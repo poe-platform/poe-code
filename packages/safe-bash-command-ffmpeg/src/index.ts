@@ -6687,6 +6687,9 @@ async function applyVideoFilterChain(
             const grayFloat = native?.rgba === f.data && native.width === f.width && native.height === f.height &&
               native.format === 183 && (pixelFormat === "gray" || pixelFormat === "gray8")
               ? new DataView(native.pixels.buffer, native.pixels.byteOffset, native.pixels.byteLength) : undefined;
+            const alpha16 = pixelFormat === "ya8" && native?.rgba === f.data &&
+              native.width === f.width && native.height === f.height && [104, 105].includes(native.format)
+              ? new DataView(native.pixels.buffer, native.pixels.byteOffset, native.pixels.byteLength) : undefined;
             budget.allocateMemory(f.data.byteLength + 128);
             const data = f.data.slice();
             const depth = pixelFormat === "gray16be" || pixelFormat === "gray16le" ? 2 : 1;
@@ -6729,6 +6732,10 @@ async function applyVideoFilterChain(
                 if (depth === 2) pixels[i / 4 * depth + 1] = gray;
               }
               if (pixelFormat !== "ya8") data[i + 3] = 255;
+              else if (alpha16) {
+                // Packed 16-bit alpha rounds directly, without the RGBA8 expansion.
+                data[i + 3] = Math.min(255, (alpha16.getUint16(i * 2 + 6, native!.format === 105) + 128) >> 8);
+              }
               else if (previousPixelFormat !== "ya8" && previousPixelFormat !== "gbrap") {
                 // Packed RGB alpha expands before rounding; planar GBRAP8 alpha stays unchanged.
                 data[i + 3] = Math.min(255, Math.round(data[i + 3]! * 257 / 256));

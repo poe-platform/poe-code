@@ -14748,15 +14748,17 @@ test("jq lookaround preserves assertion captures without consuming input", async
   const js = new Shell({cwd: "/", fs: createMemoryFuseFileSystem()}).use(agentCommands());
   const rs = new RustWasmBash({cwd: "/"});
   try {
-    for (const [input, filter, expected] of [
+    // Rust retains extended lookbehind support. Keep those success cases and
+    // verify the published reference's rejection of the same forms.
+    for (const [input, filter, expected, referenceError] of [
       ["aaa", 'match("(?<=a)(a)";"g")|.offset', [1,2]],
       ["🦊a🦊a", 'match("(?<=(?<prev>🦊))a";"g")|.captures[0].offset', [0,2]],
-      ["aabb", 'scan("(?<=(a+))b")', [["aa"]]],
+      ["aabb", 'scan("(?<=(a+))b")', [["aa"]], "Regex failure: invalid pattern in look-behind"],
       ["abac", 'scan("a(?=(b|c))")', [["b"],["c"]]],
       ["abac", 'scan("a(?!b)(.)")', [["c"]]],
       ["abba", 'match("(?<!a)b";"g")|.offset', [2]],
       ["abab", String.raw`scan("(a)(?=b\\1)b")`, [["a"]]],
-      ["aa", 'scan("(?<=a(?=a))a")', ["a"]],
+      ["aa", 'scan("(?<=a(?=a))a")', ["a"], "Regex failure: invalid pattern in look-behind"],
       ["a", 'match("(?=())a";"n")|.string', ["a"]],
       ["a", 'match("(?!())a";"n")|.string', []],
       ["a", 'match("(?=())";"n")|.string', []],
@@ -14764,7 +14766,10 @@ test("jq lookaround preserves assertion captures without consuming input", async
       const cmd = `echo '${JSON.stringify(input)}' | jq -c '[${filter}]'`;
       for (const shell of [js, rs]) {
         const r = await shell.exec(cmd);
-        assert.deepEqual([r.exitCode,r.stderr,r.stdout], [0,"",JSON.stringify(expected)+"\n"], cmd);
+        const error = shell === js && referenceError;
+        assert.deepEqual([r.exitCode,r.stderr,r.stdout], error
+          ? [5, `jq: error (at <stdin>:1): ${error}\n`, ""]
+          : [0,"",JSON.stringify(expected)+"\n"], cmd);
       }
     }
   } finally { await rs.dispose(); }

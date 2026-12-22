@@ -1,4 +1,4 @@
-import { readFuseFile, writeFuseFile, renameFusePath, statFusePath, mkdirFusePath, rmdirFusePath, removeFusePath, accessFusePath, realpathFusePath, resolveFusePath, openFuseFile, iterateFuseDirectory } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, writeFuseFile, renameFusePath, statFusePath, setattrFusePath, mkdirFusePath, rmdirFusePath, removeFusePath, accessFusePath, realpathFusePath, resolveFusePath, openFuseFile, iterateFuseDirectory } from "@poe-code/safe-fs/runtime-core";
 import { newQuickJSAsyncWASMModuleFromVariant, newVariant, type QuickJSAsyncContext, type QuickJSHandle } from 'quickjs-emscripten-core';
 import { collectBytes, readBytes, resolvePath, dirname, posixPath, isFsError, listenForAbort } from '@poe-code/safe-fs/core';
 import type { CommandDefinition } from 'safe-bash-contracts/command';
@@ -641,6 +641,21 @@ export function createNodeCommand(options: NodeCommandsOptions = {}): CommandDef
               try { await entry.forget(); }
               catch (error) { if (!readFailed) throw error; }
               if (readFailed) throw readError;
+              break;
+            }
+            case 'utimes':
+            case 'futimes': {
+              const entry = op === 'futimes' ? files.get(values[0] as number) : undefined;
+              if (op === 'futimes' && !entry) throw Object.assign(new Error('Bad file descriptor'), { code: 'EBADF' });
+              const times = values.slice(1).map(seconds => {
+                if (typeof seconds !== 'number' || !Number.isFinite(seconds)) throw new TypeError('Expected finite file time');
+                return BigInt(Math.trunc(seconds)) * 1000000000n + BigInt(Math.trunc((seconds % 1) * 1000000)) * 1000n;
+              });
+              const changes = { atimeNs: times[0]!, mtimeNs: times[1]! };
+              if (entry) {
+                if (!fs.setattr) throw Object.assign(new Error('File timestamps are unavailable'), { code: 'ENOTSUP' });
+                await fs.setattr(entry.file.ino, changes, entry.file.fh, { signal });
+              } else await setattrFusePath(fs, path(values[0]), changes, { signal });
               break;
             }
             case 'stat':

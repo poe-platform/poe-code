@@ -1,5 +1,27 @@
 /** Ordinary file APIs use the invocation's bounded, retained descriptors. */
 export const fileOperationsSource = String.raw`
+const fileTime = value => {
+  if (typeof value === 'string' && +value == value && Number.isFinite(+value)) return +value;
+  if (Number.isFinite(value)) return value < 0 ? Date.now() / 1000 : value;
+  if (value instanceof Date && Number.isFinite(value.getTime())) return value.getTime() / 1000;
+  throw Object.assign(new TypeError('Expected a Date or time in seconds'), {code:'ERR_INVALID_ARG_TYPE'});
+};
+for (const name of ['utimes','futimes']) {
+  fs[name + 'Sync'] = (path, atime, mtime) => {
+    if (name === 'futimes') descriptor(path); else path = filePath(path);
+    call(name, path, fileTime(atime), fileTime(mtime));
+  };
+  fs[name] = (path, atime, mtime, callback) => {
+    if (typeof callback !== 'function') throw new TypeError('Callback must be a function');
+    if (name === 'futimes') descriptor(path); else path = filePath(path);
+    atime = fileTime(atime); mtime = fileTime(mtime);
+    setImmediate(() => {
+      try { call(name, path, atime, mtime); } catch (error) { return callback(error); }
+      return callback(null);
+    });
+  };
+}
+fs.promises.utimes = async (path, atime, mtime) => fs.utimesSync(path, atime, mtime);
 fs.appendFileSync = (path, data, options) => fs.writeFileSync(path, data, writeOptions(options, 'a'));
 fs.renameSync = (from, to) => { call('rename', filePath(from), filePath(to)); };
 fs.copyFileSync = (from, to, mode = 0) => {
@@ -56,6 +78,7 @@ class FileHandle {
   async writeFile(data, options) { fs.writeFileSync(this.#open(), data, options); }
   async appendFile(data, options) { fs.appendFileSync(this.#open(), data, options); }
   async stat(options) { return fs.fstatSync(this.#open(), options); }
+  async utimes(atime, mtime) { fs.futimesSync(this.#open(), atime, mtime); }
   async sync() { call('fileFlush', this.#open()); }
   async datasync() { call('fileFlush', this.#open()); }
 }

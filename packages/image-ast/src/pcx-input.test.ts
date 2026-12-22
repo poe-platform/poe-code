@@ -35,6 +35,40 @@ for (const retained of [false, true]) {
     expect(image.resolution).toEqual({ x: 36, y: 72, unit: "inch" });
   });
 
+  it(`decodes native bilevel PCX polarity and partial bytes (${retained ? "retained" : "buffered"})`, async () => {
+    // ImageMagick 7.1.2-35 Q16-HDRI: magick in.pcx -depth 8 rgb:out.raw.
+    const image = await decode(Buffer.from(fixtures.bilevel.pcx, "hex"));
+    expect(image).toMatchObject({ width: 7, height: 2, channels: 1, hasAlpha: false });
+    expect(Buffer.from(image.data.filter((_, i) => i % 4 !== 3)).toString("hex")).toBe(fixtures.bilevel.rgb);
+  });
+
+  it.each([0, 1])(`discards bilevel padding with encoding %s (${retained ? "retained" : "buffered"})`, async encoding => {
+    const header = Buffer.from(fixtures.bilevel.pcx, "hex").subarray(0, 128);
+    header[2] = encoding; header[66] = 2;
+    const payload = encoding ? [193, 227, 193, 255, 85, 193, 255] : [227, 255, 85, 255];
+    const image = await decode(Buffer.concat([header, Buffer.from(payload)]));
+    expect(Buffer.from(image.data.filter((_, i) => i % 4 !== 3)).toString("hex")).toBe(fixtures.bilevel.rgb);
+  });
+
+  it.each([8, 65, 129])(`reads bilevel pixels across byte boundaries at width %s (${retained ? "retained" : "buffered"})`, async width => {
+    const header = Buffer.from(fixtures.bilevel.pcx, "hex").subarray(0, 128), stride = Math.ceil(width / 8);
+    header.writeUInt16LE(width - 1, 8); header.writeUInt16LE(0, 10); header.writeUInt16LE(stride, 66);
+    const bytes = Buffer.concat([header, Buffer.alloc(stride, 0xaa)]), image = await decode(bytes);
+    expect([...image.data]).toEqual(Array.from({ length: width }, (_, x) => x % 2 ? [255, 255, 255, 255] : [0, 0, 0, 255]).flat());
+    bytes.writeUInt16LE(stride - 1, 66);
+    await expect(decode(bytes)).rejects.toThrow("scanline size");
+  });
+
+  it(`rejects invalid bilevel stride, truncated and cross-row runs (${retained ? "retained" : "buffered"})`, async () => {
+    const bytes = Buffer.from(fixtures.bilevel.pcx, "hex");
+    bytes[66] = 0;
+    await expect(decode(bytes)).rejects.toThrow("scanline size");
+    bytes[66] = 1;
+    for (const payload of [[], [193], [193, 226], [192, 226], [194, 226]]) {
+      await expect(decode(Buffer.concat([bytes.subarray(0, 128), Buffer.from(payload)]))).rejects.toThrow("PCX");
+    }
+  });
+
   it.each([0, 1])(`discards per-plane padding with encoding %s (${retained ? "retained" : "buffered"})`, async encoding => {
     const header = input().slice(0, 128);
     header[2] = encoding; header[66] = 4;
@@ -60,8 +94,8 @@ for (const retained of [false, true]) {
   });
 }
 
-it("checks PCX pixel limits before allocation and honors cancellation and short reads", async () => {
-  const bytes = input(), signal = new AbortController().signal;
+it.each(["rgb", "bilevel"])("checks %s PCX pixel limits before allocation and honors cancellation and short reads", async layout => {
+  const bytes = layout === "rgb" ? input() : Buffer.from(fixtures.bilevel.pcx, "hex"), signal = new AbortController().signal;
   const storage = { allocate: vi.fn(() => 0), write: vi.fn(async () => {}), read: vi.fn(async () => new Uint8Array()) };
   expect(() => decodeImage(bytes, { limitInputPixels: 5 })).toThrow("pixel limit");
   await expect(decodeImageToStorage(source(bytes), storage, signal, { limitInputPixels: 5 })).rejects.toThrow("pixel limit");
@@ -71,11 +105,18 @@ it("checks PCX pixel limits before allocation and honors cancellation and short 
   const short = source(bytes);
   short.read.mockImplementation(async (position, length) => bytes.subarray(position, position + length - Number(length > 128)));
   await expect(decodeImageToStorage(short, storage, signal)).rejects.toThrow("Truncated PCX");
+  const duringWrite = new AbortController(), reason = new Error("cancel PCX output");
+  storage.write.mockImplementationOnce(async () => { duringWrite.abort(reason); });
+  await expect(decodeImageToStorage(source(bytes), storage, duringWrite.signal)).rejects.toBe(reason);
+  storage.allocate.mockImplementationOnce(() => { throw new Error("storage budget"); });
+  await expect(decodeImageToStorage(source(bytes), storage, signal)).rejects.toThrow("storage budget");
 });
 
-it("decodes wide PCX rows with bounded, borrowed source pages and output chunks", async () => {
-  const width = 3001, stride = 3002, bytes = new Uint8Array(128 + stride * 3 * 2);
+it.each([false, true])("decodes wide PCX rows with bounded, borrowed source pages and output chunks (bilevel=%s)", async bilevel => {
+  const width = bilevel ? 32769 : 3001, stride = bilevel ? 4098 : 3002;
+  const bytes = new Uint8Array(128 + stride * (bilevel ? 1 : 3) * 2);
   bytes.set(input().subarray(0, 128)); bytes[2] = 0;
+  if (bilevel) { bytes[3] = 1; bytes[65] = 1; }
   const header = new DataView(bytes.buffer);
   header.setUint16(8, width - 1, true); header.setUint16(66, stride, true);
   for (let i = 128; i < bytes.length; i++) bytes[i] = i % 256;

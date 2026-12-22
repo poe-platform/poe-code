@@ -14,17 +14,18 @@ export function readPcxHeader(bytes: Uint8Array, size = bytes.length) {
   const width = view.getUint16(8, true) - view.getUint16(4, true) + 1;
   const height = view.getUint16(10, true) - view.getUint16(6, true) + 1;
   const stride = view.getUint16(66, true), encoding = bytes[2]!, planes = bytes[65]!;
-  if (width <= 0 || height <= 0 || stride < width) throw new Error("Invalid PCX dimensions or scanline size");
-  if (encoding > 1 || bytes[3] !== 8 || (planes !== 3 && planes !== 4)) throw new Error("Unsupported PCX pixel layout");
+  const bilevel = bytes[3] === 1 && planes === 1;
+  if (width <= 0 || height <= 0 || stride < (bilevel ? Math.ceil(width / 8) : width)) throw new Error("Invalid PCX dimensions or scanline size");
+  if (encoding > 1 || (!bilevel && (bytes[3] !== 8 || (planes !== 3 && planes !== 4)))) throw new Error("Unsupported PCX pixel layout");
   const x = view.getUint16(12, true), y = view.getUint16(14, true);
   const metadata: ImageMetadata = { format: "pcx", width, height, channels: planes, space: "srgb", depth: "uchar",
     density: x || 72, resolution: { x, y, unit: "inch" }, hasAlpha: planes === 4, size };
-  return { metadata, stride, encoding, size, planes };
+  return { metadata, stride, encoding, size, planes, bilevel };
 }
 
-// PCX stores each row as padded RGB planes and an optional alpha plane. Share RLE validation between input paths.
+// PCX stores padded monochrome or RGB(A) planes per row. Share RLE validation between input paths.
 function* pcxPixels(header: ReturnType<typeof readPcxHeader>): Generator<number | Uint8Array, void, number | undefined> {
-  const { metadata: { width, height }, stride, encoding, size, planes } = header;
+  const { metadata: { width, height }, stride, encoding, size, planes, bilevel } = header;
   let offset = 128;
   function* byte(): Generator<number, number, number | undefined> {
     if (offset >= size) throw new Error("Truncated PCX pixels");
@@ -46,9 +47,15 @@ function* pcxPixels(header: ReturnType<typeof readPcxHeader>): Generator<number 
     for (let x = 0; x < width; x += 1024) {
       const count = Math.min(1024, width - x), pixels = new Uint8Array(count * 4);
       for (let i = 0; i < count; i++) {
-        pixels[i * 4] = row[x + i]!;
-        pixels[i * 4 + 1] = row[stride + x + i]!;
-        pixels[i * 4 + 2] = row[stride * 2 + x + i]!;
+        if (bilevel) {
+          // ImageMagick's bilevel PCX convention is MSB first, with set bits black.
+          const value = row[(x + i) >> 3]! & (128 >> ((x + i) & 7)) ? 0 : 255;
+          pixels[i * 4] = pixels[i * 4 + 1] = pixels[i * 4 + 2] = value;
+        } else {
+          pixels[i * 4] = row[x + i]!;
+          pixels[i * 4 + 1] = row[stride + x + i]!;
+          pixels[i * 4 + 2] = row[stride * 2 + x + i]!;
+        }
         pixels[i * 4 + 3] = planes === 4 ? row[stride * 3 + x + i]! : 255;
       }
       yield pixels;

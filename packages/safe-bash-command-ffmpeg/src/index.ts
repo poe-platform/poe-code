@@ -10473,12 +10473,9 @@ function parseTimestampScale(option: string, value: string | undefined): [string
   return [specifier, scale];
 }
 
-function inputStartTime(doc: MediaDocument, budget: MediaBudgetTracker, outputFormat: string | undefined): number | undefined {
-  // MP4 retains Matroska's packet spacing but starts its presentation at zero,
-  // unless -copyts requests the original timeline (including codec delay).
-  const matroskaToMp4 = (doc.containerFormat === "matroska" || doc.containerFormat === "webm") &&
-    (outputFormat === "mp4" || outputFormat === "mov");
-  if (doc.containerFormat !== "mp4" && doc.containerFormat !== "mov" && !matroskaToMp4) return undefined;
+function inputStartTime(doc: MediaDocument, budget: MediaBudgetTracker): number | undefined {
+  // Synchronization uses the demuxer origin, independently of the output container.
+  if (!["mp4", "mov", "matroska", "webm"].includes(doc.containerFormat)) return undefined;
   let start = Infinity;
   for (const track of doc.tracks) {
     budget.checkCpu();
@@ -10491,6 +10488,8 @@ function inputStartTime(doc: MediaDocument, budget: MediaBudgetTracker, outputFo
       for (const edit of track.editList) {
         if (edit.mediaTime >= 0) break;
         seconds += edit.segmentDuration / doc.timescale;
+    // Matroska subtitle cue times do not establish the demuxer's input origin.
+    if ((doc.containerFormat === "matroska" || doc.containerFormat === "webm") && track.type !== "audio" && track.type !== "video") continue;
       }
     }
     start = Math.min(start, seconds);
@@ -11696,7 +11695,7 @@ export function evalSyncFfmpeg(
         if (plugin.id === "wav" && inp.maxSize !== undefined && inp.maxSize > (1 << 22)) return undefined;
         if (plugin.id === "au" && rawBytes.length >= 12 &&
           new DataView(rawBytes.buffer, rawBytes.byteOffset, rawBytes.byteLength).getUint32(8) === 0) return undefined;
-        doc = plugin.parse(rawBytes, { seekable: !isStdin(inp.path), decodeSubtitles: subtitleCodec !== "copy", decodeAudio: audioCodec !== "copy" || !(["flac", "ogg", "wav", "w64", "aiff", "wv", "mp4", "mov", "latm", "amr"].includes(plugin.id) || plugin.supportedAudioCodecs.includes(`pcm_${plugin.id}`)), filename: inp.path, budget, webvttKind: inp.webvttKind, subtitleFrameRate: inp.subtitleFrameRate, sampleRate: inp.sampleRate, channels: inp.channels, maxSize: inp.maxSize, ignoreLength: inp.ignoreLength });
+        doc = plugin.parse(rawBytes, { seekable: !isStdin(inp.path), decodeSubtitles: subtitleCodec !== "copy", decodeAudio: audioCodec !== "copy" || !(["flac", "ogg", "wav", "w64", "aiff", "wv", "mp4", "mov", "mkv", "webm", "latm", "amr"].includes(plugin.id) || plugin.supportedAudioCodecs.includes(`pcm_${plugin.id}`)), filename: inp.path, budget, webvttKind: inp.webvttKind, subtitleFrameRate: inp.subtitleFrameRate, sampleRate: inp.sampleRate, channels: inp.channels, maxSize: inp.maxSize, ignoreLength: inp.ignoreLength });
         if (audioCodec !== "copy" && plugin.supportedAudioCodecs.includes(`pcm_${plugin.id}`)) {
           doc = { ...doc, tracks: doc.tracks.map(track => {
             const channels = track.codecDescriptions[0]?.channels ?? 0;
@@ -11709,9 +11708,9 @@ export function evalSyncFfmpeg(
         if (imageOutput && videoCodec === "copy") return undefined;
         if ((imageOutput || (maxVideoFrames !== undefined && videoCodec !== "copy")) && doc.tracks.some(track => track.type === "video" && !track.decodedVideoFrames)) return undefined;
       }
-      const sourceStart = inputStartTime(doc, budget, outPlugin?.id);
+      const sourceStart = inputStartTime(doc, budget);
       inputStarts.push(sourceStart);
-      if ((videoCodec === "copy" || audioCodec === "copy") && (!copyTimestamps || startAtZero)) doc = shiftTimestamps(doc, -(sourceStart ?? 0), budget);
+      if ((videoCodec === "copy" || audioCodec === "copy" || doc.containerFormat === "matroska" || doc.containerFormat === "webm") && (!copyTimestamps || startAtZero)) doc = shiftTimestamps(doc, -(sourceStart ?? 0), budget);
       doc = applyInputDisplayTransforms(doc, inp.displayTransforms);
       if (inp.autorotate && videoCodec !== "copy" && doc.tracks.some(track => inputDisplayFilter(track))) return undefined;
       if (subtitleCodec !== "copy") validateSubtitleDecoder(doc, inp.subtitleDecoder);
@@ -15476,7 +15475,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               const document = plugin.parse(rawBytes, {
                 seekable: !isStdin(filePath),
                 decodeSubtitles: subtitleCodec !== "copy",
-                decodeAudio: features.audioTranscode !== false && (audioCodec !== "copy" || !(["flac", "ogg", "wav", "w64", "aiff", "wv", "mp4", "mov", "latm", "amr"].includes(plugin.id) || plugin.supportedAudioCodecs.includes(`pcm_${plugin.id}`))),
+                decodeAudio: features.audioTranscode !== false && (audioCodec !== "copy" || !(["flac", "ogg", "wav", "w64", "aiff", "wv", "mp4", "mov", "mkv", "webm", "latm", "amr"].includes(plugin.id) || plugin.supportedAudioCodecs.includes(`pcm_${plugin.id}`))),
                 resolveResource,
                 webvttKind: input?.webvttKind,
                 subtitleFrameRate: input?.subtitleFrameRate,
@@ -15776,9 +15775,9 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   }, context.signal)
                 };
               }
-              const sourceStart = inputStartTime(doc, budget, outPlugin?.id);
+              const sourceStart = inputStartTime(doc, budget);
               inputStarts.push(sourceStart);
-              if ((videoCodec === "copy" || audioCodec === "copy") && (!copyTimestamps || startAtZero)) doc = shiftTimestamps(doc, -(sourceStart ?? 0), budget);
+              if ((videoCodec === "copy" || audioCodec === "copy" || doc.containerFormat === "matroska" || doc.containerFormat === "webm") && (!copyTimestamps || startAtZero)) doc = shiftTimestamps(doc, -(sourceStart ?? 0), budget);
               doc = applyInputDisplayTransforms(doc, inp.displayTransforms);
               if (inp.guessLayoutMax !== undefined) {
                 doc = { ...doc, tracks: doc.tracks.map(track => {
@@ -24185,11 +24184,6 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     if (cutoff) stretched = stretched.map(channel => channel.subarray(0, cutoff.start));
                   }
 
-                  if (fileSize === undefined && !segmentAudioPackets && !checksumOutput && !filter && audioRate === undefined && audioChannels === undefined && audioCodec !== "adpcm_ima_wav" && audioCodec !== "adpcm_ms") {
-                    return { ...t, duration: (stretched[0]?.length ?? 0) * t.timescale / origRate,
-                      samples: [], decodedAudio: { ...audio, channelData: stretched } };
-                  }
-
                   if (audioChannels !== undefined && audioChannels > 0 && stretched.length > 1 &&
                       (!filteredChannelMask && filteredChannelNames?.some(name => name !== "") ||
                         audioChannels !== stretched.length && filteredChannelNames === inputChannelNames && inputChannelLayout?.includes("@"))) {
@@ -24453,7 +24447,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   }
 
                   const samples: (typeof t.samples)[number][] = [];
-                  if ((segmentAudioPackets || checksumOutput || outPlugin?.id === "s16le") && audioTimestamps) {
+                  if (audioTimestamps) {
                     let start = 0;
                     for (const frame of audioTimestamps) {
                       if (++work % 1024 === 0) { budget.checkCpu(); await yieldTurn(context.signal); context.signal?.throwIfAborted(); }
@@ -24461,27 +24455,23 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       if (end <= start) continue;
                       budget.allocateMemory(16);
                       segmentAudioPackets?.push({ pts: start, isKeyframe: true });
-                      if (checksumOutput || outPlugin?.id === "s16le") {
-                        // Format conversion rounds near-INT64_MIN timestamps back to
-                        // NOPTS; packed PCM without conversion retains its finite PTS.
-                        const pts = filteredSampleFormat.endsWith("p") && frame.exactPts !== undefined && frame.pts === -(2 ** 63) ? NaN
-                          : Math.round(frame.pts - frame.start) + start;
-                        budget.allocateMemory(48);
-                        samples.push({ dts: pts, pts, cts: 0,
-                          duration: end - start, isKeyframe: true, size: 0, sampleDescriptionIndex: 1, data: new Uint8Array(0) });
-                      }
+                      // Format conversion rounds near-INT64_MIN timestamps back to
+                      // NOPTS; packed PCM without conversion retains its finite PTS.
+                      const pts = filteredSampleFormat.endsWith("p") && frame.exactPts !== undefined && frame.pts === -(2 ** 63) ? NaN
+                        : Math.round(frame.pts - frame.start) + start;
+                      budget.allocateMemory(48);
+                      samples.push({ dts: pts, pts, cts: 0,
+                        duration: end - start, isKeyframe: true, size: 0, sampleDescriptionIndex: 1, data: new Uint8Array(0) });
                       start = end;
                     }
                     if (start < targetSamples) {
                       budget.allocateMemory(16);
                       segmentAudioPackets?.push({ pts: start, isKeyframe: true });
-                      if (checksumOutput || outPlugin?.id === "s16le") {
-                        const last = samples.at(-1);
-                        const pts = last ? last.pts + last.duration : 0;
-                        budget.allocateMemory(48);
-                        samples.push({ dts: pts, pts, cts: 0, duration: targetSamples - start,
-                          isKeyframe: true, size: 0, sampleDescriptionIndex: 1, data: new Uint8Array(0) });
-                      }
+                      const last = samples.at(-1);
+                      const pts = last ? last.pts + last.duration : 0;
+                      budget.allocateMemory(48);
+                      samples.push({ dts: pts, pts, cts: 0, duration: targetSamples - start,
+                        isKeyframe: true, size: 0, sampleDescriptionIndex: 1, data: new Uint8Array(0) });
                     }
                   }
 

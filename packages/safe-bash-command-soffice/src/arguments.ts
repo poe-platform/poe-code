@@ -122,7 +122,7 @@ export function parseSofficeArguments(argv: readonly string[], cwd: string): Sof
           (format === "rtf" && (isWordPackage(lower) || lower.endsWith(".doc"))) ||
           (["odt", "doc"].includes(format) && !spreadsheet && !presentation && !lower.endsWith(".pdf")) ||
           (["pptx", "odp"].includes(format) && presentation) ||
-          (format === "rtf" && lower.endsWith(".odt")) ||
+          (format === "rtf" && [".odt", ".html", ".htm"].some(extension => lower.endsWith(extension))) ||
           (["ods", "xls", "fods"].includes(format) && spreadsheet) ||
           (["csv", "xlsx"].includes(format) && !isWordPackage(lower) && ![".odt", ".odp", ".rtf", ".pptx"].some(extension => lower.endsWith(extension))) ||
           (format === "png" && lower.endsWith(".pdf")))) continue;

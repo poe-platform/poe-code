@@ -66,11 +66,13 @@ for (const mode of ["sync", "async", "filesystem"]) {
       const lines = PdfDocument.load(bytes!).extractPages({ mode: "raw" }).flatMap(page => page.blocks.flatMap(block => block.lines));
       assert.deepEqual(lines.map(line => line.text), ["Before text", "alpha beta", "gamma", "end", "After text"]);
       const [, first, second, last] = lines;
-      const characterWidth = (first!.words[0]!.bbox[2] - first!.words[0]!.bbox[0]) / 5;
+      const spaces = PdfDocument.load(bytes!).getPage(0).evaluateDisplayList().glyphs.filter(glyph => glyph.baselineY === first!.baselineY && glyph.unicode === " ");
+      assert.equal(spaces.length, 4);
+      const spaceWidth = spaces[0]!.advanceWidth;
       const gap = first!.words[1]!.bbox[0] - first!.words[0]!.bbox[2];
       const indent = second!.words[0]!.bbox[0] - first!.words[0]!.bbox[0];
-      assert.ok(Math.abs(gap - 4 * characterWidth) < 0.001, "four spaces between words");
-      assert.ok(Math.abs(indent - 2 * characterWidth) < 0.001, "two spaces of indentation");
+      assert.ok(Math.abs(gap - 4 * spaceWidth) < 0.001, "four spaces between words");
+      assert.ok(Math.abs(indent - 2 * spaceWidth) < 0.001, "two spaces of indentation");
       assert.ok(Math.abs(second!.baselineY - last!.baselineY - 2 * (first!.baselineY - second!.baselineY)) < 0.001, "blank line before end");
     } else {
       assert.equal(text, ["Before text", "alpha    beta\n  gamma\n\nend", "After text"].join("\n") + "\n");

@@ -6113,7 +6113,8 @@ function* runSofficeSteps(
         : undefined;
     const filterOpts = secondColon >= 0 ? convertSpec.slice(secondColon + 1) : undefined;
     const targetExt = (targetExtRaw ?? "pdf").toLowerCase();
-    if (targetExt === "rtf") return { exitCode: 1, stdout: "", stderr: "Error: RTF conversion requires the asynchronous runSofficeCli API\n" };
+    if (targetExt === "rtf" && !inputs.every(input => [".html", ".htm"].some(extension => input.toLowerCase().endsWith(extension))))
+      return { exitCode: 1, stdout: "", stderr: "Error: RTF conversion requires the asynchronous runSofficeCli API\n" };
     let stdout = "";
 
     for (const inputPath of inputs) {
@@ -6154,7 +6155,7 @@ function* runSofficeSteps(
             : targetExt === "ods" ? "calc8" : targetExt === "xls" ? "MS Excel 97"
               : targetExt === "fods" ? "OpenDocument Spreadsheet Flat XML"
               : targetExt === "pptx" ? "Impress MS PowerPoint 2007 XML" : targetExt === "odp" ? "impress8"
-              : targetExt === "doc" ? "MS Word 97" : targetExt === "odt" ? "writer8" : `${targetExt}_Export`;
+              : targetExt === "doc" ? "MS Word 97" : targetExt === "odt" ? "writer8" : targetExt === "rtf" ? "Rich Text Format" : `${targetExt}_Export`;
       const filterName = filterNameRaw || defaultFilter;
 
       let outBytes: Uint8Array;
@@ -6332,6 +6333,14 @@ function* runSofficeSteps(
         } else {
           outBytes = new TextEncoder().encode(extracted + "\n");
         }
+      } else if (targetExt === "rtf") {
+        const html = inputBytes;
+        outBytes = (yield async () => {
+          const result = await (await import("safe-bash-command-pandoc")).convert(
+            [{bytes: html}], {from: "html", to: "rtf", lossy: true}, {signal});
+          if (result.kind !== "text") throw new Error("RTF writer did not return text");
+          return new TextEncoder().encode(result.text);
+        })!;
       } else {
         // Plain text / Markdown / HTML input uses the selected document writer.
         const rawText = new TextDecoder().decode(inputBytes);
@@ -6428,6 +6437,8 @@ export function runSofficeCliSync(
   cwd = "/"
 ): SofficeCliResult {
   const parsed = parseSofficeArguments(argv, cwd);
+  if (!("exitCode" in parsed) && parsed.convertSpec?.split(":")[0]?.toLowerCase() === "rtf")
+    return { exitCode: 1, stdout: "", stderr: "Error: RTF conversion requires the asynchronous runSofficeCli API\n" };
   if (!("exitCode" in parsed) && parsed.convertSpec?.split(":")[0]?.toLowerCase() === "odt")
     return { exitCode: 1, stdout: "", stderr: "Error: ODT conversion requires the asynchronous runSofficeCli API\n" };
   const steps = runSofficeSteps(argv, files, cwd, new AbortController().signal);

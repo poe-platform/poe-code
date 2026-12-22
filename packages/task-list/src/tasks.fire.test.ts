@@ -175,7 +175,9 @@ describe("Tasks.fire", () => {
         await writeFuseFile(fs, lockPath, new TextEncoder().encode("2147483647"));
 
         const result = tasks.fire("approval", "approve").catch((error: unknown) => error);
-        await vi.advanceTimersByTimeAsync(30_000);
+        await vi.advanceTimersByTimeAsync(0);
+        vi.setSystemTime(Date.now() + 30_000);
+        await vi.advanceTimersByTimeAsync(10);
         expect(await result).toEqual(
           expect.objectContaining({
             message: expect.stringContaining(`Timed out waiting for task-list lock: ${lockPath}`)

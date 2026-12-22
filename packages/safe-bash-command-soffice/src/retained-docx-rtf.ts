@@ -108,12 +108,51 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     }
     if (started) await append("}");
   }
+  // RGB keys and palette indices live in paged storage, including explicit black.
+  const colors = new IntegerTable(storage);
+  let colorCount = 0;
+  const addColor = async (color: string) => {
+    const rgb = parseInt(color, 16);
+    if (await colors.get(BigInt(rgb)) !== undefined) return;
+    await colors.set(BigInt(rgb), BigInt(++colorCount));
+    await append(`\\red${rgb >> 16}\\green${rgb >> 8 & 255}\\blue${rgb & 255};`);
+  };
+  const palette = async (styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>) => {
+    for await (const run of styles) {
+      await yieldTurn(signal);
+      for (const color of [run.color, run.underlineColor, run.highlight ? "FFFF00" : undefined]) {
+        if (color) await addColor(color);
+      }
+    }
+  };
+  await append("{\\colortbl;");
+  for (let block = 0; block < snapshot.count; block++) {
+    await yieldTurn(signal);
+    const table = await document.table(snapshot, block);
+    if (table) {
+      for (let row = 0; row < table.rows; row++) {
+        const cells = await table.cells(row);
+        for (let column = 0; column < cells; column++) for await (const paragraph of table.sourceParagraphs!(row, column)) await palette(paragraph.styles);
+      }
+    } else {
+      const font = await document.paragraphFont(snapshot, block);
+      if (font.color) await addColor(font.color);
+      await palette(document.styles(snapshot, block));
+    }
+  }
+  for (const kind of ["header", "footer"] as const) for (const part of stories?.[kind] ?? []) {
+    await yieldTurn(signal);
+    if (!("text" in part || "field" in part) || !part.color) continue;
+    await addColor(part.color);
+  }
+  await append("}\n");
   // Writer derives paragraph-end and picture-line metrics from the paragraph
   // style, even when the visible text has its own character formatting.
+  // Citation import also uses its color; the palette must precede these styles.
   await append("{\\stylesheet");
   let paragraphStyle = 0;
-  const style = async (font: {size?: number | undefined; sourceFontFamily?: string | undefined; bold?: boolean; italic?: boolean}) => {
-    await append(`{\\s${++paragraphStyle}${font.sourceFontFamily ? `\\f${await fontId(font.sourceFontFamily)}` : ""}${font.size === undefined ? "" : `\\fs${font.size * 2}`}${font.bold ? "\\b" : ""}${font.italic ? "\\i" : ""} Paragraph${paragraphStyle};}`);
+  const style = async (font: {size?: number | undefined; sourceFontFamily?: string | undefined; bold?: boolean; italic?: boolean; color?: string | undefined}) => {
+    await append(`{\\s${++paragraphStyle}${font.color ? `\\cf${await colors.get(BigInt(parseInt(font.color, 16)))}` : ""}${font.sourceFontFamily ? `\\f${await fontId(font.sourceFontFamily)}` : ""}${font.size === undefined ? "" : `\\fs${font.size * 2}`}${font.bold ? "\\b" : ""}${font.italic ? "\\i" : ""} Paragraph${paragraphStyle};}`);
   };
   for (let block = 0; block < snapshot.count; block++) {
     await yieldTurn(signal);
@@ -128,7 +167,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     } else {
       const font = await document.paragraphFont(snapshot, block);
       const image = await document.image(snapshot, block);
-      await style(image ? {...font, size: font.size ?? 11} : {size: font.size, sourceFontFamily: font.sourceFontFamily});
+      await style(image ? {...font, size: font.size ?? 11} : {size: font.size, sourceFontFamily: font.sourceFontFamily, color: font.color});
     }
   }
   let storyStyle = paragraphStyle;
@@ -136,41 +175,6 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     if ("alignment" in part && part.paragraphFont) await style(part.paragraphFont);
   await append("}\n");
   paragraphStyle = 0;
-  // RGB keys and palette indices live in paged storage, including explicit black.
-  const colors = new IntegerTable(storage);
-  let colorCount = 0;
-  const palette = async (styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>) => {
-    for await (const run of styles) {
-      await yieldTurn(signal);
-      for (const color of [run.color, run.underlineColor, run.highlight ? "FFFF00" : undefined]) {
-        if (!color) continue;
-        const rgb = parseInt(color, 16);
-        if (await colors.get(BigInt(rgb)) !== undefined) continue;
-        await colors.set(BigInt(rgb), BigInt(++colorCount));
-        await append(`\\red${rgb >> 16}\\green${rgb >> 8 & 255}\\blue${rgb & 255};`);
-      }
-    }
-  };
-  await append("{\\colortbl;");
-  for (let block = 0; block < snapshot.count; block++) {
-    await yieldTurn(signal);
-    const table = await document.table(snapshot, block);
-    if (table) {
-      for (let row = 0; row < table.rows; row++) {
-        const cells = await table.cells(row);
-        for (let column = 0; column < cells; column++) for await (const paragraph of table.sourceParagraphs!(row, column)) await palette(paragraph.styles);
-      }
-    } else await palette(document.styles(snapshot, block));
-  }
-  for (const kind of ["header", "footer"] as const) for (const part of stories?.[kind] ?? []) {
-    await yieldTurn(signal);
-    if (!("text" in part || "field" in part) || !part.color) continue;
-    const rgb = parseInt(part.color, 16);
-    if (await colors.get(BigInt(rgb)) !== undefined) continue;
-    await colors.set(BigInt(rgb), BigInt(++colorCount));
-    await append(`\\red${rgb >> 16}\\green${rgb >> 8 & 255}\\blue${rgb & 255};`);
-  }
-  await append("}\n");
   const content = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>) => {
     await append("{\\plain\\kerning0 ");
     const iterator = styles[Symbol.asyncIterator]();
@@ -234,11 +238,12 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
           if (run.characterSpacing !== undefined) properties += `\\expndtw${run.characterSpacing}`;
           if (run.horizontalScale !== undefined) properties += `\\charscalex${run.horizontalScale}`;
           properties += `\\kerning${run.autoKerning ? 1 : 0}${run.bold ? "\\b" : ""}${run.italic ? "\\i" : ""}${run.underline === 2 ? "\\uldb" : run.underline ? "\\ul" : ""}${run.strike ? "\\strike" : ""}${run.caps ? "\\caps" : ""}${run.smallCaps ? "\\scaps" : ""}${run.verticalAlign === "superscript" ? "\\super" : run.verticalAlign === "subscript" ? "\\sub" : ""}${run.sourceFontFamily ? `\\f${await fontId(run.sourceFontFamily)}` : ""}${run.size === undefined ? "" : `\\fs${run.size * 2}`}`;
-          if ((run.documentField?.name === "form-text" || run.documentField?.name === "text-input" || run.documentField?.name === "conditional-text" || run.documentField?.name === "database-display" || run.documentField?.name === "user-defined" || run.documentField?.name === "sequence" || run.documentField?.name === "table-formula") && field === undefined) {
+          if ((run.documentField?.name === "form-text" || run.documentField?.name === "text-input" || run.documentField?.name === "conditional-text" || run.documentField?.name === "database-display" || run.documentField?.name === "user-defined" || run.documentField?.name === "sequence" || run.documentField?.name === "table-formula" || run.documentField?.name === "bibliography-mark") && field === undefined) {
             field = run.documentField.id;
             // Quote field operands before escaping RTF syntax.
             let instruction: string;
             if (run.documentField.name === "form-text" || run.documentField.name === "text-input") instruction = "FORMTEXT";
+            else if (run.documentField.name === "bibliography-mark") instruction = run.documentField.identifier;
             else if (run.documentField.name === "database-display") instruction = `MERGEFIELD "${run.documentField.column.replaceAll('"', '\\"')}"`;
             else if (run.documentField.name === "user-defined") instruction = `DOCPROPERTY "${run.documentField.property.replaceAll('"', '\\"')}"`;
             else if (run.documentField.name === "table-formula") instruction = `=${run.documentField.formula.trim()}`;
@@ -251,11 +256,11 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
               instruction = `IF ${condition} "${whenTrue.replaceAll('"', '\\"')}" "${whenFalse.replaceAll('"', '\\"')}"`;
             }
             // Writer locks custom-property RTF caches even when the ODT field is live.
-            // Empty AutoNr results cannot supply character properties on import.
+            // Citations and empty AutoNr results capture character properties on import.
             // Keep the resolved run properties on the field itself, scoped away
             // from adjacent text, before the importer reaches its separator.
             if (run.documentField.name === "text-input") await inputField(run.documentField.description);
-            else await append(`{\\field${run.documentField.name === "user-defined" ? "\\fldlock" : ""}${run.documentField.name === "sequence" && run.documentField.formulaFromCache ? properties : ""}{\\*\\fldinst ${escape(instruction)}}{\\fldrslt `);
+            else await append(`{\\field${run.documentField.name === "user-defined" ? "\\fldlock" : ""}${(run.documentField.name === "bibliography-mark" || run.documentField.name === "sequence" && run.documentField.formulaFromCache) ? properties : ""}{\\*\\fldinst ${escape(instruction)}}{\\fldrslt `);
           }
           if (run.uri && !uri) {
             uri = run.uri;
@@ -267,7 +272,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
             }
             await append(escape(target.decode(), true) + '"}{\\fldrslt ', formResult);
           }
-          await append(`{${properties} `, formResult);
+          await append(`{${run.documentField?.name === "bibliography-mark" ? "\\plain" : ""}${properties} `, formResult);
           if (run.pageField === "NUMPAGES") await append("{\\field{\\*\\fldinst NUMPAGES}{\\fldrslt }}", formResult);
           if (run.pageField === "PAGE") await append("{\\field{\\*\\fldinst PAGE}{\\fldrslt ", formResult);
           closing = run.pageField === "PAGE" ? "}}}" : "}";

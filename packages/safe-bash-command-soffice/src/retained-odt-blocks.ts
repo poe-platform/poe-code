@@ -1,3 +1,4 @@
+import { odtImageRotation } from "./odt-image-rotation.js";
 import { odtLowercase } from "./odt-lowercase.js";
 import { odtCapitalize } from "./odt-capitalize.js";
 import { docxDisplayUppercase } from "./docx-small-caps.js";
@@ -1066,14 +1067,15 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       clip ??= defaultClip;
       const crop = clip === undefined ? undefined : odtImageCrop(clip, await readImageMetadataFromSource({size: resource.size,
         read: (offset, length) => storage.read(resource.position + offset, length)}, signal));
+      const rotation = presentation ? 0 : odtImageRotation(placement, imageMargins, await attribute(element, "transform", 4096));
       if (inline) {
-        const payload = new TextEncoder().encode(JSON.stringify({...resource, ...placement, crop, margins: imageMargins, flipHorizontal}));
+        const payload = new TextEncoder().encode(JSON.stringify({...resource, ...placement, rotation, crop, margins: imageMargins, flipHorizontal}));
         const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
         view.setFloat64(0, inline.offset); view.setFloat64(8, 3);
         view.setFloat64(48, await storage.append(payload)); view.setFloat64(56, payload.length);
         bytes[88] = 3; // Retained image payload, sharing the math payload slots.
         await inline.formats.add({position: await storage.append(bytes), size: bytes.length});
-      } else await blocks.addImage(resource, placement.width, placement.height, 0, flipHorizontal, false, crop, placement.pagePosition, cellTextOffset, imageMargins, continues);
+      } else await blocks.addImage(resource, placement.width, placement.height, rotation, flipHorizontal, false, crop, placement.pagePosition, cellTextOffset, imageMargins, continues);
       // ODF permits alternate representations in one frame. Use its first image.
       return true;
     }

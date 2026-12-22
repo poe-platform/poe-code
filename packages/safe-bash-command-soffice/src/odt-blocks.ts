@@ -1,3 +1,4 @@
+import { odtImageRotation } from "./odt-image-rotation.js";
 import { odtFontFamily } from "./retained-odt-families.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
 import { odtLowercase } from "./odt-lowercase.js";
@@ -292,7 +293,9 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     if (!imageBytes?.length) throw new Error("Missing referenced ODT image");
     const {clip, ...properties} = graphic(attribute(element, "style-name"));
     const crop = clip === undefined ? undefined : odtImageCrop(clip, readImageMetadata(imageBytes));
-    return {kind: "image", imageBytes, ...(crop ? {crop} : {}), ...properties, ...odtImagePlacement(attribute(element, "width"), attribute(element, "height"), attribute(element, "anchor-type"), attribute(element, "x"), attribute(element, "y"))};
+    const placement = odtImagePlacement(attribute(element, "width"), attribute(element, "height"), attribute(element, "anchor-type"), attribute(element, "x"), attribute(element, "y"));
+    const rotation = word ? odtImageRotation(placement, properties.imageMargins, attribute(element, "transform")) : 0;
+    return {kind: "image", imageBytes, ...(crop ? {crop} : {}), ...properties, ...placement, rotation};
   };
   const stylesByName = styles;
   const visit = (element: XmlElement, inBody = false) => {
@@ -399,7 +402,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
               const image = frame(part);
               if (image && mixed && attribute(part, "anchor-type") === "as-char") {
                 styles.push({start: text.length, end: text.length + 1, bold: false, italic: false,
-                  image: {bytes: image.imageBytes!, width: image.width!, height: image.height!, crop: image.crop, flipHorizontal: image.flipHorizontal}});
+                  image: {bytes: image.imageBytes!, width: image.width!, height: image.height!, ...(image.rotation ? {rotation: image.rotation, margins: image.imageMargins} : {}), crop: image.crop, flipHorizontal: image.flipHorizontal}});
                 text += "\ufffc";
                 ignoreLeadingSpace = false;
               } else { flush(); if (image) blocks.push(image); }

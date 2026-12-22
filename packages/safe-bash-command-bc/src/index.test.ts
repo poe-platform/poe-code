@@ -318,12 +318,17 @@ test("bc still reports ordinary usage and evaluation errors", async () => {
   });
 });
 
-for (const expression of ["1/0", "1%0", "0^-1", "sqrt(-1)"]) {
+for (const [expression, message] of [
+  ["1/0", "Divide by zero"],
+  ["1%0", "Modulo by zero"],
+  ["0^-1", "Divide by zero"],
+  ["sqrt(-1)", "Square root of a negative number"],
+]) {
   test(`bc continues after ${expression} with a successful exit status`, async () => {
     const result = await evaluate(`3\n${expression}\n2+2\n`);
     assert.equal(result.exitCode, 0);
     assert.equal(result.stdout, "3\n4\n");
-    assert.match(result.stderr, /Runtime error.*(?:Divide by zero|Square root of a negative number)/);
+    assert.equal(result.stderr, `bc: Runtime error (func=(main)): ${message}\n`);
   });
 }
 

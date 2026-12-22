@@ -215,6 +215,7 @@ function divDec(a: DecimalValue, b: DecimalValue, currentScale: number): Decimal
 }
 
 function modDec(a: DecimalValue, b: DecimalValue, currentScale: number): DecimalValue {
+  if (b.coeff === 0n) throw new ArithmeticError("Modulo by zero");
   // GNU bc: a % b is a - (a / b) * b at max(scale + b.scale, a.scale)
   const q = divDec(a, b, currentScale);
   const targetScale = Math.max(currentScale + b.scale, a.scale);

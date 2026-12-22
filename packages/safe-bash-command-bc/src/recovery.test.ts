@@ -50,6 +50,24 @@ for (const [program, stdout, stderr] of [
   });
 }
 
+// Recorded GNU bc 1.07.1 zero-divisor cases, retaining division controls.
+for (const [operator, message] of [["%", "Modulo by zero"], ["/", "Divide by zero"]] as const) {
+  for (const assignment of ["", "="]) {
+    for (const divisor of ["0", "(3-3)", "0.000"]) {
+      test(`bc recovers from ${operator}${assignment}${divisor} with the correct reason`, async () => {
+        assert.deepEqual(await evaluate(`x=2\nx${operator}${assignment}${divisor};9\n7\n`), {
+          exitCode: 0, stdout: "7\n", stderr: `bc: Runtime error (func=(main)): ${message}\n`,
+        });
+      });
+    }
+  }
+  test(`bc identifies the function failing on ${operator} by zero`, async () => {
+    assert.deepEqual(await evaluate(`define f(a){return 3${operator}a;}\nf(0)\n7\n`), {
+      exitCode: 0, stdout: "7\n", stderr: `bc: Runtime error (func=f): ${message}\n`,
+    });
+  });
+}
+
 test("bc diagnostics identify each file and reset line numbers for stdin", async () => {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/first.bc", new TextEncoder().encode("1\n@\n2\n"));

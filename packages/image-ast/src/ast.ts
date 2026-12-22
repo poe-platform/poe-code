@@ -590,6 +590,7 @@ export interface OutputEncodeOptions {
   /** Output path used to name the C array in XPM source. */
   readonly outputFilename?: string;
   readonly endian?: string | undefined;
+  readonly rawDefines?: Readonly<Record<string, string>> | undefined;
   readonly bmpFormat?: "bmp2" | "bmp3" | "bmp4" | "dib";
   readonly bmpRenderingIntent?: string | undefined;
   /** Preserve existing EXIF only when false; PNG stores standalone orientation in orNT. */

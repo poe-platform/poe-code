@@ -39,6 +39,9 @@ export const gooseAcpSpawnConfig: AcpSpawnConfig = {
   kind: "acp",
   agentId: "goose",
   acpArgs: ["acp"],
-  env: gooseFileSecretsEnv,
+  env: ({ model }) => ({
+    ...gooseFileSecretsEnv,
+    ...(model ? { GOOSE_MODEL: model } : {})
+  }),
   skipAuth: true
 };

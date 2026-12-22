@@ -290,8 +290,8 @@ export interface AcpSpawnConfig {
   acpArgs:
     | string[]
     | ((options: { model?: string; mode?: SpawnMode; mcpServers?: McpSpawnConfig }) => string[]);
-  /** Environment variables required by the ACP server process. */
-  env?: Record<string, string>;
+  /** Environment variables required before the ACP server creates a session. */
+  env?: Record<string, string> | ((options: { model?: string }) => Record<string, string>);
   /** Whether to skip the ACP authenticate step (workaround for servers that advertise but don't implement auth). */
   skipAuth?: boolean;
   /** Whether MCP servers may be forwarded through ACP sessions. Defaults to true. */

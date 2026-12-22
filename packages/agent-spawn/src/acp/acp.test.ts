@@ -1004,6 +1004,7 @@ describe("spawnAcp", () => {
     const { events, done } = spawnAcp({
       agentId: "goose",
       prompt: "test",
+      model: "claude-haiku-4.5",
       cwd: "/tmp/test"
     });
 
@@ -1011,7 +1012,8 @@ describe("spawnAcp", () => {
     await done;
 
     expect(lastMockAcpClientOptions.env).toMatchObject({
-      GOOSE_DISABLE_KEYRING: "1"
+      GOOSE_DISABLE_KEYRING: "1",
+      GOOSE_MODEL: "claude-haiku-4.5"
     });
   });
 

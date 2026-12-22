@@ -154,9 +154,9 @@ export function spawnAcp(input: SpawnAcpOptions): SpawnAcpResult {
   const mcpEnvVars = options.mcpServers && mcpEnv ? mcpEnv(options.mcpServers) : {};
 
   const cwd = options.cwd ?? process.cwd();
-  const acpEnv = getOwnProperty(acpConfig, "env") as NodeJS.ProcessEnv | undefined;
+  const acpEnv = getOwnProperty(acpConfig, "env") as typeof acpConfig.env;
   const envOverrides = {
-    ...(acpEnv ?? {}),
+    ...(typeof acpEnv === "function" ? acpEnv({ model: modelOverride }) : acpEnv ?? {}),
     ...mcpEnvVars,
     ...(options.env ?? {})
   };

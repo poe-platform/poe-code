@@ -90,3 +90,44 @@ test("empty split separators fit exactly six array entries", async () => {
   assert.deepEqual(await run('BEGIN { print split("abc",a,"",s),length(s),(1 in s),(2 in s) }', { maxArrayEntries: 6 }),
     { exitCode: 0, stdout: "3 2 1 1\n", stderr: "" });
 });
+
+// GNU awk 5.2.1, LC_ALL=C: last participating capture text and positions.
+for (const [pattern, input, stdout] of [
+  ["(a(b)?)+", "aaabaaa", "1 1 7 9\n0 [aaabaaa] 1 7\n1 [a] 7 1\n2 [b] 4 1\n"],
+  ["(a(b)?)+", "aba", "1 1 3 9\n0 [aba] 1 3\n1 [a] 3 1\n2 [b] 2 1\n"],
+  ["(a(b)?)+", "aaa", "1 1 3 6\n0 [aaa] 1 3\n1 [a] 3 1\n"],
+  ["(a(b)?)+", "abaa", "1 1 4 9\n0 [abaa] 1 4\n1 [a] 4 1\n2 [b] 2 1\n"],
+  ["(a(b)?)*", "aaabaaa", "1 1 7 9\n0 [aaabaaa] 1 7\n1 [a] 7 1\n2 [b] 4 1\n"],
+  ["(a(b)?)*", "aba", "1 1 3 9\n0 [aba] 1 3\n1 [a] 3 1\n2 [b] 2 1\n"],
+  ["(a(b)?)*", "aaa", "1 1 3 6\n0 [aaa] 1 3\n1 [a] 3 1\n"],
+  ["(a(b)?)*", "abaa", "1 1 4 9\n0 [abaa] 1 4\n1 [a] 4 1\n2 [b] 2 1\n"],
+  ["((b)|a)+", "aaabaaa", "1 1 7 9\n0 [aaabaaa] 1 7\n1 [a] 7 1\n2 [b] 4 1\n"],
+  ["((b)|a)+", "aba", "1 1 3 9\n0 [aba] 1 3\n1 [a] 3 1\n2 [b] 2 1\n"],
+  ["((b)|a)+", "baa", "1 1 3 9\n0 [baa] 1 3\n1 [a] 3 1\n2 [b] 1 1\n"],
+  ["((b)|a)+", "ba", "1 1 2 9\n0 [ba] 1 2\n1 [a] 2 1\n2 [b] 1 1\n"],
+  ["((b)|a)+", "aaa", "1 1 3 6\n0 [aaa] 1 3\n1 [a] 3 1\n"],
+  ["((b)|a)+", "abaa", "1 1 4 9\n0 [abaa] 1 4\n1 [a] 4 1\n2 [b] 2 1\n"],
+ ] as const) test(`GNU awk repeated captures: /${pattern}/ on ${input}`, async () => {
+  const source = `BEGIN { a["old"]=1; r=match("${input}", /${pattern}/, a); print r,RSTART,RLENGTH,length(a); for(i=0;i<=4;i++) if(i in a) print i,"["a[i]"]",a[i,"start"],a[i,"length"] }`;
+  assert.deepEqual(await run(source), { exitCode: 0, stdout, stderr: "" });
+});
+
+test("repeated captures exclude failed branches and clear between matches", async () => {
+  const source = 'BEGIN { match("abca", /(a(b)?c|a)+/, a); print a[2],a[2,"start"],a[2,"length"]; match("aba", /(a(b)?c|a)+/, a); print length(a),(2 in a),((2,"start") in a),((2,"length") in a); print match("z", /(a(b)?)+/, a),length(a) }';
+  assert.deepEqual(await run(source), { exitCode: 0, stdout: "b 2 1\n6 0 0 0\n0 0\n", stderr: "" });
+});
+
+test("retained inner captures count toward array admission and release on deletion", async () => {
+  const source = 'BEGIN { for(i=0;i<4;i++) { match("aba", /(a(b)?)+/, a); delete a }; print "ok" }';
+  const rejected = await run(source, { maxArrayEntries: 9 });
+  assert.equal(rejected.exitCode, 2);
+  assert.match(rejected.stderr, /array entry limit exceeded/);
+  assert.deepEqual(await run(source, { maxArrayEntries: 10, maxRetainedBytes: 128 }),
+    { exitCode: 0, stdout: "ok\n", stderr: "" });
+});
+
+test("retained inner capture text counts toward text admission", async () => {
+  const result = await run('BEGIN { match("a' + "b".repeat(40) + 'a", /(a(b+)?)+/, a) }', { maxRetainedBytes: 128 });
+  assert.equal(result.exitCode, 2);
+  assert.match(result.stderr, /retained text limit exceeded/);
+});

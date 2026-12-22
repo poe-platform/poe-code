@@ -1,0 +1,164 @@
+[
+  {
+    "name": "plain",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "c3a9903e716b9a4f3821e3551bbece4a52801ba740b24e3b0c0c5dc4ee2d7f56",
+    "oracleSHA256": "99ca8b35beebcd42ad05850110199772b609bcff5f44ff8b9697fa57784d8ef9",
+    "paragraphs": [
+      [
+        {
+          "text": "BEFORE SAMPLE AFTER.",
+          "superscript": false,
+          "size": 11.0
+        }
+      ],
+      [
+        {
+          "text": "SECOND.",
+          "superscript": false,
+          "size": 11.0
+        }
+      ]
+    ]
+  },
+  {
+    "name": "superscript-off",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\nosupersub BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "e784f7d82813580dfa1e87e7e52ba827075980ed9c94edc252aab6a353b4ece0",
+    "oracleSHA256": "99ca8b35beebcd42ad05850110199772b609bcff5f44ff8b9697fa57784d8ef9",
+    "paragraphs": [
+      [
+        {
+          "text": "BEFORE SAMPLE AFTER.",
+          "superscript": false,
+          "size": 11.0
+        }
+      ],
+      [
+        {
+          "text": "SECOND.",
+          "superscript": false,
+          "size": 11.0
+        }
+      ]
+    ]
+  },
+  {
+    "name": "superscript-mixed-on",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 BEFORE {\\super SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "0f830140433b307c62f7d759d1a34263a91927eb8db230f1d96dbac203a87dfd",
+    "oracleSHA256": "e0ad57e75afd152c05829a2dca2c1896115ace20a8c9a1a104905b874bf9c695",
+    "paragraphs": [
+      [
+        {
+          "text": "BEFORE ",
+          "superscript": false,
+          "size": 11.0
+        },
+        {
+          "text": "SAMPLE",
+          "superscript": true,
+          "size": 11.0
+        },
+        {
+          "text": " AFTER.",
+          "superscript": false,
+          "size": 11.0
+        }
+      ],
+      [
+        {
+          "text": "SECOND.",
+          "superscript": false,
+          "size": 11.0
+        }
+      ]
+    ]
+  },
+  {
+    "name": "superscript-group-on",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 {\\super BEFORE SAMPLE AFTER.}\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "47ecf357ccae2f2bad3dc85f2d2e3207f394a6d29e98552746f3b319712cddab",
+    "oracleSHA256": "1177644c3f08eb684439f0ac5beaf537951227ac571c9ef8a812d6407965e528",
+    "paragraphs": [
+      [
+        {
+          "text": "BEFORE SAMPLE AFTER.",
+          "superscript": true,
+          "size": 11.0
+        }
+      ],
+      [
+        {
+          "text": "SECOND.",
+          "superscript": false,
+          "size": 11.0
+        }
+      ]
+    ]
+  },
+  {
+    "name": "superscript-group-mixed-off",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 {\\super BEFORE {\\nosupersub SAMPLE} AFTER.}\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "0ee2a96eda50391a22d469992710dafc65913fb3d7fc321d62c402b77743d8e7",
+    "oracleSHA256": "42548c403c028a107e7ecda34ba03acdbd1b8609b2a6fffe2abce8663b4726e4",
+    "paragraphs": [
+      [
+        {
+          "text": "BEFORE ",
+          "superscript": true,
+          "size": 11.0
+        },
+        {
+          "text": "SAMPLE",
+          "superscript": false,
+          "size": 11.0
+        },
+        {
+          "text": " AFTER.",
+          "superscript": true,
+          "size": 11.0
+        }
+      ],
+      [
+        {
+          "text": "SECOND.",
+          "superscript": false,
+          "size": 11.0
+        }
+      ]
+    ]
+  },
+  {
+    "name": "superscript-explicit-mixed-off",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\super BEFORE \\nosupersub SAMPLE\\super  AFTER.\\nosupersub\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "820224fbbb12fa45ceb8cf5afdf7354dec9f4825222b3eb89bab43519cbb810f",
+    "oracleSHA256": "42548c403c028a107e7ecda34ba03acdbd1b8609b2a6fffe2abce8663b4726e4",
+    "paragraphs": [
+      [
+        {
+          "text": "BEFORE ",
+          "superscript": true,
+          "size": 11.0
+        },
+        {
+          "text": "SAMPLE",
+          "superscript": false,
+          "size": 11.0
+        },
+        {
+          "text": " AFTER.",
+          "superscript": true,
+          "size": 11.0
+        }
+      ],
+      [
+        {
+          "text": "SECOND.",
+          "superscript": false,
+          "size": 11.0
+        }
+      ]
+    ]
+  }
+]

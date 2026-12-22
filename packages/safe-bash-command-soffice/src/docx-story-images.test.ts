@@ -83,7 +83,8 @@ for (const mode of ["sync", "async", "retained", "soffice", "libreoffice"] as co
     const image = display.images[0]!;
     assert.equal(image.matrix[4], 72);
     assert.ok(display.glyphs.some(glyph => glyph.unicode === "B" && glyph.baselineY > image.matrix[5] + 72));
-    assert.ok(display.glyphs.some(glyph => glyph.unicode === "A" && Math.abs(glyph.matrix[4] - 216) < 0.01 && glyph.baselineY === image.matrix[5]));
+    // Writer paints LTR text one 720dpi device pixel past its layout origin.
+    assert.ok(display.glyphs.some(glyph => glyph.unicode === "A" && Math.abs(glyph.matrix[4] - 216.1) < 0.01 && glyph.baselineY === image.matrix[5]), JSON.stringify({image: image.matrix, after: display.glyphs.filter(glyph => glyph.unicode === "A").map(glyph => glyph.matrix)}));
   });
   if (mode !== "libreoffice") it(`combines table pictures, page fields, and body image resources (${mode})`, async () => {
     const entries = readZipArchiveEntries(document(["header", "footer"]));

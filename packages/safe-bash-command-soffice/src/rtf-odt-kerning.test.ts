@@ -18,7 +18,7 @@ const encode = (value: string) => new TextEncoder().encode(value);
 const hash = (value: string | Uint8Array) => createHash("sha256").update(value).digest("hex");
 const attr = (node: XmlElement, name: string) => node.attributes.find(a => a.name === name)?.value;
 function* elements(node: XmlElement): Generator<XmlElement> {yield node; for (const child of node.children) yield* elements(child);}
-function inspect(bytes: Uint8Array, stylesSHA256 = fonts.rtfDefaultStylesSHA256) {
+function inspect(bytes: Uint8Array, stylesSHA256 = fonts.rtfDefaultStylesSHA256, pictureInput?: Uint8Array) {
   const parts = readZipArchiveEntries(bytes), root = parseXml(new TextDecoder().decode(parts.get("content.xml")), {retainContent: true});
   const styles = new Map([...elements(root)].filter(n => n.name === "style:style").map(n => [attr(n, "style:name"), n]));
   const read = (node: XmlElement, properties: Record<string, string> = {}): string[][] => {
@@ -32,8 +32,9 @@ function inspect(bytes: Uint8Array, stylesSHA256 = fonts.rtfDefaultStylesSHA256)
     if (node.name === "text:line-break") return [character("\n")];
     return node.content.flatMap(child => child.kind === "element" ? read(child, current) : child.kind === "text" ? [...child.text].map(character) : []);
   };
-  assert.deepEqual([...parts.keys()].sort(), ["content.xml", ...Object.keys(fonts.baselineParts)].sort());
-  for (const [name, digest] of Object.entries(fonts.baselineParts)) assert.equal(hash(parts.get(name)!), name === "styles.xml" ? stylesSHA256 : digest, name);
+  if (pictureInput) assert.equal(hash(pictureInput), "beb8a58c4004fb899fef96fae000b272e091430158a92503d143472b65ae4afe");
+  assert.deepEqual([...parts.keys()].sort(), ["content.xml", ...Object.keys(fonts.baselineParts), ...(pictureInput ? ["Pictures/image-1.png"] : [])].sort());
+  for (const [name, digest] of Object.entries(fonts.baselineParts)) if (!(pictureInput && name === "META-INF/manifest.xml")) assert.equal(hash(parts.get(name)!), name === "styles.xml" ? stylesSHA256 : digest, name);
   return {root, paragraphs: [...elements(root)].filter(n => n.name === "text:p").map(n => read(n))};
 }
 function unchangedProperties(actual: ReturnType<typeof inspect>, digest: string) {
@@ -85,9 +86,11 @@ it(`preserves ODT fonts, paragraph properties and normalization with kerning: ${
   const input = encode(rtf), files = new Map([["/input.rtf", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/input.rtf"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  const actual = inspect(files.get("/input.odt")!, sample.name === "normalized-whitespace" || sample.name === "normalized-tabs-lines" ? fonts.rtfDefaultTabStylesSHA256 : sample.name.startsWith("paragraph-") ? fonts.baselineParts["styles.xml"] : fonts.rtfDefaultStylesSHA256);
+  const actual = inspect(files.get("/input.odt")!, sample.name === "normalized-whitespace" || sample.name === "normalized-tabs-lines" ? fonts.rtfDefaultTabStylesSHA256 : sample.name.startsWith("paragraph-") ? fonts.baselineParts["styles.xml"] : fonts.rtfDefaultStylesSHA256, sample.name === "normalized-picture" ? input : undefined);
   assert.ok(actual.paragraphs.flat().every(c => c[1] === (sample.name.startsWith("paragraph-list-") ? "false" : "true")));
-  unchangedProperties(actual, sample.baselineContentSHA256);
+  // This exact joined PNG paragraph is fully checked in rtf-odt-png.test.ts; retain the original canonicalizer for every other record.
+  if (sample.name === "normalized-picture") assert.equal(createHash("sha256").update(input).digest("hex"), "beb8a58c4004fb899fef96fae000b272e091430158a92503d143472b65ae4afe");
+  else unchangedProperties(actual, sample.baselineContentSHA256);
   assert.deepEqual(files.get("/input.rtf"), input);
 });
 

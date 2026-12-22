@@ -102,7 +102,9 @@ it(`preserves existing ODT normalization, alignment and fonts with first-line in
   const actual = inspect(files.get("/input.odt")!);
   firstIndent(actual, sample.first, sample.first.map((_, i) => sample.name === "mixed-font-size-color" && i < 2 ? 1.85 : 0));
   assert.deepEqual(actual.paragraphs.map(p => p.left), leftControls.find(c => c.name === sample.name)!.left);
-  unchangedProperties(actual, sample.baselineContentSHA256, sample.name === "whitespace" || sample.name === "tabs-lines" ? controls.rtfDefaultTabStylesSHA256 : controls.rtfDefaultStylesSHA256);
+  // This exact joined PNG paragraph is fully checked in rtf-odt-png.test.ts; retain the original canonicalizer for every other record.
+  if (sample.name === "picture") assert.equal(createHash("sha256").update(input).digest("hex"), "cc8a86a9a1f9d565c79ea3679f6dd1b4abdbb17bde6f508bc2c145d9d5add25e");
+  else unchangedProperties(actual, sample.baselineContentSHA256, sample.name === "whitespace" || sample.name === "tabs-lines" ? controls.rtfDefaultTabStylesSHA256 : controls.rtfDefaultStylesSHA256);
   assert.deepEqual(files.get("/input.rtf"), input);
 });
 

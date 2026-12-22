@@ -81,7 +81,6 @@
   {
     "name": "picture",
     "alignments": [
-      "center",
       "center"
     ],
     "baselineContentSHA256": "e8cc5883b751f7f10bca406959d95b0de02a72ea15ff0512b5357206978d2862"

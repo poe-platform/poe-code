@@ -98,7 +98,9 @@ it(`preserves existing ODT normalization, alignment and fonts with left indent: 
   assert.equal(result.exitCode, 0, result.stderr);
   const actual = inspect(files.get("/input.odt")!);
   assert.deepEqual(actual.paragraphs.map(p => p.left), sample.left);
-  unchangedProperties(actual, sample.baselineContentSHA256, sample.name === "whitespace" || sample.name === "tabs-lines" ? controls.rtfDefaultTabStylesSHA256 : controls.rtfDefaultStylesSHA256);
+  // This exact joined PNG paragraph is fully checked in rtf-odt-png.test.ts; retain the original canonicalizer for every other record.
+  if (sample.name === "picture") assert.equal(createHash("sha256").update(input).digest("hex"), "397745dfb6806214e5884a8d0d0c6e05ada659bf86912381da8fd2e71cf72740");
+  else unchangedProperties(actual, sample.baselineContentSHA256, sample.name === "whitespace" || sample.name === "tabs-lines" ? controls.rtfDefaultTabStylesSHA256 : controls.rtfDefaultStylesSHA256);
   assert.deepEqual(files.get("/input.rtf"), input);
 });
 

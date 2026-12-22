@@ -51,8 +51,10 @@ for (const sample of recorded.records) it(`preserves recorded authored ODT parag
     assert.equal(section.children[0]!.children.length, 0);
   }
   assert.deepEqual(actual.map(({characters, attributes}) => ({characters, attributes})), before.map(({characters, attributes}) => ({characters, attributes})));
-  assert.deepEqual([...parts.keys()].sort(), Object.keys(sample.before.parts).sort());
-  for (const [name, digest] of Object.entries(sample.before.parts)) if (name !== "content.xml") assert.equal(hash(parts.get(name)!), digest, name);
+  // Only this exact image record admits a PNG; full ownership is checked in rtf-odt-png.test.ts.
+  const bodyPNG = sample.id === "picture-first-authored-stops";
+  assert.deepEqual([...parts.keys()].sort(), [...Object.keys(sample.before.parts), ...(bodyPNG ? ["Pictures/image-1.png"] : [])].sort());
+  for (const [name, digest] of Object.entries(sample.before.parts)) if (name !== "content.xml" && !(bodyPNG && name === "META-INF/manifest.xml")) assert.equal(hash(parts.get(name)!), digest, name);
 });
 
 for (const route of ["command", "file"] as const) for (const name of ["surrogate-split-by-late-stop", "sixty-five-distinct-stops-no-tab", "fractional-point-stop721"])

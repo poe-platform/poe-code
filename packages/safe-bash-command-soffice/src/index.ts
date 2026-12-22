@@ -5200,7 +5200,7 @@ function renderBlocksToText(blocks: readonly DocBlock[], separator = "\n\n"): Ui
 
 function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf = false, authoredFonts = false): Uint8Array {
   let html = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(title)}</title></head><body>\n`;
-  for (const b of blocks) {
+  for (const [blockIndex, b] of blocks.entries()) {
     let leadingSpaces = 0;
     if (authoredFonts && b.kind === "paragraph") while (b.text?.[leadingSpaces] === " ") leadingSpaces++;
     const escapeText = (value: string, start: number) => {
@@ -5209,15 +5209,18 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
     };
     const styledText = (value: string, styles: DocBlock["styles"]) => {
       let text = "", offset = 0, uri: string | undefined;
-      for (const style of styles ?? []) {
+      for (const [styleIndex, style] of (styles ?? []).entries()) {
         if (!style.image && !style.uri && !style.fontFamily && !style.size && !style.color && !style.highlight && !style.bold && !style.italic && style.underline !== 1 && style.strike !== true && style.verticalAlign !== "superscript" && style.verticalAlign !== "subscript") continue;
         if (uri && (style.start > offset || style.uri !== uri)) { text += "</a>"; uri = undefined; }
         text += escapeText(value.slice(offset, style.start), offset);
         if (style.uri && !uri) { uri = style.uri; text += `<a href="${escapeHtmlText(uri)}">`; }
         if (style.image) {
           const {bytes, width, height} = style.image;
-          text += `<img src="data:image/${bytes[0] === 255 ? "jpeg" : "png"};base64,`;
-          for (let at = 0; at < bytes.length; at += 12288) text += btoa(String.fromCharCode(...bytes.subarray(at, at + 12288)));
+          if (authoredFonts && b.kind === "paragraph" && bytes[0] === 137) text += `<img src="rtf-image:${blockIndex}:${styleIndex}`;
+          else {
+            text += `<img src="data:image/${bytes[0] === 255 ? "jpeg" : "png"};base64,`;
+            for (let at = 0; at < bytes.length; at += 12288) text += btoa(String.fromCharCode(...bytes.subarray(at, at + 12288)));
+          }
           text += `" width="${width * 96 / 72}" height="${height * 96 / 72}">`;
           offset = style.end;
           continue;
@@ -5332,7 +5335,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   const paragraph = () => {
     const value = pdf ? text : editable && !inRow ? text.slice(0, Math.max(text.trimEnd().length, text.lastIndexOf("\n") + 1, text.lastIndexOf("\t") + 1)) : text.trimEnd();
     const image = !html && value === "\ufffc" ? styles[0]?.image : undefined;
-    if (image) {
+    if (image && !(editable === "odt" && !inRow && !table && !story && image.bytes[0] === 137)) {
       const previous = blocks.at(-1);
       if (previous?.kind === "paragraph") previous.spaceAfter = 0;
       blocks.push({kind: "image", pageSize, imageBytes: image.bytes, width: image.width, height: image.height, crop: image.crop,
@@ -5435,7 +5438,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         paragraphTabs = currentTabs;
       }
       else if (step.kind === "picture") {
-        const inline = pdf || html;
+        const inline = pdf || html || editable === "odt" && !inRow && !table && !story && step.format === "png";
         if (!inline) paragraph();
         if (step.position < 0 || !step.length) throw new Error("Empty RTF picture");
         const payload = rtfBytes.subarray(step.position, step.position + step.length);
@@ -5784,7 +5787,7 @@ function* runSofficeSteps(
           outBytes = renderBlocksToHtml(blocks, stem, false, lowerIn.endsWith(".rtf"));
           if (lowerIn.endsWith(".rtf")) {
             const html = outBytes;
-            outBytes = (yield async () => (await import("./rtf-odt-fonts.js")).rtfOdtFonts(html, signal, blocks[0]?.pageSize, blocks[0]?.defaultTabStop))!;
+            outBytes = (yield async () => (await import("./rtf-odt-fonts.js")).rtfOdtFonts(html, signal, blocks))!;
           }
         } else if (targetExt === "docx") {
           outBytes = lowerIn.endsWith(".docx") ? inputBytes.slice() : buildDocxFromBlocks(blocks, lowerIn.endsWith(".rtf"));

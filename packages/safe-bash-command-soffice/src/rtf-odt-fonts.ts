@@ -1,15 +1,23 @@
 import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createStoredZipArchive, readZipArchiveEntries} from "@poe-code/office-package/zip-sync";
-import {docxPageDimension, type DocxPageSize} from "./docx-page-size.js";
+import {docxPageDimension} from "./docx-page-size.js";
+import type {DocBlock} from "./html.js";
 import {yieldTurn} from "safe-bash-contracts/yield";
 import {escapeHtmlText as escape} from "./html-escape.js";
 import {readDocument, writeDocument, type Block, type Inline} from "safe-bash-command-pandoc";
 
 /** Retain authored fonts, double, word-only and wavy underline, double strike, paragraph properties and page dimensions omitted by the HTML ODT writer,
  * preserving its normalized markup and other package parts. */
-export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, pageSize: DocxPageSize | undefined, defaultTabStop?: number): Promise<Uint8Array> {
+export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks: readonly DocBlock[]): Promise<Uint8Array> {
+  const {pageSize, defaultTabStop} = blocks[0] ?? {};
   const document = await readDocument({bytes: html}, {from: "html"}, {signal});
-  const result = await writeDocument(document, {to: "odt"}, {signal});
+  const result = await writeDocument(document, {to: "odt"}, {signal, resources: {async resolve(source, _base, resourceSignal) {
+    (resourceSignal ?? signal).throwIfAborted();
+    const [prefix, blockIndex, styleIndex] = source.split(":");
+    const block = blocks[Number(blockIndex)], image = block?.styles?.[Number(styleIndex)]?.image;
+    if (prefix !== "rtf-image" || source !== `rtf-image:${Number(blockIndex)}:${Number(styleIndex)}` || block?.kind !== "paragraph" || image?.bytes[0] !== 137) throw new Error("Unsupported RTF ODT image resource");
+    return image.bytes;
+  }}});
   if (result.kind !== "binary") throw new Error("ODT writer did not return a package");
   const bytes = result.bytes, parts = readZipArchiveEntries(bytes);
   const root = parseXml(new TextDecoder().decode(parts.get("content.xml")), {retainContent: true});

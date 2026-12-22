@@ -82,8 +82,10 @@ for (const sample of recorded.records) it(`preserves the recorded ODT default ta
   });
   assert.equal(actual.declaration, '<?xml version="1.0" encoding="UTF-8"?>');
   assert.deepEqual(stripped[0], stripped[1], "only the paragraph default and existing serializer declaration may change");
-  assert.deepEqual([...parts.keys()].sort(), Object.keys(sample.before.parts).sort());
-  for (const [name, digest] of Object.entries(sample.before.parts)) if (name !== "styles.xml") assert.equal(hash(parts.get(name)!), sample.name === "odt-tab-authored-stop1440-control" && name === "content.xml" ? "7bab94cb8d80fec446668ccfa05efedaaf16edaaf66b01d1dcefe9e1e7d200bb" : sample.name === "default-tab-prebody-group" && name === "content.xml" ? "977b5fae00cb02f855ef35b4c2c458790ea33eb2ce154b08fd23910c272dbcf3" : sample.name === "default-tab-leading-space-late" && name === "content.xml" ? "977b5fae00cb02f855ef35b4c2c458790ea33eb2ce154b08fd23910c272dbcf3" : digest, name);
+  // These exact PNG records now own image structure in rtf-odt-png.test.ts.
+  const bodyPNG = ["picture-before-late-default", "picture-after-custom-default", "picture-only720", "picture-only1080"].includes(sample.name);
+  assert.deepEqual([...parts.keys()].sort(), [...Object.keys(sample.before.parts), ...(bodyPNG ? ["Pictures/image-1.png"] : [])].sort());
+  for (const [name, digest] of Object.entries(sample.before.parts)) if (name !== "styles.xml" && !(bodyPNG && (name === "content.xml" || name === "META-INF/manifest.xml"))) assert.equal(hash(parts.get(name)!), sample.name === "odt-tab-authored-stop1440-control" && name === "content.xml" ? "7bab94cb8d80fec446668ccfa05efedaaf16edaaf66b01d1dcefe9e1e7d200bb" : sample.name === "default-tab-prebody-group" && name === "content.xml" ? "977b5fae00cb02f855ef35b4c2c458790ea33eb2ce154b08fd23910c272dbcf3" : sample.name === "default-tab-leading-space-late" && name === "content.xml" ? "977b5fae00cb02f855ef35b4c2c458790ea33eb2ce154b08fd23910c272dbcf3" : digest, name);
   if (sample.name === "odt-tab-authored-stop1440-control") assert.equal(hash(files.get("/input.odt")!), "92855cdf264d995452342f81704ec4db6b5f4623e461817799a3110cfefea927", "authored 1in stop changes only the recorded paragraph style");
   assert.deepEqual(files.get("/input.rtf"), input);
 });

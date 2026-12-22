@@ -67,7 +67,9 @@ export function* gifDitherSteps(image: { width: number; height: number }, method
             if (method === "riemersma") for (let i = 0; i < 16; i++) target[c]! += weights[i]! * queue[i * 4 + c]!;
             else target[c]! += row[x * 4 + c]!;
             target[c] = Math.max(0, Math.min(255, target[c]!));
-            key = key * 64 + Math.floor(target[c]! * 257 / 1024);
+            // Native cache lookup rounds to an eight-bit sample before dropping
+            // the low two bits, including error-diffused fractional samples.
+            key = key * 64 + (Math.round(target[c]!) >>> 2);
         }
         let best = cache.get(key);
         if (!best) {

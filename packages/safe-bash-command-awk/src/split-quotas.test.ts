@@ -33,7 +33,7 @@ for (const [limits, message] of [
   }
 });
 
-for (const [source, expectedEntries, expectedBytes] of [
+for (const [source, expectedEntries, expectedBytes, maxArrayEntries = 4, maxRetainedBytes = 36] of [
   ['split("x,y", a, ",", s)', 4, 36],
   ['s[1]="x"; s[2]="y"; s[3]="z"; split("x,y", a, ",", s)', 4, 36],
   ['s[1][1]="x"; s[2]="y"; split("x,y", a, ",", s)', 4, 36],
@@ -43,9 +43,12 @@ for (const [source, expectedEntries, expectedBytes] of [
   ['split("x,y", a, ",", s); split("", a, ",", s)', 1, 30],
   ['split("x,y", a, ",", s); split("xy", a, ",", s)', 2, 33],
   ['split("x,y", a, /,+/, s)', 4, 36],
+  ['split("abc", a, "", s)', 6, 38, 6, 38],
+  ['split("abc", a, "", s); split("abc", a, "", s)', 6, 38, 6, 38],
+  ['split("abc", a, "", s); delete a; delete s', 1, 30, 6, 38],
 ] as const) test(`split maintains entry and text ownership: ${source}`, async () => {
   const host = fixture();
-  const limits = { maxArrayEntries: 4, maxRetainedBytes: 36 };
+  const limits = { maxArrayEntries, maxRetainedBytes };
   const retention = new AwkRetention(limits.maxRetainedBytes);
   const runtime = new AwkRuntime(new AwkParser("BEGIN {}", builtinArities).parse(), host.context,
     new Budget(host.context, limits), retention, [], []);
@@ -64,14 +67,19 @@ for (const [source, expectedEntries, expectedBytes] of [
   }
 });
 
-for (const limits of [{ maxArrayEntries: 3, maxRetainedBytes: 128 }, { maxArrayEntries: 4, maxRetainedBytes: 35 }]) {
+for (const [source, limits] of [
+  ['split("x,y", a, ",", s)', { maxArrayEntries: 3, maxRetainedBytes: 128 }],
+  ['split("x,y", a, ",", s)', { maxArrayEntries: 4, maxRetainedBytes: 35 }],
+  ['split("abc", a, "", s)', { maxArrayEntries: 5, maxRetainedBytes: 128 }],
+  ['split("abc", a, "", s)', { maxArrayEntries: 6, maxRetainedBytes: 37 }],
+] as const) {
   test(`split admits both arrays before publishing with ${JSON.stringify(limits)}`, async () => {
     const host = fixture();
     const retention = new AwkRetention(limits.maxRetainedBytes);
     const runtime = new AwkRuntime(new AwkParser("BEGIN {}", builtinArities).parse(), host.context,
       new Budget(host.context, limits), retention, [], []);
     try {
-      const program = new AwkParser('BEGIN { split("x,y", a, ",", s) }', builtinArities).parse();
+      const program = new AwkParser(`BEGIN { ${source} }`, builtinArities).parse();
       await assert.rejects(async () => {
         for (const statement of program.begin) await runtime["execute"](statement);
       }, /limit exceeded/);

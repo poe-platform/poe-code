@@ -560,6 +560,7 @@ export class AwkRuntime {
       if (value.length > (this.budget.options.maxFields ?? Infinity)) throw new ProgramError("field count limit exceeded");
       for (let index = 0; index < value.length; index++) {
         if (index % 256 === 0) await this.budget.checkpointSync();
+        if (index > 0 && sepsOut) sepsOut.set(index, string(""));
         append(index, index + 1);
       }
     } else if (typeof separator === "string" && separator.length === 1) {

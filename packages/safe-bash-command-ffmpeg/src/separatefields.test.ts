@@ -107,8 +107,9 @@ for (const [chroma, format, hsub, vsub, depth] of [
     assert.deepEqual(result.output, Buffer.concat(fields));
     const separated = Buffer.concat([Buffer.from(`YUV4MPEG2 W4 H2 F12:1 Ip A1:1 C${chroma}\n`),
       ...fields.flatMap(field => [Buffer.from("FRAME\n"), field])]);
-    const rgb = await run(input, "separatefields,format=rgba", "rgba");
-    const control = await run(separated, "scale=iw:ih,format=rgba", "rgba");
+    // Use the same scaler for both: decoding and scaling round YUV conversion differently.
+    const rgb = await run(input, "separatefields,scale=iw*2:ih*2,format=rgba", "rgba");
+    const control = await run(separated, "scale=iw*2:ih*2,format=rgba", "rgba");
     assert.equal(rgb.exitCode, 0, rgb.stderr);
     assert.equal(control.exitCode, 0, control.stderr);
     assert.deepEqual(rgb.output, control.output);

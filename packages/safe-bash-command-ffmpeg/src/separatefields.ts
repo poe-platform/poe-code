@@ -22,7 +22,7 @@ export async function separateFields(
       const result = { ...frame, height, durationSeconds,
         ptsSeconds: frame.ptsSeconds + (field ? ((frames[index + 1]?.ptsSeconds ?? endTimeSeconds ??
           frame.ptsSeconds + frame.durationSeconds) - frame.ptsSeconds) / 2 : 0),
-        interlaced: false, topFieldFirst: false };
+        interlaced: false, topFieldFirst: frame.topFieldFirst ?? false };
       const native = frame.native;
       if (native && native.rgba === frame.data && native.width === frame.width && native.height === frame.height &&
           [0, 4, 5, 8, 12, 13, 14, 29, 30, 34, 35, 45, 49, 68, 104, 105].includes(native.format)) {

@@ -5350,13 +5350,33 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
   return new TextEncoder().encode(html);
 }
 
-function parseOdtBlocks(zipBytes: Uint8Array, pdf = false): DocBlock[] {
+function parseOdtBlocks(zipBytes: Uint8Array, pdf = false, plainText = false): DocBlock[] {
   const entries = readZipArchiveEntries(zipBytes);
   const contentXml = entries.get("content.xml");
   if (!contentXml) return [{ kind: "paragraph", text: "" }];
   if (pdf) return odtPdfBlocks(contentXml, entries);
   const xml = new TextDecoder().decode(contentXml);
   const blocks: DocBlock[] = [];
+  if (plainText) {
+    const root = parseXml(xml);
+    const text = (element: XmlElement): string => {
+      if (element.localName === "ruby-text" && element.namespace === "urn:oasis:names:tc:opendocument:xmlns:text:1.0") return "";
+      return element.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" || part.kind === "cdata" ? part.text : "").join("");
+    };
+    const pending = [root];
+    while (pending.length) {
+      const element = pending.pop()!;
+      if (element.name === "text:p" || element.name === "text:h") {
+        const value = text(element).trim();
+        if (value) blocks.push({kind: element.name === "text:h" ? "heading" : "paragraph", text: value});
+      } else if (element.name === "table:table") {
+        const rows = [...pptxElements(element, "table-row")].map(row =>
+          [...pptxElements(row, "table-cell")].map(cell => text(cell).trim())).filter(row => row.length);
+        if (rows.length) blocks.push({kind: "table", rows});
+      } else pending.push(...[...element.children].reverse());
+    }
+    return blocks.length ? blocks : [{kind: "paragraph", text: text(root).trim()}];
+  }
   const stripTags = (s: string) => unescapeXml(s.replace(/<[^>]+>/g, "").trim());
   const tokenRegex = /<(text:h|text:p|table:table)\b[^>]*>([\s\S]*?)<\/\1>/g;
   let m: RegExpExecArray | null;
@@ -5971,7 +5991,7 @@ function* runSofficeSteps(
         outBytes = (yield () => convertSpreadsheet(inputBytes!, lowerIn, targetExt, filterOpts, signal))!;
       } else if (isWordPackage(lowerIn) || [".odt", ".ods", ".odp", ".rtf"].some(ext => lowerIn.endsWith(ext))) {
         const docx = isWordPackage(lowerIn) ? parseDocxBlocks(inputBytes, targetExt === "pdf" || targetExt === "doc" || targetExt === "txt" || targetExt === "html" ? targetExt : undefined) : lowerIn.endsWith(".rtf") ? parseRtfBlocks(inputBytes, targetExt === "pdf", targetExt === "html", targetExt === "docx" || targetExt === "odt" ? targetExt : undefined) : undefined;
-        const blocks = docx?.blocks ?? parseOdtBlocks(inputBytes, targetExt === "pdf" && [".odt", ".odp"].some(ext => lowerIn.endsWith(ext)));
+        const blocks = docx?.blocks ?? parseOdtBlocks(inputBytes, targetExt === "pdf" && [".odt", ".odp"].some(ext => lowerIn.endsWith(ext)), targetExt === "txt");
         if (targetExt === "pdf") {
           let skipEmptyPages = true, exportNotes = true;
           try {

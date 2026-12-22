@@ -1,0 +1,74 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 WASM",
+  "wrapperRevision": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "evidenceSha256": "50b5f60f20be739b4cf77310fc490b29f1c5a2426be39d7ba2b442e3b5d577b6",
+  "cases": [
+    {
+      "name": "font-next-mixed-center",
+      "inputSha256": "566d9a1649bf6ecbb4771dcdafdef63570e01455410c890078bf1650934d506e",
+      "outputSha256": "79cab02032c16641a03df2a0da3ff5511cb58f8a623c3ed21c41a32e0248f9ea",
+      "expected": "\ufeffBefore Base after\n"
+    },
+    {
+      "name": "font-next-widebase-center",
+      "inputSha256": "d71a64cd17ea03a2e6ce4947de86d347b15e4d3e94c9e1325dc7ed21126c7a22",
+      "outputSha256": "6c19bbad77b3d464fe1d38015330e518d2100d1be0dddce622ee809353389864",
+      "expected": "\ufeffBefore Ab12CD after\n"
+    },
+    {
+      "name": "font-next-widehint-center",
+      "inputSha256": "1b2312de0182d2d6ada26fe17bfcfcc9d6b63facf9f8a9b52d6d0b04f2f70430",
+      "outputSha256": "b03ef94488b84fb0b5c75ec984d29f4a2fcc3177cffcb829da809a76b9e1a87a",
+      "expected": "\ufeffBefore A after\n"
+    },
+    {
+      "name": "next-body-center",
+      "inputSha256": "6d2c0105dfcdd0413436dac0afb2fdb2e06b388c16f4b7bd2c6a115f675a1b44",
+      "outputSha256": "79cab02032c16641a03df2a0da3ff5511cb58f8a623c3ed21c41a32e0248f9ea",
+      "expected": "\ufeffBefore Base after\n"
+    },
+    {
+      "name": "next-body-distributeSpace",
+      "inputSha256": "13f3e0d69b048e193c5cf8d9399c7085cb177385280862ca6ced296777cdd11d",
+      "outputSha256": "79cab02032c16641a03df2a0da3ff5511cb58f8a623c3ed21c41a32e0248f9ea",
+      "expected": "\ufeffBefore Base after\n"
+    },
+    {
+      "name": "next-body-left",
+      "inputSha256": "c177b02167b5ef4e4742b0e8336aa355391ac3699cff7fbc17f65cac81c07b46",
+      "outputSha256": "79cab02032c16641a03df2a0da3ff5511cb58f8a623c3ed21c41a32e0248f9ea",
+      "expected": "\ufeffBefore Base after\n"
+    },
+    {
+      "name": "next-body-plain",
+      "inputSha256": "4b712fef6d85807d83d26a2b03b8cbd3223929eac3ec7cd1a57edaeb1b80b7aa",
+      "outputSha256": "79cab02032c16641a03df2a0da3ff5511cb58f8a623c3ed21c41a32e0248f9ea",
+      "expected": "\ufeffBefore Base after\n"
+    },
+    {
+      "name": "next-body-right",
+      "inputSha256": "f5dd94149c9f0caad58ce7d18437825ec78d189f08216eeaa5f7c5ffb40a1db5",
+      "outputSha256": "79cab02032c16641a03df2a0da3ff5511cb58f8a623c3ed21c41a32e0248f9ea",
+      "expected": "\ufeffBefore Base after\n"
+    },
+    {
+      "name": "literal",
+      "inputSha256": "7ee33e9c2de3c0fc9cf23e7f1c3911fddd9694338e984afbe0a0e26faa9fb6a8",
+      "outputSha256": "fea1538b506c4048d31048814a92bad8240bb6f579355218a25dd998daf32239",
+      "expected": "\ufeffBefore Basehint after\n"
+    },
+    {
+      "name": "pair",
+      "inputSha256": "c268314c9cacab24ac71c7b87079db421c900ecf3f88d8d1b4362bbaa67fc6fb",
+      "outputSha256": "0eaae00cd11747e556bfbf6d582935122a4d480e4b0f8fa375cbf6a2f1fa9120",
+      "expected": "\ufeffBefore Base between Other after\n"
+    },
+    {
+      "name": "pair-edited",
+      "inputSha256": "69d5c862f40e120ed45cb1e1a8840d8489b687f6c0b96b06ff1ba0ef0eb6697e",
+      "outputSha256": "0eaae00cd11747e556bfbf6d582935122a4d480e4b0f8fa375cbf6a2f1fa9120",
+      "expected": "\ufeffBefore Base between Other after\n",
+      "provenance": "ODT and TXT exports of the same recorded pair DOCX after changing only its first annotation from hint to read; second annotation remains note."
+    }
+  ]
+}

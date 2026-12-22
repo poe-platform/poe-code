@@ -467,6 +467,17 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       if (next.done) return;
       const token = next.value;
       if (end && token.kind === "end-name" && await name(token) === end) return;
+      if (options.plainText && token.kind === "start-name" && await name(token) === "text:ruby-text") {
+        // Pronunciation annotations do not contribute text or whitespace to TXT.
+        if (await opening()) for (let depth = 1; depth;) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done) return;
+          if (next.value.kind === "start-end" && !next.value.empty) depth++;
+          if (next.value.kind === "end-name") depth--;
+        }
+        continue;
+      }
       const field = token.kind === "start-name" && fieldValues ? await name(token) : "";
       if (fieldValues && (field === "text:page-number" || field === "text:page-count")) {
         const size = Number(await fieldValues.get(BigInt(token.range.start * 2 + 1)) ?? 0n);

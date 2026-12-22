@@ -14678,11 +14678,11 @@ test("jq regex generators consume patterns and flags only as requested", async (
       ['first(scan(("a",error("late"))))', '"a"\n'],
       ['[scan(("a","b"))]', '["a","b"]\n'],
       ['[capture(("(?<x>a)","(?<y>b)"))]', '[{"x":"a"},{"y":"b"}]\n'],
-      ['[match(("a","b");("","i"))|.string]', '["a","a","b","b"]\n'],
+      ['[match(("a","b");("","i"))|.string]', '["a","b","a","b"]\n'],
       ['[test((["a","i"],["c","g"]))]', '[true,false]\n'],
       ['[scan(empty)]', '[]\n'],
       ['scan(["a"])', '', 'array (["a"]) is not a string'],
-      ['scan("a";3)', '', 'number (3) is not a string'],
+      ['scan("a";3)', '', 'string ("g") and number (3) cannot be added'],
       ['match("a";"l")', '', 'l is not a valid modifier string'],
     ]) {
       const cmd = `echo '"ab"' | jq -c '${filter}'`;

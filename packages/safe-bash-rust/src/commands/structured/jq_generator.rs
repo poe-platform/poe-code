@@ -599,6 +599,15 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
             && matches!(name, "scan" | "capture" | "match" | "test")
         {
             let pair = split_jq_binary(args, ";");
+            if let Some((source, flags)) = &pair
+                && name != "scan"
+            {
+                return visit_jq(flags, input, vars, &mut |f| {
+                    visit_jq(source, input, vars, &mut |pat| {
+                        regex_results(name, input, &pat, &f, emit)
+                    })
+                });
+            }
             let source = pair.as_ref().map_or(args, |(p, _)| p.as_str());
             return visit_jq(source, input, vars, &mut |pat| {
                 if let Some((_, flags)) = &pair {
@@ -1071,6 +1080,9 @@ fn regex_results(
     let flags = match modifiers {
         JVal::Str(s) => s.as_str(),
         JVal::Null => "",
+        other if name == "scan" => {
+            return Err(format!("string (\"g\") and {} cannot be added", describe(other)).into());
+        }
         other => return Err(format!("{} is not a string", describe(other)).into()),
     };
     if !flags.chars().all(|c| "gimnpsx".contains(c)) {

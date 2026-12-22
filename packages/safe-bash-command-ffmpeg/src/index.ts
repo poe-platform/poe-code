@@ -3439,8 +3439,8 @@ async function applyVideoFilterChain(
   let { width, height } = current[0]!;
   let pending: AsyncIterable<typeof current[number]> | undefined;
   let pendingBounded = false;
-  let frameRateKnown = true;
-  let frameRateScale = 1;
+  let frameRateKnown = diagnostics.frameRateKnown ?? true;
+  let frameRateScale = diagnostics.frameRateScale ?? 1;
   let frameDuration = current[0]!.durationSeconds;
   let videoCommands: { time: number; target: string; action: string; expression: string }[] = [];
 
@@ -15504,10 +15504,12 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 let pending = videoSegmentOutputs.get(filterComplex);
                 if (!pending) {
                   pending = (async () => {
+                    const codec = track.codecDescriptions[0];
                     const diagnostics: Parameters<typeof applyVideoFilterChain>[3] = {
                       frameDuration: 1 / track.timescale, timescale: track.timescale,
-                      sar: 1, sarWidth: 1, sarHeight: 1, codec: track.codecDescriptions[0],
-                      pixelFormat: track.codecDescriptions[0]?.pixFmt, chromaLocation: undefined, logLevel,
+                      sarWidth: codec?.sarWidth ?? 1, sarHeight: codec?.sarHeight || 1,
+                      sar: (codec?.sarWidth || 1) / (codec?.sarHeight || 1), codec,
+                      pixelFormat: codec?.pixFmt, chromaLocation: undefined, logLevel,
                       write: text => writeBytes(context.stderr, encodeUtf8(text), context.signal),
                       writeReport: async (file, text) => {
                         if (file === "-") await writeBytes(context.stdout, encodeUtf8(text), context.signal);
@@ -15527,7 +15529,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       const frames = await applyVideoFilterChain(pads[index]!, branch.expression, budget, branchDiagnostics,
                         filename => readInput(resolvePath(context.cwd, filename)), registry, context.signal);
                       if (branch.output !== undefined) selected.set(`[${branch.output}]`, { ...track,
-                        timescale: branchDiagnostics.timescale, samples: [], decodedVideoFrames: frames,
+                        timescale: branchDiagnostics.timescale, samples: [],
+                        decodedVideoFrames: await mapWork(frames, frame => ({ ...frame,
+                          durationSeconds: frame.durationSeconds * (branchDiagnostics.frameRateScale ?? 1)
+                        }), context.signal),
                         codecDescriptions: track.codecDescriptions.map(codec => ({ ...codec,
                           pixFmt: branchDiagnostics.pixelFormat, sarWidth: branchDiagnostics.sarWidth, sarHeight: branchDiagnostics.sarHeight })) });
                     }

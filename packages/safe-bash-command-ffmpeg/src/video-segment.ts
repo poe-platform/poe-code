@@ -1,5 +1,6 @@
 import type { MediaBudgetTracker, MediaVideoFrame } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
+import { parseHlsDuration } from "safe-bash-command-ffprobe/media";
 
 export function parseVideoSegmentGraph(graph: string, maps: Set<string>) {
   const chains: { input: string; outputs: string[]; expression: string }[] = [];
@@ -37,7 +38,7 @@ export function parseVideoSegmentGraph(graph: string, maps: Set<string>) {
   const timestamps = argument.startsWith("timestamps=");
   if (!timestamps && !argument.startsWith("frames=")) throw new Error("segment: expected frames or timestamps split points");
   const points = argument.slice(timestamps ? 11 : 7).split("|").map(value => {
-    const point = Number(value);
+    const point = timestamps ? parseHlsDuration(value) : Number(value);
     if (!value || !Number.isFinite(point) || point < 0 ||
         (!timestamps && (![...value].every(char => char >= "0" && char <= "9") || !Number.isSafeInteger(point)))) {
       throw new Error("segment: invalid split point");

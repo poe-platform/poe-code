@@ -1964,6 +1964,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if (tabNumber && wordDecimal === undefined) wordDecimal = wordUnits;
           const joinedPrefix = joinedSpace ? joinedWordUnits + wordUnits : 0;
           const joinedMaximum = joinedWordMaximum ?? lineMaximum(count === 0);
+          if (odtBodyPaint && active?.preserveSpace && character === " ") {
+            const above = docxParagraphAscent(lineSize, active.bold, active.italic, active.fontFamily, metricFont, addExternalLeading);
+            ascent = Math.max(ascent, above + ascentOffset);
+            descent = Math.max(descent, Math.round(runHeight * 20) / 20 - above);
+            natural = Math.max(natural, runHeight);
+          }
           await finishWord();
           if (joinedSpace) {
             hasJoinedGaps = true;

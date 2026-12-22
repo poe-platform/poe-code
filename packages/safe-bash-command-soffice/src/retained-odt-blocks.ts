@@ -1060,6 +1060,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             bytes[90] |= 64;
           }
           bytes[91] = pageCount ? 2 : 0;
+          if (counted) bytes[90]! |= 2;
           // Low bits identify PAGE; upper bits carry its per-field number format.
           if (pageField) {
             bytes[91] = 1 | (pageFieldFormat << 2);

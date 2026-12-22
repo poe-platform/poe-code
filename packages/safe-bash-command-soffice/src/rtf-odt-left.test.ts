@@ -6,6 +6,7 @@ import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFi
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import cases from "./rtf-odt-left-cases.json" with {type: "json"};
+import first from "./rtf-odt-first-cases.json" with {type: "json"};
 import normalized from "./rtf-odt-left-controls.json" with {type: "json"};
 import aligned from "./rtf-odt-alignment-controls.json" with {type: "json"};
 import controls from "./rtf-odt-family-controls.json" with {type: "json"};
@@ -46,7 +47,7 @@ function inspect(bytes: Uint8Array) {
 function unchangedProperties(actual: ReturnType<typeof inspect>, digest: string) {
   assert.deepEqual([...actual.parts.keys()].sort(), ["content.xml", ...Object.keys(controls.baselineParts)].sort());
   for (const [name, value] of Object.entries(controls.baselineParts)) assert.equal(hash(actual.parts.get(name)!), value, name);
-  const paragraphStyles = new Map([...elements(actual.root)].filter(node => node.name === "style:style" && attr(node, "style:family") === "paragraph" && node.attributes.length === 2 && node.children.length === 1 && node.children[0]!.name === "style:paragraph-properties" && node.children[0]!.attributes.every(a => ["fo:text-align", "fo:margin-left"].includes(a.name))).map(node => [attr(node, "style:name"), node.children[0]!]));
+  const paragraphStyles = new Map([...elements(actual.root)].filter(node => node.name === "style:style" && attr(node, "style:family") === "paragraph" && node.attributes.length === 2 && node.children.length === 1 && node.children[0]!.name === "style:paragraph-properties" && node.children[0]!.attributes.every(a => ["fo:text-align", "fo:margin-left", "fo:text-indent"].includes(a.name))).map(node => [attr(node, "style:name"), node.children[0]!]));
   const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
   // Resolve generated paragraph styles so combining LI with an existing alignment
   // cannot hide a changed alignment, font span, section or other paragraph property.
@@ -58,7 +59,7 @@ function unchangedProperties(actual: ReturnType<typeof inspect>, digest: string)
     const content = node.content.map(child => child.kind === "element" ? canonical(child) : child.kind === "text" ? escape(child.text) : "").join("");
     return `<${node.name}${attributes.sort().join("")}>${content}</${node.name}>`;
   };
-  assert.equal(hash(canonical(actual.root)), digest, "only resolved left margin may change; preserve alignment, fonts, FI/RI, kerning, sections, tables and package defaults");
+  assert.equal(hash(canonical(actual.root)), digest, "only resolved left margin and independently checked first indent may change; preserve alignment, fonts, RI, kerning, sections, tables and package defaults");
 }
 
 const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};
@@ -74,7 +75,9 @@ it(`preserves recorded ODT left indent and pard reset: ${sample.name} (${route})
     assert.equal(result.exitCode, 0);
     const actual = inspect(route === "async" ? files.get("/input.odt")! : await readFuseFile(fs, "/input.odt"));
     assert.deepEqual(actual.paragraphs.map(p => p.left), sample.left);
-    assert.ok(actual.paragraphs.every(p => p.first === 0 && p.right === 0));
+    const expectedFirst = first.find(c => c.name === sample.name)!.first;
+    assert.equal(actual.paragraphs.length, expectedFirst.length);
+    assert.ok(actual.paragraphs.every((p, i) => Math.abs(p.first - expectedFirst[i]!) < 0.03 && p.right === 0));
     unchangedProperties(actual, sample.baselineContentSHA256);
     assert.deepEqual(route === "async" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), input);
   } finally {await fs.destroy();}
@@ -111,7 +114,8 @@ it(`preserves ODT left-indent ${name} (${route})`, async () => {
     assert.equal(result.exitCode, 0);
     const actual = inspect(route === "async" ? files.get("/input.odt")! : await readFuseFile(fs, "/input.odt"));
     assert.deepEqual(actual.paragraphs.map(p => p.left), expected);
-    assert.ok(actual.paragraphs.every(p => p.first === 0 && p.right === 0 && p.alignment === "left"));
+    assert.deepEqual(actual.paragraphs.map(p => p.first), name === "independent FI and RI" ? [-18, 9, 9, 0] : expected.map(() => 0));
+    assert.ok(actual.paragraphs.every(p => p.right === 0 && p.alignment === "left"));
     assert.deepEqual(route === "async" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), input);
   } finally {await fs.destroy();}
 });

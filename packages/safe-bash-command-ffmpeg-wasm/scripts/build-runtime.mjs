@@ -297,6 +297,9 @@ run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
 // Honor the child input range only when frame and filter ranges are unspecified.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./scale-src-range.patch', import.meta.url))]);
+// Preserve an explicit negotiated output range over the scaler child fallback.
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
+  fileURLToPath(new URL('./scale-dst-range.patch', import.meta.url))]);
 // Keep the gamma pass on its owning context; sliced copies lose its tables.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./scale-gamma.patch', import.meta.url))]);

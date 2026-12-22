@@ -1,6 +1,9 @@
 --- a/libswscale/graph.c
 +++ b/libswscale/graph.c
-@@ -316,3 +316,9 @@
+@@ -312,6 +312,12 @@
+     if (sws->dither == SWS_DITHER_ED && !c->convert_unscaled)
+         align = 0; /* disable slice threading */
+ 
 +    /* Gamma tables and descriptors belong to this context, not its option
 +     * copies. The input conversion also mutates rows in place, so overlapping
 +     * slices must not apply it more than once. */

@@ -1,0 +1,11 @@
+--- a/libavfilter/vf_scale.c
++++ b/libavfilter/vf_scale.c
+@@ -836,6 +836,8 @@
+     out->width  = outlink->w;
+     out->height = outlink->h;
+     out->color_range = outlink->color_range;
++    if (out->color_range == AVCOL_RANGE_UNSPECIFIED && scale->sws->dst_range)
++        out->color_range = AVCOL_RANGE_JPEG;
+     out->colorspace = outlink->colorspace;
+     if (scale->out_chroma_loc != AVCHROMA_LOC_UNSPECIFIED)
+         out->chroma_location = scale->out_chroma_loc;

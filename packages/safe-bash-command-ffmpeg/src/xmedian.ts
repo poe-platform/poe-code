@@ -38,9 +38,8 @@ export async function xmedian(
   const main = inputs[0]!;
   const stop = options.shortest || options.eof_action === 1;
   const frameCount = stop ? Math.min(...inputs.map(frames => frames.length)) : main.length;
-  if (!stop && inputs.some(frames => frames.length !== main.length)) throw new Error("xmedian: inputs must have matching frame counts");
   const output: MediaVideoFrame[] = [];
-  if (!frameCount) return output;
+  if (!frameCount || inputs.some(frames => !frames.length)) return output;
   const center = Math.floor(count / 2);
   const rank = Math.max(count % 2 ? 0 : 1, Math.min(count - 1, Math.trunc(Math.fround(2 * center * options.percentile))));
   const sampleWork = count * (1 + Math.ceil(Math.log2(count)));
@@ -57,13 +56,15 @@ export async function xmedian(
       const native = frame.native;
       const planes = native?.format === 5 ? 3 : 1;
       if (inputs.some(frames => {
-        const source = frames[index]!;
+        const sourceIndex = Math.min(index, frames.length - 1);
+        const source = frames[sourceIndex]!;
         return source.width !== width || source.height !== height ||
-          Math.abs(source.ptsSeconds - frame.ptsSeconds) > 1e-9 ||
+          Math.abs(source.ptsSeconds + (index - sourceIndex) * source.durationSeconds - frame.ptsSeconds) > 1e-9 ||
           Math.abs(source.durationSeconds - frame.durationSeconds) > 1e-9;
       })) throw new Error("xmedian: inputs must have matching dimensions, timestamps and frame durations");
       if (inputs.some(frames => {
-        const source = frames[index]!;
+        const sourceIndex = Math.min(index, frames.length - 1);
+        const source = frames[sourceIndex]!;
         return !source.native || ![5, 8].includes(source.native.format) || source.native.format !== native?.format ||
           source.native.rgba !== source.data || source.native.width !== width || source.native.height !== height ||
           source.native.pixels.length !== area * planes;
@@ -77,8 +78,8 @@ export async function xmedian(
         for (let i = plane * area; i < (plane + 1) * area; i++) {
           if (work >= 4096) { work = 0; await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
           work += enabled ? sampleWork : 1;
-          if (!enabled) { pixels[i] = inputs[center]![index]!.native!.pixels[i]!; continue; }
-          for (let input = 0; input < count; input++) samples[input] = inputs[input]![index]!.native!.pixels[i]!;
+          if (!enabled) { pixels[i] = inputs[center]![Math.min(index, inputs[center]!.length - 1)]!.native!.pixels[i]!; continue; }
+          for (let input = 0; input < count; input++) samples[input] = inputs[input]![Math.min(index, inputs[input]!.length - 1)]!.native!.pixels[i]!;
           samples.sort();
           pixels[i] = count % 2 ? samples[rank]! : (samples[rank]! + samples[rank - 1]!) >> 1;
         }

@@ -76,7 +76,6 @@ it("validates xmedian options and incompatible inputs", async () => {
   assert.deepEqual(parseXmedianOptions("3:4:1"), { inputs: 3, planes: 4, percentile: 1, eof_action: 0, shortest: 0 });
   for (const change of [
     (source: MediaVideoFrame[][]) => { source.pop(); },
-    (source: MediaVideoFrame[][]) => { source[1]!.pop(); },
     (source: MediaVideoFrame[][]) => { source[1]![0] = { ...source[1]![0]!, width: 17 }; },
     (source: MediaVideoFrame[][]) => { source[1]![0] = { ...source[1]![0]!, ptsSeconds: 1 }; },
     (source: MediaVideoFrame[][]) => { source[1]![0] = { ...source[1]![0]!, native: { ...source[1]![0]!.native!, rgba: new Uint8Array() } }; },
@@ -118,14 +117,14 @@ it("stops at any shortest input without retaining or charging discarded frames",
   }
 });
 
-it("validates termination options and retains equal-length checks when termination is disabled", async () => {
+it("validates termination options and repeats when termination is disabled", async () => {
   for (const argument of ["shortest=garbage", "shortest=2", "eof_action=garbage", "eof_action=2"]) {
     assert.throws(() => parseXmedianOptions(argument), /xmedian:/);
   }
   const source = inputs();
   source[1]!.pop();
   for (const argument of ["shortest=0", "shortest=false", "eof_action=repeat", "eof_action=0"]) {
-    await assert.rejects(xmedian(source, parseXmedianOptions(argument), new MediaBudgetTracker()), /matching frame counts/);
+    assert.equal((await xmedian(source, parseXmedianOptions(argument), new MediaBudgetTracker())).length, 2);
   }
 });
 
@@ -147,4 +146,35 @@ it("honors cancellation and frame and pixel budgets while stopping at EOF", asyn
     await assert.rejects(xmedian(source, options, budget, controller.signal), error => error === reason);
     assert.equal(budget.getStats().currentMemoryBytes, 0);
   }
+});
+
+it("bounds repeated output and reuses secondary planes without modifying the retained frame", async () => {
+  const source = inputs();
+  source[1]!.pop();
+  source[2]!.pop();
+  const before = structuredClone(source);
+  const retained = 16 * 16 * 7 * 2;
+  const limit = retained + 16 * 16 * 7 + 128 + 3;
+  for (const planes of [0, 7]) {
+    const options = parseXmedianOptions(`planes=${planes}:eof_action=repeat`);
+    const budget = new MediaBudgetTracker({ maxMemoryBytes: limit, maxFrames: 2 });
+    const output = await xmedian(source, options, budget);
+    assert.deepEqual(output.map(frame => frame.ptsSeconds), [0, 0.25]);
+    assert.equal(output[1]!.native!.pixels[0], 50);
+    assert.equal(budget.getStats().currentMemoryBytes, retained);
+    assert.equal(budget.getStats().peakMemoryBytes, limit);
+    assert.equal(budget.getStats().decodedFrames, 2);
+    for (const limits of [{ maxMemoryBytes: limit - 1 }, { maxFrames: 1 }, { maxPixelsPerFrame: 255 }]) {
+      await assert.rejects(xmedian(source, options, new MediaBudgetTracker(limits)), /maxMemoryBytes|maxFrames|maxPixels/);
+    }
+    const controller = new AbortController();
+    const reason = new Error("cancel repeated median");
+    const canceled = new MediaBudgetTracker();
+    canceled.checkCpu = () => { if (canceled.getStats().decodedFrames === 2) controller.abort(reason); };
+    await assert.rejects(xmedian(source, options, canceled, controller.signal), error => error === reason);
+    assert.equal(canceled.getStats().currentMemoryBytes, 0);
+  }
+  assert.deepEqual(source, before);
+  source[1]!.pop();
+  assert.deepEqual(await xmedian(source, parseXmedianOptions(""), new MediaBudgetTracker({ maxMemoryBytes: 0 })), []);
 });

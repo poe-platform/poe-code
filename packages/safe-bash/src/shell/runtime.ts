@@ -4171,6 +4171,10 @@ export class Runtime {
     this.signal.throwIfAborted();
     if (state.readonlyVariables?.has(name) && arrayStore(state)?.get(name)?.associative) { await this.diagnostic(io, `${name}: readonly variable`); throw completedExit(1); }
     this.assertArrayWritable(state, name, origin);
+    if (assignment.kind === "compound" && state.variableAttributes?.get(name)?.includes("n") && !state.variables[name]) {
+      writableVariableAttributes(state).set(name, state.variableAttributes.get(name)!.split("n").join(""));
+      if (origin === "assignment") await this.diagnostic(io, `warning: ${name}: removing nameref attribute`);
+    }
     if (controlNames.has(name) && !(printf && (name === "IFS" || name === "OPTIND"))) throw new ArrayFailure("control binding cannot be indexed");
     const store = requireArrays(state);
     const operation = ArrayOwner.create(store.owner.ledger, store.owner);
@@ -11728,7 +11732,7 @@ export class Runtime {
             // nameref attribute is rejected. Existing namerefs write their target.
             this.declareAttributes(state, targetName,
               compound && namerefDeclaration ? new Set([...enabled].filter(flag => flag !== "n")) : enabled,
-              compound && namerefDeclaration ? new Set([...disabled, "n"]) : disabled);
+              new Set([...disabled, "n"]));
             if (compound) {
               if (saved) {
                 locals!.set(targetName, saved);

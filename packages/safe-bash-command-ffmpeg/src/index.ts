@@ -14761,11 +14761,6 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   codecDescriptions: track.codecDescriptions.map(codec => codec.formatFourCC === "Y800"
                     ? { ...codec, codecName: "rawvideo", pixFmt: "gray" } : codec) })) };
               }
-              if (doc.containerFormat === "nut") {
-                doc = { ...doc, tracks: doc.tracks.map(track => ({ ...track,
-                  codecDescriptions: track.codecDescriptions.map(codec => codec.formatFourCC === "Y800"
-                    ? { ...codec, codecName: "rawvideo", pixFmt: "gray" } : codec) })) };
-              }
               if (inp.movieLoop && inp.movieLoop > 1) {
                 doc = { ...doc, tracks: await mapWork(doc.tracks, async track => {
                   if (track.type !== "video") return track;

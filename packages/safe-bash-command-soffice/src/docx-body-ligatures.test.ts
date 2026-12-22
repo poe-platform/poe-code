@@ -199,10 +199,10 @@ it("preserves successful oversized synchronous text without optional ligatures",
   assert.equal(actual.replaceAll(" ", ""), text.replaceAll(" ", ""));
 });
 
-for (const sync of [false, true]) it(`keeps genuine paint boundaries inside a potential ligature, sync ${sync}`, async () => {
+for (const sync of [false, true]) it(`keeps first-character color on a cross-color ligature, sync ${sync}`, async () => {
   const pdf = await convert(document([["of", ""], ["fice", '<w:color w:val="FF0000"/>']], "Calibri", 12, 0), sync);
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
-  assert.deepEqual(glyphs.map(g => g.unicode), ["o", "f", "fi", "c", "e"]);
+  assert.deepEqual(glyphs.map(g => g.unicode), ["o", "ffi", "c", "e"]);
   assert.notDeepEqual(glyphs[1]!.color, glyphs[2]!.color);
 });
 
@@ -218,8 +218,8 @@ it("preserves rotated ligature text and the following baseline", async () => {
   }
 });
 
-for (const failure of ["limit", "cancel"] as const) it(`keeps ligature output atomic on ${failure}`, async () => {
-  const fs = createMemoryFuseFileSystem(), input = document(), previous = encode("previous PDF"), controller = new AbortController();
+for (const color of [false, true]) for (const failure of ["limit", "cancel"] as const) it(`keeps ligature output atomic on ${failure}, color ${color}`, async () => {
+  const fs = createMemoryFuseFileSystem(), input = color ? document([["of", ""], ["fice", '<w:color w:val="FF0000"/>']]) : document(), previous = encode("previous PDF"), controller = new AbortController();
   const reason = new Error("cancel ligature publication");
   try {
     await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);

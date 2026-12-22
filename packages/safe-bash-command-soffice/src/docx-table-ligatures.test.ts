@@ -92,9 +92,8 @@ it(`preserves recorded table/body ligatures (${expected.id}, sync ${sync})`, asy
 for (const sync of [false, true])
 it(`keeps table paint boundaries and tracking features independent (sync ${sync})`, async () => {
   const colored = (await convert(new Uint8Array(await readFile(new URL("./fixtures/docx-table-ligatures/split-color.docx", import.meta.url))), sync)).getPage(0).evaluateDisplayList().glyphs;
-  // Preserve the shared shaper's genuine color boundary. The reference's
-  // first-color ownership of a cross-color ffi is a separate qualification.
-  assert.deepEqual(colored.map(g => g.unicode), ["o", "f", "fi", "c", "e"]);
+  // A cross-color ffi inherits its first character's color.
+  assert.deepEqual(colored.map(g => g.unicode), ["o", "ffi", "c", "e"]);
   assert.ok(colored.slice(0, 2).every(g => g.color.r === 0 && g.color.g === 0 && g.color.b === 0));
   assert.ok(colored.slice(2).every(g => g.color.r === 1 && g.color.g === 0 && g.color.b === 0));
   const mixed = (await convert(new Uint8Array(await readFile(new URL("./fixtures/docx-table-ligatures/mixed-spacing.docx", import.meta.url))), sync)).getPage(0).evaluateDisplayList().glyphs;

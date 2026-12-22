@@ -81,7 +81,7 @@ it("keeps equivalent endnote runs together across wrapping without merging paint
   assert.ok(new Set(glyphs.map(g => g.baselineY)).size > 1);
   assert.equal(glyphs.filter(g => g.unicode === "ffi").length, 3);
   const colored = (await convert(document([["of", ""], ["fice", '<w:color w:val="FF0000"/>']], "Calibri", 12, 0))).getPage(0).evaluateDisplayList().glyphs.slice(6);
-  assert.deepEqual(colored.map(g => g.unicode), ["o", "f", "fi", "c", "e"]);
+  assert.deepEqual(colored.map(g => g.unicode), ["o", "ffi", "c", "e"]);
   assert.notDeepEqual(colored[1]!.color, colored[2]!.color);
 });
 

@@ -44,7 +44,7 @@ it(`preserves recorded equivalent-run ligatures (${expected.id}, sync ${sync})`,
   } finally {await fs.destroy();}
 });
 
-for (const properties of [{autoKerning: false}, {color: "FF0000"}, {bold: true}, {italic: true}, {size: 18}, {fontFamily: "Arial" as const},
+for (const properties of [{autoKerning: false}, {bold: true}, {italic: true}, {size: 18}, {fontFamily: "Arial" as const},
   {characterSpacing: 1}, {characterSpacing: -1}, {uri: "https://example.org/link"},
   {pageField: "PAGE" as const}, {documentField: {id: 1, fixed: true, name: "title" as const}}])
 it(`preserves a genuine run boundary ${JSON.stringify(properties)}`, () => {

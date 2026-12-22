@@ -263,6 +263,7 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
     const preserveRtfTracking = shapeLigatures && styles.some(style => style.rtfNoLigatures);
     let plainStyle: T | undefined, plainPaint: ReturnType<typeof docxTrackedGlyphs> | undefined;
     let plainWidth = 0, plainPrevious = "";
+    let colorStyle: T | undefined, colorOffset = 0;
     for (let start = first; start < end;) {
       signal.throwIfAborted();
       if (tabs?.has(byteOffsets[start]!)) {
@@ -283,6 +284,8 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
         continue;
       }
       if (!font) throw new Error("Missing bidi text font");
+      let engine = metrics.get(font);
+      if (!engine) {engine = fontkit.create(font.bytes) as Font; metrics.set(font, engine);}
       const level = style?.footnoteReference || style?.noteLabel ? 0 : embedding.levels[start]!;
       // Equal Word body properties keep Western PDF adjustments continuous.
       // Keep source styles/offsets on each glyph, and retain CTL shaping, marks,
@@ -293,14 +296,41 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
         && !style?.rotation && !style?.combine && !style?.ruby && !style?.border
         && !style?.smallCaps && !style?.verticalAlign && (!style?.autoKerning || continuousLatin) && !style?.characterSpacing
         && (style?.horizontalScale ?? 100) === 100;
-      let stop = start + 1;
-      while (stop < end && !(style?.combine && ("\n\r\t".includes(text[start]!) || "\n\r\t".includes(text[stop]!))) && !tabs?.has(byteOffsets[stop]!) && (style?.footnoteReference || style?.noteLabel || embedding.levels[stop] === level) && selected[stop]!.font === font && (selected[stop]!.style === style || selected[stop]!.attached
-        || continuousWestern && !selected[stop]!.complexScript && !"\t\r\n".includes(text[stop]!) && (!style?.autoKerning || selected[stop]!.style?.uri === style?.uri) && sameDocxRunProperties(selected[stop]!.style, style)) && selected[stop]!.size === size && selected[stop]!.skew === skew) stop++;
+      let stop = start + 1, firstF = start, colorLigatures = false;
+      while (stop < end && !(style?.combine && ("\n\r\t".includes(text[start]!) || "\n\r\t".includes(text[stop]!))) && !tabs?.has(byteOffsets[stop]!) && (style?.footnoteReference || style?.noteLabel || embedding.levels[stop] === level) && selected[stop]!.font === font && selected[stop]!.size === size && selected[stop]!.skew === skew) {
+        if (text[stop - 1] !== "f") firstF = stop;
+        const next = selected[stop]!.style;
+        if ((next !== style || next?.color !== selected[stop - 1]!.style?.color) && !selected[stop]!.attached) {
+          if (!continuousWestern || selected[stop]!.complexScript || "\t\r\n".includes(text[stop]!) || style?.autoKerning && next?.uri !== style.uri) break;
+          if (!sameDocxRunProperties(next, style) || next?.color !== selected[stop - 1]!.style?.color) {
+            if (!continuousLatin || !style || !next || style.rtfNoLigatures !== undefined || next.uri !== style.uri
+                || !sameDocxRunProperties({...next, color: style.color}, style)) break;
+            if (next.color !== selected[stop - 1]!.style?.color) {
+              // Confirm a real substitution across this paint boundary. Keep
+              // the preceding f-pair phase without copying a long f sequence.
+              if (text[stop - 1] !== "f" || !"filt".includes(text[stop]!)) break;
+              const from = stop - Math.min(stop - firstF, 2 + (stop - firstF) % 2);
+              const probe = engine.layout(text.slice(from, Math.min(end, stop + 2)));
+              let offset = from, crosses = false;
+              for (const glyph of probe.glyphs) {
+                const unicode = String.fromCodePoint(...glyph.codePoints);
+                const length = unicode === "ﬁ" ? 2 : unicode === "ﬃ" ? 3 : unicode.length;
+                crosses ||= offset < stop && offset + length > stop;
+                offset += length;
+              }
+              if (!crosses) break;
+              colorLigatures = true;
+            }
+          }
+        }
+        stop++;
+      }
       let value = "";
+      if (!colorLigatures || !colorStyle || style?.uri !== colorStyle.uri
+          || !sameDocxRunProperties(style && {...style, color: colorStyle.color}, colorStyle)) colorOffset = 0;
+      colorStyle = colorLigatures ? style : undefined;
       for (const char of text.slice(start, stop)) if (!control(char.codePointAt(0)!))
         value += level % 2 ? bidi.getMirroredCharacter(char) ?? char : char;
-      let engine = metrics.get(font);
-      if (!engine) {engine = fontkit.create(font.bytes) as Font; metrics.set(font, engine);}
       // fontkit 1.1.1 implements these arguments but omits them from its declarations.
       const latinMarks = [...value].some(char => isLatinMark(char.codePointAt(0)!));
       // Composition cannot consume a mark owned by a different paint color.
@@ -500,14 +530,24 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
           && [...value].every(char => char >= "א" && char <= "ת");
         // Apply signed adjustments to every qualified portion, including RTL.
         let previousLayout = notePositions?.[0] ?? glyphs[0]?.x ?? 0;
-        let painted = glyphs[0]?.x ?? 0;
+        let painted = glyphs[0]?.x ?? 0, colorOrigin = 0, colorPaint = 0;
         for (let i = 1; i < glyphs.length; i++) {
           const glyph = glyphs[i]!;
+          if (colorLigatures && glyph.style?.color !== glyphs[i - 1]!.style?.color) {
+            // Color changes inside a cluster take effect at its endpoint. The
+            // next paint span starts on a twip; fitting keeps the raw endpoint.
+            colorPaint += Math.round((glyph.x - colorOrigin) * 20) / 20;
+            colorOrigin = glyph.x; previousLayout = 0;
+            painted = colorPaint;
+            glyph.x = painted;
+            continue;
+          }
+          const localX = glyph.x - colorOrigin;
           // SpaceDistribution copies a ligature's cumulative endpoint through
           // whole-twip KernArray entries. The next glyph starts there, while
           // later endpoints retain their original layout-grid positions.
           const layout = notePositions?.[i] ?? (latinLigaturePaint
-            ? (glyphs[i - 1]!.unicode.length > 1 ? Math.round(Math.round(glyph.x * 120) / 6) / 20 : Math.round(glyph.x * 120) / 120)
+            ? (glyphs[i - 1]!.unicode.length > 1 ? Math.round(Math.round(localX * 120) / 6) / 20 : Math.round(localX * 120) / 120)
             : glyph.x);
           // Use the original hmtx width, independently of parsed metric overrides.
           const nativeWidth = Math.trunc(shaped.glyphs[i - 1]!.advanceWidth * 1000 / engine.unitsPerEm);
@@ -521,6 +561,12 @@ export function docxBidiText<T extends Pick<Style, "documentField" | "pageField"
           else if (bodyPaint) glyph.bodyPaintOffset = painted - layout;
           else glyph.x = painted;
           previousLayout = layout;
+        }
+        if (colorLigatures) {
+          // Consecutive admitted portions advance by completed color spans,
+          // while line fitting retains their original unrounded widths.
+          for (const glyph of glyphs) glyph.x += colorOffset;
+          colorOffset += colorPaint + Math.round((x - colorOrigin) * 20) / 20 - x;
         }
       }
       // Optional-cluster admission must not reset the old plain RTF painter's

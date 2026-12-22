@@ -1,0 +1,62 @@
+[
+  {
+    "format": "argb",
+    "inputHex": "1f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1fd2451f1fd2451f1fd2451fd2d2451fd2d2451fd2d2451fd2d2451fd2d2451fd2d2451fd2d2451fd2d2451fd2d2451fd2d2451fd2d2451fd2d2451fd2d2451fd2d2451fd2d2451fd2d2451fd2d2451fd2d2451fd2d2451fd2d2451fd2d2451fd2d2451fd2d2451fd2d2451fd2d2451fd2d2451fd2d2451fd2d245d2d2d245d2d21f45d2d21f45d2d21f45d21f1f45d21f1f45d21f1f451f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fffd21f1fffd21f1fffd21f1fffd21f1fffd21f1fffd21f1fffd21fd2ffd21fd2ffd21fd2ffd21fd2ffd21fd2ffd21fd2ffd21fd2ffd21fd2ffd21fd2ffd21fd2ffd21fd2ffd21fd2ffd21fd2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d21fffd2d21fffd2d21fffd21f1fffd21f1fffd21f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fffd21f1fffd21f1fffd21f1fffd21f1fffd21f1fffd2d21fffd2d21fffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d21fffd2d21fffd2d21fffd21f1fffd21f1fffd21f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff",
+    "args": [
+      "-v",
+      "info",
+      "-f",
+      "rawvideo",
+      "-pixel_format",
+      "rgba",
+      "-video_size",
+      "8x8",
+      "-framerate",
+      "7/3",
+      "-i",
+      "/in",
+      "-vf",
+      "format=argb,null,format=rgba",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "rgba",
+      "-bitexact",
+      "-f",
+      "framecrc",
+      "/out"
+    ],
+    "expected": "#tb 0: 3/7\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 8x8\n#sar 0: 0/1\n0,          0,          0,        1,      256, 0x023d5a25\n0,          1,          1,        1,      256, 0x0eaf8cd7\n0,          2,          2,        1,      256, 0xb6c2a06b\n",
+    "checksum": "ED095A25"
+  },
+  {
+    "format": "abgr",
+    "inputHex": "1f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f451f1f1f45d21f1f45d21f1f45d21f1f45d2d21f45d2d21f45d2d21f45d2d21f45d2d21f45d2d21f45d2d21f45d2d21f45d2d21f45d2d21f45d2d21f45d2d21f45d2d21f45d2d21f45d2d21f45d2d21f45d2d21f45d2d21f45d2d21f45d2d21f45d2d21f45d2d21f45d2d21f45d2d21f45d2d21f45d2d21f45d2d21f45d2d21f45d2d2d2451fd2d2451fd2d2451fd2d2451f1fd2451f1fd2451f1fd2451f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1fd2ff1f1fd2ff1f1fd2ff1f1fd2ff1f1fd2ff1f1fd2ffd21fd2ffd21fd2ffd21fd2ffd21fd2ffd21fd2ffd21fd2ffd21fd2ffd21fd2ffd21fd2ffd21fd2ffd21fd2ffd21fd2ffd21fd2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ff1fd2d2ff1fd2d2ff1fd2d2ff1f1fd2ff1f1fd2ff1f1fd2ff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1fd2ff1f1fd2ff1f1fd2ff1f1fd2ff1f1fd2ff1fd2d2ff1fd2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ffd2d2d2ff1fd2d2ff1fd2d2ff1fd2d2ff1f1fd2ff1f1fd2ff1f1fd2ff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff1f1f1fff",
+    "args": [
+      "-v",
+      "info",
+      "-f",
+      "rawvideo",
+      "-pixel_format",
+      "rgba",
+      "-video_size",
+      "8x8",
+      "-framerate",
+      "7/3",
+      "-i",
+      "/in",
+      "-vf",
+      "format=abgr,null,format=rgba",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "rgba",
+      "-bitexact",
+      "-f",
+      "framecrc",
+      "/out"
+    ],
+    "expected": "#tb 0: 3/7\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 8x8\n#sar 0: 0/1\n0,          0,          0,        1,      256, 0x25335a25\n0,          1,          1,        1,      256, 0xfdd88cd7\n0,          2,          2,        1,      256, 0xa494a06b\n",
+    "checksum": "ED095A25"
+  }
+]

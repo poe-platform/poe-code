@@ -49,7 +49,7 @@ for (const [filter, expected] of [
 }
 
 for (const filter of ["noformat=pix_fmts=", "noformat=pix_fmts=invalid", "noformat=unknown=gray",
-  "noformat=monob|pal8|rgba|bgra|rgb24|bgr24|gbrp|gbrap|gray|ya8|rgba64be|rgba64le|rgb48be|rgb48le|gray16be|gray16le|yuv420p|yuv422p|yuv444p|yuv444p10le|yuva444p"]) {
+  "noformat=monob|pal8|rgba|bgra|argb|abgr|rgb24|bgr24|gbrp|gbrap|gray|ya8|rgba64be|rgba64le|rgb48be|rgb48le|gray16be|gray16le|yuv420p|yuv422p|yuv444p|yuv444p10le|yuva444p"]) {
   it(`rejects ${filter} without writing output`, async () => {
     const volume = Volume.fromJSON({ "/in": Buffer.from([0, 64, 128, 255]), "/out": "KEEP" });
     let stderr = "";

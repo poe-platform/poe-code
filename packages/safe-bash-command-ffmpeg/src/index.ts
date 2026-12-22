@@ -4067,7 +4067,7 @@ async function applyVideoFilterChain(
             for (const [plane, channel] of channels.entries()) planes[plane]![pixel] = frame.data[pixel * 4 + channel]!;
           }
         } else {
-          const channels = ({ rgb24: [0, 1, 2], bgr24: [2, 1, 0], rgba: [0, 1, 2, 3], bgra: [2, 1, 0, 3], gray: [0], ya8: [0, 3] } as Record<string, number[]>)[format];
+          const channels = ({ rgb24: [0, 1, 2], bgr24: [2, 1, 0], rgba: [0, 1, 2, 3], bgra: [2, 1, 0, 3], argb: [3, 0, 1, 2], abgr: [3, 2, 1, 0], gray: [0], ya8: [0, 3] } as Record<string, number[]>)[format];
           if (!channels) format = "rgba";
           if (!channels || format === "rgba") planes = [frame.data];
           else {
@@ -6427,7 +6427,7 @@ async function applyVideoFilterChain(
         return { ...f, data, native: { ...native, rgba: data } };
       }, signal);
     } else if (name === "format" || name === "noformat") {
-      const supportedFormats = ["monob", "pal8", "rgba", "bgra", "rgb24", "bgr24", "gbrp", "gbrap", "gray", "gray8", "ya8", "rgba64be", "rgba64le", "rgb48be", "rgb48le", "gray16be", "gray16le", "yuv420p", "yuv422p", "yuv444p", "yuv444p10le", "yuva444p"];
+      const supportedFormats = ["monob", "pal8", "rgba", "bgra", "argb", "abgr", "rgb24", "bgr24", "gbrp", "gbrap", "gray", "gray8", "ya8", "rgba64be", "rgba64le", "rgb48be", "rgb48le", "gray16be", "gray16le", "yuv420p", "yuv422p", "yuv444p", "yuv444p10le", "yuva444p"];
       let formats: string[] | undefined;
       let excludedSpaces: number[] = [];
       let excludedRanges: number[] = [];

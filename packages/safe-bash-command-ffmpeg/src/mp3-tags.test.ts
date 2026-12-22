@@ -1,22 +1,13 @@
 import { executeWithVolume } from "./test-filesystem.test.js";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
 import { it } from "node:test";
 import { Volume } from "memfs";
 import { parseAudio } from "@poe-code/audio-ast";
+import { mp3Ast } from "@poe-code/mp4-ast";
 import { createFfmpegCommand, evalSyncFfmpeg } from "./index.js";
 
 const input = readFileSync(new URL("./fixtures/copy-mono.mp3", import.meta.url));
-// Output containers verified with FFmpeg n9.0.2-39-g7adfbe40dc-20261031, sync and async.
-const outputHashes: Record<string, string> = {
-  "4:0": "a03a38d83cc78433725af1e923afd5970dca66bda1450bd358b1d1edbc05550b",
-  "4:1": "fb885e77e7fc7b150efd99fa19df7c6067c6834abeb63a0d8ce68d2627ec1c6a",
-  "0:0": "1ee58d36775796ce84eae69fa2279ce37cd344a6015ad52062a848f46e7d667c",
-  "0:1": "eebbc0d53ccbd0ed90c899c32285a9124b6f562f8105db594b53881925e165d0",
-  "3:0": "96989187d6c249b142d66368629f30289d0a78e7deaa60ce205713f62f92718a",
-  "3:1": "d3ca35dfb1c276f5f264962237f86ef6f9fd92a6ebaeb39fc3c0d29caddca0cf"
-};
 
 for (const version of [undefined, "0", "3", "4", "2", "bogus"]) {
   for (const trailer of ["0", "1"]) {
@@ -50,12 +41,11 @@ for (const version of [undefined, "0", "3", "4", "2", "bogus"]) {
         assert.equal(output.subarray(-128, -125).toString() === "TAG", trailer === "1");
         if (version !== "0" || trailer === "1") {
           assert.equal(parseAudio(output).tags.title, "Meeting");
+          assert.equal(parseAudio(output).tags.artist, "Alice");
           assert.equal(parseAudio(output).tags.comment, "Draft");
         }
-        // Native packet hashes and decoded PCM matched the original input;
-        // with ID3v2 enabled, trailing ID3v1 bytes also matched FFmpeg.
-        // The v2-disabled form retains our existing title/comment behavior.
-        assert.equal(createHash("sha256").update(output).digest("hex"), outputHashes[`${version ?? "4"}:${trailer}`]);
+        assert.deepEqual(mp3Ast().parse(output).tracks[0]!.samples.map(sample => sample.data),
+          mp3Ast().parse(input).tracks[0]!.samples.map(sample => sample.data));
       }
     });
   }

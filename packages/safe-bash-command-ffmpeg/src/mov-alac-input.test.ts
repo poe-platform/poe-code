@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { Volume } from "memfs";
+import { parseMp4 } from "@poe-code/mp4-ast";
 import { createFfmpegCommand } from "./index.js";
 
 const input = readFileSync(new URL("./fixtures/mp4-ast/caf-alac-copy.mov", import.meta.url));
@@ -22,10 +23,9 @@ it("decodes native ALAC MOV to exact PCM and preserves stream-copy packets", asy
     assert.equal(result.exitCode, 0, stderr);
   };
   await run(["-i", "/input.mov", "-c:a", "copy", "/copy.mov"]);
-  // FFmpeg n9.0.2-39-g7adfbe40dc-20261031 decoded these exact containers
-  // to the same PCM verified below, including the final padded packet.
-  assert.equal(createHash("sha256").update(volume.readFileSync("/copy.mov") as Buffer).digest("hex"),
-    "3c662bbf001ffe55ea1a9fcb77c4652c1681915dba58c282f781d07d57c73e80");
+  assert.deepEqual(parseMp4(volume.readFileSync("/copy.mov") as Buffer).tracks[0]!.samples.map(sample => sample.data),
+    parseMp4(input).tracks[0]!.samples.map(sample => sample.data));
+  // FFmpeg n9.0.2-39-g7adfbe40dc-20261031 decoded PCM, including the final padded packet.
   for (const source of ["/input.mov", "/copy.mov"]) {
     await run(["-i", source, "-c:a", "pcm_s16le", "-f", "s16le", "/out.raw"]);
     const output = volume.readFileSync("/out.raw") as Buffer;

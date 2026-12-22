@@ -12,7 +12,7 @@ import {
   type GraphLayout,
   type Point
 } from "@poe-code/graphviz-ast";
-import { UsageError, type GraphvizLimits } from "./index.js";
+import { UsageError, type GraphvizLimits } from "./common.js";
 import { positionedGraph } from "./positioned.js";
 import { neatoPositions } from "./neato.js";
 import { postscript, imageMap } from "./vector-output.js";

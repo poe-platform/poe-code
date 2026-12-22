@@ -1,3 +1,4 @@
+import { renderGraph } from "./render.js";
 import { parseDotGraphs } from "@poe-code/graphviz-ast";
 import {
   commandRuntimeIdentity,
@@ -12,11 +13,10 @@ import {
   diagnostic,
   inputReader,
   output,
-  renderGraph,
   settings,
   UsageError,
   type GraphvizCommandsOptions
-} from "./index.js";
+} from "./common.js";
 /** Shared Graphviz argument dialect; each entry point supplies its default engine. */
 export function layoutCommand(name: string, options: GraphvizCommandsOptions): CommandDefinition {
   const limits = settings(options);

@@ -1,6 +1,14 @@
 import { mkdirFusePath, readFuseFile, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/core";
 import { expect, test } from "vitest";
 import { renderGraph, settings } from "./index.js";
+test("root and common share helpers and UsageError identity", async () => {
+  const root = await import("./index.js");
+  const common = await import("./common.js");
+  for (const name of Object.keys(common) as (keyof typeof common)[]) {
+    expect(root[name]).toBe(common[name]);
+  }
+  expect(new root.UsageError("invalid input")).toBeInstanceOf(common.UsageError);
+});
 test("bounds ranks, pixel allocation and Cartesian edge expansion before output", async () => {
   const limits = settings({ limits: { maxPixels: 1 } });
   await expect(renderGraph("digraph { a -> b }", "png", "dot", {}, limits)).rejects.toThrow(

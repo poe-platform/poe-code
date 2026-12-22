@@ -1,5 +1,5 @@
 import { labelSize, layoutGraph, type DotGraph, type GraphLayout, type Point } from "@poe-code/graphviz-ast";
-import { UsageError } from "./index.js";
+import { UsageError } from "./common.js";
 
 /** -n2 keeps supplied cubic splines; missing splines use the normal router. */
 export function positionedGraph(

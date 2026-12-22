@@ -1,5 +1,5 @@
 import type { GraphLayout } from "@poe-code/graphviz-ast";
-import { UsageError } from "./index.js";
+import { UsageError } from "./common.js";
 
 /** Bounded stress layout in points; DOT input positions and lengths are inches. */
 export function neatoPositions(

@@ -1024,7 +1024,6 @@ export function serializeWav(doc: MediaDocument, options: SerializeMediaOptions 
       throw new Error(`Codec ${audioTrack.codecDescriptions[0].codecName} not supported in WAVE format`);
     }
     if (audioTrack?.codecDescriptions[0]?.codecName === "") throw new Error("Unknown audio codec cannot be written to WAVE format");
-    const sampleRate = audioTrack?.codecDescriptions[0]?.sampleRate ?? audioTrack?.timescale ?? 44100;
     const channels = audioTrack?.codecDescriptions[0]?.channels ?? 2;
     let bitsPerSample = 16;
     let formatTag = 1;
@@ -1036,6 +1035,7 @@ export function serializeWav(doc: MediaDocument, options: SerializeMediaOptions 
       (audioTrack.codecDescriptions[0]?.codecName === "aac" ? decodeAacTrack(doc, audioTrack, false, budget) :
         audioTrack.codecDescriptions[0]?.codecName === "mp3" ? decodeMp3Track(audioTrack) :
         audioTrack.codecDescriptions[0]?.codecName === "vorbis" ? decodeVorbisTrack(audioTrack) : undefined));
+    const sampleRate = decodedAudio ? decodedAudio.sampleRate : audioTrack?.codecDescriptions[0]?.sampleRate ?? audioTrack?.timescale ?? 44100;
     if (decodedAudio && (options.audioCodec === "aac" || options.audioCodec === "mp3")) {
       const codec = options.audioCodec;
       const encoded = encodeAudio(codec, sampleRate, decodedAudio.channelData);

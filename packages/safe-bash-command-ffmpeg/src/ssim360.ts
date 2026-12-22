@@ -1,12 +1,14 @@
 import type { MediaBudgetTracker, MediaVideoFrame } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { measureTape } from "./ssim360-tape.js";
+import { heatmapRows } from "./ssim360-heatmap.js";
 
 export async function ssim360(
   main: MediaVideoFrame[], reference: MediaVideoFrame[], argument: string, budget: MediaBudgetTracker, signal?: AbortSignal,
   writeReport?: (file: string, text: string) => Promise<void>, writeLog?: (text: string) => Promise<void>
 ): Promise<MediaVideoFrame[]> {
   let file: string | undefined, tape = false, chroma = true, nearest = false;
+  let heatmapText: string | undefined, heatmapWidth = 32, heatmapHeight = 16;
   for (const [index, option] of (argument ? argument.split(":") : []).entries()) {
     const separator = option.indexOf("=");
     const key = separator < 0 && index === 0 ? "stats_file" : option.slice(0, separator);
@@ -21,6 +23,13 @@ export async function ssim360(
     } else if (key === "ts_sync_mode") {
       if (!["default", "nearest", "0", "1"].includes(value)) throw new Error("ssim360: unsupported ts_sync_mode");
       nearest = value === "nearest" || value === "1";
+    } else if (key === "heatmap_str") {
+      heatmapText = value;
+    } else if (key === "default_heatmap_width" || key === "default_heatmap_height") {
+      const dimension = Number(value);
+      if (!Number.isInteger(dimension) || dimension < 1 || dimension > 4096) throw new Error(`ssim360: invalid ${key}`);
+      if (key === "default_heatmap_width") heatmapWidth = dimension;
+      else heatmapHeight = dimension;
     } else if (key === "ref_projection" || key === "main_projection") {
       if (!["e", "equirect", "4"].includes(value)) throw new Error("ssim360: requires equirectangular projections");
     } else if (key === "ref_stereo" || key === "main_stereo") {
@@ -29,6 +38,7 @@ export async function ssim360(
   }
   if (!tape && main.length !== reference.length) throw new Error("ssim360: inputs must have matching frame counts");
   const rows: string[] = [];
+  const heatmaps = tape && heatmapText !== undefined ? heatmapRows(heatmapText, heatmapWidth, heatmapHeight, budget, signal) : undefined;
   let retainedBytes = 0, outputBytes = 0, referenceIndex = -1;
   try {
     for (const [index, frame] of main.entries()) {
@@ -69,7 +79,8 @@ export async function ssim360(
           retainedBytes += 1024;
           budget.allocateMemory(1024);
         }
-        await measureTape(frame, other, scores, chroma, budget, signal);
+        const heatmap = await heatmaps?.next();
+        await measureTape(frame, other, scores, chroma, budget, signal, heatmap?.value, heatmapWidth, heatmapHeight);
         if (file !== undefined) {
           const all = scores[3]!;
           const db = all === 1 ? "inf" : (10 * Math.log10(1 / (1 - all))).toFixed(6);
@@ -95,9 +106,14 @@ export async function ssim360(
       }
       if (!nonconstant) throw new Error("ssim360: only nonconstant grayscale inputs are supported");
     }
+    // Validate unused input rows too, without retaining a map for every frame.
+    if (heatmaps) for await (const ignored of heatmaps) { /* Parsing validates each remaining row. */ }
     signal?.throwIfAborted();
     if (file !== undefined) await writeReport?.(file, rows.join(""));
     if (main[0]?.native?.format === 8) await writeLog?.("[Parsed_ssim360_0] SSIM360 Y:1.000000 All:1.000000\n");
     return main;
-  } finally { budget.releaseMemory(retainedBytes); }
+  } finally {
+    await heatmaps?.return(undefined);
+    budget.releaseMemory(retainedBytes);
+  }
 }

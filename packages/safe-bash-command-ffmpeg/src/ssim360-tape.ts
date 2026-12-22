@@ -6,7 +6,7 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 /** Equirectangular mono tape: stream four-row strips instead of retaining projection maps. */
 export async function measureTape(
   frame: MediaVideoFrame, other: MediaVideoFrame, scores: Float64Array, chroma: boolean,
-  budget: MediaBudgetTracker, signal?: AbortSignal
+  budget: MediaBudgetTracker, signal?: AbortSignal, heatmap?: Float32Array, heatmapWidth = 32, heatmapHeight = 16
 ): Promise<void> {
   // FFmpeg's projection geometry uses float32, including intermediate arithmetic.
   const f = Math.fround, pi = f(Math.PI), halfPi = f(Math.PI / 2), twoPi = f(2 * pi);
@@ -21,15 +21,15 @@ export async function measureTape(
   const size = frame.width * frame.height;
   const pixels = frame.native!.pixels, target = other.native!.pixels;
   // One reusable quantized histogram and two strips of sum/main/ref/squares/products.
-  const scratchBytes = 131072 * 4 + 8 * 8;
+  const scratchBytes = 131072 * (heatmap ? 8 : 4) + 8 * 8;
   try {
     budget.allocateMemory(scratchBytes);
-    const histogram = new Uint32Array(131072);
+    const histogram = heatmap ? new Float64Array(131072) : new Uint32Array(131072);
     let previous = new Float64Array(4), current = new Float64Array(4);
     scores.fill(0);
     for (let plane = 0; plane < (chroma ? 3 : 1); plane++) {
       histogram.fill(0);
-      let total = 0;
+      let total = 0, totalWeight = 0;
       for (let block = 0; block < blocks; block++) {
         if (block % 32 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
         let a = 0, b = 0, squares = 0, products = 0;
@@ -67,15 +67,29 @@ export async function measureTape(
           const ss = squares + previous[2]!, s12 = products + previous[3]!;
           const score = (2 * s1 * s2 + 416) * (2 * (s12 * 64 - s1 * s2) + 235963) /
             ((s1 * s1 + s2 * s2 + 416) * (ss * 64 - s1 * s1 - s2 * s2 + 235963));
-          total += score;
+          let weight = 1;
+          if (heatmap) {
+            const position = f(f(f(block - 0.5) / f(blocks - 1)) - 0.5);
+            const pitch = tapeAsin(f(position * 2));
+            let yaw = f(f(halfPi * pitch) / angle);
+            yaw = f(yaw - f(twoPi * (Math.trunc(f(yaw / twoPi)) - Number(yaw < 0))));
+            yaw = Math.min(pi, Math.max(-pi, f(yaw - f(twoPi * Math.trunc(f(yaw / pi))))));
+            const normPitch = f(1 - f(f(pitch / pi) + 0.5));
+            const normYaw = f(f(f(yaw / 2) / pi) + 0.5);
+            const column = Math.trunc(Math.min(heatmapWidth - 1, Math.max(0, f(heatmapWidth * normYaw))));
+            const row = Math.trunc(Math.min(heatmapHeight - 1, Math.max(0, f(heatmapHeight * normPitch))));
+            weight = heatmap[row * heatmapWidth + column]!;
+          }
+          total += score * weight;
+          totalWeight += weight;
           const bin = Math.max(0, Math.min(131071, Math.trunc(score * 131071.5)));
-          histogram[bin] = histogram[bin]! + 1;
+          histogram[bin] = histogram[bin]! + weight;
         }
         const swap = previous; previous = current; current = swap;
       }
-      scores[plane] = total / (blocks - 1);
+      scores[plane] = total / totalWeight;
       let weight = 0, bin = histogram.length - 1;
-      const targetWeight = Math.max(1, (blocks - 1) * 0.5);
+      const targetWeight = Math.max(1, totalWeight * 0.5);
       for (; bin >= 0 && weight < targetWeight; bin--) {
         if (bin % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
         weight += histogram[bin]!;

@@ -13839,7 +13839,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               return { exitCode: 1 };
             }
             const path = args[++i] ?? "";
-            if (pendingFormat !== undefined && !["lavfi", "rawvideo", "concat", "image2", "image2pipe", "exr_pipe", "bmp_pipe", "pgm_pipe", "qoi_pipe"].includes(pendingFormat) &&
+            if (pendingFormat !== undefined && !["lavfi", "rawvideo", "data", "concat", "image2", "image2pipe", "exr_pipe", "bmp_pipe", "pgm_pipe", "qoi_pipe"].includes(pendingFormat) &&
                 !registry.findByFormatName(pendingFormat)?.canDemux) {
               await writeBytes(context.stderr,
                 encodeUtf8(`ffmpeg: Unknown input format: '${pendingFormat}' (AST not registered)\nError opening input file ${path}.\n`), context.signal);
@@ -14013,6 +14013,12 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               return { exitCode: 1 };
             }
             indexedAudioCodecs.set(Number(ordinal), value);
+          } else if (arg === "-c:d" || arg === "-codec:d") {
+            const codec = args[++i];
+            if (codec !== "copy") {
+              await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Unsupported data codec '${codec}'; data streams require copy\n`), context.signal);
+              return { exitCode: 1 };
+            }
           } else if (arg === "-c:s" || arg === "-scodec" || arg === "-codec:s") {
             const value = args[++i];
             if (i < lastInputIndex) pendingSubtitleDecoder = value;
@@ -15139,11 +15145,35 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 };
               }
 
-              const rawBytes = detectedBytes ?? (await readInput(filePath, explicitFormat !== "rawvideo")).subarray(input?.skipInitialBytes ?? 0);
+              const rawBytes = detectedBytes ?? (await readInput(filePath, explicitFormat !== "rawvideo" && explicitFormat !== "data")).subarray(input?.skipInitialBytes ?? 0);
               if (input?.patternType !== undefined && !imageDemuxer) {
                 throw new Error("Option pattern_type not found");
               }
 
+
+              if (explicitFormat === "data") {
+                budget.checkStreams(1);
+                // The raw data demuxer uses 1024-byte packets without timestamps.
+                const count = Math.ceil(rawBytes.length / 1024);
+                budget.checkSamples(count);
+                budget.allocateMemory(count * 128);
+                const samples: MediaTrack["samples"][number][] = [];
+                for (let offset = 0; offset < rawBytes.length; offset += 1024) {
+                  if (offset % 65536 === 0) await yieldTurn(context.signal);
+                  context.signal.throwIfAborted();
+                  budget.checkCpu();
+                  const data = rawBytes.subarray(offset, offset + 1024);
+                  samples.push({ data, size: data.length, dts: 0, pts: 0, cts: 0,
+                    duration: 0, isKeyframe: true, sampleDescriptionIndex: 1 });
+                }
+                return {
+                  containerFormat: "data", timescale: 90000, duration: 0,
+                  durationSeconds: 0, byteLength: rawBytes.length, metadata: {},
+                  tracks: [{ id: 1, type: "data", handlerType: "meta", timescale: 90000,
+                    duration: 0, language: "und", enabled: true,
+                    codecDescriptions: [{ codecName: "none", formatFourCC: "\0\0\0\0" }], samples }]
+                };
+              }
 
               if (explicitFormat === "exr_pipe") {
                 if (videoCodec !== "copy") throw new Error("exr_pipe input currently requires -c:v copy");
@@ -25545,11 +25575,23 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             if (outputFormat === "data") {
               if (workingDoc.tracks.length !== 1) throw new Error("data output requires exactly one stream");
               const samples = workingDoc.tracks[0]!.samples;
-              budget.checkOutputBytes(samples.reduce((size, sample) => size + sample.data.byteLength, 0));
-              const bytes = concatBytes(samples.map(sample => sample.data));
-              if (firstOutput) progressSize = bytes.byteLength;
-              context.signal?.throwIfAborted();
-              await writeMediaOutput(context, outputTarget, bytes, budget);
+              const size = samples.reduce((size, sample) => size + sample.data.byteLength, 0);
+              budget.checkOutputBytes(size);
+              budget.allocateMemory(size);
+              try {
+                const bytes = new Uint8Array(size);
+                let offset = 0;
+                for (const [index, sample] of samples.entries()) {
+                  if (index % 64 === 0) await yieldTurn(context.signal);
+                  context.signal.throwIfAborted();
+                  budget.checkCpu();
+                  bytes.set(sample.data, offset);
+                  offset += sample.data.byteLength;
+                }
+                if (firstOutput) progressSize = bytes.byteLength;
+                context.signal.throwIfAborted();
+                await writeMediaOutput(context, outputTarget, bytes, budget);
+              } finally { budget.releaseMemory(size); }
               options.onMetrics?.(budget.getStats());
               return { exitCode: decodeExitCode };
             }

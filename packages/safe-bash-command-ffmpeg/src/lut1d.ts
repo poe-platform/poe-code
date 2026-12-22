@@ -15,8 +15,9 @@ export async function lut1d(
     else throw new Error(`lut1d: unsupported option ${option}`);
   }
   if (!filename) throw new Error("lut1d: requires a cube file");
-  if (!["nearest", "0", "linear", "1", "cubic", "2"].includes(interpolation)) throw new Error("lut1d: unsupported interpolation");
+  if (!["nearest", "0", "linear", "1", "cubic", "2", "spline", "4"].includes(interpolation)) throw new Error("lut1d: unsupported interpolation");
   const nearest = interpolation === "nearest" || interpolation === "0";
+  const spline = interpolation === "spline" || interpolation === "4";
   const cubic = interpolation === "cubic" || interpolation === "2";
   await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
   let scratchBytes = 0, outputBytes = 0;
@@ -75,7 +76,17 @@ export async function lut1d(
             if (nearest) value = lut[Math.min(rows - 1, Math.round(coordinate)) * 3 + channel]!;
             else {
               const a = lut[lower * 3 + channel]!, b = lut[Math.min(lower + 1, rows - 1) * 3 + channel]!;
-              if (cubic) {
+              if (spline) {
+                const previous = lut[Math.max(lower - 1, 0) * 3 + channel]!;
+                const next = lut[Math.min(lower + 2, rows - 1) * 3 + channel]!;
+                // Half neighboring secants, with FFmpeg's float32 operation order.
+                const c1 = Math.fround(0.5 * Math.fround(b - previous));
+                const c2 = Math.fround(Math.fround(Math.fround(previous - Math.fround(2.5 * a)) + Math.fround(2 * b)) - Math.fround(0.5 * next));
+                const c3 = Math.fround(Math.fround(0.5 * Math.fround(next - previous)) + Math.fround(1.5 * Math.fround(a - b)));
+                value = Math.fround(Math.fround(c3 * fraction) + c2);
+                value = Math.fround(Math.fround(value * fraction) + c1);
+                value = Math.fround(Math.fround(value * fraction) + a);
+              } else if (cubic) {
                 const previous = lut[Math.max(lower - 1, 0) * 3 + channel]!;
                 const next = lut[Math.min(lower + 2, rows - 1) * 3 + channel]!;
                 // FFmpeg uses full neighboring secants, with repeated endpoints.

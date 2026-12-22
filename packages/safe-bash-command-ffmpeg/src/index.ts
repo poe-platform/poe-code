@@ -14460,12 +14460,12 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${(error as Error).message}\n`), context.signal);
               return { exitCode: 234 };
             }
-          } else if (arg === "-noautoscale") {
+          } else if (arg === "-autoscale" || arg === "-noautoscale") {
             if (i < lastInputIndex) {
-              await writeBytes(context.stderr, encodeUtf8("ffmpeg: -noautoscale must follow the inputs\n"), context.signal);
+              await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${arg} must follow the inputs\n`), context.signal);
               return { exitCode: 234 };
             }
-            autoscale = false;
+            autoscale = arg === "-autoscale";
           } else if (arg === "-noautorotate") {
             if (i >= lastInputIndex) {
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: -noautorotate must precede an input\n"), context.signal);

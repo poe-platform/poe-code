@@ -9,6 +9,9 @@ for (const source of ["file", "stdin"]) {
   for (const [name, options, expected] of [
     ["original dimensions", ["-noautoscale"], "1122334455"],
     ["default scaling", [], "11223355"],
+    ["explicit autoscaling", ["-autoscale"], "11223355"],
+    ["reenabled autoscaling", ["-noautoscale", "-autoscale"], "11223355"],
+    ["disabled explicit autoscaling", ["-autoscale", "-noautoscale"], "1122334455"],
     ["default scaling after a filter", ["-vf", "null"], "11223355"],
     ["original dimensions after a filter", ["-noautoscale", "-vf", "null"], "1122334455"],
     ["default scaling after a graph", ["-filter_complex", "[0:v]null[out]", "-map", "[out]"], "11223355"],

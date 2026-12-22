@@ -5,7 +5,8 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-co
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
 import fixtures from "./fixtures/ffmpeg-histeq.json" with { type: "json" };
 
-// Recorded native FFmpeg 7.0.2 results, covering moving rectangles and texture.
+// Recorded FFmpeg 7.0.2 results: gray motion/texture and RGBA histogram intensity,
+// including RGB clipping and the reference luminance stored in the fourth byte.
 for (const fixture of fixtures) {
   test(`bundled histeq preserves native pixels and all frames: ${fixture.name}`, async () => {
     const fs = createMemoryFuseFileSystem();

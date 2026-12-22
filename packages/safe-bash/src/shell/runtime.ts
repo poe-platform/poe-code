@@ -11948,10 +11948,11 @@ export class Runtime {
       for (let argument = offset; argument < args.length; argument++) {
         if ((argument - offset + 1) % 128 === 0) { this.budget.cpuCheckpoint(); await yieldTurn(this.signal); }
         let name = args[argument]!;
+        const resolvedName = dereference && !functions ? this.referenceName(state, name) : name;
         const fallbackFunction = !variables && dereference && hasShellFunction(state, name)
-          && !Object.hasOwn(state.variables, name) && !arrayStore(state)?.get(name)
-          && !state.exported.has(name) && !state.variableAttributes?.has(name)
-          && !state.readonlyVariables?.has(name) && !state.locals.some(frame => frame.has(name));
+          && !Object.hasOwn(state.variables, resolvedName) && !arrayStore(state)?.get(resolvedName)
+          && !state.exported.has(resolvedName) && !state.variableAttributes?.has(resolvedName)
+          && !state.readonlyVariables?.has(resolvedName) && !state.locals.some(frame => frame.has(resolvedName));
         if (functions || fallbackFunction) {
           if (state.readonlyFunctions?.has(name)) {
             await this.diagnostic(context, `unset: ${name}: cannot unset: readonly function`);
@@ -11962,7 +11963,7 @@ export class Runtime {
           }
           continue;
         }
-        if (dereference) name = this.referenceName(state, name);
+        name = resolvedName;
         const selected = /^([a-zA-Z_][a-zA-Z_0-9]*)\[(.*)\]$/su.exec(name);
         if (selected) {
           if (!dereference) continue;

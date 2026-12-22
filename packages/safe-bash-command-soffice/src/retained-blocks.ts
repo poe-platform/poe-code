@@ -175,6 +175,7 @@ export interface RetainedImage {
   readonly shadow?: {readonly x: number; readonly y: number; readonly color: number; readonly opacity: number; readonly blur: number} | undefined;
   readonly margins?: import("./odt-image.js").OdtImageMargins | undefined;
   readonly continues?: boolean | undefined;
+  readonly uri?: SofficeSnapshot | undefined;
   readonly alt?: {readonly position: number; readonly size: number} | undefined;
   readonly name?: SofficeSnapshot | undefined;
   readonly title?: {readonly position: number; readonly size: number} | undefined;

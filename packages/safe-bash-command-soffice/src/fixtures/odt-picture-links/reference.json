@@ -1,0 +1,189 @@
+{
+  "source": "Recorded @matbee/libreoffice-converter 2.7.2 ODT-to-PDF output; rectangles use top-left PDF points.",
+  "cases": [
+    {
+      "file": "odt-picture-links-png-plain.odt",
+      "kind": "png",
+      "mode": "plain",
+      "links": []
+    },
+    {
+      "file": "odt-picture-links-png-external.odt",
+      "kind": "png",
+      "mode": "external",
+      "links": [
+        {
+          "uri": "https://example.com/manual",
+          "rect": [
+            105.04299926757812,
+            36.0,
+            177.0570068359375,
+            72.0
+          ]
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-links-png-query-fragment.odt",
+      "kind": "png",
+      "mode": "query-fragment",
+      "links": [
+        {
+          "uri": "https://example.com/manual?edition=2&lang=en#figure-1",
+          "rect": [
+            105.04299926757812,
+            36.0,
+            177.0570068359375,
+            72.0
+          ]
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-links-png-mailto.odt",
+      "kind": "png",
+      "mode": "mailto",
+      "links": [
+        {
+          "uri": "mailto:reader@example.com",
+          "rect": [
+            105.04299926757812,
+            36.0,
+            177.0570068359375,
+            72.0
+          ]
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-links-png-new-window.odt",
+      "kind": "png",
+      "mode": "new-window",
+      "links": [
+        {
+          "uri": "https://example.com/manual",
+          "rect": [
+            105.04299926757812,
+            36.0,
+            177.0570068359375,
+            72.0
+          ]
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-links-png-empty.odt",
+      "kind": "png",
+      "mode": "empty",
+      "links": []
+    },
+    {
+      "file": "odt-picture-links-png-text-control.odt",
+      "kind": "png",
+      "mode": "text-control",
+      "links": [
+        {
+          "uri": "https://example.com/manual",
+          "rect": [
+            156.04299926757812,
+            75.79998779296875,
+            223.10699462890625,
+            96.5
+          ]
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-links-jpeg-plain.odt",
+      "kind": "jpeg",
+      "mode": "plain",
+      "links": []
+    },
+    {
+      "file": "odt-picture-links-jpeg-external.odt",
+      "kind": "jpeg",
+      "mode": "external",
+      "links": [
+        {
+          "uri": "https://example.com/manual",
+          "rect": [
+            105.04299926757812,
+            36.0,
+            177.0570068359375,
+            72.0
+          ]
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-links-jpeg-query-fragment.odt",
+      "kind": "jpeg",
+      "mode": "query-fragment",
+      "links": [
+        {
+          "uri": "https://example.com/manual?edition=2&lang=en#figure-1",
+          "rect": [
+            105.04299926757812,
+            36.0,
+            177.0570068359375,
+            72.0
+          ]
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-links-jpeg-mailto.odt",
+      "kind": "jpeg",
+      "mode": "mailto",
+      "links": [
+        {
+          "uri": "mailto:reader@example.com",
+          "rect": [
+            105.04299926757812,
+            36.0,
+            177.0570068359375,
+            72.0
+          ]
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-links-jpeg-new-window.odt",
+      "kind": "jpeg",
+      "mode": "new-window",
+      "links": [
+        {
+          "uri": "https://example.com/manual",
+          "rect": [
+            105.04299926757812,
+            36.0,
+            177.0570068359375,
+            72.0
+          ]
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-links-jpeg-empty.odt",
+      "kind": "jpeg",
+      "mode": "empty",
+      "links": []
+    },
+    {
+      "file": "odt-picture-links-jpeg-text-control.odt",
+      "kind": "jpeg",
+      "mode": "text-control",
+      "links": [
+        {
+          "uri": "https://example.com/manual",
+          "rect": [
+            156.04299926757812,
+            75.79998779296875,
+            223.10699462890625,
+            96.5
+          ]
+        }
+      ]
+    }
+  ]
+}

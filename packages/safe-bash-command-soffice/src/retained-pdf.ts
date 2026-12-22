@@ -3066,6 +3066,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               width: image.flipHorizontal ? -image.width : image.width, height: image.flipVertical ? -image.height : image.height,
               rotation: image.rotation ?? 0
             }, docxImagePdfCrop(image), image.opacity, image.frameBorders, image.frameShadow, image.framePadding, image.drawShadow, image.drawGlow);
+            if (image.uri) await pdf.link(image.uri, [left, bottom, left + image.width, bottom + image.height]);
             if (pdf.tags) await pdf.append(pdf.tags.end());
           }
           await pdf.append("BT\n");
@@ -3583,6 +3584,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 height: image.flipVertical ? -image.height : image.height,
                 rotation: image.rotation ?? 0
               }, docxImagePdfCrop(image), image.opacity, image.frameBorders, image.frameShadow, image.framePadding, image.drawShadow, image.drawGlow);
+              if (image.uri) await pdf.link(image.uri, [imageLeft, imageBottom, imageLeft + image.width, imageBottom + image.height]);
               if (pdf.tags) await pdf.append(pdf.tags.end());
               x += image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0);
               await pdf.append(`BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);

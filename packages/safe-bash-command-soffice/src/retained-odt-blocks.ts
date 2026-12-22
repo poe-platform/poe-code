@@ -473,7 +473,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if ((cell || inline) && token.kind === "start-name" && await index.name(token.range) === "frame") {
         for await (const image of index.elements(at, end, ["frame"], true)) {
           if (cell) await frame(image, false, trim < 0 ? 0 : length - trim);
-          else if (await frame(image, false, undefined, {formats, offset: length})) {
+          else if (await frame(image, false, undefined, {formats, offset: length, uri})) {
             const bytes = new TextEncoder().encode("\ufffc");
             await runs.add({position: await storage.append(bytes), size: bytes.length});
             if (trim < 0) trim = length;
@@ -1050,7 +1050,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (textFrame) textFrame.first = false;
     }
   };
-  const frame = async (element: OfficeElement, continues = false, cellTextOffset?: number, inline?: {formats: RetainedSpans; offset: number}) => {
+  const frame = async (element: OfficeElement, continues = false, cellTextOffset?: number, inline?: {formats: RetainedSpans; offset: number; uri: SofficeSnapshot | undefined}) => {
     for await (const image of index.elements(element.open + 1, element.end, ["image", "text-box"], true)) {
       if (await index.name(image.name) === "text-box") continue;
       const path = odtImagePath(await attribute(image, "href", 4096));
@@ -1102,7 +1102,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
       const rotation = presentation ? 0 : odtImageRotation(placement, imageMargins, await attribute(element, "transform", 4096));
       if (inline) {
-        const payload = new TextEncoder().encode(JSON.stringify({...picture, softEdgeRadius, drawGlow, drawShadow, colorInversion, ...placement, rotation, crop, margins: imageMargins, flipHorizontal, colorMode, opacity, blue, gamma, frameShadow, framePadding, frameBorders: Object.keys(frameBorders).length ? frameBorders : undefined}));
+        const payload = new TextEncoder().encode(JSON.stringify({...picture, uri: inline.uri, softEdgeRadius, drawGlow, drawShadow, colorInversion, ...placement, rotation, crop, margins: imageMargins, flipHorizontal, colorMode, opacity, blue, gamma, frameShadow, framePadding, frameBorders: Object.keys(frameBorders).length ? frameBorders : undefined}));
         const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
         view.setFloat64(0, inline.offset); view.setFloat64(8, 3);
         view.setFloat64(48, await storage.append(payload)); view.setFloat64(56, payload.length);

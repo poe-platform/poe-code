@@ -24,11 +24,15 @@ export class BmpRle {
   else if(value===1) this.done=true;
   else if(value===2) {this.x+=bytes[2]!;this.y+=bytes[3]!;}
   else length=value;
-  if(this.x>this.width||this.y>this.height||(!this.done&&this.y===this.height&&(length>0||value===2))||this.x+length>this.width) throw new Error("BMP RLE packet exceeds image dimensions");
-  const indices=new Uint8Array(length);
+  // Native RLE8 writers may encode the zero bytes that align rows to four bytes.
+  const rowWidth=this.bpp===8?Math.ceil(this.width/4)*4:this.width;
+  if(this.x>rowWidth||this.y>this.height||(!this.done&&this.y===this.height&&(length>0||value===2))||this.x+length>rowWidth||(count===0&&value===2&&this.x>this.width)) throw new Error("BMP RLE packet exceeds image dimensions");
+  const indices=new Uint8Array(Math.max(0,Math.min(length,this.width-x)));
   for(let i=0;i<length;i++) {
    const packed=count!==0?value:bytes[2+(this.bpp===4?i>>>1:i)]!;
-   indices[i]=this.bpp===4?((i&1)===0?packed>>>4:packed&15):packed;
+   const index=this.bpp===4?((i&1)===0?packed>>>4:packed&15):packed;
+   if(i<indices.length) indices[i]=index;
+   else if(index!==0) throw new Error("BMP RLE packet exceeds image dimensions");
   }
   this.x+=length;
   return {x,y,indices};

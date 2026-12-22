@@ -1,0 +1,100 @@
+[
+  {
+    "name": "nested-emphasis",
+    "alignments": [
+      "center",
+      "center"
+    ],
+    "baselineContentSHA256": "00cf0a654d1e10e7de3883be9fccdaf2390879bb422d1c1e7e4a877828906f31"
+  },
+  {
+    "name": "unicode-escaping",
+    "alignments": [
+      "center",
+      "center"
+    ],
+    "baselineContentSHA256": "d0810e9245c8fc14887effabd9031f88ad38e20f78b79b7191faa728bdec2c9a"
+  },
+  {
+    "name": "whitespace",
+    "alignments": [
+      "center",
+      "left"
+    ],
+    "baselineContentSHA256": "166c9e3d44013c5e81286b449e446eef31956217d9c5d8f238436f824aabbc68"
+  },
+  {
+    "name": "nbsp",
+    "alignments": [
+      "center",
+      "center"
+    ],
+    "baselineContentSHA256": "fe280a36d7a50a87cac9ecce66fffc169774d3255d2c5f2a11e8eabad4756a6d"
+  },
+  {
+    "name": "tabs-lines",
+    "alignments": [
+      "center",
+      "center",
+      "center"
+    ],
+    "baselineContentSHA256": "75dc273c514e11c803e8080240d9b4e87153b49bc671008ee779065143e2317a"
+  },
+  {
+    "name": "blank-paragraphs",
+    "alignments": [
+      "center"
+    ],
+    "baselineContentSHA256": "8227fd188e8f6bc44defaaa74110858e9ad669d95d524068dad1bd3e27279e01"
+  },
+  {
+    "name": "blank-cell",
+    "alignments": [
+      "left",
+      "left"
+    ],
+    "baselineContentSHA256": "9fff223f81c3e5e3f82eb6d36332f5807464fc2b8330fa773c1fb936e504bb50"
+  },
+  {
+    "name": "nested-table",
+    "alignments": [
+      "left",
+      "center",
+      "left"
+    ],
+    "baselineContentSHA256": "ef789066b620df8874e1eaeaebd9716fcfa1448b3ae1e5ee7abd46178d6777bf"
+  },
+  {
+    "name": "object-marker",
+    "alignments": [
+      "center",
+      "center"
+    ],
+    "baselineContentSHA256": "ac43648b6249d0fa6a07061ef56624004adc5059ddc151e6134772404ae865be"
+  },
+  {
+    "name": "no-font-table",
+    "alignments": [
+      "center"
+    ],
+    "baselineContentSHA256": "bdd78c12a03550eff79e34d3595f36988b0dd0f7cd8b64d186151aea63d2fc4c"
+  },
+  {
+    "name": "picture",
+    "alignments": [
+      "center",
+      "center"
+    ],
+    "baselineContentSHA256": "e8cc5883b751f7f10bca406959d95b0de02a72ea15ff0512b5357206978d2862"
+  },
+  {
+    "name": "mixed-font-size-color",
+    "alignments": [
+      "center",
+      "right",
+      "left"
+    ],
+    "baselineContentSHA256": "30b122a2175f7bf4e81a855ae98bf033ec02171d45da0e8dfd5075001b99ad1b",
+    "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}}{\\colortbl;\\red0\\green0\\blue0;\\red204\\green0\\blue0;}\\qc\\li731\\fi-181\\ri37\\fs23\\cf1 A{\\f1\\b\\i\\fs37\\cf2 B{\\cf0 C}}D\\par\\qr E\\par\\pard\\plain\\f0\\fs22 F}"
+  }
+]

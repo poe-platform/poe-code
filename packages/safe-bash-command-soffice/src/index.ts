@@ -5015,7 +5015,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
       b.widowControl === undefined ? "" : `widows:${b.widowControl ? 2 : 1};orphans:${b.widowControl ? 2 : 1}`,
       b.paragraphFill === undefined ? "" : `background-color:${b.paragraphFill ? `#${b.paragraphFill.toUpperCase()}` : "transparent"}`
     ].filter(Boolean).join(";");
-    const style = css ? ` style="${css}"` : "";
+    const style = `${authoredFonts && b.alignment ? ` data-rtf-alignment="${b.alignment}"` : ""}${css ? ` style="${css}"` : ""}`;
     if (b.kind === "heading") {
       const level = b.outline?.level;
       const tag = `h${level && level <= 6 ? level : 1}`;

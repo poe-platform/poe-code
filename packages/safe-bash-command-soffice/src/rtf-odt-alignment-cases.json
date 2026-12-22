@@ -1,0 +1,112 @@
+[
+  {
+    "name": "plain",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24 ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.\\par\\pard\\plain\\f0\\fs24 SECOND.\\par}",
+    "inputSHA256": "60b18b4278e752a06883e3430605738b39d56d1ddf49ba6b7159277da1d343b7",
+    "referenceSHA256": "5a20792226fc0fdaafdca36ddf7012493e3e25720e6b67fc27fc76b3a03d9930",
+    "alignments": [
+      "left",
+      "left"
+    ],
+    "baselineContentSHA256": "49718d6c8786c257675ca1fd10185036a60e0073bde35a7377eed31f8dca1d28"
+  },
+  {
+    "name": "align-left",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24 \\ql ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.\\par\\pard\\plain\\f0\\fs24 SECOND.\\par}",
+    "inputSHA256": "743571143ee05c5041e184da3585cffdca4833cb62c918dac0d18250bbc217fa",
+    "referenceSHA256": "91d8cdddb6775e3525e01a1d89e1c14c724447ddd917ba7006695e9d8c5daa0c",
+    "alignments": [
+      "left",
+      "left"
+    ],
+    "baselineContentSHA256": "49718d6c8786c257675ca1fd10185036a60e0073bde35a7377eed31f8dca1d28"
+  },
+  {
+    "name": "align-center",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24 \\qc ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.\\par\\pard\\plain\\f0\\fs24 SECOND.\\par}",
+    "inputSHA256": "6cb41eaad57fb97c7f07cf943a87d28cb4d208416ddeea01913d22b7dbec035f",
+    "referenceSHA256": "8a33f5ec2025212444fb44974ab8822d34fd9d703789a2403c4c50a2dd72d1d4",
+    "alignments": [
+      "center",
+      "left"
+    ],
+    "baselineContentSHA256": "49718d6c8786c257675ca1fd10185036a60e0073bde35a7377eed31f8dca1d28"
+  },
+  {
+    "name": "align-right",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24 \\qr ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.\\par\\pard\\plain\\f0\\fs24 SECOND.\\par}",
+    "inputSHA256": "5d5fe4f1336c8aabd18a13b569b2886da539205562b19ceafeb08f4ac0decd9a",
+    "referenceSHA256": "3b7f077e0a886627450e70a764c2dafeeba76d4c22011f2aebc0093a1d352631",
+    "alignments": [
+      "right",
+      "left"
+    ],
+    "baselineContentSHA256": "49718d6c8786c257675ca1fd10185036a60e0073bde35a7377eed31f8dca1d28"
+  },
+  {
+    "name": "align-justify",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24 \\qj ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.\\par\\pard\\plain\\f0\\fs24 SECOND.\\par}",
+    "inputSHA256": "db0b349b2197fe9f2c19564d80b350100bdd33f7177db0a959c4574fdb18bc0f",
+    "referenceSHA256": "35bd63372b9c3f96f8468b1d766a0126c63b3649f6ff00794d4fa0e790f3f35a",
+    "alignments": [
+      "both",
+      "left"
+    ],
+    "baselineContentSHA256": "49718d6c8786c257675ca1fd10185036a60e0073bde35a7377eed31f8dca1d28"
+  },
+  {
+    "name": "indent-left",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24 \\li720 ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.\\par\\pard\\plain\\f0\\fs24 SECOND.\\par}",
+    "inputSHA256": "54de47feb2700c11c2b4743e18b24fb22d9ca1fde6407655a1d8001bcc824322",
+    "referenceSHA256": "3530341446bea2fcea08f474c9260b23ad4641173764bcbf8498c152a062041a",
+    "alignments": [
+      "left",
+      "left"
+    ],
+    "baselineContentSHA256": "49718d6c8786c257675ca1fd10185036a60e0073bde35a7377eed31f8dca1d28"
+  },
+  {
+    "name": "indent-first",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24 \\fi360 ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.\\par\\pard\\plain\\f0\\fs24 SECOND.\\par}",
+    "inputSHA256": "d716cdb157074fff5878f2ba0cf14a3d7722ec8413c4b854324ec9415c056c46",
+    "referenceSHA256": "ffb15bd5bc54549f7ff2d0be1f0911495d7e5a86ee43fa827a80ea839f478648",
+    "alignments": [
+      "left",
+      "left"
+    ],
+    "baselineContentSHA256": "49718d6c8786c257675ca1fd10185036a60e0073bde35a7377eed31f8dca1d28"
+  },
+  {
+    "name": "indent-hanging",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24 \\li720\\fi-360 ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.\\par\\pard\\plain\\f0\\fs24 SECOND.\\par}",
+    "inputSHA256": "2e2f014f7450c5912ee1e4a59f2fb5ca350112aef47bb2569a9c836373dd60bc",
+    "referenceSHA256": "df6038888a619a01bdda88ea8710b8a967dc20dfc2d813348db27f7ddb00fe0f",
+    "alignments": [
+      "left",
+      "left"
+    ],
+    "baselineContentSHA256": "49718d6c8786c257675ca1fd10185036a60e0073bde35a7377eed31f8dca1d28"
+  },
+  {
+    "name": "indent-right",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24 \\ri720 ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.\\par\\pard\\plain\\f0\\fs24 SECOND.\\par}",
+    "inputSHA256": "e665b1fa82814a5107b8cad9e5adae1a847c30996a692c531de279f27df2d565",
+    "referenceSHA256": "907df786c962bbdb1befa51dbcc5a4477086762f49087d5aaa9bed938a85dfaa",
+    "alignments": [
+      "left",
+      "left"
+    ],
+    "baselineContentSHA256": "49718d6c8786c257675ca1fd10185036a60e0073bde35a7377eed31f8dca1d28"
+  },
+  {
+    "name": "indent-combined",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24 \\li360\\fi180\\ri540 ALPHA bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango.\\par\\pard\\plain\\f0\\fs24 SECOND.\\par}",
+    "inputSHA256": "c64ce376b030cb93b66b41c546f27bcce6ac81fdd9bc974fb513f919dd4d0b0f",
+    "referenceSHA256": "f47dbcacdcbaf5c23a86314b2a072dd0beabe0be1f36fdd6f4515c1f60f743a6",
+    "alignments": [
+      "left",
+      "left"
+    ],
+    "baselineContentSHA256": "49718d6c8786c257675ca1fd10185036a60e0073bde35a7377eed31f8dca1d28"
+  }
+]

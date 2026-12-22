@@ -68,7 +68,7 @@ for (const [filter, options] of [
   ["aresample=8000:kaiser_beta=4", ["-ar", "11025"]]
 ] as const) {
   it(`keeps Kaiser beta local and honors the last value: ${filter} ${options.join(" ")}`, async () => {
-    const expected = await convert(options.includes("-ar")
+    const expected = await convert(options.some(option => option === "-ar")
       ? filteredArgs("anull", ["-ar", "11025"]) : fixture.cases[0]!.args);
     const result = await convert(filteredArgs(filter, [...options]));
     assert.equal(expected.exitCode, 0, expected.stderr);

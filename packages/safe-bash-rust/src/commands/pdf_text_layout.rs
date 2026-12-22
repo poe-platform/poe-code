@@ -218,230 +218,239 @@ impl<'a> Resources<'a> {
         }
         if let Some(Value::Dict(entries)) = res.get(b"Font").and_then(|v| objects.resolve(v)) {
             for (key, v) in entries {
-                let id=v.reference();
-                if let Some(font)=id.and_then(|id|fonts.get(&id)) {
-                    self.fonts.insert(key,Rc::clone(font));
-                    continue;
-                }
-                let dict = objects.resolve(&v)?;
-                let family = dict
-                    .get(b"BaseFont")
-                    .and_then(Value::word)
-                    .and_then(|w| w.strip_prefix(b"/"))
-                    .unwrap_or(&key);
-                // Font programs/maps are already charged by their decoders. Reserve
-                // the retained font/name and identity-cache entry before allocation.
-                objects.remaining_bytes=objects.remaining_bytes.checked_sub(
-                    std::mem::size_of::<Font>().checked_add(family.len())?.checked_add(96)?
-                )?;
-                if dict.get(b"Subtype").and_then(Value::word) == Some(b"/Type0") {
-                    let cmap_encoding = dict.get(b"Encoding").and_then(|v| objects.resolve(v));
-                    let cmap_encoding = cmap_encoding.as_ref().and_then(Value::word);
-                    let cmap = cmap_encoding.and_then(pdf_cmap::CMap::named);
-                    let mut font = Font {
-                        metrics: [-0.207, 0.718],
-                        extractable: false,
-                        program: Program::Unsupported,
-                        name: Rc::from(String::from_utf8_lossy(family).as_ref()),
-                        start: 0,
-                        widths: vec![],
-                        cid_widths: None,
-                        unicode: None,
-                        cmap: None,
-                    };
-                    if cmap_encoding == Some(b"/Identity-H") || cmap.is_some() {
-                        let Value::Array(descendants) = objects.resolve(dict.get(b"DescendantFonts")?)? else { return None; };
-                        if descendants.len() != 1 { return None; }
-                        let cid = objects.resolve(&descendants[0])?;
-                        if matches!(cid.get(b"Subtype").and_then(Value::word), Some(b"/CIDFontType2" | b"/CIDFontType0"))
-                        {
-                            let descriptor = objects.resolve(cid.get(b"FontDescriptor")?)?;
-                            if cmap.is_none() && cid.get(b"Subtype").and_then(Value::word) == Some(b"/CIDFontType2") {
-                                let bytes = objects.decoded_stream(descriptor.get(b"FontFile2")?.reference()?)?.into_owned();
-                                let map = match cid.get(b"CIDToGIDMap") {
-                                    None => None,
-                                    Some(v) if objects.resolve(v)?.word() == Some(b"/Identity") => None,
-                                    Some(_) => {
-                                        let bytes = objects.decoded_stream(cid.get(b"CIDToGIDMap")?.reference()?)?.into_owned();
-                                        if bytes.len() > 65536 * 2 || bytes.len() % 2 != 0 { return None; }
-                                        Some(bytes)
-                                    }
-                                };
-                                font.program = Program::CidTrueType { bytes, map };
-                            }
-                            let default = match cid.get(b"DW") {
-                                Some(v) => objects.resolve(v)?.number()?,
-                                None => 1000.,
-                            };
-                            if !default.is_finite() { return None; }
-                            let mut widths = BTreeMap::new();
-                            if let Some(v) = cid.get(b"W") {
-                                let Value::Array(values) = objects.resolve(v)? else { return None; };
-                                let mut values = values.iter();
-                                while let Some(first) = values.next() {
-                                    let first = cid_number(&objects.resolve(first)?)?;
-                                    let next = objects.resolve(values.next()?)?;
-                                    match next {
-                                        Value::Array(entries) => {
-                                            if usize::from(first) + entries.len() > 65536 { return None; }
-                                            objects.tokens.consume(entries.len())?;
-                                            objects.remaining_bytes=objects.remaining_bytes.checked_sub(entries.len().checked_mul(64)?)?;
-                                            for (i, value) in entries.iter().enumerate() {
-                                                let width = objects.resolve(value)?.number()?;
-                                                if !width.is_finite() { return None; }
-                                                widths.insert(first + i as u16, width);
-                                            }
-                                        }
-                                        last => {
-                                            let last = cid_number(&last)?;
-                                            let count = usize::from(last.checked_sub(first)?) + 1;
-                                            objects.tokens.consume(count)?;
-                                            objects.remaining_bytes=objects.remaining_bytes.checked_sub(count.checked_mul(64)?)?;
-                                            let width = objects.resolve(values.next()?)?.number()?;
-                                            if !width.is_finite() { return None; }
-                                            for code in first..=last { widths.insert(code, width); }
-                                        }
-                                    }
-                                }
-                            }
-                            font.cid_widths = Some((widths, default));
-                            font.cmap = cmap;
-                            font.unicode = dict.get(b"ToUnicode").and_then(Value::reference)
-                                .and_then(|id| objects.decoded_stream(id))
-                                .and_then(|bytes| pdf_unicode::read(&bytes, false, &mut objects.tokens, &mut objects.remaining_bytes));
-                            font.extractable = font.unicode.is_some() || cmap.is_some() && dict.get(b"ToUnicode").is_none();
-                            for (i,key) in [b"Descent".as_slice(),b"Ascent".as_slice()].into_iter().enumerate() {
-                                if let Some(n)=descriptor.get(key).and_then(|v|objects.resolve(v)).and_then(|v|v.number())
-                                    && n.is_finite() && n!=0. {
-                                    font.metrics[i]=n.abs()/1000.*if i==0 {-1.}else{1.};
-                                }
-                            }
-                        }
-                    }
-                    let font=Rc::new(font);
-                    if let Some(id)=id {fonts.insert(id,Rc::clone(&font));}
-                    self.fonts.insert(key, font);
-                    continue;
-                }
-                let start = dict.get(b"FirstChar").and_then(Value::number).unwrap_or(0.) as usize;
-                let widths = match dict.get(b"Widths").and_then(|w| objects.resolve(w)) {
-                    Some(Value::Array(a)) => {
-                        objects.remaining_bytes=objects.remaining_bytes.checked_sub(a.len().checked_mul(std::mem::size_of::<f64>())?)?;
-                        a.iter().map(Value::number).collect::<Option<Vec<_>>>()?
-                    }
-                    _ => vec![],
-                };
-                let descriptor = match dict.get(b"FontDescriptor") {
-                    Some(value) => Some(objects.resolve(value)?),
-                    None => None,
-                };
-                let encoding = dict.get(b"Encoding").and_then(|v| objects.resolve(v));
-                let program = if dict.get(b"Subtype").and_then(Value::word) == Some(b"/Type3") {
-                    pdf_type3::Font::read(&dict, objects).map_or(Program::Unsupported, Program::Type3)
-                } else if let Some(file) = descriptor.as_ref().and_then(|d| d.get(b"FontFile2")) {
-                    if dict.get(b"Subtype").and_then(Value::word) == Some(b"/TrueType")
-                        && encoding.as_ref().and_then(Value::word) == Some(b"/WinAnsiEncoding")
-                    {
-                        Program::TrueType(objects.decoded_stream(file.reference()?)?.into_owned())
-                    } else if dict.get(b"Subtype").and_then(Value::word) == Some(b"/TrueType")
-                        && (encoding.as_ref().and_then(Value::word) == Some(b"/MacRomanEncoding")
-                            || dict.get(b"Encoding").is_none()
-                                && descriptor.as_ref().and_then(|d| d.get(b"Flags")).and_then(Value::number).is_some_and(|flags| flags as u32 & 4 != 0))
-                    {
-                        let bytes = objects.decoded_stream(file.reference()?)?.into_owned();
-                        let glyphs = macintosh_byte_cmap(&bytes)?;
-                        objects.remaining_bytes = objects.remaining_bytes.checked_sub(glyphs.len() * 2)?;
-                        Program::ByteTrueType { bytes, glyphs }
-                    } else {
-                        Program::Unsupported
-                    }
-                } else if dict.get(b"Subtype").and_then(Value::word) == Some(b"/Type1")
-                    && let Some(file) = descriptor.as_ref().and_then(|d| d.get(b"FontFile3"))
-                    && objects.resolve(file)?.get(b"Subtype").and_then(Value::word) == Some(b"/Type1C")
-                {
-                    let bytes = objects.decoded_stream(file.reference()?)?.into_owned();
-                    Program::Type1C(Box::new(pdf_type1c::Font::new(bytes, encoding.as_ref(), objects)?))
-                } else if matches!(dict.get(b"Subtype").and_then(Value::word), Some(b"/Type0" | b"/TrueType"))
-                    || descriptor.as_ref().is_some_and(|d| d.get(b"FontFile").is_some() || d.get(b"FontFile3").is_some())
-                {
-                    Program::Unsupported
-                } else {
-                    Program::Standard
-                };
-                let mut metrics = match family {
-                    b"Times-Roman" | b"Times-Bold" | b"Times-Italic" | b"Times-BoldItalic" => [-0.217, 0.683],
-                    b"Courier" | b"Courier-Bold" | b"Courier-Oblique" | b"Courier-BoldOblique" => [-0.157, 0.629],
-                    b"Symbol" => [-0.216, 0.693], b"ZapfDingbats" => [-0.143, 0.690],
-                    _ => [-0.207, 0.718],
-                };
-                for (i, key) in [b"Descent".as_slice(), b"Ascent"].into_iter().enumerate() {
-                    if let Some(value) = descriptor.as_ref().and_then(|d| d.get(key)).and_then(|v| objects.resolve(v)).and_then(|v| v.number())
-                        && value.is_finite() && value != 0. {
-                        metrics[i] = value.abs()/1000. * if i == 0 {-1.}else{1.};
-                    }
-                }
-                let mut unicode = dict.get(b"ToUnicode").and_then(Value::reference)
-                    .and_then(|id| objects.decoded_stream(id))
-                    .and_then(|bytes| pdf_unicode::read(&bytes, true, &mut objects.tokens, &mut objects.remaining_bytes));
-                if dict.get(b"ToUnicode").is_none()
-                    && let Some(file) = descriptor.as_ref().and_then(|d| d.get(b"FontFile3"))
-                    && objects.resolve(file)?.get(b"Subtype").and_then(Value::word) == Some(b"/Type1C")
-                {
-                    unicode = Some(if let Program::Type1C(font) = &program {
-                        pdf_type1c::read(&font.bytes, encoding.as_ref(), objects)?
-                    } else {
-                        let bytes = objects.decoded_stream(file.reference()?)?.into_owned();
-                        pdf_type1c::read(&bytes, encoding.as_ref(), objects)?
-                    });
-                } else if dict.get(b"ToUnicode").is_none()
-                    && encoding.as_ref().and_then(Value::word) == Some(b"/MacRomanEncoding")
-                {
-                    // A named encoding supplies its own glyph labels, without a CFF program.
-                    unicode = Some(pdf_type1c::read(&[], encoding.as_ref(), objects)?);
-                }
-                if let Some(value) = encoding.as_ref().and_then(|v| v.get(b"Differences")) {
-                    let Value::Array(values) = objects.resolve(value)? else { return None; };
-                    let mut code = 0u16;
-                    for value in values {
-                        if let Some(n) = value.number() {
-                            if !(0. ..=255.).contains(&n) || n.fract() != 0. { return None; }
-                            code = n as u16;
-                        } else {
-                            if code > 255 { return None; }
-                            // Explicit Unicode wins; otherwise declared glyph names supply text
-                            // independently of whether the embedded program can be rasterized.
-                            if (dict.get(b"ToUnicode").is_none() || value.word()? == b"/.notdef")
-                                && let std::collections::btree_map::Entry::Vacant(entry) = unicode.get_or_insert_default().entry(code)
-                            {
-                                let name = std::str::from_utf8(value.word()?.strip_prefix(b"/")?).ok()?;
-                                objects.tokens.consume(name.len() + 1)?;
-                                objects.remaining_bytes = objects.remaining_bytes.checked_sub(name.len().checked_mul(4)?.checked_add(96)?)?;
-                                if let Some(label) = pdf_type1c::glyph_name(name) { entry.insert(label); }
-                            }
-                            code += 1;
-                        }
-                    }
-                }
-                let extractable = unicode.is_some() || dict.get(b"ToUnicode").is_none()
-                    && encoding.as_ref().is_none_or(|v| v.word() == Some(b"/WinAnsiEncoding"))
-                    && !matches!(family, b"Symbol" | b"ZapfDingbats");
-                let name = Rc::from(String::from_utf8_lossy(family).as_ref());
-                let font=Rc::new(Font {
-                        metrics,
-                        extractable,
-                        program,
-                        name,
-                        start,
-                        widths,
-                        cid_widths: None,
-                        unicode,
-                        cmap: None,
-                    });
-                if let Some(id)=id {fonts.insert(id,Rc::clone(&font));}
-                self.fonts.insert(key,font);
+                let font = Font::load(objects, &v, &key, fonts)?;
+                self.fonts.insert(key, font);
             }
         }
         Some(())
+    }
+}
+impl Font {
+    fn load<'a>(
+        objects: &mut Objects<'a>,
+        v: &Value<'a>,
+        key: &[u8],
+        fonts: &mut BTreeMap<super::ObjectId, Rc<Font>>,
+    ) -> Option<Rc<Self>> {
+        let id=v.reference();
+        if let Some(font)=id.and_then(|id|fonts.get(&id)) {
+            return Some(Rc::clone(font));
+        }
+        let dict = objects.resolve(v)?;
+        let family = dict
+            .get(b"BaseFont")
+            .and_then(Value::word)
+            .and_then(|w| w.strip_prefix(b"/"))
+            .unwrap_or(key);
+        // Font programs/maps are already charged by their decoders. Reserve
+        // the retained font/name and identity-cache entry before allocation.
+        objects.remaining_bytes=objects.remaining_bytes.checked_sub(
+            std::mem::size_of::<Font>().checked_add(family.len())?.checked_add(96)?
+        )?;
+        if dict.get(b"Subtype").and_then(Value::word) == Some(b"/Type0") {
+            let cmap_encoding = dict.get(b"Encoding").and_then(|v| objects.resolve(v));
+            let cmap_encoding = cmap_encoding.as_ref().and_then(Value::word);
+            let cmap = cmap_encoding.and_then(pdf_cmap::CMap::named);
+            let mut font = Font {
+                metrics: [-0.207, 0.718],
+                extractable: false,
+                program: Program::Unsupported,
+                name: Rc::from(String::from_utf8_lossy(family).as_ref()),
+                start: 0,
+                widths: vec![],
+                cid_widths: None,
+                unicode: None,
+                cmap: None,
+            };
+            if cmap_encoding == Some(b"/Identity-H") || cmap.is_some() {
+                let Value::Array(descendants) = objects.resolve(dict.get(b"DescendantFonts")?)? else { return None; };
+                if descendants.len() != 1 { return None; }
+                let cid = objects.resolve(&descendants[0])?;
+                if matches!(cid.get(b"Subtype").and_then(Value::word), Some(b"/CIDFontType2" | b"/CIDFontType0"))
+                {
+                    let descriptor = objects.resolve(cid.get(b"FontDescriptor")?)?;
+                    if cmap.is_none() && cid.get(b"Subtype").and_then(Value::word) == Some(b"/CIDFontType2") {
+                        let bytes = objects.decoded_stream(descriptor.get(b"FontFile2")?.reference()?)?.into_owned();
+                        let map = match cid.get(b"CIDToGIDMap") {
+                            None => None,
+                            Some(v) if objects.resolve(v)?.word() == Some(b"/Identity") => None,
+                            Some(_) => {
+                                let bytes = objects.decoded_stream(cid.get(b"CIDToGIDMap")?.reference()?)?.into_owned();
+                                if bytes.len() > 65536 * 2 || bytes.len() % 2 != 0 { return None; }
+                                Some(bytes)
+                            }
+                        };
+                        font.program = Program::CidTrueType { bytes, map };
+                    }
+                    let default = match cid.get(b"DW") {
+                        Some(v) => objects.resolve(v)?.number()?,
+                        None => 1000.,
+                    };
+                    if !default.is_finite() { return None; }
+                    let mut widths = BTreeMap::new();
+                    if let Some(v) = cid.get(b"W") {
+                        let Value::Array(values) = objects.resolve(v)? else { return None; };
+                        let mut values = values.iter();
+                        while let Some(first) = values.next() {
+                            let first = cid_number(&objects.resolve(first)?)?;
+                            let next = objects.resolve(values.next()?)?;
+                            match next {
+                                Value::Array(entries) => {
+                                    if usize::from(first) + entries.len() > 65536 { return None; }
+                                    objects.tokens.consume(entries.len())?;
+                                    objects.remaining_bytes=objects.remaining_bytes.checked_sub(entries.len().checked_mul(64)?)?;
+                                    for (i, value) in entries.iter().enumerate() {
+                                        let width = objects.resolve(value)?.number()?;
+                                        if !width.is_finite() { return None; }
+                                        widths.insert(first + i as u16, width);
+                                    }
+                                }
+                                last => {
+                                    let last = cid_number(&last)?;
+                                    let count = usize::from(last.checked_sub(first)?) + 1;
+                                    objects.tokens.consume(count)?;
+                                    objects.remaining_bytes=objects.remaining_bytes.checked_sub(count.checked_mul(64)?)?;
+                                    let width = objects.resolve(values.next()?)?.number()?;
+                                    if !width.is_finite() { return None; }
+                                    for code in first..=last { widths.insert(code, width); }
+                                }
+                            }
+                        }
+                    }
+                    font.cid_widths = Some((widths, default));
+                    font.cmap = cmap;
+                    font.unicode = dict.get(b"ToUnicode").and_then(Value::reference)
+                        .and_then(|id| objects.decoded_stream(id))
+                        .and_then(|bytes| pdf_unicode::read(&bytes, false, &mut objects.tokens, &mut objects.remaining_bytes));
+                    font.extractable = font.unicode.is_some() || cmap.is_some() && dict.get(b"ToUnicode").is_none();
+                    for (i,key) in [b"Descent".as_slice(),b"Ascent".as_slice()].into_iter().enumerate() {
+                        if let Some(n)=descriptor.get(key).and_then(|v|objects.resolve(v)).and_then(|v|v.number())
+                            && n.is_finite() && n!=0. {
+                            font.metrics[i]=n.abs()/1000.*if i==0 {-1.}else{1.};
+                        }
+                    }
+                }
+            }
+            let font=Rc::new(font);
+            if let Some(id)=id {fonts.insert(id,Rc::clone(&font));}
+            return Some(font);
+        }
+        let start = dict.get(b"FirstChar").and_then(Value::number).unwrap_or(0.) as usize;
+        let widths = match dict.get(b"Widths").and_then(|w| objects.resolve(w)) {
+            Some(Value::Array(a)) => {
+                objects.remaining_bytes=objects.remaining_bytes.checked_sub(a.len().checked_mul(std::mem::size_of::<f64>())?)?;
+                a.iter().map(Value::number).collect::<Option<Vec<_>>>()?
+            }
+            _ => vec![],
+        };
+        let descriptor = match dict.get(b"FontDescriptor") {
+            Some(value) => Some(objects.resolve(value)?),
+            None => None,
+        };
+        let encoding = dict.get(b"Encoding").and_then(|v| objects.resolve(v));
+        let program = if dict.get(b"Subtype").and_then(Value::word) == Some(b"/Type3") {
+            pdf_type3::Font::read(&dict, objects).map_or(Program::Unsupported, Program::Type3)
+        } else if let Some(file) = descriptor.as_ref().and_then(|d| d.get(b"FontFile2")) {
+            if dict.get(b"Subtype").and_then(Value::word) == Some(b"/TrueType")
+                && encoding.as_ref().and_then(Value::word) == Some(b"/WinAnsiEncoding")
+            {
+                Program::TrueType(objects.decoded_stream(file.reference()?)?.into_owned())
+            } else if dict.get(b"Subtype").and_then(Value::word) == Some(b"/TrueType")
+                && (encoding.as_ref().and_then(Value::word) == Some(b"/MacRomanEncoding")
+                    || dict.get(b"Encoding").is_none()
+                        && descriptor.as_ref().and_then(|d| d.get(b"Flags")).and_then(Value::number).is_some_and(|flags| flags as u32 & 4 != 0))
+            {
+                let bytes = objects.decoded_stream(file.reference()?)?.into_owned();
+                let glyphs = macintosh_byte_cmap(&bytes)?;
+                objects.remaining_bytes = objects.remaining_bytes.checked_sub(glyphs.len() * 2)?;
+                Program::ByteTrueType { bytes, glyphs }
+            } else {
+                Program::Unsupported
+            }
+        } else if dict.get(b"Subtype").and_then(Value::word) == Some(b"/Type1")
+            && let Some(file) = descriptor.as_ref().and_then(|d| d.get(b"FontFile3"))
+            && objects.resolve(file)?.get(b"Subtype").and_then(Value::word) == Some(b"/Type1C")
+        {
+            let bytes = objects.decoded_stream(file.reference()?)?.into_owned();
+            Program::Type1C(Box::new(pdf_type1c::Font::new(bytes, encoding.as_ref(), objects)?))
+        } else if matches!(dict.get(b"Subtype").and_then(Value::word), Some(b"/Type0" | b"/TrueType"))
+            || descriptor.as_ref().is_some_and(|d| d.get(b"FontFile").is_some() || d.get(b"FontFile3").is_some())
+        {
+            Program::Unsupported
+        } else {
+            Program::Standard
+        };
+        let mut metrics = match family {
+            b"Times-Roman" | b"Times-Bold" | b"Times-Italic" | b"Times-BoldItalic" => [-0.217, 0.683],
+            b"Courier" | b"Courier-Bold" | b"Courier-Oblique" | b"Courier-BoldOblique" => [-0.157, 0.629],
+            b"Symbol" => [-0.216, 0.693], b"ZapfDingbats" => [-0.143, 0.690],
+            _ => [-0.207, 0.718],
+        };
+        for (i, key) in [b"Descent".as_slice(), b"Ascent"].into_iter().enumerate() {
+            if let Some(value) = descriptor.as_ref().and_then(|d| d.get(key)).and_then(|v| objects.resolve(v)).and_then(|v| v.number())
+                && value.is_finite() && value != 0. {
+                metrics[i] = value.abs()/1000. * if i == 0 {-1.}else{1.};
+            }
+        }
+        let mut unicode = dict.get(b"ToUnicode").and_then(Value::reference)
+            .and_then(|id| objects.decoded_stream(id))
+            .and_then(|bytes| pdf_unicode::read(&bytes, true, &mut objects.tokens, &mut objects.remaining_bytes));
+        if dict.get(b"ToUnicode").is_none()
+            && let Some(file) = descriptor.as_ref().and_then(|d| d.get(b"FontFile3"))
+            && objects.resolve(file)?.get(b"Subtype").and_then(Value::word) == Some(b"/Type1C")
+        {
+            unicode = Some(if let Program::Type1C(font) = &program {
+                pdf_type1c::read(&font.bytes, encoding.as_ref(), objects)?
+            } else {
+                let bytes = objects.decoded_stream(file.reference()?)?.into_owned();
+                pdf_type1c::read(&bytes, encoding.as_ref(), objects)?
+            });
+        } else if dict.get(b"ToUnicode").is_none()
+            && encoding.as_ref().and_then(Value::word) == Some(b"/MacRomanEncoding")
+        {
+            // A named encoding supplies its own glyph labels, without a CFF program.
+            unicode = Some(pdf_type1c::read(&[], encoding.as_ref(), objects)?);
+        }
+        if let Some(value) = encoding.as_ref().and_then(|v| v.get(b"Differences")) {
+            let Value::Array(values) = objects.resolve(value)? else { return None; };
+            let mut code = 0u16;
+            for value in values {
+                if let Some(n) = value.number() {
+                    if !(0. ..=255.).contains(&n) || n.fract() != 0. { return None; }
+                    code = n as u16;
+                } else {
+                    if code > 255 { return None; }
+                    // Explicit Unicode wins; otherwise declared glyph names supply text
+                    // independently of whether the embedded program can be rasterized.
+                    if (dict.get(b"ToUnicode").is_none() || value.word()? == b"/.notdef")
+                        && let std::collections::btree_map::Entry::Vacant(entry) = unicode.get_or_insert_default().entry(code)
+                    {
+                        let name = std::str::from_utf8(value.word()?.strip_prefix(b"/")?).ok()?;
+                        objects.tokens.consume(name.len() + 1)?;
+                        objects.remaining_bytes = objects.remaining_bytes.checked_sub(name.len().checked_mul(4)?.checked_add(96)?)?;
+                        if let Some(label) = pdf_type1c::glyph_name(name) { entry.insert(label); }
+                    }
+                    code += 1;
+                }
+            }
+        }
+        let extractable = unicode.is_some() || dict.get(b"ToUnicode").is_none()
+            && encoding.as_ref().is_none_or(|v| v.word() == Some(b"/WinAnsiEncoding"))
+            && !matches!(family, b"Symbol" | b"ZapfDingbats");
+        let name = Rc::from(String::from_utf8_lossy(family).as_ref());
+        let font=Rc::new(Font {
+                metrics,
+                extractable,
+                program,
+                name,
+                start,
+                widths,
+                cid_widths: None,
+                unicode,
+                cmap: None,
+            });
+        if let Some(id)=id {fonts.insert(id,Rc::clone(&font));}
+        Some(font)
     }
 }
 impl<'a> PageSource<'a> {
@@ -700,6 +709,14 @@ impl<'a> PageSource<'a> {
                     let value = scopes.iter().rev().find_map(|scope| scope.graphics.get(name))?;
                     let dict = self.objects.resolve(value)?;
                     if !matches!(dict, Value::Dict(_)) { return None; }
+                    if let Some(value) = dict.get(b"Font") {
+                        let Value::Array(values) = self.objects.resolve(value)? else { return None; };
+                        if values.len() != 2 { return None; }
+                        let size = self.objects.resolve(&values[1])?.poppler_number()?;
+                        if !size.is_finite() { return None; }
+                        st.font = Some(Font::load(&mut self.objects, &values[0], b"Helvetica", &mut self.fonts)?);
+                        st.size = size;
+                    }
                     // Reuse direct operators so stroke validation, budgets and saved
                     // graphics state remain identical for both sources of settings.
                     for (key, operator) in [(b"LW".as_slice(), b"w".as_slice()), (b"LC", b"J"), (b"LJ", b"j"), (b"ML", b"M"), (b"D", b"d")] {

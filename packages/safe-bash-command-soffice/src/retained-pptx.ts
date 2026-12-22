@@ -259,6 +259,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
   const manifest = await resource('ppt/presentation.xml');
   if (manifest) {
     const index = await open(manifest);
+    let hasSlideList = false;
     try {
       const size = await pair(index,0,index.count,'sldSz','cx','cy');
       if (size) { slideCx=size[0]; slideCy=size[1]; }
@@ -268,38 +269,50 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
         if (notesSize) [notesCx,notesCy] = notesSize;
         if (![notesCx,notesCy].every(value => Number.isFinite(value) && value > 0)) throw new Error('Invalid PPTX notes size');
       }
-      for await (const list of index.elements(0,index.count,['sldIdLst'],true)) {
-        declared = true; let nextRow = count; count = 0;
-        const targets = new SpanMap(storage, signal), rels = await resource('ppt/_rels/presentation.xml.rels');
-        if (rels) {
-          const owner = await open(rels);
-          try {
-            for await (const rel of owner.elements(0,owner.count,['Relationship'],true,true)) {
-              const id = await attributeSpan(owner,rel,'Id'), target = await attributeText(owner,rel,'Target');
-              if (id && target && await attributeText(owner,rel,'TargetMode') !== 'External') await targets.set(id, await literal(resolvePath('/ppt',target).slice(1)));
-            }
-          } finally { await owner.xml.close(); }
-        }
-        for await (const slide of index.elements(list.open+1,list.end,['sldId'],true,true)) {
-          let id: SofficeSnapshot | undefined;
-          for (let token=slide.first+1;token<slide.open;token++) {
-            const current=await index.token(token);
-            if(current.kind !== 'attribute-name' || await index.name(current.range) !== 'id') continue;
-            let namespaced=false;
-            for await(const bytes of index.xml.read(current.range)) if(bytes.includes(58))namespaced=true;
-            if(!namespaced)continue;
-            const value=await index.token(token+1);
-            id=await retainValue(index.xml.value(value.range,true));
-          }
-          const target = id ? await targets.get(id) : undefined, source = target ? await resources.get(target) : undefined;
-          if (!target || !source) throw new Error('Missing referenced PPTX slide');
-          const row = nextRow++;
-          for (const [field,value] of [target.position,target.size,source.position,source.size].entries()) await records.set(BigInt(row*4+field),BigInt(value));
-          await heap.set(BigInt(count++),BigInt(row));
-        }
-      }
+      for await (const ignored of index.elements(0,index.count,['sldIdLst'],true)) { hasSlideList = true; break; }
     } finally { await index.xml.close(); }
-    if (declared) { const document = await openRetainedXmlDocument(read(manifest), {signal, workingStorage: {fs: context.fs, directory: context.cwd}}); await document.close(); }
+    if (hasSlideList) {
+      const document = await openRetainedXmlDocument(read(manifest), {signal, workingStorage: {fs: context.fs, directory: context.cwd}});
+      const small = async (source: AsyncIterable<Uint8Array>) => {
+        let text = '';
+        for await (const bytes of source) {
+          if (text.length + bytes.length > 128) return '';
+          text += new TextDecoder().decode(bytes);
+        }
+        return text;
+      };
+      try {
+        const namespace = await small(document.namespace(document.root));
+        if (await small(document.raw(document.root.localName)) === 'presentation') for await (const list of document.children(document.root)) {
+          if (list.kind !== 'element' || await small(document.raw(list.localName)) !== 'sldIdLst' || await small(document.namespace(list)) !== namespace) continue;
+          declared = true; let nextRow = count; count = 0;
+          const targets = new SpanMap(storage, signal), rels = await resource('ppt/_rels/presentation.xml.rels');
+          if (rels) {
+            const owner = await open(rels);
+            try {
+              for await (const rel of owner.elements(0,owner.count,['Relationship'],true,true)) {
+                const id = await attributeSpan(owner,rel,'Id'), target = await attributeText(owner,rel,'Target');
+                if (id && target && await attributeText(owner,rel,'TargetMode') !== 'External') await targets.set(id, await literal(resolvePath('/ppt',target).slice(1)));
+              }
+            } finally { await owner.xml.close(); }
+          }
+          for await (const slide of document.children(list)) {
+            if (slide.kind !== 'element' || await small(document.raw(slide.localName)) !== 'sldId' || await small(document.namespace(slide)) !== namespace) continue;
+            let id: SofficeSnapshot | undefined;
+            for await (const attribute of document.attributes(slide)) {
+              if (await small(document.raw(attribute.localName)) === 'id' && await small(document.namespace(attribute)))
+                id = await retainValue(document.text(attribute));
+            }
+            const target = id ? await targets.get(id) : undefined, source = target ? await resources.get(target) : undefined;
+            if (!target || !source) throw new Error('Missing referenced PPTX slide');
+            const row = nextRow++;
+            for (const [field,value] of [target.position,target.size,source.position,source.size].entries()) await records.set(BigInt(row*4+field),BigInt(value));
+            await heap.set(BigInt(count++),BigInt(row));
+          }
+          break;
+        }
+      } finally { await document.close(); }
+    }
   }
   const span = async (row: number, field: number): Promise<SofficeSnapshot> => ({position:Number(await records.get(BigInt(row*4+field))),size:Number(await records.get(BigInt(row*4+field+1)))});
   const key = async (row: number) => { let result=''; const decoder=new TextDecoder(); for await(const bytes of read(await span(row,0))) result+=decoder.decode(bytes,{stream:true}); return result+decoder.decode(); };

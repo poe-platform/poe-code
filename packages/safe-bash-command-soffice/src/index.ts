@@ -1596,10 +1596,12 @@ function parsePptxSlides(zipBytes: Uint8Array, pdf = false) {
     }
     return targets;
   };
-  const declared = root ? [...pptxElements(root, 'sldIdLst')][0] : undefined;
+  const owner = root?.children.find(element => element.localName === 'presentation');
+  const declared = owner?.children.find(element => element.localName === 'sldIdLst' && element.namespace === owner.namespace);
   const targets = relationships('ppt/presentation.xml');
-  const slideKeys = declared ? [...pptxElements(declared, 'sldId')].map(slide => {
-    const target = targets.get(pptxAttribute(slide, 'r:id') ?? '');
+  const slideKeys = declared ? declared.children.filter(element => element.localName === 'sldId' && element.namespace === declared.namespace).map(slide => {
+    const id = slide.attributes.find(attribute => attribute.localName === 'id' && attribute.namespace && attribute.namespace !== 'http://www.w3.org/2000/xmlns/');
+    const target = targets.get(id?.value ?? '');
     if (!target || !entries.has(target)) throw new Error('Missing referenced PPTX slide');
     return target;
   }) : [...entries.keys()].filter(key => key.startsWith('ppt/slides/slide') && key.endsWith('.xml') && key.slice(16,-4).length > 0 && [...key.slice(16,-4)].every(char => char >= '0' && char <= '9')).sort((a,b) => a.localeCompare(b, undefined, {numeric:true}));

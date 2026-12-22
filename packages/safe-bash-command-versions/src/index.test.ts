@@ -131,6 +131,87 @@ test("invalid syntax never calls the backend; help works without a backend", asy
   assert.equal(calls.at(-1)?.[1], "/work/-name");
 });
 
+test("revision and limit diagnostics reject malformed numbers before calling the backend", async () => {
+  const { backend, calls } = fixture();
+  for (const [command, flag] of [["cat", "-r"], ["restore", "-r"], ["diff", "-r"], ["diff", "-c"], ["log", "-l"]]) {
+    for (const [values, message] of [
+      [["", "１", "١", "🍌", "\ud800", " 2", "2 ", "2\n", "+2", "-2", "2.0", "2e0"], "expected a positive revision or limit"],
+      [["0", "000", "9007199254740992", "9".repeat(400)], "expected a positive safe integer revision or limit"],
+    ] as const) {
+      for (const value of values) {
+        const result = await run([command!, flag!, value, "a"], { backend });
+        assert.equal(result.exitCode, 1);
+        assert.equal(result.stdout, "");
+        assert.equal(result.stderr, `versions: ${message}\n`);
+      }
+    }
+    assert.equal((await run([command!, flag!], { backend })).stderr, "versions: expected a positive revision or limit\n");
+  }
+  assert.deepEqual(calls, []);
+});
+
+test("invalid ranges take precedence over invalid numbers and empty pieces", async () => {
+  const { backend, calls } = fixture();
+  for (const command of ["cat", "restore", "diff"]) {
+    for (const value of ["::", "bad:2:3", "9007199254740992::", ":".repeat(4096),
+      ...(command === "diff" ? [] : [":", "bad:2", "2:"])]) {
+      const result = await run([command, "-r", value, "a"], { backend });
+      assert.equal(result.exitCode, 1);
+      assert.equal(result.stdout, "");
+      assert.equal(result.stderr, "versions: invalid revision range\n");
+    }
+  }
+  for (const value of [":", ":2", "2:", "2:１", "2: 7"]) {
+    const result = await run(["diff", "-r", value, "a"], { backend });
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr, "versions: expected a positive revision or limit\n");
+  }
+  assert.deepEqual(calls, []);
+});
+
+test("leading zeros and maximum safe revisions reach the backend as numbers", async () => {
+  const { backend, calls, content } = fixture();
+  content.set(Number.MAX_SAFE_INTEGER, encoder.encode("last\n"));
+  for (const value of ["0002", "0".repeat(4096) + "2", String(Number.MAX_SAFE_INTEGER)]) {
+    calls.length = 0;
+    const result = await run(["cat", `-r${value}`, "a"], { backend, limits: { maxInputBytes: 8 } });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, value.endsWith("2") ? "old\n" : "last\n");
+    assert.equal(result.stderr, "");
+    assert.deepEqual(calls, [["read", "/work/a", Number(value), 8]]);
+  }
+  calls.length = 0;
+  assert.equal((await run(["restore", "-r0002", "a"], { backend })).exitCode, 0);
+  assert.deepEqual(calls, [["info", "/work/a"], ["restore", "/work/a", 2, "identity:g7", 16 * 1024 * 1024]]);
+  for (const flags of [["-r0002:0007"], ["-c0007"]]) {
+    calls.length = 0;
+    const result = await run(["diff", ...flags, "a"], { backend });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.ok(result.stdout.includes("-old\n+new\n"));
+    assert.deepEqual(calls.filter(call => call[0] === "read").map(call => call[2]), [2, 7]);
+  }
+});
+
+test("log limits preserve numeric conversion and configured bounds", async () => {
+  const { backend, calls } = fixture();
+  for (const value of ["0001", "0".repeat(4096) + "1", "9007199254740991"]) {
+    calls.length = 0;
+    const result = await run(["log", `-l${value}`], { backend, limits: { maxEntries: Number.MAX_SAFE_INTEGER } });
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.deepEqual(calls, [["log", "/work", { limit: Number(value), verbose: false, maxOutputBytes: 16 * 1024 * 1024 }, "/work"]]);
+    assert.equal(result.stdout.includes("r2 |"), Number(value) > 1);
+  }
+  calls.length = 0;
+  const result = await run(["log", "-l0003"], { backend, limits: { maxEntries: 2 } });
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "versions: log limit exceeds entry limit\n");
+  assert.deepEqual(calls, []);
+});
+
 test("limits bound input, output, history and diff work", async () => {
   const { backend } = fixture();
   for (const [args, limits, message] of [

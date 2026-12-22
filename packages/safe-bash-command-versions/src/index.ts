@@ -13,7 +13,11 @@ const help = "Usage: versions log [-l N] [-v] [path]\n"
   + "       versions restore -r N path\n";
 
 function positiveInteger(value: string | undefined): number {
-  if (!value || [...value].some(character => character < "0" || character > "9")) throw new Error("expected a positive revision or limit");
+  if (!value) throw new Error("expected a positive revision or limit");
+  for (let index = 0; index < value.length; index++) {
+    const character = value.charCodeAt(index);
+    if (character < 48 || character > 57) throw new Error("expected a positive revision or limit");
+  }
   const number = Number(value);
   if (!Number.isSafeInteger(number) || number < 1) throw new Error("expected a positive safe integer revision or limit");
   return number;
@@ -40,7 +44,7 @@ function parse(args: readonly string[], maxEntries: number) {
     if (flag === "-l" && command === "log") limit = positiveInteger(value);
     else if (flag === "-c" && command === "diff" && change === undefined) change = positiveInteger(value);
     else if (flag === "-r" && ["cat", "diff", "restore"].includes(command) && revision === undefined) {
-      const range = value?.split(":") ?? [];
+      const range = value?.split(":", 3) ?? [];
       if (range.length > (command === "diff" ? 2 : 1)) throw new Error("invalid revision range");
       revision = positiveInteger(range[0]);
       if (range.length === 2) endRevision = positiveInteger(range[1]);

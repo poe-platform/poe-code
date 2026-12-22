@@ -16,7 +16,7 @@ import { rgbToCmyk } from "./colorspace-cmyk.js";
 import type { HueMetadata } from "./colorspace-hue.js";
 import { encodeYuvImage, encodeYuvFromStorage } from "./yuv-output.js";
 import { encodeSvgImage, encodeSvgFromStorage } from "./svg-output.js";
-import { encodeSgiImage, encodeSgiFromStorage } from "./sgi-output.js";
+import { encodeSgiImageSteps, encodeSgiFromStorage } from "./sgi-output.js";
 import { encodeBrfImage, encodeBrfFromStorage } from "./brf-output.js";
 import { encodeDdsImage, encodeDdsFromStorage } from "./dds-output.js";
 import { encodeDcxImage, encodeDcxFromStorage } from "./dcx-output.js";
@@ -27,7 +27,7 @@ export type StoredRawImage = StoredRgbaImage & { [magickInput]?: MagickFormatCon
 
 export type RawCoder = "rgb" | "rgba" | "rgbo" | "bgr" | "bgra" | "bgro" | "gray" | "graya" | "cmyk" | "cmyka" | "ycbcr" | "ycbcra";
 export type ImageFormat = "cip" | "mat" | "rgf" | "pict" | "avs" | "aai" | "pcd" | "dpx" | "pgx" | "vicar" | "sgi" | "isobrl" | "isobrl6" | RasterFormat | RawCoder | "map" | "farbfeld" | "mono" | "pal" | "mpc" | "h" | "yuv" | "brf" | "dds" | "dcx";
-export type OutputEncodeOptions = Omit<RasterOptions, "format"> & { format: ImageFormat; inputType?: string | undefined; rawInterlace?: "line" | "plane" | "partition" | undefined; rawDefines?: Readonly<Record<string, string>> | undefined; jpegExtent?: number | undefined; webpTargetSize?: number | undefined; webpPass?: number | undefined };
+export type OutputEncodeOptions = Omit<RasterOptions, "format"> & { format: ImageFormat; sgiRle?: boolean; inputType?: string | undefined; rawInterlace?: "line" | "plane" | "partition" | undefined; rawDefines?: Readonly<Record<string, string>> | undefined; jpegExtent?: number | undefined; webpTargetSize?: number | undefined; webpPass?: number | undefined };
 
 export function pngSourceOptions(image: Pick<RgbaImage, "properties">, options: OutputEncodeOptions): OutputEncodeOptions {
     // PNG00 uses the source coder's storage layout, independently of pixel depth
@@ -143,6 +143,10 @@ export function* encodeImageSteps(image: RawImage, options: OutputEncodeOptions)
     if (options.format === "aai") return { data: yield* encodeAaiImageSteps(image), format: "raw", channels: 4 };
     if (options.format === "pcd") return { data: yield* encodePcdImageSteps(image), format: "raw", channels: 3 };
     if (options.format === "dpx") return { data: yield* encodeDpxImageSteps(image, options), format: "raw", channels: image.hasAlpha ? 4 : 3 };
+    if (options.format === "sgi") {
+        const data = yield* encodeSgiImageSteps(image, options.netpbmDepth, options.sgiRle);
+        return { data, format: "raw", channels: data[11]! };
+    }
     return encodeImage(image, options);
 }
 
@@ -251,11 +255,10 @@ export function encodeImage(image: RawImage, options: OutputEncodeOptions): Retu
         return { data, format: "raw", channels: 1 };
     }
     if (format === "sgi") {
-        const frames = (image.rawFrames ?? [image]).map(encodeSgiImage);
-        const data = new Uint8Array(frames.reduce((size, frame) => size + frame.length, 0));
-        let offset = 0;
-        for (const frame of frames) { data.set(frame, offset); offset += frame.length; }
-        return { data, format: "raw", channels: data[11]! };
+        const steps = encodeSgiImageSteps(image, options.netpbmDepth, options.sgiRle);
+        let next = steps.next();
+        while (!next.done) next = steps.next();
+        return { data: next.value, format: "raw", channels: next.value[11]! };
     }
     if (format === "dcx") return { data: encodeDcxImage(image, { ...options, format: "pcx" }), format: "raw", channels: 3 };
     if (format === "dds") return { data: encodeDdsImage(image), format: "raw", channels: image.hasAlpha ? 4 : 3 };
@@ -533,7 +536,7 @@ export async function* encodeStoredImage(image: StoredRawImage, storage: ImageBy
         let size = 0, channels = 0;
         for (let index = 0; index < (image.rawFrames?.length ?? 1); index++) {
             const frame = image.rawFrames ? await image.rawFrames.at(index) : image;
-            for await (const chunk of encodeSgiFromStorage(frame, storage, signal)) {
+            for await (const chunk of encodeSgiFromStorage(frame, storage, signal, options.netpbmDepth, options.sgiRle)) {
                 if (size === 0) channels = chunk[11]!;
                 size += chunk.length; yield chunk;
             }

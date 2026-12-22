@@ -58,7 +58,9 @@ export function rateAudio(
 ): PcmAudio {
   if (!Number.isInteger(rate) || rate < 1 || rate > 0xffffffff)
     throw new Error("Invalid sample rate");
-  const length = Math.round((pcm.channels[0]!.length * rate) / pcm.sampleRate);
+  // SoX drains by dividing by its stored input/output factor before rounding.
+  // Multiplying by the output rate first can turn a value just below .5 into .5.
+  const length = Math.trunc(pcm.channels[0]!.length / (pcm.sampleRate / rate) + 0.5);
   check(length);
   if (rate === pcm.sampleRate) return pcm;
   let divisor = pcm.sampleRate,

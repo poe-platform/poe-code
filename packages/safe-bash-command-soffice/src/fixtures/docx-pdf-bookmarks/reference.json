@@ -1,0 +1,179 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "id": "heading-range",
+      "inputSHA256": "4f9fe316274efc5e8807693eee7cd05fe4cf77bf33b37a60eb5c617e572d0331",
+      "referenceSHA256": "a427e86e6bccb06bc408329af99209247d7dab273431a9af8b240876abff4ab6",
+      "pages": [
+        {
+          "text": "Section One\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "Section Two\nBack to first section\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "destination": [
+        72.0,
+        72.0
+      ]
+    },
+    {
+      "id": "heading-point",
+      "inputSHA256": "6e6d417c3f4fb9436376f415aaaa186d514506193d846df5fd0cc9228b016f65",
+      "referenceSHA256": "c49cd080c4c867f51800ecb47b41abb6f7986c3ad9ed9025e501a81865fec0f2",
+      "pages": [
+        {
+          "text": "Section One\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "Section Two\nBack to first section\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "destination": [
+        72.0,
+        72.0
+      ]
+    },
+    {
+      "id": "heading-prefix",
+      "inputSHA256": "734430911009181e07bb87af31f811a8cba3c5e7cbd271333b013cd67707842e",
+      "referenceSHA256": "760f015ebd772bbb1f2bdaea5ee9cbc08b5cba1ab3398d78439ca354c8649b07",
+      "pages": [
+        {
+          "text": "Intro Section One\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "Intro Section Two\nBack to first section\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "destination": [
+        115.2,
+        72.0
+      ]
+    },
+    {
+      "id": "plain-range",
+      "inputSHA256": "281ed794bee2d1be92b91200691ece9c8d70ef58fb634a68e07f3ad556467da1",
+      "referenceSHA256": "1f3cfa6321c3eb5a86afb6aa45d7548c9e05e8ec0a99ad446fe73801c6a68e08",
+      "pages": [
+        {
+          "text": "Section One\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "Section Two\nBack to first section\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "destination": [
+        72.0,
+        72.0
+      ]
+    },
+    {
+      "id": "plain-point",
+      "inputSHA256": "de3d5c6e834ff5abb3193234c5db8e1b8e3988b97a20a0dd4edd940b0de39391",
+      "referenceSHA256": "ab1735d5c59813b64b5060db53ce914c444a9119e27bde8bb698c86dc366b523",
+      "pages": [
+        {
+          "text": "Section One\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "Section Two\nBack to first section\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "destination": [
+        72.0,
+        72.0
+      ]
+    },
+    {
+      "id": "plain-prefix",
+      "inputSHA256": "85deb628e53f7587ad248a16536af263ea42604eecdfd5910a52699d969f9408",
+      "referenceSHA256": "9d65b805defb73896612e7a28011241a0d870c78e4999ffd8a3df56d261b499c",
+      "pages": [
+        {
+          "text": "Intro Section One\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "Intro Section Two\nBack to first section\n",
+          "size": [
+            0.0,
+            0.0,
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "destination": [
+        115.2,
+        72.0
+      ]
+    }
+  ]
+}

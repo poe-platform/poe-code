@@ -241,7 +241,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     return variable.toLowerCase();
   };
   const pdfStringReferences = pdf ? new SpanMap(storage, signal) : undefined;
-  if (documentBlocks) documentBlocks.bookmarkRanges = (snapshot, index) => bookmarks.read(snapshot.firstBlock + index);
+  if (documentBlocks) {
+    documentBlocks.bookmarkRanges = (snapshot, index) => bookmarks.read(snapshot.firstBlock + index);
+    documentBlocks.bookmarks = async function* (snapshot, index) {
+      for await (const bookmark of bookmarks.read(snapshot.firstBlock + index))
+        if (bookmark.kind !== "bookmark-end") yield bookmark;
+    };
+  }
   let blocks = 0;
   const html = markup?.format === "html";
   const plainText = !documentBlocks && !markup && separator === "\n";

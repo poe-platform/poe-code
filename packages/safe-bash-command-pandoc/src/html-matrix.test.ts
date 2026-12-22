@@ -47,8 +47,8 @@ function assertMatrix(bytes: Uint8Array): void {
   expect(descendants(root, "oMath")[0]!.text).toBe("A=αβγδ");
 }
 
-it("preserves the fenced MathML matrix in the Pandoc AST and editable DOCX", async () => {
-  const bytes = encoder.encode(matrix);
+it.each([matrix, matrix.replace("<mtable>", "\n<!-- matrix -->\n<mtable>")])("preserves the fenced MathML matrix in the Pandoc AST and editable DOCX: %s", async html => {
+  const bytes = encoder.encode(html);
   const document = await readDocument({bytes}, {from: "html"}, {});
   expect(document.blocks).toEqual([{t: "Plain", c: [{t: "Math", c: ["DisplayMath", tex]}]}]);
   const result = await convert([{bytes}], {from: "html", to: "docx"}, {});

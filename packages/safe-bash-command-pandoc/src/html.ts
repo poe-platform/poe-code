@@ -482,9 +482,7 @@ export async function htmlTreeDocument(tree: H.Document, ctx: AdapterContext, fo
         return tag === "mtext" || tag === "ms" ? `\\text{${text}}` : text;
       }
       const children: string[] = [];
-      for (const child of node.childNodes) {
-        // Formatting whitespace between MathML elements has no mathematical meaning.
-        if (child.nodeName === "#text" && !(child as H.TextNode).value.trim()) continue;
+      for (const child of nodes) {
         children.push(await math(child, matrix));
       }
       const [first = "", second = "", third = ""] = children;

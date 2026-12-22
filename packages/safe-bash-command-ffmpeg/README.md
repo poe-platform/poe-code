@@ -2,7 +2,7 @@
 
 Prepare media for a downstream step without exporting files from the virtual workspace. `ffmpeg` applies supported input, filter, and output combinations for tasks such as PCM audio processing, image operations, or stream copying.
 
-A script can inspect its input, choose an admitted conversion, and pass the resulting file on to the next command. Supported profiles are explicit; this portable engine does not include every native codec or filter.
+A script can inspect its input, choose an admitted conversion, and pass the resulting file on to the next command. Supported profiles are explicit; this portable engine does not include every native codec or filter. Use `-h decoder=pcm_s16le` (also `-help` and `--help`) to inspect an advertised portable decoder without opening an input file.
 
 ```mermaid
 flowchart LR

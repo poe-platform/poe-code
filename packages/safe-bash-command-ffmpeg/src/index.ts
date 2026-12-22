@@ -11091,7 +11091,7 @@ export function evalSyncFfmpeg(
         arg === "-bsfs"
       ) {
         if (arg === "-h" || arg === "-?" || arg === "-help" || arg === "--help")
-          return filterHelp(args[i + 1]) ?? formatIntrospectionOutput(arg, astPlugins);
+          return filterHelp(args[i + 1]) ?? formatIntrospectionOutput(arg, astPlugins, "ffmpeg", args[i + 1]);
         return arg === "-sinks" ? "" : formatIntrospectionOutput(arg, astPlugins);
       }
       if (arg === "-y" || arg === "-n") {
@@ -12763,7 +12763,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             arg === "-bsfs"
           ) {
             const output = (arg === "-h" || arg === "-?" || arg === "-help" || arg === "--help")
-              ? filterHelp(args[i + 1]) ?? formatIntrospectionOutput(arg, astPlugins)
+              ? filterHelp(args[i + 1]) ?? formatIntrospectionOutput(arg, astPlugins, "ffmpeg", args[i + 1])
               : arg === "-sinks" ? "" : formatIntrospectionOutput(arg, astPlugins);
             try {
               budget.checkCpu();

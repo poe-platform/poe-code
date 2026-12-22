@@ -108,6 +108,7 @@ import { removelogo } from "./removelogo.js";
 import { createFillbordersFade } from "./fillborders-fade.js";
 import { createFloodfill } from "./floodfill.js";
 import { createColorkey } from "./colorkey.js";
+import { createChromahold } from "./chromahold.js";
 import { extractStereoColumns } from "./stereo3d-columns.js";
 import { packStereoPair } from "./stereo3d-pack.js";
 import { colorcorrect } from "./colorcorrect.js";
@@ -5968,6 +5969,8 @@ async function applyVideoFilterChain(
       current = await mapWork(current, createGeq(argStr, pixelFormat, budget, signal), signal);
     } else if (name === "colorkey") {
       current = await mapWork(current, createColorkey(argStr, pixelFormat, budget, signal), signal);
+    } else if (name === "chromahold") {
+      current = await mapWork(current, createChromahold(argStr, pixelFormat, budget, signal), signal);
     } else if (name === "floodfill") {
       current = await mapWork(current, createFloodfill(argStr, pixelFormat, budget, signal), signal);
     } else if (name === "fillborders") {

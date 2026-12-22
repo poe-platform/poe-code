@@ -42,6 +42,22 @@ it("resets coefficients per channel and stops at the shorter input", async () =>
   assert.ok(first.decodedAudio!.channelData[0]!.every(value => value === 0.25));
 });
 
+it("accounts for aligned startup history in both precisions", async () => {
+  for (const [precision, bytes] of [["float", 4], ["double", 8]] as const) {
+    // order=4 starts at offset 15 and also writes the duplicate at offset 19.
+    const scratch = (4 * 4 + 20 + 3 * 4) * bytes;
+    const retained = 64 * bytes + 96;
+    const limited = new MediaBudgetTracker({ maxMemoryBytes: scratch - 1 });
+    await assert.rejects(recursiveLeastSquaresAudio(track(), track(), `arls=order=4:precision=${precision}`, limited),
+      { limitName: "maxMemoryBytes" });
+    assert.equal(limited.getStats().currentMemoryBytes, 0);
+    const budget = new MediaBudgetTracker({ maxMemoryBytes: scratch + retained });
+    await recursiveLeastSquaresAudio(track(), track(), `arls=order=4:precision=${precision}`, budget);
+    assert.equal(budget.getStats().peakMemoryBytes, scratch + retained);
+    assert.equal(budget.getStats().currentMemoryBytes, retained);
+  }
+});
+
 for (const limits of [{ maxSamplesPerTrack: 63 }, { maxDurationSeconds: 0.001 }]) {
   it(`checks ${Object.keys(limits)[0]} before allocation`, async () => {
     const budget = new MediaBudgetTracker(limits);

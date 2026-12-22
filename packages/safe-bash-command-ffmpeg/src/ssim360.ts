@@ -6,27 +6,43 @@ export async function ssim360(
   main: MediaVideoFrame[], reference: MediaVideoFrame[], argument: string, budget: MediaBudgetTracker,
   writeReport: (file: string, text: string) => Promise<void>, signal?: AbortSignal
 ): Promise<MediaVideoFrame[]> {
-  let tape = false, file: string | undefined;
+  let tape = false, nearest = false, file: string | undefined;
   for (const option of argument ? argument.split(":") : []) {
     const separator = option.indexOf("=");
     const key = option.slice(0, separator), value = option.slice(separator + 1);
     if (key === "use_tape" && (value === "0" || value === "1")) tape = value === "1";
     else if ((key === "stats_file" || key === "f") && value) file = value;
+    else if (key === "ts_sync_mode") {
+      if (!["default", "nearest", "0", "1"].includes(value)) throw new Error("ssim360: unsupported ts_sync_mode");
+      nearest = value === "nearest" || value === "1";
+    }
     else throw new Error("ssim360: options are not supported");
   }
   if (file !== undefined && !tape) throw new Error("ssim360: stats_file requires use_tape=1");
-  if (main.length !== reference.length) throw new Error("ssim360: inputs must have matching frame counts");
+  if (!tape && main.length !== reference.length) throw new Error("ssim360: inputs must have matching frame counts");
   const rows: string[] = [];
-  let retainedBytes = 0, outputBytes = 0;
+  let retainedBytes = 0, outputBytes = 0, referenceIndex = -1;
   try {
     for (const [index, frame] of main.entries()) {
       await yieldTurn(signal); budget.checkCpu(); signal?.throwIfAborted();
-      const other = reference[index]!;
+      // SSIM360 is driven only by main timestamps, including when the reference
+      // outlasts main EOF. Advance monotonically; equal distances keep the earlier frame.
+      if (tape) {
+        while (reference[referenceIndex + 1]) {
+          const next = reference[referenceIndex + 1]!, previous = reference[referenceIndex];
+          if (next.ptsSeconds > frame.ptsSeconds + 1e-9 && !(nearest && previous &&
+              next.ptsSeconds - frame.ptsSeconds < frame.ptsSeconds - previous.ptsSeconds - 1e-9)) break;
+          referenceIndex++;
+          if ((referenceIndex + 1) % 4096 === 0) { await yieldTurn(signal); budget.checkCpu(); signal?.throwIfAborted(); }
+        }
+      }
+      const other = reference[tape ? referenceIndex : index];
+      if (!other) continue;
       if (frame.width !== other.width || frame.height !== other.height) {
         throw new Error("ssim360: inputs must have matching dimensions");
       }
-      if (Math.abs(frame.ptsSeconds - other.ptsSeconds) > 1e-9 ||
-          Math.abs(frame.durationSeconds - other.durationSeconds) > 1e-9) {
+      if (!tape && (Math.abs(frame.ptsSeconds - other.ptsSeconds) > 1e-9 ||
+          Math.abs(frame.durationSeconds - other.durationSeconds) > 1e-9)) {
         throw new Error("ssim360: inputs must have matching timestamps and frame durations");
       }
       if (!tape) {

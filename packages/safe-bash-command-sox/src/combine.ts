@@ -88,7 +88,7 @@ export function outputFilename(name: string, number: number): string {
       let end = i + 1;
       while (name[end] !== undefined && name[end]! >= "0" && name[end]! <= "9") end++;
       if (name[end] === "n") {
-        const width = Number(name.slice(i + 1, end));
+        const width = end === i + 1 ? 2 : Number(name.slice(i + 1, end));
         if (!Number.isSafeInteger(width) || width > 255)
           throw new Error("Output filename width limit exceeded");
         result += String(number).padStart(width, "0");

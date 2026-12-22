@@ -39,12 +39,28 @@ export class SemanticValidationError extends InvalidPackageError {
 export const documentValidationProfile = Object.freeze({
   profile: "core-v1",
   understoodNamespaces: Object.freeze([...documentCompatibilityProfile.understoodNamespaces.filter(Boolean), "http://schemas.openxmlformats.org/markup-compatibility/2006"]),
-  schema: "Selected roots and attributes; no full XSD conformance.",
+  schema: "Selected roots, attributes and OMML element names; no full XSD conformance.",
   checks: Object.freeze(["container", "part-names", "content-types", "relationships", "xml", "mce", "structure", "references", "protection", "signatures", "extension-coverage"])
 });
 
 type Node = { element: CompatibilityElement; part: string; location: string; story: string; fieldStory: string };
 const wordType = "application/vnd.openxmlformats-officedocument.wordprocessingml.";
+// ECMA-376 shared-math.xsd element names, identical in Strict and Transitional.
+// This checks the vocabulary, not content models or the narrower editing grammar.
+const mathElements = new Set([
+  "acc", "accPr", "aln", "alnScr", "argPr", "argSz", "bar", "barPr", "baseJc", "begChr",
+  "borderBox", "borderBoxPr", "box", "boxPr", "brk", "brkBin", "brkBinSub", "cGp", "cGpRule", "cSp",
+  "chr", "count", "ctrlPr", "d", "dPr", "defJc", "deg", "degHide", "den", "diff", "dispDef", "e",
+  "endChr", "eqArr", "eqArrPr", "f", "fName", "fPr", "func", "funcPr", "groupChr", "groupChrPr",
+  "grow", "hideBot", "hideLeft", "hideRight", "hideTop", "intLim", "interSp", "intraSp", "jc",
+  "lMargin", "lim", "limLoc", "limLow", "limLowPr", "limUpp", "limUppPr", "lit", "m", "mPr",
+  "mathFont", "mathPr", "maxDist", "mc", "mcJc", "mcPr", "mcs", "mr", "nary", "naryLim", "naryPr",
+  "noBreak", "nor", "num", "oMath", "oMathPara", "oMathParaPr", "objDist", "opEmu", "phant", "phantPr",
+  "plcHide", "pos", "postSp", "preSp", "r", "rMargin", "rPr", "rSp", "rSpRule", "rad", "radPr",
+  "sPre", "sPrePr", "sSub", "sSubPr", "sSubSup", "sSubSupPr", "sSup", "sSupPr", "scr", "sepChr",
+  "show", "shp", "smallFrac", "strikeBLTR", "strikeH", "strikeTLBR", "strikeV", "sty", "sub", "subHide",
+  "sup", "supHide", "t", "transp", "type", "vertJc", "wrapIndent", "wrapRight", "zeroAsc", "zeroDesc", "zeroWid"
+]);
 function integer(value: string | undefined, min = 0, max = 2147483647): string | undefined {
   if (value === undefined) return undefined;
   value = trimXmlWhitespace(value);
@@ -162,7 +178,7 @@ export function validateDocumentArchive(archive: DocumentArchive, options: Valid
     add(e.diagnosticCode, e.part ?? main.partname, e.location, e.message, "structure");
     return result();
   }
-  const { w, r, wp } = documentDialects[dialect];
+  const { w, r, wp, m } = documentDialects[dialect];
   const attr = (node: Node, name: string, namespace: string = w) => {
     budget.charge("work", node.element.attributes.length);
     return node.element.attributes.find(a => a.namespace === namespace && a.localName === name)?.value;
@@ -246,6 +262,8 @@ export function validateDocumentArchive(archive: DocumentArchive, options: Valid
       if (!("source" in element) || element.disposition !== "understood") continue;
       const path = `${frame.location}/${element.source.localName}[${index + 1}]`;
       const local = element.source.localName;
+      if (element.source.namespace === m && !mathElements.has(local))
+        add("unknown-math-element", part.partname, path, `Unknown OMML element {${m}}${local}.`, "structure");
       const scope = element.source.namespace === w && ["footnote", "endnote", "comment", "txbxContent"].includes(local) ? path : frame.story;
       const fieldScope = scope !== frame.story || element.source.namespace === w && local === "fldSimple" ? path : frame.fieldStory;
       nodes.push({ element, part: part.partname, location: path, story: part.partname + scope, fieldStory: part.partname + fieldScope });

@@ -40,4 +40,6 @@ Supported edits include legacy text/checkbox form fields, cached results of arbi
 
 This engine does not render Word documents. External links are inert. Filesystem access and publication authority must be supplied explicitly; unsupported atomic publication fails. Forced overwrite requires inode identity proof and rejects aliases of the input. Resource limits default to unlimited, and setting one leaves others unlimited. Use document budgets, archive limits, and cancellation for bounded work. Tracked text moves must be complete, non-overlapping, and within one story for accept/reject operations.
 
+Validation rejects unknown OMML element names with the part and element location, including misspelled matrix elements. Valid matrix properties and other equation forms remain accepted. Validation covers selected structure and semantics, not full XML Schema conformance.
+
 See [host limits and publication](../../docs/docx/usage.md#host-limits-and-publication).

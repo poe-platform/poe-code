@@ -1,3 +1,4 @@
+import {retainOdtHtml} from "./retained-odt-html.js";
 import { odtDocxRubyAlignments } from "./retained-odt-docx-ruby.js";
 import { retainOdtDocxSections } from "./retained-odt-docx-sections.js";
 import {retainOdtSectionColumns} from "./retained-odt-section-columns.js";
@@ -77,6 +78,10 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
   const xml = await open(content ?? { position: storage.allocate(0), size: 0 });
   let failed = true;
   try {
+    if (options.htmlTitle !== undefined) {
+      const result = await retainOdtHtml(xml, storage, signal, options.htmlTitle);
+      if (result) {failed = false; return result;}
+    }
     if (options.blocks) {
       // New documents keep the Writer default. Importing configuration settings
       // resets an omitted property to false, independently of page/font defaults.

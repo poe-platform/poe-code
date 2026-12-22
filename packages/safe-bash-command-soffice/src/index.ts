@@ -1,3 +1,4 @@
+import {odtHtmlBlocks} from "./odt-html.js";
 import {RtfPdfEndnote} from "./rtf-pdf-endnote.js";
 import {RtfPdfFootnote} from "./rtf-pdf-footnote.js";
 import {docxRubyMarkup} from "./rtf-ruby.js";
@@ -5475,12 +5476,16 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
   return new TextEncoder().encode(html);
 }
 
-function parseOdtBlocks(zipBytes: Uint8Array, pdf = false, plainText = false): DocBlock[] {
+function parseOdtBlocks(zipBytes: Uint8Array, pdf = false, plainText = false, html = false): DocBlock[] {
   const entries = readZipArchiveEntries(zipBytes);
   const contentXml = entries.get("content.xml");
   if (!contentXml) return [{ kind: "paragraph", text: "" }];
   if (pdf) return odtPdfBlocks(contentXml, entries);
   const xml = new TextDecoder().decode(contentXml);
+  if (html) {
+    const blocks = odtHtmlBlocks(xml);
+    if (blocks) return blocks;
+  }
   const blocks: DocBlock[] = [];
   if (plainText) {
     const root = parseXml(xml);
@@ -6193,7 +6198,7 @@ function* runSofficeSteps(
         outBytes = (yield () => convertSpreadsheet(inputBytes!, lowerIn, targetExt, filterOpts, signal))!;
       } else if (isWordPackage(lowerIn) || [".odt", ".ods", ".odp", ".rtf"].some(ext => lowerIn.endsWith(ext))) {
         const docx = isWordPackage(lowerIn) ? parseDocxBlocks(inputBytes, targetExt === "pdf" || targetExt === "doc" || targetExt === "txt" || targetExt === "html" ? targetExt : undefined) : lowerIn.endsWith(".rtf") ? parseRtfBlocks(inputBytes, targetExt === "pdf", targetExt === "html", targetExt === "docx" || targetExt === "odt" ? targetExt : undefined, targetExt === "txt") : undefined;
-        const blocks = docx?.blocks ?? parseOdtBlocks(inputBytes, targetExt === "pdf" && [".odt", ".odp"].some(ext => lowerIn.endsWith(ext)), targetExt === "txt");
+        const blocks = docx?.blocks ?? parseOdtBlocks(inputBytes, targetExt === "pdf" && [".odt", ".odp"].some(ext => lowerIn.endsWith(ext)), targetExt === "txt", targetExt === "html");
         if (targetExt === "pdf") {
           let skipEmptyPages = true, exportNotes = true;
           try {

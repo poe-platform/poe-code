@@ -419,7 +419,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const insertions = docx ? await retainOdtDocxInsertions(xml, storage, signal) : undefined;
   let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
-    if (token.kind === "start-name" && ["text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:word-count", "text:page-number", "text:page-count", "text:character-count", "text:paragraph-count", "text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator", "text:user-defined", "text:editing-cycles", "text:editing-duration", "text:time", "text:date", "text:creation-date", "text:modification-date", "text:print-date", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
+    if (token.kind === "start-name" && ["text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:variable-set", "text:word-count", "text:page-number", "text:page-count", "text:character-count", "text:paragraph-count", "text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator", "text:user-defined", "text:editing-cycles", "text:editing-duration", "text:time", "text:date", "text:creation-date", "text:modification-date", "text:print-date", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
   }
   const bookmarkEnds = new SpanMap(storage, signal);
   const commentEnds = new SpanMap(storage, signal);
@@ -626,6 +626,25 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           const span = {position: await storage.append(closing), size: closing.length};
           if (kind === "text:bookmark") await add(span);
           else await bookmarkEnds.set(bookmark, span);
+        }
+      } else if (token.kind === "start-name" && await name(token) === "text:variable-set") {
+        let attribute = "", type = "", display = "", empty = false;
+        for (;;) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done) return;
+          const part = next.value;
+          if (part.kind === "start-end") { empty = Boolean(part.empty); break; }
+          if (part.kind === "attribute-name") attribute = await name(part);
+          if (part.kind !== "attribute-value" || part.range.length > 32) continue;
+          if (attribute === "office:value-type") for await (const bytes of xml.value(part.range, true)) type += decoder.decode(bytes);
+          if (attribute === "text:display") for await (const bytes of xml.value(part.range, true)) display += decoder.decode(bytes);
+        }
+        // Numeric assignments flatten to cached text, except hidden setters.
+        if (!empty && type !== "string" && display === "none") for (;;) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done || next.value.kind === "end-name" && await name(next.value) === "text:variable-set") break;
         }
       } else if (token.kind === "start-name" && await name(token) === "text:conditional-text") {
         const values: (SofficeSnapshot | undefined)[] = [];

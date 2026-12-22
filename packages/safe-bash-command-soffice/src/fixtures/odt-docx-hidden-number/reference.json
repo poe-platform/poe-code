@@ -1,0 +1,131 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "cases": [
+    {
+      "id": "odt-docx-variable-number-arial-hidden",
+      "sha256": "dafa9247803ac3cc32d2f01b95e342e6bbea8ba99adfca83004a70cc800832ec",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Set:  end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-variable-number-arial-hidden-get",
+      "sha256": "b5d4b3d542242492082afecb47c1e5ef080377ae89f5c93e7b7eb4897e3fac77",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Set:  end.",
+        "Get: 3.50 end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-variable-number-arial-visible",
+      "sha256": "8f0f427ea78ea3178185c60cd39794017808c6477bbbccfaf904baffeb580957",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Set: 2.50 end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-variable-number-arial-visible-get",
+      "sha256": "37d690d58575e951d73e5f74f137c86142a60a794b4f8e69f3478d72614d25b7",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Set: 2.50 end.",
+        "Get: 3.50 end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-variable-number-times-hidden",
+      "sha256": "d1ec0b3e366abca41f332e83ce379258364182a9e1e2a47720147604984ee306",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Set:  end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-variable-number-times-hidden-get",
+      "sha256": "816fd55a0e9b694243c85f997f9cc81ab467666795994591ed35f3645c403592",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Set:  end.",
+        "Get: 3.50 end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-variable-number-times-visible",
+      "sha256": "46cc2d1682edb92a490fee2eff10743d1c2c2c07ea8906ada80cfca2a164a0d5",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Set: 2.50 end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-variable-number-times-visible-get",
+      "sha256": "e24aaa3efb3b5fa303501cc61ff364c3ae5d9248303f4017fb159a07c6b08cb0",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Set: 2.50 end.",
+        "Get: 3.50 end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-variable-number-courier-hidden",
+      "sha256": "4eb1600e414d78098334a8ef19e6da7c84befbd649146dbec8618f2a6a57c5cf",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Set:  end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-variable-number-courier-hidden-get",
+      "sha256": "1a5822732fc81c11a2a04b67afebbebfd654ca5e7a3dca075d52ae370e0cddc4",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Set:  end.",
+        "Get: 3.50 end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-variable-number-courier-visible",
+      "sha256": "186ccef22d8a96c756608ed6cc0aceebbb9b569931685daec994c09a3ddf0e82",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Set: 2.50 end.",
+        "DocEnd"
+      ]
+    },
+    {
+      "id": "odt-docx-variable-number-courier-visible-get",
+      "sha256": "0d9dfe2fb98d104ecec2ea5e13d1ba365e9b5e3ec0c028bb2e85ecf6004ce29c",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Set: 2.50 end.",
+        "Get: 3.50 end.",
+        "DocEnd"
+      ]
+    }
+  ]
+}

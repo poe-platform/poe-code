@@ -68,6 +68,21 @@ export function grayscalePicturePixels(bytes: Uint8Array): void {
   }
 }
 
+export function odtImageBlue(value: string | undefined): number {
+  if (value === undefined) return 0;
+  const text = value.trim(), percent = Number(text.slice(0, -1));
+  if (!text.endsWith("%") || !text.slice(0, -1).trim() || !Number.isFinite(percent) || percent < -100 || percent > 100)
+    throw new Error("Invalid ODT picture blue adjustment");
+  return percent;
+}
+
+/** Signed ODF blue offset; red, green and alpha remain unchanged. */
+export function bluePicturePixels(bytes: Uint8Array, percent: number): void {
+  const offset = percent * 2.55;
+  for (let pixel = 2; pixel < bytes.length; pixel += 4)
+    bytes[pixel] = Math.max(0, Math.min(255, Math.round(bytes[pixel]! + offset)));
+}
+
 /** Writer's watermark picture mode: +50% brightness and -70% contrast. */
 export function watermarkPicturePixels(bytes: Uint8Array): void {
   const slope = (128 - 1.27 * 70) / 128;

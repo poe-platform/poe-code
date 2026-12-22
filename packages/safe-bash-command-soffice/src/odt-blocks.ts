@@ -9,7 +9,7 @@ import type { OdtTextTransform } from "./retained-odt-fonts.js";
 import { docxDisplayUppercase } from "./docx-small-caps.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import type { DocBlock } from "./html.js";
-import { odtPictureOpacity, grayscalePicturePixels, watermarkPicturePixels, monochromePicturePixels, odtImagePath, odtImagePlacement, odtGraphicMargins, odtImageCrop, type OdtImageMargins } from "./odt-image.js";
+import { odtPictureOpacity, grayscalePicturePixels, watermarkPicturePixels, monochromePicturePixels, bluePicturePixels, odtImageBlue, odtImagePath, odtImagePlacement, odtGraphicMargins, odtImageCrop, type OdtImageMargins } from "./odt-image.js";
 import { readImageMetadata, decodePngImage, decodeJpegImage, encodePngImage } from "@poe-code/image-ast";
 
 export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string, Uint8Array>): DocBlock[] {
@@ -69,6 +69,9 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     }
   }
   const graphic = (name: string | undefined) => {
+    const local = name === undefined ? undefined : styles.get(`graphic:${name}`)?.children.find(child => child.localName === "graphic-properties");
+    // Writer applies local adjustments, not the named parent's values.
+    const blue = word ? odtImageBlue(local && attribute(local, "blue")) : 0;
     let mirror: string | undefined, clip: string | undefined, colorMode: string | undefined;
     let result: OdtImageMargins = {}, remaining = styles.size + 1;
     while (name !== undefined) {
@@ -84,6 +87,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     }
     const defaults = styles.get("graphic:")?.children.find(child => child.localName === "graphic-properties");
     return {
+      blue,
       clip: clip ?? (defaults && attribute(defaults, "clip")),
       colorMode: colorMode ?? (defaults && attribute(defaults, "color-mode")),
       imageMargins: {...odtGraphicMargins(new Map(defaults?.attributes.map(item => [item.localName, item.value]))), ...result},
@@ -294,18 +298,19 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     if (!image) return;
     let imageBytes = resources.get(odtImagePath(attribute(image, "href")));
     if (!imageBytes?.length) throw new Error("Missing referenced ODT image");
-    const {clip, colorMode, ...properties} = graphic(attribute(element, "style-name"));
+    const {clip, colorMode, blue, ...properties} = graphic(attribute(element, "style-name"));
     const crop = clip === undefined ? undefined : odtImageCrop(clip, readImageMetadata(imageBytes));
     const localName = attribute(element, "style-name");
     const local = word && localName !== undefined ? styles.get(`graphic:${localName}`)?.children.find(child => child.localName === "graphic-properties") : undefined;
     const imageOpacity = odtPictureOpacity(local && attribute(local, "image-opacity"));
     const tone = local ? odtPictureTone(attribute(local, "luminance"), attribute(local, "contrast"), attribute(local, "green"), attribute(local, "red")) : undefined;
-    if (tone || colorMode === "greyscale" || colorMode === "watermark" || colorMode?.trim() === "mono") {
+    if (tone || blue || colorMode === "greyscale" || colorMode === "watermark" || colorMode?.trim() === "mono") {
       const decoded = imageBytes[0] === 137 ? decodePngImage(imageBytes) : decodeJpegImage(imageBytes);
       if (tone) applyPictureTone(decoded.data, tone);
       if (colorMode === "watermark") watermarkPicturePixels(decoded.data);
       else if (colorMode === "greyscale") grayscalePicturePixels(decoded.data);
       else if (colorMode?.trim() === "mono") monochromePicturePixels(decoded.data);
+      if (blue) bluePicturePixels(decoded.data, blue);
       imageBytes = encodePngImage(decoded);
     }
     const placement = odtImagePlacement(attribute(element, "width"), attribute(element, "height"), attribute(element, "anchor-type"), attribute(element, "x"), attribute(element, "y"));

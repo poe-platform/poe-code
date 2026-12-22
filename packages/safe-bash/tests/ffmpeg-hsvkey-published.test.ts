@@ -6,9 +6,9 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-co
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
 
 // FFmpeg 7.0.2 recordings: three YUVA444P frames at 16x12 and 24x16.
-const cases = JSON.parse(gunzipSync(readFileSync(new URL(
-  "./fixtures/ffmpeg-hsvkey-hue.json.gz", import.meta.url
-))).toString()) as { name: string; args: string[]; inputHex: string; expectedHex: string }[];
+const cases = ["hue", "soft"].flatMap(selection => JSON.parse(gunzipSync(readFileSync(new URL(
+  `./fixtures/ffmpeg-hsvkey-${selection}.json.gz`, import.meta.url
+))).toString()) as { name: string; args: string[]; inputHex: string; expectedHex: string }[]);
 
 for (const fixture of [...cases, ...cases.filter(fixture => fixture.name.endsWith("/base/hue")).map(fixture => {
   const args = [...fixture.args];
@@ -41,9 +41,6 @@ for (const fixture of [...cases, ...cases.filter(fixture => fixture.name.endsWit
     for (let frame = 0; frame < 3; frame++) {
       const start = frame * pixels * 4;
       assert.deepEqual(output.subarray(start, start + 3 * pixels), input.subarray(start, start + 3 * pixels));
-      if (!fixture.name.endsWith("/null")) {
-        assert.ok(output.subarray(start + 3 * pixels, start + 4 * pixels).every(alpha => alpha === 0 || alpha === 255));
-      }
     }
     assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in")), input);
     assert.ok(peak >= 512 * 1024 * 1024, "admits the bounded runtime heap, including frame storage");
@@ -55,7 +52,7 @@ for (const fixture of [...cases, ...cases.filter(fixture => fixture.name.endsWit
 test("bundled hsvkey rejects memory before allocating worker buffers", async t => {
   const fs = createMemoryFuseFileSystem();
   t.after(() => fs.destroy());
-  const fixture = cases[1]!;
+  const fixture = cases.find(fixture => fixture.name.endsWith("/active/sat"))!;
   await writeFuseFile(fs, "/in", Buffer.from(fixture.inputHex, "hex"));
   const reason = new Error("hsvkey memory refused");
   let allocations = 0;
@@ -76,7 +73,7 @@ for (const stop of ["cancel", "budget"]) {
   test(`bundled hsvkey stops active processing on ${stop} and releases memory`, async t => {
     const fs = createMemoryFuseFileSystem();
     t.after(() => fs.destroy());
-    const fixture = cases[1]!;
+    const fixture = cases.find(fixture => fixture.name.endsWith("/active/sat"))!;
     await writeFuseFile(fs, "/in", Buffer.from(fixture.inputHex, "hex"));
     const controller = new AbortController();
     const reason = new Error(`stop hsvkey: ${stop}`);

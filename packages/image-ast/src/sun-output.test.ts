@@ -1,7 +1,8 @@
 import { expect, it, vi } from "vitest";
 import type { RgbaImage } from "./ast.js";
 import { encodeSunFromStorage, encodeSunImage } from "./codecs/sun-output.js";
-import { encodeImage } from "./codecs/index.js";
+import fixture from "../../../tests/fixtures/media/sun-alpha-output.json" with { type: "json" };
+import { decodeImage, encodeImage } from "./codecs/index.js";
 import { encodeStoredImage } from "./image-encode.js";
 
 function image(width: number): RgbaImage {
@@ -42,10 +43,10 @@ it.each([1, 7, 8, 9, 16, 17, 1025, 32769])("packs width %i with bounded reads an
   expect(storage.write).not.toHaveBeenCalled();
 });
 
-it.each([true, false])("reports the encoded channel count (monochrome=%s)", async monochrome => {
-  const raster = image(7);
+it.each([[true, false], [false, false], [true, true], [false, true]])("reports the encoded channel count (monochrome=%s, alpha=%s)", async (monochrome, hasAlpha) => {
+  const raster = { ...image(7), hasAlpha };
   if (!monochrome) raster.data.set([255, 0, 0, 255]);
-  const expected = { channels: monochrome ? 1 : 3, format: "sun" };
+  const expected = { channels: hasAlpha ? 4 : monochrome ? 1 : 3, format: "sun" };
   expect(encodeImage(raster, { format: "sun" })).toMatchObject(expected);
   const storage = { allocate: () => 0, write: async () => {}, read: async (position: number, length: number) => raster.data.subarray(position, position + length) };
   const encoder = encodeStoredImage({ ...raster, position: 0 }, storage, new AbortController().signal, { format: "sun" });
@@ -63,13 +64,13 @@ it.each([0, 128])("keeps RGB when a later chunk has non-bilevel samples (%i)", v
   expect([...bytes.subarray(32 + 1024 * 3, 32 + 1025 * 3)]).toEqual([value, 128, 128]);
 });
 
-it.each(["scan", "pixels"])("honors cancellation and short reads during %s", async phase => {
-  const raster = image(7);
+it.each([["scan", false], ["pixels", false], ["pixels", true]] as const)("honors cancellation and short reads during %s (alpha=%s)", async (phase, hasAlpha) => {
+  const raster = { ...image(7), hasAlpha };
   for (const cancel of [false, true]) {
     const controller = new AbortController(), reason = new Error("caller cancelled Sun output");
     let reads = 0;
     const storage = { allocate: () => 0, write: async () => {}, read: async () => {
-      if (++reads === (phase === "scan" ? 1 : 2)) {
+      if (++reads === (phase === "scan" || hasAlpha ? 1 : 2)) {
         if (cancel) controller.abort(reason);
         else return raster.data.subarray(1);
       }
@@ -78,4 +79,13 @@ it.each(["scan", "pixels"])("honors cancellation and short reads during %s", asy
     const collect = async () => { for await (const chunk of encodeSunFromStorage({ ...raster, position: 0 }, storage, controller.signal)) void chunk; };
     await expect(collect()).rejects.toThrow(cancel ? reason : "Truncated Sun raster pixel storage");
   }
+});
+
+it("matches the recorded ImageMagick alpha Sun raster", async () => {
+  const raster = decodeImage(Buffer.from(fixture.case.files["/in.pam"], "hex"));
+  expect(Buffer.from(encodeSunImage(raster)).toString("hex")).toBe(fixture.native[1]);
+  const storage = { allocate: () => 0, write: async () => {}, read: async (position: number, length: number) => raster.data.subarray(position, position + length) };
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of encodeSunFromStorage({ ...raster, position: 0 }, storage, new AbortController().signal)) chunks.push(chunk);
+  expect(Buffer.concat(chunks).toString("hex")).toBe(fixture.native[1]);
 });

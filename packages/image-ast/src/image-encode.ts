@@ -63,7 +63,7 @@ export async function* encodeStoredImage(image:StoredRgbaImage,backing:ImageByte
   // The PNG encoder chooses its layout from the pixels, including keyed gray.
   // Its signature is followed by one complete IHDR chunk.
   if (format === "png" && size === 8) encodedChannels = bytes[17] === 0 ? 1 : bytes[17] === 4 ? 2 : bytes[17] === 6 ? 4 : 3;
-  if (format === "sun" && size === 0) encodedChannels = bytes[15] === 1 ? 1 : 3;
+  if (format === "sun" && size === 0) encodedChannels = bytes[15] === 1 ? 1 : bytes[15] === 32 ? 4 : 3;
   size+=bytes.length;yield bytes;
  }
     const hasAlpha = image.hasAlpha;

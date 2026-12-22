@@ -615,7 +615,7 @@ export function encodeImage(
     case "xbm": return { data: encodeXbmImage(img, options.outputFilename), format: "xbm", channels: 1 };
     case "sun": {
       const data = encodeSunImage(img);
-      return { data, format: "sun", channels: data[15] === 1 ? 1 : 3 };
+      return { data, format: "sun", channels: data[15] === 1 ? 1 : data[15] === 32 ? 4 : 3 };
     }
     case "xwd": return { data: encodeXwdImage(img), format: "xwd", channels: 3 };
     case "pcx": return { data: encodePcxImage(img, options), format: "pcx", channels: img.hasAlpha ? 4 : 3 };

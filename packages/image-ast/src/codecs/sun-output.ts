@@ -3,25 +3,45 @@ import type { ImageByteStorage, StoredRgbaImage } from "./png-storage.js";
 import { defaultRuntime } from "@poe-code/compression";
 import { netpbmFormat } from "./netpbm-format.js";
 
-/** Sun raster: packed monochrome or RT_FORMAT_RGB, with 16-bit row alignment. */
-function* sunChunks(image: Pick<RgbaImage, "width" | "height">): Generator<number | Uint8Array, void, Uint8Array> {
-  const { width, height } = image;
-  let monochrome = true;
-  for (let offset = 0; offset < width * height * 4; offset += 4096) {
-    if (netpbmFormat(yield offset) !== "pbm") { monochrome = false; break; }
+/** Sun raster: monochrome, indexed color or RT_FORMAT_RGB, with 16-bit row alignment. */
+function* sunChunks(image: Pick<RgbaImage, "width" | "height" | "hasAlpha" | "isPalette">): Generator<number | Uint8Array, void, Uint8Array> {
+  const { width, height, hasAlpha } = image;
+  let monochrome = !hasAlpha;
+  let palette = image.isPalette && !hasAlpha ? new Map<number, number>() : undefined;
+  for (let offset = 0; (monochrome || palette) && offset < width * height * 4; offset += 4096) {
+    const data = yield offset;
+    if (monochrome && netpbmFormat(data) !== "pbm") monochrome = false;
+    for (let i = 0; palette && i < data.length; i += 4) {
+      const color = data[i]! * 65536 + data[i + 1]! * 256 + data[i + 2]!;
+      if (!palette.has(color)) {
+        if (palette.size === 256) { palette = undefined; break; }
+        palette.set(color, palette.size);
+      }
+    }
   }
-  const rowBytes = monochrome ? Math.ceil(width / 8) : width * 3;
+  if (monochrome) palette = undefined;
+  const channels = palette ? 1 : hasAlpha ? 4 : 3;
+  const rowBytes = monochrome ? Math.ceil(width / 8) : width * channels;
   const padding = rowBytes % 2;
   const header = new Uint8Array(32), view = new DataView(header.buffer);
-  const fields = [0x59a66a95, width, height, monochrome ? 1 : 24, (rowBytes + padding) * height, monochrome ? 1 : 3, 0, 0];
+  const fields = [0x59a66a95, width, height, monochrome ? 1 : channels * 8, (rowBytes + padding) * height, monochrome || palette ? 1 : 3, palette ? 1 : 0, (palette?.size ?? 0) * 3];
   fields.forEach((value, index) => view.setUint32(index * 4, value));
   yield header;
+  if (palette) {
+    const colors = new Uint8Array(palette.size * 3);
+    for (const [color, index] of palette) {
+      colors[index] = color >>> 16;
+      colors[palette.size + index] = color >>> 8 & 255;
+      colors[palette.size * 2 + index] = color & 255;
+    }
+    yield colors;
+  }
   let packed = 0, bits = 0;
   for (let offset = 0; offset < width * height * 4; offset += 4096) {
     const data = yield offset;
     const first = offset / 4, count = data.length / 4;
     const rows = Math.floor((first + count) / width) - Math.floor(first / width);
-    const bytes = new Uint8Array(monochrome ? Math.ceil((bits + count) / 8) + rows * (1 + padding) : count * 3 + rows * padding);
+    const bytes = new Uint8Array(monochrome ? Math.ceil((bits + count) / 8) + rows * (1 + padding) : count * channels + rows * padding);
     let position = 0;
     for (let pixel = 0; pixel < count; pixel++) {
       const rowEnd = (first + pixel + 1) % width === 0;
@@ -32,7 +52,10 @@ function* sunChunks(image: Pick<RgbaImage, "width" | "height">): Generator<numbe
           bytes[position++] = packed;
           packed = 0; bits = 0;
         }
+      } else if (palette) {
+        bytes[position++] = palette.get(data[pixel * 4]! * 65536 + data[pixel * 4 + 1]! * 256 + data[pixel * 4 + 2]!)!;
       } else {
+        if (hasAlpha) bytes[position++] = data[pixel * 4 + 3]!;
         bytes[position] = data[pixel * 4]!;
         bytes[position + 1] = data[pixel * 4 + 1]!;
         bytes[position + 2] = data[pixel * 4 + 2]!;

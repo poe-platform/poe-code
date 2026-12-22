@@ -6,10 +6,10 @@ import { encodeStoredImage } from "../image-encode.js";
 import type { RgbaImage } from "../ast.js";
 import type { ImageByteStorage } from "./png-storage.js";
 
-for (const width of [1, 2, 3, 4, 7, 1023, 1024, 1025]) {
-  it(`preserves RGB and row padding across storage chunks at width ${width}`, async () => {
+for (const hasAlpha of [false, true]) for (const width of [1, 2, 3, 4, 7, 1023, 1024, 1025, 32769]) {
+  it(`preserves RGB and row padding across storage chunks at width ${width}, alpha ${hasAlpha}`, async () => {
     const height = 3, data = Uint8Array.from({ length: width * height * 4 }, (_, index) => index % 251);
-    const image: RgbaImage = { width, height, data, format: "raw", space: "srgb", channels: 4, hasAlpha: true, depth: "uchar", density: 72 };
+    const image: RgbaImage = { width, height, data, format: "raw", space: "srgb", channels: 4, hasAlpha, depth: "uchar", density: 72 };
     const sync = encodeImage(image, { format: "sun" });
     const storage: ImageByteStorage = {
       allocate() { throw new Error("unexpected allocation"); },
@@ -27,23 +27,29 @@ for (const width of [1, 2, 3, 4, 7, 1023, 1024, 1025]) {
       chunks.push(step.value);
       step = await stream.next();
     }
-    expect(step.value).toMatchObject({ format: "sun", channels: 3, width, height, size: sync.data.length });
-    expect(new Uint8Array(Buffer.concat(chunks))).toEqual(sync.data);
+    expect(step.value).toMatchObject({ format: "sun", channels: hasAlpha ? 4 : 3, width, height, size: sync.data.length });
+    expect(Buffer.concat(chunks).equals(Buffer.from(sync.data))).toBe(true);
     const header = new DataView(sync.data.buffer), start = 32, rowBytes = header.getUint32(16) / height;
     expect(header.getUint32(0)).toBe(0x59a66a95);
     expect(rowBytes % 2).toBe(0);
     for (let y = 0; y < height; y++) {
       const row = sync.data.subarray(start + y * rowBytes, start + (y + 1) * rowBytes);
-      expect(row.subarray(0, width * 3)).toEqual(data.subarray(y * width * 4, (y + 1) * width * 4).filter((_, index) => index % 4 !== 3));
-      expect(row.subarray(width * 3).every(value => value === 0)).toBe(true);
+      const expected: number[] = [];
+      for (let x = 0; x < width; x++) {
+        const offset = (y * width + x) * 4;
+        if (hasAlpha) expected.push(data[offset + 3]!);
+        expected.push(data[offset]!, data[offset + 1]!, data[offset + 2]!);
+      }
+      expect(Buffer.from(row.subarray(0, expected.length)).equals(Buffer.from(expected))).toBe(true);
+      expect(row.subarray(expected.length).every(value => value === 0)).toBe(true);
     }
-    const sdk = await sharp(data, { raw: { width, height, channels: 4 } }).toFormat("sun").toBuffer();
-    expect(new Uint8Array(sdk)).toEqual(sync.data);
+    const sdk = await sharp(hasAlpha ? data : data.filter((_, i) => i % 4 !== 3), { raw: { width, height, channels: hasAlpha ? 4 : 3 } }).toFormat("sun").toBuffer();
+    expect(Buffer.from(sdk).equals(Buffer.from(sync.data))).toBe(true);
   });
 }
 
 it("rejects truncated pixel storage and honors cancellation before reading", async () => {
-  const image = { position: 0, width: 1, height: 1, format: "raw" as const, space: "srgb" as const, channels: 4 as const, hasAlpha: true, depth: "uchar" as const, density: 72 };
+  const image = { position: 0, width: 1, height: 1, format: "raw" as const, space: "srgb" as const, channels: 4 as const, hasAlpha: false, depth: "uchar" as const, density: 72 };
   const read = vi.fn(async () => new Uint8Array(3));
   const storage: ImageByteStorage = { read, allocate: () => 0, async write() {} };
   const controller = new AbortController();

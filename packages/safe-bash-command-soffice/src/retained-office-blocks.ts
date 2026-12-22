@@ -628,7 +628,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       const bytes = await this.storage.read(position + offset, 120), view = new DataView(bytes.buffer, bytes.byteOffset, 120);
       if (!(bytes[90]! & 128)) continue;
       yield {offset: Math.max(0, view.getFloat64(0) + shift), author: {position: view.getFloat64(32), size: view.getFloat64(40)},
-        date: {position: view.getFloat64(48), size: view.getFloat64(56)}, contents: {position: view.getFloat64(96), size: view.getFloat64(104)}};
+        date: {position: view.getFloat64(48), size: view.getFloat64(56)}, paragraphs: {position: view.getFloat64(64), size: view.getFloat64(72)}, contents: {position: view.getFloat64(96), size: view.getFloat64(104)}};
     }
   }
   async *readStyles(position: number, size: number, shift: number) {

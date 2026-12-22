@@ -7,11 +7,16 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 export async function retainOdtComment(index: OfficeXml, element: OfficeElement, storage: PagedStorage, signal: AbortSignal, offset: number): Promise<SofficeSnapshot> {
   const record = new Uint8Array(120), view = new DataView(record.buffer);
   record[90] = 128; view.setFloat64(0, offset);
+  let paragraphCount = 0;
+  for await (const ignoredParagraph of index.elements(element.open + 1, element.end, ["p"], true)) paragraphCount++;
+  const paragraphSpans = storage.allocate(paragraphCount * 16);
+  view.setFloat64(64, paragraphSpans); view.setFloat64(72, paragraphCount * 16);
   for (const [name, slot] of [["creator", 32], ["date", 48], ["p", 96]] as const) {
     let position = storage.allocate(0), size = 0, paragraphs = 0;
     const append = async (bytes: Uint8Array) => { signal.throwIfAborted(); await storage.append(bytes); size += bytes.length; };
     for await (const part of index.elements(element.open + 1, element.end, [name], true)) {
       if (name === "p" && paragraphs++) await append(Uint8Array.of(10));
+      const paragraphStart = size;
       for (let at = part.open + 1; at < part.end; at++) {
         const token = await index.token(at);
         if (token.kind === "text" || token.kind === "cdata") {
@@ -36,6 +41,11 @@ export async function retainOdtComment(index: OfficeXml, element: OfficeElement,
             for (let used = 0; used < count; used += spaces.length) { await yieldTurn(signal); await append(spaces.subarray(0, Math.min(spaces.length, count - used))); }
           }
         }
+      }
+      if (name === "p") {
+        const bytes = new Uint8Array(16), span = new DataView(bytes.buffer);
+        span.setFloat64(0, position + paragraphStart); span.setFloat64(8, size - paragraphStart);
+        await storage.write(paragraphSpans + (paragraphs - 1) * 16, bytes);
       }
     }
     if (name === "date" && size && size <= 64) {

@@ -6,6 +6,7 @@ import type { SofficeSnapshot } from "./retained-input.js";
 export interface RetainedComment {
   offset: number;
   contents: SofficeSnapshot;
+  paragraphs?: SofficeSnapshot;
   author: SofficeSnapshot;
   date: SofficeSnapshot;
 }

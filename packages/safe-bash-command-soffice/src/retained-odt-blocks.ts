@@ -1344,6 +1344,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       for (let at = styles.size - 240; at >= 0; at -= 120) {
         await yieldTurn(signal);
         const bytes = new Uint8Array(await storage.read(styles.position + at, 120)), view = new DataView(bytes.buffer);
+        if (bytes[90]! & 128) continue;
         const start = view.getFloat64(0);
         if (start > last - 1) { styles = {...styles, size: styles.size - 120}; continue; }
         if (start + view.getFloat64(8) > last - 1) {

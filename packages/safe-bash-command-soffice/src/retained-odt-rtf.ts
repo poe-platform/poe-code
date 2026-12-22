@@ -1,3 +1,4 @@
+import { writeRtfComment } from "./retained-rtf-comments.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
 import { rtfNoteParagraphs } from "./retained-rtf-notes.js";
 import { odtExportLineSpacing } from "./retained-odt-spacing.js";
@@ -70,15 +71,22 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     }
     await append("}");
   };
-  const styledText = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, skip = 0, images?: ReturnType<NonNullable<RetainedTable["images"]>>, notes: FootnoteLine[] = []) => {
+  const styledText = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, skip = 0, images?: ReturnType<NonNullable<RetainedTable["images"]>>, notes: FootnoteLine[] = [], comments?: ReturnType<NonNullable<RetainedTextBlocks["comments"]>>) => {
     const bodies = notes.flatMap(note => typeof note === "string" || !note.content ? [] : [note.content]);
     let noteIndex = 0;
+    const annotations = comments?.[Symbol.asyncIterator]();
+    let nextComment = await annotations?.next();
     const pictures = images?.[Symbol.asyncIterator]();
     let nextPicture = await pictures?.next();
     const chunks = bytes[Symbol.asyncIterator](), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
     let chunk: Uint8Array = new Uint8Array(0), offset = 0, position = 0;
     const text = async (end: number, target = output) => {
       while (position < end) {
+        while (nextComment && !nextComment.done && nextComment.value.offset <= position) {
+          await escaped(decoder.decode());
+          await writeRtfComment(storage, signal, nextComment.value, append);
+          nextComment = await annotations!.next();
+        }
         while (nextPicture && !nextPicture.done && nextPicture.value.textOffset <= position) {
           await escaped(decoder.decode());
           await picture(nextPicture.value);
@@ -90,7 +98,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
           chunk = next.value; offset = 0;
           await yieldTurn(signal);
         }
-        const count = Math.min(chunk.length - offset, end - position, nextPicture && !nextPicture.done ? nextPicture.value.textOffset - position : Infinity);
+        const count = Math.min(chunk.length - offset, end - position, nextComment && !nextComment.done ? nextComment.value.offset - position : Infinity, nextPicture && !nextPicture.done ? nextPicture.value.textOffset - position : Infinity);
         const omitted = Math.min(count, Math.max(0, skip - position));
         await escaped(decoder.decode(chunk.subarray(offset + omitted, offset + count), {stream: true}), false, target);
         offset += count; position += count;
@@ -235,6 +243,11 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     if (uri) await append("}}");
     if (formText) await append("}}");
     await text(Infinity);
+    // Trailing ODT whitespace may be trimmed after its point was retained.
+    while (nextComment && !nextComment.done) {
+      await writeRtfComment(storage, signal, nextComment.value, append);
+      nextComment = await annotations!.next();
+    }
   };
   if (document.hasUnsupportedOdtTable) throw new Error("Unsupported ODT-to-RTF table structure");
   await append("{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff1");
@@ -436,7 +449,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
         await append("\n");
         for (let column = 0; column < cells; column++) {
           await append("{\\pard\\plain\\intbl\\f1\\fs24 ");
-          await styledText(table.streamCell(row, column), table.styles!(row, column), 0, table.images!(row, column));
+          await styledText(table.streamCell(row, column), table.styles!(row, column), 0, table.images!(row, column), [], table.comments?.(row, column));
           await append("\\cell}\n");
         }
         await append("\\row\n");
@@ -490,7 +503,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       const indent = await document.indent(snapshot, block);
       if (indent) await append(`\\li${Math.round(indent.left * 20)}\\ri${Math.round((indent.right ?? 0) * 20)}\\fi${Math.round(indent.firstLine * 20)} `);
     }
-    await styledText(document.streamBlock(snapshot, block), document.styles(snapshot, block), list?.bullet || list?.numbering ? encoder.encode(list.label).length : 0, undefined, await document.footnotes(snapshot, block));
+    await styledText(document.streamBlock(snapshot, block), document.styles(snapshot, block), list?.bullet || list?.numbering ? encoder.encode(list.label).length : 0, undefined, await document.footnotes(snapshot, block), document.comments?.(snapshot, block));
     await append("\\par}\n");
   }
   await append("}\n");

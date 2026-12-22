@@ -1,3 +1,4 @@
+import {writeRtfComment} from "./retained-rtf-comments.js";
 import { rtfNoteParagraphs } from "./retained-rtf-notes.js";
 import type {RetainedCommentMark} from "./retained-docx-comments.js";
 import { decodeJpegToStorage } from "@poe-code/image-ast";
@@ -198,37 +199,6 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     if ("alignment" in part && part.paragraphFont) await style(part.paragraphFont);
   await append("}\n");
   paragraphStyle = 0;
-  const commentText = async (span: SofficeSnapshot) => {
-    const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
-    for (let offset = 0; offset < span.size; offset += 16384) {
-      await yieldTurn(signal);
-      await append(escape(decoder.decode(await storage.read(span.position + offset, Math.min(16384, span.size - offset)), {stream: true})));
-    }
-    await append(escape(decoder.decode()));
-  };
-  const comment = async (mark: RetainedCommentMark) => {
-    if (mark.kind !== "point") await append(`{\\*\\atrf${mark.kind} ${mark.id}}`);
-    if (mark.kind === "start") return;
-    await append("{\\*\\atnid "); await commentText(mark.initials);
-    await append("}{\\*\\atnauthor "); await commentText(mark.author);
-    await append("}\\chatn{\\*\\annotation");
-    if (mark.kind === "end") await append(`{\\*\\atnref ${mark.id}}`);
-    if (mark.date.size === 17) {
-      const date = new TextDecoder().decode(await storage.read(mark.date.position, mark.date.size));
-      const year = Number(date.slice(2, 6)), month = Number(date.slice(6, 8)), day = Number(date.slice(8, 10));
-      const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
-      const packed = weekday << 29 | (year - 1900) << 20 | month << 16 | day << 11 | Number(date.slice(10, 12)) << 6 | Number(date.slice(12, 14));
-      await append(`{\\*\\atndate ${packed}}`);
-    }
-    await append("\\pard\\plain ");
-    for (let offset = 0; offset < mark.paragraphs.size; offset += 16) {
-      await yieldTurn(signal);
-      if (offset) await append("\\par ");
-      const bytes = await storage.read(mark.paragraphs.position + offset, 16), view = new DataView(bytes.buffer, bytes.byteOffset, 16);
-      await commentText({position: view.getFloat64(0), size: view.getFloat64(8)});
-    }
-    await append("}");
-  };
   const content = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, notes: FootnoteLine[] = [], marks?: AsyncIterable<RetainedCommentMark>) => {
     await append("{\\plain\\kerning0 ");
     const iterator = styles[Symbol.asyncIterator]();
@@ -292,7 +262,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     const advanceComments = async () => {
       while (mark && !mark.done && position >= mark.value.offset) {
         await text(decoder.decode());
-        await comment(mark.value);
+        await writeRtfComment(storage, signal, mark.value, append);
         mark = await markIterator!.next();
       }
     };

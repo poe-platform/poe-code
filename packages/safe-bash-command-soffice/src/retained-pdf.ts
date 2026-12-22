@@ -2510,7 +2510,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (pdf.tags && !hasInlineImages) await pdf.append(await pdf.tags.begin(outline?.level ?? (heading ? 1 : 0)));
       await pdf.append(`q\n${paint} rg\nBT\n/${heading ? "Heading" : "Body"} ${heading ? 18 : 11} Tf\n1 0 0 1 ${lineLeft + textOriginOffset} ${y} Tm\n`);
       const bodySelection = bodyFit && text instanceof RetainedOfficeBlocks && !!text.bodyTextOriginOffset
-        && text.bodyGlyphOriginOffset === undefined && !rtl && firstLine && end === count && !hasTab
+        && text.bodyGlyphOriginOffset === undefined && !rtl && !hasTab
         && (!shaped || !shaped.glyphs.some(glyph => glyph.rotation || (glyph.style?.horizontalScale ?? 100) !== 100)) && !hasInlineImages;
       const manualBreak = end < count && await words.get(BigInt(end * 9 + 1)) === 0n;
       // SwTextMargin::GetLineWidth includes the right endpoint; CalcNewBlock
@@ -4007,7 +4007,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const owner = [precedingStyle, style && !style.done ? style.value : undefined, followingStyle && !followingStyle.done ? followingStyle.value : undefined]
           .find(active => active && active.start <= breakOffset && active.start + active.length > breakOffset);
         if (owner?.uri?.position === link.uri.position && owner.uri.size === link.uri.size)
-          link.right = Math.round((columnLeft() + contentWidth) * 20) / 20 + 0.057;
+          link.right = Math.round((columnLeft() + contentWidth) * 20) / 20 + (bodySelection && !shaped ? 0 : 0.057);
       }
       await finishLink();
       if (first === end) await pdf.append("() Tj\n");

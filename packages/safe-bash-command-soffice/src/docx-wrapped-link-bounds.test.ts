@@ -7,10 +7,11 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, runSofficeCliSync} from "./index.js";
 import reference from "./fixtures/docx-wrapped-link-bounds/reference.json" with {type: "json"};
 
-// Actual Matbee 2.7.2 / LibreOffice WASM 24.8.8 continuation right edges.
-// The other three edges and partial final lines retain baseline geometry.
+// Actual Matbee 2.7.2 / LibreOffice WASM 24.8.8 logical selection rectangles.
+// Equal-width middle lines share a reference annotation; record each visual
+// line within that band while preserving our independent per-line objects.
 for (const route of ["command", "sync"] as const) for (const expected of reference)
-it(`extends only continued DOCX link right edges (${expected.id}, ${route})`, async () => {
+it(`preserves recorded wrapped DOCX link selection bounds (${expected.id}, ${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-wrapped-link-bounds/${expected.id}.docx`, import.meta.url)));
   const original = input.slice(), fs = createMemoryFuseFileSystem(), files = new Map([["/input.docx", input]]);
   try {
@@ -24,15 +25,15 @@ it(`extends only continued DOCX link right edges (${expected.id}, ${route})`, as
     assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
     assert.deepEqual(route === "sync" ? files.get("/input.docx") : await readFuseFile(fs, "/input.docx"), original);
     const pdf = PdfDocument.load(route === "sync" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
-    assert.equal(pdf.pageCount, expected.baseline[route].length);
+    assert.equal(pdf.pageCount, expected.pages.length);
     for (let page = 0; page < pdf.pageCount; page++) {
       const links = [...pdf.getPage(page).evaluateDisplayList().annotations].sort((a, b) => b.rect[3] - a.rect[3] || a.rect[0] - b.rect[0]);
-      const baseline = expected.baseline[route][page]!;
+      const baseline = expected.pages[page]!;
       assert.equal(links.length, baseline.length);
       for (const [index, link] of links.entries()) {
         assert.equal(link.uri, baseline[index]!.uri);
         for (const [edge, value] of link.rect.entries()) {
-          const wanted = page === 0 && edge === 2 && expected.continued.includes(index) ? expected.right : baseline[index]!.rect[edge]!;
+          const wanted = baseline[index]!.rect[edge]!;
           assert.ok(Math.abs(value - wanted) < 0.001, `page ${page}, annotation ${index}, edge ${edge}: ${value} vs ${wanted}`);
         }
       }

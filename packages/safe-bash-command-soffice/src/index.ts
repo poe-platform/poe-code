@@ -2711,11 +2711,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const line = next.value!;
         const lastLine = flowingColumns ? wrappedComplete : lineIndex === lines.length - 1;
         const {start, end, shaped, equations, ascent, descent, natural, fontHeight, gaps, spacingWidth, wordSpacing, alignmentWidth, extraAbove, leading, advance, border, borderHeight, baselineOffset, lineNeeded} = measureLine(line, lineIndex, offset, lastLine);
-        // Ordinary DOCX single-line selections use the logical line box.
-        // Other stories and wrapped continuations retain their geometry.
-        const bodySelection = bodyFit && !!bodyTextOriginOffset && !rtf && !odtFonts
-          && block.direction !== "rtl" && lineIndex === 0 && lastLine && !hasTab
-          && styles.every(style => !style.image && !style.math && !style.rotation && (style.horizontalScale ?? 100) === 100);
+        // Ordinary DOCX selections use each visual line's logical box.
+        // Other stories retain their existing geometry.
+        const bodySelection = bodyContinuation && !hasTab;
         // CalcFrameRects extends a selected line break to the text frame,
         // independently of the paragraph's right indent and painted glyphs.
         let continuationUri: string | undefined;
@@ -3952,7 +3950,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           finishStrike();
           finishJoinedUnderline();
           finishPatternUnderline();
-          if (link && link.uri === continuationUri) link.right = Math.round((left() + contentWidth()) * 20) / 20 + 0.057;
+          if (link && link.uri === continuationUri) link.right = Math.round((left() + contentWidth()) * 20) / 20 + (bodySelection ? 0 : 0.057);
           finishLink();
         }
         tags?.add(page, blockIndex, block.outline?.level ?? (heading ? 1 : 0), contentStart);

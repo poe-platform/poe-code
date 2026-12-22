@@ -56,6 +56,67 @@ for (const sync of [false, true]) {
   }
 }
 
+// FFmpeg 7.0.2 rejects MOV float32 lpcm with status 183 and an empty file,
+// accepts fl32, and normalizes PCM16 lpcm to sowt, for each tag spelling.
+for (const [codec, tags, valid] of [
+  ["pcm_f32le", ["lpcm", "1835233388", "0x6d63706c", "015530670154"], false],
+  ["pcm_f32le", ["fl32", "842230886", "0x32336c66", "06214666146"], true],
+  ["pcm_f32le", ["sowt"], false],
+  ["pcm_s16le", ["lpcm", "1835233388", "0x6d63706c", "015530670154"], true]
+] as const) {
+  for (const tag of tags) {
+    it(`validates MOV ${codec} tag ${tag} before writing media`, async () => {
+      const pcm = Buffer.alloc(128);
+      for (let i = 0; i < 64; i++) pcm.writeInt16LE((i % 17 - 8) * 3072, i * 2);
+      const volume = Volume.fromJSON({ "/in": pcm, "/out": "old" });
+      let stderr = "";
+      const result = await executeWithVolume(createFfmpegCommand(), {
+        args: ["-v", "error", "-y", "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/in",
+          "-c:a", codec, "-tag:a", tag, "-f", "mov", "/out"],
+        cwd: "/", env: {}, signal: new AbortController().signal,
+        stdin: (async function* () {})(), stdout: { async write() {} },
+        stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
+      } as never, volume);
+      assert.equal(result.exitCode, valid ? 0 : 183, stderr);
+      assert.deepEqual(volume.readFileSync("/in"), pcm);
+      const bytes = volume.readFileSync("/out") as Buffer;
+      if (!valid) {
+        assert.equal(bytes.length, 0);
+        assert.ok(stderr.includes(`Tag ${tag} incompatible with output codec ${codec}`));
+      } else {
+        assert.ok(bytes.length > 0);
+        if (codec === "pcm_s16le") {
+          const track = parseMp4(bytes, { decodeAudio: false }).tracks[0]!;
+          assert.equal(track.codecDescriptions[0]!.formatFourCC, "sowt");
+          assert.deepEqual(Buffer.concat(track.samples.map(sample => sample.data)), pcm);
+        }
+      }
+    });
+  }
+}
+
+for (const limits of [{ maxCpuMs: 0 }, { maxMemoryBytes: 64 }]) {
+  it(`bounds MOV tag processing with ${Object.keys(limits)[0]}`, async t => {
+    let now = 0;
+    t.mock.method(Date, "now", () => now++);
+    const volume = Volume.fromJSON({ "/in": Buffer.alloc(128) });
+    let stderr = "";
+    const execution = executeWithVolume(createFfmpegCommand({ limits }), {
+      args: ["-v", "error", "-y", "-f", "s16le", "-ar", "8000", "-ac", "1", "-i", "/in",
+        "-c:a", "pcm_f32le", "-tag:a", "lpcm", "-f", "mov", "/out"],
+      cwd: "/", env: {}, signal: new AbortController().signal,
+      stdin: (async function* () {})(), stdout: { async write() {} },
+      stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
+    } as never, volume);
+    if ("maxCpuMs" in limits) await assert.rejects(execution, { limitName: "maxCpuMs" });
+    else {
+      assert.notEqual((await execution).exitCode, 0);
+      assert.ok(stderr.includes("maxMemoryBytes"), stderr);
+    }
+    assert.ok(!volume.existsSync("/out") || volume.statSync("/out").size === 0);
+  });
+}
+
 for (const [codec, tag, expected] of [["pcm_f32le", "3", 0], ["pcm_f32le", "1", 183]] as const) {
   it(`validates tag ${tag} against output encoder ${codec}`, async () => {
     const volume = Volume.fromJSON({});

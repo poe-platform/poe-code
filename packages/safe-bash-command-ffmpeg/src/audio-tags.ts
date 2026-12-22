@@ -14,7 +14,7 @@ const movTags: Readonly<Record<string, readonly string[]>> = {
   pcm_u8: ["raw "], pcm_s8: ["sowt"], pcm_s16le: ["sowt", "lpcm"], pcm_s16be: ["twos", "lpcm"],
   pcm_s24le: ["in24", "lpcm"], pcm_s24be: ["in24", "lpcm"],
   pcm_s32le: ["in32", "lpcm"], pcm_s32be: ["in32", "lpcm"],
-  pcm_f32le: ["fl32", "lpcm"], pcm_f32be: ["fl32", "lpcm"],
+  pcm_f32le: ["fl32"], pcm_f32be: ["fl32", "lpcm"],
   pcm_f64le: ["fl64", "lpcm"], pcm_f64be: ["fl64", "lpcm"],
   pcm_mulaw: ["ulaw"], pcm_alaw: ["alaw"], adpcm_ima_qt: ["ima4"]
 };

@@ -12228,7 +12228,8 @@ export class Runtime {
         ? trapReturnStatuses.get(state.extensions) ?? state.status
         : command === "exit" && state.extensions?.exiting ? state.extensions.exitStatus ?? state.status : state.status;
       const status = operand === undefined ? implicitStatus : Number((value % 256n + 256n) % 256n);
-      throw completedExit(status, command, 1, state.status);
+      // Successful exit/return transfer control without replacing the preceding PIPESTATUS.
+      throw new Flow(command, status, 1, state.status);
     }
     if (command === "break" || command === "continue") {
       if (args[0] === "--help") {

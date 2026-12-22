@@ -496,14 +496,15 @@ function* tokenizeBc(source: string, standard: boolean, tokens: Token[], line = 
   }
 }
 
-type Expr =
+type Expr = (
   | { kind: "num"; raw: string }
   | { kind: "array"; name: string }
   | { kind: "var"; name: string; index?: Expr }
   | { kind: "unary"; op: string; arg: Expr; prefix: boolean }
   | { kind: "binary"; op: string; left: Expr; right: Expr }
-  | { kind: "assign"; parenthesized?: boolean; op: string; target: { name: string; index?: Expr }; right: Expr }
-  | { kind: "call"; name: string; args: Expr[] };
+  | { kind: "assign"; op: string; target: { name: string; index?: Expr }; right: Expr }
+  | { kind: "call"; name: string; args: Expr[] }
+) & { suppressOutput?: boolean };
 
 type StringLiteral = { kind: "str"; value: string };
 
@@ -833,7 +834,7 @@ class BcParser {
       if (left.kind !== "var") throw new SyntaxError("invalid assignment target");
       await this.next();
       const right = await this.parseAssign();
-      return { kind: "assign", op: (t.value ?? ""), target: { name: ("name" in left ? left.name : ""), ...(left.index ? { index: left.index } : {}) }, right };
+      return { kind: "assign", suppressOutput: true, op: (t.value ?? ""), target: { name: ("name" in left ? left.name : ""), ...(left.index ? { index: left.index } : {}) }, right };
     }
     return left;
   }
@@ -842,7 +843,8 @@ class BcParser {
     let left = await this.parseAnd();
     while ((await this.peek())?.type === "op" && (await this.peek())?.value === "||") {
       const op = (await this.next())!.value as string;
-      left = { kind: "binary", op, left, right: await this.parseAnd() };
+      const right = await this.parseAnd();
+      left = { kind: "binary", op, left, right, suppressOutput: left.suppressOutput === true && right.suppressOutput === true };
     }
     return left;
   }
@@ -851,7 +853,8 @@ class BcParser {
     let left = await this.parseRel();
     while ((await this.peek())?.type === "op" && (await this.peek())?.value === "&&") {
       const op = (await this.next())!.value as string;
-      left = { kind: "binary", op, left, right: await this.parseRel() };
+      const right = await this.parseRel();
+      left = { kind: "binary", op, left, right, suppressOutput: left.suppressOutput === true && right.suppressOutput === true };
     }
     return left;
   }
@@ -897,7 +900,8 @@ class BcParser {
     const t = await this.peek();
     if (t?.type === "op" && ["-", "+", "!", "++", "--"].includes((t.value ?? ""))) {
       await this.next();
-      return { kind: "unary", op: (t.value ?? ""), arg: t.value === "!" ? await this.parseRel() : await this.parseUnary(), prefix: true };
+      const arg = t.value === "!" ? await this.parseRel() : await this.parseUnary();
+      return { kind: "unary", op: (t.value ?? ""), arg, prefix: true, suppressOutput: t.value === "!" && arg.suppressOutput === true };
     }
     return await this.parsePostfix();
   }
@@ -920,7 +924,7 @@ class BcParser {
     if (t.type === "punct" && (t.value ?? "") === "(") {
       const expr = await this.parseExpr();
       if (!(await this.matchPunct(")"))) throw new SyntaxError("expected ')'");
-      return expr.kind === "assign" ? { ...expr, parenthesized: true } : expr;
+      return { ...expr, suppressOutput: false };
     }
     if (t.type === "id") {
       if (await this.matchPunct("(")) {
@@ -1486,7 +1490,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
         case "expr": {
           const val = await evalExpr(stmt.expr, true);
           if (val === undefined) return;
-          if (stmt.expr.kind !== "assign" || stmt.expr.parenthesized) {
+          if (!stmt.expr.suppressOutput) {
             last = val;
             appendNumber(val);
             appendOutput("\n");

@@ -630,6 +630,42 @@ test("bc prints parenthesized assignments but suppresses bare assignments", asyn
   });
 });
 
+// Recorded GNU bc 1.07.1 output, including evaluated and skipped right operands.
+for (const [program, stdout] of [
+  ["x=2;y=0;x=1&&y=4;x;y", "1\n4\n"],
+  ["x=2;y=0;x=0&&y=4;x;y", "0\n0\n"],
+  ["x=2;y=0;x=1||y=4;x;y", "1\n0\n"],
+  ["x=2;y=0;x=0||y=4;x;y", "0\n4\n"],
+  ["x=2;y=0;x+=1&&y+=4;x;y", "3\n4\n"],
+  ["x=2;y=0;x-=2||y+=4;x;y", "0\n4\n"],
+  ["x=2;y=0;x=1&&!y=4;x;y", "1\n4\n"],
+  ["x=2;y=0;x=0||!y=4;x;y", "0\n4\n"],
+  ["i=0;a[i++]=1&&a[i++]=4;i;a[0];a[1]", "2\n1\n4\n"],
+  ["i=0;a[i++]=0||a[i++]=4;i;a[0];a[1]", "2\n0\n4\n"],
+  ["i=0;a[i++]=0&&a[i++]=4;i;a[0];a[1]", "1\n0\n0\n"],
+  ["i=0;a[i++]=1||a[i++]=4;i;a[0];a[1]", "1\n1\n0\n"],
+  ["x=1&&(y=4);x;y", "1\n1\n4\n"],
+  ["(x=1)&&y=4;x;y", "1\n1\n4\n"],
+  ["x=0||(y=4);x;y", "1\n0\n4\n"],
+  ["(x=0)||y=4;x;y", "1\n0\n4\n"],
+  ["x=1&&0;x", "0\n1\n"],
+  ["x=0||1;x", "1\n0\n"],
+  ["0&&y=4;y", "0\n0\n"],
+  ["1||y=4;y", "1\n0\n"],
+  ["x=1&&y=4&&z=5;x;y;z", "1\n4\n5\n"],
+  ["x=0||y=0||z=5;x;y;z", "0\n0\n5\n"],
+  ["(x=1&&y=4);x;y", "1\n1\n4\n"],
+  ["x=1&&(y=4&&z=5);x;y;z", "1\n1\n4\n5\n"],
+  ["!x=0&&y=4;x;y", "0\n4\n"],
+  ["!x=1;x;(!x=1)", "1\n0\n"],
+  ["9\nx=1&&y=4;last", "9\n9\n"],
+  ["print x=1&&y=4; x;y", "11\n4\n"],
+] as const) {
+  test(`bc preserves logical assignment printability: ${program}`, async () => {
+    assert.deepEqual(await evaluate(program + "\n"), { exitCode: 0, stdout, stderr: "" });
+  });
+}
+
 for (const [program, expected] of [
   ['x=1; (++x)+sqrt(4); x', '4\n2\n'],
   ['x=1; (x+=10)+a[0]; x', '11\n11\n'],

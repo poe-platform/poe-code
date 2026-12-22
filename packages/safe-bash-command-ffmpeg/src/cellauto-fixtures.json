@@ -1,0 +1,497 @@
+[
+  {
+    "name": "16x8/cellauto-full",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "cellauto=size=16x8:rate=4:random_fill_ratio=1:random_seed=42:rule=110:start_full=0",
+      "-frames:v",
+      "4",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "limits": {
+      "maxFrames": 8,
+      "maxPixelsPerFrame": 512,
+      "maxOutputBytes": 8192,
+      "maxCpuMs": 2000,
+      "maxMemoryBytes": 8388608
+    },
+    "sha256": "4033772fe0e86232bb8479db5e83c5f5e22afddb9a6d1a71e0c43b98f3a11f28",
+    "lit": [
+      16,
+      16,
+      16,
+      16
+    ]
+  },
+  {
+    "name": "16x8/cellauto-quarter",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "cellauto=size=16x8:rate=4:random_fill_ratio=0.25:random_seed=42:rule=110:start_full=0",
+      "-frames:v",
+      "4",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "limits": {
+      "maxFrames": 8,
+      "maxPixelsPerFrame": 512,
+      "maxOutputBytes": 8192,
+      "maxCpuMs": 2000,
+      "maxMemoryBytes": 8388608
+    },
+    "sha256": "75febb72324360928305948433ad4828fd7ba44ff3dbf4a1a57ca8e46e1d1e43",
+    "lit": [
+      5,
+      13,
+      19,
+      29
+    ]
+  },
+  {
+    "name": "16x8/cellauto-half",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "cellauto=size=16x8:rate=4:random_fill_ratio=0.5:random_seed=42:rule=110:start_full=0",
+      "-frames:v",
+      "4",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "limits": {
+      "maxFrames": 8,
+      "maxPixelsPerFrame": 512,
+      "maxOutputBytes": 8192,
+      "maxCpuMs": 2000,
+      "maxMemoryBytes": 8388608
+    },
+    "sha256": "5f612023a21f59a6aea38784151fdac921437e023deb628d196c03b4486b54a2",
+    "lit": [
+      10,
+      16,
+      24,
+      35
+    ]
+  },
+  {
+    "name": "16x8/cellauto-alternate",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "cellauto=size=16x8:rate=4:random_fill_ratio=0.5:random_seed=77:rule=110:start_full=0",
+      "-frames:v",
+      "4",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "limits": {
+      "maxFrames": 8,
+      "maxPixelsPerFrame": 512,
+      "maxOutputBytes": 8192,
+      "maxCpuMs": 2000,
+      "maxMemoryBytes": 8388608
+    },
+    "sha256": "c4734a69348d8a469558bd229486dd6739e0e47e7b73c1dcb74e335a712b0755",
+    "lit": [
+      10,
+      20,
+      31,
+      42
+    ]
+  },
+  {
+    "name": "16x8/cellauto-short",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "cellauto=size=16x8:rate=4:ratio=0.5:seed=42:rule=110:start_full=0",
+      "-frames:v",
+      "4",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "limits": {
+      "maxFrames": 8,
+      "maxPixelsPerFrame": 512,
+      "maxOutputBytes": 8192,
+      "maxCpuMs": 2000,
+      "maxMemoryBytes": 8388608
+    },
+    "sha256": "5f612023a21f59a6aea38784151fdac921437e023deb628d196c03b4486b54a2",
+    "lit": [
+      10,
+      16,
+      24,
+      35
+    ]
+  },
+  {
+    "name": "24x12/cellauto-full",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "cellauto=size=24x12:rate=4:random_fill_ratio=1:random_seed=42:rule=110:start_full=0",
+      "-frames:v",
+      "4",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "limits": {
+      "maxFrames": 8,
+      "maxPixelsPerFrame": 512,
+      "maxOutputBytes": 8192,
+      "maxCpuMs": 2000,
+      "maxMemoryBytes": 8388608
+    },
+    "sha256": "f95524f143b9c3551b51fe0e9099e6575dbbeed068ebc4eb7d4529893ceff9fa",
+    "lit": [
+      24,
+      24,
+      24,
+      24
+    ]
+  },
+  {
+    "name": "24x12/cellauto-quarter",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "cellauto=size=24x12:rate=4:random_fill_ratio=0.25:random_seed=42:rule=110:start_full=0",
+      "-frames:v",
+      "4",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "limits": {
+      "maxFrames": 8,
+      "maxPixelsPerFrame": 512,
+      "maxOutputBytes": 8192,
+      "maxCpuMs": 2000,
+      "maxMemoryBytes": 8388608
+    },
+    "sha256": "b20d5f6eb48d364bd93f103b1cc6921ecf5be081413c9c1095f290894b5721f0",
+    "lit": [
+      6,
+      16,
+      25,
+      38
+    ]
+  },
+  {
+    "name": "24x12/cellauto-half",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "cellauto=size=24x12:rate=4:random_fill_ratio=0.5:random_seed=42:rule=110:start_full=0",
+      "-frames:v",
+      "4",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "limits": {
+      "maxFrames": 8,
+      "maxPixelsPerFrame": 512,
+      "maxOutputBytes": 8192,
+      "maxCpuMs": 2000,
+      "maxMemoryBytes": 8388608
+    },
+    "sha256": "08ec7209bbb32db3df9cca562a8a3c2fa9621f236611a36d93822f01099290a7",
+    "lit": [
+      11,
+      21,
+      35,
+      52
+    ]
+  },
+  {
+    "name": "24x12/cellauto-alternate",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "cellauto=size=24x12:rate=4:random_fill_ratio=0.5:random_seed=77:rule=110:start_full=0",
+      "-frames:v",
+      "4",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "limits": {
+      "maxFrames": 8,
+      "maxPixelsPerFrame": 512,
+      "maxOutputBytes": 8192,
+      "maxCpuMs": 2000,
+      "maxMemoryBytes": 8388608
+    },
+    "sha256": "a592544d6da06a4f5df79e3ffb748ebe9f3c21eb23a56ea4048634e3d457e7d8",
+    "lit": [
+      13,
+      29,
+      45,
+      56
+    ]
+  },
+  {
+    "name": "24x12/cellauto-short",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "cellauto=size=24x12:rate=4:ratio=0.5:seed=42:rule=110:start_full=0",
+      "-frames:v",
+      "4",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "limits": {
+      "maxFrames": 8,
+      "maxPixelsPerFrame": 512,
+      "maxOutputBytes": 8192,
+      "maxCpuMs": 2000,
+      "maxMemoryBytes": 8388608
+    },
+    "sha256": "08ec7209bbb32db3df9cca562a8a3c2fa9621f236611a36d93822f01099290a7",
+    "lit": [
+      11,
+      21,
+      35,
+      52
+    ]
+  },
+  {
+    "name": "32x16/cellauto-full",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "cellauto=size=32x16:rate=4:random_fill_ratio=1:random_seed=42:rule=110:start_full=0",
+      "-frames:v",
+      "4",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "limits": {
+      "maxFrames": 8,
+      "maxPixelsPerFrame": 512,
+      "maxOutputBytes": 8192,
+      "maxCpuMs": 2000,
+      "maxMemoryBytes": 8388608
+    },
+    "sha256": "97b556666a4c6492933d9f76a5038e919473d6c1b054c1f7dcb0cb9848726c95",
+    "lit": [
+      32,
+      32,
+      32,
+      32
+    ]
+  },
+  {
+    "name": "32x16/cellauto-quarter",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "cellauto=size=32x16:rate=4:random_fill_ratio=0.25:random_seed=42:rule=110:start_full=0",
+      "-frames:v",
+      "4",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "limits": {
+      "maxFrames": 8,
+      "maxPixelsPerFrame": 512,
+      "maxOutputBytes": 8192,
+      "maxCpuMs": 2000,
+      "maxMemoryBytes": 8388608
+    },
+    "sha256": "417853351d6253953b2346b6642771c5139bab460bef77135ccdc38ea5037c55",
+    "lit": [
+      7,
+      18,
+      27,
+      40
+    ]
+  },
+  {
+    "name": "32x16/cellauto-half",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "cellauto=size=32x16:rate=4:random_fill_ratio=0.5:random_seed=42:rule=110:start_full=0",
+      "-frames:v",
+      "4",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "limits": {
+      "maxFrames": 8,
+      "maxPixelsPerFrame": 512,
+      "maxOutputBytes": 8192,
+      "maxCpuMs": 2000,
+      "maxMemoryBytes": 8388608
+    },
+    "sha256": "38e813f97c8ad6e3b2b7c9bddb2930ff83d46362898872ed9b3a2644bff8e06f",
+    "lit": [
+      13,
+      23,
+      37,
+      54
+    ]
+  },
+  {
+    "name": "32x16/cellauto-alternate",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "cellauto=size=32x16:rate=4:random_fill_ratio=0.5:random_seed=77:rule=110:start_full=0",
+      "-frames:v",
+      "4",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "limits": {
+      "maxFrames": 8,
+      "maxPixelsPerFrame": 512,
+      "maxOutputBytes": 8192,
+      "maxCpuMs": 2000,
+      "maxMemoryBytes": 8388608
+    },
+    "sha256": "661441519e3f1736f0ad5a59a8f2b2f599a3896e7f8c20dab063d82c9baefedb",
+    "lit": [
+      16,
+      37,
+      56,
+      69
+    ]
+  },
+  {
+    "name": "32x16/cellauto-short",
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "cellauto=size=32x16:rate=4:ratio=0.5:seed=42:rule=110:start_full=0",
+      "-frames:v",
+      "4",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "rawvideo",
+      "/out"
+    ],
+    "limits": {
+      "maxFrames": 8,
+      "maxPixelsPerFrame": 512,
+      "maxOutputBytes": 8192,
+      "maxCpuMs": 2000,
+      "maxMemoryBytes": 8388608
+    },
+    "sha256": "38e813f97c8ad6e3b2b7c9bddb2930ff83d46362898872ed9b3a2644bff8e06f",
+    "lit": [
+      13,
+      23,
+      37,
+      54
+    ]
+  }
+]

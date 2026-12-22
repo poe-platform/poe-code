@@ -1,3 +1,4 @@
+import { renderCellauto } from "./cellauto.js";
 import { graphmonitorFrames } from "./graphmonitor.js";
 import { openFileOutput } from "safe-bash-contracts/filesystem-output";
 import { colorspace } from "./colorspace.js";
@@ -924,7 +925,7 @@ function* lavfiSteps(
     };
   }
 
-  if (!["color", "testsrc", "testsrc2", "smptebars", "smptehdbars"].includes(filterName)) {
+  if (!["color", "testsrc", "testsrc2", "smptebars", "smptehdbars", "cellauto"].includes(filterName)) {
     throw new Error(`Unsupported lavfi source: ${filterName}`);
   }
 
@@ -984,7 +985,9 @@ function* lavfiSteps(
     (sourceFormat === "yuva420p" || sourceFormat === "pix_fmts=yuva420p")
     ? roundToEven(parseFilterExpression(kv.alpha ?? "255", "testsrc2", { min: 0, max: 255, default: 255 })) : 255;
   if (alpha < 0 || alpha > 255) throw new Error("testsrc2: alpha must be between 0 and 255");
-  for (let i = 0; i < frameCount; i++) {
+  if (filterName === "cellauto") {
+    frames.push(...yield* renderCellauto(width, height, frameCount, fps, kv, budget));
+  } else for (let i = 0; i < frameCount; i++) {
     yield;
     budget.recordFrame(width, height);
     if (filterName === "smptehdbars") {

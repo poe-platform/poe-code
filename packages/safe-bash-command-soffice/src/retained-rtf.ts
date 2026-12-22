@@ -175,7 +175,7 @@ export class RetainedRtfText {
       } else if (step.kind === "group-read") next = steps.next(Number(await groups.get(BigInt(step.index)) ?? 0n));
       else if (step.kind === "group-write") { await groups.set(BigInt(step.index), BigInt(step.value)); next = steps.next(); }
       else if (step.kind === "page-number-start") { pageNumberStart = step.value; next = steps.next(); }
-      else if (step.kind === "default-tab-stop" || step.kind === "tab-group" || step.kind === "tab-control" || step.kind === "tab-content") next = steps.next();
+      else if (step.kind === "default-tab-stop" || step.kind === "tab-group" || step.kind === "tab-control" || step.kind === "tab-content" || step.kind === "paragraph-style" || step.kind === "paragraph-style-select") next = steps.next();
       else if (step.kind === "margin") { margins[step.side] = step.value; next = steps.next(); }
       else if (step.kind === "page-size") {
         const at = BigInt(firstBlock * 3);

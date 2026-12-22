@@ -101,7 +101,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
       paragraphFormats.set('<style:paragraph-properties fo:break-before="page"/>', blankPageStyle);
     }
   }
-  let paragraph = 0, doubleUnderline: string | undefined, wordUnderline: string | undefined, waveUnderline: string | undefined, doubleStrike: string | undefined;
+  let paragraph = 0, bibliography = false, doubleUnderline: string | undefined, wordUnderline: string | undefined, waveUnderline: string | undefined, doubleStrike: string | undefined;
   for (const node of elements) {
     if (node.name === "table:table") {
       await yieldTurn(signal);
@@ -143,27 +143,28 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
     // emphasis and links may split a family across any number of output spans.
     let text = "", offset = 0, index = 0;
     const plainLinks = new Set<number>();
-    const runs: {end: number; family: string | undefined; size: string | undefined; color: string | undefined; autoKerning: string | undefined; underline: string | undefined; strike: string | undefined; highlight: string | undefined; pageField: string | undefined}[] = [];
-    const append = (value: string, family: string | undefined, size: string | undefined, color: string | undefined, autoKerning: string | undefined, underline: string | undefined, strike: string | undefined, highlight: string | undefined, pageField: string | undefined) => {
+    const runs: {end: number; family: string | undefined; size: string | undefined; color: string | undefined; autoKerning: string | undefined; underline: string | undefined; strike: string | undefined; highlight: string | undefined; pageField: string | undefined; citation: string | undefined}[] = [];
+    const append = (value: string, family: string | undefined, size: string | undefined, color: string | undefined, autoKerning: string | undefined, underline: string | undefined, strike: string | undefined, highlight: string | undefined, pageField: string | undefined, citation: string | undefined) => {
       if (!value) return;
       text += value;
       const previous = runs.at(-1);
-      if (!pageField && previous && previous.pageField === pageField && previous.family === family && previous.size === size && previous.color === color && previous.autoKerning === autoKerning && previous.underline === underline && previous.strike === strike && previous.highlight === highlight) previous.end = text.length;
-      else runs.push({end: text.length, family, size, color, autoKerning, underline, strike, highlight, pageField});
+      if (!pageField && previous && previous.pageField === pageField && previous.family === family && previous.size === size && previous.color === color && previous.autoKerning === autoKerning && previous.underline === underline && previous.strike === strike && previous.highlight === highlight && previous.citation === citation) previous.end = text.length;
+      else runs.push({end: text.length, family, size, color, autoKerning, underline, strike, highlight, pageField, citation});
     };
-    const read = (inlines: readonly Inline[], family?: string, size?: string, color?: string, autoKerning?: string, underline?: string, strike?: string, highlight?: string, pageField?: string) => {
+    const read = (inlines: readonly Inline[], family?: string, size?: string, color?: string, autoKerning?: string, underline?: string, strike?: string, highlight?: string, pageField?: string, citation?: string) => {
       for (const inline of inlines) {
-        if (inline.t === "Str") append(inline.c, family, size, color, autoKerning, underline, strike, highlight, pageField);
-        else if (inline.t === "Space" || inline.t === "SoftBreak") append(" ", family, size, color, autoKerning, underline, strike, highlight, pageField);
-        else if (inline.t === "LineBreak") append("\n", family, size, color, autoKerning, underline, strike, highlight, pageField);
-        else if (inline.t === "Span") read(inline.c[1], inline.c[0][2].find(([name]) => name === "data-rtf-font-family")?.[1] ?? family, inline.c[0][2].find(([name]) => name === "data-rtf-font-size")?.[1] ?? size, inline.c[0][2].find(([name]) => name === "data-rtf-color")?.[1] ?? color, inline.c[0][2].find(([name]) => name === "data-rtf-auto-kerning")?.[1] ?? autoKerning, inline.c[0][2].find(([name]) => name === "data-rtf-underline")?.[1] ?? underline, inline.c[0][2].find(([name]) => name === "data-rtf-strike")?.[1] ?? strike, inline.c[0][2].find(([name]) => name === "data-rtf-highlight")?.[1] ?? highlight, inline.c[0][2].find(([name]) => name === "data-rtf-page-field")?.[1] ?? pageField);
+        if (inline.t === "Str") append(inline.c, family, size, color, autoKerning, underline, strike, highlight, pageField, citation);
+        else if (inline.t === "Space" || inline.t === "SoftBreak") append(" ", family, size, color, autoKerning, underline, strike, highlight, pageField, citation);
+        else if (inline.t === "LineBreak") append("\n", family, size, color, autoKerning, underline, strike, highlight, pageField, citation);
+        else if (inline.t === "Span") read(inline.c[1], inline.c[0][2].find(([name]) => name === "data-rtf-font-family")?.[1] ?? family, inline.c[0][2].find(([name]) => name === "data-rtf-font-size")?.[1] ?? size, inline.c[0][2].find(([name]) => name === "data-rtf-color")?.[1] ?? color, inline.c[0][2].find(([name]) => name === "data-rtf-auto-kerning")?.[1] ?? autoKerning, inline.c[0][2].find(([name]) => name === "data-rtf-underline")?.[1] ?? underline, inline.c[0][2].find(([name]) => name === "data-rtf-strike")?.[1] ?? strike, inline.c[0][2].find(([name]) => name === "data-rtf-highlight")?.[1] ?? highlight, inline.c[0][2].find(([name]) => name === "data-rtf-page-field")?.[1] ?? pageField, citation);
         else if (inline.t === "Link" || inline.t === "Cite") {
           if (inline.t === "Link" && (inline.c[2][0].startsWith("https://") || inline.c[2][0].startsWith("http://")) &&
               (!color || color === "auto" || color === "#000000") && !underline && !strike && !highlight && unstyled(inline.c[1])) plainLinks.add(text.length);
-          read(inline.c[1], family, size, color, autoKerning, underline, strike, highlight, pageField);
+          read(inline.c[1], family, size, color, autoKerning, underline, strike, highlight, pageField,
+            inline.t === "Link" && inline.c[0][2].some(([name, value]) => name === "data-rtf-citation" && value === "true") ? inline.c[2][0] : citation);
         }
-        else if (inline.t === "Strong" || inline.t === "Emph" || inline.t === "Underline" || inline.t === "Strikeout" || inline.t === "Superscript" || inline.t === "Subscript" || inline.t === "SmallCaps") read(inline.c, family, size, color, autoKerning, underline, strike, highlight, pageField);
-        else if (inline.t === "Code") append(inline.c[1], family, size, color, autoKerning, underline, strike, highlight, pageField);
+        else if (inline.t === "Strong" || inline.t === "Emph" || inline.t === "Underline" || inline.t === "Strikeout" || inline.t === "Superscript" || inline.t === "Subscript" || inline.t === "SmallCaps") read(inline.c, family, size, color, autoKerning, underline, strike, highlight, pageField, citation);
+        else if (inline.t === "Code") append(inline.c[1], family, size, color, autoKerning, underline, strike, highlight, pageField, citation);
         else if (inline.t !== "Image") throw new Error(`Unsupported RTF ODT inline: ${inline.t}`);
       }
     };
@@ -281,21 +282,26 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
       }
       if (element.name === "text:line-break") return styled("\n", serialize(element));
       if (element.name === "text:tab") return styled("\t", serialize(element));
+      while (runs[index] && runs[index]!.end <= offset) index++;
+      const first = offset, firstRun = index, citation = runs[index]?.citation;
       const start = offset;
       const content = element.content.map(child => child.kind === "element" ? render(child) : child.kind === "text" ? styled(child.text) : "").join("");
-      // Keep a citation's styled cache together while transporting it through HTML.
       const href = element.name === "text:a" && element.attributes.find(attribute => attribute.name === "xlink:href")?.value;
-      if (href && href.startsWith("rtf-citation:")) {
-        const [, blockIndex, styleIndex] = href.split(":"), block = blocks[Number(blockIndex)];
-        const style = block?.styles?.[Number(styleIndex)], field = style?.documentField;
-        if (href !== `rtf-citation:${Number(blockIndex)}:${Number(styleIndex)}` || field?.name !== "bibliography-mark") throw new Error("Invalid RTF ODT citation");
+      if (element.name === "text:a" && citation && element.attributes.some(attribute => attribute.name === "xlink:href" && attribute.value === citation)) {
+        signal.throwIfAborted();
+        const [prefix, blockIndex, styleIndex, row, column] = citation.split(":");
+        const block = blocks[Number(blockIndex)], cell = row !== undefined && column !== undefined;
+        const sourceStyles = cell ? block?.cellStyles?.[Number(row)]?.[Number(column)] : block?.styles;
+        const value = cell ? block?.rows?.[Number(row)]?.[Number(column)] : block?.text;
+        const style = sourceStyles?.[Number(styleIndex)], field = style?.documentField;
+        if (prefix !== "rtf-citation" || citation !== `rtf-citation:${Number(blockIndex)}:${Number(styleIndex)}${cell ? `:${Number(row)}:${Number(column)}` : ""}` || block?.kind !== (cell ? "table" : "paragraph") || value === undefined || field?.name !== "bibliography-mark") throw new Error("Unsupported RTF ODT citation carrier");
         let end = style!.end;
-        for (let index = Number(styleIndex) + 1; index < block!.styles!.length; index++) {
-          const next = block!.styles![index]!;
-          if (next.start !== end || next.documentField?.id !== field.id) break;
-          end = next.end;
-        }
-        return `<text:bibliography-mark text:identifier="${escape(field.identifier ?? "")}" text:bibliography-type="article" text:title="${escape(block!.text!.slice(style!.start, end))}">${content}</text:bibliography-mark>`;
+        for (let at = Number(styleIndex) + 1; at < sourceStyles!.length && sourceStyles![at]!.documentField === field && sourceStyles![at]!.start === end; at++) end = sourceStyles![at]!.end;
+        const cache = value.slice(style!.start, end);
+        if (offset - first !== cache.length || text.slice(first, offset) !== cache) throw new Error("RTF ODT citation cache mismatch");
+        if (firstRun !== index || runs[firstRun]?.end !== offset) throw new Error("RTF ODT citation boundary mismatch");
+        bibliography = true; offset = first; index = firstRun;
+        return styled(cache, `<text:bibliography-mark text:identifier="${escape(field.identifier).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;")}" text:bibliography-type="article" text:title="${escape(cache).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;")}">${content}</text:bibliography-mark>`);
       }
       if (href && plainLinks.has(start)) {
         if (!plainLink) {
@@ -328,7 +334,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   const sized = width !== undefined && height !== undefined && (width !== 612 || height !== 792);
   const margins = pageSize?.margins;
   const margined = margins !== undefined && (["left", "right", "top", "bottom"] as const).some(side => Math.round(margins[side] * 2540 / 72) !== 2000);
-  const formatted = families.size || sizes.size || colors.size || highlights.size || kerning.size || doubleUnderline || wordUnderline || waveUnderline || doubleStrike || paragraphFormats.size || tableFormats.size || plainLink;
+  const formatted = bibliography || families.size || sizes.size || colors.size || highlights.size || kerning.size || doubleUnderline || wordUnderline || waveUnderline || doubleStrike || paragraphFormats.size || tableFormats.size || plainLink;
   const tabbed = elements.some(node => node.name === "text:tab");
   const tabDistance = tabbed || defaultTabStop !== undefined;
   const storyXml = {header: "", footer: ""}, storyStyles = new Map<string, string>();

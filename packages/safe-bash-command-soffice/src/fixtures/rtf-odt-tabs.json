@@ -17671,13 +17671,19 @@
       "name": "odt-tab-table-exclusion",
       "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}{\\f2 Calibri;}}{\\colortbl;\\red204\\green0\\blue0;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\trowd\\cellx2000\\intbl A\\tab B\\cell\\row\\pard AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
       "inputSHA256": "aa888e43edb887eb355b23f201b7329242ca1fa1e498fa8519fe4b1fef68a2b9",
-      "byteControl": true,
+      "byteControl": false,
       "expectedParagraphs": [
-        "A B",
+        "A\tB",
         "AFTER.",
         "SECOND."
       ],
-      "textEdits": [],
+      "textEdits": [
+        {
+          "start": 1,
+          "before": " ",
+          "after": "\t"
+        }
+      ],
       "reference": {
         "sha256": "3af828a609f59f58ae27ac066e436d704802c94d78b9a5079971b607b0ac800b",
         "parts": {

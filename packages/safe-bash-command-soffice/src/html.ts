@@ -41,7 +41,7 @@ export interface DocBlock {
   direction?: "ltr" | "rtl" | undefined;
   /** Writer body glyph paint only; layout and decorations keep their origins. */
   bodyGlyphOriginOffset?: number;
-  paragraphFont?: {size: number | undefined; bold: boolean; italic: boolean; fontFamily: DocxFontFamily | undefined};
+  paragraphFont?: {size: number | undefined; bold: boolean; italic: boolean; fontFamily: DocxFontFamily | undefined; sourceFontFamily?: string | undefined; color?: string | undefined; autoKerning?: boolean | undefined};
   outline?: {level: number; title: string};
   pageSize?: DocxPageSize;
   pageNumberStart?: number;
@@ -79,7 +79,7 @@ export interface DocBlock {
   cellBorders?: import("./odp-cell-borders.js").OdpCellBorders[][];
   cellFills?: (string | undefined)[][];
   cellStyles?: NonNullable<DocBlock["styles"]>[][];
-  cellParagraphs?: {boundary?: import("./docx-cell.js").DocxCellBoundary; nested?: number; paragraphFontSize?: number; comments?: (NonNullable<DocBlock["comments"]>[number] & {x?: number | undefined})[] | undefined; spacingContext?: DocBlock["spacingContext"]; tabWidth?: (offset: number) => {width: number; decimal: number} | undefined; tabStops?: DocxTabStop[]; defaultTabStop?: number; tabOffset?: number; firstLine?: number; shaped?: Parameters<typeof drawDocxBidiLine>[2] & {segments?: () => Generator<{line: Parameters<typeof drawDocxBidiLine>[2]; left: number}>} | undefined; direction?: "ltr" | "rtl"; paragraphFontHeight?: number; paragraphMarkMetrics?: {ascent: number; height: number}; left: number; top: number; height?: number; lineSpacing?: DocxLineSpacing | undefined; before?: number | undefined; after?: number | undefined; continuation?: boolean; inset?: number; alignment?: "center" | "right" | undefined; margins?: [number, number]; text: string; styles: NonNullable<DocBlock["styles"]>; image?: {textFrame?: {x: number; y: number}; bytes: Uint8Array; width: number; height: number; margins?: RetainedImage["margins"]}}[][][];
+  cellParagraphs?: {paragraphFont?: DocBlock["paragraphFont"]; boundary?: import("./docx-cell.js").DocxCellBoundary; nested?: number; paragraphFontSize?: number; comments?: (NonNullable<DocBlock["comments"]>[number] & {x?: number | undefined})[] | undefined; spacingContext?: DocBlock["spacingContext"]; tabWidth?: (offset: number) => {width: number; decimal: number} | undefined; tabStops?: DocxTabStop[]; defaultTabStop?: number; tabOffset?: number; firstLine?: number; shaped?: Parameters<typeof drawDocxBidiLine>[2] & {segments?: () => Generator<{line: Parameters<typeof drawDocxBidiLine>[2]; left: number}>} | undefined; direction?: "ltr" | "rtl"; paragraphFontHeight?: number; paragraphMarkMetrics?: {ascent: number; height: number}; left: number; top: number; height?: number; lineSpacing?: DocxLineSpacing | undefined; before?: number | undefined; after?: number | undefined; continuation?: boolean; inset?: number; alignment?: "center" | "right" | undefined; margins?: [number, number]; text: string; styles: NonNullable<DocBlock["styles"]>; image?: {textFrame?: {x: number; y: number}; bytes: Uint8Array; width: number; height: number; margins?: RetainedImage["margins"]}}[][][];
   headerRows?: number;
   borders?: DocxTableBorders | undefined;
   columnWidths?: number[] | undefined;

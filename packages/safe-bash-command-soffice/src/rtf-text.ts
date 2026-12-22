@@ -10,6 +10,8 @@ export type RtfTextStep =
   | { readonly kind: "tab-group"; readonly active: boolean }
   | { readonly kind: "tab-content" }
   | { readonly kind: "tab-control"; readonly control: "tx" | "tqc" | "tqr" | "tqdec" | "tldot" | "pard"; readonly value?: number }
+  | { readonly kind: "paragraph-style"; readonly index: number; readonly basedOn?: number; readonly font?: number; readonly size?: number; readonly color?: number; readonly bold?: boolean; readonly italic?: boolean; readonly autoKerning?: boolean }
+  | { readonly kind: "paragraph-style-select"; readonly index: number }
   | { readonly kind: "citation"; readonly index: number; readonly instruction: string }
   | { readonly kind: "uri-text"; readonly value: string }
   | { readonly kind: "uri-end"; readonly index: number; readonly valid: boolean }
@@ -86,6 +88,8 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     if (uriText) yield {kind: "uri-text", value: encodeURI(uriText).replaceAll("%25", "%")};
     yield {kind: "uri-end", index: field, valid: instructionState === "done" || instructionState === "unquoted"};
   }
+  let styleRun = "";
+  let stylesheetDepth = 0, paragraphStyle: Extract<RtfTextStep, {kind: "paragraph-style"}> | undefined;
   let picture: {depth: number; format: "png" | "jpeg" | undefined; position: number; end: number; binary: boolean; width: number; height: number; scaleX: number; scaleY: number; crop: [number, number, number, number]} | undefined;
   let resultDepth = 0, resultEmitted = false;
   let resultField: "PAGE" | "NUMPAGES" = "PAGE";
@@ -161,6 +165,10 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       yield {kind: "group-write", index: depth * 23 + 22, value: Math.abs(rightIndent) * 2 + (rightIndent < 0 ? 1 : 0)};
       depth++;
     } else if (byte === 125) {
+      if (stylesheetDepth && depth === stylesheetDepth + 1 && paragraphStyle) {
+        yield paragraphStyle; paragraphStyle = undefined;
+      }
+      if (depth === stylesheetDepth) stylesheetDepth = 0;
       if (generatorDepth === depth) {
         if (generatorPrefix.toLowerCase() !== "microsoft") longerSpaceSequence = false;
         generatorDepth = 0;
@@ -316,6 +324,24 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           else if (word === "green") green = parameter;
           else blue = parameter;
         }
+        if (word === "stylesheet") stylesheetDepth = depth;
+        if (stylesheetDepth && depth === stylesheetDepth + 1) {
+          if (word === "s" && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) {
+            paragraphStyle = {kind: "paragraph-style", index: parameter}; styleRun = "";
+          } else if (paragraphStyle) {
+            if (word === "loch" || word === "hich" || word === "dbch") styleRun = word;
+            else if (word === "rtlch") styleRun = styleRun === "ltr" ? "ltr-rtl" : "rtl";
+            else if (word === "ltrch") styleRun = styleRun === "rtl" ? "rtl-ltr" : "ltr";
+            const complex = styleRun === "rtl" || styleRun === "ltr-rtl";
+            if (word === "sbasedon" && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) paragraphStyle = {...paragraphStyle, basedOn: parameter};
+            else if ((word === "f" || word === "af") && !complex && styleRun !== "dbch" && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) paragraphStyle = {...paragraphStyle, font: parameter};
+            else if ((word === "fs" || word === "afs") && !complex && styleRun !== "hich" && hasParameter && Number.isSafeInteger(parameter) && parameter > 0) paragraphStyle = {...paragraphStyle, size: parameter / 2};
+            else if (word === "cf" && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) paragraphStyle = {...paragraphStyle, color: parameter};
+            else if ((word === "b" || word === "ab") && !complex && styleRun !== "hich") paragraphStyle = {...paragraphStyle, bold: !hasParameter || parameter !== 0};
+            else if ((word === "i" || word === "ai") && !complex && styleRun !== "hich") paragraphStyle = {...paragraphStyle, italic: !hasParameter || parameter !== 0};
+            else if (word === "kerning" && hasParameter) paragraphStyle = {...paragraphStyle, autoKerning: parameter !== 0};
+          }
+        }
         if (word === "fonttbl") fontTableDepth = depth;
         if (word === "deff" && Number.isSafeInteger(parameter) && parameter >= 0) defaultFont = font = parameter;
         if (word === "f" && Number.isSafeInteger(parameter) && parameter >= 0 && (!hidden || fontTableDepth)) {
@@ -327,6 +353,8 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         if (["fonttbl", "colortbl", "stylesheet", "info", "pict", "object"].includes(word)) hidden = true;
         if (word === "bin" && Number.isSafeInteger(parameter) && parameter > 0) position += parameter;
         else if (!hidden) {
+          if (word === "s" && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0)
+            yield {kind: "paragraph-style-select", index: parameter};
           if (word === "paperw" || word === "paperh") {
             if (!hasParameter || !Number.isSafeInteger(parameter) || parameter <= 0 || parameter > 288000)
               throw new Error("Invalid RTF page dimension");

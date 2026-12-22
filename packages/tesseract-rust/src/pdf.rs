@@ -834,6 +834,18 @@ fn geometry(doc: &Document, id: ObjectId) -> Result<[f64; 4], String> {
     Ok(rect)
 }
 
+fn numeric_fallback(c: char) -> Option<char> {
+    let zero = match c {
+        '٠'..='٩' => '٠',
+        '\u{10d30}'..='\u{10d39}' => '\u{10d30}',
+        '\u{10d40}'..='\u{10d49}' => '\u{10d40}',
+        '٫' => return Some('.'),
+        '٬' => return Some(','),
+        _ => return None,
+    };
+    char::from_u32(u32::from(c) - u32::from(zero) + u32::from('0'))
+}
+
 struct PdfFont {
     id: ObjectId,
     characters: BTreeMap<char, (u16, f64)>,
@@ -843,14 +855,12 @@ impl PdfFont {
         let data = include_bytes!("../../pdf-ast-rust/src/fonts/DejaVuSans.ttf");
         let face = ttf_parser::Face::parse(data, 0).map_err(|e| e.to_string())?;
         let mut characters = BTreeMap::new();
-        for c in text.chars().chain(std::iter::once(' ')) {
-            characters.entry(c).or_insert((0, 0.));
-        }
-        if text
+        for c in text
             .chars()
-            .any(|c| unicode_bidi::bidi_class(c) == unicode_bidi::BidiClass::AN)
+            .chain(std::iter::once(' '))
+            .chain(text.chars().filter_map(numeric_fallback))
         {
-            characters.entry('0').or_insert((0, 0.));
+            characters.entry(c).or_insert((0, 0.));
         }
         if characters.len() >= u16::MAX as usize {
             return Err("PDF OCR character limit exceeded".into());
@@ -973,7 +983,7 @@ impl PdfFont {
                 let mut encoded = String::new();
                 for c in visual.chars().chain(std::iter::once(' ')) {
                     let (cid, width) = self.characters[&c];
-                    if unicode_bidi::bidi_class(c) == unicode_bidi::BidiClass::AN {
+                    if let Some(fallback) = numeric_fallback(c) {
                         if !encoded.is_empty() {
                             writeln!(content, "<{encoded}> Tj").unwrap();
                             encoded.clear();
@@ -981,7 +991,9 @@ impl PdfFont {
                         // MuPDF versions through 1.28 infer RTL for Arabic
                         // numbers. ActualText on an LTR glyph preserves
                         // the number and its original advance in those readers.
-                        let (zero, zero_width) = self.characters[&'0'];
+                        // Readers without ActualText still recover the value
+                        // using Western digits instead of placeholder zeroes.
+                        let (fallback, fallback_width) = self.characters[&fallback];
                         let mut utf16 = [0; 2];
                         let actual = c
                             .encode_utf16(&mut utf16)
@@ -989,8 +1001,8 @@ impl PdfFont {
                             .map(|v| format!("{v:04X}"))
                             .collect::<String>();
                         // Match the integer advances stored in the PDF font's W array.
-                        let numeric_stretch = stretch * width.trunc() / zero_width.trunc();
-                        writeln!(content, "/Span << /ActualText <FEFF{actual}> >> BDC\n{numeric_stretch:.5} Tz\n<{zero:04X}> Tj\nEMC\n{stretch:.5} Tz").unwrap();
+                        let numeric_stretch = stretch * width.trunc() / fallback_width.trunc();
+                        writeln!(content, "/Span << /ActualText <FEFF{actual}> >> BDC\n{numeric_stretch:.5} Tz\n<{fallback:04X}> Tj\nEMC\n{stretch:.5} Tz").unwrap();
                     } else {
                         write!(encoded, "{cid:04X}").unwrap();
                     }
@@ -1167,6 +1179,7 @@ mod tests {
             let mut text = Vec::<String>::new();
             let mut actual = None;
             let mut numbers = String::new();
+            let mut fallback_numbers = String::new();
             for op in &operations {
                 match op.operator.as_str() {
                     "Tm" => text.push(String::new()),
@@ -1188,31 +1201,35 @@ mod tests {
                         actual = Some(value);
                     }
                     "EMC" => actual = None,
-                    "Tj" => text
-                        .last_mut()
-                        .unwrap()
-                        .push_str(&actual.clone().unwrap_or_else(|| {
-                            op.operands[0]
-                                .as_str()
-                                .unwrap()
-                                .chunks_exact(2)
-                                .map(|bytes| {
-                                    let cid = u16::from_be_bytes([bytes[0], bytes[1]]);
-                                    *font
-                                        .characters
-                                        .iter()
-                                        .find(|(_, (id, _))| *id == cid)
-                                        .unwrap()
-                                        .0
-                                })
-                                .collect::<String>()
-                        })),
+                    "Tj" => {
+                        let decoded = op.operands[0]
+                            .as_str()
+                            .unwrap()
+                            .chunks_exact(2)
+                            .map(|bytes| {
+                                let cid = u16::from_be_bytes([bytes[0], bytes[1]]);
+                                *font
+                                    .characters
+                                    .iter()
+                                    .find(|(_, (id, _))| *id == cid)
+                                    .unwrap()
+                                    .0
+                            })
+                            .collect::<String>();
+                        if actual.is_some() {
+                            fallback_numbers.push_str(&decoded);
+                        }
+                        text.last_mut()
+                            .unwrap()
+                            .push_str(actual.as_deref().unwrap_or(&decoded));
+                    }
                     _ => {}
                 }
             }
             // Current MuPDF treats AN glyphs as RTL. Numeric replacements must
             // retain their logical text independently of that glyph heuristic.
             assert_eq!(numbers, "٣٥٫٠٠٢٠٢٦١٢١٦٠٠٧٣١٠٠٧٣١٣٥٫٠٠");
+            assert_eq!(fallback_numbers, "35.0020261216007310073135.00");
             assert_eq!(
                 text,
                 expected.map(|(_, _, text)| text),

@@ -74,10 +74,10 @@ for (const limit of ["input", "operation", "memory", "cancellation"] as const) {
         stdout: { async write() {} },
         stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
       });
-      if (limit === "cancellation") await assert.rejects(Promise.resolve(execution), error => error === reason);
+      if (limit === "cancellation" || limit === "memory") await assert.rejects(Promise.resolve(execution), error => error === reason);
       else {
         assert.equal((await execution).exitCode, 1);
-        assert.ok(stderr.includes(limit === "memory" ? reason.message : `Media ${limit} limit exceeded`), stderr);
+        assert.ok(stderr.includes(`Media ${limit} limit exceeded`), stderr);
       }
       assert.equal(reserved, 0);
     } finally {

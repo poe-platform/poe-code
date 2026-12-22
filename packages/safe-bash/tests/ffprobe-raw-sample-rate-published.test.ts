@@ -48,7 +48,7 @@ for (const stop of ["input", "work", "memory", "cancel"] as const) {
     const fs = createMemoryFuseFileSystem();
     const controller = new AbortController();
     const reason = new Error(`caller ${stop} limit`);
-    let reserved = 0, started = false, retired = false, stdout = "", stderr = "";
+    let reserved = 0, started = false, retired = false, stdout = "";
     try {
       const execution = Promise.resolve(createFfprobeCommand().execute({
         command: "ffprobe", args: ["-v", "error", "-f", "s16le", "-sample_rate", "8000",
@@ -69,13 +69,9 @@ for (const stop of ["input", "work", "memory", "cancel"] as const) {
           return () => { reserved -= bytes; };
         } },
         stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
-        stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
+        stderr: { async write() {} }
       }));
-      if (stop !== "memory") await assert.rejects(execution, error => error === reason);
-      else {
-        assert.equal((await execution).exitCode, 1);
-        assert.ok(stderr.includes(reason.message), stderr);
-      }
+      await assert.rejects(execution, error => error === reason);
       // Native FFprobe may open the JSON object before its first input read.
       assert.ok(stdout === "" || stdout === "{\n", stdout);
       assert.equal(reserved, 0);

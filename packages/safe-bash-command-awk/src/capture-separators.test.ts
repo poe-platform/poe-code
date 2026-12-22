@@ -34,6 +34,28 @@ for (const [name, source, stdout] of [
   assert.deepEqual(await run(source), { exitCode: 0, stdout, stderr: "" });
 });
 
+// Recorded with GNU awk 5.2.1, LC_ALL=C. Include membership as well as offsets:
+// an unchosen alternative must not acquire entries for its nested groups.
+for (const [input, pattern, groups, stdout] of [
+  ["aa", "(a|aa)(a?)", 2, "1 2 9\n0:1:1:1:[aa]:1:2\n1:1:1:1:[a]:1:1\n2:1:1:1:[a]:2:1\n"],
+  ["aa", "(aa|a)(a?)", 2, "1 2 9\n0:1:1:1:[aa]:1:2\n1:1:1:1:[aa]:1:2\n2:1:1:1:[]:3:0\n"],
+  ["ab", "(a|ab)(b?)", 2, "1 2 9\n0:1:1:1:[ab]:1:2\n1:1:1:1:[a]:1:1\n2:1:1:1:[b]:2:1\n"],
+  ["ab", "(ab|a)(b?)", 2, "1 2 9\n0:1:1:1:[ab]:1:2\n1:1:1:1:[ab]:1:2\n2:1:1:1:[]:3:0\n"],
+  ["zaa", "(a|aa)(a?)", 2, "2 2 9\n0:1:1:1:[aa]:2:2\n1:1:1:1:[a]:2:1\n2:1:1:1:[a]:3:1\n"],
+  ["aa", "(a|aa)", 1, "1 2 6\n0:1:1:1:[aa]:1:2\n1:1:1:1:[aa]:1:2\n"],
+  ["aaa", "(a|aa)(a)", 2, "1 3 9\n0:1:1:1:[aaa]:1:3\n1:1:1:1:[aa]:1:2\n2:1:1:1:[a]:3:1\n"],
+  ["aa", "((a)|(aa))(a?)", 4, "1 2 12\n0:1:1:1:[aa]:1:2\n1:1:1:1:[a]:1:1\n2:1:1:1:[a]:1:1\n3:0:0:0\n4:1:1:1:[a]:2:1\n"],
+  ["ab", "((a)|(ab))(b?)", 4, "1 2 12\n0:1:1:1:[ab]:1:2\n1:1:1:1:[a]:1:1\n2:1:1:1:[a]:1:1\n3:0:0:0\n4:1:1:1:[b]:2:1\n"],
+  ["aa", "(a|aa)(a|)", 2, "1 2 9\n0:1:1:1:[aa]:1:2\n1:1:1:1:[a]:1:1\n2:1:1:1:[a]:2:1\n"],
+  ["aaa", "(a|aa)(a*)", 2, "1 3 9\n0:1:1:1:[aaa]:1:3\n1:1:1:1:[a]:1:1\n2:1:1:1:[aa]:2:2\n"],
+  ["aaa", "(aa|a)(a*)", 2, "1 3 9\n0:1:1:1:[aaa]:1:3\n1:1:1:1:[aa]:1:2\n2:1:1:1:[a]:3:1\n"],
+  ["aaaa", "((a|aa)+)(a?)", 3, "1 4 12\n0:1:1:1:[aaaa]:1:4\n1:1:1:1:[aaaa]:1:4\n2:1:1:1:[a]:4:1\n3:1:1:1:[]:5:0\n"],
+  ["aa", "(a?|aa)(a?)", 2, "1 2 9\n0:1:1:1:[aa]:1:2\n1:1:1:1:[a]:1:1\n2:1:1:1:[a]:2:1\n"],
+] as const) test(`GNU awk alternative captures: /${pattern}/ on ${input}`, async () => {
+  const source = `BEGIN { match("${input}", /${pattern}/, m); print RSTART,RLENGTH,length(m); for(i=0;i<=${groups};i++) { printf "%d:%d:%d:%d",i,(i in m),((i,"start") in m),((i,"length") in m); if(i in m) printf ":[%s]:%d:%d",m[i],m[i,"start"],m[i,"length"]; print "" } }`;
+  assert.deepEqual(await run(source), { exitCode: 0, stdout, stderr: "" });
+});
+
 for (const [source, maxArrayEntries] of [
   ['match("aa", /a(a)/, a)', 6],
   ['split(" a b ", a, " ", s)', 5],

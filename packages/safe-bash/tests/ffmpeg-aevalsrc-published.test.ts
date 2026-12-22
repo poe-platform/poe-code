@@ -2,6 +2,28 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
+import expressions from "./fixtures/ffmpeg-aevalsrc-expressions.json" with { type: "json" };
+
+// Recorded FFmpeg 7.0.2 PCM16: 256 mono samples at 8000 Hz.
+for (const { source, hex } of expressions) {
+  for (const frameOptions of ["", ":n=37"]) {
+    test(`bundled aevalsrc evaluates sample-index expressions: ${source}${frameOptions}`, async t => {
+      const fs = createMemoryFuseFileSystem();
+      t.after(() => fs.destroy());
+      let stderr = "";
+      const result = await createFfmpegCommand().execute({
+        command: "ffmpeg", args: ["-v", "error", "-y", "-f", "lavfi", "-i", source + frameOptions,
+          "-f", "s16le", "/out"],
+        fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
+        stdin: (async function* () {})(), stdout: { async write() {} },
+        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+      });
+      assert.equal(result.exitCode, 0, stderr);
+      assert.equal(stderr, "");
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/out")), Buffer.from(hex, "hex"));
+    });
+  }
+}
 
 for (const count of [65, 257, 1025]) {
   test(`bundled aevalsrc emits exactly ${count} nonzero stereo sample pairs`, async () => {

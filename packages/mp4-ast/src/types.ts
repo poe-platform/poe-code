@@ -777,6 +777,8 @@ export interface SerializeMediaOptions {
   readonly mpegtsPmtStartPid?: number | undefined;
   /** First MPEG-TS elementary PID (32–8186, default: 256); must not collide with the PMT PID. */
   readonly mpegtsStartPid?: number | undefined;
+  /** Write 192-byte Blu-ray transport packets with arrival timestamps and 32-packet padding. */
+  readonly mpegtsM2tsMode?: boolean | undefined;
   /** MPEG-TS mux delay in seconds (default: 0.7); PTS/DTS gain twice this delay. */
   readonly muxDelay?: number | undefined;
   /** Preserve MPEG-TS PES timestamps instead of adding two mux delays; PCR still leads DTS. */

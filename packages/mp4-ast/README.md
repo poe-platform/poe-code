@@ -40,6 +40,7 @@ Use retained-source probes when you need metadata without loading the full media
 | Encode quality-based MP3 | `mp3Ast().serialize(document, { audioQuality: 2 })` |
 | Encode fixed-rate MP3 | `mp3Ast().serialize(document, { audioBitrate: 192000 })` |
 | Read other containers                         | Container plugins exported by the package           |
+| Write Blu-ray transport streams              | `serializeMpegTs(doc, { mpegtsM2tsMode: true })`       |
 | Preserve MPEG-TS timestamps | `serializeMpegTs(document, { mpegtsCopyTs: true })` skips the presentation delay while keeping PCR one mux delay before DTS |
 | Repeat MPEG-TS service announcements | `serializeMpegTs(document, { sdtPeriod: 0.5 })`; seconds, independent of `patPeriod`, with zero repeating SDT before every media packet |
 

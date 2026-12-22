@@ -475,7 +475,8 @@ export function serializeMpegTs(
   }
   const delay90k = Math.round(Math.trunc(muxDelay * 1_000_000) * 90000 / 1_000_000);
   const timestampOffset90k = options.mpegtsCopyTs ? 0 : 2 * delay90k;
-  const pmtPid = options.mpegtsPmtStartPid ?? 0x1000;
+  const m2ts = options.mpegtsM2tsMode ?? false;
+  const pmtPid = m2ts ? 0x0100 : options.mpegtsPmtStartPid ?? 0x1000;
   if (!Number.isInteger(pmtPid) || pmtPid < 0x0020 || pmtPid > 0x1ffa) {
     throw new Error("Invalid mpegts_pmt_start_pid: expected an integer from 32 through 8186");
   }
@@ -486,14 +487,23 @@ export function serializeMpegTs(
   const videoTrack = doc.tracks.find((t) => t.type === "video");
   const tracks = doc.tracks.filter((t) => t.type === "video" || t.type === "audio"
     || (t.type === "subtitle" && t.codecDescriptions[0]?.codecName === "subrip"));
-  if (tracks.some((_, index) => startPid + index === pmtPid)) {
+  let m2tsVideoPid = 0x1011;
+  let m2tsAudioPid = 0x1100;
+  budget.allocateMemory(tracks.length * 8);
+  const trackPids = tracks.map((track, index) => {
+    budget.checkCpu();
+    if (!m2ts) return startPid + index;
+    if (track.type === "video" && m2tsVideoPid === 0x1011) return m2tsVideoPid++;
+    if (track.type === "audio" && m2tsAudioPid < 0x1120) return m2tsAudioPid++;
+    throw new Error("Cannot automatically assign M2TS PID for stream");
+  });
+  if (trackPids.includes(pmtPid)) {
     throw new Error(`MPEG-TS elementary PID conflicts with PMT PID ${pmtPid}`);
   }
-  if (startPid + tracks.length > 0x1fff) {
+  if (trackPids.some(pid => pid >= 0x1fff)) {
     throw new Error("MPEG-TS elementary PID exceeds 8190");
   }
-  const videoPid = startPid + (videoTrack ? tracks.indexOf(videoTrack) : 0);
-  const pcrPid = videoTrack ? videoPid : startPid;
+  const pcrPid = trackPids[videoTrack ? tracks.indexOf(videoTrack) : 0] ?? startPid;
   const patPeriod = options.patPeriod ?? 0.1;
   if (!Number.isFinite(patPeriod) || patPeriod < 0) {
     throw new Error("Invalid pat_period: expected nonnegative seconds");
@@ -515,7 +525,7 @@ export function serializeMpegTs(
 
   const createPacket = () => {
     budget.checkCpu();
-    budget.checkOutputBytes((tsPackets.length + 1) * 188);
+    budget.checkOutputBytes(m2ts ? (Math.floor((tsPackets.length + 1) / 32) + 1) * 32 * 192 : (tsPackets.length + 1) * 188);
     budget.allocateMemory(188);
     return new Uint8Array(188).fill(0xff);
   };
@@ -753,9 +763,9 @@ export function serializeMpegTs(
   // Build PMT
   const streamEntries = tracks.map((track, index) => {
     budget.checkCpu();
-    const pid = startPid + index;
+    const pid = trackPids[index]!;
     const isAc3 = track.type === "audio" && track.codecDescriptions[0]?.codecName === "ac3";
-    const dvbAc3 = isAc3 && options.mpegtsSystemB;
+    const dvbAc3 = isAc3 && options.mpegtsSystemB && !m2ts;
     let componentType: number | undefined;
     let bsid = 0;
     const first = track.samples[0]?.data;
@@ -778,7 +788,7 @@ export function serializeMpegTs(
     const descriptorLength = languageDescriptor.length + (isAc3 ? 6 : 0) + (dvbAc3 ? componentType === undefined ? 3 : 5 : 0);
     budget.allocateMemory(5 + descriptorLength);
     return new Uint8Array([
-      track.type === "video" ? 0x1b : track.type === "subtitle" ? 0x06 : isAc3 ? dvbAc3 ? 0x06 : 0x81 : options.mpegtsLatm ? 0x11 : 0x0f,
+      track.type === "video" ? 0x1b : track.type === "subtitle" ? 0x06 : isAc3 ? dvbAc3 ? 0x06 : 0x81 : m2ts ? 0x06 : options.mpegtsLatm ? 0x11 : 0x0f,
       0xe0 | ((pid >>> 8) & 0x1f), pid & 0xff, 0xf0, descriptorLength,
       ...(isAc3 ? [0x05, 4, 0x41, 0x43, 0x2d, 0x33] : []), // AC-3 registration
       ...(dvbAc3 ? componentType === undefined ? [0x6a, 1, 0] : [0x6a, 3, 0xc0, componentType, bsid] : []),
@@ -786,7 +796,10 @@ export function serializeMpegTs(
     ]);
   });
   const streamsBytes = concatBytes(streamEntries);
-  const pmtSecLen = 9 + streamsBytes.byteLength + 4;
+  // Blu-ray program registration and copy-control descriptors.
+  budget.allocateMemory(m2ts ? 36 : 0);
+  const programInfo = m2ts ? new Uint8Array([0x05, 4, 0x48, 0x44, 0x4d, 0x56, 0x88, 4, 0x0f, 0xff, 0xfc, 0xfc]) : new Uint8Array(0);
+  const pmtSecLen = 9 + programInfo.byteLength + streamsBytes.byteLength + 4;
   if (pmtSecLen > 1021) {
     throw new Error("MPEG-TS program map exceeds 1021 bytes");
   }
@@ -799,9 +812,9 @@ export function serializeMpegTs(
     0x00, 0x00,
     0xe0 | ((pcrPid >>> 8) & 0x1f),
     pcrPid & 0xff,
-    0xf0, 0x00
+    0xf0, programInfo.byteLength
   ]);
-  const pmtWithoutCrc = concatBytes([pmtHeader, streamsBytes]);
+  const pmtWithoutCrc = concatBytes([pmtHeader, programInfo, streamsBytes]);
   const pmtCrc = crc32Be(pmtWithoutCrc, 0xffffffff);
   const pmtSection = new Uint8Array(pmtWithoutCrc.byteLength + 4);
   pmtSection.set(pmtWithoutCrc, 0);
@@ -813,7 +826,7 @@ export function serializeMpegTs(
   // Prepare one PES at a time per mapped video track.
   for (const [trackIndex, videoTrack] of tracks.entries()) {
     if (videoTrack.type !== "video") continue;
-    const pid = startPid + trackIndex;
+    const pid = trackPids[trackIndex]!;
     const ts = videoTrack.timescale || 90000;
     const desc = videoTrack.codecDescriptions[0];
     const width = videoTrack.width ?? desc?.width ?? 320;
@@ -867,7 +880,7 @@ export function serializeMpegTs(
   // Emit audio packets
   for (const [trackIndex, audioTrack] of tracks.entries()) {
     if (audioTrack.type !== "audio") continue;
-    const pid = startPid + trackIndex;
+    const pid = trackPids[trackIndex]!;
     const ts = audioTrack.timescale || 44100;
     const desc = audioTrack.codecDescriptions[0];
     const isAc3 = desc?.codecName === "ac3";
@@ -921,7 +934,7 @@ export function serializeMpegTs(
   // SubRip is private data in MPEG-TS: preserve cue bytes, without subtitle framing.
   for (const [index, track] of tracks.entries()) {
     if (track.type !== "subtitle") continue;
-    const pid = startPid + index;
+    const pid = trackPids[index]!;
     const timescale = track.timescale || 1000;
     streams.push((function* (): Generator<Parameters<typeof emitPesPackets>> {
       for (const sample of track.samples) {
@@ -949,9 +962,29 @@ export function serializeMpegTs(
     pending[next] = streams[next]!.next();
   }
 
-  budget.allocateMemory(tsPackets.length * 188);
-  const output = concatBytes(tsPackets);
-  budget.releaseMemory(tsPackets.length * 188 * 2 + streamsBytes.byteLength);
+  const outputSize = m2ts ? (Math.floor(tsPackets.length / 32) + 1) * 32 * 192 : tsPackets.length * 188;
+  budget.checkCpu();
+  budget.checkOutputBytes(outputSize);
+  budget.allocateMemory(outputSize);
+  const output = m2ts ? new Uint8Array(outputSize) : concatBytes(tsPackets);
+  if (m2ts) {
+    const view = new DataView(output.buffer);
+    for (let index = 0; index < outputSize / 192; index++) {
+      budget.checkCpu();
+      // FFmpeg's arrival clock counts the 188-byte transport packets, including
+      // final null packets, with a 30-bit timestamp modulo 0x3fffffff.
+      const ticks = Math.round((index * 188 + 11) * 8 * 27000000 / Math.max(1, muxRate))
+        + (Number.isFinite(clockOrigin90k) ? clockOrigin90k : delay90k) * 300;
+      view.setUint32(index * 192, ((ticks % 0x3fffffff) + 0x3fffffff) % 0x3fffffff);
+      const packet = tsPackets[index];
+      if (packet) output.set(packet, index * 192 + 4);
+      else {
+        output.set([0x47, 0x1f, 0xff, 0x10], index * 192 + 4);
+        output.fill(0xff, index * 192 + 8, (index + 1) * 192);
+      }
+    }
+  }
+  budget.releaseMemory(tsPackets.length * 188 + outputSize + streamsBytes.byteLength + programInfo.byteLength * 3 + trackPids.length * 8);
   return output;
 }
 

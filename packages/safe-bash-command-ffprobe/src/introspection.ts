@@ -19,6 +19,16 @@ export function formatIntrospectionOutput(
   command: "ffmpeg" | "ffprobe" = "ffmpeg",
   target?: string
 ): string {
+  if ((flag === "-h" || flag === "-?" || flag === "-help" || flag === "--help") &&
+    (target?.startsWith("encoder=") || target?.startsWith("decoder="))) {
+    const encoding = target.startsWith("encoder=");
+    const name = target.slice("encoder=".length);
+    const supported = plugins.some(plugin => (encoding ? plugin.canMux : plugin.canDemux) &&
+      [...plugin.supportedVideoCodecs, ...plugin.supportedAudioCodecs, ...plugin.supportedSubtitleCodecs ?? []]
+        .some(codec => codecCapabilities.get(codec)?.[encoding ? "encoders" : "decoders"].includes(name)));
+    if (!supported) return `Codec '${name}' is not recognized by FFmpeg.\n`;
+  }
+
   if ((flag === "-h" || flag === "-?" || flag === "-help" || flag === "--help") && target?.startsWith("muxer=")) {
     const name = target.slice("muxer=".length);
     const plugin = plugins.find(plugin => plugin.canMux && plugin.formatName.split(",").includes(name));

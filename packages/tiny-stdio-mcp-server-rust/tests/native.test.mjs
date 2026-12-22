@@ -360,9 +360,9 @@ test("invalid tool return objects do not execute getters or serialization hooks"
   }
 });
 
-test("both native addons load and release independently in worker environments", async () => {
+test("server and schema native addons load and release independently in workers", async () => {
   const serverUrl = new URL("../dist/index.js", import.meta.url).href;
-  const protocolUrl = import.meta.resolve("mcp-protocol-rust");
+  const schemaUrl = import.meta.resolve("toolcraft-schema-rust");
   await Promise.all(
     Array.from(
       { length: 3 },
@@ -373,14 +373,15 @@ test("both native addons load and release independently in worker environments",
       const { parentPort } = require("node:worker_threads");
       (async () => {
         const { createServer, validateProtocolValue } = await import(${JSON.stringify(serverUrl)});
-        const { parseMessage } = await import(${JSON.stringify(protocolUrl)});
+        const { compileJsonSchema } = await import(${JSON.stringify(schemaUrl)});
+        const schema = compileJsonSchema({ type: "string" });
         const server = createServer({ name: "worker", version: "0" });
         const session = server.createMessageSession();
         for (let i = 0; i < 50; i++) {
           if (!validateProtocolValue("ClientCapabilities", { sampling: { tools: {} } })) throw new Error("Bad concurrent capabilities");
           if (!validateProtocolValue("InputResponses", { reply: { action: "accept", content: { fraction: 0.5 } } })) throw new Error("Bad concurrent retry schema");
           await session.handleMessage("ping");
-          parseMessage('{"jsonrpc":"2.0","method":"ping"}');
+          if (!schema.validate("ping").ok || schema.validate(0).ok) throw new Error("Bad concurrent schema");
         }
         session.close();
         parentPort.postMessage("done");

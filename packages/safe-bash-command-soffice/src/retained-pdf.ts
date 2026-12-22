@@ -337,7 +337,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     await yieldTurn(signal);
     const position = (await text.image(snapshot, block))?.pagePosition;
     hasTopAndBottomPictures ||= !!position?.wrapTopAndBottom;
-    hasSideWrappingPictures ||= !!(position?.wrapBothSides || position?.wrapLeft);
+    hasSideWrappingPictures ||= !!(position?.wrapBothSides || position?.wrapLeft || position?.wrapRight);
     const pageNumber = position?.pageNumber;
     if (pageNumber === undefined) continue;
     pageImages ??= new IntegerTable(storage);
@@ -684,7 +684,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // every inline picture above the same measured line baseline.
       const imageLeft = image.pagePosition?.x ?? columnLeft() + imageLineOffset + imageAdvance + (margins?.left ?? 0), imageTop = image.pagePosition ? height - image.pagePosition.y : y + (layout.baselineInset || docxParagraphAscent(11)) - (margins?.top ?? 0) + naturalHeight - imageLineAscent;
       if (image.pagePosition) {
-        if (image.pagePosition.wrapTopAndBottom || image.pagePosition.wrapBothSides || image.pagePosition.wrapLeft) {
+        if (image.pagePosition.wrapTopAndBottom || image.pagePosition.wrapBothSides || image.pagePosition.wrapLeft || image.pagePosition.wrapRight) {
           pageImages ??= new IntegerTable(storage);
           nextPageImage ??= new IntegerTable(storage);
           await nextPageImage.set(BigInt(block), await pageImages.get(BigInt(page)) ?? 0n);
@@ -2491,14 +2491,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               await yieldTurn(signal);
               const picture = (await text.image!(snapshot, Number(entry - 1n)))!;
               const position = picture.pagePosition!, margins = picture.margins;
-              if (!position.wrapBothSides && !position.wrapTopAndBottom && !position.wrapLeft) continue;
+              if (!position.wrapBothSides && !position.wrapTopAndBottom && !position.wrapLeft && !position.wrapRight) continue;
               const top = height - position.y + (margins?.top ?? 0);
               const bottom = height - position.y - picture.height - (margins?.bottom ?? 0);
               if (y + baselineInset <= bottom || y + baselineInset - band >= top) continue;
-              const from = position.x - (margins?.left ?? 0) - columnLeft();
+              const pictureLeft = position.x - (margins?.left ?? 0) - columnLeft();
               const pictureRight = position.x + picture.width + (margins?.right ?? 0) - columnLeft();
-              if (from >= right || pictureRight <= left) continue;
-              // Left-only wrapping excludes the rest of the row beyond the picture.
+              if (pictureLeft >= right || pictureRight <= left) continue;
+              // One-sided wrapping also excludes the opposite side of the row.
+              const from = position.wrapRight ? left : pictureLeft;
               const to = position.wrapLeft ? right : pictureRight;
               touched = true; below = Math.max(below, bottom);
               if (position.wrapTopAndBottom) {start = right; break;}

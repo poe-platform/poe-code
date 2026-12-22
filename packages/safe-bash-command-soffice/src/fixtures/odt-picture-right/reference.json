@@ -1,0 +1,588 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "attachmentSHA256": "44affd15eefc8a586fef2f3dae2469be956d6a4d027bcfefa19fa7e6eadbbcac",
+  "cases": [
+    {
+      "file": "odt-picture-wrap-png-right.odt",
+      "sha256": "22e552437e426d94c2ddb4f7d6ed636fe679f8bc475c4836bdf8bbe0371a86e0",
+      "rows": [
+        {
+          "segments": [
+            {
+              "x": 288.1,
+              "text": "A01 A02 A03 A04 A05 A06 A07"
+            }
+          ],
+          "shift": 0.0
+        },
+        {
+          "segments": [
+            {
+              "x": 288.1,
+              "text": "A08 A09 A10 A11 A12 A13 A14"
+            }
+          ],
+          "shift": 20.7
+        },
+        {
+          "segments": [
+            {
+              "x": 288.1,
+              "text": "A15 A16 A17 A18 A19 A20 A21"
+            }
+          ],
+          "shift": 41.4
+        },
+        {
+          "segments": [
+            {
+              "x": 288.1,
+              "text": "A22 A23 A24 A25 A26 A27 A28"
+            }
+          ],
+          "shift": 62.1
+        },
+        {
+          "segments": [
+            {
+              "x": 288.1,
+              "text": "A29 A30 A31 A32 A33 A34 A35"
+            }
+          ],
+          "shift": 82.8
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48"
+            }
+          ],
+          "shift": 103.5
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13"
+            }
+          ],
+          "shift": 124.2
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+            }
+          ],
+          "shift": 144.9
+        }
+      ],
+      "images": [
+        {
+          "bbox": [
+            216.0,
+            48.0,
+            288.0,
+            119.95001220703125
+          ],
+          "size": [
+            24,
+            12
+          ],
+          "sha256": "de644fb811ecfb1d23d9ec616affcb54da3d5aa26a7e2b517c49e9c52598e120",
+          "pixelsSHA256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-wrap-jpeg-right.odt",
+      "sha256": "2558886de50b63476517fb8c6d4f729793ea5f03000bbc214c88e0df6f7095fe",
+      "rows": [
+        {
+          "segments": [
+            {
+              "x": 288.1,
+              "text": "A01 A02 A03 A04 A05 A06 A07"
+            }
+          ],
+          "shift": 0.0
+        },
+        {
+          "segments": [
+            {
+              "x": 288.1,
+              "text": "A08 A09 A10 A11 A12 A13 A14"
+            }
+          ],
+          "shift": 20.7
+        },
+        {
+          "segments": [
+            {
+              "x": 288.1,
+              "text": "A15 A16 A17 A18 A19 A20 A21"
+            }
+          ],
+          "shift": 41.4
+        },
+        {
+          "segments": [
+            {
+              "x": 288.1,
+              "text": "A22 A23 A24 A25 A26 A27 A28"
+            }
+          ],
+          "shift": 62.1
+        },
+        {
+          "segments": [
+            {
+              "x": 288.1,
+              "text": "A29 A30 A31 A32 A33 A34 A35"
+            }
+          ],
+          "shift": 82.8
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A36 A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48"
+            }
+          ],
+          "shift": 103.5
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13"
+            }
+          ],
+          "shift": 124.2
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+            }
+          ],
+          "shift": 144.9
+        }
+      ],
+      "images": [
+        {
+          "bbox": [
+            216.0,
+            48.0,
+            288.0,
+            119.95001220703125
+          ],
+          "size": [
+            24,
+            12
+          ],
+          "sha256": "15da4f03ffb31caef882e51c1c5a572f579ddb3bcb795efab892f3fcda08eabd",
+          "pixelsSHA256": "5036dabfe1709a38a684ca9ae1cecc84067d530fabef6444edc691a0c4a68f21"
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-wrap-controls-png-right-narrow.odt",
+      "sha256": "5d2b3a5e311093b94bbb77430cb6f95b91970037208b302a5fb86f18460dba96",
+      "rows": [
+        {
+          "segments": [
+            {
+              "x": 456.1,
+              "text": "A01 A02"
+            }
+          ],
+          "shift": 0.0
+        },
+        {
+          "segments": [
+            {
+              "x": 456.1,
+              "text": "A03 A04"
+            }
+          ],
+          "shift": 20.7
+        },
+        {
+          "segments": [
+            {
+              "x": 456.1,
+              "text": "A05 A06"
+            }
+          ],
+          "shift": 41.4
+        },
+        {
+          "segments": [
+            {
+              "x": 456.1,
+              "text": "A07 A08"
+            }
+          ],
+          "shift": 62.1
+        },
+        {
+          "segments": [
+            {
+              "x": 456.1,
+              "text": "A09 A10"
+            }
+          ],
+          "shift": 82.8
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23"
+            }
+          ],
+          "shift": 103.5
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36"
+            }
+          ],
+          "shift": 124.2
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48"
+            }
+          ],
+          "shift": 144.9
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13"
+            }
+          ],
+          "shift": 165.6
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+            }
+          ],
+          "shift": 186.3
+        }
+      ],
+      "images": [
+        {
+          "bbox": [
+            384.0,
+            48.0,
+            456.0,
+            119.95001220703125
+          ],
+          "size": [
+            24,
+            12
+          ],
+          "sha256": "de644fb811ecfb1d23d9ec616affcb54da3d5aa26a7e2b517c49e9c52598e120",
+          "pixelsSHA256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-wrap-controls-jpeg-right-narrow.odt",
+      "sha256": "dad8f62803471cb25b8695fa9be9319cb19e8eade34fce033e3e42ae154b3f95",
+      "rows": [
+        {
+          "segments": [
+            {
+              "x": 456.1,
+              "text": "A01 A02"
+            }
+          ],
+          "shift": 0.0
+        },
+        {
+          "segments": [
+            {
+              "x": 456.1,
+              "text": "A03 A04"
+            }
+          ],
+          "shift": 20.7
+        },
+        {
+          "segments": [
+            {
+              "x": 456.1,
+              "text": "A05 A06"
+            }
+          ],
+          "shift": 41.4
+        },
+        {
+          "segments": [
+            {
+              "x": 456.1,
+              "text": "A07 A08"
+            }
+          ],
+          "shift": 62.1
+        },
+        {
+          "segments": [
+            {
+              "x": 456.1,
+              "text": "A09 A10"
+            }
+          ],
+          "shift": 82.8
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A11 A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22 A23"
+            }
+          ],
+          "shift": 103.5
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A24 A25 A26 A27 A28 A29 A30 A31 A32 A33 A34 A35 A36"
+            }
+          ],
+          "shift": 124.2
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "A37 A38 A39 A40 A41 A42 A43 A44 A45 A46 A47 A48"
+            }
+          ],
+          "shift": 144.9
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13"
+            }
+          ],
+          "shift": 165.6
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+            }
+          ],
+          "shift": 186.3
+        }
+      ],
+      "images": [
+        {
+          "bbox": [
+            384.0,
+            48.0,
+            456.0,
+            119.95001220703125
+          ],
+          "size": [
+            24,
+            12
+          ],
+          "sha256": "15da4f03ffb31caef882e51c1c5a572f579ddb3bcb795efab892f3fcda08eabd",
+          "pixelsSHA256": "5036dabfe1709a38a684ca9ae1cecc84067d530fabef6444edc691a0c4a68f21"
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-wrap-dynamic-controls-png-right-small-left-gap30.odt",
+      "sha256": "7c17a4f657426d88a01ee3be0ea10a11d36b4e521b8cbb20596622f06f5d6f30",
+      "rows": [
+        {
+          "segments": [
+            {
+              "x": 124.1,
+              "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11"
+            }
+          ],
+          "shift": 0.0
+        },
+        {
+          "segments": [
+            {
+              "x": 124.1,
+              "text": "A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22"
+            }
+          ],
+          "shift": 20.7
+        },
+        {
+          "segments": [
+            {
+              "x": 124.1,
+              "text": "A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33"
+            }
+          ],
+          "shift": 41.4
+        },
+        {
+          "segments": [
+            {
+              "x": 124.1,
+              "text": "A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44"
+            }
+          ],
+          "shift": 62.1
+        },
+        {
+          "segments": [
+            {
+              "x": 124.1,
+              "text": "A45 A46 A47 A48"
+            }
+          ],
+          "shift": 82.8
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13"
+            }
+          ],
+          "shift": 103.5
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+            }
+          ],
+          "shift": 124.2
+        }
+      ],
+      "images": [
+        {
+          "bbox": [
+            84.0,
+            48.0,
+            124.0,
+            119.95001220703125
+          ],
+          "size": [
+            24,
+            12
+          ],
+          "sha256": "de644fb811ecfb1d23d9ec616affcb54da3d5aa26a7e2b517c49e9c52598e120",
+          "pixelsSHA256": "1d4992b49b354ae5df3fcbd883baf504bda1e83ca64d11c40bef1c3955f79b7b"
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-wrap-dynamic-controls-jpeg-right-small-left-gap30.odt",
+      "sha256": "31ece5803d2e5323cb65a4ff4b05223f49db60dab98c1a9a69a2cb5ab90a858a",
+      "rows": [
+        {
+          "segments": [
+            {
+              "x": 124.1,
+              "text": "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11"
+            }
+          ],
+          "shift": 0.0
+        },
+        {
+          "segments": [
+            {
+              "x": 124.1,
+              "text": "A12 A13 A14 A15 A16 A17 A18 A19 A20 A21 A22"
+            }
+          ],
+          "shift": 20.7
+        },
+        {
+          "segments": [
+            {
+              "x": 124.1,
+              "text": "A23 A24 A25 A26 A27 A28 A29 A30 A31 A32 A33"
+            }
+          ],
+          "shift": 41.4
+        },
+        {
+          "segments": [
+            {
+              "x": 124.1,
+              "text": "A34 A35 A36 A37 A38 A39 A40 A41 A42 A43 A44"
+            }
+          ],
+          "shift": 62.1
+        },
+        {
+          "segments": [
+            {
+              "x": 124.1,
+              "text": "A45 A46 A47 A48"
+            }
+          ],
+          "shift": 82.8
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13"
+            }
+          ],
+          "shift": 103.5
+        },
+        {
+          "segments": [
+            {
+              "x": 54.1,
+              "text": "B14 B15 B16 B17 B18 B19 B20 B21 B22 B23 B24"
+            }
+          ],
+          "shift": 124.2
+        }
+      ],
+      "images": [
+        {
+          "bbox": [
+            84.0,
+            48.0,
+            124.0,
+            119.95001220703125
+          ],
+          "size": [
+            24,
+            12
+          ],
+          "sha256": "15da4f03ffb31caef882e51c1c5a572f579ddb3bcb795efab892f3fcda08eabd",
+          "pixelsSHA256": "5036dabfe1709a38a684ca9ae1cecc84067d530fabef6444edc691a0c4a68f21"
+        }
+      ]
+    }
+  ]
+}

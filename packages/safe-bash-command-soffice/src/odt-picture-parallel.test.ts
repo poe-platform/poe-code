@@ -8,6 +8,7 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli} from "./index.js";
 import reference from "./fixtures/odt-picture-parallel/reference.json" with {type: "json"};
 import leftReference from "./fixtures/odt-picture-left/reference.json" with {type: "json"};
+import rightReference from "./fixtures/odt-picture-right/reference.json" with {type: "json"};
 
 async function convert(input: Uint8Array) {
   const backing = createMemoryFuseFileSystem();
@@ -45,7 +46,7 @@ function rows(display: PdfDisplayList) {
   return rows;
 }
 
-for (const expected of [...reference.cases, ...leftReference.cases]) it(`applies recorded PDF side wrapping (${expected.file})`, async () => {
+for (const expected of [...reference.cases, ...leftReference.cases, ...rightReference.cases]) it(`applies recorded PDF side wrapping (${expected.file})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-docx-picture-wrap/${expected.file}`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), expected.sha256);
   const kind = expected.file.includes("jpeg") ? "jpeg" : "png";
@@ -122,7 +123,7 @@ it("resolves inherited wrapping, source order, narrow areas and overlapping pict
   }
 });
 
-for (const wrap of ["parallel", "left"]) it(`paginates blocked areas and wraps ${wrap} on the next page through the SDK`, async () => {
+for (const wrap of ["parallel", "left", "right"]) it(`paginates blocked areas and wraps ${wrap} on the next page through the SDK`, async () => {
   const input = document(picture(0, 612, 1, 0, 756) + picture(216, 72, 2), "", false, undefined, wrap);
   const files = new Map([["/input.odt", input]]);
   const result = await runSofficeCli(["--convert-to", "pdf", "/input.odt"], files);
@@ -158,6 +159,30 @@ it("resolves left-only styles, margins, source order and areas too narrow for a 
   }
 });
 
+it("resolves right-only styles, margins, source order and areas too narrow for a word", async () => {
+  const control = (await convert(document(""))).getPage(0).evaluateDisplayList();
+  const fullLine = rows(control)[0]!.segments[0]!.text;
+  for (const [name, pictures, styles, before, x, firstLine, shift] of [
+    ["default wrap after text", picture(), "", false, 288, "A01 A02 A03 A04 A05 A06 A07", 0],
+    ["implicit page", picture(216, 72, 0), "", true, 288, "A01 A02 A03 A04 A05 A06 A07", 0],
+    ["inherited margins", picture(), '<style:style style:name="Picture" style:family="graphic" style:parent-style-name="Base"><style:graphic-properties fo:margin-right="24pt"/></style:style>', false, 312, "A01 A02 A03 A04 A05 A06", 0],
+    ["overlapping pictures in reverse order", picture(250) + picture(), "", false, 322, "A01 A02 A03 A04 A05 A06", 0],
+    ["right area cannot fit a word", picture(456), "", false, 54, fullLine, 84],
+    ["picture outside paragraph", picture(560), "", false, 54, fullLine, 0],
+    ["foreground override", picture(), '<style:style style:name="Picture" style:family="graphic"><style:graphic-properties style:wrap="run-through"/></style:style>', false, 54, fullLine, 0],
+    ["picture below text", picture(216, 72, 1, 300), "", false, 54, fullLine, 0]
+  ] as const) {
+    const pdf = await convert(document(pictures, styles, before, undefined, "right")), display = pdf.getPage(0).evaluateDisplayList();
+    assert.equal(pdf.pageCount, 1, name);
+    const first = rows(display)[0]!;
+    assert.deepEqual(first.segments.map(segment => segment.text), [firstLine], name);
+    assert.ok(Math.abs(first.segments[0]!.x - control.glyphs[0]!.matrix[4] - (x - 54)) < 0.001, name);
+    assert.ok(Math.abs(control.glyphs[0]!.baselineY - first.baseline - shift) < 0.001, name);
+    assert.equal(display.glyphs.map(g => g.unicode).join("").replaceAll(" ", ""), control.glyphs.map(g => g.unicode).join("").replaceAll(" ", ""), name);
+    if (firstLine === fullLine && !shift) assert.deepEqual(display.glyphs, control.glyphs, name);
+  }
+});
+
 it("uses one baseline and line height for different fonts on both sides", async () => {
   const text = 'A01 A02 A03 A04 <text:span text:style-name="Tall">A05</text:span> A06 A07 A08 A09 A10 A11 A12 A13 A14 A15';
   const styles = '<style:style style:name="Tall" style:family="text"><style:text-properties fo:font-size="36pt"/></style:style>';
@@ -170,12 +195,12 @@ it("uses one baseline and line height for different fonts on both sides", async 
   assert.equal(actual.flatMap(row => row.segments).map(segment => segment.text).join(" "), "A01 A02 A03 A04 A05 A06 A07 A08 A09 A10 A11 A12 A13 A14 A15 Following");
 });
 
-for (const wrap of ["parallel", "left"]) it(`recomputes ${wrap} areas when ordinary text flows onto a picture's page`, async () => {
+for (const wrap of ["parallel", "left", "right"]) it(`recomputes ${wrap} areas when ordinary text flows onto a picture's page`, async () => {
   const text = Array.from({length: 600}, (_, i) => `A${String(i).padStart(3, "0")}`).join(" ");
   const pdf = await convert(document(picture(216, 72, 2), "", false, text, wrap));
   assert.equal(pdf.pageCount, 2);
   const second = pdf.getPage(1).evaluateDisplayList();
-  assert.deepEqual(rows(second)[0]!.segments.map(segment => Math.round(segment.x)), wrap === "left" ? [54] : [54, 288]);
+  assert.deepEqual(rows(second)[0]!.segments.map(segment => Math.round(segment.x)), wrap === "left" ? [54] : wrap === "right" ? [288] : [54, 288]);
   const labels = [pdf.getPage(0).evaluateDisplayList(), second].flatMap(display => display.glyphs).map(g => g.unicode).join("").replaceAll(" ", "");
   assert.equal(labels, text.replaceAll(" ", "") + "Following");
 });

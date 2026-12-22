@@ -8793,13 +8793,15 @@ async function applyVideoFilterChain(
             const data = scaleVideoPicture({ ...picture, native }, picture.width, picture.height)!;
             picture = { ...picture, data, native: { ...native, rgba: data } };
           } else if (picture && source?.rgba === picture.data && source.width === picture.width && source.height === picture.height &&
-              [45, 49, 62, 68].includes(source.format)) {
-            const depth = source.format === 62 || source.format === 68 ? 10 : 16;
-            const sub = source.format === 45 || source.format === 62 ? 2 : 1;
+              [0, 4, 5, 12, 13, 14, 45, 49, 62, 68].includes(source.format)) {
+            const depth = [62, 68].includes(source.format) ? 10 : [45, 49].includes(source.format) ? 16 : 8;
+            const sampleBytes = depth > 8 ? 2 : 1;
+            const hsub = [0, 4, 12, 13, 45, 62].includes(source.format) ? 2 : 1;
+            const vsub = [0, 12, 45, 62].includes(source.format) ? 2 : 1;
             const lumaSize = picture.width * picture.height;
-            const chromaSize = Math.ceil(picture.width / sub) * Math.ceil(picture.height / sub);
-            budget.allocateMemory((lumaSize + 2 * chromaSize) * 2 + lumaSize * 4);
-            const pixels = new Uint8Array((lumaSize + 2 * chromaSize) * 2);
+            const chromaSize = Math.ceil(picture.width / hsub) * Math.ceil(picture.height / vsub);
+            budget.allocateMemory((lumaSize + 2 * chromaSize) * sampleBytes + lumaSize * 4);
+            const pixels = new Uint8Array((lumaSize + 2 * chromaSize) * sampleBytes);
             const view = new DataView(pixels.buffer);
             // Match drawutils at the destination depth, retaining the frame's colorspace and range.
             const [kr, kb] = source.colorspace === 1 ? [0.2126, 0.0722]
@@ -8808,15 +8810,16 @@ async function applyVideoFilterChain(
             const y = (kr! * color[0] + (1 - kr! - kb!) * color[1] + kb! * color[2]) / 255;
             const u = (color[2] / 255 - y) / (2 * (1 - kb!));
             const v = (color[0] / 255 - y) / (2 * (1 - kr!));
-            const fill = source.fullRange ? [y, u + 0.5, v + 0.5]
+            const fill = source.fullRange || [12, 13, 14].includes(source.format) ? [y, u + 0.5, v + 0.5]
               : [(y * 219 + 16) / 255, (u * 224 + 128) / 255, (v * 224 + 128) / 255];
             let offset = 0;
             for (let plane = 0; plane < 3; plane++) {
               const size = plane === 0 ? lumaSize : chromaSize;
               const value = Math.round(fill[plane]! * (2 ** depth - 1));
-              for (let sample = 0; sample < size; sample++, offset += 2) {
+              for (let sample = 0; sample < size; sample++, offset += sampleBytes) {
                 if (offset % 8192 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
-                view.setUint16(offset, value, true);
+                if (sampleBytes === 1) pixels[offset] = value;
+                else view.setUint16(offset, value, true);
               }
             }
             const native = { ...source, pixels };
@@ -8833,6 +8836,7 @@ async function applyVideoFilterChain(
             delete solid.native;
             picture = solid;
           }
+          picture = { ...picture, keyframe: false, pictureType: 0 };
         }
         if (!picture) continue;
         if (length === -1) {

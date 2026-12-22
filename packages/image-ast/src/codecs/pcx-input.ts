@@ -39,6 +39,7 @@ function* pcxPixels(header: ReturnType<typeof readPcxHeader>): Generator<number 
       palette[i] = value;
     }
   }
+    ...(left || top ? { virtualCanvas: { width, height, x: left, y: top } } : {}),
   let offset = 128;
   function* byte(): Generator<number, number, number | undefined> {
     if (offset >= pixelEnd) throw new Error("Truncated PCX pixels");
@@ -60,7 +61,16 @@ function* pcxPixels(header: ReturnType<typeof readPcxHeader>): Generator<number 
     for (let x = 0; x < width; x += 1024) {
       const count = Math.min(1024, width - x), pixels = new Uint8Array(count * 4);
       for (let i = 0; i < count; i++) {
-        if (bilevel) {
+        if (palette) {
+          const position = (x + i) >> 3, mask = 128 >> ((x + i) & 7);
+          let index = 0;
+          for (let plane = 0; plane < planes; plane++) {
+            if (row[plane * stride + position]! & mask) index |= 1 << plane;
+          }
+          pixels[i * 4] = palette[index * 3]!;
+          pixels[i * 4 + 1] = palette[index * 3 + 1]!;
+          pixels[i * 4 + 2] = palette[index * 3 + 2]!;
+        } else if (bilevel) {
           // ImageMagick's bilevel PCX convention is MSB first, with set bits black.
           const value = row[(x + i) >> 3]! & (128 >> ((x + i) & 7)) ? 0 : 255;
           pixels[i * 4] = pixels[i * 4 + 1] = pixels[i * 4 + 2] = value;
@@ -70,7 +80,7 @@ function* pcxPixels(header: ReturnType<typeof readPcxHeader>): Generator<number 
           pixels[i * 4 + 1] = palette ? palette[index * 3 + 1]! : row[stride + x + i]!;
           pixels[i * 4 + 2] = palette ? palette[index * 3 + 2]! : row[stride * 2 + x + i]!;
         }
-        pixels[i * 4 + 3] = planes === 4 ? row[stride * 3 + x + i]! : 255;
+        pixels[i * 4 + 3] = hasAlpha ? row[stride * 3 + x + i]! : 255;
       }
       yield pixels;
     }

@@ -42,6 +42,40 @@ for (const retained of [false, true]) {
     expect(Buffer.from(image.data.filter((_, i) => i % 4 !== 3)).toString("hex")).toBe(fixtures.bilevel.rgb);
   });
 
+  it(`decodes native four-plane indexed PCX (${retained ? "retained" : "buffered"})`, async () => {
+    // ImageMagick 7.1.2-35 Q16-HDRI: magick in.pcx -depth 8 rgb:out.raw.
+    const bytes = Buffer.from(fixtures.indexed.pcx, "hex"), image = await decode(bytes);
+    expect(image).toMatchObject({ width: 7, height: 2, channels: 3, hasAlpha: false });
+    expect(Buffer.from(image.data.filter((_, i) => i % 4 !== 3)).toString("hex")).toBe(fixtures.indexed.rgb);
+    expect(image.data.filter((_, i) => i % 4 === 3).every(value => value === 255)).toBe(true);
+    expect(await readImageMetadataFromSource(source(bytes), new AbortController().signal)).toEqual(readImageMetadata(bytes));
+  });
+
+  it.each([0, 1])(`reads all 16 header palette entries and ignores plane padding with encoding %s (${retained ? "retained" : "buffered"})`, async encoding => {
+    const header = Buffer.from(fixtures.indexed.pcx, "hex").subarray(0, 128);
+    header[2] = encoding;
+    header.writeUInt16LE(15, 8); header.writeUInt16LE(0, 10); header.writeUInt16LE(3, 66);
+    const colors = Array.from({ length: 16 }, (_, index) => [index * 13, 255 - index * 11, index * 7]);
+    header.set(colors.flat(), 16);
+    // Plane zero contributes the low index bit; the first pixel occupies bit seven.
+    const raster = [0x55, 0x55, 0xff, 0x33, 0x33, 0xff, 0x0f, 0x0f, 0xff, 0x00, 0xff, 0xff];
+    const payload = encoding ? raster.flatMap(value => value >= 192 ? [193, value] : [value]) : raster;
+    const image = await decode(Buffer.concat([header, Buffer.from(payload)]));
+    expect([...image.data]).toEqual(colors.flatMap(color => [...color, 255]));
+    header.writeUInt16LE(1, 66);
+    await expect(decode(header)).rejects.toThrow("scanline size");
+  });
+
+  it(`validates indexed RLE across planes and row boundaries (${retained ? "retained" : "buffered"})`, async () => {
+    const header = Buffer.from(fixtures.indexed.pcx, "hex").subarray(0, 128);
+    const image = await decode(Buffer.concat([header, Buffer.from([196, 0, 196, 254])]));
+    const colors = [header.subarray(16, 19), header.subarray(61, 64)];
+    expect([...image.data]).toEqual(colors.flatMap(color => Array.from({ length: 7 }, () => [...color, 255]).flat()));
+    for (const payload of [[], [193], [196, 0], [192, 0], [197, 0], [195, 0, 194, 0]]) {
+      await expect(decode(Buffer.concat([header, Buffer.from(payload)]))).rejects.toThrow("PCX");
+    }
+  });
+
   it.each([0, 1])(`discards bilevel padding with encoding %s (${retained ? "retained" : "buffered"})`, async encoding => {
     const header = Buffer.from(fixtures.bilevel.pcx, "hex").subarray(0, 128);
     header[2] = encoding; header[66] = 2;
@@ -94,8 +128,8 @@ for (const retained of [false, true]) {
   });
 }
 
-it.each(["rgb", "bilevel"])("checks %s PCX pixel limits before allocation and honors cancellation and short reads", async layout => {
-  const bytes = layout === "rgb" ? input() : Buffer.from(fixtures.bilevel.pcx, "hex"), signal = new AbortController().signal;
+it.each(["rgb", "bilevel", "indexed"] as const)("checks %s PCX pixel limits before allocation and honors cancellation and short reads", async layout => {
+  const bytes = layout === "rgb" ? input() : Buffer.from(fixtures[layout].pcx, "hex"), signal = new AbortController().signal;
   const storage = { allocate: vi.fn(() => 0), write: vi.fn(async () => {}), read: vi.fn(async () => new Uint8Array()) };
   expect(() => decodeImage(bytes, { limitInputPixels: 5 })).toThrow("pixel limit");
   await expect(decodeImageToStorage(source(bytes), storage, signal, { limitInputPixels: 5 })).rejects.toThrow("pixel limit");
@@ -112,11 +146,13 @@ it.each(["rgb", "bilevel"])("checks %s PCX pixel limits before allocation and ho
   await expect(decodeImageToStorage(source(bytes), storage, signal)).rejects.toThrow("storage budget");
 });
 
-it.each([false, true])("decodes wide PCX rows with bounded, borrowed source pages and output chunks (bilevel=%s)", async bilevel => {
-  const width = bilevel ? 32769 : 3001, stride = bilevel ? 4098 : 3002;
-  const bytes = new Uint8Array(128 + stride * (bilevel ? 1 : 3) * 2);
+it.each(["rgb", "bilevel", "indexed"])("decodes wide %s PCX rows with bounded, borrowed source pages and output chunks", async layout => {
+  const packed = layout !== "rgb", planes = layout === "indexed" ? 4 : packed ? 1 : 3;
+  const width = packed ? 32769 : 3001, stride = packed ? 4098 : 3002;
+  const bytes = new Uint8Array(128 + stride * planes * 2);
   bytes.set(input().subarray(0, 128)); bytes[2] = 0;
-  if (bilevel) { bytes[3] = 1; bytes[65] = 1; }
+  bytes[3] = packed ? 1 : 8; bytes[65] = planes;
+  if (layout === "indexed") bytes.set(Array.from({ length: 48 }, (_, i) => i * 5), 16);
   const header = new DataView(bytes.buffer);
   header.setUint16(8, width - 1, true); header.setUint16(66, stride, true);
   for (let i = 128; i < bytes.length; i++) bytes[i] = i % 256;

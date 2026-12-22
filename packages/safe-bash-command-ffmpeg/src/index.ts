@@ -12110,7 +12110,12 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       let timeLimit: number | undefined;
       let cpuStarted: number | undefined;
       const process = (globalThis as { process?: { cpuUsage?: () => { user: number } } }).process;
+      let videoStatsFile: Awaited<ReturnType<typeof openFileOutput>> | undefined;
+      let videoStatsBytes = 0;
       const budget = new class extends MediaBudgetTracker {
+        override checkOutputBytes(bytes: number): void {
+          super.checkOutputBytes(bytes + videoStatsBytes);
+        }
         override checkCpu(): void {
           if (parentFailure) throw parentFailure.reason;
           try { context.checkBudget?.(); }
@@ -12237,6 +12242,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       let hasOutputFrames = false;
       let hasEmptyOutput = false;
       let progressTarget: string | undefined;
+      let videoStatsTarget: string | undefined;
       let progressSeconds = -Infinity;
       const progressStarted = performance.now();
       let progressDuplicates = 0;
@@ -12558,8 +12564,6 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             overwrite = arg === "-y";
           } else if (arg === "-progress") {
             progressTarget = args[++i];
-          } else if (arg === "-benchmark_all" || arg === "-nobenchmark_all") {
-            benchmarkAll = arg === "-benchmark_all";
           } else if (arg === "-timelimit") {
             const value = args[++i];
             const seconds = Number(value);
@@ -12569,6 +12573,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             }
             if (timeLimit === undefined) cpuStarted = process?.cpuUsage?.().user;
             timeLimit = seconds * 1000;
+          } else if (arg === "-vstats_file") {
+            videoStatsTarget = args[++i];
+          } else if (arg === "-benchmark_all" || arg === "-nobenchmark_all") {
+            benchmarkAll = arg === "-benchmark_all";
           } else if (arg === "-stats_period") {
             const value = args[++i];
             if (value !== undefined) {
@@ -25260,8 +25268,26 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               }
               const benchmark = benchmarkAll && logLevel >= 32
                 ? stageBenchmark ??= new StageBenchmark(budget, context) : undefined;
+              let encodedSize = 0;
               const bytes = await serializeRawVideo(track, videoCodec, rawPixelFormat, budget, context.signal,
                 autoscale && (videoAutoscale.get(track.id) ?? true), true,
+                videoStatsTarget !== undefined && videoCodec !== "copy" ? async (size, index, totalSize) => {
+                  const streamIndex = workingDoc.tracks.indexOf(tracks[0]!);
+                  const frame = progressTracks[streamIndex]!.decodedVideoFrames?.[index] ?? track.decodedVideoFrames![index]!;
+                  const seconds = Math.max(0.01, frame.ptsSeconds);
+                  const timeBase = encoderTimeBases.get(streamIndex) ?? frame.durationSeconds;
+                  const record = `out= ${String(progressOutputIndex).padStart(2)} st= ${String(streamIndex).padStart(2)} frame= ${String(index).padStart(5)} q= -0.0 ` +
+                    `f_size= ${String(size).padStart(6)} s_size= ${String(roundToEven(encodedSize / 1024)).padStart(8)}KiB time= ${seconds.toFixed(3)} ` +
+                    `br= ${(size * 8 / timeBase / 1000).toFixed(1).padStart(7)}kbits/s avg_br= ${(encodedSize * 8 / seconds / 1000).toFixed(1).padStart(7)}kbits/s type= ?\n`;
+                  videoStatsBytes += record.length;
+                  budget.checkOutputBytes(totalSize);
+                  budget.allocateMemory(record.length * 3);
+                  try {
+                    videoStatsFile ??= await openFileOutput(context, resolvePath(context.cwd, videoStatsTarget!), { flag: "w" });
+                    await writeBytes(videoStatsFile.sink, encodeUtf8(record), context.signal);
+                  } finally { budget.releaseMemory(record.length * 3); }
+                  encodedSize += size;
+                } : undefined,
                 benchmark ? () => benchmark.start(`encode_video ${progressOutputIndex}.0`) : undefined);
               await benchmark?.flush();
               if (firstOutput) progressSize = bytes.byteLength;
@@ -25908,6 +25934,12 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         const result = await output();
         if (result.exitCode !== 0) return result;
       }
+      try { await videoStatsFile?.finish(); }
+      catch (error) {
+        rethrowExecutionError(error);
+        await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${(error as Error).message}\n`), context.signal);
+        return { exitCode: 1 };
+      }
       if (progressTarget !== undefined && !(exitOnError && inputReadFailed)) {
         const elapsedSeconds = (performance.now() - progressStarted) / 1000;
         const microseconds = Number.isFinite(progressSeconds) ? Math.round(progressSeconds * 1_000_000) : 0;
@@ -25951,11 +25983,14 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         if (parentFailure) throw parentFailure.reason;
         throw error;
       } finally {
-        budget.releaseMemory(imageSequenceBytes);
-        try { readSource.dispose(); }
+        try { await videoStatsFile?.abort(context.signal.reason); }
         finally {
-          budget.releaseMemory(budget.getStats().currentMemoryBytes);
-          while (reservations.length) reservations.pop()!();
+          budget.releaseMemory(imageSequenceBytes);
+          try { readSource.dispose(); }
+          finally {
+            budget.releaseMemory(budget.getStats().currentMemoryBytes);
+            while (reservations.length) reservations.pop()!();
+          }
         }
       }
     }

@@ -205,7 +205,7 @@ export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixel
   };
 }
 
-export async function serializeRawVideo(track: MediaTrack, codec: string | undefined, pixelFormat: string | undefined, budget: MediaBudgetTracker, signal?: AbortSignal, autoscale = true, output = true, benchmark?: () => () => void): Promise<Uint8Array> {
+export async function serializeRawVideo(track: MediaTrack, codec: string | undefined, pixelFormat: string | undefined, budget: MediaBudgetTracker, signal?: AbortSignal, autoscale = true, output = true, onPacket?: (size: number, index: number, totalSize: number) => Promise<void>, benchmark?: () => () => void): Promise<Uint8Array> {
   if (codec !== undefined && codec !== "copy" && codec !== "rawvideo") throw new Error(`Unsupported rawvideo encoder '${codec}'`);
   const chunks: Uint8Array[] = [];
   let size = 0, reserved = 0;
@@ -731,6 +731,12 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
         append(bytes);
       } else throw new Error(`Unsupported rawvideo pixel format '${format}'`);
     }
+  }
+  if (onPacket) for (const [index, chunk] of chunks.entries()) {
+    await yieldTurn(signal);
+    signal?.throwIfAborted();
+    budget.checkCpu();
+    await onPacket(chunk.byteLength, index, size);
   }
   return concatBytes(chunks);
 }

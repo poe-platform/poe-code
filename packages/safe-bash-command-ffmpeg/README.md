@@ -14,6 +14,7 @@ flowchart LR
 | ------------------------- | ------------------------------------------------------- |
 | Limit conversion CPU time | `-timelimit 2` sets a two-second user CPU ceiling. Runtimes without CPU accounting use elapsed time. Caller CPU, memory, and output limits still apply. |
 | List named colors | `ffmpeg -hide_banner -colors` (140 supported names with their `#RRGGBB` values) |
+| Save raw video statistics | `-vstats_file /stats.txt -f rawvideo /output.raw` writes packet sizes, frame numbers, output/stream indices, timestamps, and bitrates to a virtual file. Stream copy and empty video outputs leave the statistics file untouched. |
 | Time raw video stages | `-benchmark_all` reports per-frame `decode_video` and `encode_video` times in microseconds for raw video input and output. Real time is measured with the runtime clock; user/system times use runtime CPU accounting when available, otherwise zero. Stream copy emits no codec timing records; `-v error` suppresses them. |
 | Set the initial audio input burst | `-readrate 1 -readrate_initial_burst 0.25 -i /input.wav` allows a quarter-second of audio before pacing. Zero selects the default half-second allowance; without `-readrate` or `-re`, the burst is ignored. |
 | Accept legacy audio drift options | `-adrift_threshold 0.1` consumes its argument without changing audio, matching FFmpeg 7's deprecated option; it does not enable drift correction. |

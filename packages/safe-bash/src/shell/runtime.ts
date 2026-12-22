@@ -4588,10 +4588,10 @@ export class Runtime {
     return Object.freeze({
       describe: (name: string) => {
         checkName(name);
-        name = this.referenceName(state, name);
-        const binding = arrayStore(state)?.get(name);
-        const kind = binding ? binding.associative ? "associative" : "indexed" : state.variables[name] === undefined ? "unset" : "scalar";
-        return Object.freeze({ kind, readonly: state.readonlyVariables?.has(name) ?? false, exported: state.exported.has(name), ...(protectedReadArrays.has(name) ? { assignable: false } : {}) });
+        const resolved = variableTarget(this.referenceName(state, name))?.name ?? name;
+        const binding = arrayStore(state)?.get(resolved);
+        const kind = binding ? binding.associative ? "associative" : "indexed" : state.variables[resolved] === undefined ? "unset" : "scalar";
+        return Object.freeze({ ...(resolved === name ? {} : { name: resolved }), kind, readonly: state.readonlyVariables?.has(resolved) ?? false, exported: state.exported.has(resolved), ...(protectedReadArrays.has(resolved) ? { assignable: false } : {}) });
       }, get: (name: string, index = 0) => {
         checkName(name);
         checkIndex(index, 4294967295);

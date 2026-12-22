@@ -7,6 +7,8 @@ import type { CapturedShellSyntax, ShellSyntaxDeclarations } from "./parser.js";
 import { defaultPortableTrapExtension, isIdlePortableTrapInstance } from "./trap.js";
 
 export interface ShellBindingDescription {
+  /** Resolved base name when a nameref points to a different binding. */
+  readonly name?: string;
   readonly kind: "unset" | "scalar" | "indexed" | "associative";
   readonly readonly: boolean;
   /** False for shell-managed arrays that reject assignment without a readonly diagnostic. */

@@ -237,8 +237,9 @@ export async function executeRead(nonTerminalInput: boolean, context: ShellExten
       const name = shellValueText(options.array);
       if (!identifier(name)) return invalidName(options.array);
       if (protectedReadArrays.has(name)) return 1;
-      if (context.bindings.describe(name).readonly) { await context.diagnostic(`${name}: readonly variable`); return 1; }
-      if (context.bindings.describe(name).kind === "associative") {
+      const binding = context.bindings.describe(name);
+      if (binding.readonly) { await context.diagnostic(`${binding.name ?? name}: readonly variable`); return 1; }
+      if (binding.kind === "associative") {
         await context.diagnostic(`read: ${name}: not an indexed array`);
         return 1;
       }
@@ -255,8 +256,9 @@ export async function executeRead(nonTerminalInput: boolean, context: ShellExten
         const name = shellValueText(original);
         const target = variableTarget(name);
         if (!target) return invalidName(original);
-        if (context.bindings.describe(target.name).readonly) {
-          await context.diagnostic(`${target.name}: readonly variable`);
+        const binding = context.bindings.describe(target.name);
+        if (binding.readonly) {
+          await context.diagnostic(`${binding.name ?? target.name}: readonly variable`);
           return options.names.length === 0 || index < names.length - 1 ? 2 : 1;
         }
         await context.bindings.assign(name, fields ? fields[index]?.value ?? "" : record?.shellValue ?? "");

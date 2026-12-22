@@ -1,0 +1,50 @@
+[
+  {
+    "name": "preset",
+    "args": [
+      "-v",
+      "error",
+      "-y",
+      "-f",
+      "lavfi",
+      "-i",
+      "afireqsrc=sample_rate=8000:taps=64:preset=bass:bands=100 500 2000 3500:gains=0 3 -3 0:phase=linear",
+      "-f",
+      "s16le",
+      "/out"
+    ],
+    "expectedHex": "0000dd00d500cb00c100bb00b700b600b700bb00c500d800fb0035018a01fc0188022903d60389043e05fb05cb06be07e6084b0aee0bbe0d990f5511c112af13ff7faf13c1125511990fbe0dee0b4b0ae608be07cb06fb053e058904d60329038802fc018a013501fb00d800c500bb00b700b600b700bb00c100cb00d500dd00"
+  },
+  {
+    "name": "p",
+    "args": [
+      "-v",
+      "error",
+      "-y",
+      "-f",
+      "lavfi",
+      "-i",
+      "afireqsrc=sample_rate=8000:taps=64:preset=custom:bands=100 500 2000 3500:gains=0 3 -3 0:phase=linear:p=bass",
+      "-f",
+      "s16le",
+      "/out"
+    ],
+    "expectedHex": "0000dd00d500cb00c100bb00b700b600b700bb00c500d800fb0035018a01fc0188022903d60389043e05fb05cb06be07e6084b0aee0bbe0d990f5511c112af13ff7faf13c1125511990fbe0dee0b4b0ae608be07cb06fb053e058904d60329038802fc018a013501fb00d800c500bb00b700b600b700bb00c100cb00d500dd00"
+  },
+  {
+    "name": "control",
+    "args": [
+      "-v",
+      "error",
+      "-y",
+      "-f",
+      "lavfi",
+      "-i",
+      "afireqsrc=sample_rate=8000:taps=64:preset=custom:bands=100 500 2000 3500:gains=0 3 -3 0:phase=linear",
+      "-f",
+      "s16le",
+      "/out"
+    ],
+    "expectedHex": "0000f7fff4fffeff02000900fdfff6ffe8fff1fff7ff0e0007000100dbffd7ffd2ff030011002600daffadff59ffa9ffe2ffa5002a008aff3efc96faf3f59309ff7f9309f3f596fa3efc8aff2a00a500e2ffa9ff59ffadffdaff260011000300d2ffd7ffdbff010007000e00f7fff1ffe8fff6fffdff09000200fefff4fff7ff"
+  }
+]

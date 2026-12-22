@@ -218,6 +218,8 @@ class _Popen:
         if not self._communicating:
             if input is not None and self.stdin is None:
                 raise ValueError('stdin must be PIPE for input')
+            if input and self.stdin.closed:
+                raise ValueError('I/O operation on closed file')
             if input is not None:
                 if self.text_mode:
                     input = input.encode(self.encoding, self.errors)

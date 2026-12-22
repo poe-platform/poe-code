@@ -13,3 +13,13 @@
    if (!initFields(md, &md->fieldscoarse, fieldSize, maxShift, md->conf.stepSize,
                    1, 0, md->conf.contrastThreshold)) {
      return VS_ERROR;
+@@ -625,5 +625,8 @@
+ int cmp_contrast_idx(const void *ci1, const void* ci2) {
+   double a = ((contrast_idx*) ci1)->contrast;
+   double b = ((contrast_idx*) ci2)->contrast;
+-  return a < b ? 1 : (a > b ? -1 : 0);
++  /* Preserve field order on equal contrast, independent of libc's qsort.
++   * This also makes the accuracy quota select the same fields on every host. */
++  return a < b ? 1 : (a > b ? -1 :
++    ((const contrast_idx*) ci1)->index - ((const contrast_idx*) ci2)->index);
+ }

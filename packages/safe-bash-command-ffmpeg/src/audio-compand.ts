@@ -89,6 +89,7 @@ export async function compandAudio(
   }
   if (points.at(-1)!.x < 0) points.push({ x: 0, y: 0 });
   points.unshift({ x: points[0]!.x - 2 * knee, y: points[0]!.y });
+  const pointCount = points.length;
   for (let i = 2; i < points.length; i++) {
     const [a, b, c] = [points[i - 2]!, points[i - 1]!, points[i]!];
     if ((b.y - a.y) * (c.x - b.x) === (c.y - b.y) * (b.x - a.x)) {
@@ -104,8 +105,9 @@ export async function compandAudio(
     const center = points[i]!;
     const slope = (center.y - previous.y) / (center.x - previous.x);
     segments.push({ ...previous, a: 0, b: slope });
-    // FFmpeg rounds the last corner toward an implicit zero-gain point too.
-    const next = points[i + 1] ?? { x: 0, y: 0 };
+    // mcompand retains the old final point after compacting collinear points.
+    // Otherwise the last corner rounds toward an implicit zero-gain point.
+    const next = points[i + 1] ?? (initialVolume !== undefined && points.length < pointCount ? center : { x: 0, y: 0 });
     const incoming = Math.min(knee, Math.hypot(center.x - previous.x, center.y - previous.y));
     const outgoing = Math.min(knee, Math.hypot(next.x - center.x, next.y - center.y) / 2);
     const before = Math.atan2(center.y - previous.y, center.x - previous.x);

@@ -43,6 +43,38 @@ async function run(args: string[], input: Uint8Array, limits: Partial<SoxLimits>
   };
 }
 const wav = encodeWav({ sampleRate: 8000, channels: [new Float64Array([0, 0.25, -0.5])] });
+// SoX 14.4.2 preserves these PCM16 samples for each spelling and option form.
+it.each(["wav", "WAV", "WaV"].flatMap(type =>
+  [["-t", type], ["--type", type], [`--type=${type}`]].flatMap(format => [
+    { args: ["-D", ...format, "input", "-t", "wav", "output"] },
+    { args: ["-D", "input", ...format, "output"] }
+  ])
+))("accepts case-insensitive input and output types: $args", async ({ args }) => {
+  const result = await run(args, wav);
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(result.stdout).toHaveLength(0);
+  expect(parseAudio(result.output).streams[0]).toMatchObject({ sampleRate: 8000, channels: 1, bitsPerSample: 16, codec: "pcm" });
+  expect([...decodePcm(result.output).channels[0]!]).toEqual([0, 0.25, -0.5]);
+});
+it("keeps mixed-case types and authored settings scoped to each file", async () => {
+  const result = await run([
+    "-D", "-t", "RaW", "-r", "8000", "-c", "1", "-b", "16", "-e", "signed", "-L", "input",
+    "--type=WaV", "--channels=2", "--bits=32", "--encoding=float", "output"
+  ], new Uint8Array([0, 0, 0, 32, 0, 192]));
+  expect(result).toMatchObject({ exitCode: 0, stderr: "" });
+  expect(result.stdout).toHaveLength(0);
+  expect(parseAudio(result.output).streams[0]).toMatchObject({ sampleRate: 8000, channels: 2, bitsPerSample: 32, codec: "pcm_float" });
+  expect(decodePcm(result.output).channels.map(channel => [...channel])).toEqual([[0, 0.25, -0.5], [0, 0.25, -0.5]]);
+});
+it.each(["unknown", "UNKNOWN", "UnKnOwN"].flatMap(type => [
+  { args: ["-t", type, "input", "-t", "wav", "output"] },
+  { args: ["input", `--type=${type}`, "output"] }
+]))("rejects unsupported types regardless of case: $args", async ({ args }) => {
+  const result = await run(args, wav);
+  expect(result.exitCode).toBe(1);
+  expect(result.stdout).toHaveLength(0);
+  expect(result.stderr).toContain("Unsupported audio format");
+});
 // SoX 14.4.2 format options accept long names, = values, and encoding aliases.
 it.each([
   ["-t", "raw", "-r", "8000", "-c", "1", "-b", "16", "-e", "signed"],

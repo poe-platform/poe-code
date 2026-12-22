@@ -514,8 +514,9 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
                   } as Record<string, string>
                 )[value] ?? value;
             else if (formatOption === "-t") {
-              if (!formatNames.includes(value)) throw new Error("Unsupported audio format");
-              pending.type = value;
+              const type = value.toLowerCase();
+              if (!formatNames.includes(type)) throw new Error("Unsupported audio format");
+              pending.type = type;
             } else {
               const number = numeric(value, arg);
               if (!Number.isInteger(number) || number < 1) throw new Error(`Invalid ${arg}`);

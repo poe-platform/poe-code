@@ -552,6 +552,23 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             await append(output, `<text:database-display text:table-name="" text:table-type="table" text:column-name="${escape(documentField.column)}">`);
           } else if (documentField?.fixed) await append(output, `<text:${documentField.name} text:fixed="true">`);
         }
+        if (active?.checkbox !== undefined) {
+          await append(output, '<field:fieldmark field:type="vnd.oasis.opendocument.field.FORMCHECKBOX"');
+          for (const name of ["name", "Help", "Hint"] as const) {
+            const value = active.checkboxField?.[name];
+            if (name === "name") {
+              if (!value) { await append(output, ">"); }
+              else await append(output, ' text:name="');
+            } else if (value) await append(output, `<field:param field:name="${name}" field:value="`);
+            if (value) {
+              const decoder = new TextDecoder();
+              for await (const bytes of read(value)) await append(output, escape(decoder.decode(bytes, {stream: true})).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;"));
+              await append(output, escape(decoder.decode()) + (name === "name" ? '">' : '"/>'));
+            }
+            if (name === "name" && active.checkbox) await append(output, '<field:param field:name="Checkbox_Checked" field:value="true"/>');
+          }
+          await append(output, "</field:fieldmark>");
+        }
         if (active?.image) await picture(output, active.image);
         if (active?.textBox) {
           const box = active.textBox, style = `TextBox${serial++}`;
@@ -624,7 +641,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           const count = Math.min(bytes.length - offset, (active ? active.start + active.length : !run.done ? run.value.start : Infinity) - position,
             pictures && !pictures.next.done && pictures.next.value.paragraph === pictures.paragraph ? pictures.next.value.textOffset - pictures.offset - position : Infinity,
             mark && !mark.done ? mark.value.offset - position : Infinity);
-          if (!active?.noteLabel && !active?.image && !active?.textBox) {
+          if (!active?.noteLabel && !active?.image && !active?.textBox && active?.checkbox === undefined) {
             const value = decoder.decode(bytes.subarray(offset, offset + count), {stream: true});
             if (bodyRuby && active?.ruby?.annotation) await append(ruby!.annotation, escape(value));
             else if (citationTitle) await append(citationTitle, escape(value).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;"));

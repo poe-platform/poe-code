@@ -499,7 +499,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const insertions = docx ? await retainOdtDocxInsertions(xml, storage, signal) : undefined;
   let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
-    if (token.kind === "start-name" && ["text:bibliography-mark", "text:alphabetical-index-mark", "text:alphabetical-index-mark-start", "text:chapter", "text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:text-input", "text:drop-down", "text:placeholder", "text:variable-set", "text:variable-get", "text:word-count", "text:sequence", "text:sequence-ref", "text:bookmark-ref", "text:reference-ref", "text:reference-mark", "text:page-number", "text:page-count", "text:character-count", "text:paragraph-count", "text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator", "text:user-defined", "text:editing-cycles", "text:editing-duration", "text:time", "text:date", "text:creation-date", "text:modification-date", "text:print-date", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
+    if (token.kind === "start-name" && ["field:fieldmark", "text:bibliography-mark", "text:alphabetical-index-mark", "text:alphabetical-index-mark-start", "text:chapter", "text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:text-input", "text:drop-down", "text:placeholder", "text:variable-set", "text:variable-get", "text:word-count", "text:sequence", "text:sequence-ref", "text:bookmark-ref", "text:reference-ref", "text:reference-mark", "text:page-number", "text:page-count", "text:character-count", "text:paragraph-count", "text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator", "text:user-defined", "text:editing-cycles", "text:editing-duration", "text:time", "text:date", "text:creation-date", "text:modification-date", "text:print-date", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
   }
   const indexMarks = docx ? await retainOdtIndexMarks(xml, storage, signal) : undefined;
   const referenceMarks = docx ? await retainOdtReferenceMarks(xml, storage, signal) : undefined;
@@ -900,6 +900,51 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         if (title) await add(await escaped(title));
         await markup('</w:t></w:r><w:r>'); await runProperties(token.range.start);
         await markup('<w:fldChar w:fldCharType="end"/></w:r>');
+        collapseSpace = false;
+      } else if (token.kind === "start-name" && await name(token) === "field:fieldmark") {
+        let attribute = "", tag = "field:fieldmark", type = "", parameter = "", checked = false;
+        let value: SofficeSnapshot | undefined;
+        const form: Partial<Record<"name" | "Help" | "Hint", SofficeSnapshot>> = {};
+        for (;;) {
+          signal.throwIfAborted();
+          const next = await tokens.next();
+          if (next.done) return;
+          const part = next.value;
+          if (part.kind === "end-name" && await name(part) === "field:fieldmark") break;
+          if (part.kind === "start-name") { tag = await name(part); parameter = ""; value = undefined; }
+          if (part.kind === "attribute-name") attribute = await name(part);
+          if (part.kind === "attribute-value") {
+            if (tag === "field:fieldmark" && attribute === "text:name") form.name = await retainXmlText(storage, xml.read(part.range), signal, false);
+            else if (tag === "field:param" && attribute === "field:value") value = await retainXmlText(storage, xml.read(part.range), signal, false);
+            else if (part.range.length <= 64 && (tag === "field:fieldmark" && attribute === "field:type" || tag === "field:param" && attribute === "field:name")) {
+              let text = "";
+              for await (const bytes of xml.value(part.range, true)) text += decoder.decode(bytes);
+              if (tag === "field:fieldmark") type = text;
+              else parameter = text;
+            }
+          }
+          if (part.kind === "start-end") {
+            if (tag === "field:fieldmark" && part.empty) break;
+            if (tag === "field:param" && value) {
+              if (parameter === "Help" || parameter === "Hint") form[parameter] = value;
+              else if (parameter === "Checkbox_Checked") checked = value.size === 4 && decoder.decode(await storage.read(value.position, value.size)) === "true";
+            }
+          }
+        }
+        if (type !== "vnd.oasis.opendocument.field.FORMCHECKBOX") continue;
+        await markup("<w:r>"); await runProperties(token.range.start);
+        await markup('<w:fldChar w:fldCharType="begin"><w:ffData>');
+        for (const key of ["name", "Help", "Hint"] as const) {
+          const value = form[key];
+          if (!value) continue;
+          await markup(`<w:${key === "name" ? "name" : key === "Help" ? "helpText" : "statusText"}${key === "name" ? "" : ' w:type="text"'} w:val="`);
+          await add(await escaped(value, true)); await markup('"/>');
+        }
+        await markup(`<w:checkBox><w:sizeAuto/><w:default w:val="0"/>${checked ? '<w:checked/>' : ""}</w:checkBox></w:ffData></w:fldChar></w:r><w:r>`);
+        await runProperties(token.range.start);
+        await markup('<w:instrText xml:space="preserve"> FORMCHECKBOX </w:instrText></w:r><w:r>');
+        await runProperties(token.range.start); await markup('<w:fldChar w:fldCharType="separate"/></w:r><w:r>');
+        await runProperties(token.range.start); await markup('<w:fldChar w:fldCharType="end"/></w:r>');
         collapseSpace = false;
       } else if (token.kind === "start-name" && await name(token) === "text:placeholder") {
         let attribute = "", empty = false, alias: SofficeSnapshot | undefined;

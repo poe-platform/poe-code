@@ -2564,7 +2564,7 @@ describe("spawn command", () => {
     }
   });
 
-  it("treats stdin starting with @ as literal prompt text, not a file reference", async () => {
+  it.each(["codex", "opencode"])("passes literal stdin text to %s", async (agent) => {
     const { runner } = createCommandRunnerStub();
     const program = createProgram({
       fs,
@@ -2589,13 +2589,13 @@ describe("spawn command", () => {
         "--stdin",
         "--mode",
         "read",
-        "codex"
+        agent
       ]);
     } finally {
       stdinSpy.mockRestore();
     }
 
-    expect(sdkSpawn).toHaveBeenCalledWith("codex", {
+    expect(sdkSpawn).toHaveBeenCalledWith(agent, {
       prompt: "@not-a-file.md",
       args: [],
       model: undefined,

@@ -95,7 +95,7 @@ const openCodeIsolatedEnv = {
 export const openCodeService = createProvider({
   ...openCodeAgent,
   configurationLabel: "OpenCode CLI",
-  supportsStdinPrompt: false,
+  supportsStdinPrompt: true,
   supportsMcpSpawn: true,
   isolatedEnv: openCodeIsolatedEnv,
   manifest: {

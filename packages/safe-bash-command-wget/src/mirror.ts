@@ -86,7 +86,7 @@ function permitted(url: URL, root: URL, args: WgetArguments): boolean {
 
 async function links(text: string, type: string, source: string, context: CommandContext,
   visit: (url: string, requisite: boolean) => string, convert = false): Promise<string> {
-  const [{ parse, serialize }, { default: parseCss }, { default: generateCss }, { default: walkCss }] = await Promise.all([
+  const [{ parse }, { default: parseCss }, { default: generateCss }, { default: walkCss }] = await Promise.all([
     import("parse5"), import("css-tree/parser"), import("css-tree/generator"), import("css-tree/walker"),
   ]);
   const stylesheet = (value: string, base: string, inline = false): string => {
@@ -106,7 +106,6 @@ async function links(text: string, type: string, source: string, context: Comman
   };
   if (type === "text/css") return stylesheet(text, source);
   const document = parse(text);
-  const elements: DefaultTreeAdapterMap["element"][] = [];
   const queue: DefaultTreeAdapterMap["node"][] = [document];
   let base = source;
   let foundBase = false;
@@ -115,14 +114,14 @@ async function links(text: string, type: string, source: string, context: Comman
     const node = queue[index]!;
     if ("childNodes" in node) node.childNodes.forEach(child => queue.push(child));
     if (!("tagName" in node)) continue;
-    elements.push(node);
     if (node.tagName === "base" && !foundBase) {
       const href = node.attrs.find(attr => attr.name === "href");
       const url = href && httpUrl(href.value, source);
       if (url) { base = url.href; foundBase = true; }
     }
   }
-  for (const node of elements) {
+  for (const node of queue) {
+    if (!("tagName" in node)) continue;
     await yieldTurn(context.signal);
     if (node.tagName === "base") { node.attrs = node.attrs.filter(attr => attr.name !== "href"); continue; }
     for (const attr of node.attrs) {
@@ -139,7 +138,10 @@ async function links(text: string, type: string, source: string, context: Comman
     }
     if (node.tagName === "style") for (const child of node.childNodes) if (child.nodeName === "#text" && "value" in child) child.value = stylesheet(child.value, base);
   }
-  return convert ? serialize(document) : text;
+  queue.length = 0;
+  if (!convert) return text;
+  const { renderHtml } = await import("./html.js");
+  return renderHtml(document);
 }
 
 export function executeWget(options: NetworkCommandsOptions, profile: Profile): CommandDefinition {
@@ -262,7 +264,7 @@ export function executeWget(options: NetworkCommandsOptions, profile: Profile): 
             const follow = args.recursive && !item.requisite && item.depth < (args.depth ?? 5) || args.requisites && requisite;
             if (follow && permitted(url, item.root, args)) enqueue(url, item.root, requisite && args.requisites ? item.depth : item.depth + 1, !!args.requisites && requisite);
             return value;
-          }, !!args.convertLinks);
+          });
         }
         if (args.convertLinks) for (const page of new Set(saved.values())) {
           if (!["text/html", "application/xhtml+xml", "text/css"].includes(page.type)) continue;

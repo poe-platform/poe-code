@@ -50,19 +50,6 @@ test("page requisites fetch images without following navigation", async () => {
   assert.deepEqual(result.requests, ["https://example.test/docs/", "https://example.test/docs/icon.png"]);
 });
 
-for (const convert of [false, true]) test(`deep recursive HTML preserves bytes and discovery order with conversion ${convert}`, async () => {
-  const original = '<div>'.repeat(15000) + '<a href="next.html">next &amp; more</a>';
-  const result = await capture([convert ? "-rk" : "-r", "-l", "1"], {}, {
-    transport: async ({ url }) => ({ status: 200, statusText: "OK", headers: [["Content-Type", "text/html"]],
-      body: toByteSource(url.endsWith("/docs/") ? original : "next"), dispose: async () => {} }),
-  });
-  assert.equal(result.exitCode, convert ? 3 : 0, result.stderr);
-  assert.deepEqual(result.requests, convert ? ["https://example.test/docs/"] : ["https://example.test/docs/", "https://example.test/docs/next.html"]);
-  assert.deepEqual(result.authorized, result.requests);
-  assert.deepEqual(await result.bytes("/example.test/docs/index.html"), new TextEncoder().encode(original));
-  if (!convert) assert.equal(await result.read("/example.test/docs/next.html"), "next");
-});
-
 test("mirror traverses cycles once and supports explicit domain restrictions", async () => {
   const result = await capture(["-m", "-H", "--domains=example.test"]);
   assert.equal(result.exitCode, 0, result.stderr);
@@ -249,4 +236,32 @@ test("recursive downloads retain every transfer in one virtual log", async () =>
   const log = await result.read("/log");
   assert.ok(log.includes("URL:https://example.test/docs/ "), log);
   assert.ok(log.includes("URL:https://example.test/docs/next.html "), log);
+});
+
+for (const convert of [false, true]) test(`deep recursive HTML preserves bytes and discovery order with conversion ${convert}`, async () => {
+  const original = "<div>".repeat(15000) + '<a href="next.html">next &amp; more</a>';
+  const result = await capture([convert ? "-rk" : "-r", "-l", "1"], {}, {
+    transport: async ({ url }) => ({ status: 200, statusText: "OK", headers: [["Content-Type", "text/html"]],
+      body: toByteSource(url.endsWith("/docs/") ? original : "next"), dispose: async () => {} }),
+  });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(result.requests, ["https://example.test/docs/", "https://example.test/docs/next.html"]);
+  assert.deepEqual(result.authorized, result.requests);
+  const expected = convert ? "<html><head></head><body>" + original + "</div>".repeat(15000) + "</body></html>" : original;
+  assert.deepEqual(await result.bytes("/example.test/docs/index.html"), new TextEncoder().encode(expected));
+  assert.equal(await result.read("/example.test/docs/next.html"), convert ? "<html><head></head><body>next</body></html>" : "next");
+});
+
+test("converted HTML obeys the byte limit including implicit closing tags", async () => {
+  const original = "<div>".repeat(256) + "🐠";
+  const expected = "<html><head></head><body>" + original + "</div>".repeat(256) + "</body></html>";
+  for (const allowance of [-1, 0]) {
+    const result = await capture(["-k"], { maxBufferBytes: new TextEncoder().encode(expected).length + allowance }, {
+      transport: async () => ({ status: 200, statusText: "OK", headers: [["Content-Type", "text/html"]],
+        body: toByteSource(original), dispose: async () => {} }),
+    });
+    assert.equal(result.exitCode, allowance === 0 ? 0 : 4, result.stderr);
+    assert.equal(await result.read("/index.html"), allowance === 0 ? expected : original);
+    if (allowance < 0) assert.ok(result.stderr.includes("Converted page exceeds host buffer limit"), result.stderr);
+  }
 });

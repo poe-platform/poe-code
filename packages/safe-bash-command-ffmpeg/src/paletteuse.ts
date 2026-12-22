@@ -1,6 +1,7 @@
 import type { MediaBudgetTracker, MediaVideoFrame } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { parseFilterBoolean } from "./filter-boolean.js";
+import { writePaletteTree } from "./paletteuse-tree.js";
 
 function linear(value: number): number {
   const normalized = Math.max(0, Math.min(255, value)) / 255;
@@ -18,9 +19,11 @@ function oklab(data: Uint8Array, offset: number, target: Float64Array, at: numbe
 }
 
 export async function paletteuse(
-  main: MediaVideoFrame[], reference: MediaVideoFrame[], argument: string, budget: MediaBudgetTracker, signal?: AbortSignal
+  main: MediaVideoFrame[], reference: MediaVideoFrame[], argument: string, budget: MediaBudgetTracker, signal?: AbortSignal,
+  writeReport?: (file: string, text: string) => Promise<void>
 ): Promise<MediaVideoFrame[]> {
   let update = false, dither = "sierra2_4a", alphaThreshold = 128, scale = 2, rectangle = false;
+  let debugFile: string | undefined;
   for (const [index, part] of (argument ? argument.split(":") : []).entries()) {
     const separator = part.indexOf("=");
     const key = separator < 0 && index === 0 ? "dither" : part.slice(0, separator).trim();
@@ -38,10 +41,14 @@ export async function paletteuse(
       if (!value || !Number.isInteger(scale) || scale < 0 || scale > 5) throw new Error("paletteuse: invalid bayer_scale");
     } else if (key === "diff_mode" && ["none", "0", "rectangle", "1"].includes(value)) {
       rectangle = value === "rectangle" || value === "1";
+    } else if (key === "debug_kdtree") {
+      if (!value) throw new Error("paletteuse: debug_kdtree must not be empty");
+      debugFile = value;
     } else throw new Error("paletteuse: unsupported option");
   }
   if (!["none", "0", "bayer", "1"].includes(dither)) throw new Error("paletteuse: supported dither modes are bayer and none");
   if (main.length && !reference.length) throw new Error("paletteuse: requires a palette frame");
+  if (debugFile !== undefined && !writeReport) throw new Error("paletteuse: debug_kdtree requires a report writer");
   const output: MediaVideoFrame[] = [];
   // One fixed-size palette in Oklab plus one reusable pixel, without a growing color cache.
   const scratchBytes = (256 * 3 + 3) * Float64Array.BYTES_PER_ELEMENT;
@@ -70,6 +77,7 @@ export async function paletteuse(
           if (palette.data[color * 4 + 3]! < alphaThreshold) transparent = color;
         }
         previous = palette;
+        if (debugFile !== undefined) await writePaletteTree(palette.data, transparent, debugFile, budget, writeReport!, signal);
       }
       budget.recordFrame(frame.width, frame.height);
       retainedBytes += frame.data.length;

@@ -601,3 +601,8 @@ under LGPL-2.1-or-later (license text above).
 Graph monitor layout and CGA drawing in src/graphmonitor.ts are adapted from
 FFmpeg 7.0.2 libavfilter/f_graphmonitor.c, copyright (c) 2018 Paul B Mahol,
 under LGPL-2.1-or-later (license text above).
+
+Palette debug tree ordering in src/paletteuse-tree.ts is adapted from
+FFmpeg 7.0.2 libavfilter/vf_paletteuse.c and libavutil/qsort.h,
+copyright (c) 2015 Stupeflix, (c) 2022 Clément Bœsch and (c) 2012 Michael Niedermayer,
+under LGPL-2.1-or-later (license text above).

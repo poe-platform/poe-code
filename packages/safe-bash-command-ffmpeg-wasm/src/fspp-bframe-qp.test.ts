@@ -9,7 +9,7 @@ import fixture from "./fixtures/fspp-bframe-qp.json" with { type: "json" };
 before(() => preloadFfmpegWasm(new URL("../dist/runtime/", import.meta.url)));
 
 test("fspp uses B-frame quantizers only when requested", async t => {
-  // Recorded FFmpeg 7.0.2 MPEG-2 input and exact output hashes. Width 192
+  // Recorded MPEG-2 input and exact FFmpeg 8.1 output hashes. Width 192
   // exercises the BLOCKSZ=12 threshold update loop that width 64 skips.
   const outputs: Buffer[] = [];
   for (const recording of fixture.cases) {
@@ -48,7 +48,7 @@ test("fspp uses B-frame quantizers only when requested", async t => {
   }
   const [cached, perFrame] = outputs;
   assert.ok(cached && perFrame);
-  assert.equal(cached.reduce((count, value, index) => count + Number(value !== perFrame[index]), 0), 98027);
+  assert.equal(cached.reduce((count, value, index) => count + Number(value !== perFrame[index]), 0), 98031);
   assert.deepEqual(fixture.cases[0]!.frames.map((hash, index) => hash !== fixture.cases[1]!.frames[index]),
     [false, true, true, false, true, true, false, true, true, false]);
 });

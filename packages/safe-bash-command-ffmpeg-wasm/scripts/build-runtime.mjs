@@ -246,7 +246,7 @@ run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
 // Preserve half-sine fade gains at double-to-PCM rounding boundaries.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./hsin-rounding.patch', import.meta.url))]);
-// Match native fspp threshold boundaries and sparse inverse-DCT rounding.
+// Match native fspp threshold boundaries; keep the full inverse-DCT rounding.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./fspp-rounding.patch', import.meta.url))]);
 // Preserve native RDFT butterfly rounding at fftfilt's half-integer pixels.

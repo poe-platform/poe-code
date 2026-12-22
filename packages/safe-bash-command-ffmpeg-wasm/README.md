@@ -138,7 +138,9 @@ Gray8, Gray16 and 10-bit YUV retain native sample precision and nearest-even rou
 
 Use `pp=hb`, `spp=quality=2:qp=3`, `fspp=quality=4:qp=3`, or
 `uspp=quality=1:qp=3` to reduce block artifacts
-in 8-bit grayscale video while preserving frame count and timing. USPP also
+in 8-bit grayscale video while preserving frame count and timing. FSPP also
+processes planar YUV, with quality 4 or 5 selecting the sampling density and
+fixed-point rounding matching FFmpeg 8.1. USPP also
 processes planar YUV, with `codec=snow` (default) or `codec=mpeg4` selecting its
 compression method, for example `uspp=quality=2:qp=16:codec=mpeg4`. The `pp` filter
 retains the upstream FFmpeg 7.0.2 postprocessor removed in FFmpeg 8.

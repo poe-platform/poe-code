@@ -8,7 +8,8 @@ import bframeFixture from "./fixtures/fspp-bframe-qp.json" with { type: "json" }
 
 before(() => preloadFfmpegWasm(new URL("../dist/runtime/", import.meta.url)));
 
-// Recorded FFmpeg 7.0.2 output for moving rectangles and textured gray frames.
+// Re-recorded with FFmpeg n8.1.4-42-g989534991c (archive in fspp-bframe-qp.json).
+// All four cases were stable across 13 single-thread recordings per setting.
 for (const fixture of fixtures) {
   test(`fspp matches every native byte through EOF: ${fixture.name}`, async t => {
     const fs = createMemoryFuseFileSystem();

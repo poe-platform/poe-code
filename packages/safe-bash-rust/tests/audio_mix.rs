@@ -594,3 +594,97 @@ fn normalization_errors_preserve_existing_output() {
         );
     }
 }
+
+#[test]
+fn fractional_dropout_matches_recorded_ffmpeg() {
+    // FFmpeg 7.0.2: 3,100 f32le samples, recorded as (count, IEEE-754 bits).
+    let spans = [
+        (1003, 0x3ec00000u32),
+        (21, 0x3e80acf0),
+        (512, 0x3e93ad98),
+        (512, 0x3ead4402),
+        (512, 0x3ed19412),
+        (540, 0x3f000000),
+    ];
+    let expected: Vec<u8> = spans
+        .iter()
+        .flat_map(|&(count, bits)| (0..count).flat_map(move |_| bits.to_le_bytes()))
+        .collect();
+    for value in ["0.25", "1/4"] {
+        let mut shell = normalization_shell();
+        let result = shell.exec(&format!(
+            "ffmpeg -y -i /0.wav -i /1.wav -filter_complex '[0:a][1:a]amix=inputs=2:dropout_transition={value}' -f f32le /out"
+        )).unwrap();
+        assert_eq!(
+            result.exit_code, 0,
+            "dropout_transition={value}: {}",
+            result.stderr
+        );
+        assert!(!result.used_typescript_bridge);
+        let actual = run_fuse_future(read_fuse_file(
+            shell.fs().as_ref(),
+            b"/out",
+            &Default::default(),
+        ))
+        .unwrap();
+        assert_eq!(actual, expected, "dropout_transition={value}");
+    }
+}
+
+#[test]
+fn fractional_dropout_errors_preserve_existing_output() {
+    use safe_bash_rust::ShellLimits;
+    let invalid = "Invalid amix dropout transition";
+    for (value, limits, error) in [
+        ("1/0", ShellLimits::default(), invalid),
+        ("0/0", ShellLimits::default(), invalid),
+        ("-1/4", ShellLimits::default(), invalid),
+        ("1/-4", ShellLimits::default(), invalid),
+        ("NaN/4", ShellLimits::default(), invalid),
+        ("inf/4", ShellLimits::default(), invalid),
+        ("1/inf", ShellLimits::default(), invalid),
+        ("1/NaN", ShellLimits::default(), invalid),
+        ("1/", ShellLimits::default(), invalid),
+        ("/4", ShellLimits::default(), invalid),
+        ("1/4/2", ShellLimits::default(), invalid),
+        ("2147483648/0.5", ShellLimits::default(), invalid),
+        (
+            "1/4",
+            ShellLimits {
+                max_input_bytes: 16,
+                ..Default::default()
+            },
+            "read byte limit",
+        ),
+        (
+            "1/4",
+            ShellLimits {
+                max_memory_bytes: 8192,
+                ..Default::default()
+            },
+            "input byte limit",
+        ),
+    ] {
+        let mut shell = normalization_shell();
+        shell.set_limits(limits);
+        let result = shell.exec(&format!(
+            "ffmpeg -y -i /0.wav -i /1.wav -filter_complex '[0:a][1:a]amix=inputs=2:dropout_transition={value}' -f f32le /out"
+        )).unwrap();
+        assert_ne!(result.exit_code, 0, "dropout_transition={value}");
+        assert!(!result.used_typescript_bridge);
+        assert!(
+            result.stderr.contains(error),
+            "dropout_transition={value}: {}",
+            result.stderr
+        );
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                shell.fs().as_ref(),
+                b"/out",
+                &Default::default()
+            ))
+            .unwrap(),
+            b"keep"
+        );
+    }
+}

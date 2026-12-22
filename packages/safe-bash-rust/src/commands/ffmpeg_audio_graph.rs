@@ -85,7 +85,14 @@ impl<'a> Graph<'a> {
                     }
                 }
                 "dropout_transition" if !merge => {
-                    dropout_transition = value.trim().parse::<f32>().ok()
+                    let (numerator, denominator) = value.split_once('/').unwrap_or((value, "1"));
+                    dropout_transition = numerator
+                        .trim()
+                        .parse::<f32>()
+                        .ok()
+                        .zip(denominator.trim().parse::<f32>().ok())
+                        .filter(|(n, d)| n.is_finite() && d.is_finite())
+                        .map(|(n, d)| n / d)
                         .filter(|n| n.is_finite() && *n >= 0. && *n <= i32::MAX as f32)
                         .ok_or("Invalid amix dropout transition")?;
                 }

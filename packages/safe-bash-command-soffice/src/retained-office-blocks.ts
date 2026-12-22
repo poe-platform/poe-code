@@ -93,6 +93,8 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   alphabeticalIndexes?: IntegerTable;
   /** DOCX bibliography start block -> exclusive end block of cached entries. */
   bibliographies?: IntegerTable;
+  /** DOCX caption index start block -> end block, category storage position and size. */
+  illustrationIndexes?: IntegerTable;
   documentCustomProperties?: SofficeSnapshot | undefined;
   docxCustomProperties?: SofficeSnapshot | undefined;
   documentKeywords?: SofficeSnapshot | undefined;

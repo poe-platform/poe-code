@@ -1,0 +1,448 @@
+[
+  {
+    "name": "caption-index-figures",
+    "inputSHA256": "7c7e16c042bd30b7463ba4a4f561cfb598243c2be5a07728f64fb43ed8949e90",
+    "referenceSHA256": "cd9c8219faf5ed33c8fd5f32d9bbb83234a719f08ac63557a60399d1bbd26634",
+    "paragraphs": [
+      "BEFORE list.",
+      "Caption List",
+      "Figure 1: Alpha ... 1",
+      "Figure 2: Beta ... 1",
+      "AFTER list.",
+      "BODY SECOND."
+    ],
+    "indexes": [
+      {
+        "source": {
+          "name": "text:illustration-index-source",
+          "attributes": {
+            "text:caption-sequence-name": "Figure",
+            "text:caption-sequence-format": "text"
+          },
+          "children": [
+            {
+              "name": "text:index-title-template",
+              "attributes": {
+                "text:style-name": "Figure_20_Index_20_Heading"
+              },
+              "children": [],
+              "text": ""
+            },
+            {
+              "name": "text:illustration-index-entry-template",
+              "attributes": {
+                "text:style-name": "Figure_20_Index_20_1"
+              },
+              "children": [
+                {
+                  "name": "text:index-entry-link-start",
+                  "attributes": {
+                    "text:style-name": "Index_20_Link"
+                  },
+                  "children": [],
+                  "text": ""
+                },
+                {
+                  "name": "text:index-entry-text",
+                  "attributes": {},
+                  "children": [],
+                  "text": ""
+                },
+                {
+                  "name": "text:index-entry-tab-stop",
+                  "attributes": {
+                    "style:type": "right",
+                    "style:leader-char": "."
+                  },
+                  "children": [],
+                  "text": ""
+                },
+                {
+                  "name": "text:index-entry-page-number",
+                  "attributes": {},
+                  "children": [],
+                  "text": ""
+                },
+                {
+                  "name": "text:index-entry-link-end",
+                  "attributes": {},
+                  "children": [],
+                  "text": ""
+                }
+              ],
+              "text": ""
+            }
+          ],
+          "text": ""
+        },
+        "paragraphs": [
+          "Figure 1: Alpha ... 1",
+          "Figure 2: Beta ... 1"
+        ],
+        "protected": "true"
+      }
+    ]
+  },
+  {
+    "name": "caption-index-tables",
+    "inputSHA256": "cc6bddcb71be27e44f2ed6c2b55b0d75ac9e16e5881eb0da01d0ff4287c73786",
+    "referenceSHA256": "c0e8ce80a3a62754f64757c01afca1ad5a07b30c4242cab998c6f5058d374933",
+    "paragraphs": [
+      "BEFORE list.",
+      "Caption List",
+      "Table 1: Alpha ... 1",
+      "Table 2: Beta ... 1",
+      "AFTER list.",
+      "BODY SECOND."
+    ],
+    "indexes": [
+      {
+        "source": {
+          "name": "text:illustration-index-source",
+          "attributes": {
+            "text:caption-sequence-name": "Table",
+            "text:caption-sequence-format": "text"
+          },
+          "children": [
+            {
+              "name": "text:index-title-template",
+              "attributes": {
+                "text:style-name": "Figure_20_Index_20_Heading"
+              },
+              "children": [],
+              "text": ""
+            },
+            {
+              "name": "text:illustration-index-entry-template",
+              "attributes": {
+                "text:style-name": "Figure_20_Index_20_1"
+              },
+              "children": [
+                {
+                  "name": "text:index-entry-link-start",
+                  "attributes": {
+                    "text:style-name": "Index_20_Link"
+                  },
+                  "children": [],
+                  "text": ""
+                },
+                {
+                  "name": "text:index-entry-text",
+                  "attributes": {},
+                  "children": [],
+                  "text": ""
+                },
+                {
+                  "name": "text:index-entry-tab-stop",
+                  "attributes": {
+                    "style:type": "right",
+                    "style:leader-char": "."
+                  },
+                  "children": [],
+                  "text": ""
+                },
+                {
+                  "name": "text:index-entry-page-number",
+                  "attributes": {},
+                  "children": [],
+                  "text": ""
+                },
+                {
+                  "name": "text:index-entry-link-end",
+                  "attributes": {},
+                  "children": [],
+                  "text": ""
+                }
+              ],
+              "text": ""
+            }
+          ],
+          "text": ""
+        },
+        "paragraphs": [
+          "Table 1: Alpha ... 1",
+          "Table 2: Beta ... 1"
+        ],
+        "protected": "true"
+      }
+    ]
+  },
+  {
+    "name": "caption-index-custom-category",
+    "inputSHA256": "621f874f531a629f1f72e432779d7cee0333284cc7dcdf336de62b42132e9385",
+    "referenceSHA256": "4029e420b16b0416c35ed5e19d32f5a249370c3202a1b36e6bb8157663cf4945",
+    "paragraphs": [
+      "BEFORE list.",
+      "Caption List",
+      "Diagram 1: Alpha ... 1",
+      "Diagram 2: Beta ... 1",
+      "AFTER list.",
+      "BODY SECOND."
+    ],
+    "indexes": [
+      {
+        "source": {
+          "name": "text:illustration-index-source",
+          "attributes": {
+            "text:caption-sequence-name": "Diagram",
+            "text:caption-sequence-format": "text"
+          },
+          "children": [
+            {
+              "name": "text:index-title-template",
+              "attributes": {
+                "text:style-name": "Figure_20_Index_20_Heading"
+              },
+              "children": [],
+              "text": ""
+            },
+            {
+              "name": "text:illustration-index-entry-template",
+              "attributes": {
+                "text:style-name": "Figure_20_Index_20_1"
+              },
+              "children": [
+                {
+                  "name": "text:index-entry-link-start",
+                  "attributes": {
+                    "text:style-name": "Index_20_Link"
+                  },
+                  "children": [],
+                  "text": ""
+                },
+                {
+                  "name": "text:index-entry-text",
+                  "attributes": {},
+                  "children": [],
+                  "text": ""
+                },
+                {
+                  "name": "text:index-entry-tab-stop",
+                  "attributes": {
+                    "style:type": "right",
+                    "style:leader-char": "."
+                  },
+                  "children": [],
+                  "text": ""
+                },
+                {
+                  "name": "text:index-entry-page-number",
+                  "attributes": {},
+                  "children": [],
+                  "text": ""
+                },
+                {
+                  "name": "text:index-entry-link-end",
+                  "attributes": {},
+                  "children": [],
+                  "text": ""
+                }
+              ],
+              "text": ""
+            }
+          ],
+          "text": ""
+        },
+        "paragraphs": [
+          "Diagram 1: Alpha ... 1",
+          "Diagram 2: Beta ... 1"
+        ],
+        "protected": "true"
+      }
+    ]
+  },
+  {
+    "name": "caption-index-no-page",
+    "inputSHA256": "9edbf7ab1451d9a20f5ecf880c88b491a49f923ad63c7a40a35c7b30c78937d6",
+    "referenceSHA256": "08abb5d091917473d55b711404e25486b026e7abc67a180e71181c99aef744b9",
+    "paragraphs": [
+      "BEFORE list.",
+      "Caption List",
+      "Figure 1: Alpha",
+      "Figure 2: Beta",
+      "AFTER list.",
+      "BODY SECOND."
+    ],
+    "indexes": [
+      {
+        "source": {
+          "name": "text:illustration-index-source",
+          "attributes": {
+            "text:caption-sequence-name": "Figure",
+            "text:caption-sequence-format": "text"
+          },
+          "children": [
+            {
+              "name": "text:index-title-template",
+              "attributes": {
+                "text:style-name": "Figure_20_Index_20_Heading"
+              },
+              "children": [],
+              "text": ""
+            },
+            {
+              "name": "text:illustration-index-entry-template",
+              "attributes": {
+                "text:style-name": "Figure_20_Index_20_1"
+              },
+              "children": [
+                {
+                  "name": "text:index-entry-link-start",
+                  "attributes": {
+                    "text:style-name": "Index_20_Link"
+                  },
+                  "children": [],
+                  "text": ""
+                },
+                {
+                  "name": "text:index-entry-text",
+                  "attributes": {},
+                  "children": [],
+                  "text": ""
+                },
+                {
+                  "name": "text:index-entry-tab-stop",
+                  "attributes": {
+                    "style:type": "right",
+                    "style:leader-char": "."
+                  },
+                  "children": [],
+                  "text": ""
+                },
+                {
+                  "name": "text:index-entry-page-number",
+                  "attributes": {},
+                  "children": [],
+                  "text": ""
+                },
+                {
+                  "name": "text:index-entry-link-end",
+                  "attributes": {},
+                  "children": [],
+                  "text": ""
+                }
+              ],
+              "text": ""
+            }
+          ],
+          "text": ""
+        },
+        "paragraphs": [
+          "Figure 1: Alpha",
+          "Figure 2: Beta"
+        ],
+        "protected": "true"
+      }
+    ]
+  },
+  {
+    "name": "caption-index-stale-cache",
+    "inputSHA256": "299a64f854a08eefce413f8a0c183aa641bbc9c7de759755dac91cbfe32d0027",
+    "referenceSHA256": "ee042a237c949df732e4f4cbab6801a3acfc6410d59c3d939fca0126749c70b3",
+    "paragraphs": [
+      "BEFORE list.",
+      "Caption List",
+      "Old Figure 7: stale entry ... 9",
+      "Old Figure 8: old entry ... 12",
+      "AFTER list.",
+      "BODY SECOND."
+    ],
+    "indexes": [
+      {
+        "source": {
+          "name": "text:illustration-index-source",
+          "attributes": {
+            "text:caption-sequence-name": "Figure",
+            "text:caption-sequence-format": "text"
+          },
+          "children": [
+            {
+              "name": "text:index-title-template",
+              "attributes": {
+                "text:style-name": "Figure_20_Index_20_Heading"
+              },
+              "children": [],
+              "text": ""
+            },
+            {
+              "name": "text:illustration-index-entry-template",
+              "attributes": {
+                "text:style-name": "Figure_20_Index_20_1"
+              },
+              "children": [
+                {
+                  "name": "text:index-entry-link-start",
+                  "attributes": {
+                    "text:style-name": "Index_20_Link"
+                  },
+                  "children": [],
+                  "text": ""
+                },
+                {
+                  "name": "text:index-entry-text",
+                  "attributes": {},
+                  "children": [],
+                  "text": ""
+                },
+                {
+                  "name": "text:index-entry-tab-stop",
+                  "attributes": {
+                    "style:type": "right",
+                    "style:leader-char": "."
+                  },
+                  "children": [],
+                  "text": ""
+                },
+                {
+                  "name": "text:index-entry-page-number",
+                  "attributes": {},
+                  "children": [],
+                  "text": ""
+                },
+                {
+                  "name": "text:index-entry-link-end",
+                  "attributes": {},
+                  "children": [],
+                  "text": ""
+                }
+              ],
+              "text": ""
+            }
+          ],
+          "text": ""
+        },
+        "paragraphs": [
+          "Old Figure 7: stale entry ... 9",
+          "Old Figure 8: old entry ... 12"
+        ],
+        "protected": "true"
+      }
+    ]
+  },
+  {
+    "name": "caption-index-plain-cache",
+    "inputSHA256": "f5bde1736a8a22d1b75c60f0b4b9d857891b8ed30aa5dcfd1d13abae16e1165e",
+    "referenceSHA256": "0e2c25e348758e26c72d448f25149998af90b5df4889cc0836fab56df0fff7fa",
+    "paragraphs": [
+      "BEFORE list.",
+      "Caption List",
+      "Figure 1: Alpha ... 1",
+      "Figure 2: Beta ... 1",
+      "AFTER list.",
+      "BODY SECOND."
+    ],
+    "indexes": []
+  },
+  {
+    "name": "caption-index-empty-cache",
+    "inputSHA256": "cc3b5588f97dc9cf7c3a1421e9cb0a0bd4731d407b420d32dd0636010d7a844f",
+    "referenceSHA256": "5f19a384a7524d57eac4e9a31351e33946f357d53aacff5f18bdd382bebaca38",
+    "paragraphs": [
+      "BEFORE list.",
+      "Caption List",
+      "AFTER list.",
+      "BODY SECOND."
+    ],
+    "indexes": []
+  }
+]

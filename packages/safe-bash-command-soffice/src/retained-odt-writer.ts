@@ -869,6 +869,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   let contentEnd = -1, contentTitleEnd = -1, contentStyles = false;
   let alphabeticalEnd = -1, alphabeticalStyles = false;
   let bibliographyEnd = -1, bibliographyStyles = false;
+  let illustrationEnd = -1, illustrationStyles = false;
   for (let block = 0; block < snapshot.count; block++) {
     signal.throwIfAborted();
     if (await document.endnoteSeparator(snapshot, block) !== undefined) continue;
@@ -948,6 +949,23 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       }
       await append(masters, "</style:master-page>");
     }
+    const illustration = await document.illustrationIndexes?.get(BigInt(block * 3));
+    if (illustration !== undefined) {
+      await closeLists(0);
+      illustrationEnd = Number(illustration);
+      const position = Number(await document.illustrationIndexes!.get(BigInt(block * 3 + 1)));
+      const size = Number(await document.illustrationIndexes!.get(BigInt(block * 3 + 2)));
+      const category = new TextDecoder().decode(await storage.read(position, size));
+      if (!illustrationStyles) {
+        if (!contentStyles) await append(labelStyles, '<style:style style:name="Index_20_Link" style:family="text"/>');
+        for (const name of ["Heading", "1"])
+          await append(labelStyles, `<style:style style:name="Figure_20_Index_20_${name}" style:family="paragraph"/>`);
+        illustrationStyles = true;
+      }
+      await append(body, `<text:illustration-index text:name="IllustrationIndex${block}" text:protected="true"><text:illustration-index-source text:caption-sequence-name="${escape(category)}" text:caption-sequence-format="text"><text:index-title-template text:style-name="Figure_20_Index_20_Heading"/>`);
+      // Writer normalizes caption lists, including Table and no-page fields.
+      await append(body, '<text:illustration-index-entry-template text:style-name="Figure_20_Index_20_1"><text:index-entry-link-start text:style-name="Index_20_Link"/><text:index-entry-text/><text:index-entry-tab-stop style:type="right" style:leader-char="."/><text:index-entry-page-number/><text:index-entry-link-end/></text:illustration-index-entry-template></text:illustration-index-source><text:index-body>');
+    }
     const bibliography = await document.bibliographies?.get(BigInt(block));
     if (bibliography !== undefined) {
       await closeLists(0);
@@ -990,7 +1008,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const level = Number(await document.tablesOfContents!.get(BigInt(block * 4 + 2)));
       const marks = await document.tablesOfContents!.get(BigInt(block * 4 + 3)) === 1n;
       if (!contentStyles) {
-        await append(labelStyles, '<style:style style:name="Contents_20_Heading" style:family="paragraph"/><style:style style:name="Index_20_Link" style:family="text"/>');
+        await append(labelStyles, '<style:style style:name="Contents_20_Heading" style:family="paragraph"/>');
+        if (!illustrationStyles) await append(labelStyles, '<style:style style:name="Index_20_Link" style:family="text"/>');
         for (let depth = 1; depth <= 10; depth++)
           await append(labelStyles, `<style:style style:name="Contents_20_${depth}" style:family="paragraph"/>`);
         contentStyles = true;
@@ -1150,6 +1169,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       if (image) await picture(body, image);
       else await styledText(body, document.streamBlock(snapshot, block), document.styles(snapshot, block), await document.footnotes(snapshot, block), list?.prefixBytes, undefined, document.bookmarkRanges?.(snapshot, block), true);
       await append(body, `</${tag}>`);
+    }
+    if (block + 1 === illustrationEnd) {
+      await closeLists(0);
+      await append(body, "</text:index-body></text:illustration-index>");
     }
     if (block + 1 === bibliographyEnd) {
       await closeLists(0);

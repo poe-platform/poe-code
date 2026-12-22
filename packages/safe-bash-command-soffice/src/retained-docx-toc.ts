@@ -4,6 +4,7 @@ import type {OfficeXml} from "./retained-office-xml.js";
 /** Retain supported index instructions without evaluating their saved entries. */
 function sourceSettings(instruction: string):
   {kind: "contents"; level: number; marks: boolean} |
+  {kind: "illustration"; category: string} |
   {kind: "bibliography"} |
   {kind: "alphabetical"; separators: boolean; runIn: boolean} | undefined {
   const words = docxFieldWords(instruction);
@@ -29,11 +30,26 @@ function sourceSettings(instruction: string):
     return {kind: "alphabetical", separators, runIn};
   }
   if (kind !== "TOC") return;
-  let level = 10, marks = false;
+  let level = 10, marks = false, category: string | undefined, captionTemplate = false;
   for (let index = 0; index < words.length; index++) {
     const word = words[index];
     if (word === "\\f") marks = true;
     else if (word === "\\h") continue;
+    else if (word === "\\n") captionTemplate = true;
+    else if (word === "\\c" || word === "\\p") {
+      let value = words[++index];
+      if (!value?.startsWith('"')) return;
+      while (!value.endsWith('"') || value.length === 1) {
+        if (++index >= words.length) return;
+        value += " " + words[index];
+      }
+      value = value.slice(1, -1);
+      if (value.includes('"')) return;
+      if (word === "\\c") {
+        if (!value || category !== undefined) return;
+        category = value;
+      } else captionTemplate = true;
+    }
     else if (word === "\\o") {
       const range = words[++index];
       if (!range?.startsWith('"1-') || !range.endsWith('"')) return;
@@ -42,7 +58,8 @@ function sourceSettings(instruction: string):
       level = Number(end);
     } else return;
   }
-  return {kind: "contents", level, marks};
+  if (category !== undefined) return {kind: "illustration", category};
+  if (!captionTemplate) return {kind: "contents", level, marks};
 }
 
 /** Scan completed fields without collecting their cache or a document-sized map. */

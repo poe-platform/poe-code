@@ -61,32 +61,6 @@
       "diagnosticDocumentSHA256": "d46374ac46453cf4f2f1d476b5a656c7b8ff0350c7ddc30b3059890b15efa5dc"
     },
     {
-      "name": "exact-12",
-      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\sl-240\\slmult0 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega.\\par\\pard\\plain\\f0\\fs22\\kerning1 LAST.\\par}",
-      "inputSHA256": "e3d0ca3d68e1fbbcd3f8e318a463cb910fe822a6bbb7d7a14f27302ae0b2c5d7",
-      "referenceSHA256": "0879bfb7c9299ef739f1722a9b4d2baad7fa1ede2efa30f3cd265432ee89f89b",
-      "spacing": [
-        {
-          "lineRule": "exact",
-          "line": "240"
-        },
-        {}
-      ]
-    },
-    {
-      "name": "exact-24",
-      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\sl-480\\slmult0 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega.\\par\\pard\\plain\\f0\\fs22\\kerning1 LAST.\\par}",
-      "inputSHA256": "138211820f18312b1629ed47a19b2c1c826c5deb1ad42e8a1a81782f58577eee",
-      "referenceSHA256": "d168c44550e1666d676d1d5d16187f9e7865512eeb239f0236f504178a2a592f",
-      "spacing": [
-        {
-          "lineRule": "exact",
-          "line": "480"
-        },
-        {}
-      ]
-    },
-    {
       "name": "minimum-12",
       "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\sl240\\slmult0 Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega.\\par\\pard\\plain\\f0\\fs22\\kerning1 LAST.\\par}",
       "inputSHA256": "de9718706746fa65000c804e8574f00df18ce7c76572837816f1c566ca77a3de",

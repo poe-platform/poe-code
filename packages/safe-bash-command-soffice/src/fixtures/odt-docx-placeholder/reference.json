@@ -1,0 +1,757 @@
+{
+  "oracle": "@matbee/libreoffice-converter@2.7.2 (actual WASM)",
+  "wrapper": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "attachmentSha256": "3a27da52ddff98957e0ed923947dfccc4faddc66110d56a385ed8999e3998009",
+  "cases": [
+    {
+      "id": "arial-plain",
+      "font": "Arial",
+      "sha256": "1881e0888fee9af8b3c4cceef20f271b0d8744c4a7af8c3fc0dbb56b91b24e81",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "controls": []
+    },
+    {
+      "id": "arial-text",
+      "font": "Arial",
+      "sha256": "73e525c6b786a3abb87b55099fd07ddae995b70a3cc4845a803d7ed2f7a9148c",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "properties": [
+            {
+              "name": "alias",
+              "attributes": {
+                "val": "Enter client name"
+              }
+            },
+            {
+              "name": "temporary",
+              "attributes": {}
+            },
+            {
+              "name": "showingPlcHdr",
+              "attributes": {}
+            },
+            {
+              "name": "text",
+              "attributes": {}
+            }
+          ],
+          "content": "Acme Ltd"
+        }
+      ]
+    },
+    {
+      "id": "arial-text-no-brackets",
+      "font": "Arial",
+      "sha256": "eaf96083732827ad335d77917eb5bcff901fa5fc7959f8e4115276bdf7970df0",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "properties": [
+            {
+              "name": "alias",
+              "attributes": {
+                "val": "Enter client name"
+              }
+            },
+            {
+              "name": "temporary",
+              "attributes": {}
+            },
+            {
+              "name": "showingPlcHdr",
+              "attributes": {}
+            },
+            {
+              "name": "text",
+              "attributes": {}
+            }
+          ],
+          "content": "Acme Ltd"
+        }
+      ]
+    },
+    {
+      "id": "arial-text-empty-hint",
+      "font": "Arial",
+      "sha256": "7ee634a350d6f628a8d87c126682a81c1cff5ed855741ba2a49a25a83de4f717",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "properties": [
+            {
+              "name": "temporary",
+              "attributes": {}
+            },
+            {
+              "name": "showingPlcHdr",
+              "attributes": {}
+            },
+            {
+              "name": "text",
+              "attributes": {}
+            }
+          ],
+          "content": "Acme Ltd"
+        }
+      ]
+    },
+    {
+      "id": "arial-image",
+      "font": "Arial",
+      "sha256": "3229c5d4446ce4f47c74adb1d1082fb7ad3c601703214e4b09ce54710307ec63",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "properties": [
+            {
+              "name": "alias",
+              "attributes": {
+                "val": "Enter client name"
+              }
+            },
+            {
+              "name": "temporary",
+              "attributes": {}
+            },
+            {
+              "name": "showingPlcHdr",
+              "attributes": {}
+            },
+            {
+              "name": "text",
+              "attributes": {}
+            }
+          ],
+          "content": "Acme Ltd"
+        }
+      ]
+    },
+    {
+      "id": "arial-table",
+      "font": "Arial",
+      "sha256": "addcfdbac6285ea86957cf62b0167705c2125823b54519a057b2d4bcb62b2c57",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "properties": [
+            {
+              "name": "alias",
+              "attributes": {
+                "val": "Enter client name"
+              }
+            },
+            {
+              "name": "temporary",
+              "attributes": {}
+            },
+            {
+              "name": "showingPlcHdr",
+              "attributes": {}
+            },
+            {
+              "name": "text",
+              "attributes": {}
+            }
+          ],
+          "content": "Acme Ltd"
+        }
+      ]
+    },
+    {
+      "id": "arial-text-box",
+      "font": "Arial",
+      "sha256": "73e525c6b786a3abb87b55099fd07ddae995b70a3cc4845a803d7ed2f7a9148c",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "properties": [
+            {
+              "name": "alias",
+              "attributes": {
+                "val": "Enter client name"
+              }
+            },
+            {
+              "name": "temporary",
+              "attributes": {}
+            },
+            {
+              "name": "showingPlcHdr",
+              "attributes": {}
+            },
+            {
+              "name": "text",
+              "attributes": {}
+            }
+          ],
+          "content": "Acme Ltd"
+        }
+      ]
+    },
+    {
+      "id": "arial-object",
+      "font": "Arial",
+      "sha256": "3eecaf249704b5a9993bc8dcec1a503f9f870f39e1910a3212cb0aa20f8a722d",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "properties": [
+            {
+              "name": "alias",
+              "attributes": {
+                "val": "Enter client name"
+              }
+            },
+            {
+              "name": "temporary",
+              "attributes": {}
+            },
+            {
+              "name": "showingPlcHdr",
+              "attributes": {}
+            },
+            {
+              "name": "text",
+              "attributes": {}
+            }
+          ],
+          "content": "Acme Ltd"
+        }
+      ]
+    },
+    {
+      "id": "times-plain",
+      "font": "Times New Roman",
+      "sha256": "da79dbe17c6c17e3a8a05506c4f8090d87fb2c6ab13b88a057f1458264ea37b3",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "controls": []
+    },
+    {
+      "id": "times-text",
+      "font": "Times New Roman",
+      "sha256": "ecdcd49463e795a9db74a8ebfebdc7a419e3d916aff21cf57aba422e0417d699",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "properties": [
+            {
+              "name": "alias",
+              "attributes": {
+                "val": "Enter client name"
+              }
+            },
+            {
+              "name": "temporary",
+              "attributes": {}
+            },
+            {
+              "name": "showingPlcHdr",
+              "attributes": {}
+            },
+            {
+              "name": "text",
+              "attributes": {}
+            }
+          ],
+          "content": "Acme Ltd"
+        }
+      ]
+    },
+    {
+      "id": "times-text-no-brackets",
+      "font": "Times New Roman",
+      "sha256": "9699971988912fc336c4b677e67b111e6249940d99f687d0504749fe4d972e6e",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "properties": [
+            {
+              "name": "alias",
+              "attributes": {
+                "val": "Enter client name"
+              }
+            },
+            {
+              "name": "temporary",
+              "attributes": {}
+            },
+            {
+              "name": "showingPlcHdr",
+              "attributes": {}
+            },
+            {
+              "name": "text",
+              "attributes": {}
+            }
+          ],
+          "content": "Acme Ltd"
+        }
+      ]
+    },
+    {
+      "id": "times-text-empty-hint",
+      "font": "Times New Roman",
+      "sha256": "b8349a165a8946baaca8aed435aedd2a3f1623fabee45dbd16e35702027c3758",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "properties": [
+            {
+              "name": "temporary",
+              "attributes": {}
+            },
+            {
+              "name": "showingPlcHdr",
+              "attributes": {}
+            },
+            {
+              "name": "text",
+              "attributes": {}
+            }
+          ],
+          "content": "Acme Ltd"
+        }
+      ]
+    },
+    {
+      "id": "times-image",
+      "font": "Times New Roman",
+      "sha256": "220c68bc10748ada598c337c79d693f15c5abbc26fb816f3815b535836728de1",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "properties": [
+            {
+              "name": "alias",
+              "attributes": {
+                "val": "Enter client name"
+              }
+            },
+            {
+              "name": "temporary",
+              "attributes": {}
+            },
+            {
+              "name": "showingPlcHdr",
+              "attributes": {}
+            },
+            {
+              "name": "text",
+              "attributes": {}
+            }
+          ],
+          "content": "Acme Ltd"
+        }
+      ]
+    },
+    {
+      "id": "times-table",
+      "font": "Times New Roman",
+      "sha256": "288f068af637e69a4d4dedba69cd2c9c347367352179c19e830d7398b61f2821",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "properties": [
+            {
+              "name": "alias",
+              "attributes": {
+                "val": "Enter client name"
+              }
+            },
+            {
+              "name": "temporary",
+              "attributes": {}
+            },
+            {
+              "name": "showingPlcHdr",
+              "attributes": {}
+            },
+            {
+              "name": "text",
+              "attributes": {}
+            }
+          ],
+          "content": "Acme Ltd"
+        }
+      ]
+    },
+    {
+      "id": "times-text-box",
+      "font": "Times New Roman",
+      "sha256": "ecdcd49463e795a9db74a8ebfebdc7a419e3d916aff21cf57aba422e0417d699",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "properties": [
+            {
+              "name": "alias",
+              "attributes": {
+                "val": "Enter client name"
+              }
+            },
+            {
+              "name": "temporary",
+              "attributes": {}
+            },
+            {
+              "name": "showingPlcHdr",
+              "attributes": {}
+            },
+            {
+              "name": "text",
+              "attributes": {}
+            }
+          ],
+          "content": "Acme Ltd"
+        }
+      ]
+    },
+    {
+      "id": "times-object",
+      "font": "Times New Roman",
+      "sha256": "7f57b29b6f64bb219a13a7190638a09abb1a95d2fa4ca154cd05fad375ef9d37",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "properties": [
+            {
+              "name": "alias",
+              "attributes": {
+                "val": "Enter client name"
+              }
+            },
+            {
+              "name": "temporary",
+              "attributes": {}
+            },
+            {
+              "name": "showingPlcHdr",
+              "attributes": {}
+            },
+            {
+              "name": "text",
+              "attributes": {}
+            }
+          ],
+          "content": "Acme Ltd"
+        }
+      ]
+    },
+    {
+      "id": "courier-plain",
+      "font": "Courier New",
+      "sha256": "e1a80d40d042832c8d3fb353e84cdde4dff79749aff9130b7c3ed9655e6969f1",
+      "paragraphs": [
+        "DocStart",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "controls": []
+    },
+    {
+      "id": "courier-text",
+      "font": "Courier New",
+      "sha256": "825d83b378fc60e4a8c5029b3a3bb0dbed7dbc3cae19940a303649c548ae8b8c",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "properties": [
+            {
+              "name": "alias",
+              "attributes": {
+                "val": "Enter client name"
+              }
+            },
+            {
+              "name": "temporary",
+              "attributes": {}
+            },
+            {
+              "name": "showingPlcHdr",
+              "attributes": {}
+            },
+            {
+              "name": "text",
+              "attributes": {}
+            }
+          ],
+          "content": "Acme Ltd"
+        }
+      ]
+    },
+    {
+      "id": "courier-text-no-brackets",
+      "font": "Courier New",
+      "sha256": "6f43d2f54c8cb70b02a42f97b8e8463f550427f35cbe049b0880178441b5934d",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "properties": [
+            {
+              "name": "alias",
+              "attributes": {
+                "val": "Enter client name"
+              }
+            },
+            {
+              "name": "temporary",
+              "attributes": {}
+            },
+            {
+              "name": "showingPlcHdr",
+              "attributes": {}
+            },
+            {
+              "name": "text",
+              "attributes": {}
+            }
+          ],
+          "content": "Acme Ltd"
+        }
+      ]
+    },
+    {
+      "id": "courier-text-empty-hint",
+      "font": "Courier New",
+      "sha256": "596320c48c6a5526438bf71b093a8050f699e5edd4fd9ef9a0afd90dc182c663",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "properties": [
+            {
+              "name": "temporary",
+              "attributes": {}
+            },
+            {
+              "name": "showingPlcHdr",
+              "attributes": {}
+            },
+            {
+              "name": "text",
+              "attributes": {}
+            }
+          ],
+          "content": "Acme Ltd"
+        }
+      ]
+    },
+    {
+      "id": "courier-image",
+      "font": "Courier New",
+      "sha256": "da941434dde79959b4ec89eded0ca7ef2f6a1e8fae0b8f1bd85157a316df6eb4",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "properties": [
+            {
+              "name": "alias",
+              "attributes": {
+                "val": "Enter client name"
+              }
+            },
+            {
+              "name": "temporary",
+              "attributes": {}
+            },
+            {
+              "name": "showingPlcHdr",
+              "attributes": {}
+            },
+            {
+              "name": "text",
+              "attributes": {}
+            }
+          ],
+          "content": "Acme Ltd"
+        }
+      ]
+    },
+    {
+      "id": "courier-table",
+      "font": "Courier New",
+      "sha256": "ebb885398bbd00f3dbf8dd2a2472947570263d2ac07b6013657ef53b88bc8820",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "properties": [
+            {
+              "name": "alias",
+              "attributes": {
+                "val": "Enter client name"
+              }
+            },
+            {
+              "name": "temporary",
+              "attributes": {}
+            },
+            {
+              "name": "showingPlcHdr",
+              "attributes": {}
+            },
+            {
+              "name": "text",
+              "attributes": {}
+            }
+          ],
+          "content": "Acme Ltd"
+        }
+      ]
+    },
+    {
+      "id": "courier-text-box",
+      "font": "Courier New",
+      "sha256": "825d83b378fc60e4a8c5029b3a3bb0dbed7dbc3cae19940a303649c548ae8b8c",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "properties": [
+            {
+              "name": "alias",
+              "attributes": {
+                "val": "Enter client name"
+              }
+            },
+            {
+              "name": "temporary",
+              "attributes": {}
+            },
+            {
+              "name": "showingPlcHdr",
+              "attributes": {}
+            },
+            {
+              "name": "text",
+              "attributes": {}
+            }
+          ],
+          "content": "Acme Ltd"
+        }
+      ]
+    },
+    {
+      "id": "courier-object",
+      "font": "Courier New",
+      "sha256": "d7a144e4d922c593ff0ea01fb6b854f692c4a502c5273c75113088e3e436dcec",
+      "paragraphs": [
+        "DocStart",
+        "Value: Acme Ltd end.",
+        "DocEnd"
+      ],
+      "controls": [
+        {
+          "properties": [
+            {
+              "name": "alias",
+              "attributes": {
+                "val": "Enter client name"
+              }
+            },
+            {
+              "name": "temporary",
+              "attributes": {}
+            },
+            {
+              "name": "showingPlcHdr",
+              "attributes": {}
+            },
+            {
+              "name": "text",
+              "attributes": {}
+            }
+          ],
+          "content": "Acme Ltd"
+        }
+      ]
+    }
+  ]
+}

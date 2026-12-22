@@ -302,6 +302,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
           skip = unicodeFallback;
         }
         if (word === "ldblquote" && (!hidden || uriInstructionDepth)) yield* text("\u201c");
+        if (word === "rdblquote" && (!hidden || uriInstructionDepth)) yield* text("\u201d");
         if (word === "lquote" && (!hidden || uriInstructionDepth)) yield* text("\u2018");
         if (word === "endash" && (!hidden || uriInstructionDepth)) yield* text("\u2013");
         if (word === "rquote" && (!hidden || uriInstructionDepth)) yield* text("\u2019");

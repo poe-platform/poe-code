@@ -76,6 +76,8 @@ await writeFile(join(prefix, 'lib/pkgconfig/rubberband.pc'),
 // Match native finite-difference directions during motion fitting.
 run('patch', ['--batch', '--forward', '--directory', join(root, 'vid.stab-1.1.1'), '-p1', '-i',
   fileURLToPath(new URL('./vidstab-gradient.patch', import.meta.url))]);
+run('patch', ['--batch', '--forward', '--directory', join(root, 'vid.stab-1.1.1'), '-p1', '-i',
+  fileURLToPath(new URL('./vidstab-fields.patch', import.meta.url))]);
 const vidstab = join(root, 'vidstab-build');
 run('cmake', ['-S', join(root, 'vid.stab-1.1.1'), '-B', vidstab,
   '-DCMAKE_TOOLCHAIN_FILE=' + join(emscripten, 'cmake/Modules/Platform/Emscripten.cmake'),

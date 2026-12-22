@@ -38,6 +38,10 @@ to stabilize the video. The motion file stays in the virtual filesystem. Native
 binary motion files can be applied to grayscale rawvideo while retaining its
 dimensions and frame count.
 
+Set `accuracy=7` to select fewer motion fields, `stepsize=2` to use a finer search,
+and `shakiness=7` to configure detection. Add `fileformat=ascii` for readable motion
+records. Search-field geometry matches the native detector on every host.
+
 Use `[0:a]adrawgraph=size=128x96:m1=lavfi.signalstats.YAVG[v]` with
 `-map '[v]' -pix_fmt rgb24` to render audio metadata as video. Missing metadata
 keys leave the graph background unchanged, including when draining at EOF.

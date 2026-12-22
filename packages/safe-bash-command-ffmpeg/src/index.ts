@@ -3455,6 +3455,11 @@ async function applyVideoFilterChain(
   let frameRateScale = diagnostics.frameRateScale ?? 1;
   let frameDuration = current[0]!.durationSeconds;
   let videoCommands: { time: number; target: string; action: string; expression: string }[] = [];
+  // Crop retains native storage even though our packed plane samples are copied.
+  // Keep only its bounded geometry; changed pixel buffers lose this provenance.
+  const cropStorage = new WeakMap<Uint8Array, {
+    size: number; writable: boolean; planes: { start: number; stride: number }[];
+  }>();
 
   const materializePending = async (limit?: typeof output): Promise<void> => {
     if (!pending) return;
@@ -5002,8 +5007,10 @@ async function applyVideoFilterChain(
           const chromaWidth = Math.ceil(cw / inputHsub);
           const chromaHeight = Math.ceil(ch / inputVsub);
           const byteLength = (cw * ch * (alpha ? 2 : 1) + 2 * chromaWidth * chromaHeight) * pixelBytes;
-          budget.allocateMemory(byteLength + cw * ch * 4);
+          budget.allocateMemory(byteLength + cw * ch * 4 + 256);
           const pixels = new Uint8Array(byteLength);
+          const storage = cropStorage.get(source.pixels);
+          const planes: { start: number; stride: number }[] = [];
           let offset = 0;
           let outputOffset = 0;
           for (let plane = 0; plane < (alpha ? 4 : 3); plane++) {
@@ -5017,6 +5024,8 @@ async function applyVideoFilterChain(
             // Even exact crops address chroma at the containing subsampled pixel.
             const x = Math.floor(left / sx) * pixelBytes;
             const y = Math.floor(top / sy);
+            const planeStorage = storage?.planes[plane] ?? { start: offset, stride: width };
+            planes.push({ start: planeStorage.start + y * planeStorage.stride + x, stride: planeStorage.stride });
             // NV12/NV21 exact crops shift the interleaved plane by left bytes.
             // Our storage is planar, so an odd shift swaps U/V and advances one plane.
             const shiftedChroma = chroma && left % 2 !== 0 &&
@@ -5035,6 +5044,11 @@ async function applyVideoFilterChain(
             offset += width * height;
             outputOffset += outputWidth * outputHeight;
           }
+          cropStorage.set(pixels, {
+            size: storage?.size ?? source.pixels.byteLength,
+            writable: (storage?.writable ?? true) && !diagnostics.sharedPixels?.has(f.data),
+            planes
+          });
           const native = { ...source, width: cw, height: ch, pixels };
           const data = scaleVideoPicture({ ...f, width: cw, height: ch, native }, cw, ch)!;
           return { ...f, width: cw, height: ch, data, native: { ...native, rgba: data } };
@@ -5196,6 +5210,28 @@ async function applyVideoFilterChain(
           const depth = [45, 49].includes(planar.format) ? 16 : [62, 68].includes(planar.format) ? 10 : 8;
           const sampleBytes = depth > 8 ? 2 : 1;
           const alpha = planar.format === 79;
+          const storage = cropStorage.get(planar.pixels);
+          // vf_pad checks the expanded plane against the buffer and every other
+          // plane. Reused storage draws the bottom bar over the partial row;
+          // allocating a new frame copies that row back after drawing the bar.
+          const direct = storage?.writable && !diagnostics.sharedPixels?.has(f.data) &&
+            storage.planes.every(({ start, stride }, plane) => {
+              const chroma = plane === 1 || plane === 2;
+              const sx = chroma ? hsub : 1;
+              const sy = chroma ? vsub : 1;
+              const end = start + Math.floor(f.height / sy) * stride;
+              const before = px / sx * sampleBytes + py / sy * stride;
+              const after = Math.floor((pw - px - f.width) / sx) * sampleBytes +
+                Math.floor((ph - py - f.height) / sy) * stride;
+              return stride >= pw / sx * sampleBytes && start >= before && storage.size - end >= after &&
+                storage.planes.every((other, index) => {
+                  if (index === plane) return true;
+                  const otherEnd = other.start + Math.floor(f.height / (index === 1 || index === 2 ? vsub : 1)) * other.stride;
+                  // FFmpeg's FFSIGN considers zero positive.
+                  return (start >= otherEnd) === (start - before >= otherEnd) &&
+                    (end >= other.start) === (end + after >= other.start);
+                });
+            });
           const size = (pw * ph * (alpha ? 2 : 1) + 2 * Math.ceil(pw / hsub) * Math.ceil(ph / vsub)) * sampleBytes;
           budget.recordFrame(pw, ph);
           budget.allocateMemory(size + pw * ph * 4);
@@ -5223,6 +5259,7 @@ async function applyVideoFilterChain(
             const height = Math.ceil(f.height / sy);
             // The right border starts at the preceding horizontal chroma boundary.
             const copyWidth = Math.floor(f.width / hsub) * hsub / sx;
+            const copyHeight = direct ? Math.floor(f.height / vsub) * vsub / sy : height;
             const outputWidth = Math.ceil(pw / sx);
             const outputHeight = Math.ceil(ph / sy);
             const planeSize = outputWidth * outputHeight * sampleBytes;
@@ -5232,7 +5269,7 @@ async function applyVideoFilterChain(
               if (++work % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
               view.setUint16(offset, value, true);
             }
-            for (let row = 0; row < height; row++) {
+            for (let row = 0; row < copyHeight; row++) {
               if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
               const start = inputOffset + row * width * sampleBytes;
               const target = outputOffset + ((py / sy + row) * outputWidth + px / sx) * sampleBytes;
@@ -5240,6 +5277,14 @@ async function applyVideoFilterChain(
             }
             inputOffset += width * height * sampleBytes;
             outputOffset += planeSize;
+          }
+          if (direct) {
+            budget.allocateMemory(256);
+            cropStorage.set(pixels, { ...storage, planes: storage.planes.map(({ start, stride }, plane) => ({
+              start: start - px / (plane === 1 || plane === 2 ? hsub : 1) * sampleBytes -
+                py / (plane === 1 || plane === 2 ? vsub : 1) * stride,
+              stride
+            })) });
           }
           const native = { ...planar, width: pw, height: ph, pixels };
           const data = scaleVideoPicture({ ...f, width: pw, height: ph, native }, pw, ph)!;

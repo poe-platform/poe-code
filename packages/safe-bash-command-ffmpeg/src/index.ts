@@ -12122,6 +12122,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       const process = (globalThis as { process?: { cpuUsage?: () => { user: number } } }).process;
       let videoStatsFile: Awaited<ReturnType<typeof openFileOutput>> | undefined;
       let videoStatsBytes = 0;
+      const muxStatsFiles = new Map<string, Awaited<ReturnType<typeof openFileOutput>>>();
       const encoderStatsPaths = new Set<string>();
       const budget = new class extends MediaBudgetTracker {
         override checkOutputBytes(bytes: number): void {
@@ -12284,6 +12285,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       };
       let i = 0;
       while (i < args.length) {
+        let muxStatsTarget: string | undefined;
         let encoderStatsTarget: string | undefined;
         let gifLoop = 0;
         let gifFlags = 3;
@@ -12588,6 +12590,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             }
             if (timeLimit === undefined) cpuStarted = process?.cpuUsage?.().user;
             timeLimit = seconds * 1000;
+          } else if (arg === "-stats_mux_pre") {
+            muxStatsTarget = args[++i];
           } else if (arg === "-vstats_file") {
             videoStatsTarget = args[++i];
           } else if (arg === "-vstats_version") {
@@ -25373,10 +25377,30 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               const benchmark = benchmarkAll && logLevel >= 32
                 ? stageBenchmark ??= new StageBenchmark(budget, context) : undefined;
               let encodedSize = 0;
+              let muxStatsFile: Awaited<ReturnType<typeof openFileOutput>> | undefined;
+              if (muxStatsTarget !== undefined) {
+                const path = resolvePath(context.cwd, muxStatsTarget);
+                muxStatsFile = muxStatsFiles.get(path);
+                if (!muxStatsFile) {
+                  muxStatsFile = await openFileOutput(context, path, { flag: "w" });
+                  muxStatsFiles.set(path, muxStatsFile);
+                }
+              }
               const bytes = await serializeRawVideo(track, videoCodec, rawPixelFormat, budget, context.signal,
                 autoscale && (videoAutoscale.get(track.id) ?? true), true,
-                videoStatsTarget !== undefined && videoCodec !== "copy" ? async (size, index, totalSize) => {
+                muxStatsFile || (videoStatsTarget !== undefined && videoCodec !== "copy") ? async (size, index, totalSize) => {
                   const streamIndex = workingDoc.tracks.indexOf(tracks[0]!);
+                  if (muxStatsFile) {
+                    const seconds = videoCodec === "copy" ? track.samples[index]!.pts / track.timescale
+                      : track.decodedVideoFrames![index]!.ptsSeconds;
+                    const record = `${progressOutputIndex} ${streamIndex} ${index} ${Number(seconds.toPrecision(6))}\n`;
+                    videoStatsBytes += record.length;
+                    budget.checkOutputBytes(totalSize);
+                    budget.allocateMemory(record.length * 3);
+                    try { await writeBytes(muxStatsFile.sink, encodeUtf8(record), context.signal); }
+                    finally { budget.releaseMemory(record.length * 3); }
+                  }
+                  if (videoStatsTarget === undefined || videoCodec === "copy") return;
                   const frame = progressTracks[streamIndex]!.decodedVideoFrames?.[index] ?? track.decodedVideoFrames![index]!;
                   const seconds = Math.max(0.01, frame.ptsSeconds);
                   const timeBase = encoderTimeBases.get(streamIndex) ?? frame.durationSeconds;
@@ -26039,7 +26063,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         const result = await output();
         if (result.exitCode !== 0) return result;
       }
-      try { await videoStatsFile?.finish(); }
+      try {
+        await videoStatsFile?.finish();
+        for (const file of muxStatsFiles.values()) await file.finish();
+      }
       catch (error) {
         rethrowExecutionError(error);
         await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${(error as Error).message}\n`), context.signal);
@@ -26088,7 +26115,10 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         if (parentFailure) throw parentFailure.reason;
         throw error;
       } finally {
-        try { await videoStatsFile?.abort(context.signal.reason); }
+        try {
+          try { await videoStatsFile?.abort(context.signal.reason); }
+          finally { await Promise.all([...muxStatsFiles.values()].map(file => file.abort(context.signal.reason))); }
+        }
         finally {
           budget.releaseMemory(imageSequenceBytes);
           try { readSource.dispose(); }

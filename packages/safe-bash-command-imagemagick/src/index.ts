@@ -13809,7 +13809,10 @@ function* prepareGifFrames(stack: readonly MagickImage[], dither: MagickState["d
         { ...(first.backgroundColor ?? { r: 255, g: 255, b: 255 }), a: first.hasAlpha ? 0 : 255 }), hasAlpha: first.hasAlpha } : undefined;
     let hasAlpha = first.hasAlpha;
     const size = fw * fh * 4;
+    const highDepth = format === "apng" && stack.some(frame => frame.data16);
+    if (!Number.isSafeInteger(size * stack.length * (highDepth ? 3 : 1))) throw new RangeError("Invalid animation dimensions");
     const combined = new Uint8Array(size * stack.length);
+    const combined16 = highDepth ? new Uint16Array(size * stack.length) : undefined;
     let pages = 0;
     const delays: number[] = [];
     const disposals: number[] = [];
@@ -13838,6 +13841,11 @@ function* prepareGifFrames(stack: readonly MagickImage[], dither: MagickState["d
         for (let y = 0; y < outputFrame.height; y++) {
             if (++cooperativeWork % 64 === 0) yield;
             combined.set(outputFrame.data.subarray(y * outputFrame.width * 4, (y + 1) * outputFrame.width * 4), pages * size + y * fw * 4);
+            if (combined16) for (let x = 0; x < outputFrame.width * 4; x++) {
+                if (x % 65536 === 0) yield;
+                const source = y * outputFrame.width * 4 + x;
+                combined16[pages * size + y * fw * 4 + x] = outputFrame.data16?.[source] ?? outputFrame.data[source]! * 257;
+            }
             if (transparent !== undefined) applyGifPaletteAlpha(combined.subarray(pages * size + y * fw * 4, pages * size + y * fw * 4 + outputFrame.width * 4), transparent);
         }
         let duplicate = format === "webp" && pages > 0 && delays[pages - 1]! + duration <= 0xffffff;
@@ -13859,7 +13867,8 @@ function* prepareGifFrames(stack: readonly MagickImage[], dither: MagickState["d
         delay: delays,
         disposal: disposals,
         gifFrames: stack.map(frame => ({ icc: frame.icc, gifApplications: frame.gifApplications, comment: getImageProperty(frame.properties, "comment"), gifCommentBytes: frame.gifCommentBytes, width: frame.width, height: frame.height, x: frame.virtualCanvas?.x ?? 0, y: frame.virtualCanvas?.y ?? 0 })),
-        data: combined.subarray(0, pages * size)
+        data: combined.subarray(0, pages * size),
+        ...(combined16 ? { data16: combined16 } : {})
     };
 }
 
@@ -13868,11 +13877,13 @@ async function prepareStoredGifFrames(stack: StoredImageStack, backend: CompareF
     let hasAlpha = first.hasAlpha;
     let width = first.width, height = first.height;
     let coalesce = false;
+    let highDepth = format === "apng" && !!first.storedData16;
     for (let index = 1; index < stack.length; index++) {
         const frame = (await stack.get(index))!;
         width = Math.max(width, frame.width); height = Math.max(height, frame.height);
         coalesce ||= format === "webp" && (frame.width !== first.width || frame.height !== first.height);
         hasAlpha ||= frame.hasAlpha;
+        highDepth ||= format === "apng" && !!frame.storedData16;
     }
     if (coalesce) {
         width = first.virtualCanvas?.width || first.width;
@@ -13881,76 +13892,91 @@ async function prepareStoredGifFrames(stack: StoredImageStack, backend: CompareF
     let canvas = coalesce ? { ...await createStoredCanvas(width, height,
         { ...(first.backgroundColor ?? { r: 255, g: 255, b: 255 }), a: first.hasAlpha ? 0 : 255 }, backend, signal), hasAlpha: first.hasAlpha } : undefined;
     const size = width * height * 4, position = backend.storage.allocate(size * stack.length);
-    const delaysPosition = format === "webp" ? backend.storage.allocate(stack.length * 8) : undefined;
-    let pages = 0, previousDelay = 0;
-    for (let index = 0; index < stack.length; index++) {
-        const source = (await stack.get(index))!;
-        let frame = await prepareStoredMagickOutput(source, format, backend, signal, dither, diffusionAmount);
-        const scene = source[magickInput]?.sceneIdx ?? 0;
-        const delay = format === "webp" ? await source.storedDelay?.at(scene, { signal }) ?? source.delay?.[scene] ?? 0 : 0;
-        const duration = delay >= 0 && delay < 10 ? 100 : delay;
-        if (format === "webp" && (!Number.isInteger(duration) || duration < 0 || duration > 0xffffff)) throw new RangeError("Invalid WebP frame duration");
-        let duplicate = format === "webp" && pages > 0 && previousDelay + duration <= 0xffffff;
-        if (canvas) {
-            const previous = canvas, x = frame.virtualCanvas?.x ?? 0, y = frame.virtualCanvas?.y ?? 0;
-            canvas = await transformStoredMagickRaster(canvas, backend, composite16PixelSteps(canvas, frame, x, y, index === 0 ? "copy" : "over", undefined, false, 0, true), signal, canvas, [canvas, frame]);
-            const displayed = canvas;
-            if (frame.disposal === 3) canvas = previous;
-            else if (frame.disposal === 2) {
-                const clear = await createStoredCanvas(frame.width, frame.height, { r: 0, g: 0, b: 0, a: 0 }, backend, signal);
-                canvas = { ...canvas, hasAlpha: true };
-                canvas = await transformStoredMagickRaster(canvas, backend, composite16PixelSteps(canvas, clear, x, y, "copyalpha", undefined, false, 0, true), signal, canvas, [canvas, clear]);
+    const storedData16 = highDepth ? { position: backend.storage.allocate(size * stack.length * 2), length: size * stack.length } : undefined;
+    const release = storedData16 ? backend.storage.memoryBudget?.reserve(3 * 4096) : undefined;
+    try {
+        const delaysPosition = format === "webp" ? backend.storage.allocate(stack.length * 8) : undefined;
+        let pages = 0, previousDelay = 0;
+        for (let index = 0; index < stack.length; index++) {
+            const source = (await stack.get(index))!;
+            let frame = await prepareStoredMagickOutput(source, format, backend, signal, dither, diffusionAmount);
+            const scene = source[magickInput]?.sceneIdx ?? 0;
+            const delay = format === "webp" ? await source.storedDelay?.at(scene, { signal }) ?? source.delay?.[scene] ?? 0 : 0;
+            const duration = delay >= 0 && delay < 10 ? 100 : delay;
+            if (format === "webp" && (!Number.isInteger(duration) || duration < 0 || duration > 0xffffff)) throw new RangeError("Invalid WebP frame duration");
+            let duplicate = format === "webp" && pages > 0 && previousDelay + duration <= 0xffffff;
+            if (canvas) {
+                const previous = canvas, x = frame.virtualCanvas?.x ?? 0, y = frame.virtualCanvas?.y ?? 0;
+                canvas = await transformStoredMagickRaster(canvas, backend, composite16PixelSteps(canvas, frame, x, y, index === 0 ? "copy" : "over", undefined, false, 0, true), signal, canvas, [canvas, frame]);
+                const displayed = canvas;
+                if (frame.disposal === 3) canvas = previous;
+                else if (frame.disposal === 2) {
+                    const clear = await createStoredCanvas(frame.width, frame.height, { r: 0, g: 0, b: 0, a: 0 }, backend, signal);
+                    canvas = { ...canvas, hasAlpha: true };
+                    canvas = await transformStoredMagickRaster(canvas, backend, composite16PixelSteps(canvas, clear, x, y, "copyalpha", undefined, false, 0, true), signal, canvas, [canvas, clear]);
+                }
+                frame = { ...frame, width, height, position: displayed.position, hasAlpha: displayed.hasAlpha };
+                hasAlpha ||= displayed.hasAlpha;
             }
-            frame = { ...frame, width, height, position: displayed.position, hasAlpha: displayed.hasAlpha };
-            hasAlpha ||= displayed.hasAlpha;
-        }
-        const transparent = format === "gif" ? gifTransparentPaletteColor(frame) : undefined;
-        for (let y = 0; y < height; y++) for (let x = 0; x < width; x += 4096) {
-            await yieldTurn(signal);
-            const count = Math.min(4096, width - x), bytes = new Uint8Array(count * 4);
-            if (y < frame.height && x < frame.width) {
-                const length = Math.min(count, frame.width - x) * 4;
-                bytes.set(await backend.storage.read(frame.position + (y * frame.width + x) * 4, length));
-                if (transparent !== undefined) applyGifPaletteAlpha(bytes.subarray(0, length), transparent);
+            const transparent = format === "gif" ? gifTransparentPaletteColor(frame) : undefined;
+            const span = storedData16 ? 512 : 4096;
+            for (let y = 0; y < height; y++) for (let x = 0; x < width; x += span) {
+                await yieldTurn(signal);
+                const count = Math.min(span, width - x), bytes = new Uint8Array(count * 4);
+                if (y < frame.height && x < frame.width) {
+                    const length = Math.min(count, frame.width - x) * 4;
+                    bytes.set(await backend.storage.read(frame.position + (y * frame.width + x) * 4, length));
+                    if (transparent !== undefined) applyGifPaletteAlpha(bytes.subarray(0, length), transparent);
+                }
+                const offset = (y * width + x) * 4;
+                if (duplicate) {
+                    const previous = await backend.storage.read(position + (pages - 1) * size + offset, bytes.length);
+                    duplicate = bytes.every((value, at) => value === previous[at]);
+                }
+                await backend.storage.write(position + pages * size + offset, bytes);
+                if (storedData16) {
+                    const samples = Uint16Array.from(bytes, value => value * 257);
+                    if (frame.storedData16 && y < frame.height && x < frame.width) {
+                        const length = Math.min(count, frame.width - x) * 8;
+                        const source = await backend.storage.read(frame.storedData16.position + (y * frame.width + x) * 8, length);
+                        new Uint8Array(samples.buffer).set(source);
+                    }
+                    await backend.storage.write(storedData16.position + (pages * size + offset) * 2, new Uint8Array(samples.buffer));
+                }
             }
-            const offset = (y * width + x) * 4;
-            if (duplicate) {
-                const previous = await backend.storage.read(position + (pages - 1) * size + offset, bytes.length);
-                duplicate = bytes.every((value, at) => value === previous[at]);
+            if (duplicate) previousDelay += duration;
+            else { previousDelay = duration; pages++; }
+            if (delaysPosition !== undefined) {
+                const bytes = new Uint8Array(8);
+                new DataView(bytes.buffer).setFloat64(0, previousDelay, true);
+                await backend.storage.write(delaysPosition + (pages - 1) * 8, bytes);
             }
-            await backend.storage.write(position + pages * size + offset, bytes);
         }
-        if (duplicate) previousDelay += duration;
-        else { previousDelay = duration; pages++; }
-        if (delaysPosition !== undefined) {
-            const bytes = new Uint8Array(8);
-            new DataView(bytes.buffer).setFloat64(0, previousDelay, true);
-            await backend.storage.write(delaysPosition + (pages - 1) * 8, bytes);
-        }
-    }
-    const { storedData16: ignored, ...metadata } = first;
-    if (delaysPosition !== undefined) return { ...metadata, position, width, height: height * pages, pages, pageHeight: height, hasAlpha,
-        storedDelay: { length: pages, async at(index) {
-            const bytes = await backend.storage.read(delaysPosition + index * 8, 8);
-            return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getFloat64(0, true);
-        } }
-    };
-    return { ...metadata, position, width, height: height * stack.length, pages: stack.length, pageHeight: height, hasAlpha,
-        storedGifFrame: { async at(index) {
-            const frame = (await stack.get(index))!;
-            return { icc: frame.icc, gifApplications: frame.gifApplications, comment: getImageProperty(frame.properties, "comment"), gifCommentBytes: frame.gifCommentBytes, width: frame.width, height: frame.height, x: frame.virtualCanvas?.x ?? 0, y: frame.virtualCanvas?.y ?? 0 };
-        } },
-        storedDisposal: { length: stack.length, async at(index) {
-            const frame = (await stack.get(index))!;
-            return typeof frame.disposal === "number" ? frame.disposal : 0;
-        } },
-        storedDelay: { length: stack.length, async at(index) {
-            const frame = (await stack.get(index))!;
-            const scene = frame[magickInput]?.sceneIdx ?? 0;
-            const delay = await frame.storedDelay?.at(scene, { signal }) ?? frame.delay?.[scene] ?? 0;
-            return format === "webp" && delay >= 0 && delay < 10 ? 100 : delay;
-        } }
-    };
+        const { storedData16: ignored, ...metadata } = first;
+        if (delaysPosition !== undefined) return { ...metadata, position, width, height: height * pages, pages, pageHeight: height, hasAlpha,
+            storedDelay: { length: pages, async at(index) {
+                const bytes = await backend.storage.read(delaysPosition + index * 8, 8);
+                return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getFloat64(0, true);
+            } }
+        };
+        return { ...metadata, position, width, height: height * stack.length, pages: stack.length, pageHeight: height, hasAlpha,
+            ...(storedData16 ? { storedData16 } : {}),
+            storedGifFrame: { async at(index) {
+                const frame = (await stack.get(index))!;
+                return { icc: frame.icc, gifApplications: frame.gifApplications, comment: getImageProperty(frame.properties, "comment"), gifCommentBytes: frame.gifCommentBytes, width: frame.width, height: frame.height, x: frame.virtualCanvas?.x ?? 0, y: frame.virtualCanvas?.y ?? 0 };
+            } },
+            storedDisposal: { length: stack.length, async at(index) {
+                const frame = (await stack.get(index))!;
+                return typeof frame.disposal === "number" ? frame.disposal : 0;
+            } },
+            storedDelay: { length: stack.length, async at(index) {
+                const frame = (await stack.get(index))!;
+                const scene = frame[magickInput]?.sceneIdx ?? 0;
+                const delay = await frame.storedDelay?.at(scene, { signal }) ?? frame.delay?.[scene] ?? 0;
+                return format === "webp" && delay >= 0 && delay < 10 ? 100 : delay;
+            } }
+        };
+    } finally { release?.(); }
 }
 
 // Inactive alpha remains in the working pixels, but must not leak into encoded output.

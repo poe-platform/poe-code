@@ -1,0 +1,58 @@
+[
+  {
+    "name": "null/color/gbrpf32le/8/low/ya8",
+    "format": "gbrpf32le",
+    "size": "8x8",
+    "input": "eJzVzjERgEAMRNFfYgELOCBr4SxgAQu0sYCFs4CFs4CFswAxkSJb75v5jlun22DYZJqz6GZVZ9ODNGh6OTQ59XGJmON7/MK0+Nf2VTqzfJXOLF+hMdNX6czyVTqz/A9AZ+UI",
+    "output": "eJxj+M8AhYwokAED0k5+4Gxm+A8A4Vl/uQ=="
+  },
+  {
+    "name": "null/color/gbrpf32le/8/ramp/ya8",
+    "format": "gbrpf32le",
+    "size": "8x8",
+    "input": "eJzVzsENgEAIRNHpysPqYmXL2JktWYCONMFhDpAQ8pJPcFzkILDjyQNvTkiz7rhxhr4V0gooA2BNbXCr/xCynLt36ezxLp1t3qGx0bt0tnmXzib/A6CjJp8=",
+    "output": "eJzj/y/2X+6/+n/n/5n/ff6X/l/5f8//vf8vANl+/0P+x/znp7H8wNkMkQcAIsCwGQ=="
+  },
+  {
+    "name": "null/color/gbrpf32le/16/low/ya8",
+    "format": "gbrpf32le",
+    "size": "16x16",
+    "input": "eJztzkERwzAQQ1EdS6EUwqAWhVAohVDodSmUgimUgimEgik0C8I57MzXWW/mh6J19TY02tRsoYe/erpr80/20O5Tb08d/utj5ULxyl+aPf94PL6qr9KJx+PX+yqdeDx+va/QiMfj7/FVOvF4/HpfpROPx6/3F+DVlEo=",
+    "output": "eJxj+M8AhYwokAEDjsoPV/nB67JReVrLAwACgv7w"
+  },
+  {
+    "name": "null/color/gbrpf32le/16/ramp/ya8",
+    "format": "gbrpf32le",
+    "size": "16x16",
+    "input": "eJztzsENgEAIBdHflYdVsbJd7MyWLECRItwDyRwgIeQl4/J2ujeXVt1j0zN2Rex526XD4u0W0U0xTPKc3PIl/y000uHx+Lq+Sicej//bV+nE4/ETfIVGPB4/xVfpxOPxE3yVTjwe/7v/AAwrmnk=",
+    "output": "eJzj/y/2X+6/+n/n/5n/ff6X/l/5f8//vf8vANl+/0P+x/znH5Uf1vKD12Wj8vSQBwBY78B/"
+  },
+  {
+    "name": "null/color/gbrapf32le/8/low/ya8",
+    "format": "gbrapf32le",
+    "size": "8x8",
+    "input": "eJztzkENgEAMRNF/xAIWcEDHAhawgAWutYCFtYCFtYCFtQA10UMT5jwv+Y5bo1mn22CYM+liVmPRjdTZ9LBrcOjlFDHH1/iF2eJf21fpzPJVOrN8hcbf5/kqnVm+SmeWr9CY6T9bM4a/",
+    "output": "eJxjYGBghEA4AHORAG3lB85msDwAPugAeQ=="
+  },
+  {
+    "name": "null/color/gbrapf32le/8/ramp/ya8",
+    "format": "gbrapf32le",
+    "size": "8x8",
+    "input": "eJztzsENgEAIRNHpysOqWNkydmZLFqAjTXCYxAMkhLzkExwnOQisuHPDkzukve64cITeGdIMKANgTW1wqf8Qspy7d+ns8S6dbd6h8fdt3qWzzbt0NnmHxk7/AeSV3h8=",
+    "output": "eJzjFxBzkGtQb3A+kPnf53/p/5X/9zDsZbjA6MPoxxjCGMPET2P5gbMZIg8AqzdhKQ=="
+  },
+  {
+    "name": "null/color/gbrapf32le/16/low/ya8",
+    "format": "gbrapf32le",
+    "size": "16x16",
+    "input": "eJztzkERwzAQQ1EdS6EUyiAWhVAIhVLIdSmUgimUgimEgimkBrE97MzXWW/mh6J19TY02tRsoYc/errr5a/sod2XDk+9feu01kKxrd8y+/rj8fiqvkonHo/P91U68Xh8vq/QiMfj8Xg8PtdX6cTj8fm+Sicej8/3FRrxePx//A+H5hsX",
+    "output": "eJxjYGBghEA4AHORwKj8cJYfvC4blaeDPADLzQHh"
+  },
+  {
+    "name": "null/color/gbrapf32le/16/ramp/ya8",
+    "format": "gbrapf32le",
+    "size": "16x16",
+    "input": "eJztzsENgEAIBdHflYdVsTIXO7MlC1CkiN0DyRwgIeQl4/J2uTeXVj1909t3Rex5263D4jst4jRFN8lzcsuX/LdQT4fH4+v6Kp14PH60r9KJx+Mn+AqNeDwej8fjh/oqnXg8foKv0onH44f7Co14PH6O/wGjWXim",
+    "output": "eJzjFxBzkGtQb3A+kPnf53/p/5X/9zDsZbjA6MPoxxjCGMPEPyo/rOUHr8tG5ekhDwC/I4Sw"
+  }
+]

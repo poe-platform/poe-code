@@ -6692,6 +6692,14 @@ async function applyVideoFilterChain(
               ? new DataView(native.pixels.buffer, native.pixels.byteOffset, native.pixels.byteLength) : undefined;
             const rgbStride = native?.format === 104 || native?.format === 105 ? 8 : 6;
             const rgbLittleEndian = native?.format === 35 || native?.format === 105;
+            const floatRgb = native?.rgba === f.data && native.width === f.width && native.height === f.height &&
+              [175, 177].includes(native.format) && pixelFormat === "ya8"
+              ? new DataView(native.pixels.buffer, native.pixels.byteOffset, native.pixels.byteLength) : undefined;
+            const floatSample = floatRgb ? (offset: number): number => {
+              // swscale rounds float32 products to nearest-even at 16-bit precision.
+              const value = Math.max(0, Math.min(65535, Math.fround(floatRgb.getFloat32(offset * 4, true) * 65535)));
+              return value % 1 === 0.5 ? 2 * Math.round(value / 2) : Math.round(value);
+            } : undefined;
             const alpha16 = pixelFormat === "ya8" && native?.rgba === f.data &&
               native.width === f.width && native.height === f.height && [104, 105].includes(native.format)
               ? new DataView(native.pixels.buffer, native.pixels.byteOffset, native.pixels.byteLength) : undefined;
@@ -6713,15 +6721,19 @@ async function applyVideoFilterChain(
               const luma = highDepthLuma ? Math.floor(sample * ([62, 68].includes(native!.format) ? 32 : 0.5)) : 0;
               // Unscaled full-range depth reduction adjusts endpoints and restarts dithering per slice.
               const row = Math.floor(i / 4 / f.width) % Math.ceil(f.height / 16);
-              // Packed RGB16 rounds to limited Y16, narrows to Y15, then expands
+              // High-depth RGB rounds to limited Y16, narrows to Y15, then expands
               // to full range before YA8's final rounding (without gray8 dithering).
               const rgbOffset = i / 4 * rgbStride;
               const rgbLuma = packedRgb ? Math.floor((
                 8414 * packedRgb.getUint16(rgbOffset, rgbLittleEndian) +
                 16519 * packedRgb.getUint16(rgbOffset + 2, rgbLittleEndian) +
                 3208 * packedRgb.getUint16(rgbOffset + 4, rgbLittleEndian)
+              ) / 32768 + 4096.5) >> 1 : floatSample ? Math.floor((
+                8414 * floatSample(f.width * f.height * 2 + i / 4) +
+                16519 * floatSample(i / 4) +
+                3208 * floatSample(f.width * f.height + i / 4)
               ) / 32768 + 4096.5) >> 1 : 0;
-              const gray = packedRgb
+              const gray = packedRgb || floatSample
                 ? Math.max(0, Math.min(255, (((Math.min(rgbLuma, 30189) * 19077 - 39057361) >> 14) + 64) >> 7))
                 : grayFloat
                 ? Math.max(0, Math.min(255, Math.round(grayFloat.getFloat32(i, true) * 255)))

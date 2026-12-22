@@ -777,6 +777,8 @@ export interface SerializeMediaOptions {
   readonly mpegtsServiceType?: number | undefined;
   /** MPEG-TS: use LOAS/LATM AAC framing and stream type 0x11 instead of ADTS. */
   readonly mpegtsLatm?: boolean | undefined;
+  /** MPEG-TS: signal AC-3 as DVB private data with its DVB audio descriptor. */
+  readonly mpegtsSystemB?: boolean | undefined;
   /** MPEG-TS: write zero video PES lengths (default: true). */
   readonly omitVideoPesLength?: boolean | undefined;
   /** MPEG-TS: suppress random access indicators without suppressing PCR. */

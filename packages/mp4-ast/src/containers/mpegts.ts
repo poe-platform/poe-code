@@ -1,4 +1,5 @@
 import { serializeLatmPackets } from "./latm.js";
+import { readAc3Header } from "./ac3.js";
 import { crc32Be } from "safe-bash-checksum-engine/crc32-be";
 import { decodeH264Samples } from "../h264.js";
 import {
@@ -720,16 +721,33 @@ export function serializeMpegTs(
     budget.checkCpu();
     const pid = startPid + index;
     const isAc3 = track.type === "audio" && track.codecDescriptions[0]?.codecName === "ac3";
+    const dvbAc3 = isAc3 && options.mpegtsSystemB;
+    let componentType: number | undefined;
+    let bsid = 0;
+    const first = track.samples[0]?.data;
+    if (dvbAc3 && first) {
+      try {
+        readAc3Header(first, 0);
+        bsid = first[5]! >>> 3;
+        const service = first[5]! & 7, mode = first[6]! >>> 5;
+        const channels = mode === 0 ? 1 : mode === 1 ? 0 : mode === 2 ? ((first[6]! >>> 3) & 3) === 2 ? 3 : 2 : 4;
+        const fullService = service !== 1 && service !== 4 && !(service === 7 && channels === 0);
+        componentType = (fullService ? 0x40 : 0) | (service << 3) | channels;
+      } catch {
+        // Without a valid syncframe, FFmpeg emits the descriptor with no optional fields.
+      }
+    }
     const language = track.type === "audio" ? track.language : undefined;
     const languageDescriptor = language && language.length === 3
       ? new Uint8Array([0x0a, 4, language.charCodeAt(0), language.charCodeAt(1), language.charCodeAt(2), 0])
       : new Uint8Array(0);
-    const descriptorLength = languageDescriptor.length + (isAc3 ? 6 : 0);
+    const descriptorLength = languageDescriptor.length + (isAc3 ? 6 : 0) + (dvbAc3 ? componentType === undefined ? 3 : 5 : 0);
     budget.allocateMemory(5 + descriptorLength);
     return new Uint8Array([
-      track.type === "video" ? 0x1b : track.type === "subtitle" ? 0x06 : isAc3 ? 0x81 : options.mpegtsLatm ? 0x11 : 0x0f,
+      track.type === "video" ? 0x1b : track.type === "subtitle" ? 0x06 : isAc3 ? dvbAc3 ? 0x06 : 0x81 : options.mpegtsLatm ? 0x11 : 0x0f,
       0xe0 | ((pid >>> 8) & 0x1f), pid & 0xff, 0xf0, descriptorLength,
       ...(isAc3 ? [0x05, 4, 0x41, 0x43, 0x2d, 0x33] : []), // AC-3 registration
+      ...(dvbAc3 ? componentType === undefined ? [0x6a, 1, 0] : [0x6a, 3, 0xc0, componentType, bsid] : []),
       ...languageDescriptor
     ]);
   });

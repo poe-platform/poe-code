@@ -15,10 +15,11 @@ export async function lut1d(
     else throw new Error(`lut1d: unsupported option ${option}`);
   }
   if (!filename) throw new Error("lut1d: requires a cube file");
-  if (!["nearest", "0", "linear", "1", "cubic", "2", "spline", "4"].includes(interpolation)) throw new Error("lut1d: unsupported interpolation");
+  if (!["nearest", "0", "linear", "1", "cubic", "2", "cosine", "3", "spline", "4"].includes(interpolation)) throw new Error("lut1d: unsupported interpolation");
   const nearest = interpolation === "nearest" || interpolation === "0";
   const spline = interpolation === "spline" || interpolation === "4";
   const cubic = interpolation === "cubic" || interpolation === "2";
+  const cosine = interpolation === "cosine" || interpolation === "3";
   await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
   let scratchBytes = 0, outputBytes = 0;
   try {
@@ -86,6 +87,10 @@ export async function lut1d(
                 value = Math.fround(Math.fround(c3 * fraction) + c2);
                 value = Math.fround(Math.fround(value * fraction) + c1);
                 value = Math.fround(Math.fround(value * fraction) + a);
+              } else if (cosine) {
+                // Match FFmpeg float arithmetic through cosine weighting and RGB mixing.
+                const weight = Math.fround(Math.fround(1 - Math.fround(Math.cos(Math.fround(fraction * Math.PI)))) / 2);
+                value = Math.fround(Math.fround(a * Math.fround(1 - weight)) + Math.fround(b * weight));
               } else if (cubic) {
                 const previous = lut[Math.max(lower - 1, 0) * 3 + channel]!;
                 const next = lut[Math.min(lower + 2, rows - 1) * 3 + channel]!;

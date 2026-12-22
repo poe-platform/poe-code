@@ -44,7 +44,7 @@ for (const [name, expected] of [
   ["literal-plain-1", [{text: "Sheet 1: 99 done", page: false}]],
   ["literal-plain-2", [{text: "Sheet 1: 99 done", page: false}, {text: "", page: false}, {text: "Sheet 2: 99 done", page: true}]],
   ["section-single", [{text: "First section", page: false}, {text: "", page: false}, {text: "Second section", page: false}]],
-  ["section-equal", [{text: "First section", page: false}, {text: "", page: false}, {text: "Second section", page: true}]]
+  ["section-equal", [{text: "First section", page: false}, {text: "Second section", page: false}]]
 ] as const) it(`exports ${name} without a blank line on the new page`, async () => {
   const input = fixture(name), original = input.slice(), files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);

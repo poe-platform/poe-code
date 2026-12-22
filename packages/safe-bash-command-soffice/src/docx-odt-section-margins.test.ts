@@ -60,17 +60,19 @@ const document = (body: string) => createStoredZipArchive({"word/document.xml": 
 // on page one and x144.1pt on the changed-margin page two. The landscape
 // case changes only page two to 792x612; equal and single controls stay 612x792.
 for (const [name, lefts, lastSize, masters] of [
-  ["docx-odt-section-margins", ["90pt", "90pt", "144pt"], ["612pt", "792pt"], 2],
-  ["docx-odt-section-landscape", ["90pt", "90pt", "90pt"], ["792pt", "612pt"], 2],
-  ["docx-odt-page-break/section-equal", ["90pt", "90pt", "90pt"], ["612pt", "792pt"], 1],
+  ["docx-odt-section-margins", ["90pt", "144pt"], ["612pt", "792pt"], 2],
+  ["docx-odt-section-landscape", ["90pt", "90pt"], ["792pt", "612pt"], 2],
+  ["docx-odt-page-break/section-equal", ["90pt", "90pt"], ["612pt", "792pt"], 2],
   ["docx-odt-page-break/section-single", ["90pt", "90pt", "90pt"], ["612pt", "792pt"], 1]
 ] as const) it(`retains supplied section layouts (${name})`, async () => {
   const result = await convert(fixture(name));
-  assert.deepEqual(result.blocks.map(block => block.text), ["First section", "", "Second section"]);
+  const single = name.endsWith("single");
+  assert.deepEqual(result.blocks.map(block => block.text), single ? ["First section", "", "Second section"] : ["First section", "Second section"]);
   assert.deepEqual(result.blocks.map(block => block.margins[2]), lefts);
-  assert.deepEqual(result.blocks.map(block => block.dimensions), [["612pt", "792pt"], ["612pt", "792pt"], lastSize]);
-  assert.deepEqual(result.blocks.map(block => block.orientation), ["portrait", "portrait", name.endsWith("landscape") ? "landscape" : "portrait"]);
-  assert.deepEqual(result.blocks.map(block => block.page), [false, false, !name.endsWith("single")]);
+  assert.deepEqual(result.blocks.map(block => block.dimensions), single ? [["612pt", "792pt"], ["612pt", "792pt"], lastSize] : [["612pt", "792pt"], lastSize]);
+  assert.deepEqual(result.blocks.map(block => block.orientation), single ? ["portrait", "portrait", "portrait"] : ["portrait", name.endsWith("landscape") ? "landscape" : "portrait"]);
+  assert.deepEqual(result.blocks.map(block => block.page), single ? [false, false, false] : [false, false]);
+  assert.deepEqual(result.blocks.map(block => block.master !== undefined), single ? [true, false, false] : [true, true]);
   assert.equal(result.masters.length, masters);
 });
 
@@ -81,7 +83,8 @@ it("switches dimensions independently and returns to portrait without restarting
   assert.deepEqual(blocks.map(block => block.text), ["Portrait", "Wide", "Landscape", "Same page", "Portrait again"]);
   assert.deepEqual(blocks.map(block => block.dimensions), [["612pt", "792pt"], ["792pt", "792pt"], ["792pt", "612pt"], ["792pt", "612pt"], ["612pt", "792pt"]]);
   assert.deepEqual(blocks.map(block => block.orientation), ["portrait", "portrait", "landscape", "landscape", "portrait"]);
-  assert.deepEqual(blocks.map(block => block.page), [false, true, true, false, true]);
+  assert.deepEqual(blocks.map(block => block.page), [false, false, false, false, false]);
+  assert.deepEqual(blocks.map(block => block.master !== undefined), [true, true, true, false, true]);
   assert.equal(blocks[3]!.master, undefined);
   assert.equal(masters.length, 4);
 });
@@ -94,7 +97,8 @@ it("retains an orientation-only transition and carries dimensions past a break m
   assert.deepEqual(blocks.map(block => block.text), ["Portrait", "Landscape", "Cell"]);
   assert.deepEqual(blocks.map(block => block.dimensions), [["720pt", "720pt"], ["720pt", "720pt"], ["792pt", "612pt"]]);
   assert.deepEqual(blocks.map(block => block.orientation), ["portrait", "landscape", "landscape"]);
-  assert.deepEqual(blocks.map(block => block.page), [false, true, true]);
+  assert.deepEqual(blocks.map(block => block.page), [false, false, true]);
+  assert.deepEqual(blocks.map(block => block.master !== undefined), [true, true, true]);
   assert.equal(masters.length, 3);
 });
 
@@ -104,7 +108,8 @@ it("keeps all four margins on their sections and resets omitted margins", async 
   const {blocks, masters} = await convert(document(paragraph("First", first) + paragraph("Second") + paragraph("Last", second) + paragraph("Default") + section()));
   assert.deepEqual(blocks.map(block => block.text), ["First", "Second", "Last", "Default"]);
   assert.deepEqual(blocks.map(block => block.margins), [["60pt", "75pt", "90pt", "105pt"], ["108pt", "144pt", "144pt", "108pt"], ["108pt", "144pt", "144pt", "108pt"], ["72pt", "72pt", "72pt", "72pt"]]);
-  assert.deepEqual(blocks.map(block => block.page), [false, true, false, true]);
+  assert.deepEqual(blocks.map(block => block.page), [false, false, false, false]);
+  assert.deepEqual(blocks.map(block => block.master !== undefined), [true, true, false, true]);
   assert.equal(blocks[2]!.master, undefined, "ordinary paragraphs inherit without restarting the page style");
   assert.equal(masters.length, 3);
 });
@@ -113,6 +118,7 @@ it("carries the new margins past a break marker onto a table", async () => {
   const input = document(paragraph("First", section('w:left="1800"'), '<w:br w:type="page"/>') + '<w:tbl><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:tc>' + paragraph("Cell") + '</w:tc></w:tr></w:tbl>' + section('w:left="2880"'));
   const {blocks} = await convert(input);
   assert.deepEqual(blocks.map(block => [block.text, block.margins[2], block.page]), [["First", "90pt", false], ["Cell", "144pt", true]]);
+  assert.deepEqual(blocks.map(block => block.master !== undefined), [true, true]);
 });
 
 for (const name of ["docx-odt-section-margins", "docx-odt-section-landscape"])
@@ -132,8 +138,9 @@ for (const mode of ["file", "command", "input limit", "output limit", "cancel"] 
     if (mode === "file" || mode === "command") {
       assert.equal((await pending).exitCode, 0);
       const {blocks} = inspect(await readFuseFile(fs, "/source.odt"));
-      assert.deepEqual(blocks.map(block => block.margins[2]), ["90pt", "90pt", name.endsWith("margins") ? "144pt" : "90pt"]);
-      assert.deepEqual(blocks.map(block => block.dimensions), [["612pt", "792pt"], ["612pt", "792pt"], name.endsWith("margins") ? ["612pt", "792pt"] : ["792pt", "612pt"]]);
+      assert.deepEqual(blocks.map(block => block.margins[2]), ["90pt", name.endsWith("margins") ? "144pt" : "90pt"]);
+      assert.deepEqual(blocks.map(block => block.dimensions), [["612pt", "792pt"], name.endsWith("margins") ? ["612pt", "792pt"] : ["792pt", "612pt"]]);
+      assert.deepEqual(blocks.map(block => block.master !== undefined), [true, true]);
     } else {
       await assert.rejects(async () => await pending, error => mode === "cancel" ? error === failure : error instanceof RangeError);
       assert.deepEqual(await readFuseFile(fs, "/source.odt"), saved);

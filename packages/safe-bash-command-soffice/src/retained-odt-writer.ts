@@ -860,7 +860,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
   };
   let breakBefore: "page" | "column" | undefined;
-  let bodyStarted = false, pendingMaster = "", columnSection = false;
+  let bodyStarted = false, pendingMaster = "", sectionMaster = false, pageLayout = 0, columnSection = false;
   // The first section's offset belongs to its first rendered block, not each field.
   const pageNumberStart = await document.pageNumberStartAt(snapshot, 0);
   const pageNumber = pageNumberStart === undefined ? "" : ` style:page-number="${pageNumberStart}"`;
@@ -901,27 +901,35 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
     const nextPageNumberFormat = await document.pageNumberFormatAt(snapshot, block) ?? pageNumberFormat;
     page.orientation ??= "portrait";
-    if (!previousPage || !sameDocxPageSize(previousPage, page) || previousPage.orientation !== page.orientation || nextPageNumberFormat !== pageNumberFormat) {
+    const pageBreak = await document.pageBreak(snapshot, block);
+    const sectionBreak = document.writerPageGeometry === true && previousPage !== undefined && previousPage.sectionIndex !== page.sectionIndex &&
+      page.sectionType === undefined && pageBreak === "before";
+    const newLayout = !previousPage || !sameDocxPageSize(previousPage, page) || previousPage.orientation !== page.orientation || nextPageNumberFormat !== pageNumberFormat;
+    if (newLayout || sectionBreak) {
       pageNumberFormat = nextPageNumberFormat;
       // Replace Writer's built-in default so deleting the first block keeps its layout.
       pendingMaster = previousPage ? `Page${block}` : "Standard";
+      sectionMaster = sectionBreak;
       previousPage = page;
-      // Writer imports the gutter separately and subtracts it from this augmented margin.
-      const gutter = stories?.gutter ?? 0;
-      // The page writing mode encodes the binding side, independently of text direction.
-      const rightGutter = !gutterAtTop && stories?.rtlGutter;
-      // Keep letter-sync before num-format: Writer merges these in import order.
-      await append(styles, `<style:page-layout style:name="Layout${block}"${stories?.mirrorMargins ? ' style:page-usage="mirrored"' : ""}><style:page-layout-properties${pageNumberFormat === "lowerLetter" || pageNumberFormat === "upperLetter" ? ' style:num-letter-sync="true"' : ""} style:num-format="${["1", "i", "I", "a", "A"][docxPageNumberFormats.indexOf(pageNumberFormat)]}" fo:page-width="${page.width}pt" fo:page-height="${page.height}pt" style:print-orientation="${page.orientation}" fo:margin-top="${(stories?.header.length ? margins.header : margins.top) + (gutterAtTop ? gutter : 0)}pt" fo:margin-bottom="${stories?.footer.length ? margins.footer : margins.bottom}pt" fo:margin-left="${margins.left + (gutterAtTop || rightGutter ? 0 : gutter)}pt" fo:margin-right="${margins.right + (rightGutter ? gutter : 0)}pt"${gutter ? ` loext:margin-gutter="${gutter}pt"` : ""}${rightGutter ? ' style:writing-mode="lr-tb"' : ""}/>`);
-      if (stories?.header.length) await append(styles, `<style:header-style><style:header-footer-properties fo:min-height="${Math.max(0, margins.top - margins.header)}pt"/></style:header-style>`);
-      if (stories?.footer.length) {
-        // DOCX reserves the body-to-footer region, with at least 1mm of footer
-        // content. Dynamic spacing lets longer footers consume the gap above it.
-        const minimumFooterHeight = 72 / 25.4;
-        const height = Math.max(minimumFooterHeight, margins.bottom - margins.footer);
-        await append(styles, `<style:footer-style><style:header-footer-properties fo:min-height="${height}pt" fo:margin-top="${height - minimumFooterHeight}pt" style:dynamic-spacing="true"/></style:footer-style>`);
+      if (newLayout) {
+        pageLayout = block;
+        // Writer imports the gutter separately and subtracts it from this augmented margin.
+        const gutter = stories?.gutter ?? 0;
+        // The page writing mode encodes the binding side, independently of text direction.
+        const rightGutter = !gutterAtTop && stories?.rtlGutter;
+        // Keep letter-sync before num-format: Writer merges these in import order.
+        await append(styles, `<style:page-layout style:name="Layout${block}"${stories?.mirrorMargins ? ' style:page-usage="mirrored"' : ""}><style:page-layout-properties${pageNumberFormat === "lowerLetter" || pageNumberFormat === "upperLetter" ? ' style:num-letter-sync="true"' : ""} style:num-format="${["1", "i", "I", "a", "A"][docxPageNumberFormats.indexOf(pageNumberFormat)]}" fo:page-width="${page.width}pt" fo:page-height="${page.height}pt" style:print-orientation="${page.orientation}" fo:margin-top="${(stories?.header.length ? margins.header : margins.top) + (gutterAtTop ? gutter : 0)}pt" fo:margin-bottom="${stories?.footer.length ? margins.footer : margins.bottom}pt" fo:margin-left="${margins.left + (gutterAtTop || rightGutter ? 0 : gutter)}pt" fo:margin-right="${margins.right + (rightGutter ? gutter : 0)}pt"${gutter ? ` loext:margin-gutter="${gutter}pt"` : ""}${rightGutter ? ' style:writing-mode="lr-tb"' : ""}/>`);
+        if (stories?.header.length) await append(styles, `<style:header-style><style:header-footer-properties fo:min-height="${Math.max(0, margins.top - margins.header)}pt"/></style:header-style>`);
+        if (stories?.footer.length) {
+          // DOCX reserves the body-to-footer region, with at least 1mm of footer
+          // content. Dynamic spacing lets longer footers consume the gap above it.
+          const minimumFooterHeight = 72 / 25.4;
+          const height = Math.max(minimumFooterHeight, margins.bottom - margins.footer);
+          await append(styles, `<style:footer-style><style:header-footer-properties fo:min-height="${height}pt" fo:margin-top="${height - minimumFooterHeight}pt" style:dynamic-spacing="true"/></style:footer-style>`);
+        }
+        await append(styles, "</style:page-layout>");
       }
-      await append(styles, "</style:page-layout>");
-      await append(masters, `<style:master-page style:name="${pendingMaster}" style:page-layout-name="Layout${block}">`);
+      await append(masters, `<style:master-page style:name="${pendingMaster}" style:page-layout-name="Layout${pageLayout}">`);
       if (stories) {
         const variants = [["", stories], ["-left", stories.even], ["-first", stories.titlePage ? stories.first : undefined]] as const;
         // ODT shares footer enablement across variants. An empty first-page
@@ -1028,7 +1036,6 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       await append(body, "</text:table-of-content-source><text:index-body>");
       if (contentTitleEnd > block) await append(body, `<text:index-title text:name="TableOfContentsTitle${block}">`);
     }
-    const pageBreak = await document.pageBreak(snapshot, block);
     if (pageBreak) {
       // The DOCX reader collapses hard breaks within each paragraph. Leading
       // markers and consecutive markers from separate paragraphs keep their blank line.
@@ -1036,9 +1043,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         await closeLists(0);
         const name = await style("paragraph", `<style:paragraph-properties${!bodyStarted ? pageNumber : ""}${breakBefore ? ` fo:break-before="${breakBefore}"` : ""}/>`, pendingMaster);
         await append(body, `<text:p text:style-name="${name}"/>`);
-        bodyStarted = true; pendingMaster = "";
+        bodyStarted = true; pendingMaster = ""; sectionMaster = false;
       }
-      breakBefore = pageBreak === "column" ? "column" : "page";
+      if (!sectionBreak) breakBefore = pageBreak === "column" ? "column" : "page";
       await yieldTurn(signal);
       continue;
     }
@@ -1057,7 +1064,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const width = table.columnWidths?.reduce((total, width) => total + width, 0);
       const leftBorder = resolveDocxTableBorder(table.borders?.left, table.rows ? (await table.cellBorders?.(0, 0))?.left : undefined);
       const left = table.alignment === "left" ? table.indent : (leftBorder?.width ?? 0) / 2;
-      const tableStyle = await style("table", `<style:table-properties${table.background ? ` fo:background-color="#${table.background}"` : ""}${!bodyStarted ? pageNumber : ""} table:align="${table.alignment ?? "left"}"${table.bidiVisual ? ' style:writing-mode="rl-tb"' : ""}${breakBefore ? ` fo:break-before="${breakBefore}"` : ""}${left ? ` fo:margin-left="${left}pt"` : ""} table:border-model="${table.cellBorderModel ?? "collapsing"}"${width === undefined ? "" : ` style:width="${width}pt"`}/>`, pendingMaster);
+      const tableStyle = await style("table", `<style:table-properties${table.background ? ` fo:background-color="#${table.background}"` : ""}${!bodyStarted ? pageNumber : sectionMaster ? ' style:page-number="auto"' : ""} table:align="${table.alignment ?? "left"}"${table.bidiVisual ? ' style:writing-mode="rl-tb"' : ""}${breakBefore ? ` fo:break-before="${breakBefore}"` : ""}${left ? ` fo:margin-left="${left}pt"` : ""} table:border-model="${table.cellBorderModel ?? "collapsing"}"${width === undefined ? "" : ` style:width="${width}pt"`}/>`, pendingMaster);
       await append(body, `<table:table table:name="Table${block}" table:style-name="${tableStyle}">`);
       for (let column = 0; column < table.columns; column++) {
         const width = columns?.[column];
@@ -1145,7 +1152,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const justified = alignment === "both" || alignment === "distribute";
       // Writer imports body auto spacing via rounded hundredths of a millimetre
       // (127/72 per twip), then truncates its ratio to the converted single line (423).
-      const properties = `${!bodyStarted ? pageNumber : ""} fo:text-align="${justified ? "justify" : alignment ?? "left"}" style:writing-mode="${await document.direction(snapshot, block) === "rtl" ? "rl-tb" : "lr-tb"}"` +
+      const properties = `${!bodyStarted ? pageNumber : sectionMaster ? ' style:page-number="auto"' : ""} fo:text-align="${justified ? "justify" : alignment ?? "left"}" style:writing-mode="${await document.direction(snapshot, block) === "rtl" ? "rl-tb" : "lr-tb"}"` +
         (justified ? ' style:justify-single-word="false"' : "") + (alignment === "distribute" ? ' fo:text-align-last="justify"' : "") +
         (indent ? ` fo:margin-left="${indent.left}pt" fo:margin-right="${indent.right ?? 0}pt" fo:text-indent="${indent.firstLine}pt"` : "") +
         (spacing.context ? ` style:contextual-spacing="${spacing.context.enabled}"` : "") +
@@ -1190,7 +1197,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       await closeLists(0);
       await append(body, "</text:index-body></text:table-of-content>");
     }
-    breakBefore = undefined; bodyStarted = true; pendingMaster = "";
+    breakBefore = undefined; bodyStarted = true; pendingMaster = ""; sectionMaster = false;
     await yieldTurn(signal);
   }
   await closeLists(0);

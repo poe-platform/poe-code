@@ -1299,7 +1299,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     return undefined;
   };
   const sections = xml.elements(0, xml.count, ["sectPr"])[Symbol.asyncIterator]();
-  let currentSection: IteratorResult<OfficeElement>, sectionIndex = 0;
+  let currentSection!: IteratorResult<OfficeElement>, sectionIndex = 0;
   const sectionSize = async (section: OfficeElement | undefined) => {
     if (documentBlocks) {
       documentBlocks.pageNumberStart = undefined;
@@ -3671,6 +3671,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (!mixedPictures) await addImages(element, false, 0, block.end);
         }
         if (documentBlocks && documentBlocks.snapshot().count === firstBlock) {
+          // A section-only carrier is not another paragraph unless its section is empty.
+          if (!pdf && paragraphPictures === "all" && !firstInSection && !currentSection.done) {
+            const properties = await docxParagraphProperties(xml, block).next();
+            if (!properties.done && properties.value.first === block.open + 1 && properties.value.end + 1 === block.end &&
+                currentSection.value.first === properties.value.open + 1 && currentSection.value.end + 1 === properties.value.end) continue;
+          }
           if (wpsFrame) await documentBlocks.setTextFrame(wpsFrame);
           if (pdfFrame) await documentBlocks.setTextFrame(pdfFrame);
           await documentBlocks.paragraph({position: 0, size: 0}, paragraphHeading, undefined, 0, alignment, indent, tabStops);

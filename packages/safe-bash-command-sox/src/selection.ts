@@ -115,17 +115,17 @@ export function remixMatrix(
   let index = 0,
     mode = "auto",
     power = false;
-  while (
-    args[index]?.startsWith("-") &&
-    args[index]!.length > 1 &&
-    [...args[index]!.slice(1)].every((flag) => "map".includes(flag))
-  ) {
-    for (const flag of args[index++]!.slice(1)) {
-      if (flag === "m") mode = "manual";
-      else if (flag === "a") mode = "always";
-      else if (flag === "p") power = true;
-      else throw new Error("Invalid remix option");
-    }
+  if (args[index] === "-m") {
+    mode = "manual";
+    index++;
+  }
+  if (args[index] === "-a") {
+    mode = "always";
+    index++;
+  }
+  if (args[index] === "-p") {
+    power = true;
+    index++;
   }
   if (args.length - index < 1 || args.length - index > 64)
     throw new Error("Invalid remix output channels");

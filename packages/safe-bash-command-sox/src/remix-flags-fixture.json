@@ -1,0 +1,54 @@
+{
+  "recordings": [
+    {
+      "channels": 4,
+      "inputHex": "004800000094ffff00900000004cffff00a0ffff009000000040ffff00f0000000780000004cffff00f0000000d4feff",
+      "expectedHex": "00b8ffffbc9800005a34ffff00000000006000005a34ffff870f0100000000000088ffff8ffe000097acfeff00000000"
+    },
+    {
+      "channels": 5,
+      "inputHex": "004800000094ffff00900000004cffff00d8000000a0ffff009000000040ffff00f0000000e0feff00780000004cffff00f0000000d4feff00680100",
+      "expectedHex": "00900000bc9800005a34ffff000000000040ffff5a34ffff870f01000000000000f000008ffe000097acfeff00000000"
+    },
+    {
+      "channels": 6,
+      "inputHex": "004800000094ffff00900000004cffff00d800000004ffff00a0ffff009000000040ffff00f0000000e0feff0050010000780000004cffff00f0000000d4feff00680100005cfeff",
+      "expectedHex": "0094ffffbc9800005a34ffff00000000009000005a34ffff870f010000000000004cffff8ffe000097acfeff00000000"
+    },
+    {
+      "channels": 8,
+      "inputHex": "004800000094ffff00900000004cffff00d800000004ffff0020010000bcfeff00a0ffff009000000040ffff00f0000000e0feff005001000080feff00b0010000780000004cffff00f0000000d4feff00680100005cfeff00e0010000e4fdff",
+      "expectedHex": "0070ffffbc9800005a34ffff0000000000c000005a34ffff870f0100000000000010ffff8ffe000097acfeff00000000"
+    }
+  ],
+  "controls": [
+    {
+      "effects": [
+        "remix",
+        "-m",
+        "-p",
+        "1,3",
+        "2,4",
+        "0",
+        "gain",
+        "-6.020599913279624"
+      ],
+      "inputHex": "004800000094ffff00900000004cffff00a0ffff009000000040ffff00f0000000780000004cffff00f0000000d4feff",
+      "expectedHex": "006c00000070ffff000000000070ffff00c000000000000000b400000010ffff00000000"
+    },
+    {
+      "effects": [
+        "remix",
+        "-a",
+        "-p",
+        "1-4",
+        "1v0.25,2,3,4",
+        "0",
+        "gain",
+        "-6.020599913279624"
+      ],
+      "inputHex": "004800000094ffff00900000004cffff00a0ffff009000000040ffff00f0000000780000004cffff00f0000000d4feff",
+      "expectedHex": "00eeffff00e5ffff0000000000180000002400000000000000e2ffff00d3ffff00000000"
+    }
+  ]
+}

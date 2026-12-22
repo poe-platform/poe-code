@@ -3087,7 +3087,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const above = documentBlocks.preserveTextCase || pdf ? await docxTableAbove(xml, block, cell, cells) : undefined;
               const paragraphs = new RetainedSpans(storage, signal);
               let cellTextOffset = 0;
-              const retainParagraph = async (paragraph: OfficeElement) => {
+              const retainParagraph = async (paragraph: OfficeElement, nested = false) => {
                 segmentNotes = [];
                 const span = await text(paragraph, true, paragraph, false, true, docxCellTextColor(fill), above), bytes = new Uint8Array(232), view = new DataView(bytes.buffer);
                 if (await emptyMergeParagraphs.get(BigInt(paragraph.first))) return span;
@@ -3105,7 +3105,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   Number(await fonts?.runs.get(BigInt(paragraph.first * 3 + 2)) ?? 0n)].forEach((value, index) => view.setFloat64(index * 8, value));
                 const paragraphRun = await runProperties?.paragraphStyles.get(BigInt(paragraph.name.start)) ?? 0n;
                 const paragraphFamily = docxFontFamilies[Number(await fonts?.paragraphStyles.get(BigInt(paragraph.first * 3)) ?? 0n) - 1];
-                view.setFloat64(96, docxFontHeight(Number((paragraphRun >> 5n) & 2047n) / 2 || 11, Boolean(paragraphRun & 2n), Boolean(paragraphRun & 4n), paragraphFamily));
+                // Nested layout records use nominal paragraph size for terminal leading;
+                // flat cells retain their existing physical paragraph-font height.
+                const paragraphSize = Number((paragraphRun >> 5n) & 2047n) / 2 || 11;
+                view.setFloat64(96, nested ? paragraphSize : docxFontHeight(paragraphSize, Boolean(paragraphRun & 2n), Boolean(paragraphRun & 4n), paragraphFamily));
                 view.setFloat64(104, Number(await paragraphProperties?.directions.get(BigInt(paragraph.first)) ?? 0n));
                 const markRun = await runProperties?.runs.get(BigInt(paragraph.name.start)) ?? 0n;
                 const markFamily = docxFontFamilies[Number(await fonts?.runs.get(BigInt(paragraph.first * 3)) ?? 0n) - 1];
@@ -3204,7 +3207,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             geometry?.endRow();
             tableColumns = cells;
             let repeatHeader = false, exactHeight: number | undefined, minimumHeight: number | undefined;
-            for await (const properties of xml.elements(row.open + 1, row.end, ["trPr"])) {
+            for await (const properties of xml.elements(row.open + 1, row.end, ["trPr", "tc"])) {
+              if (await xml.name(properties.name) !== "trPr") break;
               for await (const height of xml.elements(properties.open + 1, properties.end, ["trHeight"], true)) {
                 const attribute = async (name: string) => {
                   const range = await xml.attribute(height, name);

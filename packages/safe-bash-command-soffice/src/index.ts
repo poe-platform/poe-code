@@ -43,7 +43,7 @@ import { docxEmbeddedFont, docxPdfFont } from "./docx-pdf-font.js";
 import {docxCellVerticalOffset, type DocxCellVertical} from "./docx-cell-vertical.js";
 import {DocxCellLines, docxCellAlignmentOffset, docxCellMargin} from "./docx-cell-lines.js";
 import { odtPdfBlocks } from "./odt-blocks.js";
-import { docxCellParagraphs } from "./docx-cell.js";
+import { docxCellParagraphs, DocxCellRows } from "./docx-cell.js";
 import { DocxBodyFields, docxConditionalInstruction, docxPageField, docxArithmeticInstruction, docxAskInstruction, docxSetInstruction } from "./docx-body-fields.js";
 import { formatCounter } from "./retained-docx-numbering.js";
 import { docxNumbering } from "./docx-numbering.js";
@@ -668,7 +668,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
             const index = ["left", "start"].includes(edge.localName) ? 0 : ["right", "end"].includes(edge.localName) ? 1 : undefined;
             if (index !== undefined) margins[index] = docxCellMargin(attribute(edge, "w"), 0);
           }
-          for (const {paragraph, left, top} of nested || horizontal ? docxCellParagraphs(cell) : [...pptxElements(cell, "p")].map(paragraph => ({paragraph, left: 0, top: 0}))) {
+          for (const {paragraph, left, top, width, boundary} of nested || horizontal ? docxCellParagraphs(cell) : [...pptxElements(cell, "p")].map(paragraph => ({paragraph, left: 0, top: 0, width: 1, boundary: undefined}))) {
+            if (boundary) {layout.push({left, top, boundary, text: "", styles: []}); continue;}
+            if (!paragraph) continue;
             paragraphCount++;
             const first = text.length, firstStyle = spans.length;
             const commentAnchors: NonNullable<DocBlock["comments"]> = [];
@@ -756,8 +758,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
               const size = markSize === undefined ? font.size ?? 11 : docxRunSize(markSize);
               const family = fonts?.resolve(paragraph, mark, resolvedTable?.fonts[rowIndex]?.[column]).fontFamily;
               const paragraphMarkMetrics = {ascent: docxParagraphAscent(size, font.bold, font.italic, family), height: docxFontHeight(size, font.bold, font.italic, family)};
-              layout.push({...(commentAnchors.length ? {comments: commentAnchors.map(comment => ({...comment, offset: Math.max(0, Math.min(end, comment.offset))}))} : {}), left, top, direction, spacingContext: context, defaultTabStop, tabStops, paragraphMarkMetrics, firstLine: paragraphIndent.firstLine, paragraphFontHeight: docxFontHeight(font.size ?? 11, font.bold, font.italic, fonts?.resolve(paragraph, paragraph, resolvedTable?.fonts[rowIndex]?.[column]).fontFamily), ...(nested ? {} : {margins: [margins[0] + paragraphIndent.left, margins[1] + (paragraphIndent.right ?? 0)], alignment: alignment === "center" || alignment === "right" ? alignment : undefined,
-                lineSpacing: docxLineSpacing(spacing[2], spacing[3]) ?? {line: 240, rule: "auto"}, before: docxParagraphSpacing(spacing[0]), after: docxParagraphSpacing(spacing[1])}), text: value.slice(0, end),
+              layout.push({...(commentAnchors.length ? {comments: commentAnchors.map(comment => ({...comment, offset: Math.max(0, Math.min(end, comment.offset))}))} : {}), left, top, ...(nested ? {nested: width, paragraphFontSize: font.size ?? 11} : {}), direction, spacingContext: context, defaultTabStop, tabStops, paragraphMarkMetrics, firstLine: paragraphIndent.firstLine, paragraphFontHeight: docxFontHeight(font.size ?? 11, font.bold, font.italic, fonts?.resolve(paragraph, paragraph, resolvedTable?.fonts[rowIndex]?.[column]).fontFamily), margins: [margins[0] + paragraphIndent.left, margins[1] + (paragraphIndent.right ?? 0)], alignment: alignment === "center" || alignment === "right" ? alignment : undefined,
+                lineSpacing: docxLineSpacing(spacing[2], spacing[3]) ?? {line: 240, rule: "auto"}, before: docxParagraphSpacing(spacing[0]), after: docxParagraphSpacing(spacing[1]), text: value.slice(0, end),
                 styles: spans.slice(firstStyle).map(span => ({...span, start: span.start - first, end: span.end - first}))});
             }
           }
@@ -4071,8 +4073,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           ? block.cellParagraphs[rowIndex]![column]!
           : [{left: 0, top: 0, text, styles: block.cellStyles?.[rowIndex]?.[column] ?? [], margins: [cellPadding, cellPadding],
             ...(block.cellDirections?.[rowIndex]?.[column] ? {lineSpacing: {line: 240, rule: "auto" as const}} : {})}];
-        let extraTop = 0, paragraphTop = 0, previousAfter = 0;
+        let extraTop = 0;
+        const flow = new DocxCellRows();
         return paragraphs.flatMap((paragraph, paragraphIndex) => {
+          if (paragraph.boundary) {
+            flow.boundary(paragraph.boundary);
+            return paragraph.boundary.kind === "endRow" ? [{...paragraph, top: flow.height, height: 0, continuation: true}] : [];
+          }
           const context = paragraph.spacingContext;
           const before = context?.enabled && paragraphs[paragraphIndex - 1]?.spacingContext?.style === context.style ? 0 : paragraph.before;
           const after = context?.enabled && paragraphs[paragraphIndex + 1]?.spacingContext?.style === context.style ? 0 : paragraph.after;
@@ -4081,18 +4088,18 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const scale = Math.min(1, Math.max(1, cellWidths[rowIndex]![column]! - cellPadding * 2 - (margins?.left ?? 0) - (margins?.right ?? 0)) / paragraph.image.width);
             const image = {...paragraph.image, width: paragraph.image.width * scale, height: paragraph.image.height * scale};
             // Adjacent images share their paragraph; apply its after-spacing to following text.
-            const top = paragraphTop + (paragraph.before ?? 0) + (margins?.top ?? 0);
+            const top = flow.top + (paragraph.before ?? 0) + (margins?.top ?? 0);
             extraTop += image.height - paragraph.image.height + (margins?.top ?? 0) + (margins?.bottom ?? 0);
-            paragraphTop = top + image.height + (margins?.bottom ?? 0);
+            flow.top = top + image.height + (margins?.bottom ?? 0);
             // Bare graphics keep the interparagraph gap without adding a terminal margin.
-            previousAfter = paragraph.after ?? 283 / 20;
+            flow.after = paragraph.after ?? 283 / 20;
             return [{...paragraph, top, image}];
           }
           if (!paragraph.margins) return [paragraph];
           const vertical = block.cellVerticals?.[rowIndex]?.[column];
           const available = Math.max(1, block.cellDirections?.[rowIndex]?.[column]
             ? (block.exactRowHeights?.[rowIndex] ?? Infinity) / 20 - (vertical?.top ?? cellPadding) - (vertical?.bottom ?? cellPadding)
-            : cellWidths[rowIndex]![column]! - (paragraph.margins[0] + paragraph.margins[1]));
+            : paragraph.nested ? cellWidths[rowIndex]![column]! * paragraph.nested - cellPadding * 2 : cellWidths[rowIndex]![column]! - (paragraph.margins[0] + paragraph.margins[1]));
           const byteOffsets: number[] = [];
           let byte = 0, index = 0;
           for (const character of paragraph.text) {
@@ -4102,9 +4109,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           }
           byteOffsets[index] = byte;
           const styles = paragraph.styles.map(style => ({...style, start: byteOffsets[Math.max(0, style.start)]!, length: byteOffsets[Math.min(paragraph.text.length, style.end)]! - byteOffsets[Math.max(0, style.start)]!}));
-          const bidi = docxBidiText(paragraph.text, styles, false, new AbortController().signal, paragraph.direction, undefined, false)
+          const bidi = paragraph.nested ? undefined : docxBidiText(paragraph.text, styles, false, new AbortController().signal, paragraph.direction, undefined, false)
             ?? (bodyTextOriginOffset && !odtFonts ? docxLigatureText(paragraph.text, styles, false, new AbortController().signal) : undefined);
-          const lines = new DocxCellLines(available, paragraph.lineSpacing, paragraph.paragraphFontHeight, paragraph.firstLine, paragraph.paragraphMarkMetrics, paragraph.defaultTabStop, paragraph.tabStops), spans: ReturnType<DocxCellLines["finish"]>[] = [];
+          const lines = new DocxCellLines(available, paragraph.lineSpacing, paragraph.paragraphFontHeight, paragraph.firstLine, paragraph.paragraphMarkMetrics, paragraph.defaultTabStop, paragraph.tabStops, paragraph.paragraphFontSize), spans: ReturnType<DocxCellLines["finish"]>[] = [];
           const tabWidths = new Map<number, ReturnType<typeof docxCellTabWidth>>();
           let position = 0, styleIndex = 0;
           for (const character of paragraph.text) {
@@ -4123,21 +4130,25 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             position += character.length;
           }
           spans.push(lines.finish());
-          paragraphTop += Math.max(previousAfter, before ?? 0);
+          flow.top += Math.max(flow.after, before ?? 0);
           const minimumCellHeight = paragraph.lineSpacing && paragraphIndex === paragraphs.length - 1 && (paragraph.after ?? 0) > 0
-            ? paragraphTop + paragraph.after! : undefined;
+            ? flow.top + paragraph.after! : undefined;
           const result = spans.map((span, index) => {
             const shaped = bidi?.line(byteOffsets[span.start]!, byteOffsets[span.end]!, available - span.left);
             const comments = paragraph.comments?.filter(comment => (index === 0 || comment.offset > spans[index - 1]!.end) && (index === spans.length - 1 || comment.offset <= span.end))
               .map(comment => ({...comment, offset: Math.max(0, Math.min(span.end, comment.offset) - span.start), x: shaped?.anchor(byteOffsets[Math.max(span.start, Math.min(span.end, comment.offset))]!)}));
+            const top = (paragraph.lineSpacing ? flow.top : paragraph.top + extraTop) + span.top;
+            let height = span.height + (paragraph.lineSpacing && index === spans.length - 1 ? after ?? 0 : 0);
+            if (paragraph.nested && index === spans.length - 1) height = Math.round((top + height) * 20) / 20 - top;
             return {...paragraph, comments, shaped, tabWidth: (offset: number) => tabWidths.get(span.start + offset), tabOffset: span.left, minimumCellHeight, continuation: index > 0,
-            inset: paragraph.margins![0] + span.left + (paragraph.alignment ? docxCellAlignmentOffset(available - span.left, paragraph.alignment === "center", shaped?.width ?? span.width, shaped ? NaN : span.alignmentWidth) : 0),
-            top: (paragraph.lineSpacing ? paragraphTop : paragraph.top + extraTop) + span.top, height: span.height + (paragraph.lineSpacing && index === spans.length - 1 ? after ?? 0 : 0), text: paragraph.text.slice(span.start, span.end),
+            inset: paragraph.nested ? cellPadding + paragraph.left * (cellWidths[rowIndex]![column]! - cellPadding * 2) + span.left : paragraph.margins![0] + span.left + (paragraph.alignment ? docxCellAlignmentOffset(available - span.left, paragraph.alignment === "center", shaped?.width ?? span.width, shaped ? NaN : span.alignmentWidth) : 0),
+            top, height, text: paragraph.text.slice(span.start, span.end),
             styles: paragraph.styles.filter(style => style.end > span.start && style.start < span.end).map(style => ({...style, start: style.start - span.start, end: style.end - span.start}))};
           });
           extraTop += lines.height - 15;
-          paragraphTop += lines.paragraphAdvance;
-          previousAfter = after ?? 0;
+          flow.height = Math.max(flow.height, flow.top + lines.height + (after ?? 0));
+          flow.top += lines.paragraphAdvance;
+          flow.after = after ?? 0;
           return result;
         });
       }));

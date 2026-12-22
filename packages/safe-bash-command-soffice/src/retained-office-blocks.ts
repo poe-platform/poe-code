@@ -1,3 +1,4 @@
+import {DocxCellRows} from "./docx-cell.js";
 import {readDocxCommentPoints} from "./retained-docx-comments.js";
 import {readBookmarkRanges, type RetainedBookmark} from "./retained-docx-bookmarks.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
@@ -964,12 +965,23 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       async *paragraphs(row, column, width) {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         const firstRecord = Number(await cellLayouts.get(BigInt(cell * 2))), size = Number(await cellLayouts.get(BigInt(cell * 2 + 1)));
-        let paragraphTop = 0, previousAfter = 0;
+        const flow = new DocxCellRows();
+        let paragraphIndex = 0;
         let previousContext: bigint | undefined;
         const paragraphPosition = Number(await cellParagraphs.get(BigInt(cell * 2)));
         for (let offset = 0; offset < size; offset += 96) {
           signal.throwIfAborted();
           const bytes = await storage.read(firstRecord + offset, 96), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+          if (view.getFloat64(24) < 0) {
+            const kind = -view.getFloat64(24);
+            flow.boundary(kind === 1 ? {kind: "row", height: view.getFloat64(0), exact: !!view.getFloat64(8)}
+              : kind === 2 ? {kind: "cell", top: view.getFloat64(0), bottom: view.getFloat64(8)}
+              : {kind: kind === 3 ? "endCell" : "endRow"});
+            previousContext = undefined;
+            if (kind === 4) yield {left: 0, top: flow.height, height: 0, continuation: true, text: read(0, 0), styles: readStyles(0, 0, 0)};
+            continue;
+          }
+          const nested = view.getFloat64(56) < 0, sourceParagraph = paragraphIndex++;
           const position = view.getFloat64(16), length = view.getFloat64(24), stylePosition = view.getFloat64(32), styleSize = view.getFloat64(40), trim = view.getFloat64(48);
           if (!view.getFloat64(56)) {
             yield {left: view.getFloat64(0), top: view.getFloat64(8), text: read(position, length), styles: readStyles(stylePosition, styleSize, -trim)};
@@ -981,26 +993,28 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
             import("./docx-bidi.js"), import("./docx-ligatures.js"), import("./retained-docx-paragraph-properties.js"),
             import("./docx-cell-lines.js"), import("./docx-run-size.js")
           ]);
-          const left = view.getFloat64(72), right = view.getFloat64(80), available = Math.max(1, width - left - right);
-          const properties = await storage.read(paragraphPosition + offset / 96 * 232, 232);
+          const left = view.getFloat64(72), right = view.getFloat64(80), available = Math.max(1, nested ? width * -view.getFloat64(56) - 12 : width - left - right);
+          const properties = await storage.read(paragraphPosition + sourceParagraph * 232, 232);
           const spacing = new DataView(properties.buffer, properties.byteOffset, properties.length);
           const rule = spacing.getFloat64(48), before = spacing.getFloat64(56), after = spacing.getFloat64(64);
           const context = spacing.getBigUint64(208);
-          const nextBytes = offset + 96 < size ? await storage.read(paragraphPosition + (offset / 96 + 1) * 232 + 208, 8) : undefined;
+          const nextRecord = offset + 96 < size ? await storage.read(firstRecord + offset + 96 + 24, 8) : undefined;
+          const nextParagraph = nextRecord && new DataView(nextRecord.buffer, nextRecord.byteOffset, 8).getFloat64(0) >= 0;
+          const nextBytes = nextParagraph ? await storage.read(paragraphPosition + (sourceParagraph + 1) * 232 + 208, 8) : undefined;
           const nextContext = nextBytes ? new DataView(nextBytes.buffer, nextBytes.byteOffset, 8).getBigUint64(0) : undefined;
           const suppressBefore = context % 2n === 1n && previousContext !== undefined && previousContext / 2n === context / 2n;
           const suppressAfter = context % 2n === 1n && nextContext !== undefined && nextContext / 2n === context / 2n;
-          paragraphTop += Math.max(previousAfter, !suppressBefore && before ? (before - 1) / 20 : 0);
+          flow.top += Math.max(flow.after, !suppressBefore && before ? (before - 1) / 20 : 0);
           // The final paragraph's lower spacing consumes its print area before
           // any lines paint. Keep this separate from baseline and row sizing.
-          const minimumCellHeight = offset + 96 === size && after > 1 ? paragraphTop + (after - 1) / 20 : undefined;
-          const bidi = await docxBidiParagraph(() => read(position, length), () => readStyles(stylePosition, styleSize, -trim), false, signal, spacing.getFloat64(104) ? "rtl" : "ltr")
+          const minimumCellHeight = offset + 96 === size && after > 1 ? flow.top + (after - 1) / 20 : undefined;
+          const bidi = nested ? undefined : await docxBidiParagraph(() => read(position, length), () => readStyles(stylePosition, styleSize, -trim), false, signal, spacing.getFloat64(104) ? "rtl" : "ltr")
             ?? (wordLigatures ? await docxLigatureParagraph(range => read(position + (range?.start ?? 0), Math.max(0, Math.min(range?.length ?? length, length - (range?.start ?? 0)))),
               () => readStyles(stylePosition, styleSize, -trim), false, signal) : undefined);
           const tabStops = await readDocxTabStops(storage, spacing.getFloat64(128));
           const tabWidths = tabStops.some(stop => stop.alignment !== "left") ? docxCellTabWidths(read(position, length), readStyles(stylePosition, styleSize, -trim), signal) : undefined;
           const measuredTabWidths = tabWidths ? new IntegerTable(storage) : undefined;
-          const lines = new DocxCellLines(available, {line: spacing.getFloat64(40) || 240, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"}, spacing.getFloat64(96), view.getFloat64(88), {ascent: spacing.getFloat64(112), height: spacing.getFloat64(120)}, defaultTabStop, tabStops), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+          const lines = new DocxCellLines(available, {line: spacing.getFloat64(40) || 240, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"}, nested ? undefined : spacing.getFloat64(96), view.getFloat64(88), {ascent: spacing.getFloat64(112), height: spacing.getFloat64(120)}, defaultTabStop, tabStops, nested ? spacing.getFloat64(96) : undefined), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
           const styles = readStyles(stylePosition, styleSize, -trim)[Symbol.asyncIterator]();
           let style = await styles.next(), cursor = 0, lineNumber = 0;
           const points = readDocxCommentPoints(storage, signal, {position: spacing.getFloat64(216), size: spacing.getFloat64(224)}, -trim, length);
@@ -1027,8 +1041,8 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
             return {comments: comments(), direction: spacing.getFloat64(104) ? "rtl" as const : "ltr" as const, shaped, defaultTabStop, tabStops, tabWidth: async (offset: number) => ({
               width: Number(await measuredTabWidths?.get(BigInt((span.start + offset) * 2)) ?? 0n) / 1_000_000,
               decimal: Number(await measuredTabWidths?.get(BigInt((span.start + offset) * 2 + 1)) ?? 0n) / 1_000_000
-            }), tabOffset: span.left, left: 0, continuation: lineNumber++ > 0, inset: left + span.left + (alignment === 1 || alignment === 2 ? docxCellAlignmentOffset(available - span.left, alignment === 1, shaped?.width ?? span.width, shaped ? NaN : span.alignmentWidth) : 0),
-              top: paragraphTop + span.top, height: span.height, minimumCellHeight,
+            }), tabOffset: span.left, left: 0, continuation: lineNumber++ > 0, inset: nested ? 6 + view.getFloat64(0) * (width - 12) + span.left : left + span.left + (alignment === 1 || alignment === 2 ? docxCellAlignmentOffset(available - span.left, alignment === 1, shaped?.width ?? span.width, shaped ? NaN : span.alignmentWidth) : 0),
+              top: flow.top + span.top, height: span.height, minimumCellHeight,
               text: read(position + span.start, span.end - span.start), styles: readStyles(stylePosition, styleSize, -trim - span.start)};
           };
           try {
@@ -1056,11 +1070,14 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
               }
             }
           } finally { await tabWidths?.return(undefined); }
-          previousAfter = !suppressAfter && after ? (after - 1) / 20 : 0;
+          flow.after = !suppressAfter && after ? (after - 1) / 20 : 0;
           previousContext = context;
           const last = await line(lines.finish(), true);
-          yield {...last, height: last.height + previousAfter};
-          paragraphTop += lines.paragraphAdvance;
+          // Completed nested paragraph boxes already use the Word twip grid.
+          // Avoid promoting floating addition noise to a retained millipoint.
+          yield {...last, height: nested ? Math.round((last.top + last.height + flow.after) * 20) / 20 - last.top : last.height + flow.after};
+          flow.height = Math.max(flow.height, flow.top + lines.height + flow.after);
+          flow.top += lines.paragraphAdvance;
         }
       },
       async *images(row, column) {

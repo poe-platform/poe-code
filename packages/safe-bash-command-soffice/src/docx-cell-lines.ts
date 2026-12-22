@@ -54,7 +54,7 @@ export class DocxCellLines {
   private emptyDescent = 0;
   height = 0;
   paragraphAdvance = 0;
-  constructor(public maximum: number, private readonly spacing?: DocxLineSpacing, private readonly paragraphFontHeight?: number, private firstLine = 0, private readonly emptyFont?: {ascent: number; height: number}, private readonly defaultTabStop?: number, private readonly tabStops: readonly DocxTabStop[] = []) {
+  constructor(public maximum: number, private readonly spacing?: DocxLineSpacing, private readonly paragraphFontHeight?: number, private firstLine = 0, private readonly emptyFont?: {ascent: number; height: number}, private readonly defaultTabStop?: number, private readonly tabStops: readonly DocxTabStop[] = [], private readonly paragraphFontSize?: number) {
     if (spacing && emptyFont) {
       this.emptyAscent = emptyFont.ascent;
       this.emptyDescent = emptyFont.height - emptyFont.ascent;
@@ -85,8 +85,13 @@ export class DocxCellLines {
     const advance = this.spacing ? docxLineAdvance(size + descent, this.spacing) : size * 1.5;
     // Writer's first paragraph line uses the paragraph style's proportional
     // leading; directly formatted runs still supply the occupied ascent/descent.
-    const leadingAdjustment = this.spacing?.rule === "auto" && this.paragraphFontHeight !== undefined
-      ? advance - size - descent - (docxLineAdvance(this.paragraphFontHeight, this.spacing) - Math.round(this.paragraphFontHeight * 20) / 20) : 0;
+    // Nested rows use SwBorderAttrs::CalcLineSpacing: terminal cell leading
+    // comes from the paragraph font size, independently of its physical face.
+    const paragraphLeading = this.paragraphFontSize !== undefined && this.spacing?.rule === "auto"
+      ? Math.trunc(this.paragraphFontSize * 20 * Math.max(0, Math.trunc(this.spacing.line * 100 / 240) - 100) * 1.15 / 100) / 20
+      : this.paragraphFontHeight !== undefined ? docxLineAdvance(this.paragraphFontHeight, this.spacing) - Math.round(this.paragraphFontHeight * 20) / 20 : undefined;
+    const leadingAdjustment = this.spacing?.rule === "auto" && paragraphLeading !== undefined
+      ? advance - size - descent - paragraphLeading : 0;
     const ascent = this.spacing?.rule === "exact" ? advance * 4 / 5
       : size + (this.spacing?.rule === "atLeast" ? advance - size - descent : 0);
     // Subsequent baselines use the current line's run leading. Paragraph-font

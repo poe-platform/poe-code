@@ -10757,6 +10757,27 @@ function parseMpegtsServiceType(value: string): number {
   return type;
 }
 
+function setDataCodec(codecs: Map<number | undefined, string>, option: string, value: string | undefined): void {
+  if (!value) throw new Error(`Missing argument for option '${option.slice(1)}'`);
+  const parts = option.split(":");
+  const ordinal = parts[2];
+  if (parts.length > 3 || (ordinal !== undefined && (!ordinal ||
+      !Array.from(ordinal).every(char => char >= "0" && char <= "9") || !Number.isSafeInteger(Number(ordinal))))) {
+    throw new Error(`Invalid data codec option '${option}'`);
+  }
+  if (ordinal === undefined) codecs.clear();
+  codecs.set(ordinal === undefined ? undefined : Number(ordinal), value);
+}
+
+function validateDataCodecs(doc: MediaDocument, codecs: ReadonlyMap<number | undefined, string>): void {
+  let ordinal = 0;
+  for (const track of doc.tracks) {
+    if (track.type !== "data") continue;
+    const codec = codecs.get(ordinal++) ?? codecs.get(undefined);
+    if (codec !== undefined && codec !== "copy") throw new Error(`Unsupported data codec '${codec}'; data streams require copy`);
+  }
+}
+
 function parseVideoCodecOrdinal(option: string, value: string | undefined): number {
   const ordinal = option.slice(option.startsWith("-c:v:") ? "-c:v:".length : "-codec:v:".length);
   if (!ordinal || !Array.from(ordinal).every(char => char >= "0" && char <= "9") ||
@@ -10907,6 +10928,7 @@ export function evalSyncFfmpeg(
     let videoCodec: string | undefined;
     let maxBFrames: number | undefined;
     let audioCodec: string | undefined;
+    const dataCodecs = new Map<number | undefined, string>();
     let audioBitrate: number | undefined;
     let subtitleCodec: string | undefined;
     let audioRateOptions: [string, number | undefined][] = [];
@@ -11330,6 +11352,7 @@ export function evalSyncFfmpeg(
           pendingSubtitleDecoder = undefined;
         } else {
           videoCodec = value; audioCodec = value; subtitleCodec = value;
+          setDataCodec(dataCodecs, arg, value);
         }
       } else if (arg === "-force_key_frames") return undefined;
       else if (arg === "-c:v" || arg === "-vcodec" || arg === "-codec:v") {
@@ -11355,9 +11378,11 @@ export function evalSyncFfmpeg(
         if (i < lastInputIndex) pendingSubtitleDecoder = value;
         else subtitleCodec = value;
       }
-      else if (arg === "-dcodec") {
+      else if (arg === "-dcodec" || arg === "-c:d" || arg === "-codec:d" ||
+          arg.startsWith("-c:d:") || arg.startsWith("-codec:d:")) {
         const value = args[++i];
-        if (i < lastInputIndex || value !== "copy") return undefined;
+        if (i < lastInputIndex) return undefined;
+        setDataCodec(dataCodecs, arg, value);
       }
       else if (arg === "-an") stripAudio = true;
       else if (arg === "-vn") stripVideo = true;
@@ -11824,6 +11849,7 @@ export function evalSyncFfmpeg(
     // These formats have no usable default subtitle encoder for automatic selection.
     if (subtitleCodec === undefined && (outPlugin?.id === "mp4" || outPlugin?.id === "mov" || outPlugin?.id === "microdvd")) stripSubtitles = true;
     let workingDoc = muxMp4(selectAutomaticStreams(loadedDocs, outPlugin), { stripAudio, stripVideo, stripSubtitles });
+    validateDataCodecs(workingDoc, dataCodecs);
     if (shortest) workingDoc = limitCopyPackets(workingDoc, [], { video: videoCodec, audio: audioCodec, subtitle: subtitleCodec }, budget, true);
     if (workingDoc.tracks.length === 0 && outPlugin?.id !== "ffmetadata") return undefined;
     validateAudioEncoder(audioCodec, workingDoc, astPlugins);
@@ -12465,6 +12491,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         let rawPixelFormat: string | undefined;
         let audioCodec: string | undefined;
         const indexedAudioCodecs = new Map<number, string>();
+        const dataCodecs = new Map<number | undefined, string>();
         let audioBitrate: number | undefined;
         const audioQualityOptions: [string, number][] = [];
         let videoBitrate: number | undefined;
@@ -14124,6 +14151,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               audioCodec = value;
               indexedAudioCodecs.clear();
               subtitleCodec = value;
+              setDataCodec(dataCodecs, arg, value);
             }
           } else if (arg === "-force_key_frames") {
             forceKeyFrames = (args[++i] ?? "").split(",").map(parseHlsDuration);
@@ -14169,22 +14197,18 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               return { exitCode: 1 };
             }
             indexedAudioCodecs.set(Number(ordinal), value);
-          } else if (arg === "-c:d" || arg === "-codec:d") {
-            const codec = args[++i];
-            if (codec !== "copy") {
-              await writeBytes(context.stderr, encodeUtf8(`ffmpeg: Unsupported data codec '${codec}'; data streams require copy\n`), context.signal);
-              return { exitCode: 1 };
-            }
           } else if (arg === "-c:s" || arg === "-scodec" || arg === "-codec:s") {
             const value = args[++i];
             if (i < lastInputIndex) pendingSubtitleDecoder = value;
             else subtitleCodec = value;
-          } else if (arg === "-dcodec") {
+          } else if (arg === "-dcodec" || arg === "-c:d" || arg === "-codec:d" ||
+              arg.startsWith("-c:d:") || arg.startsWith("-codec:d:")) {
             const value = args[++i];
-            if (i < lastInputIndex || value !== "copy") {
-              await writeBytes(context.stderr, encodeUtf8(value === undefined
-                ? "ffmpeg: Missing argument for option 'dcodec'\n"
-                : `ffmpeg: Unknown ${i < lastInputIndex ? "decoder" : "encoder"} '${value}'\n`), context.signal);
+            try {
+              if (i < lastInputIndex) throw new Error(`Unknown decoder '${value}'`);
+              setDataCodec(dataCodecs, arg, value);
+            } catch (error) {
+              await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${(error as Error).message}\n`), context.signal);
               return { exitCode: 1 };
             }
           } else if (arg === "-an") {
@@ -17575,6 +17599,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             if (indexedVideoCodec && workingDoc.tracks.filter(track => track.type === "video").length > 1) {
               throw new Error("Indexed video codecs require a single video output stream");
             }
+
+            validateDataCodecs(workingDoc, dataCodecs);
 
             if (!checksumOutput && indexedAudioCodecs.size && workingDoc.tracks.filter(track => track.type === "audio").length > 1) {
               throw new Error("Indexed audio codecs require a single audio output stream outside checksum output");

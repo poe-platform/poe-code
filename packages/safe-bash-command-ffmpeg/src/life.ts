@@ -4,7 +4,7 @@ import { parseFilterExpression } from "./filter-expression.js";
 
 export function* renderLife(
   width: number, height: number, frameCount: number, fps: number,
-  options: Record<string, string>, budget: MediaBudgetTracker
+  options: Record<string, string>, budget: MediaBudgetTracker, pattern?: Uint8Array
 ): Generator<void, MediaVideoFrame[]> {
   const ratio = parseFilterExpression(options.random_fill_ratio ?? options.ratio ?? "1/PHI", "life", { PHI: (1 + Math.sqrt(5)) / 2 });
   const seed = Number(options.random_seed ?? options.seed ?? -1);
@@ -40,31 +40,62 @@ export function* renderLife(
   if (frameCount === 0) return frames;
   // Validate dimensions before allocating the two evolving grids or RNG state.
   budget.recordFrame(width, height);
-  const workingBytes = count * 2 + 256 + 32;
+  let patternWidth = 0;
+  let patternHeight = 0;
+  let patternEnd = 0;
+  if (pattern !== undefined) {
+    let lineWidth = 0;
+    for (let i = 0; i < pattern.length; i++) {
+      if (i % 1024 === 0) { budget.checkCpu(); yield; }
+      if (pattern[i] === 10) {
+        patternWidth = Math.max(patternWidth, lineWidth);
+        patternHeight++;
+        patternEnd = i + 1;
+        lineWidth = 0;
+      } else lineWidth++;
+    }
+    if (patternWidth > width || patternHeight > height) {
+      throw new Error(`life: size ${width}x${height} cannot contain pattern ${patternWidth}x${patternHeight}`);
+    }
+  }
+  const workingBytes = count * 2 + (pattern === undefined ? 256 + 32 : 0);
   budget.allocateMemory(workingBytes);
   try {
     let grid = new Uint8Array(count);
     let next = new Uint8Array(count);
-    const state = new Uint32Array(64);
-    let digest = new Uint8Array(16);
-    const input = new Uint8Array(16);
-    const inputView = new DataView(input.buffer);
-    const randomSeed = seed === -1 ? Math.floor(Math.random() * 0x100000000) : seed;
-    // FFmpeg AVLFG seeds each four-word block from the preceding MD5 digest.
-    for (let i = 8; i < 64; i += 4) {
-      input.set(digest);
-      inputView.setUint32(0, randomSeed, true);
-      input[4] = i;
-      digest = createHasher("md5").create().update(input).digest();
-      const view = new DataView(digest.buffer, digest.byteOffset, digest.byteLength);
-      for (let j = 0; j < 4; j++) state[i + j] = view.getUint32(j * 4, true);
-    }
-    for (let pixel = 0; pixel < count; pixel++) {
-      if (pixel % 1024 === 0) { budget.checkCpu(); yield; }
-      const index = pixel & 63;
-      const random = (state[(index + 40) & 63]! + state[(index + 9) & 63]!) >>> 0;
-      state[index] = random;
-      grid[pixel] = random <= ratio * 0xffffffff ? 1 : 0;
+    if (pattern !== undefined) {
+      const left = Math.floor((width - patternWidth) / 2);
+      let row = Math.floor((height - patternHeight) / 2);
+      let column = left;
+      // FFmpeg consumes only newline-terminated rows and uses av_isgraph.
+      for (let i = 0; i < patternEnd; i++) {
+        if (i % 1024 === 0) { budget.checkCpu(); yield; }
+        const byte = pattern[i]!;
+        if (byte === 10) { row++; column = left; }
+        else grid[row * width + column++] = byte >= 33 && byte <= 126 ? 1 : 0;
+      }
+    } else {
+      const state = new Uint32Array(64);
+      let digest = new Uint8Array(16);
+      const input = new Uint8Array(16);
+      const inputView = new DataView(input.buffer);
+      const randomSeed = seed === -1 ? Math.floor(Math.random() * 0x100000000) : seed;
+      // FFmpeg AVLFG seeds each four-word block from the preceding MD5 digest.
+      for (let i = 8; i < 64; i += 4) {
+        input.set(digest);
+        inputView.setUint32(0, randomSeed, true);
+        input[4] = i;
+        digest = createHasher("md5").create().update(input).digest();
+        const view = new DataView(digest.buffer, digest.byteOffset, digest.byteLength);
+        for (let j = 0; j < 4; j++) state[i + j] = view.getUint32(j * 4, true);
+      }
+      for (let pixel = 0; pixel < count; pixel++) {
+        if (pixel % 1024 === 0) { budget.checkCpu(); yield; }
+        const index = pixel & 63;
+        const random = (state[(index + 40) & 63]! + state[(index + 9) & 63]!) >>> 0;
+        state[index] = random;
+        grid[pixel] = random <= ratio * 0xffffffff ? 1 : 0;
+      }
     }
     for (let frame = 0; frame < frameCount; frame++) {
       if (frame > 0) budget.recordFrame(width, height);

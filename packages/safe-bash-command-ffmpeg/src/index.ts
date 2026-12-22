@@ -1003,7 +1003,9 @@ async function* lavfiSteps(
     ? roundToEven(parseFilterExpression(kv.alpha ?? "255", "testsrc2", { min: 0, max: 255, default: 255 })) : 255;
   if (alpha < 0 || alpha > 255) throw new Error("testsrc2: alpha must be between 0 and 255");
   if (filterName === "life") {
-    frames.push(...yield* renderLife(width, height, frameCount, fps, kv, budget));
+    const filename = kv.filename ?? kv.f;
+    const pattern = filename === undefined ? undefined : await readPattern(filename);
+    frames.push(...yield* renderLife(width, height, frameCount, fps, kv, budget, pattern));
   } else if (filterName === "cellauto") {
     const filename = kv.filename ?? kv.f;
     const pattern = filename === undefined ? undefined : await readPattern(filename);

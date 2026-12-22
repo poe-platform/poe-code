@@ -3,15 +3,21 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { affectedUnitWorkspaces, createWorkspaceBuildPlan } from "./build-workspaces.mjs";
+import { affectedUnitWorkspaces, createWorkspaceBuildPlan, selectBuildStages } from "./build-workspaces.mjs";
 
-export function packageChecks(plan, files) {
+export function packageChecks(plan, files, { rootOnly = false } = {}) {
   const affected = files === null ? undefined : affectedUnitWorkspaces(plan, files);
   const selected = affected === undefined ? undefined : new Set(affected);
+  let workspaces = plan.workspaces;
+  if (rootOnly) {
+    const closure = selectBuildStages(plan, plan.rootDependencies);
+    const names = new Set([...closure.stages, ...closure.noBuild].map(workspace => workspace.name));
+    workspaces = workspaces.filter(workspace => names.has(workspace.name));
+  }
   const groups = { packages: [], safe: [] };
   if (!selected || selected.has(".")) groups.packages.push({ workspace: "." });
   let bash = false;
-  for (const workspace of plan.workspaces) {
+  for (const workspace of workspaces) {
     if (selected && !selected.has(workspace.name)) continue;
     if (!workspace.manifest.scripts?.["test:unit"]) continue;
     if (workspace.name === "@poe-platform/safe-bash") { bash = true; continue; }
@@ -39,10 +45,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     ? execFileSync("git", ["diff", "--name-only", "--no-renames", "-z", before, process.env.GITHUB_SHA, "--"], { cwd: root, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }).split("\0").filter(Boolean)
     : null;
   const plan = createWorkspaceBuildPlan(root);
-  const checks = packageChecks(plan, files);
+  const rootOnly = process.env.GITHUB_WORKFLOW === "Release";
+  const checks = packageChecks(plan, files, { rootOnly });
   for (const [name, value] of Object.entries(checks)) fs.appendFileSync(process.env.GITHUB_OUTPUT, `${name}=${JSON.stringify(value)}\n`);
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-    `Package checks include changed workspaces and their consumers since ${before || "an unavailable comparison commit (full validation)"}. Root source edits select root tests and declared consumers; isolated test edits select only their owner and root tests.\n\n`
+    (rootOnly ? "CLI release checks include root and its local dependency closure.\n\n"
+      : `Package checks include changed workspaces and their consumers since ${before || "an unavailable comparison commit (full validation)"}. Root source edits select root tests and declared consumers; isolated test edits select only their owner and root tests.\n\n`)
     + [...checks.packages, ...checks.safe].map(item => `- ${item.group}: ${item.workspaces.join(", ")}\n`).join("")
     + (checks.bash ? "- @poe-platform/safe-bash (four shards)\n" : ""));
 }

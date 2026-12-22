@@ -22,6 +22,20 @@ function selected(changedFiles: string[]) {
 }
 
 describe("change-based unit scope", () => {
+  it("limits root releases to local dependencies, including buildless test owners", () => {
+    const options = fixture();
+    options.fileSystem.writeFileSync("/repo/package.json", JSON.stringify({
+      name: "root", workspaces: ["packages/*"], dependencies: { consumer: "*" },
+      scripts: { "test:unit": "root-tests" }
+    }));
+    const plan = createWorkspaceTestPlan("/repo", options);
+    const release = packageChecks(plan, null, { rootOnly: true });
+    expect([...release.packages, ...release.safe].flatMap(group => group.workspaces).sort())
+      .toEqual([".", "consumer", "safe-bash-docx-engine"]);
+    const ci = packageChecks(plan, null);
+    expect([...ci.packages, ...ci.safe].flatMap(group => group.workspaces)).toContain("virtual-bash");
+  });
+
   it("batches every selected task once and keeps cache groups stable across selections", () => {
     const root = path.resolve(import.meta.dirname, "..");
     const plan = createWorkspaceTestPlan(root);

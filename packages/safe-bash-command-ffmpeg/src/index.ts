@@ -6632,9 +6632,9 @@ async function applyVideoFilterChain(
               return { ...f, native: { ...native, pixels, format } };
             }
             const planar = native?.rgba === f.data && native.width === f.width && native.height === f.height &&
-              [0, 4, 5, 12, 13, 14, 33].includes(native.format) ? native : undefined;
+              [0, 4, 5, 12, 13, 14, 33, 79].includes(native.format) ? native : undefined;
             const highDepthLuma = native?.rgba === f.data && native.width === f.width && native.height === f.height &&
-              [45, 62].includes(native.format) && (pixelFormat === "gray" || pixelFormat === "gray8")
+              [45, 49, 62, 68].includes(native.format) && (pixelFormat === "gray" || pixelFormat === "gray8")
               ? new DataView(native.pixels.buffer, native.pixels.byteOffset, native.pixels.byteLength) : undefined;
             const gray16 = native?.rgba === f.data && native.width === f.width && native.height === f.height &&
               [29, 30].includes(native.format) && (pixelFormat === "gray" || pixelFormat === "gray8")
@@ -6656,8 +6656,8 @@ async function applyVideoFilterChain(
               // Expand planar luma directly: RGB conversion can clip colored pixels.
               // RGB sources use full-range BT.601 luminance.
               // swscale uses 15-bit intermediate luma, range expansion, then ordered dithering.
-              const luma = highDepthLuma ? Math.floor(highDepthLuma.getUint16(i / 2, true) * (native!.format === 62 ? 32 : 0.5)) : 0;
-              const sample = gray16?.getUint16(i / 2, native!.format === 30) ?? 0;
+              const sample = gray16?.getUint16(i / 2, native!.format === 30) ?? highDepthLuma?.getUint16(i / 2, true) ?? 0;
+              const luma = highDepthLuma ? Math.floor(sample * ([62, 68].includes(native!.format) ? 32 : 0.5)) : 0;
               // Unscaled full-range depth reduction adjusts endpoints and restarts dithering per slice.
               const row = Math.floor(i / 4 / f.width) % Math.ceil(f.height / 16);
               const gray = grayFloat
@@ -6667,9 +6667,12 @@ async function applyVideoFilterChain(
                 ? ((sample >> 6) - (sample >> 14) + dither10[Math.floor(i / 4 / f.width) & 1]![i / 4 % f.width & 1]!) >> 2
                 : gray16
                 ? (sample - (sample >> 8) + dither[row & 7]![i / 4 % f.width & 7]!) >> 8
+                : highDepthLuma && native!.fullRange
+                ? [62, 68].includes(native!.format)
+                  ? (sample - (sample >> 8) + dither10[Math.floor(i / 4 / f.width) & 1]![i / 4 % f.width & 1]!) >> 2
+                  : (sample - (sample >> 8) + dither[row & 7]![i / 4 % f.width & 7]!) >> 8
                 : highDepthLuma
-                ? Math.max(0, Math.min(255, ((native!.fullRange ? luma :
-                  (Math.min(luma, 30189) * 19077 - 39057361) >> 14) +
+                ? Math.max(0, Math.min(255, (((Math.min(luma, 30189) * 19077 - 39057361) >> 14) +
                   dither[Math.floor(i / 4 / f.width) & 7]![i / 4 % f.width & 7]!) >> 7))
                 : planar
                 ? planar.fullRange || [12, 13, 14].includes(planar.format) ? planar.pixels[i / 4]!

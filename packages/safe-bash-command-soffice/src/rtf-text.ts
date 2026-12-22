@@ -419,6 +419,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
         }
       } else if (skip && symbol !== 13 && symbol !== 10) skip--;
       else if ((!hidden || uriInstructionDepth) && symbol === 126) yield* text("\u00a0");
+      else if ((!hidden || uriInstructionDepth) && symbol === 45) yield* text("\u00ad");
     } else if (picture?.depth === depth && byte !== 32 && byte !== 9 && byte !== 13 && byte !== 10) {
       if (picture.binary) throw new Error("Invalid RTF picture trailing payload");
       if (picture.position < 0) picture.position = position - 1;

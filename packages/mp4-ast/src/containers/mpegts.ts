@@ -519,8 +519,8 @@ export function serializeMpegTs(
   const tsPackets: Uint8Array[] = [];
   const ccByPid = new Map<number, number>();
   let clockOrigin90k = 0;
-  let lastPcrPacket = -Infinity;
-  const pcrInterval = Math.max(1, muxRate * (pcrPeriod < 0 ? 20 : pcrPeriod) / (1000 * 188 * 8));
+  let lastPcrTicks = 0;
+  const pcrInterval = (pcrPeriod < 0 ? 20 : pcrPeriod) * 27000;
   let lastPcr90k = -Infinity;
 
   const createPacket = () => {
@@ -530,10 +530,10 @@ export function serializeMpegTs(
     return new Uint8Array(188).fill(0xff);
   };
 
-  const writePcr = (packet: Uint8Array, dts90k: number) => {
-    const ticks = muxRate > 1
-      ? clockOrigin90k * 300 + Math.floor((tsPackets.length * 188 + 11) * 8 * 27000000 / muxRate)
-      : (dts90k - delay90k) * 300;
+  const transportClock = () => clockOrigin90k * 300
+    + Math.round((tsPackets.length * 188 + 11) * 8 * 27000000 / muxRate);
+
+  const writePcr = (packet: Uint8Array, ticks: number) => {
     const wrapped = ((ticks % (2 ** 33 * 300)) + 2 ** 33 * 300) % (2 ** 33 * 300);
     const base = Math.floor(wrapped / 300);
     const extension = wrapped % 300;
@@ -543,13 +543,9 @@ export function serializeMpegTs(
     packet[9] = (base >>> 1) & 0xff;
     packet[10] = ((base & 1) << 7) | 0x7e | (extension >>> 8);
     packet[11] = extension & 0xff;
-    // Keep fractional deadlines so packet rounding does not accumulate clock drift.
-    lastPcrPacket = Number.isFinite(lastPcrPacket)
-      ? Math.max(tsPackets.length - pcrInterval, lastPcrPacket + pcrInterval) : 0;
-    lastPcr90k = dts90k;
   };
 
-  const emitPcrPacket = () => {
+  const emitPcrPacket = (ticks: number) => {
     const packet = createPacket();
     packet[0] = 0x47;
     packet[1] = (pcrPid >>> 8) & 0x1f;
@@ -558,7 +554,7 @@ export function serializeMpegTs(
     packet[3] = 0x20 | (((ccByPid.get(pcrPid) ?? 1) - 1) & 15);
     packet[4] = 183;
     packet[5] = 0x10;
-    writePcr(packet, 0);
+    writePcr(packet, ticks);
     tsPackets.push(packet);
   };
   const discontinuityPids = new Set<number>();
@@ -625,19 +621,8 @@ export function serializeMpegTs(
     pts90k += timestampOffset90k;
     dts90k += timestampOffset90k;
     if (muxRate > 1) {
-      const targetPackets = Math.ceil((dts90k - delay90k - clockOrigin90k) * muxRate / (90000 * 188 * 8));
+      const targetPackets = Math.ceil((dts90k - delay90k - clockOrigin90k) * muxRate / (90000 * 188 * 8) - 11 / 188);
       budget.checkOutputBytes(targetPackets * 188);
-      while (tsPackets.length < targetPackets) {
-        repeatTables(dts90k);
-        if (tsPackets.length >= targetPackets) break;
-        if (pcrPeriod !== 0 && tsPackets.length - lastPcrPacket >= pcrInterval) {
-          emitPcrPacket();
-        } else {
-          const packet = createPacket();
-          packet.set([0x47, 0x1f, 0xff, 0x10]);
-          tsPackets.push(packet);
-        }
-      }
     }
     const hasDts = Math.abs(pts90k - dts90k) > 0;
     const headerDataLen = hasDts ? 10 : 5;
@@ -660,21 +645,45 @@ export function serializeMpegTs(
     const fullPes = concatBytes([pesHeader.toUint8Array(), esPayload]);
     let offset = 0;
     let first = true;
+    let forcePat = streamId === 0xe0 && options.patPmtAtFrames;
 
     while (offset < fullPes.byteLength) {
-      repeatTables(dts90k, first && streamId === 0xe0 && options.patPmtAtFrames);
-      if (muxRate > 1 && pid !== pcrPid && pcrPeriod !== 0 && tsPackets.length - lastPcrPacket >= pcrInterval) emitPcrPacket();
+      repeatTables(dts90k, forcePat);
+      forcePat = false;
+      let ticks = muxRate > 1 ? transportClock() : (dts90k - delay90k) * 300;
+      let needPcr = false;
+      if (muxRate > 1) {
+        if (pcrPeriod !== 0 && ticks - lastPcrTicks >= pcrInterval) {
+          // Advance only the periodic deadline; random-access PCRs do not move it.
+          lastPcrTicks = Math.max(ticks - pcrInterval, lastPcrTicks + pcrInterval);
+          if (pid === pcrPid) needPcr = true;
+          else {
+            emitPcrPacket(ticks);
+            ticks = transportClock();
+          }
+        }
+        if (dts90k - Math.floor(ticks / 300) > delay90k) {
+          if (needPcr) emitPcrPacket(ticks);
+          else {
+            const packet = createPacket();
+            packet.set([0x47, 0x1f, 0xff, 0x10]);
+            tsPackets.push(packet);
+          }
+          continue;
+        }
+      } else {
+        needPcr = first && withPcr && pcrPeriod !== 0
+          && (pcrPeriod < 0 || dts90k - lastPcr90k >= pcrPeriod * 90);
+        if (needPcr) lastPcr90k = dts90k;
+      }
+      const randomAccess = first && isKeyframe && !options.mpegtsOmitRai;
+      if (muxRate > 1 && randomAccess && pid === pcrPid && pcrPeriod !== 0) needPcr = true;
       const pkt = createPacket();
       pkt[0] = 0x47;
       pkt[1] = (first ? 0x40 : 0x00) | ((pid >>> 8) & 0x1f);
       pkt[2] = pid & 0xff;
 
       const remaining = fullPes.byteLength - offset;
-      const needPcr = muxRate > 1
-        ? pid === pcrPid && pcrPeriod !== 0 && tsPackets.length - lastPcrPacket >= pcrInterval
-        : first && withPcr && pcrPeriod !== 0
-          && (pcrPeriod < 0 || dts90k - lastPcr90k >= pcrPeriod * 90);
-      const randomAccess = first && isKeyframe && !options.mpegtsOmitRai;
       const discontinuity = options.initialDiscontinuity && !discontinuityPids.has(pid);
       const minAdaptation = needPcr ? 8 : randomAccess || discontinuity ? 2 : 0; // 1 length byte + 1 flags byte + 6 PCR bytes
       const maxPayloadWithMinAdapt = 184 - minAdaptation;
@@ -688,7 +697,7 @@ export function serializeMpegTs(
         if (adaptFieldLen >= 1) {
           if (needPcr && adaptFieldLen >= 7) {
             pkt[5] = 0x10 | (randomAccess ? 0x40 : 0);
-            writePcr(pkt, dts90k);
+            writePcr(pkt, ticks);
           } else {
             pkt[5] = randomAccess ? 0x40 : 0;
           }
@@ -958,6 +967,7 @@ export function serializeMpegTs(
   // Merge by decode time, retaining track order and per-PID continuity.
   const pending = streams.map(stream => stream.next());
   clockOrigin90k = pending.reduce((earliest, packet) => packet.done ? earliest : Math.min(earliest, packet.value[3]), Infinity) + timestampOffset90k - delay90k;
+  lastPcrTicks = clockOrigin90k * 300 - pcrInterval;
   while (true) {
     let next = -1;
     for (let i = 0; i < pending.length; i++) {

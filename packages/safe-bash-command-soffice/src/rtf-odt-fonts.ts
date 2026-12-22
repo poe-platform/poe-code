@@ -105,27 +105,27 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
     // emphasis and links may split a family across any number of output spans.
     let text = "", offset = 0, index = 0;
     const plainLinks = new Set<number>();
-    const runs: {end: number; family: string | undefined; size: string | undefined; color: string | undefined; autoKerning: string | undefined; underline: string | undefined; strike: string | undefined; highlight: string | undefined}[] = [];
-    const append = (value: string, family: string | undefined, size: string | undefined, color: string | undefined, autoKerning: string | undefined, underline: string | undefined, strike: string | undefined, highlight: string | undefined) => {
+    const runs: {end: number; family: string | undefined; size: string | undefined; color: string | undefined; autoKerning: string | undefined; underline: string | undefined; strike: string | undefined; highlight: string | undefined; pageField: boolean}[] = [];
+    const append = (value: string, family: string | undefined, size: string | undefined, color: string | undefined, autoKerning: string | undefined, underline: string | undefined, strike: string | undefined, highlight: string | undefined, pageField: boolean) => {
       if (!value) return;
       text += value;
       const previous = runs.at(-1);
-      if (previous && previous.family === family && previous.size === size && previous.color === color && previous.autoKerning === autoKerning && previous.underline === underline && previous.strike === strike && previous.highlight === highlight) previous.end = text.length;
-      else runs.push({end: text.length, family, size, color, autoKerning, underline, strike, highlight});
+      if (!pageField && previous && previous.pageField === pageField && previous.family === family && previous.size === size && previous.color === color && previous.autoKerning === autoKerning && previous.underline === underline && previous.strike === strike && previous.highlight === highlight) previous.end = text.length;
+      else runs.push({end: text.length, family, size, color, autoKerning, underline, strike, highlight, pageField});
     };
-    const read = (inlines: readonly Inline[], family?: string, size?: string, color?: string, autoKerning?: string, underline?: string, strike?: string, highlight?: string) => {
+    const read = (inlines: readonly Inline[], family?: string, size?: string, color?: string, autoKerning?: string, underline?: string, strike?: string, highlight?: string, pageField = false) => {
       for (const inline of inlines) {
-        if (inline.t === "Str") append(inline.c, family, size, color, autoKerning, underline, strike, highlight);
-        else if (inline.t === "Space" || inline.t === "SoftBreak") append(" ", family, size, color, autoKerning, underline, strike, highlight);
-        else if (inline.t === "LineBreak") append("\n", family, size, color, autoKerning, underline, strike, highlight);
-        else if (inline.t === "Span") read(inline.c[1], inline.c[0][2].find(([name]) => name === "data-rtf-font-family")?.[1] ?? family, inline.c[0][2].find(([name]) => name === "data-rtf-font-size")?.[1] ?? size, inline.c[0][2].find(([name]) => name === "data-rtf-color")?.[1] ?? color, inline.c[0][2].find(([name]) => name === "data-rtf-auto-kerning")?.[1] ?? autoKerning, inline.c[0][2].find(([name]) => name === "data-rtf-underline")?.[1] ?? underline, inline.c[0][2].find(([name]) => name === "data-rtf-strike")?.[1] ?? strike, inline.c[0][2].find(([name]) => name === "data-rtf-highlight")?.[1] ?? highlight);
+        if (inline.t === "Str") append(inline.c, family, size, color, autoKerning, underline, strike, highlight, pageField);
+        else if (inline.t === "Space" || inline.t === "SoftBreak") append(" ", family, size, color, autoKerning, underline, strike, highlight, pageField);
+        else if (inline.t === "LineBreak") append("\n", family, size, color, autoKerning, underline, strike, highlight, pageField);
+        else if (inline.t === "Span") read(inline.c[1], inline.c[0][2].find(([name]) => name === "data-rtf-font-family")?.[1] ?? family, inline.c[0][2].find(([name]) => name === "data-rtf-font-size")?.[1] ?? size, inline.c[0][2].find(([name]) => name === "data-rtf-color")?.[1] ?? color, inline.c[0][2].find(([name]) => name === "data-rtf-auto-kerning")?.[1] ?? autoKerning, inline.c[0][2].find(([name]) => name === "data-rtf-underline")?.[1] ?? underline, inline.c[0][2].find(([name]) => name === "data-rtf-strike")?.[1] ?? strike, inline.c[0][2].find(([name]) => name === "data-rtf-highlight")?.[1] ?? highlight, inline.c[0][2].some(([name, value]) => name === "data-rtf-page-field" && value === "true") || pageField);
         else if (inline.t === "Link" || inline.t === "Cite") {
           if (inline.t === "Link" && (inline.c[2][0].startsWith("https://") || inline.c[2][0].startsWith("http://")) &&
               (!color || color === "auto" || color === "#000000") && !underline && !strike && !highlight && unstyled(inline.c[1])) plainLinks.add(text.length);
-          read(inline.c[1], family, size, color, autoKerning, underline, strike, highlight);
+          read(inline.c[1], family, size, color, autoKerning, underline, strike, highlight, pageField);
         }
-        else if (inline.t === "Strong" || inline.t === "Emph" || inline.t === "Underline" || inline.t === "Strikeout" || inline.t === "Superscript" || inline.t === "Subscript" || inline.t === "SmallCaps") read(inline.c, family, size, color, autoKerning, underline, strike, highlight);
-        else if (inline.t === "Code") append(inline.c[1], family, size, color, autoKerning, underline, strike, highlight);
+        else if (inline.t === "Strong" || inline.t === "Emph" || inline.t === "Underline" || inline.t === "Strikeout" || inline.t === "Superscript" || inline.t === "Subscript" || inline.t === "SmallCaps") read(inline.c, family, size, color, autoKerning, underline, strike, highlight, pageField);
+        else if (inline.t === "Code") append(inline.c[1], family, size, color, autoKerning, underline, strike, highlight, pageField);
         else if (inline.t !== "Image") throw new Error(`Unsupported RTF ODT inline: ${inline.t}`);
       }
     };
@@ -152,6 +152,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
         while (runs[index] && runs[index]!.end <= offset) index++;
         const run = runs[index]!, length = Math.min(value.length - first, run.end - offset);
         let part = markup ?? escape(value.slice(first, first + length));
+        if (run.pageField) part = `<text:page-number text:select-page="current">${part}</text:page-number>`;
         if (run.underline === "2") {
           if (!doubleUnderline) {
             let serial = 0;

@@ -140,7 +140,7 @@ export class RetainedRtfText {
       await target.set(row + 5n, alignment === "both" ? 3n : alignment === "right" ? 2n : alignment === "center" ? 1n : 0n);
       firstRun = this.runCount; start = undefined;
     };
-    const steps = rtfTextSteps(size, pdf, docx);
+    const steps = rtfTextSteps(size, pdf, docx ? "docx" : undefined);
     let next = steps.next();
     while (!next.done) {
       signal.throwIfAborted();

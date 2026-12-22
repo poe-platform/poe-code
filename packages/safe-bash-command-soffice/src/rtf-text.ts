@@ -31,7 +31,7 @@ const letter = (byte: number | undefined): boolean => byte !== undefined && (byt
 const digit = (byte: number | undefined): boolean => byte !== undefined && byte >= 48 && byte <= 57;
 const hex = (byte: number | undefined): number => byte === undefined ? -1 : "0123456789abcdef".indexOf(String.fromCharCode(byte).toLowerCase());
 
-export function* rtfTextSteps(size: number, pdf = false, docx = false): Generator<RtfTextStep, void, number | undefined> {
+export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "odt"): Generator<RtfTextStep, void, number | undefined> {
   let position = 0, depth = 0, hidden = false, bold = false, italic = false, strikeState = 0, underline = 0, script = 0, fontSize = 24, font = 0, defaultFont = 0, fontTableDepth = 0, fontName = "", fontClass = 0;
   // Zero means no highlight; RGB + 1 keeps black distinct in retained storage.
   let highlight = 0, autoKerning = true, nonzeroTracking = false;
@@ -266,11 +266,11 @@ export function* rtfTextSteps(size: number, pdf = false, docx = false): Generato
         }
         if (word === "fldrslt" && !hidden) uri = field;
         // Keep the instruction on its field group; emit one styled marker, never cached digits.
-        if ((pdf || docx && !storyDepth && !inRow) && word === "field" && !hidden) fieldDepth = depth;
+        if ((pdf || editable !== undefined && !storyDepth && !inRow) && word === "field" && !hidden) fieldDepth = depth;
         if (word === "fldinst" && fieldDepth) { instructionDepth = depth; instruction = ""; hidden = true; }
         if (word === "fldrslt" && !hidden && fieldDepth) {
           const field = yield {kind: "group-read", index: (fieldDepth - 1) * 23 + 12};
-          if (field === 2 || docx && field === 1) { resultDepth = depth; resultEmitted = false; resultField = field === 2 ? "PAGE" : "NUMPAGES"; }
+          if (field === 2 || editable === "docx" && field === 1) { resultDepth = depth; resultEmitted = false; resultField = field === 2 ? "PAGE" : "NUMPAGES"; }
           else if (pdf && field === 1) { yield* text("1", "NUMPAGES"); hidden = true; }
         }
         if (word === "pict" && !hidden) picture = {depth, format: undefined, position: -1, end: -1, binary: false, width: 0, height: 0, scaleX: 100, scaleY: 100, crop: [0, 0, 0, 0]};

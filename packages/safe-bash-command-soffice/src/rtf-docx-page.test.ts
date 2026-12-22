@@ -88,14 +88,13 @@ for (const route of ["sync", "command"] as const) it(`preserves PAGE boundaries 
   assert.deepEqual(actual.paragraphs, ["1", "99", "After 1"]);
 });
 
-it("keeps cached RTF text in the other target formats", async () => {
-  for (const target of ["txt", "html", "odt"]) {
+it("keeps cached RTF text in text and HTML output", async () => {
+  for (const target of ["txt", "html"]) {
     const files = new Map([["/input.rtf", encode(cases[1]!.rtf)]]);
     const result = await runSofficeCli(["--convert-to", target, "/input.rtf"], files);
     assert.equal(result.exitCode, 0, result.stderr);
     const output = files.get(`/input.${target}`)!;
-    const text = target === "odt" ? [...elements(parseXml(decode(readZipArchiveEntries(output).get("content.xml"))))]
-      .filter(node => node.localName === "p").map(node => [...elements(node)].map(child => child.text).join("")).join("") : decode(output);
+    const text = decode(output);
     assert.ok(text.includes("99"), target);
   }
 });

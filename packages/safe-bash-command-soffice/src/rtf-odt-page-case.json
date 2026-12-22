@@ -1,0 +1,22 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "wrapperGitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Value {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}}.\\par\\pard\\plain\\f0\\fs24\\kerning0 RESET.\\par}",
+  "inputSHA256": "55963ca64f78b12b838107d0bcf23e65233c11a9376e25ea8d0f4f00dbe76684",
+  "odtSHA256": "21704ba357b5283e974fb658152a92b7aff703055f04dd65429f87205215887f",
+  "fields": [
+    {
+      "name": "text:page-number",
+      "selectPage": "current",
+      "text": "1"
+    }
+  ],
+  "paragraphs": [
+    "Value 1.",
+    "RESET."
+  ],
+  "pdfSHA256": "119f7df06b38aed280a068ec424af26a80b3d1aa84a2368cdd621f547ee2471c",
+  "pageText": "Value 1.\nRESET.",
+  "editedPdfSHA256": "c3eec77e6c61dda88ce925ac440a9c813ac6f459dbd70f3ad2b91bf42184aba4",
+  "editedPageText": "Value 2.\nRESET."
+}

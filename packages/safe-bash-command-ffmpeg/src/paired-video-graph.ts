@@ -8,7 +8,7 @@ export function parsePairedVideoGraph(graph: string, maps: string[]) {
     expression = expression.slice(end + 1).trim();
   }
   const name = expression.split("=", 1)[0]!.split("[", 1)[0]!.split(",", 1)[0]!.split("@", 1)[0]!.trim();
-  if (name !== "lut2" && name !== "mix" && name !== "multiply" && name !== "corr" && name !== "msad" && name !== "identity" && name !== "maskedclamp" && name !== "maskedthreshold" && name !== "limitdiff" && name !== "ssim" && name !== "psnr" && name !== "ssim360" && name !== "varblur" && name !== "blend" && name !== "midequalizer" && name !== "guided" && name !== "morpho" && name !== "paletteuse" && name !== "haldclut") return undefined;
+  if (name !== "colormap" && name !== "lut2" && name !== "mix" && name !== "multiply" && name !== "corr" && name !== "msad" && name !== "identity" && name !== "maskedclamp" && name !== "maskedthreshold" && name !== "limitdiff" && name !== "ssim" && name !== "psnr" && name !== "ssim360" && name !== "varblur" && name !== "blend" && name !== "midequalizer" && name !== "guided" && name !== "morpho" && name !== "paletteuse" && name !== "haldclut") return undefined;
   if (name === "guided" && labels.length < 2) return undefined;
   if (expression.endsWith("]")) {
     const start = expression.lastIndexOf("[");
@@ -20,10 +20,10 @@ export function parsePairedVideoGraph(graph: string, maps: string[]) {
   } else if (maps.length) throw new Error(`${name}: unsupported output map`);
   if (!labels.length) {
     labels.push("0:v", "1:v");
-    if (name === "maskedclamp") labels.push("2:v");
+    if (name === "maskedclamp" || name === "colormap") labels.push("2:v");
   }
-  if (name === "maskedclamp" ? labels.length !== 3 : labels.length !== 2 && !(name === "limitdiff" && labels.length === 3)) {
-    throw new Error(`${name}: expected ${name === "maskedclamp" ? "three" : name === "limitdiff" ? "two or three" : "two"} video inputs`);
+  if (name === "maskedclamp" || name === "colormap" ? labels.length !== 3 : labels.length !== 2 && !(name === "limitdiff" && labels.length === 3)) {
+    throw new Error(`${name}: expected ${name === "maskedclamp" || name === "colormap" ? "three" : name === "limitdiff" ? "two or three" : "two"} video inputs`);
   }
   const inputs = labels.map(label => {
     const [input, selector, ordinal = "0", ...extra] = label.split(":");

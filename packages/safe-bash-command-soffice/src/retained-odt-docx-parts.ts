@@ -6,6 +6,7 @@ import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedXml, XmlLexicalToken } from "@poe-code/office-xml";
 import { odfDrawTransform } from "./odf-draw-transform.js";
 import { odtImagePath, odtImagePlacement } from "./odt-image.js";
+import { odtAutoContour } from "./odt-auto-contour.js";
 import { odtPictureContour } from "./odt-picture-contour.js";
 import { odtLength } from "./odt-length.js";
 import { retainXmlText } from "./retained-xml-text.js";
@@ -239,18 +240,22 @@ export class OdtDocxParts {
         const resolution = metadata.resolution;
         const inches = resolution?.unit === "inch" ? 1 : resolution?.unit === "cm" ? 2.54 : resolution?.unit === "meter" ? 0.0254 : 0;
         const widthTwips = Math.round(metadata.width * 1440 / (inches && resolution!.x > 0 ? resolution!.x * inches : 96));
-        const polygon = odtPictureContour(contour);
-        if (polygon) {
-          const round = (value: number) => Math.trunc(value + (value < 0 ? -0.5 : 0.5));
+        const automatic = contour.get("draw:recreate-on-edit")?.trim() === "true";
+        const polygon = automatic ? await odtAutoContour(resource, this.storage, this.signal) : odtPictureContour(contour);
+        if (polygon?.length) {
+          // Polygon::Scale truncates after each scaling operation.
           // Writer's DOCX export stretches right, shrinks bottom and shifts
           // left by 15 twips relative to the image's natural width.
           const move = Math.trunc(21600 * 15 / widthTwips);
           for (const point of polygon) {
-            point.x = round(round(point.x * 21600 / metadata.width) * (21600 + move) / 21600) - move;
-            point.y = round(round(point.y * 21600 / metadata.height) * (21600 - move) / 21600);
+            point.x = Math.trunc(Math.trunc(point.x * 21600 / metadata.width) * (21600 + move) / 21600) - move;
+            point.y = Math.trunc(Math.trunc(point.y * 21600 / metadata.height) * (21600 - move) / 21600);
             if (![point.x, point.y].every(value => Number.isSafeInteger(value) && value >= -2147483648 && value <= 2147483647)) throw new Error("Invalid DOCX picture contour coordinate");
           }
           wrap.polygon = polygon;
+        } else if (automatic) {
+          // DOCX uses a full rectangle when edge detection finds no contour.
+          wrap.polygon = [{x: 0, y: 0}, {x: 21600, y: 0}, {x: 21600, y: 21600}, {x: 0, y: 21600}, {x: 0, y: 0}];
         }
       }
     }

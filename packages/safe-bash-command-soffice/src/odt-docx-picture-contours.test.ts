@@ -92,7 +92,7 @@ it("resolves inherited and disabled contours through the SDK and bounds invalid 
     ["parent", "false", "true", "", "paragraph", 'svg:d="m0 0 2.4e3 0 -2400 1200z"', "wrapTight"],
     ["override", "true", "true", "false", "page", 'svg:d="invalid"', "wrapSquare"],
     ["inline", "true", "", "", "as-char", 'draw:points="0,0 2400,0 0,1200"', ""],
-    ["automatic", "true", "", "", "page", 'draw:recreate-on-edit="true" svg:d="invalid"', "wrapSquare"],
+    ["automatic", "true", "", "", "page", 'draw:recreate-on-edit="true" svg:d="invalid"', "wrapTight"],
     ["nonfinite", "true", "", "", "page", 'svg:d="M0 0 L1e999 0 L0 1200Z"', "error"],
     ["too many points", "true", "", "", "page", `draw:points="${"0,0 ".repeat(513)}"`, "error"]
   ]) {

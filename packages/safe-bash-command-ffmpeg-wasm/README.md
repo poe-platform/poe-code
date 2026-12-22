@@ -94,7 +94,10 @@ last row and column. Alpha is evaluated separately from the color planes.
 
 Use `-vf frei0r=invert0r` (or `frei0r=filter_name=invert0r`) to invert RGB
 while preserving alpha. Applying it twice restores the original RGBA pixels.
-The effect is built in; other frei0r plugins and plugin parameters are unsupported.
+Use `-vf frei0r=filter_name=brightness:filter_params=0.75` to brighten RGB while
+preserving alpha. Brightness ranges from `0` (black) through `0.5` (unchanged,
+the default) to `1` (white). Both effects are built in; other frei0r plugins are
+unsupported.
 
 Use `-vf vidstabdetect=result=/moves.trf` to analyze camera motion while retaining
 the original video pixels. Then use `-vf vidstabtransform=input=/moves.trf`

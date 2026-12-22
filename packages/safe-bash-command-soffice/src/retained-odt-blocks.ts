@@ -168,7 +168,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           if (value !== undefined) attributes.set(name, value);
         }
       }
-      const borders = family === "table-cell" ? Object.fromEntries([...attributes].filter(([name]) => name === "border" || name.startsWith("border-"))) : undefined;
+      const borders = family === "table-cell" || family === "graphic" ? Object.fromEntries([...attributes].filter(([name]) => name === "border" || name.startsWith("border-"))) : undefined;
       const verticalAlign = attributes.get("textarea-vertical-align") ?? (family === "table-cell" ? attributes.get("vertical-align") : undefined);
       const fill = {fill: attributes.get("fill"), fillColor: attributes.get("fill-color"), opacity: attributes.get("opacity")};
       if (family === "table-cell" && attributes.has("background-color")) {
@@ -1056,6 +1056,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       const placement = odtImagePlacement(await attribute(element, "width"), await attribute(element, "height"), presentation ? "page" : await attribute(element, "anchor-type"), await attribute(element, "x"), await attribute(element, "y"));
       let name = await attribute(element, "style-name", 4096), remaining = styleCount + 1;
       const imageMargins = await margins(name);
+      let frameBorders: OdpCellBorders = {};
       let mirror: string | undefined, clip: string | undefined, mode: string | undefined;
       let blue = 0, gamma = 1, firstStyle = true;
       while (name !== undefined) {
@@ -1063,12 +1064,12 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         if (!remaining--) throw new Error("Cyclic ODT style inheritance");
         const span = await graphicStyles.get(await key(name));
         if (!span) break;
-        const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {mirror?: string; clip?: string; colorMode?: string; blue?: string; gamma?: string; parent?: string};
+        const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {mirror?: string; clip?: string; colorMode?: string; blue?: string; gamma?: string; borders?: Record<string, string>; parent?: string};
         // Writer ignores named-parent color adjustments.
         if (firstStyle && !presentation) { blue = odtImageBlue(style.blue); gamma = odtImageGamma(style.gamma); }
         firstStyle = false;
         mirror ??= style.mirror; clip ??= style.clip; mode ??= style.colorMode;
-        if (mirror !== undefined && clip !== undefined && mode !== undefined) break;
+        if (!presentation) frameBorders = {...odfBorders(new Map(Object.entries(style.borders ?? {})), "picture"), ...frameBorders};
         name = style.parent;
       }
       mode = (mode ?? defaultColorMode)?.trim();
@@ -1091,13 +1092,13 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
       const rotation = presentation ? 0 : odtImageRotation(placement, imageMargins, await attribute(element, "transform", 4096));
       if (inline) {
-        const payload = new TextEncoder().encode(JSON.stringify({...picture, colorInversion, ...placement, rotation, crop, margins: imageMargins, flipHorizontal, colorMode, opacity, blue, gamma}));
+        const payload = new TextEncoder().encode(JSON.stringify({...picture, colorInversion, ...placement, rotation, crop, margins: imageMargins, flipHorizontal, colorMode, opacity, blue, gamma, frameBorders: Object.keys(frameBorders).length ? frameBorders : undefined}));
         const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
         view.setFloat64(0, inline.offset); view.setFloat64(8, 3);
         view.setFloat64(48, await storage.append(payload)); view.setFloat64(56, payload.length);
         bytes[88] = 3; // Retained image payload, sharing the math payload slots.
         await inline.formats.add({position: await storage.append(bytes), size: bytes.length});
-      } else await blocks.addImage({...picture, colorInversion, opacity, blue, gamma}, placement.width, placement.height, rotation, flipHorizontal, false, crop, placement.pagePosition, cellTextOffset, imageMargins, continues, undefined, undefined, undefined, 0, 0, undefined, undefined, undefined, undefined, undefined, colorMode);
+      } else await blocks.addImage({...picture, colorInversion, opacity, blue, gamma, frameBorders: Object.keys(frameBorders).length ? frameBorders : undefined}, placement.width, placement.height, rotation, flipHorizontal, false, crop, placement.pagePosition, cellTextOffset, imageMargins, continues, undefined, undefined, undefined, 0, 0, undefined, undefined, undefined, undefined, undefined, colorMode);
       // ODF permits alternate representations in one frame. Use its first image.
       return true;
     }

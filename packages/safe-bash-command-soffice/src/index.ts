@@ -1,3 +1,4 @@
+import {paintOdtPictureBorders} from "./odt-picture-borders.js";
 import {docxWord97Deletions} from "./docx-word97-deletions.js";
 import {docxTableAboveSync} from "./docx-table-above-sync.js";
 import {docxWord97Comment} from "./docx-word97-comment.js";
@@ -3695,6 +3696,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     ]});
                     page.setContentAst(nodes);
                   }
+                  pictureOpacity(active.image.opacity);
+                  paintOdtPictureBorders(page, active.image.frameBorders, imageLeft, imageBottom, width, height);
                   if (active.image.rotation) {
                     const nodes = page.getContentAst(), drawing = nodes.pop()!;
                     nodes.push({kind: "graphics-group", ops: [
@@ -3702,7 +3705,6 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     ]});
                     page.setContentAst(nodes);
                   }
-                  pictureOpacity(active.image.opacity);
                 }
                 x += width + (margins?.left ?? 0) + (margins?.right ?? 0);
               } else if (active?.math) {
@@ -4749,6 +4751,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           ]});
           page.setContentAst(nodes);
         }
+        pictureOpacity(block.imageOpacity);
+        paintOdtPictureBorders(page, block.frameBorders, imageLeft, imageTop - h, w, h);
         if (block.rotation) {
           const content = page.getContentAst(), drawing = content.pop()!;
           content.push({kind: "graphics-group", ops: [
@@ -4756,7 +4760,6 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           ]});
           page.setContentAst(content);
         }
-        pictureOpacity(block.imageOpacity);
       }
       tags?.add(page, blockIndex, "Figure", contentStart, block.alt);
       if (!block.pagePosition) {

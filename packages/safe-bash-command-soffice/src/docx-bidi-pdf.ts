@@ -1,3 +1,4 @@
+import {paintOdtPictureBorders} from "./odt-picture-borders.js";
 import {docxImageRotationMatrix} from "./docx-image-rotation.js";
 import {docxLiteralPdfFont, docxFitWidth, docxTypographicSpaces} from "./docx-pdf-font.js";
 import {docxNumberingTabUnderlineWidth} from "./docx-tab-stops.js";
@@ -407,6 +408,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDe
       ]});
       page.setContentAst(nodes);
     }
+    paintOdtPictureBorders(page, image.frameBorders, left, bottom, width, height);
     if (image.rotation) {
       const nodes = page.getContentAst(), drawing = nodes.pop()!;
       nodes.push({kind: "graphics-group", ops: [

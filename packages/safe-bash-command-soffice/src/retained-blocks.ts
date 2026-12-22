@@ -147,6 +147,7 @@ export interface RetainedTable {
 }
 
 export interface RetainedImage {
+  readonly frameBorders?: import("./odp-cell-borders.js").OdpCellBorders | undefined;
   /** Constant PDF alpha, independent of the picture's decoded pixels. */
   readonly opacity?: number | undefined;
   readonly gamma?: number | undefined;

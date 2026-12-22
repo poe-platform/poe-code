@@ -4,7 +4,7 @@ import type { RetainedTable } from "./retained-blocks.js";
 export interface Border { width: number; color: string; style?: "single" | "dotted" | "dashed" | "dotDotDash" | "dotDash" | "dashSmallGap" | "double" }
 export type OdpCellBorders = Partial<Record<"top" | "right" | "bottom" | "left", Border | null>>;
 
-export function odfBorders(attributes: Map<string, string>, kind: "paragraph" | "page" | "table" | "presentation"): OdpCellBorders {
+export function odfBorders(attributes: Map<string, string>, kind: "paragraph" | "page" | "table" | "presentation" | "picture"): OdpCellBorders {
   const result: OdpCellBorders = {};
   for (const edge of ["top", "right", "bottom", "left"] as const) {
     const value = attributes.get(`border-${edge}`) ?? attributes.get("border");
@@ -12,7 +12,7 @@ export function odfBorders(attributes: Map<string, string>, kind: "paragraph" | 
     if (value === "none" || value === "hidden") { result[edge] = null; continue; }
     const parts = value.split(" ").filter(Boolean);
     const color = parts.find(part => part.startsWith("#")) ?? "#000000";
-    const style = parts.find(part => part === "solid" || kind === "paragraph" && (part === "dashed" || part === "double"));
+    const style = parts.find(part => part === "solid" || (kind === "paragraph" || kind === "picture") && (part === "dashed" || part === "double"));
     const length = parts.find(part => part !== style && !part.startsWith("#"));
     if (!style || color.length !== 7 || ![...color.slice(1)].every(char => "0123456789abcdefABCDEF".includes(char)))
       throw new Error("Unsupported ODF cell border");

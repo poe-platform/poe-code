@@ -1,3 +1,4 @@
+import {odtPictureBorderLines, odtPictureContentBox} from "./odt-picture-borders.js";
 import { pdfEncryption } from "./pdf-encryption.js";
 import { PdfFileSource, encryptRetainedPdfChunks } from "@poe-code/pdf-ast";
 import { renderDocxChart } from "./retained-docx-chart.js";
@@ -539,7 +540,7 @@ export class RetainedPdf {
       }
     }
   }
-  async image(image: NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>, placement: {x: number; y: number; width: number; height: number; rotation?: number}, crop?: RetainedImage["crop"], opacity = 1): Promise<void> {
+  async image(image: NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>, placement: {x: number; y: number; width: number; height: number; rotation?: number}, crop?: RetainedImage["crop"], opacity = 1, frameBorders?: RetainedImage["frameBorders"]): Promise<void> {
     if (opacity === 0) return;
     if (image.chart) { await renderDocxChart(this, this.storage, image, placement, this.context); return; }
     const values = [image.width, image.height, image.components, Number(image.jpeg), image.position, image.size, image.alpha];
@@ -547,6 +548,14 @@ export class RetainedPdf {
     const rotation = placement.rotation ? docxImageRotationMatrix(placement.rotation, placement.x, placement.y, placement.width, placement.height).map(formatPdfNumber).join(" ") + " cm\n" : "";
     let {x, y, width, height} = placement;
     await this.append(`q\n${rotation}`);
+    if (frameBorders) {
+      const left = Math.min(x, x + width), bottom = Math.min(y, y + height);
+      for (const line of odtPictureBorderLines(frameBorders, left, bottom, Math.abs(width), Math.abs(height)))
+        await this.append(`q\n${line.color.join(" ")} RG\n${line.width} w\n${line.style === "dashed" ? "[8 2.5] 0 d\n" : ""}${line.x1} ${line.y1} m ${line.x2} ${line.y2} l S\nQ\n`);
+      const box = odtPictureContentBox(frameBorders, left, bottom, Math.abs(width), Math.abs(height));
+      x = box.x + (width < 0 ? box.width : 0); y = box.y + (height < 0 ? box.height : 0);
+      width = Math.sign(width) * box.width; height = Math.sign(height) * box.height;
+    }
     if (opacity < 1) await this.fillOpacity(opacity);
     if (crop?.some(value => value !== 0)) {
       await this.append(`${formatPdfNumber(x)} ${formatPdfNumber(y)} ${formatPdfNumber(width)} ${formatPdfNumber(height)} re\nW n\n`);

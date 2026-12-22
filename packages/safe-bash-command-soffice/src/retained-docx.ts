@@ -1,7 +1,7 @@
 import { createZipCodec, type ZipSealedArchive } from "@poe-code/office-package";
 import type { PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedTextSnapshot, RetainedTextBlocks } from "./retained-blocks.js";
-import { docxMetadata, docxTabMetadata, docxDocumentPrefix, docxDocumentSuffix } from "./docx-parts.js";
+import { docxMetadata, docxTabMetadata, docxDocumentPrefix, docxDocumentSuffix, docxInlinePicture } from "./docx-parts.js";
 import { docxNoteHighlightColors } from "./docx-highlight.js";
 import { docxPageDimension } from "./docx-page-size.js";
 import { rtfDocxStories } from "./rtf-docx-stories.js";
@@ -21,7 +21,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
   const storyReferences = rtfDocxStories(stories, metadata);
   const relationships = metadata["word/_rels/document.xml.rels"];
   delete metadata["word/_rels/document.xml.rels"];
-  let linkCount = 0;
+  let linkCount = 0, imageCount = 0;
   return retainOfficeXml(storage, (async function* () {
     yield encoder.encode(docxDocumentPrefix);
     for (let block = 0; block < snapshot.count; block++) {
@@ -73,7 +73,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
       let hasStyle = false;
       if (text.styles) for await (const run of text.styles(snapshot, block)) {
-        if (run.uri || run.pageField || run.highlight || run.documentField?.name === "bibliography-mark" || run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign) { hasStyle = true; break; }
+        if (run.image || run.uri || run.pageField || run.highlight || run.documentField?.name === "bibliography-mark" || run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign) { hasStyle = true; break; }
       }
       let pageField: "PAGE" | "NUMPAGES" | false | undefined;
       let uri: {position: number; size: number} | undefined;
@@ -115,6 +115,10 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
           color = textColor;
           highlight = background;
         }
+        if (run.image) {
+          yield encoder.encode(escape(decoder.decode()) + '</w:t>' + docxInlinePicture(++imageCount, run.image.width, run.image.height) + '<w:t xml:space="preserve">');
+          continue;
+        }
         for await (const bytes of text.streamBlock(snapshot, block, run)) yield encoder.encode(escape(decoder.decode(bytes, { stream: true })).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">').replaceAll("\t", text.defaultTabStop === 36 ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t"));
       }
       if (bold === undefined) {
@@ -140,15 +144,16 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
     }
     yield encoder.encode(docxDocumentSuffix);
   })(), signal, {metadata, documentPath: "word/document.xml", resources: (async function* () {
-    if (!relationships && !linkCount) return;
+    if (!relationships && !linkCount && !imageCount) return;
     yield {name: "word/_rels/document.xml.rels", source: (async function* () {
       yield encoder.encode((relationships ?? '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>').replace("</Relationships>", ""));
-      let id = 0;
+      let id = 0, imageId = 0;
       for (let block = 0; block < snapshot.count; block++) {
         signal.throwIfAborted();
         if (await text.table?.(snapshot, block) || await text.pageBreak?.(snapshot, block) === "always" || !text.styles) continue;
         let uri: {position: number; size: number} | undefined;
         for await (const run of text.styles(snapshot, block)) {
+          if (run.image) yield encoder.encode(`<Relationship Id="image${++imageId}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image${imageId}.png"/>`);
           if (uri?.position === run.uri?.position && uri?.size === run.uri?.size) continue;
           uri = run.uri;
           if (!uri) continue;
@@ -163,6 +168,21 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       }
       yield encoder.encode("</Relationships>");
     })()};
+    let imageId = 0;
+    if (imageCount) for (let block = 0; block < snapshot.count; block++) {
+      signal.throwIfAborted();
+      if (await text.table?.(snapshot, block) || await text.pageBreak?.(snapshot, block) === "always" || !text.styles) continue;
+      for await (const run of text.styles(snapshot, block)) {
+        const image = run.image;
+        if (!image) continue;
+        yield {name: `word/media/image${++imageId}.png`, source: (async function* () {
+          for (let offset = 0; offset < image.size; offset += 16384) {
+            signal.throwIfAborted();
+            yield await storage.read(image.position + offset, Math.min(16384, image.size - offset));
+          }
+        })()};
+      }
+    }
   })()});
 }
 

@@ -260,7 +260,7 @@ export class RetainedRtfText {
       }
       else if (step.kind === "page-break") { tableBlock = undefined; await paragraph(); await paragraph(true); next = steps.next(); }
       else if (step.kind === "picture") {
-        const inline = pdf || html;
+        const inline = pdf || html || docx && !inRow && !story && step.format === "png";
         if (inline) await finishRun(); else await paragraph();
         if (step.position < 0 || !step.length) throw new Error("Empty RTF picture");
         const imagePosition = storage.allocate(step.binary ? step.length : Math.floor(step.length / 2));

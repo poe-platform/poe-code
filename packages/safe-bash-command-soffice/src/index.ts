@@ -97,7 +97,7 @@ import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
 import { xlsxSheets, xlsxHtmlIndex, xlsxHtmlRows } from "./xlsx-sheets.js";
 import { xlsxDisplayText, xlsxDateSerial } from "./xlsx-dates.js";
 import { xlsxMetadata, xlsxDocumentPrefix, xlsxDocumentSuffix } from "./xlsx-parts.js";
-import { docxMetadata, docxTabMetadata, docxDocumentPrefix, docxDocumentSuffix, isWordPackage, wordMainContentTypes } from "./docx-parts.js";
+import { docxMetadata, docxTabMetadata, docxDocumentPrefix, docxDocumentSuffix, docxInlinePicture, isWordPackage, wordMainContentTypes } from "./docx-parts.js";
 import { rtfDocxStories } from "./rtf-docx-stories.js";
 import { plainTextTabStops, plainTextStories } from "./retained-plain.js";
 import { tryRetainedTextConversion } from "./retained-conversion.js";
@@ -5348,7 +5348,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   const paragraph = (empty = false) => {
     const value = pdf ? text : editable && !inRow ? text.slice(0, Math.max(text.trimEnd().length, text.lastIndexOf("\n") + 1, text.lastIndexOf("\t") + 1)) : text.trimEnd();
     const image = !html && value === "\ufffc" ? styles[0]?.image : undefined;
-    if (image && !(editable === "odt" && !inRow && !table && !story && image.bytes[0] === 137)) {
+    if (image && !(editable === "docx" && !inRow && !story && image.bytes[0] === 137) && !(editable === "odt" && !inRow && !table && !story && image.bytes[0] === 137)) {
       const previous = blocks.at(-1);
       if (previous?.kind === "paragraph") previous.spaceAfter = 0;
       blocks.push({kind: "image", pageSize, imageBytes: image.bytes, width: image.width, height: image.height, crop: image.crop,
@@ -5452,7 +5452,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         paragraphTabs = currentTabs;
       }
       else if (step.kind === "picture") {
-        const inline = pdf || html || editable === "odt" && !inRow && !table && !story && step.format === "png";
+        const inline = pdf || html || editable === "docx" && !inRow && !story && step.format === "png" || editable === "odt" && !inRow && !table && !story && step.format === "png";
         if (!inline) paragraph();
         if (step.position < 0 || !step.length) throw new Error("Empty RTF picture");
         const payload = rtfBytes.subarray(step.position, step.position + step.length);
@@ -5495,7 +5495,8 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
   const esc = (s: string) =>
     s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const bodyParts: string[] = [];
-  let relationships = "", linkCount = 0;
+  let relationships = "", linkCount = 0, imageCount = 0;
+  const media: Record<string, Uint8Array> = {};
   for (let block = 0; block < blocks.length; block++) {
     const b = blocks[block]!;
     if (rtf && b.kind === "pageBreak") {
@@ -5515,7 +5516,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
     } else {
       const text = b.text ?? "";
       let runs = "";
-      if (rtf && b.styles?.some(style => style.uri || style.pageField || style.highlight || style.documentField?.name === "bibliography-mark" || style.bold || style.italic || style.sourceFontFamily && style.sourceFontFamily !== "Calibri" || style.size !== undefined && style.size !== 11 || style.color || style.autoKerning === false || style.underline === 1 || style.underline === 2 || style.underline === 3 || style.underline === 4 || style.strike === true || style.strike === "double" || style.verticalAlign)) {
+      if (rtf && b.styles?.some(style => style.image || style.uri || style.pageField || style.highlight || style.documentField?.name === "bibliography-mark" || style.bold || style.italic || style.sourceFontFamily && style.sourceFontFamily !== "Calibri" || style.size !== undefined && style.size !== 11 || style.color || style.autoKerning === false || style.underline === 1 || style.underline === 2 || style.underline === 3 || style.underline === 4 || style.strike === true || style.strike === "double" || style.verticalAlign)) {
         let pageField: "PAGE" | "NUMPAGES" | false | undefined;
         let uri: string | undefined;
         let citation: number | undefined, highlight: string | undefined;
@@ -5559,6 +5560,13 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
             color = textColor;
             highlight = background;
           }
+          if (style.image) {
+            const id = ++imageCount;
+            media[`word/media/image${id}.png`] = style.image.bytes;
+            relationships += `<Relationship Id="image${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image${id}.png"/>`;
+            runs += '</w:t>' + docxInlinePicture(id, style.image.width, style.image.height) + '<w:t xml:space="preserve">';
+            continue;
+          }
           runs += esc(text.slice(style.start, style.end)).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">').replaceAll("\t", '</w:t><w:tab/><w:t xml:space="preserve">');
         }
         runs += "</w:t></w:r>";
@@ -5594,6 +5602,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
   const enc = new TextEncoder();
   return createStoredZipArchive({
     ...Object.fromEntries(Object.entries(metadata).map(([name, text]) => [name, enc.encode(text)])),
+    ...media,
     "word/document.xml": enc.encode(docxDocumentPrefix + bodyParts.join("") + docxDocumentSuffix)
   });
 }

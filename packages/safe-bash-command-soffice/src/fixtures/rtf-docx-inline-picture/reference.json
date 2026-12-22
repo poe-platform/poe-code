@@ -1,0 +1,26 @@
+{
+  "provenance": {
+    "converter": "@matbee/libreoffice-converter 2.7.2",
+    "wrapperCommit": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+    "docxSHA256": "edf9f28fb5f2b0547cdbebc095a2d95639c741515f733411e8cf014fa5b10c93"
+  },
+  "inputSHA256": "2e25acb9c904e32f33773d53e8b5cbcbb8cfa77988069984dfdc62fe72e141f3",
+  "paragraphs": [
+    [
+      "Before ",
+      {
+        "width": 48.0,
+        "height": 30.0
+      },
+      " After."
+    ],
+    [
+      "RESET."
+    ]
+  ],
+  "pixels": {
+    "width": 64,
+    "height": 40,
+    "rgbSHA256": "70b9da0d94ef3057cf56671766a8f88c7bfd8853234568d0f9a18f03fb1e0427"
+  }
+}

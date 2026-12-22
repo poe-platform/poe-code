@@ -9,7 +9,7 @@ test('build-time trampoline has every pinned native import signature', () => {
   const exports = WebAssembly.Module.exports(module);
   assert.deepEqual(exports.map((entry: {name:string}) => entry.name), Object.keys(pythonJspiSignatures));
   const imports = WebAssembly.Module.imports(module);
-  assert.equal(imports.filter((entry: {kind:string}) => entry.kind === 'function').length, exports.length * 3);
+  assert.equal(imports.filter((entry: {kind:string}) => entry.kind === 'function').length, exports.length * 3 + 3);
   assert.ok(imports.some((entry: {name:string;kind:string}) => entry.name === 'syncify' && entry.kind === 'table'));
 });
 
@@ -18,7 +18,7 @@ test('inactive trampoline calls the original native function without async dispa
   const original = Object.fromEntries(Object.keys(pythonJspiSignatures).map(name => [name, (...args: unknown[]) => args.length]));
   const request = Object.fromEntries(Object.keys(pythonJspiSignatures).map(name => [name, () => { throw new Error('unexpected asynchronous dispatch'); }]));
   const instance = new WebAssembly.Instance(module, {original, request, shutdown: request,
-    control: {active: new WebAssembly.Global({value:'i32', mutable:true},0), syncify: new WebAssembly.Table({element:'anyfunc',initial:1})}});
+    control: {mode:()=>0,park:()=>null,resume:(_state:unknown,value:unknown)=>value, syncify: new WebAssembly.Table({element:'anyfunc',initial:1})}});
   assert.equal((instance.exports.fd_read as CallableFunction)(3, 4, 5, 6), 4);
   assert.equal((instance.exports.fd_seek as CallableFunction)(3, 42n, 0, 8), 4);
   assert.equal((instance.exports._mmap_js as CallableFunction)(64, 1, 2, 3, 42n, 4, 8), 7);
@@ -31,7 +31,7 @@ test('shutdown trampoline enters the native JSPI boundary without a Pyodide task
   const calls: unknown[][] = [];
   const shutdown = Object.fromEntries(Object.keys(pythonJspiSignatures).map(name => [name, (...args: unknown[]) => { calls.push(args); return 12; }]));
   const instance = new WebAssembly.Instance(module, {original: rejected, request: rejected, shutdown,
-    control: {active: new WebAssembly.Global({value:'i32', mutable:true},2), syncify: new WebAssembly.Table({element:'anyfunc',initial:1})}});
+    control: {mode:()=>2,park:()=>null,resume:(_state:unknown,value:unknown)=>value, syncify: new WebAssembly.Table({element:'anyfunc',initial:1})}});
   assert.equal((instance.exports.fd_read as CallableFunction)(3, 4, 5, 6), 12);
   assert.equal((instance.exports.fd_seek as CallableFunction)(3, 42n, 0, 8), 12);
   assert.equal((instance.exports._msync_js as CallableFunction)(64, 32, 3, 1, 4, 42n), 12);
@@ -46,7 +46,7 @@ test('native Python bridge converts arguments and releases its response after co
       free: (pointer: number) => { calls.push(['free', pointer]); }, noMemory: () => 0},
     request: {send: () => { throw new Error('unexpected task dispatch'); }},
     shutdown: {send: (pointer: number) => { calls.push(['shutdown', pointer]); return 256; }},
-    control: {active: new WebAssembly.Global({value:'i32',mutable:true},2), syncify: new WebAssembly.Table({element:'anyfunc',initial:1})},
+    control: {mode:()=>2,park:()=>null,resume:(_state:unknown,value:unknown)=>value, syncify: new WebAssembly.Table({element:'anyfunc',initial:1})},
   });
   assert.equal(instance.exports.call(0, 64), 512);
   assert.deepEqual(calls, [['utf8', 64], ['shutdown', 128], ['unicode', 256], ['free', 256]]);
@@ -57,7 +57,7 @@ test('native Python bridge preserves C API conversion failures without dispatchi
   const instance = new WebAssembly.Instance(new WebAssembly.Module(createPythonJspiNativeCall()), {
     python: {utf8: () => 0, unicode: unexpected, free: unexpected, noMemory: unexpected},
     request: {send: unexpected}, shutdown: {send: unexpected},
-    control: {active: new WebAssembly.Global({value:'i32',mutable:true},2), syncify: new WebAssembly.Table({element:'anyfunc',initial:1})},
+    control: {mode:()=>2,park:()=>null,resume:(_state:unknown,value:unknown)=>value, syncify: new WebAssembly.Table({element:'anyfunc',initial:1})},
   });
   assert.equal(instance.exports.call(0, 64), 0);
 });

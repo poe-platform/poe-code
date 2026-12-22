@@ -46,6 +46,7 @@ export function createPythonJspiExecutor(options: PythonJspiExecutorOptions): Py
   let finalizationFailure: { reason: unknown } | undefined;
   let cleanup: Promise<void> | undefined;
   let runtime: any;
+  let mainThreadState: number;
   let native: ReturnType<typeof createPythonNativeSyscalls> | undefined;
   let instanceBound = false;
   let importsBound = false;
@@ -56,6 +57,12 @@ export function createPythonJspiExecutor(options: PythonJspiExecutorOptions): Py
   const originals: Record<string, (...args: any[]) => number> = {};
 
   const execute = async (start: PythonExecutorStart): Promise<number> => {
+    // Let one resumed Wasm/FFI microtask chain finish before another resumes.
+    // Shared library promises can otherwise wake two Python thread states at once.
+    const resumeOnTurn = <T>(promise:PromiseLike<T>|T):Promise<T> => new Promise((resolve,reject) => {
+      const schedule = typeof setImmediate === 'function' ? setImmediate : setTimeout;
+      Promise.resolve(promise).then(value=>schedule(()=>resolve(value)),error=>schedule(()=>reject(error)));
+    });
     // Package tasks can await a transfer while another task performs native
     // metadata I/O. Share one lane for both before reaching the host transport.
     let pendingDispatch = Promise.resolve();
@@ -71,6 +78,20 @@ export function createPythonJspiExecutor(options: PythonJspiExecutorOptions): Py
       const work = pendingNative.then(operation);
       pendingNative = work.then(() => {}, () => {});
       return work;
+    };
+    const suspendNative = (operation: (...args: any[]) => Promise<any>) => new engine.Suspending(async (...args: any[]) => {
+      try { return {value:await operation(...args)}; }
+      catch (error) { return {error}; }
+    });
+    const control = {syncify,
+      mode:() => active.value === 0 || active.value === 2 ? active.value : runtime._module._PyThreadState_GetUnchecked() === mainThreadState ? 2 : 1,
+      park:() => new runtime._module.StackState(),
+      resume:(state:any, result:any) => {
+        // Called synchronously by the resumed Wasm frame, never in a Promise callback.
+        state.restore();
+        if ('error' in result) throw result.error;
+        return result.value;
+      },
     };
     const signal = AbortSignal.any([start.signal, controller.signal]);
     const configuration = parsePythonInvocation(start.invocation.args, start.invocation.env);
@@ -98,10 +119,13 @@ export function createPythonJspiExecutor(options: PythonJspiExecutorOptions): Py
           }
           if (!originals.fd_read || !originals.fd_write || !originals.__syscall_openat) throw new PythonFailure('runtime-abi');
           const original = Object.fromEntries(Object.keys(pythonJspiSignatures).map(name => [name, originals[name] ?? (() => -52)]));
+          const dlopen = (original._dlopen_js as any).safeBashAsync ?? original._dlopen_js;
           const request = Object.fromEntries(Object.keys(pythonJspiSignatures).map(name => [name,
-            (...args: (number | bigint)[]) => nativeOperation(() => native!.invoke(name, args))]));
-          const shutdown = Object.fromEntries(Object.entries(request).map(([name, dispatch]) => [name, new engine.Suspending(dispatch)]));
-          const bridge = new engine.Instance(options.trampoline, {original, request, shutdown, control:{active, syncify}});
+            (...args: (number | bigint)[]) => resumeOnTurn(name === '_dlopen_js'
+              ? Promise.resolve().then(() => dlopen(...args))
+              : nativeOperation(() => native!.invoke(name, args)))]));
+          const shutdown = Object.fromEntries(Object.entries(request).map(([name, dispatch]) => [name, suspendNative(dispatch)]));
+          const bridge = new engine.Instance(options.trampoline, {original, request, shutdown, control});
           for (const name of Object.keys(originals)) {
             if (typeof bridge.exports[name] !== 'function') throw new PythonFailure('runtime-abi');
           }
@@ -122,6 +146,9 @@ export function createPythonJspiExecutor(options: PythonJspiExecutorOptions): Py
         },
       });
       if (!importsBound || !instanceBound || !schedulerBound || runtime.version !== '314.0.6' || !runtime._module.jspiSupported) throw new PythonFailure('runtime-abi');
+      mainThreadState = runtime._module._PyThreadState_GetUnchecked();
+      runtime._module.safeBashResume = resumeOnTurn;
+      if (typeof runtime._module._emscripten_dlopen_promise === 'function') installPythonJspiDynlib(runtime._module);
       qualified = true;
       if (start.libraries) await installPythonLibraries(runtime, start.libraries);
       // The pinned WebLoop implements ordinary asyncio.run() through JSPI.
@@ -193,10 +220,11 @@ export function createPythonJspiExecutor(options: PythonJspiExecutorOptions): Py
         module.HEAPU8[output + bytes.length] = 0;
         return output;
       };
+      const sendOnTurn = (pointer:number) => resumeOnTurn(send(pointer));
       const nativeCall = new engine.Instance(options.nativeCall, {
         python: {utf8:module._PyUnicode_AsUTF8, unicode:module._PyUnicode_FromString,
           free:module._free, noMemory:module._PyErr_NoMemory},
-        request: {send}, shutdown: {send:new engine.Suspending(send)}, control: {active, syncify},
+        request: {send:sendOnTurn}, shutdown: {send:suspendNative(sendOnTurn)}, control,
       });
       methodPointer = module.addFunction(nativeCall.exports.call, 'iii');
       methodDefinition = module._malloc(128);
@@ -262,7 +290,6 @@ _safe_stat_type = _safe_native_stat_type
       runtime.globals.set('_safe_execution_code', pythonExecution);
       runtime.globals.set('_safe_is_cancelled', () => signal.aborted);
       active.value = 1;
-      if (typeof module._emscripten_dlopen_promise === 'function') installPythonJspiDynlib(module, active);
 
       if (start.packages) {
         await runtime.runPythonAsync(pythonMetadataDiscovery);

@@ -54,7 +54,7 @@ test('JSPI schedules native syscalls behind suspended import metadata',async con
     configuration.bindScheduler({scheduleCallback(){}});
     return {version:'314.0.6',_api:{config:{}},globals:new Map(),
       FS:{root:{},filesystems:{MEMFS:{}},mount(){},mkdir(){},cwd:()=> '/'},
-      _module:{jspiSupported:true,HEAPU8:memory,HEAPU32:new Uint32Array(memory.buffer),FS:{},
+      _module:{_PyThreadState_GetUnchecked:()=>1,jspiSupported:true,HEAPU8:memory,HEAPU32:new Uint32Array(memory.buffer),FS:{},
         _malloc:()=>16,_free(){},addFunction:()=>1,removeFunction(){},
         _PyImport_AddModule:()=>1,_PyCFunction_NewEx:()=>1,_PyModule_AddObject:()=>0,
         _PyObject_GetAttrString:()=>1,_Py_DecRef(){},_Py_FinalizeEx:()=>0,
@@ -104,7 +104,7 @@ test('JSPI relocation preserves preloaded native library identity',async context
     configuration.bindImports({env:{fd_read:()=>0,fd_write:()=>0,__syscall_openat:()=>3}});
     configuration.bindInstance({exports:{syscall_syncify:()=>0}});
     configuration.bindScheduler({scheduleCallback(){}});
-    return {version:'314.0.6',_api:{config:{}},_module:{jspiSupported:true,LDSO:{loadedLibsByName:libraries},_Py_FinalizeEx:()=>0},
+    return {version:'314.0.6',_api:{config:{}},_module:{_PyThreadState_GetUnchecked:()=>1,jspiSupported:true,LDSO:{loadedLibsByName:libraries},_Py_FinalizeEx:()=>0},
       globals:{set(){},delete(){}},FS:{root:{},filesystems:{MEMFS:{}},mount(){},mkdir(){}},
       runPython(source:string){if(source.includes('_rebase_runtime_path')){observed=libraries['/.runtime/lib/python3.14/site-packages/library.so'];throw stop;}},
       async runPythonAsync(){},
@@ -189,7 +189,7 @@ test('distinguishes drained native descriptor close failures from incomplete ter
         const streams: any[] = [];
         return {
           version: '314.0.6',
-          _module: {
+          _module: {_PyThreadState_GetUnchecked:()=>1,
             jspiSupported: true,
             HEAPU8: memory,
             FS: {
@@ -260,6 +260,7 @@ test('distinguishes drained native descriptor close failures from incomplete ter
             memory.set(new TextEncoder().encode('/dirty\0'), 256);
             const streams: any[] = [];
             const mod = {
+              _PyThreadState_GetUnchecked: () => 1,
               jspiSupported: true,
               HEAPU8: memory,
               HEAPU32: new Uint32Array(memory.buffer),

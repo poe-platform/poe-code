@@ -1,4 +1,5 @@
 export const pythonJspiSignatures: Readonly<Record<string, string>> = Object.freeze({
+  _dlopen_js: 'ip',
   _mmap_js: 'ipiiijpp', _msync_js: 'ippiiij', _munmap_js: 'ippiiij',
   __syscall_chdir: 'ip', __syscall_chmod: 'ipi', __syscall_dup: 'ii', __syscall_dup3: 'iiii',
   __syscall_faccessat: 'iipii', __syscall_fcntl64: 'iiip', __syscall_fdatasync: 'ii',
@@ -29,17 +30,21 @@ export function createPythonJspiTrampoline(): Uint8Array<ArrayBuffer> {
     return [signature(parameters, 0x7f), signature(parameters, 0x6f)];
   });
   types.push(signature([0x6f], 0x7f));
+  types.push(signature([], 0x6f), signature([0x6f,0x6f], 0x7f), signature([], 0x7f));
   const imports = entries.flatMap(([name], index) => [
     [...text('original'), ...text(name), 0, ...unsigned(index * 2)],
     [...text('request'), ...text(name), 0, ...unsigned(index * 2 + 1)],
-    [...text('shutdown'), ...text(name), 0, ...unsigned(index * 2)],
+    [...text('shutdown'), ...text(name), 0, ...unsigned(index * 2 + 1)],
   ]);
+  imports.push([...text('control'), ...text('park'), 0, ...unsigned(entries.length*2+1)]);
+  imports.push([...text('control'), ...text('resume'), 0, ...unsigned(entries.length*2+2)]);
+  imports.push([...text('control'), ...text('mode'), 0, ...unsigned(entries.length*2+3)]);
   imports.push([...text('control'), ...text('syncify'), 1, 0x70, 0, 1]);
-  imports.push([...text('control'), ...text('active'), 3, 0x7f, 1]);
   const functions = entries.map(([, value], index) => {
     const argumentsBytes = [...value.slice(1)].flatMap((_type, parameter) => [0x20, ...unsigned(parameter)]);
-    const code = [0, 0x23, 0, 0x04, 0x7f, 0x23, 0, 0x41, 2, 0x46, 0x04, 0x7f,
-      ...argumentsBytes, 0x10, ...unsigned(index * 3 + 2), 0x05,
+    const code = [0, 0x10, ...unsigned(entries.length*3+2), 0x04, 0x7f, 0x10, ...unsigned(entries.length*3+2), 0x41, 2, 0x46, 0x04, 0x7f,
+      0x10, ...unsigned(entries.length*3), ...argumentsBytes, 0x10, ...unsigned(index * 3 + 2),
+      0x10, ...unsigned(entries.length*3+1), 0x05,
       ...argumentsBytes, 0x10, ...unsigned(index * 3 + 1),
       0x41, 0, 0x11, ...unsigned(entries.length * 2), 0, 0x0b, 0x05,
       ...argumentsBytes, 0x10, ...unsigned(index * 3), 0x0b, 0x0b];
@@ -48,26 +53,27 @@ export function createPythonJspiTrampoline(): Uint8Array<ArrayBuffer> {
   return new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0,
     ...section(1, vector(types)), ...section(2, vector(imports)),
     ...section(3, vector(entries.map((_entry, index) => unsigned(index * 2)))),
-    ...section(7, vector(entries.map(([name], index) => [...text(name), 0, ...unsigned(entries.length * 3 + index)]))),
+    ...section(7, vector(entries.map(([name], index) => [...text(name), 0, ...unsigned(entries.length * 3 + 3 + index)]))),
     ...section(10, vector(functions)),
   ]);
 }
 
 export function createPythonJspiNativeCall(): Uint8Array<ArrayBuffer> {
   const types = [signature([0x7f], 0x7f), signature([0x7f]), signature([0x7f], 0x6f),
-    signature([0x6f], 0x7f), signature([0x7f, 0x7f], 0x7f), signature([], 0x7f)];
+    signature([0x6f], 0x7f), signature([0x7f, 0x7f], 0x7f), signature([], 0x7f),
+    signature([],0x6f),signature([0x6f,0x6f],0x7f)];
   const imports = [['python', 'utf8', 0], ['python', 'unicode', 0], ['python', 'free', 1],
-    ['python', 'noMemory', 5], ['request', 'send', 2], ['shutdown', 'send', 0]] as const;
+    ['python', 'noMemory', 5], ['request', 'send', 2], ['shutdown', 'send', 2],
+    ['control','park',6],['control','resume',7],['control','mode',5]] as const;
   const code = [1, 2, 0x7f, 0x20, 1, 0x10, 0, 0x22, 2, 0x45, 0x04, 0x7f, 0x41, 0, 0x05,
-    0x23, 0, 0x41, 2, 0x46, 0x04, 0x7f, 0x20, 2, 0x10, 5, 0x05,
+    0x10, 8, 0x41, 2, 0x46, 0x04, 0x7f, 0x10, 6, 0x20, 2, 0x10, 5, 0x10, 7, 0x05,
     0x20, 2, 0x10, 4, 0x41, 0, 0x11, 3, 0, 0x0b, 0x22, 2, 0x45, 0x04, 0x7f,
     0x10, 3, 0x05, 0x20, 2, 0x10, 1, 0x21, 3, 0x20, 2, 0x10, 2, 0x20, 3, 0x0b, 0x0b, 0x0b];
   return new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0,
     ...section(1, vector(types)), ...section(2, vector([
       ...imports.map(([namespace, name, type]) => [...text(namespace), ...text(name), 0, type]),
       [...text('control'), ...text('syncify'), 1, 0x70, 0, 1],
-      [...text('control'), ...text('active'), 3, 0x7f, 1],
-    ])), ...section(3, vector([[4]])), ...section(7, vector([[...text('call'), 0, 6]])),
+    ])), ...section(3, vector([[4]])), ...section(7, vector([[...text('call'), 0, 9]])),
     ...section(10, vector([[...unsigned(code.length), ...code]])),
   ]);
 }

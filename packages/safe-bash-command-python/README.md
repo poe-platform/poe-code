@@ -46,6 +46,10 @@ shell.use(pythonExecutorCommands({ createExecutor }));
 
 `createExecutor` is a trusted factory supplied by your application. Select this registration instead of the default plugin. JSPI, worker, and Docker profiles have distinct prerequisites; runtime assets, package provisioning, and host services stay application-controlled. Dispose owned execution environments to release retained resources.
 
+For Pyodide 314.0.6 JSPI hosts, apply `preparePythonJspiSource` to the pinned `pyodide.asm.mjs` before bundling it. This lets native calls, callbacks, dependency searches, and constructors suspend for virtual filesystem I/O. The helper rejects other interpreter sources. `createPythonJspiAssets` accepts either precompiled native modules or hash-only entries that compile authenticated bytes on first use; use the latter only in hosts that support synchronous runtime Wasm compilation, such as Node and Bun.
+
+The executor installs its resume bridge after `loadRuntime` returns; that callback must not invoke Python's `run_sync`. Circular native dependencies work within one load chain. Preload a circular dependency group before separate tasks load its different members concurrently; those concurrent cold loads can wait on each other.
+
 To allow virtual `subprocess.Popen`, explicitly grant the `subprocess` capability to a JSPI executor:
 
 ```ts

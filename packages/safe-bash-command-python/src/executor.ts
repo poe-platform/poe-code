@@ -474,6 +474,7 @@ export { createPythonExecutorPool } from './executor-pool.js';
 export type { PythonExecutorPool, PythonExecutorPoolOptions } from './executor-pool.js';
 export { createPythonJspiExecutor } from './jspi.js';
 export type { PythonJspiExecutorOptions, PythonJspiRuntimeConfiguration } from './jspi.js';
+export { preparePythonJspiSource } from './jspi-source.js';
 export { createPythonJspiAssets } from './jspi-assets.js';
 export { installPythonLlmDependencies, pythonLlmDependencies, type PythonLlmDependencyArchive } from './llm-dependencies.js';
 export type { PythonJspiAssetsOptions } from './jspi-assets.js';

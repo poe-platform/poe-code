@@ -23,7 +23,7 @@ it(`applies local ODT gamma to PNG/JPEG and preserves controls and geometry (${r
     const original = input.slice(), files = new Map([["/doc.odt", input]]), fs = createMemoryFuseFileSystem();
     try {
       await writeFuseFile(fs, "/doc.odt", input);
-      const args = ["--headless", "--convert-to", "pdf", "/doc.odt"];
+      const args = ["--headless", "--convert-to", 'pdf:writer_pdf_Export:{"UseLosslessCompression":true}', "/doc.odt"];
       const result = route === "sync" ? runSofficeCliSync(args, files)
         : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
           signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
@@ -69,7 +69,7 @@ it(`applies gamma after RGB offsets and clamping in a non-inline picture and kee
     "image.png": encodePng({width: 2, height: 1, data: Uint8Array.of(225, 35, 45, 128, 25, 70, 220, 64)})
   });
   const files = new Map([["/doc.odt", input]]);
-  const result = await (route === "sync" ? runSofficeCliSync : runSofficeCli)(["--convert-to", "pdf", "/doc.odt"], files);
+  const result = await (route === "sync" ? runSofficeCliSync : runSofficeCli)(["--convert-to", 'pdf:writer_pdf_Export:{"UseLosslessCompression":true}', "/doc.odt"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const image = PdfDocument.load(files.get("/doc.pdf")!).getPage(0).evaluateDisplayList().images[0]!;
   assert.deepEqual(image.decodedRgba, Uint8Array.of(255, 0, 167, 128, 151, 39, 255, 64));

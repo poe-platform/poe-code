@@ -23,7 +23,7 @@ for (const kind of ["png", "jpeg"]) it(`matches recorded ODT ${kind} red pixels 
     try {
       await writeFuseFile(fs, "/doc.odt", input);
       const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
-        ...createCommandArguments(["--headless", "--convert-to", "pdf", "/doc.odt"]),
+        ...createCommandArguments(["--headless", "--convert-to", 'pdf:writer_pdf_Export:{"UseLosslessCompression":true}', "/doc.odt"]),
         signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
         stderr: {async write(bytes) {assert.fail(new TextDecoder().decode(bytes));}}});
       assert.equal(result.exitCode, 0, sample.name);
@@ -63,7 +63,7 @@ it("applies red adjustment through the synchronous SDK", () => {
   const reference = references.find(item => item.name === "png-red-plus25")!;
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/odt-picture-red/${reference.name}.odt`, import.meta.url)));
   const original = input.slice(), files = new Map([["/doc.odt", input]]);
-  const result = runSofficeCliSync(["--convert-to", "pdf", "/doc.odt"], files);
+  const result = runSofficeCliSync(["--convert-to", 'pdf:writer_pdf_Export:{"UseLosslessCompression":true}', "/doc.odt"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(files.get("/doc.odt"), original);
   const image = PdfDocument.load(files.get("/doc.pdf")!).getPage(0).evaluateDisplayList().images[0]!;
@@ -86,7 +86,7 @@ for (const cell of [false, true]) it(`retains signed red adjustment for a standa
     "image.png": encodePng({width: 1, height: 1, data: Uint8Array.of(225, 35, 45, 128)})
   });
   const original = input.slice(), files = new Map([["/doc.odt", input]]);
-  const result = await runSofficeCli(["--convert-to", "pdf", "/doc.odt"], files);
+  const result = await runSofficeCli(["--convert-to", 'pdf:writer_pdf_Export:{"UseLosslessCompression":true}', "/doc.odt"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const image = PdfDocument.load(files.get("/doc.pdf")!).getPage(0).evaluateDisplayList().images[0]!;
   assert.deepEqual(image.decodedRgba, Uint8Array.of(255, 35, 45, 128));

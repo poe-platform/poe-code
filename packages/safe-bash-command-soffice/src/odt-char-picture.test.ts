@@ -17,7 +17,7 @@ async function convert(input: Uint8Array) {
     let stderr = "";
     const result = await createSofficeCommand().execute({
       command: "soffice", cwd: "/", env: {}, fs, signal: new AbortController().signal,
-      ...createCommandArguments(["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.odt"]),
+      ...createCommandArguments(["--headless", "--convert-to", 'pdf:writer_pdf_Export:{"UseLosslessCompression":true}', "--outdir", "/output", "/input.odt"]),
       stdin: toByteSource(""), stdout: {async write() {}},
       stderr: {async write(bytes) {stderr += new TextDecoder().decode(bytes);}}
     });
@@ -98,7 +98,7 @@ for (const failure of ["limit", "cancel"] as const) it(`keeps character picture 
   try {
     await writeFuseFile(fs, "/input.odt", input);
     await writeFuseFile(fs, "/input.pdf", previous);
-    await assert.rejects(runSofficeFileCli(["--convert-to", "pdf", "/input.odt"], {
+    await assert.rejects(runSofficeFileCli(["--convert-to", 'pdf:writer_pdf_Export:{"UseLosslessCompression":true}', "/input.odt"], {
       filesystem: {...fs, async read(...args) {
         const bytes = await fs.read(...args);
         if (failure === "cancel") controller.abort(new Error("cancel character picture"));

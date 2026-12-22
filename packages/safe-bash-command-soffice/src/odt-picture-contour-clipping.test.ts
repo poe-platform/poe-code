@@ -23,7 +23,7 @@ for (const expected of reference.cases) it(`clips picture paint to the authored 
     await writeFuseFile(backing, "/input.odt", input);
     let stderr = "";
     const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
-      ...createCommandArguments(["--headless", "--convert-to", "pdf", "/input.odt"]),
+      ...createCommandArguments(["--headless", "--convert-to", 'pdf:writer_pdf_Export:{"UseLosslessCompression":true}', "/input.odt"]),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
       stderr: {async write(bytes) { stderr += new TextDecoder().decode(bytes); }}});
     assert.equal(result.exitCode, 0, stderr);
@@ -55,7 +55,7 @@ for (const expected of reference.cases) it(`clips picture paint to the authored 
     }
     if (expected.file.endsWith("png-notch-full.odt")) {
       const files = new Map([["/input.odt", input]]);
-      const sdk = await runSofficeCli(["--convert-to", "pdf", "/input.odt"], files);
+      const sdk = await runSofficeCli(["--convert-to", 'pdf:writer_pdf_Export:{"UseLosslessCompression":true}', "/input.odt"], files);
       assert.equal(sdk.exitCode, 0, sdk.stderr);
       assert.deepEqual(files.get("/input.pdf"), output);
       assert.deepEqual(files.get("/input.odt"), input);

@@ -18,7 +18,7 @@ it(`matches recorded ODT ${kind} brightness, contrast composition and local rese
     const original = input.slice(), files = new Map([["/input.odt", input]]), fs = createMemoryFuseFileSystem();
     try {
       await writeFuseFile(fs, "/input.odt", input);
-      const args = ["--headless", "--convert-to", "pdf", "/input.odt"];
+      const args = ["--headless", "--convert-to", 'pdf:writer_pdf_Export:{"UseLosslessCompression":true}', "/input.odt"];
       const result = route === "sync" ? runSofficeCliSync(args, files)
         : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
           signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},

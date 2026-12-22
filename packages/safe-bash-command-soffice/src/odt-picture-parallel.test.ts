@@ -21,7 +21,7 @@ async function convert(input: Uint8Array) {
     await writeFuseFile(backing, "/input.odt", input);
     let stderr = "";
     const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
-      ...createCommandArguments(["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.odt"]),
+      ...createCommandArguments(["--headless", "--convert-to", 'pdf:writer_pdf_Export:{"UseLosslessCompression":true}', "--outdir", "/output", "/input.odt"]),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
       stderr: {async write(bytes) { stderr += new TextDecoder().decode(bytes); }}});
     assert.equal(result.exitCode, 0, stderr);
@@ -127,7 +127,7 @@ it("resolves inherited wrapping, source order, narrow areas and overlapping pict
 for (const wrap of ["parallel", "left", "right", "dynamic"]) it(`paginates blocked areas and wraps ${wrap} on the next page through the SDK`, async () => {
   const input = document(picture(0, 612, 1, 0, 756) + picture(216, 72, 2), "", false, undefined, wrap);
   const files = new Map([["/input.odt", input]]);
-  const result = await runSofficeCli(["--convert-to", "pdf", "/input.odt"], files);
+  const result = await runSofficeCli(["--convert-to", 'pdf:writer_pdf_Export:{"UseLosslessCompression":true}', "/input.odt"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(files.get("/input.odt"), input);
   const pdf = PdfDocument.load(files.get("/input.pdf")!);

@@ -19,7 +19,7 @@ it(`matches recorded ODT ${group} green adjustment and local resets`, async () =
     const original = input.slice(), fs = createMemoryFuseFileSystem();
     try {
       await writeFuseFile(fs, "/input.odt", input);
-      const args = ["--headless", "--convert-to", "pdf", "/input.odt"];
+      const args = ["--headless", "--convert-to", 'pdf:writer_pdf_Export:{"UseLosslessCompression":true}', "/input.odt"];
       const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
           signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
           stderr: {async write(bytes) {assert.fail(new TextDecoder().decode(bytes));}}});
@@ -59,7 +59,7 @@ it("preserves alpha and combines green with brightness before clipping in the sy
     "picture.png": encodePng({width: 1, height: 1, data: Uint8Array.of(225, 35, 45, 128)})
   });
   const original = input.slice(), files = new Map([["/input.odt", input]]);
-  const result = runSofficeCliSync(["--convert-to", "pdf", "/input.odt"], files);
+  const result = runSofficeCliSync(["--convert-to", 'pdf:writer_pdf_Export:{"UseLosslessCompression":true}', "/input.odt"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(files.get("/input.odt"), original);
   const image = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().images[0]!;

@@ -17,7 +17,7 @@ const fixture = async (name: string) => new Uint8Array(await readFile(new URL(`.
 async function convert(input: Uint8Array, mode: "command" | "libreoffice" | "file" | "async" | "sync" = "command") {
   const original = input.slice(), fs = createMemoryFuseFileSystem();
   try {
-    const args = ["--headless", "--convert-to", "pdf", "--outdir", "/", "/input.odt"];
+    const args = ["--headless", "--convert-to", 'pdf:writer_pdf_Export:{"UseLosslessCompression":true}', "--outdir", "/", "/input.odt"];
     let output: Uint8Array;
     if (mode === "sync" || mode === "async") {
       const files = new Map([["/input.odt", input]]);
@@ -99,7 +99,7 @@ for (const failure of ["missing-image", "invalid-image", "output-limit", "cancel
     await writeFuseFile(fs, "/input.odt", input); await writeFuseFile(fs, "/input.pdf", previous);
     if (failure === "cancel") controller.abort(new Error("cancelled"));
     const operation = createSofficeCommand({limits: failure === "output-limit" ? {maxOutputBytes: 100} : {}}).execute({command: "soffice", cwd: "/", env: {}, fs,
-      ...createCommandArguments(["--convert-to", "pdf", "/input.odt"]), signal: controller.signal, stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}});
+      ...createCommandArguments(["--convert-to", 'pdf:writer_pdf_Export:{"UseLosslessCompression":true}', "/input.odt"]), signal: controller.signal, stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}});
     if (failure === "cancel" || failure === "output-limit") await assert.rejects(async () => operation);
     else assert.equal((await operation).exitCode, 1);
     assert.deepEqual(await readFuseFile(fs, "/input.odt"), input);

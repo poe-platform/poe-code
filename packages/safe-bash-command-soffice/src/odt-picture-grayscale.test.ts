@@ -20,7 +20,7 @@ it(`renders ODT ${kind} grayscale pixels without changing standard color or geom
     const original = input.slice(), files = new Map([["/doc.odt", input]]), fs = createMemoryFuseFileSystem();
     try {
       await writeFuseFile(fs, "/doc.odt", input);
-      const args = ["--headless", "--convert-to", "pdf", "/doc.odt"];
+      const args = ["--headless", "--convert-to", 'pdf:writer_pdf_Export:{"UseLosslessCompression":true}', "/doc.odt"];
       const result = route === "sync" ? runSofficeCliSync(args, files)
         : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
           signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
@@ -71,7 +71,7 @@ it(`resolves ODT grayscale graphic ${source} style (${route})`, async () => {
     "image.png": encodePng({width: 1, height: 1, data: Uint8Array.of(225, 35, 45, 128)})
   });
   const original = input.slice(), files = new Map([["/doc.odt", input]]);
-  const result = await (route === "sync" ? runSofficeCliSync : runSofficeCli)(["--convert-to", "pdf", "/doc.odt"], files);
+  const result = await (route === "sync" ? runSofficeCliSync : runSofficeCli)(["--convert-to", 'pdf:writer_pdf_Export:{"UseLosslessCompression":true}', "/doc.odt"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const image = PdfDocument.load(files.get("/doc.pdf")!).getPage(0).evaluateDisplayList().images[0]!;
   assert.deepEqual(image.decodedRgba, source === "override" ? Uint8Array.of(225, 35, 45, 128) : Uint8Array.of(93, 93, 93, 128));

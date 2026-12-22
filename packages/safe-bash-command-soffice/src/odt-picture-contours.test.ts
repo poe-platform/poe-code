@@ -23,7 +23,7 @@ for (const expected of reference.cases) it(`wraps around the original ODT pictur
     await writeFuseFile(backing, "/input.odt", input);
     let stderr = "";
     const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
-      ...createCommandArguments(["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.odt"]),
+      ...createCommandArguments(["--headless", "--convert-to", 'pdf:writer_pdf_Export:{"UseLosslessCompression":true}', "--outdir", "/output", "/input.odt"]),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
       stderr: {async write(bytes) { stderr += new TextDecoder().decode(bytes); }}});
     assert.equal(result.exitCode, 0, stderr);
@@ -65,7 +65,7 @@ for (const expected of reference.cases) it(`wraps around the original ODT pictur
     } else assert.deepEqual(display.images[0]!.decodedRgba, decodePngImage(media).data, "retain original PNG pixels and alpha");
     if (expected.file === "odt-picture-contour-alpha-png-notch-full.odt") {
       const files = new Map([["/input.odt", input]]);
-      const sdk = await runSofficeCli(["--convert-to", "pdf", "/input.odt"], files);
+      const sdk = await runSofficeCli(["--convert-to", 'pdf:writer_pdf_Export:{"UseLosslessCompression":true}', "/input.odt"], files);
       assert.equal(sdk.exitCode, 0, sdk.stderr);
       assert.deepEqual(files.get("/input.pdf"), output);
       assert.deepEqual(files.get("/input.odt"), input);
@@ -90,7 +90,7 @@ it("resolves inherited contour styles and rejects unbounded geometry through the
       "image.png": media
     });
     const files = new Map([["/input.odt", input]]);
-    const result = await runSofficeCli(["--convert-to", "pdf", "/input.odt"], files);
+    const result = await runSofficeCli(["--convert-to", 'pdf:writer_pdf_Export:{"UseLosslessCompression":true}', "/input.odt"], files);
     assert.deepEqual(files.get("/input.odt"), input, name);
     if (!right) {
       assert.equal(result.exitCode, 1, name);
@@ -122,7 +122,7 @@ it("resolves default, inherited and overridden full wrapping through the SDK", a
       "image.png": media
     });
     const files = new Map([["/input.odt", input]]);
-    const result = await runSofficeCli(["--convert-to", "pdf", "/input.odt"], files);
+    const result = await runSofficeCli(["--convert-to", 'pdf:writer_pdf_Export:{"UseLosslessCompression":true}', "/input.odt"], files);
     assert.equal(result.exitCode, 0, result.stderr);
     assert.deepEqual(files.get("/input.odt"), input);
     const glyphs = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs;

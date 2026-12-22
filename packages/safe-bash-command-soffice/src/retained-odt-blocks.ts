@@ -562,6 +562,11 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           noteEnd = note.end; break;
         }
       }
+      if (token.kind === "start-name" && ["alphabetical-index-mark", "alphabetical-index-mark-start", "alphabetical-index-mark-end"].includes(await index.name(token.range))) {
+        // Index marks have no ink, but end Writer's current text portion.
+        if (!hidden) portionStart = length;
+        continue;
+      }
       if (token.kind === "start-name" && ["bookmark", "bookmark-start"].includes(await index.name(token.range))) {
         for await (const mark of index.elements(at, end, ["bookmark", "bookmark-start"], true, true)) {
           const name = await index.attribute(mark, "name");

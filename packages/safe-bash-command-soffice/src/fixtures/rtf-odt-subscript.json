@@ -1,0 +1,136 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 WASM",
+  "wrapperGitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "plain",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "2e7016ccfd17e9f8627a43bfdeba5bfc34b944f7b583ddf2abe669c52e564ae3",
+      "odtSHA256": "fc428eff1bd74f7e3e4192c9e4b3fdf2dded72cf9f0d8a770df2b6f4d1471cd4",
+      "paragraphs": [
+        [
+          {
+            "text": "BEFORE SAMPLE AFTER.",
+            "position": "0% 100%",
+            "size": "12pt"
+          }
+        ],
+        [
+          {
+            "text": "SECOND.",
+            "position": "0% 100%",
+            "size": "12pt"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "subscript-on",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\sub BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "c215e92cbf20625b1071263ed9e0910dff207fa511b3dc2d78b9bbbd8e9a5ee0",
+      "odtSHA256": "6f584dedb960d7303122e12f08f919ad04abbd7d6ff04ec07fdc6d6c3ef0d8b4",
+      "paragraphs": [
+        [
+          {
+            "text": "BEFORE SAMPLE AFTER.",
+            "position": "sub 58%",
+            "size": "12pt"
+          }
+        ],
+        [
+          {
+            "text": "SECOND.",
+            "position": "0% 100%",
+            "size": "12pt"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "subscript-off",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\nosupersub BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "f2b4ac531983c5077affb18b8b651af153c8c9e1e37c8c160d82fae5147f3373",
+      "odtSHA256": "aaf55e56ddf49ec73adc4ee6fc4d534c58f2f02b59fd8a32fc3031936afb5873",
+      "paragraphs": [
+        [
+          {
+            "text": "BEFORE SAMPLE AFTER.",
+            "position": "0% 100%",
+            "size": "12pt"
+          }
+        ],
+        [
+          {
+            "text": "SECOND.",
+            "position": "0% 100%",
+            "size": "12pt"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "subscript-mixed-on",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE {\\sub SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "dc17b7ab6c53866e3a42cea77d3e294861bbf456f95b702a6bf87f2d9c978261",
+      "odtSHA256": "5503d4f8b4f149f7e4d3ccd98676a74f136d4fd23a08fdfabe85c85906be63a4",
+      "paragraphs": [
+        [
+          {
+            "text": "BEFORE ",
+            "position": "0% 100%",
+            "size": "12pt"
+          },
+          {
+            "text": "SAMPLE",
+            "position": "sub 58%",
+            "size": "12pt"
+          },
+          {
+            "text": " AFTER.",
+            "position": "0% 100%",
+            "size": "12pt"
+          }
+        ],
+        [
+          {
+            "text": "SECOND.",
+            "position": "0% 100%",
+            "size": "12pt"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "subscript-mixed-off",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\sub BEFORE {\\nosupersub SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "0de8d0a1d7c51ed6555b681cfb6dccaf331d1009d421d69e61da1bb725f46013",
+      "odtSHA256": "44abbc9d2c235d0c0615a8123975bba081bf09fb63d8299449575f4e35923e44",
+      "paragraphs": [
+        [
+          {
+            "text": "BEFORE ",
+            "position": "sub 58%",
+            "size": "12pt"
+          },
+          {
+            "text": "SAMPLE",
+            "position": "0% 100%",
+            "size": "12pt"
+          },
+          {
+            "text": " AFTER.",
+            "position": "sub 58%",
+            "size": "12pt"
+          }
+        ],
+        [
+          {
+            "text": "SECOND.",
+            "position": "0% 100%",
+            "size": "12pt"
+          }
+        ]
+      ]
+    }
+  ]
+}

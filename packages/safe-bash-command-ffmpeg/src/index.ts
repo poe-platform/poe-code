@@ -577,6 +577,15 @@ function serializeLimitedOutput(
   document: MediaDocument, plugin: MediaAstPlugin,
   options: Parameters<MediaAstPlugin["serialize"]>[1], fileSize: number | undefined
 ): Uint8Array {
+  if (plugin.id === "mp3" && options?.audioCodec !== "copy" && options?.id3v2Version !== 0 && options?.metadata?.encoder) {
+    // Check the added muxer frame before the serializer allocates its ID3 bytes.
+    // The serializer accounts for the full header and encoded payload afterwards.
+    const encoder = options.metadata.encoder;
+    const headerBytes = 10 + 10 + 1 + (options.id3v2Version === 3 ? 2 + encoder.length * 2 : encoder.length);
+    options.budget?.checkOutputBytes(headerBytes);
+    options.budget?.allocateMemory(headerBytes);
+    options.budget?.releaseMemory(headerBytes);
+  }
   if (plugin.id === "y4m" && options?.videoCodec !== "copy") {
     // Y4M encoders write an unspecified SAR as 0:0; filters use 0:1.
     document = { ...document, tracks: document.tracks.map(track => track.type !== "video" ? track : {
@@ -11851,7 +11860,7 @@ export function evalSyncFfmpeg(
       genre: metadata.genre ?? sourceMetadata.genre,
       trackNumber: metadata.track ?? (outPlugin?.id === "flac" ? metadata.tracknumber : undefined) ?? sourceMetadata.trackNumber,
       discNumber: metadata.disc ?? (outPlugin?.id === "flac" ? metadata.discnumber : undefined) ?? sourceMetadata.discNumber,
-      encoder: (outPlugin?.id === "ffmetadata" || outPlugin?.id === "wav" || outPlugin?.id === "flac" || outPlugin?.id === "caf" || outPlugin?.id === "lrc") ? (outputBitexact ? undefined : "Lavf61.7.100") : metadata.encoder ?? sourceMetadata.encoder,
+      encoder: (outPlugin?.id === "ffmetadata" || outPlugin?.id === "wav" || outPlugin?.id === "flac" || outPlugin?.id === "caf" || outPlugin?.id === "lrc" || (outPlugin?.id === "mp3" && audioCodec !== "copy")) ? (outputBitexact ? undefined : "Lavf61.7.100") : metadata.encoder ?? sourceMetadata.encoder,
     };
     if (outPlugin?.id === "flac") {
       metaTags = { ...metaTags, custom: {
@@ -24623,7 +24632,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               genre: metadata.genre ?? sourceMetadata.genre,
               trackNumber: metadata.track ?? (outPlugin?.id === "flac" ? metadata.tracknumber : undefined) ?? sourceMetadata.trackNumber,
               discNumber: metadata.disc ?? (outPlugin?.id === "flac" ? metadata.discnumber : undefined) ?? sourceMetadata.discNumber,
-              encoder: (outPlugin?.id === "ffmetadata" || outPlugin?.id === "wav" || outPlugin?.id === "flac" || outPlugin?.id === "caf" || outPlugin?.id === "lrc") ? (outputBitexact ? undefined : "Lavf61.7.100") : metadata.encoder ?? sourceMetadata.encoder
+              encoder: (outPlugin?.id === "ffmetadata" || outPlugin?.id === "wav" || outPlugin?.id === "flac" || outPlugin?.id === "caf" || outPlugin?.id === "lrc" || (outPlugin?.id === "mp3" && audioCodec !== "copy")) ? (outputBitexact ? undefined : "Lavf61.7.100") : metadata.encoder ?? sourceMetadata.encoder
             };
             if (outPlugin?.id === "flac") {
               metaTags = { ...metaTags, custom: {

@@ -1,3 +1,66 @@
+mod compgen;
+
+const SHELL_KEYWORDS: &[&str] = &[
+    "if", "then", "else", "elif", "fi", "case", "esac", "for", "select", "while", "until",
+    "do", "done", "in", "function", "time", "{", "}", "!", "[[", "]]", "coproc",
+];
+
+const SHELL_BUILTINS: &[&str] = &[
+    ":",
+    "true",
+    "false",
+    "cd",
+    "pwd",
+    "pushd",
+    "popd",
+    "dirs",
+    "echo",
+    "printf",
+    "test",
+    "[",
+    "read",
+    "mapfile",
+    "readarray",
+    "getopts",
+    "set",
+    "shopt",
+    "shift",
+    "export",
+    "local",
+    "readonly",
+    "declare",
+    "typeset",
+    "unset",
+    "trap",
+    "eval",
+    "source",
+    ".",
+    "exec",
+    "command",
+    "builtin",
+    "type",
+    "hash",
+    "umask",
+    "ulimit",
+    "let",
+    "exit",
+    "return",
+    "break",
+    "continue",
+    "wait",
+    "kill",
+    "jobs",
+    "disown",
+    "alias",
+    "unalias",
+    "caller",
+    "print",
+    "functions",
+    "setopt",
+    "unsetopt",
+    "compgen",
+];
+
 use crate::commands::integrations::IntegrationStates;
 pub use super::file::ShellFile;
 use crate::vfs::fuse::{FuseAccess, FuseCreateFlag, FuseEntry, FuseFileSystem, FuseInode, FuseMutationOptions, FuseOpenOptions, FuseOptions, FuseWriteOperation};
@@ -6470,6 +6533,7 @@ impl<'a> EvalState<'a> {
                 self.env.remove("\0command_default_path__");
                 return res;
             }
+            "compgen" => return self.builtin_compgen(args, stdin),
             "caller" => {
                 return Ok(self.builtin_caller(args));
             }
@@ -7394,87 +7458,11 @@ impl<'a> EvalState<'a> {
     }
 
     fn is_shell_builtin_name(target: &str) -> bool {
-        matches!(
-            target,
-            ":" | "true"
-                | "false"
-                | "cd"
-                | "pwd"
-                | "pushd"
-                | "popd"
-                | "dirs"
-                | "echo"
-                | "printf"
-                | "test"
-                | "["
-                | "read"
-                | "mapfile"
-                | "readarray"
-                | "getopts"
-                | "set"
-                | "shopt"
-                | "shift"
-                | "export"
-                | "local"
-                | "readonly"
-                | "declare"
-                | "typeset"
-                | "unset"
-                | "trap"
-                | "eval"
-                | "source"
-                | "."
-                | "exec"
-                | "command"
-                | "builtin"
-                | "type"
-                | "hash"
-                | "umask"
-                | "ulimit"
-                | "let"
-                | "exit"
-                | "return"
-                | "break"
-                | "continue"
-                | "wait"
-                | "kill"
-                | "jobs"
-                | "disown"
-                | "alias"
-                | "unalias"
-                | "caller"
-                | "print"
-                | "functions"
-                | "setopt"
-                | "unsetopt"
-        )
+        SHELL_BUILTINS.contains(&target)
     }
 
     fn is_shell_keyword(target: &str) -> bool {
-        matches!(
-            target,
-            "if" | "then"
-                | "else"
-                | "elif"
-                | "fi"
-                | "for"
-                | "while"
-                | "until"
-                | "do"
-                | "done"
-                | "case"
-                | "esac"
-                | "in"
-                | "function"
-                | "{"
-                | "}"
-                | "!"
-                | "[["
-                | "]]"
-                | "time"
-                | "select"
-                | "coproc"
-        )
+        SHELL_KEYWORDS.contains(&target)
     }
 
     fn is_implemented_builtin_name(target: &str) -> bool {
@@ -14088,6 +14076,15 @@ impl<'a> EvalState<'a> {
             &mut segments,
         )?;
 
+        self.expand_word_segments(segments, split_and_glob, true)
+    }
+
+    fn expand_word_segments(
+        &mut self,
+        segments: Vec<WordSeg>,
+        split_fields: bool,
+        pathname_expansion: bool,
+    ) -> Result<Vec<String>, EvalError> {
         let total_exp_bytes: usize = segments
             .iter()
             .map(|seg| match seg {
@@ -14102,7 +14099,7 @@ impl<'a> EvalState<'a> {
             )));
         }
 
-        if !split_and_glob {
+        if !split_fields {
             let mut s = String::new();
             for seg in segments {
                 match seg {
@@ -14243,7 +14240,7 @@ impl<'a> EvalState<'a> {
         }
         fields.retain(|f| f.present);
 
-        if self
+        if !pathname_expansion || self
             .env
             .get("\0set_noglob")
             .map(|v| v == "1")

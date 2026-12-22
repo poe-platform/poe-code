@@ -4393,6 +4393,7 @@ pub fn expand_globs_in_word_with_projection(
     let root_prefix = if is_abs { "/" } else { "" };
 
     let mut matched = Vec::new();
+    let mut matched_bytes = 0;
     let mut visited = BTreeSet::new();
     expand_glob_segments(
         &segments,
@@ -4409,6 +4410,7 @@ pub fn expand_globs_in_word_with_projection(
         want_dir,
         &mut visited,
         &mut matched,
+        &mut matched_bytes,
     );
     if has_globignore && !matched.is_empty() {
         let ignore_pats: Vec<&str> = globignore_raw
@@ -4437,6 +4439,17 @@ pub fn expand_globs_in_word_with_projection(
     }
 }
 
+fn push_glob_match(matched: &mut Vec<String>, bytes: &mut usize, budget: &ExecutionBudget, name: String) {
+    if matched.len() >= budget.limits.max_expansion_fields {
+        budget.record_exceeded(crate::ShellLimits::limit_error("maxExpansionFields", budget.limits.max_expansion_fields));
+    } else if name.len() > budget.limits.max_expansion_bytes.saturating_sub(*bytes) {
+        budget.record_exceeded(crate::ShellLimits::limit_error("maxExpansionBytes", budget.limits.max_expansion_bytes));
+    } else {
+        *bytes += name.len();
+        matched.push(name);
+    }
+}
+
 fn expand_glob_segments(
     segments: &[&str],
     seg_idx: usize,
@@ -4452,8 +4465,9 @@ fn expand_glob_segments(
     want_dir: bool,
     visited: &mut BTreeSet<(usize, String)>,
     matched: &mut Vec<String>,
+    matched_bytes: &mut usize,
 ) {
-    if seg_idx >= segments.len() {
+    if budget.check_cancelled().is_err() || seg_idx >= segments.len() {
         return;
     }
     let seg = segments[seg_idx];
@@ -4462,7 +4476,11 @@ fn expand_glob_segments(
     let list_names = |path: &str| -> Result<Vec<String>, String> {
         let dir = read_fuse_directory(fs, &stream_string_to_bytes(path), &FuseReadDirectoryOptions {
             resolution: budget.fuse_path_options(path)?,
+            max_bytes: Some(budget.limits.max_expansion_bytes),
             ..Default::default()
+        }).map_err(|error| {
+            if ["ENOENT", "ENOTDIR", "EACCES"].iter().any(|code| error.starts_with(code)) { error }
+            else { budget.record_exceeded(error) }
         })?;
         Ok(dir.into_iter().map(|entry| bytes_to_stream_string(&entry.name)).collect())
     };
@@ -4486,6 +4504,7 @@ fn expand_glob_segments(
                 want_dir,
                 visited,
                 matched,
+                matched_bytes,
             );
         } else if !cur_prefix.is_empty() {
             let has_wildcard_before = segments[..seg_idx].iter().any(|s| {
@@ -4494,15 +4513,16 @@ fn expand_glob_segments(
                     || (nocaseglob && *s != "." && *s != "..")
             });
             if cur_prefix == "/" {
-                matched.push("/".to_string());
+                push_glob_match(matched, matched_bytes, budget, "/".to_string());
             } else if !has_wildcard_before || want_dir {
-                matched.push(format!("{cur_prefix}/"));
+                push_glob_match(matched, matched_bytes, budget, format!("{cur_prefix}/"));
             } else {
-                matched.push(cur_prefix.to_string());
+                push_glob_match(matched, matched_bytes, budget, cur_prefix.to_string());
             }
         }
         let mut directories = vec![(cur_dir.to_owned(), cur_prefix.to_owned())];
         while let Some((directory, prefix)) = directories.pop() {
+            if budget.check_cancelled().is_err() { return; }
             if !visited.insert((seg_idx, prefix.clone())) {
                 continue;
             }
@@ -4510,6 +4530,7 @@ fn expand_glob_segments(
                 continue;
             };
             for entry in entries {
+                if budget.check_cancelled().is_err() { return; }
                 if entry == "." || entry == ".." || (entry.starts_with('.') && !dotglob) {
                     continue;
                 }
@@ -4525,7 +4546,7 @@ fn expand_glob_segments(
                 let directory = stat.kind == crate::vfs::VfsEntryKind::Directory;
                 if is_last {
                     if !want_dir || shell_stat(fs, budget, &child_dir, true).is_ok_and(|s| s.kind == VfsEntryKind::Directory) {
-                        matched.push(if want_dir {
+                        push_glob_match(matched, matched_bytes, budget, if want_dir {
                             format!("{child_prefix}/")
                         } else {
                             child_prefix.clone()
@@ -4549,6 +4570,7 @@ fn expand_glob_segments(
                         want_dir,
                         visited,
                         matched,
+                        matched_bytes,
                     );
                 }
                 if directory {
@@ -4572,10 +4594,10 @@ fn expand_glob_segments(
         if is_last {
             if want_dir {
                 if shell_stat(fs, budget, &next_dir, true).is_ok_and(|s| s.kind == VfsEntryKind::Directory) {
-                    matched.push(format!("{next_prefix}/"));
+                    push_glob_match(matched, matched_bytes, budget, format!("{next_prefix}/"));
                 }
             } else if shell_stat(fs, budget, &next_dir, false).is_ok() {
-                matched.push(next_prefix);
+                push_glob_match(matched, matched_bytes, budget, next_prefix);
             }
         } else if shell_stat(fs, budget, &next_dir, true).is_ok_and(|s| s.kind == VfsEntryKind::Directory) {
             expand_glob_segments(
@@ -4593,6 +4615,7 @@ fn expand_glob_segments(
                 want_dir,
                 visited,
                 matched,
+                matched_bytes,
             );
         }
         return;
@@ -4605,6 +4628,7 @@ fn expand_glob_segments(
     if !globskipdots { entries.extend([".".into(), "..".into()]); }
     entries.sort();
     for entry in entries {
+        if budget.check_cancelled().is_err() { return; }
         let special_dot = entry == "." || entry == "..";
         if !special_dot && entry.starts_with('.') && !seg.starts_with('.') && !seg.starts_with("\\.") && !dotglob {
             continue;
@@ -4624,10 +4648,10 @@ fn expand_glob_segments(
             if is_last {
                 if want_dir {
                     if shell_stat(fs, budget, &child_dir, true).is_ok_and(|s| s.kind == VfsEntryKind::Directory) {
-                        matched.push(format!("{child_prefix}/"));
+                        push_glob_match(matched, matched_bytes, budget, format!("{child_prefix}/"));
                     }
                 } else if shell_stat(fs, budget, &child_dir, false).is_ok() {
-                    matched.push(child_prefix);
+                    push_glob_match(matched, matched_bytes, budget, child_prefix);
                 }
             } else if shell_stat(fs, budget, &child_dir, true).is_ok_and(|s| s.kind == VfsEntryKind::Directory) {
                 expand_glob_segments(
@@ -4645,6 +4669,7 @@ fn expand_glob_segments(
                     want_dir,
                     visited,
                     matched,
+                    matched_bytes,
                 );
             }
         }

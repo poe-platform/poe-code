@@ -277,6 +277,7 @@ fn is_pure_shell_builtin(name: &str) -> bool {
             | "exec"
             | "type"
             | "command"
+            | "compgen"
             | "builtin"
             | "let"
             | "trap"
@@ -295,268 +296,271 @@ fn is_pure_shell_builtin(name: &str) -> bool {
     )
 }
 
+pub(crate) const KNOWN_COMMAND_NAMES: &[&str] = &[
+    ":",
+    "true",
+    "false",
+    "pwd",
+    "cd",
+    "echo",
+    "printf",
+    "export",
+    "unset",
+    "test",
+    "[",
+    "[[",
+    "read",
+    "set",
+    "shift",
+    "local",
+    "declare",
+    "typeset",
+    "readonly",
+    "return",
+    "exit",
+    "break",
+    "continue",
+    "eval",
+    "source",
+    ".",
+    "type",
+    "command",
+    "builtin",
+    "let",
+    "trap",
+    "getopts",
+    "alias",
+    "unalias",
+    "hash",
+    "umask",
+    "wait",
+    "jobs",
+    "cat",
+    "head",
+    "tail",
+    "wc",
+    "sort",
+    "uniq",
+    "cut",
+    "tr",
+    "nl",
+    "tac",
+    "rev",
+    "paste",
+    "comm",
+    "tsort",
+    "truncate",
+    "expand",
+    "unexpand",
+    "tee",
+    "sponge",
+    "seq",
+    "yes",
+    "basename",
+    "dirname",
+    "env",
+    "printenv",
+    "envsubst",
+    "expr",
+    "bc",
+    "numfmt",
+    "uname",
+    "whoami",
+    "hostname",
+    "nproc",
+    "id",
+    "sleep",
+    "factor",
+    "fold",
+    "fmt",
+    "column",
+    "shuf",
+    "split",
+    "ls",
+    "mkdir",
+    "trash-put",
+    "trash-list",
+    "trash-restore",
+    "rmdir",
+    "rm",
+    "cp",
+    "mv",
+    "touch",
+    "ln",
+    "readlink",
+    "realpath",
+    "chmod",
+    "stat",
+    "du",
+    "df",
+    "mktemp",
+    "tree",
+    "file",
+    "grep",
+    "zgrep",
+    "egrep",
+    "fgrep",
+    "rgrep",
+    "wdiff",
+    "openssl",
+    "gpg",
+    "mdq",
+    "rg",
+    "find",
+    "fd",
+    "xargs",
+    "which",
+    "sed",
+    "awk",
+    "diff",
+    "patch",
+    "apply_patch",
+    "apply-patch",
+    "cmp",
+    "jq",
+    "yq",
+    "join",
+    "getopt",
+    "dos2unix",
+    "unix2dos",
+    "timeout",
+    "stdbuf",
+    "col",
+    "disown",
+    "kill",
+    "csvcut",
+    "csvgrep",
+    "csvstat",
+    "csvsort",
+    "csvstack",
+    "csvjoin",
+    "csvjson",
+    "in2csv",
+    "csvformat",
+    "csvlook",
+    "csvsql",
+    "sql2csv",
+    "csvclean",
+    "xq",
+    "xan",
+    "xmllint",
+    "htmlq",
+    "unrtf",
+    "pandoc",
+    "ssconvert",
+    "ast-grep",
+    "sg",
+    "caller",
+    "sqlite3",
+    "tar",
+    "gzip",
+    "gunzip",
+    "zcat",
+    "bzip2",
+    "bunzip2",
+    "bzcat",
+    "xz",
+    "unxz",
+    "xzcat",
+    "lzma",
+    "unlzma",
+    "lzcat",
+    "zstd",
+    "unzstd",
+    "zstdcat",
+    "zip",
+    "unzip",
+    "sha256sum",
+    "sha224sum",
+    "sha384sum",
+    "sha512sum",
+    "sha1sum",
+    "md5sum",
+    "cksum",
+    "base64",
+    "base32",
+    "basenc",
+    "xxd",
+    "strings",
+    "od",
+    "hexdump",
+    "hd",
+    "iconv",
+    "csplit",
+    "pr",
+    "date",
+    "cal",
+    "getconf",
+    "locale",
+    "less",
+    "more",
+    "pathchk",
+    "dd",
+    "install",
+    "gawk",
+    "mawk",
+    "diff3",
+    "html-to-markdown",
+    "mmdc",
+    "sha256",
+    "sha224",
+    "sha384",
+    "sha512",
+    "sha1",
+    "md5",
+    "b2sum",
+    "blake2b",
+    "ffmpeg",
+    "ffprobe",
+    "soffice",
+    "libreoffice",
+    "wkhtmltopdf",
+    "pdfunite",
+    "pdfseparate",
+    "qpdf",
+    "pdftk",
+    "pdfinfo",
+    "pdffonts",
+    "pdfdetach",
+    "pdftotext",
+    "pdftohtml",
+    "pdftoppm",
+    "pdftocairo",
+    "pdfimages",
+    "diffpdf",
+    "pdfdiff",
+    "svgo",
+    "rsvg-convert",
+    "sox",
+    "soxi",
+    "qrencode",
+    "ssh",
+    "ssh-keygen",
+    "magick",
+    "convert",
+    "mogrify",
+    "composite",
+    "montage",
+    "compare",
+    "sips",
+    "exiftool",
+    "identify",
+    "csvpy",
+    "dot",
+    "gh",
+    "ncal",
+    "neato",
+    "op",
+    "tomlq",
+    "compgen",
+];
+
 pub fn is_known_command(name: &str) -> bool {
     #[cfg(not(target_arch = "wasm32"))]
     if matches!(name, "python" | "python3") {
         return std::env::var("SAFE_BASH_PYODIDE_MODULE_URL").is_ok_and(|value| !value.is_empty());
     }
-    matches!(
-        name,
-        ":" | "true"
-            | "false"
-            | "pwd"
-            | "cd"
-            | "echo"
-            | "printf"
-            | "export"
-            | "unset"
-            | "test"
-            | "["
-            | "[["
-            | "read"
-            | "set"
-            | "shift"
-            | "local"
-            | "declare"
-            | "typeset"
-            | "readonly"
-            | "return"
-            | "exit"
-            | "break"
-            | "continue"
-            | "eval"
-            | "source"
-            | "."
-            | "type"
-            | "command"
-            | "builtin"
-            | "let"
-            | "trap"
-            | "getopts"
-            | "alias"
-            | "unalias"
-            | "hash"
-            | "umask"
-            | "wait"
-            | "jobs"
-            | "cat"
-            | "head"
-            | "tail"
-            | "wc"
-            | "sort"
-            | "uniq"
-            | "cut"
-            | "tr"
-            | "nl"
-            | "tac"
-            | "rev"
-            | "paste"
-            | "comm"
-            | "tsort"
-            | "truncate"
-            | "expand"
-            | "unexpand"
-            | "tee"
-            | "sponge"
-            | "seq"
-            | "yes"
-            | "basename"
-            | "dirname"
-            | "env"
-            | "printenv"
-            | "envsubst"
-            | "expr"
-            | "bc"
-            | "numfmt"
-            | "uname"
-            | "whoami"
-            | "hostname"
-            | "nproc"
-            | "id"
-            | "sleep"
-            | "factor"
-            | "fold"
-            | "fmt"
-            | "column"
-            | "shuf"
-            | "split"
-            | "ls"
-            | "mkdir"
-            | "trash-put"
-            | "trash-list"
-            | "trash-restore"
-            | "rmdir"
-            | "rm"
-            | "cp"
-            | "mv"
-            | "touch"
-            | "ln"
-            | "readlink"
-            | "realpath"
-            | "chmod"
-            | "stat"
-            | "du"
-            | "df"
-            | "mktemp"
-            | "tree"
-            | "file"
-            | "grep"
-            | "zgrep"
-            | "egrep"
-            | "fgrep"
-            | "rgrep"
-            | "wdiff"
-            | "openssl"
-            | "gpg"
-            | "mdq"
-            | "rg"
-            | "find"
-            | "fd"
-            | "xargs"
-            | "which"
-            | "sed"
-            | "awk"
-            | "diff"
-            | "patch"
-            | "apply_patch"
-            | "apply-patch"
-            | "cmp"
-            | "jq"
-            | "yq"
-            | "join"
-            | "getopt"
-            | "dos2unix"
-            | "unix2dos"
-            | "timeout"
-            | "stdbuf"
-            | "col"
-            | "disown"
-            | "kill"
-            | "csvcut"
-            | "csvgrep"
-            | "csvstat"
-            | "csvsort"
-            | "csvstack"
-            | "csvjoin"
-            | "csvjson"
-            | "in2csv"
-            | "csvformat"
-            | "csvlook"
-            | "csvsql"
-            | "sql2csv"
-            | "csvclean"
-            | "xq"
-            | "xan"
-            | "xmllint"
-            | "htmlq"
-            | "unrtf"
-            | "pandoc"
-            | "ssconvert"
-            | "ast-grep"
-            | "sg"
-            | "caller"
-            | "sqlite3"
-            | "tar"
-            | "gzip"
-            | "gunzip"
-            | "zcat"
-            | "bzip2"
-            | "bunzip2"
-            | "bzcat"
-            | "xz"
-            | "unxz"
-            | "xzcat"
-            | "lzma"
-            | "unlzma"
-            | "lzcat"
-            | "zstd"
-            | "unzstd"
-            | "zstdcat"
-            | "zip"
-            | "unzip"
-            | "sha256sum"
-            | "sha224sum"
-            | "sha384sum"
-            | "sha512sum"
-            | "sha1sum"
-            | "md5sum"
-            | "cksum"
-            | "base64"
-            | "base32"
-            | "basenc"
-            | "xxd"
-            | "strings"
-            | "od"
-            | "hexdump"
-            | "hd"
-            | "iconv"
-            | "csplit"
-            | "pr"
-            | "date"
-            | "cal"
-            | "getconf"
-            | "locale"
-            | "less"
-            | "more"
-            | "pathchk"
-            | "dd"
-            | "install"
-            | "gawk"
-            | "mawk"
-            | "diff3"
-            | "html-to-markdown"
-            | "mmdc"
-            | "sha256"
-            | "sha224"
-            | "sha384"
-            | "sha512"
-            | "sha1"
-            | "md5"
-            | "b2sum"
-            | "blake2b"
-            | "ffmpeg"
-            | "ffprobe"
-            | "soffice"
-            | "libreoffice"
-            | "wkhtmltopdf"
-            | "pdfunite"
-            | "pdfseparate"
-            | "qpdf"
-            | "pdftk"
-            | "pdfinfo"
-            | "pdffonts"
-            | "pdfdetach"
-            | "pdftotext"
-            | "pdftohtml"
-            | "pdftoppm"
-            | "pdftocairo"
-            | "pdfimages"
-            | "diffpdf"
-            | "pdfdiff"
-            | "svgo"
-            | "rsvg-convert"
-            | "sox"
-            | "soxi"
-            | "qrencode"
-            | "ssh"
-            | "ssh-keygen"
-            | "magick"
-            | "convert"
-            | "mogrify"
-            | "composite"
-            | "montage"
-            | "compare"
-            | "sips"
-            | "exiftool"
-            | "identify"
-            | "csvpy"
-            | "dot"
-            | "gh"
-            | "ncal"
-            | "neato"
-            | "op"
-            | "tomlq"
-    )
+    KNOWN_COMMAND_NAMES.contains(&name)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

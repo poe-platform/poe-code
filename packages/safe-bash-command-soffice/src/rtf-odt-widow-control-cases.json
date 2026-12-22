@@ -1,0 +1,1056 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 WASM",
+  "wrapper": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "plain",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\widctlpar Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega.\\par\\pard\\plain\\f0\\fs24\\kerning0 END.\\par}",
+      "inputSHA256": "c4ead98b7bfa49ae2c39272b07832799230d742d04be53588b21d03feac38a13",
+      "referenceSHA256": "8704e91d70ebbedfa66feba82f37316e28f885e9059b129ff5bcec2234a05122",
+      "paragraphs": [
+        "Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega.",
+        "END."
+      ],
+      "counts": [
+        {
+          "widows": "2",
+          "orphans": "2"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        }
+      ]
+    },
+    {
+      "name": "widows-off-loose",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 FILL 01.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 02.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 03.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 04.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 05.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 06.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 07.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 08.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 09.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 10.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 11.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 12.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 13.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 14.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 15.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 16.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 17.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 18.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 19.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 20.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 21.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 22.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 23.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 24.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 25.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 26.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 27.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 28.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 29.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 30.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 31.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 32.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 33.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 34.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 35.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 36.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 37.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 38.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 39.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 40.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 41.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 42.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 43.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 44.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 45.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 46.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 47.\\par\\pard\\plain\\f0\\fs24\\kerning0\\nowidctlpar Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega.\\par\\pard\\plain\\f0\\fs24\\kerning0 END.\\par}",
+      "inputSHA256": "b77c772918cd2f0f878de5232491d929b04f034a7e9f41ab03e668a7b5741835",
+      "referenceSHA256": "22721d615470372464e3da3091dc6ce68cd393f4c522a0fca87c1365cb7ecb4b",
+      "paragraphs": [
+        "FILL 01.",
+        "FILL 02.",
+        "FILL 03.",
+        "FILL 04.",
+        "FILL 05.",
+        "FILL 06.",
+        "FILL 07.",
+        "FILL 08.",
+        "FILL 09.",
+        "FILL 10.",
+        "FILL 11.",
+        "FILL 12.",
+        "FILL 13.",
+        "FILL 14.",
+        "FILL 15.",
+        "FILL 16.",
+        "FILL 17.",
+        "FILL 18.",
+        "FILL 19.",
+        "FILL 20.",
+        "FILL 21.",
+        "FILL 22.",
+        "FILL 23.",
+        "FILL 24.",
+        "FILL 25.",
+        "FILL 26.",
+        "FILL 27.",
+        "FILL 28.",
+        "FILL 29.",
+        "FILL 30.",
+        "FILL 31.",
+        "FILL 32.",
+        "FILL 33.",
+        "FILL 34.",
+        "FILL 35.",
+        "FILL 36.",
+        "FILL 37.",
+        "FILL 38.",
+        "FILL 39.",
+        "FILL 40.",
+        "FILL 41.",
+        "FILL 42.",
+        "FILL 43.",
+        "FILL 44.",
+        "FILL 45.",
+        "FILL 46.",
+        "FILL 47.",
+        "Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega.",
+        "END."
+      ],
+      "counts": [
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        }
+      ]
+    },
+    {
+      "name": "widows-off-tight",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 FILL 01.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 02.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 03.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 04.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 05.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 06.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 07.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 08.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 09.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 10.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 11.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 12.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 13.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 14.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 15.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 16.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 17.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 18.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 19.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 20.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 21.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 22.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 23.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 24.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 25.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 26.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 27.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 28.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 29.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 30.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 31.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 32.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 33.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 34.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 35.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 36.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 37.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 38.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 39.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 40.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 41.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 42.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 43.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 44.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 45.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 46.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 47.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 48.\\par\\pard\\plain\\f0\\fs24\\kerning0\\nowidctlpar Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega.\\par\\pard\\plain\\f0\\fs24\\kerning0 END.\\par}",
+      "inputSHA256": "702fa49a9a1a5a982e32209edb4ac5ea471958be07838be4856f814bd0d6d2e9",
+      "referenceSHA256": "c8d75c8617f6d54aad195c73a068024d2fecf378e2ff8b7a035eff962b28a4cd",
+      "paragraphs": [
+        "FILL 01.",
+        "FILL 02.",
+        "FILL 03.",
+        "FILL 04.",
+        "FILL 05.",
+        "FILL 06.",
+        "FILL 07.",
+        "FILL 08.",
+        "FILL 09.",
+        "FILL 10.",
+        "FILL 11.",
+        "FILL 12.",
+        "FILL 13.",
+        "FILL 14.",
+        "FILL 15.",
+        "FILL 16.",
+        "FILL 17.",
+        "FILL 18.",
+        "FILL 19.",
+        "FILL 20.",
+        "FILL 21.",
+        "FILL 22.",
+        "FILL 23.",
+        "FILL 24.",
+        "FILL 25.",
+        "FILL 26.",
+        "FILL 27.",
+        "FILL 28.",
+        "FILL 29.",
+        "FILL 30.",
+        "FILL 31.",
+        "FILL 32.",
+        "FILL 33.",
+        "FILL 34.",
+        "FILL 35.",
+        "FILL 36.",
+        "FILL 37.",
+        "FILL 38.",
+        "FILL 39.",
+        "FILL 40.",
+        "FILL 41.",
+        "FILL 42.",
+        "FILL 43.",
+        "FILL 44.",
+        "FILL 45.",
+        "FILL 46.",
+        "FILL 47.",
+        "FILL 48.",
+        "Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega.",
+        "END."
+      ],
+      "counts": [
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        }
+      ]
+    },
+    {
+      "name": "widows-on-loose",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 FILL 01.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 02.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 03.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 04.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 05.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 06.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 07.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 08.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 09.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 10.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 11.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 12.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 13.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 14.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 15.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 16.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 17.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 18.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 19.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 20.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 21.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 22.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 23.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 24.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 25.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 26.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 27.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 28.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 29.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 30.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 31.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 32.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 33.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 34.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 35.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 36.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 37.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 38.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 39.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 40.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 41.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 42.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 43.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 44.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 45.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 46.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 47.\\par\\pard\\plain\\f0\\fs24\\kerning0\\widctlpar Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega.\\par\\pard\\plain\\f0\\fs24\\kerning0 END.\\par}",
+      "inputSHA256": "949f82ce66fc30a68b56749770f3a9e58c6aad5a0ff1725c0f98cd5d64688d65",
+      "referenceSHA256": "c2716243506a661e72be8f174501731173e400499acbc242bd2eae152c7b819d",
+      "paragraphs": [
+        "FILL 01.",
+        "FILL 02.",
+        "FILL 03.",
+        "FILL 04.",
+        "FILL 05.",
+        "FILL 06.",
+        "FILL 07.",
+        "FILL 08.",
+        "FILL 09.",
+        "FILL 10.",
+        "FILL 11.",
+        "FILL 12.",
+        "FILL 13.",
+        "FILL 14.",
+        "FILL 15.",
+        "FILL 16.",
+        "FILL 17.",
+        "FILL 18.",
+        "FILL 19.",
+        "FILL 20.",
+        "FILL 21.",
+        "FILL 22.",
+        "FILL 23.",
+        "FILL 24.",
+        "FILL 25.",
+        "FILL 26.",
+        "FILL 27.",
+        "FILL 28.",
+        "FILL 29.",
+        "FILL 30.",
+        "FILL 31.",
+        "FILL 32.",
+        "FILL 33.",
+        "FILL 34.",
+        "FILL 35.",
+        "FILL 36.",
+        "FILL 37.",
+        "FILL 38.",
+        "FILL 39.",
+        "FILL 40.",
+        "FILL 41.",
+        "FILL 42.",
+        "FILL 43.",
+        "FILL 44.",
+        "FILL 45.",
+        "FILL 46.",
+        "FILL 47.",
+        "Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega.",
+        "END."
+      ],
+      "counts": [
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "2",
+          "orphans": "2"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        }
+      ]
+    },
+    {
+      "name": "widows-on-tight",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 FILL 01.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 02.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 03.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 04.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 05.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 06.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 07.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 08.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 09.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 10.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 11.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 12.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 13.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 14.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 15.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 16.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 17.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 18.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 19.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 20.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 21.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 22.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 23.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 24.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 25.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 26.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 27.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 28.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 29.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 30.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 31.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 32.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 33.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 34.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 35.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 36.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 37.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 38.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 39.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 40.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 41.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 42.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 43.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 44.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 45.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 46.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 47.\\par\\pard\\plain\\f0\\fs24\\kerning0 FILL 48.\\par\\pard\\plain\\f0\\fs24\\kerning0\\widctlpar Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega.\\par\\pard\\plain\\f0\\fs24\\kerning0 END.\\par}",
+      "inputSHA256": "4a475d836b4ff25617e75b155573db14237abb2b3ff3f12f66b1631fc3e5a942",
+      "referenceSHA256": "03823c4b8c5cd9d1a54f9bce46364ca11f100cc1f0d777f988dfad5198268d55",
+      "paragraphs": [
+        "FILL 01.",
+        "FILL 02.",
+        "FILL 03.",
+        "FILL 04.",
+        "FILL 05.",
+        "FILL 06.",
+        "FILL 07.",
+        "FILL 08.",
+        "FILL 09.",
+        "FILL 10.",
+        "FILL 11.",
+        "FILL 12.",
+        "FILL 13.",
+        "FILL 14.",
+        "FILL 15.",
+        "FILL 16.",
+        "FILL 17.",
+        "FILL 18.",
+        "FILL 19.",
+        "FILL 20.",
+        "FILL 21.",
+        "FILL 22.",
+        "FILL 23.",
+        "FILL 24.",
+        "FILL 25.",
+        "FILL 26.",
+        "FILL 27.",
+        "FILL 28.",
+        "FILL 29.",
+        "FILL 30.",
+        "FILL 31.",
+        "FILL 32.",
+        "FILL 33.",
+        "FILL 34.",
+        "FILL 35.",
+        "FILL 36.",
+        "FILL 37.",
+        "FILL 38.",
+        "FILL 39.",
+        "FILL 40.",
+        "FILL 41.",
+        "FILL 42.",
+        "FILL 43.",
+        "FILL 44.",
+        "FILL 45.",
+        "FILL 46.",
+        "FILL 47.",
+        "FILL 48.",
+        "Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega. Alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega.",
+        "END."
+      ],
+      "counts": [
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        },
+        {
+          "widows": "2",
+          "orphans": "2"
+        },
+        {
+          "widows": "0",
+          "orphans": "0"
+        }
+      ]
+    }
+  ]
+}

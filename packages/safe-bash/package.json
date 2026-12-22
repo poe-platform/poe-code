@@ -2505,7 +2505,7 @@
           }
         },
         "safe-bash-docx-engine": {
-          "version": "0.0.77",
+          "version": "0.0.78",
           "dependencies": {
             "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.2",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
@@ -4920,7 +4920,7 @@
     "safe-bash-command-yq": "npm:@poe-platform/safe-bash-command-yq@0.0.44",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.660.tgz",
     "safe-bash-line-ending-engine": "npm:@poe-platform/safe-bash-line-ending-engine@0.0.53",
-    "safe-bash-docx-engine": "npm:@poe-platform/safe-bash-docx-engine@0.0.77",
+    "safe-bash-docx-engine": "npm:@poe-platform/safe-bash-docx-engine@0.0.78",
     "safe-bash-command-truncate": "npm:@poe-platform/safe-bash-command-truncate@0.0.24",
     "safe-bash-command-base64": "npm:@poe-platform/safe-bash-command-base64@0.0.17",
     "safe-bash-command-xan": "npm:@poe-platform/safe-bash-command-xan@0.0.31",

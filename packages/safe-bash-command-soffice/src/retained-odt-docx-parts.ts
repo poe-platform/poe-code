@@ -153,8 +153,9 @@ export class OdtDocxParts {
           if (!png && !(header[0] === 255 && header[1] === 216 && header[2] === 255)) throw new Error("Unsupported ODT image format");
           const placement = odtImagePlacement(attributes.get("svg:width"), attributes.get("svg:height"), attributes.get("text:anchor-type"), attributes.get("svg:x"), attributes.get("svg:y"));
           const id = ++this.count, cx = Math.round(placement.width * 12700), cy = Math.round(placement.height * 12700);
+          const name = escapeHtmlText(attributes.get("draw:name") ?? `Image ${id}`);
           for (const [field, value] of [resource.position, resource.size, Number(png)].entries()) await this.records.set(BigInt(id * 3 + field), BigInt(value));
-          drawing = `<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="Image ${id}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="Image ${id}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="image${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+          drawing = `<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="${name}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="image${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
         }
         continue;
       }
@@ -164,7 +165,7 @@ export class OdtDocxParts {
       if (token.kind === "end-name" && value === "draw:frame") break;
       if (token.kind === "start-name") image = value === "draw:image";
       if (token.kind === "attribute-name") attribute = value;
-      if (token.kind === "attribute-value" && ["xlink:href", "svg:width", "svg:height", "text:anchor-type", "svg:x", "svg:y"].includes(attribute)) attributes.set(attribute, value);
+      if (token.kind === "attribute-value" && ["draw:name", "xlink:href", "svg:width", "svg:height", "text:anchor-type", "svg:x", "svg:y"].includes(attribute)) attributes.set(attribute, value);
     }
     return drawing;
   }

@@ -1,0 +1,284 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 WASM",
+  "wrapperRevision": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "sourceArchiveSha256": "97cdc544cf305946d45dd9fede3d1736e80e603ac4f23d774687e787114c15a4",
+  "scope": "Authored names agree in wp:docPr and pic:cNvPr. Null means no authored name; generated name spelling is not an oracle requirement. Title and description are outside this fixture expectation.",
+  "cases": [
+    {
+      "file": "odt-docx-picture-metadata-png-plain.odt",
+      "sha256": "a7f334dec1d5b9f583f020260889d4dfbb139b260f55ead155f5412910b91f76",
+      "name": null,
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-picture-metadata-png-name.odt",
+      "sha256": "7f1fe7aaff27dfb9f0428ac300ef5af4630719acc51b909c236dcfd481b3180f",
+      "name": "Quarterly Chart",
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-picture-metadata-png-title.odt",
+      "sha256": "70a9fbf1d0787daac5439c19b5d0897aa961619b0774c880d1be563cdcdbe345",
+      "name": null,
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-picture-metadata-png-description.odt",
+      "sha256": "fec2f81647d779f26290b9f11fc987bef0e021017fc94446786bf65f9cf60ab9",
+      "name": null,
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-picture-metadata-png-all.odt",
+      "sha256": "da0aa29d18991d9d917239cbe34c0fc6f4b0bce039d260642d86820284bd67a2",
+      "name": "Quarterly Chart",
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-picture-metadata-png-escaped.odt",
+      "sha256": "6fc7fa638a3ada5c566a56f5c5a2dc319ef52468be96dd3c95ce64006e0bf0a5",
+      "name": "Chart & \"Q1\" <2026> café",
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-picture-metadata-jpeg-plain.odt",
+      "sha256": "54d41a5ceec24eb055dd10a4ccc0d713d88e62e740b0d182c41fd5d3fbd27417",
+      "name": null,
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-picture-metadata-jpeg-name.odt",
+      "sha256": "f001aaecbf88fb7e3f8ac3b034bda040d5701fdd239e5a93e140454ba1e2feb8",
+      "name": "Quarterly Chart",
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-picture-metadata-jpeg-title.odt",
+      "sha256": "e4620f55d1b98c208a4c8f372db95402df322d9a18a61be6640f7ef090ffbb63",
+      "name": null,
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-picture-metadata-jpeg-description.odt",
+      "sha256": "3c1a7e76a1bcc7f1b9c5462ecd21b91fdbdb77ec92a75b2843c6d8cb6c778ac9",
+      "name": null,
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-picture-metadata-jpeg-all.odt",
+      "sha256": "3d2eae99b66eadae42f0d5288ad6a542a1f8a13dae1d2a99f0935be426dede3f",
+      "name": "Quarterly Chart",
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-docx-picture-metadata-jpeg-escaped.odt",
+      "sha256": "77fbeb6c041f51908ae1c96db61d71af244ea72f9af807e318bc655c7c38237e",
+      "name": "Chart & \"Q1\" <2026> café",
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    }
+  ]
+}

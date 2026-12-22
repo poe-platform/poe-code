@@ -1,0 +1,112 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 WASM",
+  "wrapperRevision": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "sourceArchiveSha256": "ca2b8fca92b4232b1feb1cd432bd1e4528f4f1da465642ce310579e1aa986d89",
+  "scope": "Direct ODT PDF text flow relative to each renderer's no-picture control. Page assignment belongs to a separate fix.",
+  "cases": [
+    {
+      "file": "png-page.odt",
+      "inputSha256": "52f25a257181a31c5a6c12abeb728e4fc154102f8e75d131ee2552e6a20be7fa",
+      "pdfSha256": "eecdcae385097dbdbc0833c18a76476b499653603c2c58f1919a2fcbb0b03521",
+      "pages": 2,
+      "text": [
+        "Alpha Gamma Body marker",
+        "Second page marker"
+      ],
+      "x": 144,
+      "y": 108,
+      "baselineDelta": 0
+    },
+    {
+      "file": "png-page-offset.odt",
+      "inputSha256": "6e4bf51e84c52a77b74d0208657032c34761f6f5a5a163cd09d8802d6d428134",
+      "pdfSha256": "9d9ac8fc50e45fa8492bfb36077936ecaf4a12254e85e68c5c5c84ca90ac8022",
+      "pages": 2,
+      "text": [
+        "Alpha Gamma Body marker",
+        "Second page marker"
+      ],
+      "x": 216,
+      "y": 180,
+      "baselineDelta": 0
+    },
+    {
+      "file": "png-page2.odt",
+      "inputSha256": "da1d50473b9d7c2010b2621b6833948ee6b854d5472ff3055e691f927ed93bb3",
+      "pdfSha256": "bcb858ad64e2fc970301197a4dcd1dc27358ebef8165499e37fd290e799bb668",
+      "pages": 2,
+      "text": [
+        "Alpha Gamma Body marker",
+        "Second page marker"
+      ],
+      "x": 144,
+      "y": 108,
+      "baselineDelta": 0
+    },
+    {
+      "file": "png-page-alone.odt",
+      "inputSha256": "49b98e6aaf7a2b7cb7a2e5732caf0e0ab7a506b5789c32a7b5bc935d51d5da9d",
+      "pdfSha256": "eb8140153eb5a32d0dd71ce5d9247465c6a4afd09db10dca1ab94dabfc5344eb",
+      "pages": 2,
+      "text": [
+        "Gamma Body marker",
+        "Second page marker"
+      ],
+      "x": 144,
+      "y": 108,
+      "baselineDelta": 0
+    },
+    {
+      "file": "jpeg-page.odt",
+      "inputSha256": "36e33e71139d747706ff774095540454eb5b8a7c390f2771eac2d6849e50d356",
+      "pdfSha256": "cd42822bcd675a465843ca9e65984a5c09a5059d49893125ac2f19e5c84e26b6",
+      "pages": 2,
+      "text": [
+        "Alpha Gamma Body marker",
+        "Second page marker"
+      ],
+      "x": 144,
+      "y": 108,
+      "baselineDelta": 0
+    },
+    {
+      "file": "jpeg-page-offset.odt",
+      "inputSha256": "1b53c19dfac0feaac733ab347e16bcdc47816876c3f5145fd8ccaa7008f90fc5",
+      "pdfSha256": "477874333dfd9bf40ae3a0efd7420fbce6c2322c4b7cd32870c796f972ec17f5",
+      "pages": 2,
+      "text": [
+        "Alpha Gamma Body marker",
+        "Second page marker"
+      ],
+      "x": 216,
+      "y": 180,
+      "baselineDelta": 0
+    },
+    {
+      "file": "jpeg-page2.odt",
+      "inputSha256": "8645c25beb787c8ab9ee86af35b77b9758b243e0b85d0c35079876dd52aeab87",
+      "pdfSha256": "e8584460cf50f0f97c5320a579677f6aff166474a1c15229a033014bacde3126",
+      "pages": 2,
+      "text": [
+        "Alpha Gamma Body marker",
+        "Second page marker"
+      ],
+      "x": 144,
+      "y": 108,
+      "baselineDelta": 0
+    },
+    {
+      "file": "jpeg-page-alone.odt",
+      "inputSha256": "af3ce22cc64243c2e8b19706cec4616cc206d9074bdafc71e3c9d50ac5cda8b2",
+      "pdfSha256": "0cbc78b98c7e4474658d0eb25b44816116e4dc31a2defb00644f5e239668bd25",
+      "pages": 2,
+      "text": [
+        "Gamma Body marker",
+        "Second page marker"
+      ],
+      "x": 144,
+      "y": 108,
+      "baselineDelta": 0
+    }
+  ]
+}

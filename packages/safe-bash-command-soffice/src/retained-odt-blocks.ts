@@ -473,6 +473,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if ((cell || inline) && token.kind === "start-name" && await index.name(token.range) === "frame") {
         for await (const image of index.elements(at, end, ["frame"], true)) {
           if (cell) await frame(image, false, trim < 0 ? 0 : length - trim);
+          else if (await attribute(image, "anchor-type") === "page") { at = image.end; break; }
           else if (await frame(image, false, undefined, {formats, offset: length, uri})) {
             const bytes = new TextEncoder().encode("\ufffc");
             await runs.add({position: await storage.append(bytes), size: bytes.length});
@@ -1421,7 +1422,6 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
     const properties = await (endnotesStarted ? noteParagraphProperties! : paragraphProperties)(element);
     if (!presentation && properties.breakBefore && blocks.snapshot().count) await blocks.addPageBreak(true);
     firstParagraph = lastParagraph = undefined;
-    const firstBlock = blocks.snapshot().count;
     let first = element.open + 1;
     // Keep image-only paragraphs on their established block layout.
     inlinePictures = false;
@@ -1434,9 +1434,14 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         for await (const bytes of xml.read(token.range)) if (decoder.decode(bytes, {stream: true}).trim()) { inlinePictures = true; break; }
       }
     }
+    // Floating pictures have independent coordinates, not a boundary in the
+    // paragraph. Retain them before the text without assigning its spacing.
+    if (inlinePictures) for await (const child of index.elements(first, element.end, ["frame", "annotation"], true))
+      if (await index.name(child.name) === "frame" && await attribute(child, "anchor-type") === "page") await frame(child);
+    const firstBlock = blocks.snapshot().count;
     const images = (async function* () {
       for await (const child of index.elements(first, element.end, ["frame", "annotation"], true))
-        if (await index.name(child.name) === "frame" && !(inlinePictures && await attribute(child, "anchor-type") === "as-char")) yield child;
+        if (await index.name(child.name) === "frame" && !(inlinePictures && ["as-char", "page"].includes(await attribute(child, "anchor-type") ?? ""))) yield child;
     })()[Symbol.asyncIterator]();
     let current = await images.next();
     while (!current.done) {

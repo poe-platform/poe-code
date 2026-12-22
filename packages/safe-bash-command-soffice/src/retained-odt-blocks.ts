@@ -778,7 +778,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             size: resolved.size, bold: resolved.bold, italic: resolved.italic,
             family: await families.get(BigInt(span.open)) ?? emptyParagraph.family};
           const hintStart = !presentation && !cell && !textFrame && !endnotesStarted && !hidden
-            && resolved.hasStyle ? length : -1;
+            && !resolved.hidden && resolved.hasStyle ? length : -1;
           if ((await index.token(span.open)).empty) {
             if (hintStart >= 0) portionStart = length;
           } else {

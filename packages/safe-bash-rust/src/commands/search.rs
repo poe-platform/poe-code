@@ -4413,9 +4413,7 @@ impl RxProgram {
                     }
                     RxOp::ProbeEnd { consume } => {
                         let frame = assertions.last().unwrap();
-                        if frame.end.is_some_and(|end| state.pos != end)
-                            || (self.nonempty && state.pos == frame.origin)
-                        {
+                        if frame.end.is_some_and(|end| state.pos != end) {
                             break;
                         }
                         let frame = assertions.pop().unwrap();

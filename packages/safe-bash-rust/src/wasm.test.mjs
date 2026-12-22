@@ -14757,7 +14757,9 @@ test("jq lookaround preserves assertion captures without consuming input", async
       ["abba", 'match("(?<!a)b";"g")|.offset', [2]],
       ["abab", String.raw`scan("(a)(?=b\\1)b")`, [["a"]]],
       ["aa", 'scan("(?<=a(?=a))a")', ["a"]],
-      ["a", 'match("(?=())a";"n")|.string', []],
+      ["a", 'match("(?=())a";"n")|.string', ["a"]],
+      ["a", 'match("(?!())a";"n")|.string', []],
+      ["a", 'match("(?=())";"n")|.string', []],
     ]) {
       const cmd = `echo '${JSON.stringify(input)}' | jq -c '[${filter}]'`;
       for (const shell of [js, rs]) {

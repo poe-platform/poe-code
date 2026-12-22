@@ -1,11 +1,12 @@
 import { scaleVideoPicture, type MediaBudgetTracker, type MediaVideoFrame } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
+import { parseFilterBoolean } from "./filter-boolean.js";
 import { parseFilterExpression } from "./filter-expression.js";
 
 export async function morpho(
   main: MediaVideoFrame[], reference: MediaVideoFrame[], argument: string, budget: MediaBudgetTracker, signal?: AbortSignal
 ): Promise<MediaVideoFrame[]> {
-  const options = { mode: 0, planes: 7, structure: 1 };
+  const options = { mode: 0, planes: 7, structure: 1, eof_action: 0, shortest: 0 };
   const keys = Object.keys(options) as (keyof typeof options)[];
   let position = 0;
   for (const part of argument ? argument.split(":") : []) {
@@ -14,13 +15,19 @@ export async function morpho(
     if (!key) throw new Error("morpho: unsupported option");
     if (separator >= 0) position = keys.indexOf(key) + 1;
     const text = (separator < 0 ? part : part.slice(separator + 1)).trim();
-    const constants = key === "mode" ? { erode: 0, dilate: 1, open: 2, close: 3, gradient: 4, tophat: 5, blackhat: 6 } : key === "structure" ? { first: 0, all: 1 } : {};
+    if (key === "shortest") {
+      options.shortest = Number(parseFilterBoolean(text, "morpho: invalid shortest"));
+      continue;
+    }
+    const constants = key === "mode" ? { erode: 0, dilate: 1, open: 2, close: 3, gradient: 4, tophat: 5, blackhat: 6 } : key === "structure" ? { first: 0, all: 1 } : key === "eof_action" ? { repeat: 0, endall: 1 } : {};
     const value = parseFilterExpression(text, `morpho: ${key}`, constants);
     const maximum = key === "planes" ? 15 : key === "mode" ? 6 : 1;
     if (!text || !Number.isInteger(value) || value < 0 || value > maximum) throw new Error(`morpho: unsupported ${key}`);
     options[key] = value;
   }
-  if (main.length && (!reference.length || (options.structure && main.length !== reference.length))) {
+  const stop = options.shortest || options.eof_action === 1;
+  const frameCount = stop ? Math.min(main.length, reference.length) : main.length;
+  if (!stop && main.length && (!reference.length || (options.structure && main.length !== reference.length))) {
     throw new Error("morpho: structure=all requires matching frame counts; structure=first requires a structure frame");
   }
   const opening = options.mode === 2 || options.mode === 5;
@@ -29,7 +36,8 @@ export async function morpho(
   const output: MediaVideoFrame[] = [];
   let retainedBytes = 0;
   try {
-    for (const [index, frame] of main.entries()) {
+    for (let index = 0; index < frameCount; index++) {
+      const frame = main[index]!;
       await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
       const other = reference[options.structure ? index : 0]!;
       const timedFrame = options.structure ? frame : main[0]!;

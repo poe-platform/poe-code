@@ -1,0 +1,35 @@
+[
+  {
+    "name": "plain",
+    "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Value 1.\\par\\pard\\plain\\f0\\fs22\\kerning1 RESET.\\par}",
+    "inputSHA256": "d67918da5556c13c43abc5469fad03ba9e3f99ad2eb8eedeccbb3ef2198db0e0",
+    "referenceSHA256": "99a21eeff90a24f8f06f4839517d744058f55624ab6e0246bdb907d417dcf0e9",
+    "fields": [],
+    "paragraphs": [
+      "Value 1.",
+      "RESET."
+    ]
+  },
+  {
+    "name": "page",
+    "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Value {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}}.\\par\\pard\\plain\\f0\\fs22\\kerning1 RESET.\\par}",
+    "inputSHA256": "12dc0eaab643d5ef4d39f96cb1c1df91540e974d1c605eb0b85c464a34db6006",
+    "referenceSHA256": "9973f51575af8c85ca73d651769f3d5a10fdce8647423aac238d910d37ce762c",
+    "fields": [
+      "PAGE"
+    ],
+    "paragraphs": [
+      "Value 1.",
+      "RESET."
+    ],
+    "editedPages": [
+      [
+        "INSERTED."
+      ],
+      [
+        "Value 2.",
+        "RESET."
+      ]
+    ]
+  }
+]

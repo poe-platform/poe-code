@@ -31,7 +31,7 @@ const letter = (byte: number | undefined): boolean => byte !== undefined && (byt
 const digit = (byte: number | undefined): boolean => byte !== undefined && byte >= 48 && byte <= 57;
 const hex = (byte: number | undefined): number => byte === undefined ? -1 : "0123456789abcdef".indexOf(String.fromCharCode(byte).toLowerCase());
 
-export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep, void, number | undefined> {
+export function* rtfTextSteps(size: number, pdf = false, docx = false): Generator<RtfTextStep, void, number | undefined> {
   let position = 0, depth = 0, hidden = false, bold = false, italic = false, strikeState = 0, underline = 0, script = 0, fontSize = 24, font = 0, defaultFont = 0, fontTableDepth = 0, fontName = "", fontClass = 0;
   // Zero means no highlight; RGB + 1 keeps black distinct in retained storage.
   let highlight = 0, autoKerning = true, nonzeroTracking = false;
@@ -44,6 +44,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
   let before = 0, after = 0;
   let alignment: "center" | "right" | "both" | undefined;
   let fieldDepth = 0, instructionDepth = 0, instruction = "";
+  let inRow = false;
   let storyKind: "header" | "footer" = "header";
   let width = 612, height = 792, landscape = false;
   let defaultTabStop: number | undefined = 36;
@@ -264,12 +265,12 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
         }
         if (word === "fldrslt" && !hidden) uri = field;
         // Keep the instruction on its field group; emit one styled marker, never cached digits.
-        if (pdf && word === "field" && !hidden) fieldDepth = depth;
-        if (pdf && word === "fldinst" && fieldDepth) { instructionDepth = depth; instruction = ""; hidden = true; }
-        if (pdf && word === "fldrslt" && !hidden && fieldDepth) {
+        if ((pdf || docx && !storyDepth && !inRow) && word === "field" && !hidden) fieldDepth = depth;
+        if (word === "fldinst" && fieldDepth) { instructionDepth = depth; instruction = ""; hidden = true; }
+        if (word === "fldrslt" && !hidden && fieldDepth) {
           const field = yield {kind: "group-read", index: (fieldDepth - 1) * 23 + 12};
           if (field === 2) { resultDepth = depth; resultEmitted = false; }
-          else if (field === 1) { yield* text("1", "NUMPAGES"); hidden = true; }
+          else if (pdf && field === 1) { yield* text("1", "NUMPAGES"); hidden = true; }
         }
         if (word === "pict" && !hidden) picture = {depth, format: undefined, position: -1, end: -1, binary: false, width: 0, height: 0, scaleX: 100, scaleY: 100, crop: [0, 0, 0, 0]};
         if (picture?.depth === depth) {
@@ -352,6 +353,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
             yield {kind: "margin", side, value: parameter / 20};
           }
           else if (word === "trowd" || word === "cell" || word === "row") {
+            inRow = word !== "row";
             if (pending) { yield pending; pending = undefined; }
             yield {kind: word === "trowd" ? "row-start" : word === "cell" ? "cell-end" : "row-end"};
           }

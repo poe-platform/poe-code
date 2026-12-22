@@ -467,9 +467,11 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if (!blocks.authoredOdtTabStops && token.kind === "start-name" && await index.name(token.range) === "content-control") {
         for await (const field of index.elements(at, end, ["content-control"], true)) {
           const combo = ["true", "1"].includes(await attribute(field, "combobox") ?? "");
-          if (!combo && !["true", "1"].includes(await attribute(field, "dropdown") ?? "")) break;
+          const dropdown = ["true", "1"].includes(await attribute(field, "dropdown") ?? "");
+          const date = !combo && !dropdown && ["true", "1"].includes(await attribute(field, "date") ?? "");
+          if (!combo && !dropdown && !date) break;
           const choices = new RetainedSpans(storage, signal);
-          for await (const item of index.elements(field.open + 1, field.end, ["list-item"], true)) {
+          if (!date) for await (const item of index.elements(field.open + 1, field.end, ["list-item"], true)) {
             const label = await index.attribute(item, "display-text") ?? await index.attribute(item, "value");
             const span = label ? await retainXmlText(storage, xml.read(label), signal, false) : {position: 0, size: 0};
             const bytes = new Uint8Array(16), view = new DataView(bytes.buffer);
@@ -483,7 +485,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             }
           })(), signal, false);
           const alias = await index.attribute(field, "alias");
-          contentControl = {value, choices: await choices.finish(), selectionOnly: !combo,
+          const format = date ? await index.attribute(field, "date-format") : undefined;
+          contentControl = {value, choices: date ? undefined : await choices.finish(), selectionOnly: !combo,
+            dateFormat: date ? format ? await retainXmlText(storage, xml.read(format), signal, false) : {position: 0, size: 0} : undefined,
             description: alias ? await retainXmlText(storage, xml.read(alias), signal, false) : undefined};
           contentControlEnd = field.end;
           break;

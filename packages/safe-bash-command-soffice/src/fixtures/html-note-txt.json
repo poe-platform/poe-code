@@ -1,0 +1,71 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2; recorded HTML to TXT outputs, excluding the independent UTF-8 BOM difference.",
+  "cases": [
+    {
+      "name": "endnote-pair",
+      "source": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head><body><p>Before <a class=\"sdendnoteanc\" name=\"sdendnote1anc\" href=\"#sdendnote1sym\"><sup>i</sup></a>after.</p><p>Second body paragraph.</p><p>Second reference <a class=\"sdendnoteanc\" name=\"sdendnote2anc\" href=\"#sdendnote2sym\"><sup>ii</sup></a>.</p><div id=\"sdendnote1\"><p><a class=\"sdendnotesym\" name=\"sdendnote1sym\" href=\"#sdendnote1anc\">i</a>Before Base after</p></div><div id=\"sdendnote2\"><p><a class=\"sdendnotesym\" name=\"sdendnote2sym\" href=\"#sdendnote2anc\">ii</a>Second note.</p></div></body></html>",
+      "sha256": "f4c9e28b0adc30fdeec84fb3936626380cd9f5dde06bca149f5d4b644ea8436d",
+      "text": "Before iafter.\nSecond body paragraph.\nSecond reference ii.\n"
+    },
+    {
+      "name": "endnote-plain",
+      "source": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head><body><p>Before <a class=\"sdendnoteanc\" name=\"sdendnote1anc\" href=\"#sdendnote1sym\"><sup>i</sup></a>after.</p><p>Second body paragraph.</p><div id=\"sdendnote1\"><p><a class=\"sdendnotesym\" name=\"sdendnote1sym\" href=\"#sdendnote1anc\">i</a>Before Base after</p></div></body></html>",
+      "sha256": "e0e985852972f575d70b56fbb7f67caa3fe27a4c4845c445b3091b64f1982676",
+      "text": "Before iafter.\nSecond body paragraph.\n"
+    },
+    {
+      "name": "footnote-pair",
+      "source": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head><body><p>Before <a class=\"sdfootnoteanc\" name=\"sdfootnote1anc\" href=\"#sdfootnote1sym\"><sup>1</sup></a>after.</p><p>Second body paragraph.</p><p>Second reference <a class=\"sdfootnoteanc\" name=\"sdfootnote2anc\" href=\"#sdfootnote2sym\"><sup>2</sup></a>.</p><div id=\"sdfootnote1\"><p><a class=\"sdfootnotesym\" name=\"sdfootnote1sym\" href=\"#sdfootnote1anc\">1</a>Before Base after</p></div><div id=\"sdfootnote2\"><p><a class=\"sdfootnotesym\" name=\"sdfootnote2sym\" href=\"#sdfootnote2anc\">2</a>Second note.</p></div></body></html>",
+      "sha256": "4a7e0da248366be2806794ca4b8fa79bceae0cc530960423fd2f65ea6e77ae02",
+      "text": "Before 1after.\nSecond body paragraph.\nSecond reference 2.\n"
+    },
+    {
+      "name": "footnote-plain",
+      "source": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head><body><p>Before <a class=\"sdfootnoteanc\" name=\"sdfootnote1anc\" href=\"#sdfootnote1sym\"><sup>1</sup></a>after.</p><p>Second body paragraph.</p><div id=\"sdfootnote1\"><p><a class=\"sdfootnotesym\" name=\"sdfootnote1sym\" href=\"#sdfootnote1anc\">1</a>Before Base after</p></div></body></html>",
+      "sha256": "12c2675858c96640fb7efd98ca5a4ed393823a586aaa1158a7918d416c1359db",
+      "text": "Before 1after.\nSecond body paragraph.\n"
+    },
+    {
+      "name": "none-plain",
+      "source": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head><body><p>Before after.</p><p>Second body paragraph.</p></body></html>",
+      "sha256": "b399151421ea990ef2c6e7a51d953b1eb35b5439f26669c61003b064e76d2afd",
+      "text": "Before after.\nSecond body paragraph.\n"
+    },
+    {
+      "name": "endnote-ordinary-links",
+      "source": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head><body><p>Before <a name=\"sdendnote1anc\" href=\"#sdendnote1sym\"><sup>i</sup></a>after.</p><p>Second body paragraph.</p><div id=\"sdendnote1\"><p><a name=\"sdendnote1sym\" href=\"#sdendnote1anc\">i</a>Before Base after</p></div></body></html>",
+      "sha256": "d6727f0bf0e3c0aa275fdcc136d59f32c84157a23172a6623cb9748e96000d53",
+      "text": "Before iafter.\nSecond body paragraph.\niBefore Base after\n"
+    },
+    {
+      "name": "endnote-uppercase-class",
+      "source": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head><body><p>Before <a class=\"SDENDNOTEANC\" name=\"sdendnote1anc\" href=\"#sdendnote1sym\"><sup>i</sup></a>after.</p><p>Second body paragraph.</p><div id=\"sdendnote1\"><p><a class=\"SDENDNOTESYM\" name=\"sdendnote1sym\" href=\"#sdendnote1anc\">i</a>Before Base after</p></div></body></html>",
+      "sha256": "bec12fc2c0af200fd2fe7065a83144bc2822c28546f99fbfb464b0843b3abb9d",
+      "text": "Before iafter.\nSecond body paragraph.\n"
+    },
+    {
+      "name": "footnote-ordinary-links",
+      "source": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head><body><p>Before <a name=\"sdfootnote1anc\" href=\"#sdfootnote1sym\"><sup>1</sup></a>after.</p><p>Second body paragraph.</p><div id=\"sdfootnote1\"><p><a name=\"sdfootnote1sym\" href=\"#sdfootnote1anc\">1</a>Before Base after</p></div></body></html>",
+      "sha256": "707c773ea1210b6af397d932899e786fc56dff722c011721cf6aa6112262a8b4",
+      "text": "Before 1after.\nSecond body paragraph.\n1Before Base after\n"
+    },
+    {
+      "name": "footnote-uppercase-class",
+      "source": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head><body><p>Before <a class=\"SDFOOTNOTEANC\" name=\"sdfootnote1anc\" href=\"#sdfootnote1sym\"><sup>1</sup></a>after.</p><p>Second body paragraph.</p><div id=\"sdfootnote1\"><p><a class=\"SDFOOTNOTESYM\" name=\"sdfootnote1sym\" href=\"#sdfootnote1anc\">1</a>Before Base after</p></div></body></html>",
+      "sha256": "2959287f4ef9e2ef6b045eccddd052ba92bd7247e6d10318269bca58f00d4734",
+      "text": "Before 1after.\nSecond body paragraph.\n"
+    },
+    {
+      "name": "endnote-numbered-ids",
+      "source": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head><body><p>Before <a class=\"sdendnoteanc\" name=\"sdendnote42anc\" href=\"#sdendnote42sym\"><sup>i</sup></a>after.</p><p>Second body paragraph.</p><div id=\"sdendnote42\"><p><a class=\"sdendnotesym\" name=\"sdendnote42sym\" href=\"#sdendnote42anc\">i</a>Before Base after</p></div></body></html>",
+      "sha256": "7ca2209cb646e43afd32a55146a4dbce329964568408cba0b2fc9089e5f201b6",
+      "text": "Before iafter.\nSecond body paragraph.\n"
+    },
+    {
+      "name": "footnote-numbered-ids",
+      "source": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head><body><p>Before <a class=\"sdfootnoteanc\" name=\"sdfootnote42anc\" href=\"#sdfootnote42sym\"><sup>1</sup></a>after.</p><p>Second body paragraph.</p><div id=\"sdfootnote42\"><p><a class=\"sdfootnotesym\" name=\"sdfootnote42sym\" href=\"#sdfootnote42anc\">1</a>Before Base after</p></div></body></html>",
+      "sha256": "ac1b34dcd8e89dae6308876276af83bc2e0c51d92b2db34d206624f3e4d67280",
+      "text": "Before 1after.\nSecond body paragraph.\n"
+    }
+  ]
+}

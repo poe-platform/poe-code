@@ -112,6 +112,7 @@ describe("WebDAV operation-owned deadlines", () => {
 
   it("keeps a streaming deadline until iterator return and then disposes it", async () => {
     const cancel = vi.fn();
+    const prefix = bytes.slice(0, 1);
     const mock = new MockDav();
     mock.files.set("/file", bytes);
     let signal!: AbortSignal;
@@ -122,7 +123,7 @@ describe("WebDAV operation-owned deadlines", () => {
         return new Response(
           new ReadableStream({
             start(controller) {
-              controller.enqueue(bytes);
+              controller.enqueue(prefix);
             },
             cancel
           }), { headers: (await mock.fetch(url, init)).headers }
@@ -131,7 +132,7 @@ describe("WebDAV operation-owned deadlines", () => {
     });
     const reader = readFuseFileStream(remote, "/file")[Symbol.asyncIterator]();
     try {
-      expect(await reader.next()).toMatchObject({ done: false, value: bytes });
+      expect(await reader.next()).toMatchObject({ done: false, value: prefix });
       await nextTurn();
       await nextTurn();
       expect([...observation.timers.values()].filter((timer) => !timer.destroyed)).toHaveLength(1);

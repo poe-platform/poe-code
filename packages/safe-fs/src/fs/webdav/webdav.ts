@@ -409,18 +409,34 @@ class WebDavTransport {
               if (finalChunk) yield finalChunk;
               return;
             }
-            yield { ...held.stat, ...(length === undefined ? {} : { size: BigInt(length) }) };
-            if (!range) { yield* host.bodyChunks(response, host.maxResponseBytes, signal); return; }
-            if (range.end === range.start) return;
-            let position = 0n;
+            if (held.etag && length !== undefined && BigInt(length) !== held.stat.size) return error("EAGAIN");
+            const expected = held.etag ? held.stat.size : length === undefined ? undefined : BigInt(length);
+            if (expected === 0n) {
+              // Empty handles may never be read, so validate their body before open succeeds.
+              for await (const chunk of host.bodyChunks(response, host.maxResponseBytes, signal)) {
+                if (chunk.length) return error("EIO");
+              }
+              yield { ...held.stat, size: 0n }; return;
+            }
+            yield { ...held.stat, ...(expected === undefined ? {} : { size: expected }) };
+            if (range && range.end === range.start) return;
+            let position = 0n, finalChunk: Uint8Array | undefined;
             for await (const chunk of host.bodyChunks(response, host.maxResponseBytes, signal)) {
               const next = position + BigInt(chunk.length);
-              const first = range.start > position ? range.start < next ? Number(range.start - position) : chunk.length : 0;
-              const last = range.end !== undefined && range.end < next ? Number(range.end - position) : chunk.length;
-              if (first < last) yield chunk.slice(first, last);
+              if (expected !== undefined && next > expected) return error("EIO");
+              const first = range && range.start > position ? range.start < next ? Number(range.start - position) : chunk.length : 0;
+              const last = range?.end !== undefined && range.end < next ? Number(range.end - position) : chunk.length;
+              if (first < last) {
+                const part = range ? chunk.slice(first, last) : chunk;
+                // As for 206, readers reaching the representation end must observe EOF.
+                if (next === expected && (range?.end === undefined || range.end >= expected)) finalChunk = part;
+                else yield part;
+              }
               position = next;
-              if (range.end !== undefined && position >= range.end) return;
+              if (range?.end !== undefined && position >= range.end && (expected === undefined || range.end < expected)) return;
             }
+            if (expected !== undefined && position !== expected) return error("EIO");
+            if (finalChunk) yield finalChunk;
           });
           try {
             const first = await stream.next(); if (first.done || first.value instanceof Uint8Array) return error("EIO");
@@ -432,8 +448,12 @@ class WebDavTransport {
             if (response.status !== 200) host.httpError(response.status, "GET", node.path);
             const etag = validator(response.headers.get("ETag"));
             if (held.staged && !etag) return error("ENOTSUP");
-            if (node.etag && etag !== node.etag) return error("EAGAIN");
-            held.etag = etag; return host.bytes(response, host.maxResponseBytes, signal);
+            if (held.etag && etag !== held.etag) return error("EAGAIN");
+            const length = host.responseLength(response, host.maxResponseBytes);
+            if (held.etag && length !== undefined && BigInt(length) !== held.stat.size) return error("EAGAIN");
+            const data = await host.bytes(response, host.maxResponseBytes, signal);
+            if (held.etag && BigInt(data.length) !== held.stat.size) return error("EIO");
+            held.etag = etag; return data;
           });
         }
       }

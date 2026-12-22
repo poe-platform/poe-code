@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import { readFuseFileStream, resolveFusePath } from "../src/core.js";
+import { readFuseFile, readFuseFileStream, resolveFusePath, writeFuseFile } from "../src/core.js";
 import { createWebDavFuseFileSystem } from "../src/fs/webdav/webdav.js";
 import { MockDav } from "./migration/fs/webdav/mock.js";
 
@@ -26,16 +26,18 @@ function fixture(options: {
       if (init.method !== "GET") return dav.fetch(url, init);
       const request = new Headers(init.headers);
       requests.push(request);
+      const body = dav.files.get("/file")!;
+      if (body === null) throw new Error("Expected fixture file");
       const range = options.ignoreRange ? null : request.get("Range");
       const [first, last] = range?.slice(6).split("-") ?? [];
       const start = first === undefined ? 0 : Number(first);
-      const end = last ? Math.min(Number(last) + 1, data.length) : data.length;
+      const end = last ? Math.min(Number(last) + 1, body.length) : body.length;
       const headers = new Headers({ ETag: dav.etag("/file")!, "Content-Length": String(end - start) });
-      if (range) headers.set("Content-Range", `bytes ${start}-${end - 1}/${data.length}`);
+      if (range) headers.set("Content-Range", `bytes ${start}-${end - 1}/${body.length}`);
       for (const [key, value] of Object.entries(options.headers ?? {})) {
         if (value === null) headers.delete(key); else headers.set(key, value);
       }
-      const chunks = options.chunks ?? [data.slice(start, end)];
+      const chunks = options.chunks ?? [body.slice(start, end)];
       let index = 0;
       return new Response(new ReadableStream<Uint8Array>({
         pull(controller) {
@@ -48,7 +50,7 @@ function fixture(options: {
       }, { highWaterMark: 0 }), { status: range ? 206 : 200, headers });
     },
   });
-  return { fs, data, requests, cancel, work: () => ({ delivered, pulls }) };
+  return { fs, dav, data, requests, cancel, work: () => ({ delivered, pulls }) };
 }
 
 async function collect(fs: ReturnType<typeof fixture>["fs"], options: Parameters<typeof readFuseFileStream>[2]) {
@@ -190,6 +192,121 @@ describe("WebDAV HTTP read ranges", () => {
     try {
       await expect(collect(remote.fs, { start: 12, endExclusive: 16, signal: controller.signal })).rejects.toBe(reason);
       expect(remote.cancel).toHaveBeenCalledTimes(1);
+    } finally { await remote.fs.destroy(); }
+  });
+});
+
+describe("WebDAV full responses retain strong-ETag size", () => {
+  for (const length of [15, 17]) {
+    for (const declared of [false, true]) {
+      it(`rejects a ${length}-byte full body with declared length=${declared}`, async () => {
+        const remote = fixture({ headers: { "Content-Length": declared ? String(length) : null }, chunks: [new Uint8Array(length)] });
+        try {
+          await expect(readFuseFile(remote.fs, "/file")).rejects.toMatchObject({ code: declared ? "EAGAIN" : "EIO" });
+          expect(remote.requests).toHaveLength(1);
+          if (declared) expect(remote.work().pulls).toBe(0);
+        } finally { await remote.fs.destroy(); }
+      });
+
+      it(`refuses to append to a ${length}-byte snapshot with declared length=${declared}`, async () => {
+        const remote = fixture({ headers: { "Content-Length": declared ? String(length) : null }, chunks: [new Uint8Array(length)] });
+        try {
+          await expect(writeFuseFile(remote.fs, "/file", new Uint8Array([99]), { flag: "a" })).rejects.toMatchObject({ code: declared ? "EAGAIN" : "EIO" });
+          expect(remote.dav.files.get("/file")).toEqual(remote.data);
+          expect(remote.dav.requests.filter(request => request.init.method === "PUT")).toHaveLength(0);
+          expect(remote.requests).toHaveLength(1);
+          if (declared) expect(remote.work().pulls).toBe(0);
+        } finally { await remote.fs.destroy(); }
+      });
+    }
+  }
+
+  it.each([{ start: 3, endExclusive: 10 }, { start: 12 }, { start: 12, endExclusive: 16 }])("rejects premature EOF in an ignored range: %j", async options => {
+    const remote = fixture({ ignoreRange: true, headers: { "Content-Length": null }, chunks: [new Uint8Array(5)] });
+    try {
+      await expect(collect(remote.fs, options)).rejects.toMatchObject({ code: "EIO" });
+      expect(remote.requests).toHaveLength(1);
+    } finally { await remote.fs.destroy(); }
+  });
+
+  it("checks EOF before releasing a full fallback range's final bytes", async () => {
+    const remote = fixture({ ignoreRange: true, headers: { "Content-Length": null }, chunks: [new Uint8Array(16), new Uint8Array(1)] });
+    try {
+      await expect(collect(remote.fs, { start: 12, endExclusive: 16 })).rejects.toMatchObject({ code: "EIO" });
+      expect(remote.requests).toHaveLength(1);
+    } finally { await remote.fs.destroy(); }
+  });
+
+  it.each([0, 2, 3, 4, 6, 7, 8, 15])("returns an interior fallback range when the last chunk reaches EOF (split=%i)", async split => {
+    const data = Uint8Array.from({ length: 16 }, (_, index) => index);
+    const remote = fixture({ ignoreRange: true, headers: { "Content-Length": null }, chunks: [data.slice(0, split), data.slice(split)] });
+    try {
+      expect(await collect(remote.fs, { start: 3, endExclusive: 7 })).toEqual(Buffer.from(data.slice(3, 7)));
+      expect(remote.requests).toHaveLength(1);
+      expect(remote.cancel).toHaveBeenCalledTimes(1);
+      expect(remote.work().pulls).toBe(split >= 7 ? 1 : 2);
+    } finally { await remote.fs.destroy(); }
+  });
+
+  it("rejects an overlong response for an empty snapshot", async () => {
+    const remote = fixture({ size: 0, headers: { "Content-Length": null }, chunks: [new Uint8Array(1)] });
+    try { await expect(readFuseFile(remote.fs, "/file")).rejects.toMatchObject({ code: "EIO" }); }
+    finally { await remote.fs.destroy(); }
+  });
+
+  it("streams a full response incrementally and cancels an unused suffix", async () => {
+    const remote = fixture({ headers: { "Content-Length": null }, chunks: [new Uint8Array([0, 1]), new Uint8Array(14)] });
+    try {
+      for await (const chunk of readFuseFileStream(remote.fs, "/file", { chunkSize: 2 })) {
+        expect(chunk).toEqual(new Uint8Array([0, 1]));
+        break;
+      }
+      expect(remote.work()).toEqual({ delivered: 2, pulls: 1 });
+      expect(remote.cancel).toHaveBeenCalledTimes(1);
+      expect(remote.requests).toHaveLength(1);
+    } finally { await remote.fs.destroy(); }
+  });
+
+  it("preserves cancellation while validating the final full-response chunk", async () => {
+    const controller = new AbortController(), reason = new Error("stop full read");
+    const remote = fixture({ headers: { "Content-Length": null }, chunks: [new Uint8Array(16)], onPull() { controller.abort(reason); } });
+    try {
+      await expect(readFuseFile(remote.fs, "/file", { signal: controller.signal })).rejects.toBe(reason);
+      expect(remote.cancel).toHaveBeenCalledTimes(1);
+      expect(remote.requests).toHaveLength(1);
+    } finally { await remote.fs.destroy(); }
+  });
+
+  it.each([undefined, 'W/"weak"'])("does not bind unversioned metadata size to new response bytes (etag=%s)", async etag => {
+    const dav = new MockDav();
+    dav.files.set("/file", new Uint8Array(1));
+    dav.etag = () => etag;
+    const data = new Uint8Array([1, 2, 3]);
+    const requests: RequestInit[] = [];
+    const fs = createWebDavFuseFileSystem({
+      baseUrl: "https://example.test/dav/",
+      fetch: async (url, init) => {
+        if (init.method !== "GET") return dav.fetch(url, init);
+        requests.push(init);
+        return new Response(data, { headers: { ETag: '"new"', "Content-Length": "3" } });
+      },
+    });
+    try {
+      expect(await readFuseFile(fs, "/file")).toEqual(data);
+      expect(await readFuseFile(fs, "/file", { access: "readwrite" })).toEqual(data);
+      expect(requests).toHaveLength(2);
+      expect(requests.every(request => !new Headers(request.headers).has("If-Match"))).toBe(true);
+    } finally { await fs.destroy(); }
+  });
+
+  it.each([true, false])("preserves legitimate appends and subsequent metadata (declared length=%s)", async declared => {
+    const remote = fixture({ headers: declared ? {} : { "Content-Length": null } });
+    try {
+      await writeFuseFile(remote.fs, "/file", new Uint8Array([99]), { flag: "a" });
+      expect(remote.dav.files.get("/file")).toEqual(new Uint8Array([...remote.data, 99]));
+      expect(await readFuseFile(remote.fs, "/file")).toEqual(new Uint8Array([...remote.data, 99]));
+      expect(remote.requests).toHaveLength(2);
+      expect(remote.dav.requests.filter(request => request.init.method === "PUT")).toHaveLength(1);
     } finally { await remote.fs.destroy(); }
   });
 });

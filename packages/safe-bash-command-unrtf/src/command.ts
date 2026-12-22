@@ -2,7 +2,7 @@ import { readFuseFileStream, writeFuseFile } from "safe-bash-contracts/filesyste
 import { resolvePath } from '@poe-code/safe-fs/core';
 import { commandRuntimeIdentity, getCommandArguments, type CommandContext, type CommandDefinition } from 'safe-bash-contracts/command';
 import { FsError } from 'safe-bash-contracts/errors';
-import { readBytes, writeBytes } from 'safe-bash-contracts/io';
+import { createBufferedOutput, readBytes, writeBytes } from 'safe-bash-contracts/io';
 import { createOutputOperation, type OutputOperation } from 'safe-bash-contracts/output';
 import type { VirtualShellPlugin } from 'safe-bash-contracts/plugin';
 import { Budget, UnrtfError, defaultUnrtfLimits, type UnrtfLimits, type UnrtfOptions } from './contracts.js';
@@ -150,10 +150,47 @@ async function executeUnrtf(context:CommandContext, configuration:UnrtfCommandOp
         }
       }
     }
-    for await (const bytes of renderRtf(source(),{format,limits,signal,...(nopict === undefined ? {} : {nopict}),writePicture:async (name,data) => {
-      await writeFuseFile(context.fs,resolvePath(context.cwd,name),data,{flag:'wx',signal});
-    },...(personality === undefined ? {} : {personality}),...(inline === undefined ? {} : {inline}),...(simple === undefined ? {} : {simple}),...(quiet === undefined ? {} : {quiet}),...(noremap === undefined ? {} : {noremap}),...(profile === undefined ? {} : {profile})},budget))
-      await writeBytes(stdout.output,bytes,stdout.signal);
+    // Only the shell's terminal Capture exposes takeUtf8Output and its own
+    // output budget. Unknown sinks (including older hosts) retain fragment I/O.
+    const capture = context.stdout as CommandContext['stdout'] & {
+      takeUtf8Output?: unknown;
+      isPipeStage?: boolean;
+      budget?: {hasInfiniteFsOps:boolean; bytes:number; limits:{maxOutputBytes:number}};
+    };
+    const captureBudget = capture.budget;
+    const capacity = 16_384;
+    const batch = typeof capture.takeUtf8Output === 'function' && captureBudget?.hasInfiniteFsOps === true
+      && !capture.isPipeStage && !context.stdoutFile && file !== undefined && file !== '-'
+      && format === 'html' && profile !== 'gnu-0.21.10' && limits.retainedBytes === Infinity && !('memoryBudget' in context && context.memoryBudget)
+      ? createBufferedOutput(stdout.output,stdout.signal,capacity) : undefined;
+    let pendingBytes = 0, writing = false;
+    try {
+      for await (const bytes of renderRtf(source(),{format,limits,signal,...(nopict === undefined ? {} : {nopict}),writePicture:async (name,data) => {
+        if (batch) {
+          writing = true;
+          await batch.flush();
+          writing = false;
+          pendingBytes = 0;
+        }
+        await writeFuseFile(context.fs,resolvePath(context.cwd,name),data,{flag:'wx',signal});
+      },...(personality === undefined ? {} : {personality}),...(inline === undefined ? {} : {inline}),...(simple === undefined ? {} : {simple}),...(quiet === undefined ? {} : {quiet}),...(noremap === undefined ? {} : {noremap}),...(profile === undefined ? {} : {profile})},budget)) {
+        writing = true;
+        // Admit whole renderer fragments so a finite output limit preserves
+        // exactly the same partial output as the unbuffered path.
+        if (batch && pendingBytes + bytes.length <= captureBudget!.limits.maxOutputBytes - captureBudget!.bytes) {
+          await batch.write(bytes);
+          pendingBytes = (pendingBytes + bytes.length) % capacity;
+        } else {
+          if (batch) { await batch.flush(); pendingBytes = 0; }
+          await writeBytes(stdout.output,bytes,stdout.signal);
+        }
+        writing = false;
+      }
+    } finally {
+      // Parser failures retain already-rendered output. Failed writes and closed
+      // consumers must never be retried or have their original reason replaced.
+      if (batch && !writing && !stdout.signal.aborted) await batch.flush();
+    }
   });
   try { await pending; return {exitCode}; }
   catch (error) {

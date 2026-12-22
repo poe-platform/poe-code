@@ -250,7 +250,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
           }
           if (name === "page-number" || kind === "footer" && name === "page-count") {
             for await (const field of styles.elements(first, paragraph.end, [name], true)) {
-              if (!hidden) story.simple(name === "page-count" ? "NUMPAGES" : "PAGE", {underline, strike, smallCaps});
+              if (!hidden) story.simple(name === "page-count" ? "NUMPAGES" : "PAGE", {italic, underline, strike, smallCaps});
               index = field.end;
               break;
             }

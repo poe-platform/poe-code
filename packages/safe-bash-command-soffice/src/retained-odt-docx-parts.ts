@@ -16,7 +16,7 @@ export class OdtDocxParts {
   /** Link occurrences are bounded by page-story content; targets stay in storage. */
   readonly storyLinks = new Map<"header" | "footer", SofficeSnapshot[]>();
   chapterStyles?: AsyncIterable<Uint8Array>;
-  imageProperties?: {crops: IntegerTable; monochrome: IntegerTable};
+  imageProperties?: {crops: IntegerTable; monochrome: IntegerTable; grayscale: IntegerTable};
   imageStyles?: IntegerTable;
   documentCustom?: SofficeSnapshot | undefined;
   readonly userVariables: SpanMap;
@@ -203,10 +203,10 @@ export class OdtDocxParts {
       rotation = ((angle % 3600) + 3600) % 3600;
     }
     const title = metadata.get("svg:title"), description = metadata.get("svg:desc");
-    return this.image(resource, placement.width, placement.height, undefined, attributes.get("draw:name"), title ? title + (description ? "\n" + description : "") : description, flipHorizontal, crop, rotation ? {rotation, margins} : undefined, await this.imageProperties?.monochrome.get(BigInt(start)) === 1n);
+    return this.image(resource, placement.width, placement.height, undefined, attributes.get("draw:name"), title ? title + (description ? "\n" + description : "") : description, flipHorizontal, crop, rotation ? {rotation, margins} : undefined, await this.imageProperties?.monochrome.get(BigInt(start)) === 1n, await this.imageProperties?.grayscale.get(BigInt(start)) === 1n);
   }
 
-  async image(resource: SofficeSnapshot, width: number, height: number, story?: "header" | "footer", sourceName?: string, description?: string, flipHorizontal = false, crop?: number[], transform?: {rotation: number; margins: number[]}, monochrome = false): Promise<string> {
+  async image(resource: SofficeSnapshot, width: number, height: number, story?: "header" | "footer", sourceName?: string, description?: string, flipHorizontal = false, crop?: number[], transform?: {rotation: number; margins: number[]}, monochrome = false, grayscale = false): Promise<string> {
     const header = await this.storage.read(resource.position, Math.min(8, resource.size));
     const png = header.length === 8 && [137, 80, 78, 71, 13, 10, 26, 10].every((value, index) => header[index] === value);
     if (!png && !(header[0] === 255 && header[1] === 216 && header[2] === 255)) throw new Error("Unsupported ODT image format");
@@ -253,7 +253,7 @@ export class OdtDocxParts {
       this.storyImages.set(story, images);
     }
     const alternative = description ? ` descr="${escapeHtmlText(description).replaceAll("\n", "&#10;").replaceAll("\r", "&#13;").replaceAll("\t", "&#9;")}"` : "";
-    return `<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/>${effectExtent}<wp:docPr id="${id}" name="${name}"${alternative}/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}"${alternative}/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="image${id}"${monochrome ? '><a:biLevel thresh="50000"/></a:blip>' : "/>"}${sourceRect}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm${flipHorizontal ? ' flipH="1"' : ""}${transform ? ` rot="${transform.rotation * 6000}"` : ""}><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+    return `<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/>${effectExtent}<wp:docPr id="${id}" name="${name}"${alternative}/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}"${alternative}/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="image${id}"${grayscale ? "><a:grayscl/></a:blip>" : monochrome ? '><a:biLevel thresh="50000"/></a:blip>' : "/>"}${sourceRect}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm${flipHorizontal ? ' flipH="1"' : ""}${transform ? ` rot="${transform.rotation * 6000}"` : ""}><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
   }
 
   async *parts(): AsyncGenerator<{ name: string; source: AsyncIterable<Uint8Array> }> {

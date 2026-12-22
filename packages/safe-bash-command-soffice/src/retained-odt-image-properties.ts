@@ -4,11 +4,11 @@ import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js
 import { odtLength } from "./odt-length.js";
 
 /** Body picture properties resolve graphic styles without retaining images in memory. */
-export async function retainOdtImageProperties(xml: RetainedXml, stylesXml: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal): Promise<{crops: IntegerTable; monochrome: IntegerTable}> {
+export async function retainOdtImageProperties(xml: RetainedXml, stylesXml: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal): Promise<{crops: IntegerTable; monochrome: IntegerTable; grayscale: IntegerTable}> {
   const content = new OfficeXml(xml, storage, signal), definitions = stylesXml ? new OfficeXml(stylesXml, storage, signal) : undefined;
   await content.retain();
   if (definitions) await definitions.retain();
-  const styles = new SpanMap(storage, signal), crops = new IntegerTable(storage), monochrome = new IntegerTable(storage);
+  const styles = new SpanMap(storage, signal), crops = new IntegerTable(storage), monochrome = new IntegerTable(storage), grayscale = new IntegerTable(storage);
   let count = 0, fallback: string | undefined, defaultMode: string | undefined;
   const attribute = async (source: OfficeXml, element: OfficeElement, name: string, maximum = 4096) => {
     const range = await source.attribute(element, name);
@@ -56,6 +56,7 @@ export async function retainOdtImageProperties(xml: RetainedXml, stylesXml: Reta
       name = style.parent;
     }
     if ((mode ?? defaultMode) === "mono") await monochrome.set(BigInt(frame.name.start), 1n);
+    if ((mode ?? defaultMode)?.trim() === "greyscale") await grayscale.set(BigInt(frame.name.start), 1n);
     clip = (clip ?? fallback)?.trim();
     if (!clip || clip === "auto") continue;
     if (!clip.startsWith("rect(") || !clip.endsWith(")")) throw new Error("Invalid ODT picture crop");
@@ -74,5 +75,5 @@ export async function retainOdtImageProperties(xml: RetainedXml, stylesXml: Reta
     for (const [index, value] of [values[3]!, values[0]!, values[1]!, values[2]!].entries()) view.setFloat64(index * 8, value);
     await crops.set(BigInt(frame.name.start), BigInt(await storage.append(bytes)));
   }
-  return {crops, monochrome};
+  return {crops, monochrome, grayscale};
 }

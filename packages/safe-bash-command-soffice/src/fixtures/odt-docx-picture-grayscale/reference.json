@@ -1,0 +1,107 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2, WASM wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "file": "odt-picture-color-modes-png-standard.odt",
+      "sha256": "2100c75f34948b3997e1ddf42ab09170155b751001671d8dc5a0355ecc4e8b83",
+      "effects": [],
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-color-modes-png-greyscale.odt",
+      "sha256": "a7af79e0ed946c629e9ca79497d6a25c6c2310fa4ad3486534e7856a34937e05",
+      "effects": [
+        {
+          "tag": "grayscl",
+          "attrs": {}
+        }
+      ],
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-color-modes-jpeg-standard.odt",
+      "sha256": "1004edc887545a07b4bfb72a79f7187e0ee0d885dcdd9b651ced69e00742b56d",
+      "effects": [],
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-color-modes-jpeg-greyscale.odt",
+      "sha256": "97248d1a03cfce4d87c5a666853fb6f9e437498c3e63e66c9ed6d6fbe1aecaf7",
+      "effects": [
+        {
+          "tag": "grayscl",
+          "attrs": {}
+        }
+      ],
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    }
+  ]
+}

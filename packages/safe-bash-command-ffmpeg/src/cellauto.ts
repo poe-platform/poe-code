@@ -15,23 +15,28 @@ export function* renderCellauto(
   if (!Number.isInteger(seed) || seed < -1 || seed > 0xffffffff) throw new Error("cellauto: invalid random_seed");
   if (!Number.isInteger(rule) || rule < 0 || rule > 255) throw new Error("cellauto: invalid rule");
   if (![0, 1].includes(full) || ![0, 1].includes(stitch)) throw new Error("cellauto: invalid full or stitch");
+  const inline = options.pattern ?? options.p;
+  if (inline !== undefined && pattern !== undefined) throw new Error("cellauto: Only one of the filename or pattern options can be used");
   const frames: MediaVideoFrame[] = [];
   if (frameCount === 0) return frames;
   budget.recordFrame(width, height);
   const count = width * height;
-  const workingBytes = count + width + 256 + 32;
+  // UTF-8 uses at most three bytes per UTF-16 code unit.
+  const workingBytes = count + width + 256 + 32 + (inline?.length ?? 0) * 3;
   budget.allocateMemory(workingBytes);
   try {
+    if (inline !== undefined) pattern = new TextEncoder().encode(inline);
     const grid = new Uint8Array(count);
     const next = new Uint8Array(width);
     if (pattern !== undefined) {
       const newline = pattern.indexOf(10);
-      const length = newline < 0 ? pattern.length : newline;
+      const length = inline !== undefined || newline < 0 ? pattern.length : newline;
       if (length > width) throw new Error("cellauto: pattern is wider than the frame");
       const offset = Math.floor((width - length) / 2);
       for (let x = 0; x < length; x++) {
         if (x % 1024 === 0) { budget.checkCpu(); yield; }
-        grid[offset + x] = pattern[x]! > 32 ? 1 : 0;
+        if (pattern[x] === 10 || pattern[x] === 0) break;
+        grid[offset + x] = pattern[x]! > 32 && pattern[x]! < 127 ? 1 : 0;
       }
     } else {
       const state = new Uint32Array(64);

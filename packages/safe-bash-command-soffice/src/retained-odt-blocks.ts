@@ -461,8 +461,27 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
       const token = await index.token(at);
       let checkbox: boolean | undefined, checkboxEnd = at;
+      let dropdown: SofficeSnapshot | undefined, dropdownEnd = at;
       if (token.kind === "start-name" && await index.name(token.range) === "fieldmark") {
         for await (const field of index.elements(at, end, ["fieldmark"], true)) {
+          if (!blocks.authoredOdtTabStops && await attribute(field, "type") === "vnd.oasis.opendocument.field.FORMDROPDOWN") {
+            let selected = 0;
+            for await (const parameter of index.elements(field.open + 1, field.end, ["param"], true)) {
+              if (await attribute(parameter, "name") !== "Dropdown_Selected") continue;
+              const value = Number(await attribute(parameter, "value"));
+              if (Number.isSafeInteger(value) && value >= 0) selected = value;
+            }
+            dropdown = {position: 0, size: 0}; dropdownEnd = field.end;
+            // Replay the field's parameters so only its selected label is retained.
+            // Choices can precede the index and need no in-memory list or size cap.
+            let choice = 0;
+            for await (const parameter of index.elements(field.open + 1, field.end, ["param"], true)) {
+              if (await attribute(parameter, "name") !== "Dropdown_ListEntry" || choice++ !== selected) continue;
+              const value = await index.attribute(parameter, "value");
+              if (value) dropdown = await retainXmlText(storage, xml.read(value), signal, false);
+              break;
+            }
+          }
           if (blocks.authoredOdtTabStops && await attribute(field, "type") === "vnd.oasis.opendocument.field.FORMDROPDOWN") {
             const entries = new RetainedSpans(storage, signal);
             let selected = 0;
@@ -854,12 +873,13 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         await formats.add({position: await storage.append(bytes), size: bytes.length});
         if (trim < 0) trim = length;
         last = ++length; terminalSpace = false; rawSpace = false; hasTabs = true; wordStart = true;
-      } else if (checkbox !== undefined || placeholderRun || bibliography || citation || pageField || token.kind === "text" || pageCount || lineBreak || token.kind === "start-name" && await index.name(token.range) === "s") {
-        if (hidden) { at = Math.max(at, noteEnd, fieldEnd, checkboxEnd, placeholderRun ? placeholderEnd : at); continue; }
+      } else if (checkbox !== undefined || dropdown || placeholderRun || bibliography || citation || pageField || token.kind === "text" || pageCount || lineBreak || token.kind === "start-name" && await index.name(token.range) === "s") {
+        if (hidden) { at = Math.max(at, noteEnd, fieldEnd, checkboxEnd, dropdownEnd, placeholderRun ? placeholderEnd : at); continue; }
         if (documentField?.emitted) continue;
-        const counted = checkbox === undefined && !placeholderRun && !documentField && token.kind === "start-name" && !bibliography && !citation && !lineBreak && !pageCount && !pageField;
+        const counted = checkbox === undefined && !dropdown && !placeholderRun && !documentField && token.kind === "start-name" && !bibliography && !citation && !lineBreak && !pageCount && !pageField;
         let run;
         if (checkbox !== undefined) run = {position: await storage.append(new TextEncoder().encode("\ufffc")), size: 3};
+        else if (dropdown) run = dropdown;
         else if (documentField) {
           run = documentField.value ?? {position: 0, size: 0};
           documentField.emitted = true;
@@ -887,7 +907,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         } else run = pageCount ? {position: await storage.append(Uint8Array.of(49)), size: 1}
           : lineBreak ? {position: await storage.append(Uint8Array.of(10)), size: 1}
           : await retainXmlText(storage, xml.read(token.range), signal, false);
-        if (!presentation && !documentField && !bibliography && !citation && !pageField && !pageCount && !lineBreak && !counted) {
+        if (!presentation && !dropdown && !documentField && !bibliography && !citation && !pageField && !pageCount && !lineBreak && !counted) {
           // Fold lexical TAB/LF/CR into U+0020 before recording displayed style offsets.
           // The state belongs to the paragraph, not a text span or storage chunk.
           let used = 0;
@@ -1120,6 +1140,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           }
         }
         if (checkbox !== undefined) at = checkboxEnd;
+        if (dropdown) at = dropdownEnd;
         if (placeholderRun) at = placeholderEnd;
         if (pageField || bibliography) at = fieldEnd;
         if (citation) at = noteEnd;

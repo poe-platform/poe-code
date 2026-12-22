@@ -1,0 +1,28 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "wrapper": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "scope": "Selected legacy dropdown labels, surrounding text and absence of PDF widgets; no full-page layout claim.",
+  "cases": [
+    {
+      "name": "dropdown",
+      "inputSHA256": "7fb0dd7cd3725ca06b7dceba9e715860e639974bb6c0c069873c78052323d468",
+      "referenceSHA256": "4c14862b3c791b0740dd718dd50d6a993d01ab1ce24a94b87f971f591a2d5358",
+      "text": "Before Sam After\nUnchanged ordinary text.",
+      "widgets": 0
+    },
+    {
+      "name": "dropdown-last",
+      "inputSHA256": "8024a22d397eba585808f0e4e51e591bf972f4970a2ffaf14d1c463834dd9fa5",
+      "referenceSHA256": "03f2ed4e65a3350b85cc4d2005b34df010c90473860304162960f98d32bc3b8c",
+      "text": "Before Taylor After\nUnchanged ordinary text.",
+      "widgets": 0
+    },
+    {
+      "name": "paired",
+      "inputSHA256": "e4f6782cae09caded8a94d196699e549f278ec62b5ed7e82794ae99bfa6ae242",
+      "referenceSHA256": "042e6356ab60676463ce34763738e06e1615b73d7613f69bc4a9736c08b51349",
+      "text": "Before A&B/ CaféAfter\nUnchanged ordinary text.",
+      "widgets": 0
+    }
+  ]
+}

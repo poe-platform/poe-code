@@ -1,0 +1,1492 @@
+{
+  "properties": [
+    {
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}use-window-font-color": "true",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}opacity": "0%",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name": "Times New Roman",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}font-size": "12pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}language": "en",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}country": "US",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}letter-kerning": "false",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name-asian": "Noto Serif CJK SC",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-size-asian": "12pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}language-asian": "zh",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}country-asian": "CN",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name-complex": "Noto Sans1",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-size-complex": "12pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}language-complex": "hi",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}country-complex": "IN",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenate": "false",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-remain-char-count": "2",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-push-char-count": "2",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-no-caps": "false",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-no-last-word": "false",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-word-char-count": "5",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-zone": "no-limit",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-ladder-count": "no-limit",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-keep": "auto",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-keep-type": "column",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-autospace": "ideograph-alpha",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}punctuation-wrap": "hanging",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}line-break": "strict",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}tab-stop-distance": "0.5in",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}writing-mode": "page"
+    },
+    {
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}use-window-font-color": "true",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}opacity": "0%",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name": "Times New Roman",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}font-size": "12pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}language": "en",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}country": "US",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}letter-kerning": "false",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name-asian": "Noto Serif CJK SC",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-size-asian": "12pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}language-asian": "zh",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}country-asian": "CN",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name-complex": "Noto Sans1",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-size-complex": "12pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}language-complex": "hi",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}country-complex": "IN",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenate": "false",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-remain-char-count": "2",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-push-char-count": "2",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-no-caps": "false",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-no-last-word": "false",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-word-char-count": "5",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-zone": "no-limit",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-ladder-count": "no-limit",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-keep": "auto",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-keep-type": "column",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-autospace": "ideograph-alpha",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}punctuation-wrap": "hanging",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}line-break": "strict",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}tab-stop-distance": "0.5in",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}writing-mode": "page",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-underline-style": "solid",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-underline-width": "auto",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-underline-color": "font-color",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-underline-mode": "skip-white-space",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-overline-mode": "skip-white-space",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-line-through-mode": "skip-white-space"
+    },
+    {
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}use-window-font-color": "true",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}opacity": "0%",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name": "Times New Roman",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}font-size": "12pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}language": "en",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}country": "US",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}letter-kerning": "false",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name-asian": "Noto Serif CJK SC",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-size-asian": "12pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}language-asian": "zh",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}country-asian": "CN",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name-complex": "Noto Sans1",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-size-complex": "12pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}language-complex": "hi",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}country-complex": "IN",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenate": "false",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-remain-char-count": "2",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-push-char-count": "2",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-no-caps": "false",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-no-last-word": "false",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-word-char-count": "5",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-zone": "no-limit",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-ladder-count": "no-limit",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-keep": "auto",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-keep-type": "column",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-autospace": "ideograph-alpha",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}punctuation-wrap": "hanging",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}line-break": "strict",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}tab-stop-distance": "0.5in",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}writing-mode": "page",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-underline-style": "none"
+    },
+    {
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}use-window-font-color": "true",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}opacity": "0%",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name": "Times New Roman",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}font-size": "12pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}language": "en",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}country": "US",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}letter-kerning": "false",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name-asian": "Noto Serif CJK SC",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-size-asian": "12pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}language-asian": "zh",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}country-asian": "CN",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name-complex": "Noto Sans1",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-size-complex": "12pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}language-complex": "hi",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}country-complex": "IN",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenate": "false",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-remain-char-count": "2",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-push-char-count": "2",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-no-caps": "false",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-no-last-word": "false",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-word-char-count": "5",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-zone": "no-limit",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-ladder-count": "no-limit",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-keep": "auto",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-keep-type": "column",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-autospace": "ideograph-alpha",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}punctuation-wrap": "hanging",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}line-break": "strict",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}tab-stop-distance": "0.5in",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}writing-mode": "page",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-underline-style": "solid",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-underline-type": "double",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-underline-width": "auto",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-underline-color": "font-color"
+    },
+    {
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}use-window-font-color": "true",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}opacity": "0%",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name": "Times New Roman",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}font-size": "12pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}language": "en",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}country": "US",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}letter-kerning": "false",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name-asian": "Noto Serif CJK SC",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-size-asian": "12pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}language-asian": "zh",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}country-asian": "CN",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name-complex": "Noto Sans1",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-size-complex": "12pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}language-complex": "hi",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}country-complex": "IN",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenate": "false",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-remain-char-count": "2",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-push-char-count": "2",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-no-caps": "false",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-no-last-word": "false",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-word-char-count": "5",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-zone": "no-limit",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-ladder-count": "no-limit",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-keep": "auto",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-keep-type": "column",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-autospace": "ideograph-alpha",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}punctuation-wrap": "hanging",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}line-break": "strict",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}tab-stop-distance": "0.5in",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}writing-mode": "page",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-underline-style": "solid",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-underline-width": "auto",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-underline-color": "font-color"
+    },
+    {
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}use-window-font-color": "true",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}opacity": "0%",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name": "Times New Roman",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}font-size": "12pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}language": "en",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}country": "US",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}letter-kerning": "true",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name-asian": "Noto Serif CJK SC",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-size-asian": "10.5pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}language-asian": "zh",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}country-asian": "CN",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name-complex": "Noto Sans1",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-size-complex": "12pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}language-complex": "hi",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}country-complex": "IN",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenate": "false",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-remain-char-count": "2",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-push-char-count": "2",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-no-caps": "false",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-no-last-word": "false",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-word-char-count": "5",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-zone": "no-limit",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-ladder-count": "no-limit",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-keep": "auto",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-keep-type": "column",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-autospace": "ideograph-alpha",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}punctuation-wrap": "hanging",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}line-break": "strict",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}tab-stop-distance": "0.5in",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}writing-mode": "page"
+    },
+    {
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}use-window-font-color": "true",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}opacity": "100%",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name": "Arial",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}font-size": "14pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}language": "en",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}country": "US",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}letter-kerning": "true",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name-asian": "Noto Serif CJK SC",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-size-asian": "14pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}language-asian": "zh",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}country-asian": "CN",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name-complex": "Noto Sans1",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-size-complex": "12pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}language-complex": "hi",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}country-complex": "IN",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenate": "false",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-remain-char-count": "2",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-push-char-count": "2",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-no-caps": "false",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-no-last-word": "false",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-word-char-count": "5",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-zone": "no-limit",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-ladder-count": "no-limit",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-keep": "auto",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-keep-type": "column",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-autospace": "ideograph-alpha",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}punctuation-wrap": "hanging",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}line-break": "strict",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}tab-stop-distance": "0.5in",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}writing-mode": "page",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}color": "#cc0000",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-line-through-style": "solid",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-line-through-type": "single",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}font-style": "italic",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-underline-style": "solid",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-underline-width": "auto",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-underline-color": "font-color",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}font-weight": "bold",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-underline-mode": "skip-white-space",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-overline-mode": "skip-white-space",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-line-through-mode": "skip-white-space",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-style-asian": "italic",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-weight-asian": "bold"
+    },
+    {
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}use-window-font-color": "true",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}opacity": "100%",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name": "Times New Roman",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}font-size": "9pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}language": "en",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}country": "US",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}letter-kerning": "false",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name-asian": "Noto Serif CJK SC",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-size-asian": "9pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}language-asian": "zh",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}country-asian": "CN",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name-complex": "Noto Sans1",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-size-complex": "12pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}language-complex": "hi",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}country-complex": "IN",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenate": "false",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-remain-char-count": "2",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-push-char-count": "2",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-no-caps": "false",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-no-last-word": "false",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-word-char-count": "5",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-zone": "no-limit",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-ladder-count": "no-limit",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-keep": "auto",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-keep-type": "column",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-autospace": "ideograph-alpha",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}punctuation-wrap": "hanging",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}line-break": "strict",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}tab-stop-distance": "0.5in",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}writing-mode": "page",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}color": "#0033cc",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-line-through-style": "none",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-line-through-type": "none",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}font-style": "normal",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-underline-style": "solid",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-underline-width": "auto",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-underline-color": "font-color",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}font-weight": "normal",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-underline-mode": "skip-white-space",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-overline-mode": "skip-white-space",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-line-through-mode": "skip-white-space",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-style-asian": "normal",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-weight-asian": "normal"
+    },
+    {
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}use-window-font-color": "true",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}opacity": "100%",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name": "Arial",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}font-size": "14pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}language": "en",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}country": "US",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}letter-kerning": "true",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name-asian": "Noto Serif CJK SC",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-size-asian": "14pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}language-asian": "zh",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}country-asian": "CN",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name-complex": "Noto Sans1",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-size-complex": "12pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}language-complex": "hi",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}country-complex": "IN",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenate": "false",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-remain-char-count": "2",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-push-char-count": "2",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-no-caps": "false",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-no-last-word": "false",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-word-char-count": "5",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-zone": "no-limit",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-ladder-count": "no-limit",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-keep": "auto",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-keep-type": "column",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-autospace": "ideograph-alpha",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}punctuation-wrap": "hanging",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}line-break": "strict",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}tab-stop-distance": "0.5in",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}writing-mode": "page",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}color": "#cc0000",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-line-through-style": "solid",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-line-through-type": "single",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}font-style": "italic",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-underline-style": "none",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}font-weight": "bold",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-style-asian": "italic",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-weight-asian": "bold"
+    },
+    {
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}use-window-font-color": "true",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}opacity": "100%",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name": "Times New Roman",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}font-size": "9pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}language": "en",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}country": "US",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}letter-kerning": "false",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name-asian": "Noto Serif CJK SC",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-size-asian": "9pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}language-asian": "zh",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}country-asian": "CN",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-name-complex": "Noto Sans1",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-size-complex": "12pt",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}language-complex": "hi",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}country-complex": "IN",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenate": "false",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-remain-char-count": "2",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-push-char-count": "2",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-no-caps": "false",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-no-last-word": "false",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-word-char-count": "5",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-zone": "no-limit",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-ladder-count": "no-limit",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}hyphenation-keep": "auto",
+      "{urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0}hyphenation-keep-type": "column",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-autospace": "ideograph-alpha",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}punctuation-wrap": "hanging",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}line-break": "strict",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}tab-stop-distance": "0.5in",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}writing-mode": "page",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}color": "#0033cc",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-line-through-style": "none",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-line-through-type": "none",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}font-style": "normal",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}text-underline-style": "none",
+      "{urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0}font-weight": "normal",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-style-asian": "normal",
+      "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}font-weight-asian": "normal"
+    }
+  ],
+  "cases": [
+    {
+      "name": "rtf-complex-decoration-odt-plain",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "8788e7d9e0d844b298aaedf0c1c32d9b96984cf3ebd3ac76624433eb437cd7ff",
+      "referenceSHA256": "9598f1fb88cfd15ee01279a3ceaa6e9148ab3061fc5682b4da0c31c0a6bbebd1",
+      "referenceParagraphs": [
+        {
+          "text": "BEFORE SAMPLE AFTER.",
+          "tokens": [
+            {
+              "text": "BEFORE SAMPLE AFTER.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        },
+        {
+          "text": "SECOND.",
+          "tokens": [
+            {
+              "text": "SECOND.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        }
+      ],
+      "baselineSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170",
+      "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Emph\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strikeout\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style><style:style style:name=\"Rule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #000000\"/></style:style><style:style style:name=\"Preformatted\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"RtfFont1\" style:family=\"text\"><style:text-properties fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"RtfSize1\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\"/></style:style><style:style style:name=\"RtfColor1\" style:family=\"text\"><style:text-properties style:use-window-font-color=\"true\"/></style:style><style:style style:name=\"RtfKerning1\" style:family=\"text\"><style:text-properties style:letter-kerning=\"false\"/></style:style></office:automatic-styles><office:body><office:text><text:section text:name=\"Section1\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">BEFORE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SAMPLE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">AFTER.</text:span></text:span></text:span></text:span></text:p></text:section><text:section text:name=\"Section2\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SECOND.</text:span></text:span></text:span></text:span></text:p></text:section></office:text></office:body></office:document-content>",
+      "baselineParts": {
+        "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
+        "styles.xml": "db989cd6243a405195ebe49a25a0acc54972b496dc9cfeaabade859e99f45476",
+        "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
+        "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
+      },
+      "excluded": false
+    },
+    {
+      "name": "rtf-complex-decoration-odt-word-underline-on",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\ulw BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "5ff4d5a3b73c7d9ead90e2edf8b0c5e420db7f33bd33782dc593e8969686acd4",
+      "referenceSHA256": "7650b6c22335d5542ad5c18fefbdff7ec3c0141749937fd64257cdcafdda46e1",
+      "referenceParagraphs": [
+        {
+          "text": "BEFORE SAMPLE AFTER.",
+          "tokens": [
+            {
+              "text": "BEFORE SAMPLE AFTER.",
+              "kind": "text",
+              "properties": 1
+            }
+          ]
+        },
+        {
+          "text": "SECOND.",
+          "tokens": [
+            {
+              "text": "SECOND.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        }
+      ],
+      "baselineSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170",
+      "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Emph\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strikeout\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style><style:style style:name=\"Rule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #000000\"/></style:style><style:style style:name=\"Preformatted\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"RtfFont1\" style:family=\"text\"><style:text-properties fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"RtfSize1\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\"/></style:style><style:style style:name=\"RtfColor1\" style:family=\"text\"><style:text-properties style:use-window-font-color=\"true\"/></style:style><style:style style:name=\"RtfKerning1\" style:family=\"text\"><style:text-properties style:letter-kerning=\"false\"/></style:style></office:automatic-styles><office:body><office:text><text:section text:name=\"Section1\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">BEFORE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SAMPLE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">AFTER.</text:span></text:span></text:span></text:span></text:p></text:section><text:section text:name=\"Section2\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SECOND.</text:span></text:span></text:span></text:span></text:p></text:section></office:text></office:body></office:document-content>",
+      "baselineParts": {
+        "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
+        "styles.xml": "db989cd6243a405195ebe49a25a0acc54972b496dc9cfeaabade859e99f45476",
+        "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
+        "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
+      },
+      "excluded": false
+    },
+    {
+      "name": "rtf-complex-decoration-odt-word-underline-off",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\ulnone BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "077461ca0f22ae8d0f3717ac3e32dd5d6a2fec78f14aae7d2bbd6810194d87d9",
+      "referenceSHA256": "4447042103fdd0b7026561fcbde0de85c4c1679cbc9d8a7e6dfce5059e9e4b79",
+      "referenceParagraphs": [
+        {
+          "text": "BEFORE SAMPLE AFTER.",
+          "tokens": [
+            {
+              "text": "BEFORE SAMPLE AFTER.",
+              "kind": "text",
+              "properties": 2
+            }
+          ]
+        },
+        {
+          "text": "SECOND.",
+          "tokens": [
+            {
+              "text": "SECOND.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        }
+      ],
+      "baselineSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170",
+      "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Emph\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strikeout\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style><style:style style:name=\"Rule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #000000\"/></style:style><style:style style:name=\"Preformatted\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"RtfFont1\" style:family=\"text\"><style:text-properties fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"RtfSize1\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\"/></style:style><style:style style:name=\"RtfColor1\" style:family=\"text\"><style:text-properties style:use-window-font-color=\"true\"/></style:style><style:style style:name=\"RtfKerning1\" style:family=\"text\"><style:text-properties style:letter-kerning=\"false\"/></style:style></office:automatic-styles><office:body><office:text><text:section text:name=\"Section1\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">BEFORE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SAMPLE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">AFTER.</text:span></text:span></text:span></text:span></text:p></text:section><text:section text:name=\"Section2\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SECOND.</text:span></text:span></text:span></text:span></text:p></text:section></office:text></office:body></office:document-content>",
+      "baselineParts": {
+        "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
+        "styles.xml": "db989cd6243a405195ebe49a25a0acc54972b496dc9cfeaabade859e99f45476",
+        "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
+        "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
+      },
+      "excluded": false
+    },
+    {
+      "name": "rtf-complex-decoration-odt-word-underline-mixed-on",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE {\\ulw SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "b907cc1c059866293d02f71e854fd61e74998a377d8a0224ac584f6edaf1e242",
+      "referenceSHA256": "8c12e87827f3ab857c33986a1d788166636e3fb00b5280a7b8646a7c8fe706bf",
+      "referenceParagraphs": [
+        {
+          "text": "BEFORE SAMPLE AFTER.",
+          "tokens": [
+            {
+              "text": "BEFORE ",
+              "kind": "text",
+              "properties": 0
+            },
+            {
+              "text": "SAMPLE",
+              "kind": "text",
+              "properties": 1
+            },
+            {
+              "text": " AFTER.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        },
+        {
+          "text": "SECOND.",
+          "tokens": [
+            {
+              "text": "SECOND.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        }
+      ],
+      "baselineSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170",
+      "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Emph\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strikeout\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style><style:style style:name=\"Rule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #000000\"/></style:style><style:style style:name=\"Preformatted\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"RtfFont1\" style:family=\"text\"><style:text-properties fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"RtfSize1\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\"/></style:style><style:style style:name=\"RtfColor1\" style:family=\"text\"><style:text-properties style:use-window-font-color=\"true\"/></style:style><style:style style:name=\"RtfKerning1\" style:family=\"text\"><style:text-properties style:letter-kerning=\"false\"/></style:style></office:automatic-styles><office:body><office:text><text:section text:name=\"Section1\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">BEFORE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SAMPLE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">AFTER.</text:span></text:span></text:span></text:span></text:p></text:section><text:section text:name=\"Section2\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SECOND.</text:span></text:span></text:span></text:span></text:p></text:section></office:text></office:body></office:document-content>",
+      "baselineParts": {
+        "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
+        "styles.xml": "db989cd6243a405195ebe49a25a0acc54972b496dc9cfeaabade859e99f45476",
+        "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
+        "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
+      },
+      "excluded": false
+    },
+    {
+      "name": "rtf-complex-decoration-odt-word-underline-mixed-off",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\ulw BEFORE {\\ulnone SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "48544272caa2e12bed133f67654bf1a7b882f3fca8adf072ad8ec6da8a490cc7",
+      "referenceSHA256": "d4f9c3933c12ff9f9862087d913c2706a93cc601d0dde7fbbd471bed8d4cee23",
+      "referenceParagraphs": [
+        {
+          "text": "BEFORE SAMPLE AFTER.",
+          "tokens": [
+            {
+              "text": "BEFORE ",
+              "kind": "text",
+              "properties": 1
+            },
+            {
+              "text": "SAMPLE",
+              "kind": "text",
+              "properties": 2
+            },
+            {
+              "text": " AFTER.",
+              "kind": "text",
+              "properties": 1
+            }
+          ]
+        },
+        {
+          "text": "SECOND.",
+          "tokens": [
+            {
+              "text": "SECOND.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        }
+      ],
+      "baselineSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170",
+      "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Emph\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strikeout\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style><style:style style:name=\"Rule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #000000\"/></style:style><style:style style:name=\"Preformatted\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"RtfFont1\" style:family=\"text\"><style:text-properties fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"RtfSize1\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\"/></style:style><style:style style:name=\"RtfColor1\" style:family=\"text\"><style:text-properties style:use-window-font-color=\"true\"/></style:style><style:style style:name=\"RtfKerning1\" style:family=\"text\"><style:text-properties style:letter-kerning=\"false\"/></style:style></office:automatic-styles><office:body><office:text><text:section text:name=\"Section1\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">BEFORE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SAMPLE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">AFTER.</text:span></text:span></text:span></text:span></text:p></text:section><text:section text:name=\"Section2\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SECOND.</text:span></text:span></text:span></text:span></text:p></text:section></office:text></office:body></office:document-content>",
+      "baselineParts": {
+        "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
+        "styles.xml": "db989cd6243a405195ebe49a25a0acc54972b496dc9cfeaabade859e99f45476",
+        "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
+        "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
+      },
+      "excluded": false
+    },
+    {
+      "name": "odt-word-word-gaps-on",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE {\\ulw One Two  Three   Four} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "409fa02842a52d22600c4eb392ea05f316ded042d523f505c23a9f06dda9132a",
+      "referenceSHA256": "0c38d044c852cacaf08f0ca43b695ab5b4c27fefa62b7ac623fdbc9525d9dc3b",
+      "referenceParagraphs": [
+        {
+          "text": "BEFORE One Two    Three      Four AFTER.",
+          "tokens": [
+            {
+              "text": "BEFORE ",
+              "kind": "text",
+              "properties": 0
+            },
+            {
+              "text": "One Two    Three      Four",
+              "kind": "text",
+              "properties": 1
+            },
+            {
+              "text": " AFTER.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        },
+        {
+          "text": "SECOND.",
+          "tokens": [
+            {
+              "text": "SECOND.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        }
+      ],
+      "baselineSHA256": "4e6e64dc54ea2906240ae2966c6f527c78cc3671db5a6bec7085089763ef8e9e",
+      "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Emph\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strikeout\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style><style:style style:name=\"Rule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #000000\"/></style:style><style:style style:name=\"Preformatted\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"RtfFont1\" style:family=\"text\"><style:text-properties fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"RtfSize1\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\"/></style:style><style:style style:name=\"RtfColor1\" style:family=\"text\"><style:text-properties style:use-window-font-color=\"true\"/></style:style><style:style style:name=\"RtfKerning1\" style:family=\"text\"><style:text-properties style:letter-kerning=\"false\"/></style:style></office:automatic-styles><office:body><office:text><text:section text:name=\"Section1\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">BEFORE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">One</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">Two</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">Three</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">Four</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">AFTER.</text:span></text:span></text:span></text:span></text:p></text:section><text:section text:name=\"Section2\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SECOND.</text:span></text:span></text:span></text:span></text:p></text:section></office:text></office:body></office:document-content>",
+      "baselineParts": {
+        "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
+        "styles.xml": "db989cd6243a405195ebe49a25a0acc54972b496dc9cfeaabade859e99f45476",
+        "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
+        "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
+      },
+      "excluded": false
+    },
+    {
+      "name": "odt-word-word-gaps-off",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE {\\ulnone One Two  Three   Four} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "d8f1e8f9fa0e94d5a6d9e0ed657ab3290d3114c51057286dba1ce72e142c1fb3",
+      "referenceSHA256": "3b88e9b9184670766e562ee5ccc547f55708f7f5e4d89e4750d938aca704f254",
+      "referenceParagraphs": [
+        {
+          "text": "BEFORE One Two    Three      Four AFTER.",
+          "tokens": [
+            {
+              "text": "BEFORE ",
+              "kind": "text",
+              "properties": 0
+            },
+            {
+              "text": "One Two    Three      Four",
+              "kind": "text",
+              "properties": 2
+            },
+            {
+              "text": " AFTER.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        },
+        {
+          "text": "SECOND.",
+          "tokens": [
+            {
+              "text": "SECOND.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        }
+      ],
+      "baselineSHA256": "4e6e64dc54ea2906240ae2966c6f527c78cc3671db5a6bec7085089763ef8e9e",
+      "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Emph\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strikeout\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style><style:style style:name=\"Rule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #000000\"/></style:style><style:style style:name=\"Preformatted\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"RtfFont1\" style:family=\"text\"><style:text-properties fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"RtfSize1\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\"/></style:style><style:style style:name=\"RtfColor1\" style:family=\"text\"><style:text-properties style:use-window-font-color=\"true\"/></style:style><style:style style:name=\"RtfKerning1\" style:family=\"text\"><style:text-properties style:letter-kerning=\"false\"/></style:style></office:automatic-styles><office:body><office:text><text:section text:name=\"Section1\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">BEFORE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">One</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">Two</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">Three</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">Four</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">AFTER.</text:span></text:span></text:span></text:span></text:p></text:section><text:section text:name=\"Section2\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SECOND.</text:span></text:span></text:span></text:span></text:p></text:section></office:text></office:body></office:document-content>",
+      "baselineParts": {
+        "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
+        "styles.xml": "db989cd6243a405195ebe49a25a0acc54972b496dc9cfeaabade859e99f45476",
+        "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
+        "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
+      },
+      "excluded": false
+    },
+    {
+      "name": "odt-word-nbsp-gaps-on",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE {\\ulw One\\~Two Three\\~Four} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "45aa1dde0275135402e92810edac38979fbe124b527dffb6af9215a2e91e077b",
+      "referenceSHA256": "00b262aeabd6f66d61c69a90c42583f9c0eece505bdd8daf0c9215f569b9551e",
+      "referenceParagraphs": [
+        {
+          "text": "BEFORE One Two Three Four AFTER.",
+          "tokens": [
+            {
+              "text": "BEFORE ",
+              "kind": "text",
+              "properties": 0
+            },
+            {
+              "text": "One Two Three Four",
+              "kind": "text",
+              "properties": 1
+            },
+            {
+              "text": " AFTER.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        },
+        {
+          "text": "SECOND.",
+          "tokens": [
+            {
+              "text": "SECOND.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        }
+      ],
+      "baselineSHA256": "366affe19a989fbb477ff2d8e25d1c994d60dfbe1e90b877fb54b1396aa4377e",
+      "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Emph\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strikeout\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style><style:style style:name=\"Rule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #000000\"/></style:style><style:style style:name=\"Preformatted\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"RtfFont1\" style:family=\"text\"><style:text-properties fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"RtfSize1\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\"/></style:style><style:style style:name=\"RtfColor1\" style:family=\"text\"><style:text-properties style:use-window-font-color=\"true\"/></style:style><style:style style:name=\"RtfKerning1\" style:family=\"text\"><style:text-properties style:letter-kerning=\"false\"/></style:style></office:automatic-styles><office:body><office:text><text:section text:name=\"Section1\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">BEFORE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">One Two</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">Three Four</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">AFTER.</text:span></text:span></text:span></text:span></text:p></text:section><text:section text:name=\"Section2\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SECOND.</text:span></text:span></text:span></text:span></text:p></text:section></office:text></office:body></office:document-content>",
+      "baselineParts": {
+        "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
+        "styles.xml": "db989cd6243a405195ebe49a25a0acc54972b496dc9cfeaabade859e99f45476",
+        "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
+        "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
+      },
+      "excluded": false
+    },
+    {
+      "name": "odt-word-nbsp-gaps-off",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE {\\ulnone One\\~Two Three\\~Four} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "a9ca62fa0d07e7a3e42ce4ad33358fdce6af6bbdcb01a6aece470babd850a3f8",
+      "referenceSHA256": "fd26be47ea1d3404f96ecf255e2b9b6181d637a2c5d8274b8c5d3bfeeb4520f7",
+      "referenceParagraphs": [
+        {
+          "text": "BEFORE One Two Three Four AFTER.",
+          "tokens": [
+            {
+              "text": "BEFORE ",
+              "kind": "text",
+              "properties": 0
+            },
+            {
+              "text": "One Two Three Four",
+              "kind": "text",
+              "properties": 2
+            },
+            {
+              "text": " AFTER.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        },
+        {
+          "text": "SECOND.",
+          "tokens": [
+            {
+              "text": "SECOND.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        }
+      ],
+      "baselineSHA256": "366affe19a989fbb477ff2d8e25d1c994d60dfbe1e90b877fb54b1396aa4377e",
+      "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Emph\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strikeout\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style><style:style style:name=\"Rule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #000000\"/></style:style><style:style style:name=\"Preformatted\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"RtfFont1\" style:family=\"text\"><style:text-properties fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"RtfSize1\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\"/></style:style><style:style style:name=\"RtfColor1\" style:family=\"text\"><style:text-properties style:use-window-font-color=\"true\"/></style:style><style:style style:name=\"RtfKerning1\" style:family=\"text\"><style:text-properties style:letter-kerning=\"false\"/></style:style></office:automatic-styles><office:body><office:text><text:section text:name=\"Section1\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">BEFORE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">One Two</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">Three Four</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">AFTER.</text:span></text:span></text:span></text:span></text:p></text:section><text:section text:name=\"Section2\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SECOND.</text:span></text:span></text:span></text:span></text:p></text:section></office:text></office:body></office:document-content>",
+      "baselineParts": {
+        "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
+        "styles.xml": "db989cd6243a405195ebe49a25a0acc54972b496dc9cfeaabade859e99f45476",
+        "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
+        "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
+      },
+      "excluded": false
+    },
+    {
+      "name": "odt-word-nested-reset-on",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE {\\ulw OUTER ONE {\\uldb DOUBLE TWO} {\\ul SINGLE THREE} {\\ulnone NONE FOUR {\\ulw INNER FIVE}} RESTORE SIX\\pard KEEP SEVEN\\plain PLAIN EIGHT} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "1035ec96c8ba61223379e737d3f63a07fc9b3109b4046fa35547bc21b07463c3",
+      "referenceSHA256": "4ffdbf2873e637c6b9a3b80002249e6aaf0f604bfcd18aa4e969929e587879b8",
+      "referenceParagraphs": [
+        {
+          "text": "BEFORE OUTER ONE DOUBLE TWO SINGLE THREE NONE FOUR INNER FIVE RESTORE SIXKEEP SEVENPLAIN EIGHT AFTER.",
+          "tokens": [
+            {
+              "text": "BEFORE ",
+              "kind": "text",
+              "properties": 0
+            },
+            {
+              "text": "OUTER ONE ",
+              "kind": "text",
+              "properties": 1
+            },
+            {
+              "text": "DOUBLE TWO",
+              "kind": "text",
+              "properties": 3
+            },
+            {
+              "text": " ",
+              "kind": "text",
+              "properties": 1
+            },
+            {
+              "text": "SINGLE THREE",
+              "kind": "text",
+              "properties": 4
+            },
+            {
+              "text": " ",
+              "kind": "text",
+              "properties": 1
+            },
+            {
+              "text": "NONE FOUR ",
+              "kind": "text",
+              "properties": 2
+            },
+            {
+              "text": "INNER FIVE RESTORE SIXKEEP SEVEN",
+              "kind": "text",
+              "properties": 1
+            },
+            {
+              "text": "PLAIN EIGHT",
+              "kind": "text",
+              "properties": 5
+            },
+            {
+              "text": " AFTER.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        },
+        {
+          "text": "SECOND.",
+          "tokens": [
+            {
+              "text": "SECOND.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        }
+      ],
+      "baselineSHA256": "5a527d3f53f9eb168c071f2b6029c3c5ef49a5331affb4d5ff4035f27bc0a25a",
+      "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Emph\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strikeout\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style><style:style style:name=\"Rule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #000000\"/></style:style><style:style style:name=\"Preformatted\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"RtfFont1\" style:family=\"text\"><style:text-properties fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"RtfSize1\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\"/></style:style><style:style style:name=\"RtfColor1\" style:family=\"text\"><style:text-properties style:use-window-font-color=\"true\"/></style:style><style:style style:name=\"RtfKerning1\" style:family=\"text\"><style:text-properties style:letter-kerning=\"false\"/></style:style><style:style style:name=\"RtfKerning2\" style:family=\"text\"><style:text-properties style:letter-kerning=\"true\"/></style:style><style:style style:name=\"RtfDoubleUnderline1\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\" style:text-underline-type=\"double\"/></style:style></office:automatic-styles><office:body><office:text><text:section text:name=\"Section1\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">BEFORE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">OUTER</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">ONE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:span text:style-name=\"RtfDoubleUnderline1\">DOUBLE</text:span></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:span text:style-name=\"RtfDoubleUnderline1\"><text:s/></text:span></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:span text:style-name=\"RtfDoubleUnderline1\">TWO</text:span></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"Underline\"><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SINGLE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">THREE</text:span></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">NONE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">FOUR</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">INNER</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">FIVE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">RESTORE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SIXKEEP</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SEVEN</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning2\">PLAIN</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning2\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning2\">EIGHT</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">AFTER.</text:span></text:span></text:span></text:span></text:p></text:section><text:section text:name=\"Section2\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SECOND.</text:span></text:span></text:span></text:span></text:p></text:section></office:text></office:body></office:document-content>",
+      "baselineParts": {
+        "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
+        "styles.xml": "db989cd6243a405195ebe49a25a0acc54972b496dc9cfeaabade859e99f45476",
+        "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
+        "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
+      },
+      "excluded": false
+    },
+    {
+      "name": "odt-word-nested-reset-off",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE {\\ulnone OUTER ONE {\\uldb DOUBLE TWO} {\\ul SINGLE THREE} {\\ulnone NONE FOUR {\\ulnone INNER FIVE}} RESTORE SIX\\pard KEEP SEVEN\\plain PLAIN EIGHT} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "1d022d87bf30df1f44ab23b94123a2456db863cda89e353986eb025485bef127",
+      "referenceSHA256": "a3a438f70e800604c9d35f5bde28c24c4f9a681da5584e2c2468568930d3e135",
+      "referenceParagraphs": [
+        {
+          "text": "BEFORE OUTER ONE DOUBLE TWO SINGLE THREE NONE FOUR INNER FIVE RESTORE SIXKEEP SEVENPLAIN EIGHT AFTER.",
+          "tokens": [
+            {
+              "text": "BEFORE ",
+              "kind": "text",
+              "properties": 0
+            },
+            {
+              "text": "OUTER ONE ",
+              "kind": "text",
+              "properties": 2
+            },
+            {
+              "text": "DOUBLE TWO",
+              "kind": "text",
+              "properties": 3
+            },
+            {
+              "text": " ",
+              "kind": "text",
+              "properties": 2
+            },
+            {
+              "text": "SINGLE THREE",
+              "kind": "text",
+              "properties": 4
+            },
+            {
+              "text": " NONE FOUR INNER FIVE RESTORE SIXKEEP SEVEN",
+              "kind": "text",
+              "properties": 2
+            },
+            {
+              "text": "PLAIN EIGHT",
+              "kind": "text",
+              "properties": 5
+            },
+            {
+              "text": " AFTER.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        },
+        {
+          "text": "SECOND.",
+          "tokens": [
+            {
+              "text": "SECOND.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        }
+      ],
+      "baselineSHA256": "5a527d3f53f9eb168c071f2b6029c3c5ef49a5331affb4d5ff4035f27bc0a25a",
+      "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Emph\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strikeout\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style><style:style style:name=\"Rule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #000000\"/></style:style><style:style style:name=\"Preformatted\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"RtfFont1\" style:family=\"text\"><style:text-properties fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"RtfSize1\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\"/></style:style><style:style style:name=\"RtfColor1\" style:family=\"text\"><style:text-properties style:use-window-font-color=\"true\"/></style:style><style:style style:name=\"RtfKerning1\" style:family=\"text\"><style:text-properties style:letter-kerning=\"false\"/></style:style><style:style style:name=\"RtfKerning2\" style:family=\"text\"><style:text-properties style:letter-kerning=\"true\"/></style:style><style:style style:name=\"RtfDoubleUnderline1\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\" style:text-underline-type=\"double\"/></style:style></office:automatic-styles><office:body><office:text><text:section text:name=\"Section1\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">BEFORE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">OUTER</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">ONE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:span text:style-name=\"RtfDoubleUnderline1\">DOUBLE</text:span></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:span text:style-name=\"RtfDoubleUnderline1\"><text:s/></text:span></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:span text:style-name=\"RtfDoubleUnderline1\">TWO</text:span></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"Underline\"><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SINGLE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">THREE</text:span></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">NONE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">FOUR</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">INNER</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">FIVE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">RESTORE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SIXKEEP</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SEVEN</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning2\">PLAIN</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning2\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning2\">EIGHT</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">AFTER.</text:span></text:span></text:span></text:span></text:p></text:section><text:section text:name=\"Section2\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SECOND.</text:span></text:span></text:span></text:span></text:p></text:section></office:text></office:body></office:document-content>",
+      "baselineParts": {
+        "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
+        "styles.xml": "db989cd6243a405195ebe49a25a0acc54972b496dc9cfeaabade859e99f45476",
+        "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
+        "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
+      },
+      "excluded": false
+    },
+    {
+      "name": "odt-word-composed-on",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE {\\ulw\\b\\i\\strike\\cf1\\f1\\fs28\\kerning1 AVATAR Two {\\b0\\i0\\strike0\\cf2\\f0\\fs18\\kerning0 To WA} END} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "33b1224bf9b8f68ed72b49219a75a4b9d83efd005c01198e20c25606b4fa2d44",
+      "referenceSHA256": "7dd73b68a4e7588b81101e084c1129040bb504de18c7f9934c0bb415b9bc0eef",
+      "referenceParagraphs": [
+        {
+          "text": "BEFORE AVATAR Two To WA END AFTER.",
+          "tokens": [
+            {
+              "text": "BEFORE ",
+              "kind": "text",
+              "properties": 0
+            },
+            {
+              "text": "AVATAR Two ",
+              "kind": "text",
+              "properties": 6
+            },
+            {
+              "text": "To WA",
+              "kind": "text",
+              "properties": 7
+            },
+            {
+              "text": " END",
+              "kind": "text",
+              "properties": 6
+            },
+            {
+              "text": " AFTER.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        },
+        {
+          "text": "SECOND.",
+          "tokens": [
+            {
+              "text": "SECOND.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        }
+      ],
+      "baselineSHA256": "e9a9913fa5f1d4fc662dc95755eff19b209b46184fef136699cbaf678ab89318",
+      "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Emph\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strikeout\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style><style:style style:name=\"Rule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #000000\"/></style:style><style:style style:name=\"Preformatted\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"RtfFont1\" style:family=\"text\"><style:text-properties fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"RtfFont2\" style:family=\"text\"><style:text-properties fo:font-family=\"Arial\"/></style:style><style:style style:name=\"RtfSize1\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\"/></style:style><style:style style:name=\"RtfSize2\" style:family=\"text\"><style:text-properties fo:font-size=\"14pt\"/></style:style><style:style style:name=\"RtfSize3\" style:family=\"text\"><style:text-properties fo:font-size=\"9pt\"/></style:style><style:style style:name=\"RtfColor1\" style:family=\"text\"><style:text-properties style:use-window-font-color=\"true\"/></style:style><style:style style:name=\"RtfColor2\" style:family=\"text\"><style:text-properties fo:color=\"#cc0000\"/></style:style><style:style style:name=\"RtfColor3\" style:family=\"text\"><style:text-properties fo:color=\"#0033cc\"/></style:style><style:style style:name=\"RtfKerning1\" style:family=\"text\"><style:text-properties style:letter-kerning=\"false\"/></style:style><style:style style:name=\"RtfKerning2\" style:family=\"text\"><style:text-properties style:letter-kerning=\"true\"/></style:style></office:automatic-styles><office:body><office:text><text:section text:name=\"Section1\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">BEFORE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"Strong\"><text:span text:style-name=\"Emph\"><text:span text:style-name=\"Strikeout\"><text:span text:style-name=\"RtfFont2\"><text:span text:style-name=\"RtfSize2\"><text:span text:style-name=\"RtfColor2\"><text:span text:style-name=\"RtfKerning2\">AVATAR</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont2\"><text:span text:style-name=\"RtfSize2\"><text:span text:style-name=\"RtfColor2\"><text:span text:style-name=\"RtfKerning2\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont2\"><text:span text:style-name=\"RtfSize2\"><text:span text:style-name=\"RtfColor2\"><text:span text:style-name=\"RtfKerning2\">Two</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont2\"><text:span text:style-name=\"RtfSize2\"><text:span text:style-name=\"RtfColor2\"><text:span text:style-name=\"RtfKerning2\"><text:s/></text:span></text:span></text:span></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize3\"><text:span text:style-name=\"RtfColor3\"><text:span text:style-name=\"RtfKerning1\">To</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize3\"><text:span text:style-name=\"RtfColor3\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize3\"><text:span text:style-name=\"RtfColor3\"><text:span text:style-name=\"RtfKerning1\">WA</text:span></text:span></text:span></text:span><text:span text:style-name=\"Strong\"><text:span text:style-name=\"Emph\"><text:span text:style-name=\"Strikeout\"><text:span text:style-name=\"RtfFont2\"><text:span text:style-name=\"RtfSize2\"><text:span text:style-name=\"RtfColor2\"><text:span text:style-name=\"RtfKerning2\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont2\"><text:span text:style-name=\"RtfSize2\"><text:span text:style-name=\"RtfColor2\"><text:span text:style-name=\"RtfKerning2\">END</text:span></text:span></text:span></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">AFTER.</text:span></text:span></text:span></text:span></text:p></text:section><text:section text:name=\"Section2\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SECOND.</text:span></text:span></text:span></text:span></text:p></text:section></office:text></office:body></office:document-content>",
+      "baselineParts": {
+        "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
+        "styles.xml": "db989cd6243a405195ebe49a25a0acc54972b496dc9cfeaabade859e99f45476",
+        "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
+        "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
+      },
+      "excluded": false
+    },
+    {
+      "name": "odt-word-composed-off",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE {\\ulnone\\b\\i\\strike\\cf1\\f1\\fs28\\kerning1 AVATAR Two {\\b0\\i0\\strike0\\cf2\\f0\\fs18\\kerning0 To WA} END} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "d7ca93a959a123f59e76c6b718aa334bfd1c43e156ccef10e8a3dfed2f753e4d",
+      "referenceSHA256": "717dbda73d68cf9b1632b2710f698b9fc5498959dc27292f5fc497441ed088ab",
+      "referenceParagraphs": [
+        {
+          "text": "BEFORE AVATAR Two To WA END AFTER.",
+          "tokens": [
+            {
+              "text": "BEFORE ",
+              "kind": "text",
+              "properties": 0
+            },
+            {
+              "text": "AVATAR Two ",
+              "kind": "text",
+              "properties": 8
+            },
+            {
+              "text": "To WA",
+              "kind": "text",
+              "properties": 9
+            },
+            {
+              "text": " END",
+              "kind": "text",
+              "properties": 8
+            },
+            {
+              "text": " AFTER.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        },
+        {
+          "text": "SECOND.",
+          "tokens": [
+            {
+              "text": "SECOND.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        }
+      ],
+      "baselineSHA256": "e9a9913fa5f1d4fc662dc95755eff19b209b46184fef136699cbaf678ab89318",
+      "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Emph\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strikeout\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style><style:style style:name=\"Rule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #000000\"/></style:style><style:style style:name=\"Preformatted\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"RtfFont1\" style:family=\"text\"><style:text-properties fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"RtfFont2\" style:family=\"text\"><style:text-properties fo:font-family=\"Arial\"/></style:style><style:style style:name=\"RtfSize1\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\"/></style:style><style:style style:name=\"RtfSize2\" style:family=\"text\"><style:text-properties fo:font-size=\"14pt\"/></style:style><style:style style:name=\"RtfSize3\" style:family=\"text\"><style:text-properties fo:font-size=\"9pt\"/></style:style><style:style style:name=\"RtfColor1\" style:family=\"text\"><style:text-properties style:use-window-font-color=\"true\"/></style:style><style:style style:name=\"RtfColor2\" style:family=\"text\"><style:text-properties fo:color=\"#cc0000\"/></style:style><style:style style:name=\"RtfColor3\" style:family=\"text\"><style:text-properties fo:color=\"#0033cc\"/></style:style><style:style style:name=\"RtfKerning1\" style:family=\"text\"><style:text-properties style:letter-kerning=\"false\"/></style:style><style:style style:name=\"RtfKerning2\" style:family=\"text\"><style:text-properties style:letter-kerning=\"true\"/></style:style></office:automatic-styles><office:body><office:text><text:section text:name=\"Section1\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">BEFORE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"Strong\"><text:span text:style-name=\"Emph\"><text:span text:style-name=\"Strikeout\"><text:span text:style-name=\"RtfFont2\"><text:span text:style-name=\"RtfSize2\"><text:span text:style-name=\"RtfColor2\"><text:span text:style-name=\"RtfKerning2\">AVATAR</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont2\"><text:span text:style-name=\"RtfSize2\"><text:span text:style-name=\"RtfColor2\"><text:span text:style-name=\"RtfKerning2\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont2\"><text:span text:style-name=\"RtfSize2\"><text:span text:style-name=\"RtfColor2\"><text:span text:style-name=\"RtfKerning2\">Two</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont2\"><text:span text:style-name=\"RtfSize2\"><text:span text:style-name=\"RtfColor2\"><text:span text:style-name=\"RtfKerning2\"><text:s/></text:span></text:span></text:span></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize3\"><text:span text:style-name=\"RtfColor3\"><text:span text:style-name=\"RtfKerning1\">To</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize3\"><text:span text:style-name=\"RtfColor3\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize3\"><text:span text:style-name=\"RtfColor3\"><text:span text:style-name=\"RtfKerning1\">WA</text:span></text:span></text:span></text:span><text:span text:style-name=\"Strong\"><text:span text:style-name=\"Emph\"><text:span text:style-name=\"Strikeout\"><text:span text:style-name=\"RtfFont2\"><text:span text:style-name=\"RtfSize2\"><text:span text:style-name=\"RtfColor2\"><text:span text:style-name=\"RtfKerning2\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont2\"><text:span text:style-name=\"RtfSize2\"><text:span text:style-name=\"RtfColor2\"><text:span text:style-name=\"RtfKerning2\">END</text:span></text:span></text:span></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">AFTER.</text:span></text:span></text:span></text:span></text:p></text:section><text:section text:name=\"Section2\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SECOND.</text:span></text:span></text:span></text:span></text:p></text:section></office:text></office:body></office:document-content>",
+      "baselineParts": {
+        "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
+        "styles.xml": "db989cd6243a405195ebe49a25a0acc54972b496dc9cfeaabade859e99f45476",
+        "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
+        "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
+      },
+      "excluded": false
+    },
+    {
+      "name": "odt-word-manual-line-on",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE {\\ulw\\line ONE TWO\\line{\\ulnone\\line OFF FOUR}\\line FIVE SIX\\line} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "45357fa03d62d6863bc01e7f0cafa5bc0f7e8c040f5c2c5c1a485b4fd925c4bb",
+      "referenceSHA256": "95e130a90257eaa8b30e30a04ab9c950be84291ca422764553668c28bda33b62",
+      "referenceParagraphs": [
+        {
+          "text": "BEFORE \nONE TWO\n\nOFF FOUR\nFIVE SIX\n AFTER.",
+          "tokens": [
+            {
+              "text": "BEFORE ",
+              "kind": "text",
+              "properties": 0
+            },
+            {
+              "text": "\n",
+              "kind": "line-break",
+              "properties": 1
+            },
+            {
+              "text": "ONE TWO",
+              "kind": "text",
+              "properties": 1
+            },
+            {
+              "text": "\n",
+              "kind": "line-break",
+              "properties": 1
+            },
+            {
+              "text": "\n",
+              "kind": "line-break",
+              "properties": 2
+            },
+            {
+              "text": "OFF FOUR",
+              "kind": "text",
+              "properties": 2
+            },
+            {
+              "text": "\n",
+              "kind": "line-break",
+              "properties": 1
+            },
+            {
+              "text": "FIVE SIX",
+              "kind": "text",
+              "properties": 1
+            },
+            {
+              "text": "\n",
+              "kind": "line-break",
+              "properties": 1
+            },
+            {
+              "text": " AFTER.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        },
+        {
+          "text": "SECOND.",
+          "tokens": [
+            {
+              "text": "SECOND.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        }
+      ],
+      "baselineSHA256": "97bd8d1dcce52b4dce234f3dfd6fb06b6e47137ca7a9dfd83aca9189276c06bd",
+      "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Emph\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strikeout\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style><style:style style:name=\"Rule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #000000\"/></style:style><style:style style:name=\"Preformatted\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"RtfFont1\" style:family=\"text\"><style:text-properties fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"RtfSize1\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\"/></style:style><style:style style:name=\"RtfColor1\" style:family=\"text\"><style:text-properties style:use-window-font-color=\"true\"/></style:style><style:style style:name=\"RtfKerning1\" style:family=\"text\"><style:text-properties style:letter-kerning=\"false\"/></style:style></office:automatic-styles><office:body><office:text><text:section text:name=\"Section1\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">BEFORE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:line-break/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">ONE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">TWO</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:line-break/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:line-break/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">OFF</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">FOUR</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:line-break/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">FIVE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SIX</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:line-break/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">AFTER.</text:span></text:span></text:span></text:span></text:p></text:section><text:section text:name=\"Section2\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SECOND.</text:span></text:span></text:span></text:span></text:p></text:section></office:text></office:body></office:document-content>",
+      "baselineParts": {
+        "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
+        "styles.xml": "db989cd6243a405195ebe49a25a0acc54972b496dc9cfeaabade859e99f45476",
+        "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
+        "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
+      },
+      "excluded": false
+    },
+    {
+      "name": "odt-word-manual-line-off",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE {\\ulnone\\line ONE TWO\\line{\\ulnone\\line OFF FOUR}\\line FIVE SIX\\line} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "f1933eed2d301d774935ff40085defa3769401d9b22f9ad88042658da116dd1c",
+      "referenceSHA256": "dd2893980a48d5235fd0a0113b91fdb91d9ba05731475f22a6e50e1f3430c22e",
+      "referenceParagraphs": [
+        {
+          "text": "BEFORE \nONE TWO\n\nOFF FOUR\nFIVE SIX\n AFTER.",
+          "tokens": [
+            {
+              "text": "BEFORE ",
+              "kind": "text",
+              "properties": 0
+            },
+            {
+              "text": "\n",
+              "kind": "line-break",
+              "properties": 2
+            },
+            {
+              "text": "ONE TWO",
+              "kind": "text",
+              "properties": 2
+            },
+            {
+              "text": "\n",
+              "kind": "line-break",
+              "properties": 2
+            },
+            {
+              "text": "\n",
+              "kind": "line-break",
+              "properties": 2
+            },
+            {
+              "text": "OFF FOUR",
+              "kind": "text",
+              "properties": 2
+            },
+            {
+              "text": "\n",
+              "kind": "line-break",
+              "properties": 2
+            },
+            {
+              "text": "FIVE SIX",
+              "kind": "text",
+              "properties": 2
+            },
+            {
+              "text": "\n",
+              "kind": "line-break",
+              "properties": 2
+            },
+            {
+              "text": " AFTER.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        },
+        {
+          "text": "SECOND.",
+          "tokens": [
+            {
+              "text": "SECOND.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        }
+      ],
+      "baselineSHA256": "97bd8d1dcce52b4dce234f3dfd6fb06b6e47137ca7a9dfd83aca9189276c06bd",
+      "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Emph\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strikeout\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style><style:style style:name=\"Rule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #000000\"/></style:style><style:style style:name=\"Preformatted\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"RtfFont1\" style:family=\"text\"><style:text-properties fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"RtfSize1\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\"/></style:style><style:style style:name=\"RtfColor1\" style:family=\"text\"><style:text-properties style:use-window-font-color=\"true\"/></style:style><style:style style:name=\"RtfKerning1\" style:family=\"text\"><style:text-properties style:letter-kerning=\"false\"/></style:style></office:automatic-styles><office:body><office:text><text:section text:name=\"Section1\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">BEFORE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:line-break/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">ONE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">TWO</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:line-break/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:line-break/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">OFF</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">FOUR</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:line-break/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">FIVE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SIX</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:line-break/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">AFTER.</text:span></text:span></text:span></text:span></text:p></text:section><text:section text:name=\"Section2\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SECOND.</text:span></text:span></text:span></text:span></text:p></text:section></office:text></office:body></office:document-content>",
+      "baselineParts": {
+        "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
+        "styles.xml": "db989cd6243a405195ebe49a25a0acc54972b496dc9cfeaabade859e99f45476",
+        "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
+        "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
+      },
+      "excluded": false
+    },
+    {
+      "name": "odt-word-unicode-space-tab-on",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE {\\ulw <&\\u233?\\u945?\\~A  B\\tab C\\u-10179?\\u-8704?\\line D} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "7b07d9a571a1b5457f419b151721bd7e6ad2cef637916684da6c07cad6954ceb",
+      "referenceSHA256": "0be747bc65a5959bc6697a4a4b6550b06c1fe69854f0c8d6becffbeca6257925",
+      "referenceParagraphs": [
+        {
+          "text": "BEFORE <&éα A    B\tC😀\nD AFTER.",
+          "tokens": [
+            {
+              "text": "BEFORE ",
+              "kind": "text",
+              "properties": 0
+            },
+            {
+              "text": "<&éα A    B",
+              "kind": "text",
+              "properties": 1
+            },
+            {
+              "text": "\t",
+              "kind": "tab",
+              "properties": 1
+            },
+            {
+              "text": "C😀",
+              "kind": "text",
+              "properties": 1
+            },
+            {
+              "text": "\n",
+              "kind": "line-break",
+              "properties": 1
+            },
+            {
+              "text": "D",
+              "kind": "text",
+              "properties": 1
+            },
+            {
+              "text": " AFTER.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        },
+        {
+          "text": "SECOND.",
+          "tokens": [
+            {
+              "text": "SECOND.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        }
+      ],
+      "baselineSHA256": "8c05c7c9c6b696da1a5db3b1bc14f6257451f5a73da2e487bf4292ff21d63340",
+      "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Emph\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strikeout\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style><style:style style:name=\"Rule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #000000\"/></style:style><style:style style:name=\"Preformatted\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"RtfFont1\" style:family=\"text\"><style:text-properties fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"RtfSize1\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\"/></style:style><style:style style:name=\"RtfColor1\" style:family=\"text\"><style:text-properties style:use-window-font-color=\"true\"/></style:style><style:style style:name=\"RtfKerning1\" style:family=\"text\"><style:text-properties style:letter-kerning=\"false\"/></style:style></office:automatic-styles><office:body><office:text><text:section text:name=\"Section1\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">BEFORE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">&lt;&amp;éα A</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">B</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">C😀</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:line-break/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">D</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">AFTER.</text:span></text:span></text:span></text:span></text:p></text:section><text:section text:name=\"Section2\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SECOND.</text:span></text:span></text:span></text:span></text:p></text:section></office:text></office:body></office:document-content>",
+      "baselineParts": {
+        "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
+        "styles.xml": "db989cd6243a405195ebe49a25a0acc54972b496dc9cfeaabade859e99f45476",
+        "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
+        "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
+      },
+      "excluded": false
+    },
+    {
+      "name": "odt-word-unicode-space-tab-off",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE {\\ulnone <&\\u233?\\u945?\\~A  B\\tab C\\u-10179?\\u-8704?\\line D} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "380169da0542b92210d186a2ada52852e4c4531c37f2a9ba1d431f826377b2f5",
+      "referenceSHA256": "33753b7341df596d4fb2eed736278ae84bffca2da7233586f807b530cf865f46",
+      "referenceParagraphs": [
+        {
+          "text": "BEFORE <&éα A    B\tC😀\nD AFTER.",
+          "tokens": [
+            {
+              "text": "BEFORE ",
+              "kind": "text",
+              "properties": 0
+            },
+            {
+              "text": "<&éα A    B",
+              "kind": "text",
+              "properties": 2
+            },
+            {
+              "text": "\t",
+              "kind": "tab",
+              "properties": 2
+            },
+            {
+              "text": "C😀",
+              "kind": "text",
+              "properties": 2
+            },
+            {
+              "text": "\n",
+              "kind": "line-break",
+              "properties": 2
+            },
+            {
+              "text": "D",
+              "kind": "text",
+              "properties": 2
+            },
+            {
+              "text": " AFTER.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        },
+        {
+          "text": "SECOND.",
+          "tokens": [
+            {
+              "text": "SECOND.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        }
+      ],
+      "baselineSHA256": "8c05c7c9c6b696da1a5db3b1bc14f6257451f5a73da2e487bf4292ff21d63340",
+      "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Emph\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strikeout\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style><style:style style:name=\"Rule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #000000\"/></style:style><style:style style:name=\"Preformatted\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"RtfFont1\" style:family=\"text\"><style:text-properties fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"RtfSize1\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\"/></style:style><style:style style:name=\"RtfColor1\" style:family=\"text\"><style:text-properties style:use-window-font-color=\"true\"/></style:style><style:style style:name=\"RtfKerning1\" style:family=\"text\"><style:text-properties style:letter-kerning=\"false\"/></style:style></office:automatic-styles><office:body><office:text><text:section text:name=\"Section1\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">BEFORE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">&lt;&amp;éα A</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">B</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">C😀</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:line-break/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">D</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">AFTER.</text:span></text:span></text:span></text:span></text:p></text:section><text:section text:name=\"Section2\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SECOND.</text:span></text:span></text:span></text:span></text:p></text:section></office:text></office:body></office:document-content>",
+      "baselineParts": {
+        "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
+        "styles.xml": "db989cd6243a405195ebe49a25a0acc54972b496dc9cfeaabade859e99f45476",
+        "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
+        "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
+      },
+      "excluded": false
+    },
+    {
+      "name": "odt-word-flag-zero",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE {\\ulw0 ZERO ONE\\ulnone OFF TWO\\ulw THREE FOUR} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "e7c712bfd1d9cca911afbd6a17d5bb1b0a4768e7ca6662986e1c131c4cf11d9b",
+      "referenceSHA256": "192c7b672d3a3ea8a581a7a9fe2410ca76ca6c0f981e2b3a808a0b722fd038ef",
+      "referenceParagraphs": [
+        {
+          "text": "BEFORE ZERO ONEOFF TWOTHREE FOUR AFTER.",
+          "tokens": [
+            {
+              "text": "BEFORE ",
+              "kind": "text",
+              "properties": 0
+            },
+            {
+              "text": "ZERO ONE",
+              "kind": "text",
+              "properties": 1
+            },
+            {
+              "text": "OFF TWO",
+              "kind": "text",
+              "properties": 2
+            },
+            {
+              "text": "THREE FOUR",
+              "kind": "text",
+              "properties": 1
+            },
+            {
+              "text": " AFTER.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        },
+        {
+          "text": "SECOND.",
+          "tokens": [
+            {
+              "text": "SECOND.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        }
+      ],
+      "baselineSHA256": "23779e03fb88dcda7f3a15214b9d4e89b6a7c4483b12fb125368ae3775587d73",
+      "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Emph\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strikeout\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style><style:style style:name=\"Rule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #000000\"/></style:style><style:style style:name=\"Preformatted\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"RtfFont1\" style:family=\"text\"><style:text-properties fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"RtfSize1\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\"/></style:style><style:style style:name=\"RtfColor1\" style:family=\"text\"><style:text-properties style:use-window-font-color=\"true\"/></style:style><style:style style:name=\"RtfKerning1\" style:family=\"text\"><style:text-properties style:letter-kerning=\"false\"/></style:style></office:automatic-styles><office:body><office:text><text:section text:name=\"Section1\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">BEFORE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">ZERO</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">ONEOFF</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">TWOTHREE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">FOUR</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">AFTER.</text:span></text:span></text:span></text:span></text:p></text:section><text:section text:name=\"Section2\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SECOND.</text:span></text:span></text:span></text:span></text:p></text:section></office:text></office:body></office:document-content>",
+      "baselineParts": {
+        "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
+        "styles.xml": "db989cd6243a405195ebe49a25a0acc54972b496dc9cfeaabade859e99f45476",
+        "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
+        "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
+      },
+      "excluded": false
+    },
+    {
+      "name": "odt-word-table-exclusion",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE\\par\\trowd\\cellx4500\\intbl {\\ulw CELL ONE}\\cell\\row\\pard AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "36c37e7a18710ad2a59c160919c80fabc7e76c4494976c4e1b11293c1e9c86e6",
+      "referenceSHA256": "beeb97ae277d93519ab5ba061537698f46df7e3be6b1783a651f8b14b3851cd8",
+      "referenceParagraphs": [
+        {
+          "text": "BEFORE",
+          "tokens": [
+            {
+              "text": "BEFORE",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        },
+        {
+          "text": "CELL ONE",
+          "tokens": [
+            {
+              "text": "CELL ONE",
+              "kind": "text",
+              "properties": 1
+            }
+          ]
+        },
+        {
+          "text": "AFTER.",
+          "tokens": [
+            {
+              "text": "AFTER.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        },
+        {
+          "text": "SECOND.",
+          "tokens": [
+            {
+              "text": "SECOND.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        }
+      ],
+      "baselineSHA256": "7570ca5916eaf288d464572b63941fb75d77767efc89309f19cc31a2a11b472b",
+      "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Emph\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strikeout\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style><style:style style:name=\"Rule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #000000\"/></style:style><style:style style:name=\"Preformatted\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"RtfFont1\" style:family=\"text\"><style:text-properties fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"RtfSize1\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\"/></style:style><style:style style:name=\"RtfColor1\" style:family=\"text\"><style:text-properties style:use-window-font-color=\"true\"/></style:style><style:style style:name=\"RtfKerning1\" style:family=\"text\"><style:text-properties style:letter-kerning=\"false\"/></style:style></office:automatic-styles><office:body><office:text><text:section text:name=\"Section1\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">BEFORE</text:span></text:span></text:span></text:span></text:p></text:section><table:table table:name=\"Table2\"><table:table-column table:number-columns-repeated=\"1\"/><table:table-row><table:table-cell office:value-type=\"string\"><text:p text:style-name=\"Table_20_Contents\"><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">CELL</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">ONE</text:span></text:span></text:span></text:span></text:p></table:table-cell></table:table-row></table:table><text:section text:name=\"Section3\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">AFTER.</text:span></text:span></text:span></text:span></text:p></text:section><text:section text:name=\"Section4\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SECOND.</text:span></text:span></text:span></text:span></text:p></text:section></office:text></office:body></office:document-content>",
+      "baselineParts": {
+        "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
+        "styles.xml": "db989cd6243a405195ebe49a25a0acc54972b496dc9cfeaabade859e99f45476",
+        "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
+        "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
+      },
+      "excluded": true
+    },
+    {
+      "name": "odt-word-story-exclusion",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 {\\header\\pard\\ulw HEADER ONE\\par}{\\footer\\pard\\ulw FOOTER TWO\\par}BEFORE AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "a8ef7a7b78c1a6065255aac1e74be6193a9e2b49c663a1b76d0c4522710f1d4d",
+      "referenceSHA256": "5775c55f35909d5642874fc2f2b400e5f0558e82472c212af832bfcd8aefbc2b",
+      "referenceParagraphs": [
+        {
+          "text": "BEFORE AFTER.",
+          "tokens": [
+            {
+              "text": "BEFORE AFTER.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        },
+        {
+          "text": "SECOND.",
+          "tokens": [
+            {
+              "text": "SECOND.",
+              "kind": "text",
+              "properties": 0
+            }
+          ]
+        }
+      ],
+      "baselineSHA256": "77468f7ec430370da1b28aa9623c3b95d3fbdcf538aeaa3250ec61a2ed8653ce",
+      "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><office:document-content xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" xmlns:fo=\"urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" office:version=\"1.3\"><office:automatic-styles><style:style style:name=\"Strong\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style><style:style style:name=\"Emph\" style:family=\"text\"><style:text-properties fo:font-style=\"italic\"/></style:style><style:style style:name=\"Strikeout\" style:family=\"text\"><style:text-properties style:text-line-through-style=\"solid\"/></style:style><style:style style:name=\"Superscript\" style:family=\"text\"><style:text-properties style:text-position=\"super 58%\"/></style:style><style:style style:name=\"Subscript\" style:family=\"text\"><style:text-properties style:text-position=\"sub 58%\"/></style:style><style:style style:name=\"Underline\" style:family=\"text\"><style:text-properties style:text-underline-style=\"solid\"/></style:style><style:style style:name=\"SmallCaps\" style:family=\"text\"><style:text-properties fo:font-variant=\"small-caps\"/></style:style><style:style style:name=\"Rule\" style:family=\"paragraph\"><style:paragraph-properties fo:border-bottom=\"0.5pt solid #000000\"/></style:style><style:style style:name=\"Preformatted\" style:family=\"paragraph\"><style:text-properties fo:font-family=\"monospace\"/></style:style><style:style style:name=\"RtfFont1\" style:family=\"text\"><style:text-properties fo:font-family=\"Times New Roman\"/></style:style><style:style style:name=\"RtfSize1\" style:family=\"text\"><style:text-properties fo:font-size=\"12pt\"/></style:style><style:style style:name=\"RtfColor1\" style:family=\"text\"><style:text-properties style:use-window-font-color=\"true\"/></style:style><style:style style:name=\"RtfKerning1\" style:family=\"text\"><style:text-properties style:letter-kerning=\"false\"/></style:style></office:automatic-styles><office:body><office:text><text:section text:name=\"Section1\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">BEFORE</text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\"><text:s/></text:span></text:span></text:span></text:span><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">AFTER.</text:span></text:span></text:span></text:span></text:p></text:section><text:section text:name=\"Section2\"><text:p><text:span text:style-name=\"RtfFont1\"><text:span text:style-name=\"RtfSize1\"><text:span text:style-name=\"RtfColor1\"><text:span text:style-name=\"RtfKerning1\">SECOND.</text:span></text:span></text:span></text:span></text:p></text:section></office:text></office:body></office:document-content>",
+      "baselineParts": {
+        "mimetype": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593",
+        "styles.xml": "db989cd6243a405195ebe49a25a0acc54972b496dc9cfeaabade859e99f45476",
+        "meta.xml": "bc2e6aa721e2fd2db09d2c0883e933e0c6afbf133cfd5f3678e1c091594d8c9e",
+        "META-INF/manifest.xml": "d9a4829850f54ed3e74c0e2c68f469a49289fab56e25119509a01122d0bcc229"
+      },
+      "excluded": true
+    }
+  ]
+}

@@ -1,0 +1,194 @@
+[
+  {
+    "name": "rtf-complex-decoration-odt-double-underline-on-odt-command",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\uldb BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "0e2977815fc74397d8b2157e150d0fe1e6da28cf41fa9cd250bdc3e6858b1976",
+    "format": "odt",
+    "route": "command",
+    "baselineSHA256": "3ee45c57746749d7577bd3038869df35ce0d29444e61a2beeb44c9439d2c199c"
+  },
+  {
+    "name": "rtf-complex-decoration-odt-double-underline-off-odt-command",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\ulnone BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "077461ca0f22ae8d0f3717ac3e32dd5d6a2fec78f14aae7d2bbd6810194d87d9",
+    "format": "odt",
+    "route": "command",
+    "baselineSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170"
+  },
+  {
+    "name": "rtf-complex-decoration-odt-double-underline-mixed-on-odt-command",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE {\\uldb SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "0f47b6f84090cea9d51e29fbb53435e8b38f7db3be400d6824a164e4977a879e",
+    "format": "odt",
+    "route": "command",
+    "baselineSHA256": "5aabf71fb6c2975d5a51996fc82e2a142d72d3765b5946832d816f1d154224c2"
+  },
+  {
+    "name": "rtf-complex-decoration-odt-double-underline-mixed-off-odt-command",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\uldb BEFORE {\\ulnone SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "509e871ad6aa79d77b0f02f692273a3b294964729e6d6014c747fca0a224e9bc",
+    "format": "odt",
+    "route": "command",
+    "baselineSHA256": "1026238c1c2f974be7e0252641c8857fdaadd07713eef37fa45d8919dd4d5512"
+  },
+  {
+    "name": "rtf-complex-decoration-odt-wave-underline-on-odt-command",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\ulwave BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "a5fd0c6a8aac17c8e9f61ab12616fe11ff10006fd18bb590a6bb1a2c62621d86",
+    "format": "odt",
+    "route": "command",
+    "baselineSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170"
+  },
+  {
+    "name": "rtf-complex-decoration-odt-wave-underline-off-odt-command",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\ulnone BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "077461ca0f22ae8d0f3717ac3e32dd5d6a2fec78f14aae7d2bbd6810194d87d9",
+    "format": "odt",
+    "route": "command",
+    "baselineSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170"
+  },
+  {
+    "name": "rtf-complex-decoration-odt-wave-underline-mixed-on-odt-command",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE {\\ulwave SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "59f9da7c19c27bff35cbf56688a8361dc55518045f8eb85802c4dd3191e61e5d",
+    "format": "odt",
+    "route": "command",
+    "baselineSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170"
+  },
+  {
+    "name": "rtf-complex-decoration-odt-wave-underline-mixed-off-odt-command",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\ulwave BEFORE {\\ulnone SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "0bc02235299aaeb6cc6eb33219a1b3845b2cf99f235099ab5ee8850dcfef7822",
+    "format": "odt",
+    "route": "command",
+    "baselineSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170"
+  },
+  {
+    "name": "rtf-complex-decoration-odt-double-strike-on-odt-command",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\striked1 BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "a170c8d1783fbff003546f419b84b1ea0916c7667624596355d4d2cdeae61ec4",
+    "format": "odt",
+    "route": "command",
+    "baselineSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170"
+  },
+  {
+    "name": "rtf-complex-decoration-odt-double-strike-off-odt-command",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\striked0 BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "c8704ce11938a0d320ca4ca2219acecb0d676a1dbb7c8800927ae7ba77e4d5ba",
+    "format": "odt",
+    "route": "command",
+    "baselineSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170"
+  },
+  {
+    "name": "rtf-complex-decoration-odt-double-strike-mixed-on-odt-command",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE {\\striked1 SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "6bffbe5d8a7685077684ba5a1b0382bcc7607983af6659f2b675a92146529be4",
+    "format": "odt",
+    "route": "command",
+    "baselineSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170"
+  },
+  {
+    "name": "rtf-complex-decoration-odt-double-strike-mixed-off-odt-command",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\striked1 BEFORE {\\striked0 SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "34ba159aff6696aa983f476f6ede37bdc59879e11acbde6ada7a4e23c496822b",
+    "format": "odt",
+    "route": "command",
+    "baselineSHA256": "a1c67dc298694d966a1b620d387bedaf5ad451954972a486786cffff3466a170"
+  },
+  {
+    "name": "rtf-complex-decoration-odt-word-underline-mixed-off-pdf-command",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\ulw BEFORE {\\ulnone SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "48544272caa2e12bed133f67654bf1a7b882f3fca8adf072ad8ec6da8a490cc7",
+    "format": "pdf",
+    "route": "command",
+    "baselineSHA256": "d8f342a13360ad9676b94ad4a13235157f4d709d6b443dc585b0f951f8094d4d"
+  },
+  {
+    "name": "rtf-complex-decoration-odt-word-underline-mixed-off-pdf-sync",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\ulw BEFORE {\\ulnone SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "48544272caa2e12bed133f67654bf1a7b882f3fca8adf072ad8ec6da8a490cc7",
+    "format": "pdf",
+    "route": "sync",
+    "baselineSHA256": "96fd2c0adadede2fdf9429f8adef0d67b3631d0fb076246fb2bf91ceebc49872"
+  },
+  {
+    "name": "rtf-complex-decoration-odt-word-underline-mixed-off-html-command",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\ulw BEFORE {\\ulnone SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "48544272caa2e12bed133f67654bf1a7b882f3fca8adf072ad8ec6da8a490cc7",
+    "format": "html",
+    "route": "command",
+    "baselineSHA256": "36d16985ad0d6cdf1d1aa9d8c524b5c66f37f79eaf1bffb566952a67ddb4ca4b"
+  },
+  {
+    "name": "rtf-complex-decoration-odt-word-underline-mixed-off-html-sync",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\ulw BEFORE {\\ulnone SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "48544272caa2e12bed133f67654bf1a7b882f3fca8adf072ad8ec6da8a490cc7",
+    "format": "html",
+    "route": "sync",
+    "baselineSHA256": "36d16985ad0d6cdf1d1aa9d8c524b5c66f37f79eaf1bffb566952a67ddb4ca4b"
+  },
+  {
+    "name": "rtf-complex-decoration-odt-word-underline-mixed-off-docx-command",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\ulw BEFORE {\\ulnone SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "48544272caa2e12bed133f67654bf1a7b882f3fca8adf072ad8ec6da8a490cc7",
+    "format": "docx",
+    "route": "command",
+    "baselineSHA256": "7edc54fda018d0a65d419a0b77e5e0ecd480d15560489a94c938b15398ea1b37"
+  },
+  {
+    "name": "rtf-complex-decoration-odt-word-underline-mixed-off-docx-sync",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\ulw BEFORE {\\ulnone SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "48544272caa2e12bed133f67654bf1a7b882f3fca8adf072ad8ec6da8a490cc7",
+    "format": "docx",
+    "route": "sync",
+    "baselineSHA256": "adcd96f17e6a3d5f7e5ea234d806766c8811d29a4dd3c45b1ce59d11ed5804d1"
+  },
+  {
+    "name": "odt-word-manual-line-on-docx-command",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE {\\ulw\\line ONE TWO\\line{\\ulnone\\line OFF FOUR}\\line FIVE SIX\\line} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "45357fa03d62d6863bc01e7f0cafa5bc0f7e8c040f5c2c5c1a485b4fd925c4bb",
+    "format": "docx",
+    "route": "command",
+    "baselineSHA256": "2d268b47e8e89225be585e421f41c233b0ed42902e0483ff07bd2de6d0fed5db"
+  },
+  {
+    "name": "odt-word-manual-line-on-docx-sync",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE {\\ulw\\line ONE TWO\\line{\\ulnone\\line OFF FOUR}\\line FIVE SIX\\line} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "45357fa03d62d6863bc01e7f0cafa5bc0f7e8c040f5c2c5c1a485b4fd925c4bb",
+    "format": "docx",
+    "route": "sync",
+    "baselineSHA256": "d90b926e2567ebbb4521c5c0790bc3bd68c84b67f4708bbdeba2241c9d13da69"
+  },
+  {
+    "name": "odt-word-manual-line-on-pdf-command",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE {\\ulw\\line ONE TWO\\line{\\ulnone\\line OFF FOUR}\\line FIVE SIX\\line} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "45357fa03d62d6863bc01e7f0cafa5bc0f7e8c040f5c2c5c1a485b4fd925c4bb",
+    "format": "pdf",
+    "route": "command",
+    "baselineSHA256": "d34441b62b448f98d731b5fe5ce0a905dd29a219515ee928d19c0e1a8407aeee"
+  },
+  {
+    "name": "odt-word-manual-line-on-pdf-sync",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE {\\ulw\\line ONE TWO\\line{\\ulnone\\line OFF FOUR}\\line FIVE SIX\\line} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "45357fa03d62d6863bc01e7f0cafa5bc0f7e8c040f5c2c5c1a485b4fd925c4bb",
+    "format": "pdf",
+    "route": "sync",
+    "baselineSHA256": "57ab95572ec8822377c2881b32937fc11d4c3a9f1e4497d64f8cd60717e051d3"
+  },
+  {
+    "name": "odt-word-manual-line-on-html-command",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE {\\ulw\\line ONE TWO\\line{\\ulnone\\line OFF FOUR}\\line FIVE SIX\\line} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "45357fa03d62d6863bc01e7f0cafa5bc0f7e8c040f5c2c5c1a485b4fd925c4bb",
+    "format": "html",
+    "route": "command",
+    "baselineSHA256": "f8cc9ec1ad6d52e824cd637f6d2545757025a8d2bb64f4f81dad5fdcc19dfbc3"
+  },
+  {
+    "name": "odt-word-manual-line-on-html-sync",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\uc1\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}}{\\colortbl;\\red204\\green0\\blue0;\\red0\\green51\\blue204;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE {\\ulw\\line ONE TWO\\line{\\ulnone\\line OFF FOUR}\\line FIVE SIX\\line} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+    "inputSHA256": "45357fa03d62d6863bc01e7f0cafa5bc0f7e8c040f5c2c5c1a485b4fd925c4bb",
+    "format": "html",
+    "route": "sync",
+    "baselineSHA256": "f8cc9ec1ad6d52e824cd637f6d2545757025a8d2bb64f4f81dad5fdcc19dfbc3"
+  }
+]

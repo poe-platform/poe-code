@@ -16,7 +16,7 @@ async function convert(input: Uint8Array) {
     await writeFuseFile(fs, "/doc.docx", input);
     let stderr = "";
     const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
-      ...createCommandArguments(["--headless", "--convert-to", "pdf", "/doc.docx"]),
+      ...createCommandArguments(["--headless", "--convert-to", 'pdf:writer_pdf_Export:{"UseLosslessCompression":true}', "/doc.docx"]),
       signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
       stderr: {async write(bytes) {stderr += decode(bytes);}}});
     assert.equal(result.exitCode, 0, stderr);

@@ -65,6 +65,17 @@ const libass = join(root, 'libass-0.17.5');
 run('./configure', ['--prefix=' + prefix, '--host=wasm32-unknown-none', '--disable-shared', '--enable-static', '--disable-asm', '--enable-libunibreak'], libass);
 run('make', ['-j4'], libass);
 run('make', ['install'], libass);
+// WebAssembly requires the scalar FFT callbacks to match their indirect-call signatures.
+run('patch', ['--batch', '--forward', '--directory', join(root, 'soxr-0.1.3-Source'), '-p1', '-i',
+  fileURLToPath(new URL('./soxr-callbacks.patch', import.meta.url))]);
+const soxr = join(root, 'soxr-build');
+run('cmake', ['-S', join(root, 'soxr-0.1.3-Source'), '-B', soxr,
+  '-DCMAKE_TOOLCHAIN_FILE=' + join(emscripten, 'cmake/Modules/Platform/Emscripten.cmake'),
+  '-DCMAKE_INSTALL_PREFIX=' + prefix, '-DCMAKE_BUILD_TYPE=Release',
+  '-DCMAKE_C_FLAGS=-O2 -pthread', '-DBUILD_SHARED_LIBS=OFF', '-DBUILD_TESTS=OFF',
+  '-DWITH_OPENMP=OFF', '-DWITH_LSR_BINDINGS=OFF', '-DWITH_CR32S=OFF', '-DWITH_CR64S=OFF']);
+run('cmake', ['--build', soxr, '-j', '4']);
+run('cmake', ['--install', soxr]);
 // The upstream single-file build includes the C API, FFT and resampler.
 const rubberband = join(root, 'rubberband-3.3.0');
 run('em++', ['-O2', '-pthread', '-std=c++11', '-fno-rtti', '-I' + rubberband,
@@ -314,7 +325,7 @@ run('./configure', ['--cc=emcc', '--cxx=em++', '--ld=em++', '--ar=emar', '--ranl
   '--arch=wasm32', '--target-os=none', '--enable-cross-compile', '--disable-asm', '--disable-x86asm', '--disable-doc',
   '--disable-debug', '--disable-autodetect', '--disable-network', '--disable-indevs', '--enable-indev=lavfi', '--disable-outdevs',
   '--disable-ffplay', '--enable-pthreads', '--pkg-config-flags=--static', '--enable-gpl', '--enable-libx264',
-  '--enable-libvmaf', '--enable-libvidstab', '--enable-librubberband', '--enable-libzimg', '--enable-libmp3lame', '--enable-libvorbis', '--enable-libopus', '--enable-libwebp', '--enable-zlib',
+  '--enable-libsoxr', '--enable-libvmaf', '--enable-libvidstab', '--enable-librubberband', '--enable-libzimg', '--enable-libmp3lame', '--enable-libvorbis', '--enable-libopus', '--enable-libwebp', '--enable-zlib',
   '--enable-libfreetype', '--enable-libharfbuzz', '--enable-libfribidi', '--enable-libfontconfig', '--enable-libass',
   '--extra-cflags=-O2 -pthread -I' + join(prefix, 'include'),
   '--extra-ldflags=' + link.join(' '), '--progs-suffix=.js', '--disable-stripping'], directory);
@@ -325,7 +336,7 @@ for (const name of ['ffmpeg', 'ffprobe']) {
   await copyFile(join(directory, name + '.js'), join(destination, name + '.cjs'));
   await copyFile(join(directory, name + '.wasm'), join(destination, name + '.wasm'));
 }
-const notices = await Promise.all(['vmaf-3.0.0/LICENSE', 'vid.stab-1.1.1/LICENSE', 'rubberband-3.3.0/COPYING', 'ffmpeg-8.0.1/COPYING.GPLv2', 'x264-c24e06c2e184345ceb33eb20a15d1024d9fd3497/COPYING',
+const notices = await Promise.all(['soxr-0.1.3-Source/LICENCE', 'vmaf-3.0.0/LICENSE', 'vid.stab-1.1.1/LICENSE', 'rubberband-3.3.0/COPYING', 'ffmpeg-8.0.1/COPYING.GPLv2', 'x264-c24e06c2e184345ceb33eb20a15d1024d9fd3497/COPYING',
   'zimg-release-3.0.6/COPYING', 'lame-3.100/COPYING', 'libogg-1.3.5/COPYING', 'libvorbis-1.3.7/COPYING', 'libwebp-1.6.0/COPYING', 'opus-1.5.2/COPYING', 'zlib-1.3.1/README',
   'freetype-2.14.1/docs/FTL.TXT', 'freetype-2.14.1/docs/GPLv2.TXT', 'expat-2.11.0/COPYING', 'fribidi-1.0.18/COPYING',
   'fontconfig-2.16.0/COPYING', 'harfbuzz-863d3f7787c6df18d20e4535c5906bf3eb803bd5/COPYING', 'libass-0.17.5/COPYING', 'libunibreak-6.1/LICENCE']

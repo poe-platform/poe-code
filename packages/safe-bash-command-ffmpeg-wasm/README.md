@@ -8,6 +8,10 @@ and Bun. Inputs and outputs use the shell's virtual filesystem and binary pipes.
 | `ffmpeg` | Audio/video conversion, filtering, H.264, MP3, Vorbis, Opus, PNG, WebP, text and subtitles |
 | `ffprobe` | Stream metadata, containers, JSON reports |
 
+Use `-af "aresample=48000:resampler=soxr:precision=28:cheby=1"` for high-quality
+SoX resampling. `precision` accepts 15–33 bits (default 20); `cheby=1` selects
+Chebyshev passband shaping. `resampler=swr` retains FFmpeg's default resampler.
+
 Use `-vf "ciescope=gamma=1.2"` with packed `xyz12le` raw video to project XYZ
 samples using FFmpeg 7 gamma behavior. Non-finite chromaticities are skipped;
 RGB inputs retain their existing projection regardless of input gamma.

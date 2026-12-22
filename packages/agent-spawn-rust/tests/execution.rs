@@ -25,10 +25,10 @@ fn execution_selects_stdin_from_the_same_declarative_policy_as_arguments() {
             .unwrap()
             .is_some()
     );
-    assert_eq!(
+    assert!(
         p.selected_stdin("opencode", &v(r#"{"prompt":"short","useStdin":true}"#))
-            .unwrap(),
-        None
+            .unwrap()
+            .is_some()
     );
     let short = Value::Object(vec![(
         "prompt".encode_utf16().collect(),

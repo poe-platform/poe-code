@@ -1,0 +1,168 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 WASM",
+  "wrapperGitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "rtf-script-reset-odt-superscript-group-on",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 {\\super BEFORE SAMPLE AFTER.}\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "d30e92bb1e3c879d3eda426482b1d9df8b87aa68ce3bc7fb91422df9fb51844b",
+      "odtSHA256": "8293b8df40180373a3da0f96c51cc12e33983e199e2aac23dca8550e2b5e2fe1",
+      "paragraphs": [
+        [
+          {
+            "text": "BEFORE SAMPLE AFTER.",
+            "position": "super 58%",
+            "size": "12pt"
+          }
+        ],
+        [
+          {
+            "text": "SECOND.",
+            "position": "0% 100%",
+            "size": "12pt"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "rtf-script-reset-odt-superscript-group-mixed-off",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 {\\super BEFORE {\\nosupersub SAMPLE} AFTER.}\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "58afc859fd2c9c9734013192e8da49af96c8845398995bc7a50a2fb47d81e155",
+      "odtSHA256": "e4a2832a0d036e19e505634a311743817178e1dd860e61b60024f29a3d8380a2",
+      "paragraphs": [
+        [
+          {
+            "text": "BEFORE ",
+            "position": "super 58%",
+            "size": "12pt"
+          },
+          {
+            "text": "SAMPLE",
+            "position": "0% 100%",
+            "size": "12pt"
+          },
+          {
+            "text": " AFTER.",
+            "position": "super 58%",
+            "size": "12pt"
+          }
+        ],
+        [
+          {
+            "text": "SECOND.",
+            "position": "0% 100%",
+            "size": "12pt"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "rtf-script-reset-odt-superscript-explicit-mixed-off",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\super BEFORE \\nosupersub SAMPLE\\super  AFTER.\\nosupersub\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "8fc55f27665bf2c11c0277a4fb25e4e8bc74e3d2611ecee32ffeb814224dabc1",
+      "odtSHA256": "1603be920ef43e0d8b2ee57efcda4d337d24b6ca7424ede4c8268c54e655de97",
+      "paragraphs": [
+        [
+          {
+            "text": "BEFORE ",
+            "position": "super 58%",
+            "size": "12pt"
+          },
+          {
+            "text": "SAMPLE",
+            "position": "0% 100%",
+            "size": "12pt"
+          },
+          {
+            "text": " AFTER.",
+            "position": "super 58%",
+            "size": "12pt"
+          }
+        ],
+        [
+          {
+            "text": "SECOND.",
+            "position": "0% 100%",
+            "size": "12pt"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "rtf-script-highlight-odt-plain",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "2e7016ccfd17e9f8627a43bfdeba5bfc34b944f7b583ddf2abe669c52e564ae3",
+      "odtSHA256": "fc428eff1bd74f7e3e4192c9e4b3fdf2dded72cf9f0d8a770df2b6f4d1471cd4",
+      "paragraphs": [
+        [
+          {
+            "text": "BEFORE SAMPLE AFTER.",
+            "position": "0% 100%",
+            "size": "12pt"
+          }
+        ],
+        [
+          {
+            "text": "SECOND.",
+            "position": "0% 100%",
+            "size": "12pt"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "rtf-script-highlight-odt-superscript-off",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 \\nosupersub BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "f2b4ac531983c5077affb18b8b651af153c8c9e1e37c8c160d82fae5147f3373",
+      "odtSHA256": "bc3004cf22f9c019480e51a68e8fe2b4cac93978ee02479a4feeee7468ff190b",
+      "paragraphs": [
+        [
+          {
+            "text": "BEFORE SAMPLE AFTER.",
+            "position": "0% 100%",
+            "size": "12pt"
+          }
+        ],
+        [
+          {
+            "text": "SECOND.",
+            "position": "0% 100%",
+            "size": "12pt"
+          }
+        ]
+      ]
+    },
+    {
+      "name": "rtf-script-highlight-odt-superscript-mixed-on",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 BEFORE {\\super SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs24\\kerning0 SECOND.\\par}",
+      "inputSHA256": "d7cd100f177bad4f4d142604103d905087771d905cd4195b787d9e1ee20a60f3",
+      "odtSHA256": "dc68b1f0d9ce0a84d48e7156628f22e5885aac5e23c880f626647bc47431d1d5",
+      "paragraphs": [
+        [
+          {
+            "text": "BEFORE ",
+            "position": "0% 100%",
+            "size": "12pt"
+          },
+          {
+            "text": "SAMPLE",
+            "position": "super 58%",
+            "size": "12pt"
+          },
+          {
+            "text": " AFTER.",
+            "position": "0% 100%",
+            "size": "12pt"
+          }
+        ],
+        [
+          {
+            "text": "SECOND.",
+            "position": "0% 100%",
+            "size": "12pt"
+          }
+        ]
+      ]
+    }
+  ]
+}

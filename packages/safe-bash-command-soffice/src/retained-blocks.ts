@@ -247,4 +247,4 @@ export interface RetainedRectangle {
 /** Editable control values and metadata remain in caller storage. */
 export interface RetainedContentControl {value: SofficeSnapshot; choices?: SofficeSnapshot | undefined; dateFormat?: SofficeSnapshot | undefined; description?: SofficeSnapshot | undefined}
 
-export interface RetainedTextControl {source: number; plain: boolean; checkbox?: {checked: boolean; checkedState?: string; uncheckedState?: string}; combo?: SofficeSnapshot; alias?: SofficeSnapshot; tag?: SofficeSnapshot; id?: SofficeSnapshot}
+export interface RetainedTextControl {source: number; plain: boolean; checkbox?: {checked: boolean; checkedState?: string; uncheckedState?: string}; combo?: SofficeSnapshot; date?: boolean; "current-date"?: SofficeSnapshot; "date-format"?: SofficeSnapshot; "date-rfc-language-tag"?: SofficeSnapshot; alias?: SofficeSnapshot; tag?: SofficeSnapshot; id?: SofficeSnapshot}

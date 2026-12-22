@@ -586,7 +586,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const token = await xml.token(index);
                 if (token.kind !== "start-name") continue;
                 const name = await xml.name(token.range);
-                if (!["alias", "tag", "id", "checkbox", "comboBox", "text", "richText", "rPr", "lock", "placeholder", "showingPlcHdr", "dataBinding", "temporary", "color", "appearance", "tabIndex"].includes(name)) supported = false;
+                if (!["alias", "tag", "id", "checkbox", "comboBox", "date", "text", "richText", "rPr", "lock", "placeholder", "showingPlcHdr", "dataBinding", "temporary", "color", "appearance", "tabIndex"].includes(name)) supported = false;
                 for await (const property of xml.elements(index, properties.end, [name], true)) {
                   if (name === "text") control.plain = true;
                   if (name === "checkbox") {
@@ -613,6 +613,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       await entries.add({position: await storage.append(bytes), size: bytes.length});
                     }
                     control.combo = await entries.finish();
+                  }
+                  if (name === "date") {
+                    control.date = true;
+                    const current = await xml.attribute(property, "fullDate");
+                    if (current) control["current-date"] = await retain(xml.xml.value(current, true));
+                    for await (const metadata of xml.elements(property.open + 1, property.end, ["dateFormat", "lid"], true)) {
+                      const value = await xml.attribute(metadata, "val");
+                      if (value) control[await xml.name(metadata.name) === "dateFormat" ? "date-format" : "date-rfc-language-tag"] = await retain(xml.xml.value(value, true));
+                    }
                   }
                   if (name === "alias" || name === "tag" || name === "id") {
                     const value = await xml.attribute(property, "val");

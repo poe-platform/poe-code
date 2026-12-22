@@ -1,0 +1,65 @@
+{
+  "source": "Recorded LibreOffice WASM 2.7.2 DOCX to ODT exports and independent edited-ODT to DOCX reread; no live oracle required.",
+  "archiveSha256": "072668883ca9efe4df80acb038ada01e66d90815c162a63d3fde8ab0beac2254",
+  "cases": [
+    {
+      "name": "date",
+      "sha256": "74280ec47510452f2f1d7134af4a1d3ac58fda5380099aa86c654f940fc64f22",
+      "controls": [
+        {
+          "attributes": {
+            "date": "true",
+            "date-format": "yyyy-MM-dd",
+            "date-rfc-language-tag": "en-US",
+            "current-date": "2026-12-18T00:00:00Z",
+            "alias": "Recipient date",
+            "tag": "recipient-tag",
+            "id": "12345"
+          },
+          "text": "2026-12-18"
+        }
+      ]
+    },
+    {
+      "name": "date-display",
+      "sha256": "d7a8fab8879fe78c2351fe41884a9e6ba9d37126af2d3d3e98185108d821c649",
+      "controls": [
+        {
+          "attributes": {
+            "date": "true",
+            "date-format": "dd/MM/yyyy",
+            "date-rfc-language-tag": "en-US",
+            "current-date": "2026-12-18T00:00:00Z",
+            "alias": "Recipient date",
+            "tag": "recipient-tag",
+            "id": "12345"
+          },
+          "text": "18/12/2026"
+        }
+      ]
+    },
+    {
+      "name": "date-edited",
+      "sha256": "e54ef91480c2ae0a33699d545af1e2af404d3b75387023c2977ddb071321eb1b",
+      "controls": [
+        {
+          "attributes": {
+            "date": "true",
+            "date-format": "yyyy-MM-dd",
+            "date-rfc-language-tag": "en-US",
+            "current-date": "2026-12-19T00:00:00Z",
+            "alias": "Recipient date",
+            "tag": "recipient-tag",
+            "id": "12345"
+          },
+          "text": "2026-12-19"
+        }
+      ]
+    },
+    {
+      "name": "plain",
+      "sha256": "aef74d7f03118a79308954ddff62447c43117dec712ee92f6b9b2f31a06c7e76",
+      "controls": []
+    }
+  ]
+}

@@ -427,6 +427,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
                 if (value !== undefined) await append(output, ` loext:${name}="${escape(value).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;").replaceAll("\r", "&#13;")}"`);
               }
             }
+            if (odtControl.date) await append(output, ' loext:date="true"');
             if (odtControl.combo) await append(output, ' loext:combobox="true" loext:dropdown="true"');
             const attribute = async (name: string, value: SofficeSnapshot) => {
               await append(output, ` loext:${name}="`);
@@ -437,7 +438,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
               }
               await append(output, escape(decoder.decode()) + '"');
             };
-            for (const name of ["alias", "tag", "id"] as const) {
+            for (const name of ["alias", "tag", "id", "current-date", "date-format", "date-rfc-language-tag"] as const) {
               const value = odtControl[name];
               if (value) await attribute(name, value);
             }

@@ -68,13 +68,24 @@ export async function pruneRetainedResources(document: PdfRetainedDocument, stor
       let changed = true;
       while (changed) {
         changed = false;
-        for (const category of ["XObject", "Pattern"]) {
+        for (const category of ["XObject", "Pattern", "Font"]) {
           const sub = await dictionary(dictGet(resources, category)); if (!sub) continue;
           for (const entry of sub.entries) {
             signal.throwIfAborted();
             if (!await referenced(entry.key.decoded) || !(await visitedNames.intern(`${category}:${entry.key.decoded}`)).added) continue;
             const object = await document.lookup(entry.value);
-            if (object?.stream && object.reference && await collectNames(document.objects.decodeStream(object.reference.objectNumber, object.reference.generationNumber), names, found, signal)) changed = true;
+            if (object?.value.kind !== "dict") continue;
+            // Local resource dictionaries remain reachable through their owner.
+            // Only streams using this page's scope can keep page aliases alive.
+            if (await dictionary(dictGet(object.value, "Resources"))) continue;
+            if (category === "Font") {
+              const programs = await dictionary(dictGet(object.value, "CharProcs"));
+              for (const program of programs?.entries ?? []) {
+                signal.throwIfAborted();
+                const glyph = await document.lookup(program.value);
+                if (glyph?.stream && glyph.reference && await collectNames(document.objects.decodeStream(glyph.reference.objectNumber, glyph.reference.generationNumber), names, found, signal)) changed = true;
+              }
+            } else if (object.stream && object.reference && await collectNames(document.objects.decodeStream(object.reference.objectNumber, object.reference.generationNumber), names, found, signal)) changed = true;
           }
         }
       }

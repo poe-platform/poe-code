@@ -1,5 +1,5 @@
 // qpdf counts names even in comments and strings. Only named forms and
-// patterns extend the set; unreferenced resources must not keep each other.
+// patterns and Type3 glyphs extend the set in the page resource scope.
 use super::super::{pdf_rewrite::set, pdf_string};
 use super::{
     ObjectId, Objects, PageTree, Value,
@@ -91,25 +91,51 @@ impl<'a> LayerState<'a> {
                 return Err(BAD.into());
             };
             let (_, mut root) = self.resources(o, tree, &page, bodies);
-            let mut pending = BTreeMap::<String, Vec<Value>>::new();
-            for key in [b"XObject".as_slice(), b"Pattern"] {
+            let mut pending = BTreeMap::<String, Vec<(bool, Value)>>::new();
+            for key in [b"XObject".as_slice(), b"Pattern", b"Font"] {
                 if let Some((_, Value::Dict(cat))) = root
                     .iter()
                     .find(|(k, _)| k.as_ref() == key)
                     .and_then(|(_, v)| self.lookup(o, bodies, v))
                 {
                     for (name, v) in cat {
-                        pending.entry(pdf_string::name(&name)).or_default().push(v)
+                        pending
+                            .entry(pdf_string::name(&name))
+                            .or_default()
+                            .push((key == b"Font", v))
                     }
                 }
             }
-            // Each newly discovered name can reveal resources under either category.
+            // Each newly discovered name can reveal resources under any category.
             let mut queue = found.clone();
             while let Some(name) = queue.pop_first() {
                 if let Some(nodes) = pending.remove(&name) {
                     let mut extra = BTreeSet::new();
-                    for node in nodes {
-                        self.stream_names(o, &node, bodies, &mut extra)?
+                    for (font, node) in nodes {
+                        let owner = self.lookup(o, bodies, &node).map(|(_, value)| value);
+                        // Explicit resource scopes remain reachable through the
+                        // owner; their names must not retain page aliases.
+                        if owner
+                            .as_ref()
+                            .and_then(|value| value.get(b"Resources"))
+                            .and_then(|value| self.lookup(o, bodies, value))
+                            .is_some_and(|(_, value)| matches!(value, Value::Dict(_)))
+                        {
+                            continue;
+                        }
+                        if font {
+                            if let Some((_, Value::Dict(programs))) = owner
+                                .as_ref()
+                                .and_then(|value| value.get(b"CharProcs"))
+                                .and_then(|value| self.lookup(o, bodies, value))
+                            {
+                                for (_, program) in programs {
+                                    self.stream_names(o, &program, bodies, &mut extra)?;
+                                }
+                            }
+                        } else {
+                            self.stream_names(o, &node, bodies, &mut extra)?;
+                        }
                     }
                     for name in extra {
                         if found.insert(name.clone()) {

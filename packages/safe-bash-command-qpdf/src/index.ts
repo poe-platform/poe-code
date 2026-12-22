@@ -2117,12 +2117,12 @@ function* executeQpdfCli(
       const original = page.getResourcesDict();
       const pageRes = { ...original, entries: original.entries.slice() };
       dictSet(page.dict, "Resources", pageRes);
-      // Expand transitive references from referenced Form XObjects and Tiling Patterns
+      // Expand page-scope references from Forms, Patterns and Type3 glyphs.
       let changed = true;
       const visitedObjs = new Set<string>();
       while (changed) {
         changed = false;
-        for (const catKey of ["XObject", "Pattern"] as const) {
+        for (const catKey of ["XObject", "Pattern", "Font"] as const) {
           const sub = asDict(workingDoc.cos.resolve(dictGet(pageRes, catKey)));
           if (!sub) continue;
           for (const entry of sub.entries) {
@@ -2130,11 +2130,22 @@ function* executeQpdfCli(
             if (refNames.has(entry.key.decoded) && !visitedObjs.has(visitId)) {
               visitedObjs.add(visitId);
               const resolved = workingDoc.cos.resolve(entry.value);
-              if (resolved?.kind === "stream") {
-                const prevSize = refNames.size;
+              const owner = resolved?.kind === "stream" ? resolved.dict : asDict(resolved);
+              // The owner's explicit scope stays intact; its names must not
+              // resolve against aliases in the page's resource dictionary.
+              if (!owner || asDict(workingDoc.cos.resolve(dictGet(owner, "Resources")))) continue;
+              const prevSize = refNames.size;
+              if (catKey === "Font") {
+                const programs = asDict(workingDoc.cos.resolve(dictGet(owner, "CharProcs")));
+                for (const program of programs?.entries ?? []) {
+                  yield;
+                  const glyph = workingDoc.cos.resolve(program.value);
+                  if (glyph?.kind === "stream") collectPdfNamesFromBytes(workingDoc.cos.decodeStream(glyph), refNames);
+                }
+              } else if (resolved?.kind === "stream") {
                 collectPdfNamesFromBytes(workingDoc.cos.decodeStream(resolved), refNames);
-                if (refNames.size > prevSize) changed = true;
               }
+              if (refNames.size > prevSize) changed = true;
             }
           }
         }

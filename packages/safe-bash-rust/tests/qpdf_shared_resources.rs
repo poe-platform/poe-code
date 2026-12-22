@@ -107,52 +107,162 @@ fn pruning_preserves_each_pages_painted_forms() {
 
 #[test]
 fn refused_pruning_preserves_input_and_destination() {
-    let fs = MemoryVfs::new();
-    let input = FIXTURES[0].1;
-    run_fuse_future(write_fuse_file(
-        &fs.fuse(),
-        b"/in.pdf",
-        input,
-        &Default::default(),
-    ))
-    .unwrap();
-    run_fuse_future(write_fuse_file(
-        &fs.fuse(),
-        b"/out.pdf",
-        b"KEEP",
-        &Default::default(),
-    ))
-    .unwrap();
-    let budget = ExecutionBudget::new(
-        ShellLimits {
-            max_memory_bytes: 0,
-            ..Default::default()
-        },
-        None,
-    );
-    let result = try_run_archive_command(
-        "qpdf",
-        &["in.pdf", "--remove-unreferenced-resources=yes", "out.pdf"].map(str::to_owned),
-        "",
-        "/",
-        &Default::default(),
-        &fs.fuse(),
-        &budget,
-    )
-    .unwrap();
-    assert_eq!(result.exit_code, 2);
-    assert!(
-        result.stderr.contains("working-memory"),
-        "{}",
-        result.stderr
-    );
-    assert_eq!(budget.alloc_guard.current_bytes(), 0);
-    assert_eq!(
-        run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(),
-        input
-    );
-    assert_eq!(
-        run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap(),
-        b"KEEP"
-    );
+    for input in [
+        FIXTURES[0].1,
+        include_bytes!("../../pdf-ast/src/fixtures/type3-resources/fallback.pdf").as_slice(),
+    ] {
+        for cancelled in [false, true] {
+            let fs = MemoryVfs::new();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/in.pdf",
+                input,
+                &Default::default(),
+            ))
+            .unwrap();
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/out.pdf",
+                b"KEEP",
+                &Default::default(),
+            ))
+            .unwrap();
+            let budget = ExecutionBudget::new(
+                ShellLimits {
+                    max_memory_bytes: if cancelled { 64 * 1024 * 1024 } else { 0 },
+                    ..Default::default()
+                },
+                None,
+            );
+            if cancelled {
+                budget.cancel_token.cancel();
+            }
+            let result = try_run_archive_command(
+                "qpdf",
+                &["in.pdf", "--remove-unreferenced-resources=yes", "out.pdf"].map(str::to_owned),
+                "",
+                "/",
+                &Default::default(),
+                &fs.fuse(),
+                &budget,
+            )
+            .unwrap();
+            assert_eq!(result.exit_code, 2);
+            assert!(
+                result.stderr.contains(if cancelled {
+                    "cancelled"
+                } else {
+                    "working-memory"
+                }),
+                "{}",
+                result.stderr
+            );
+            assert_eq!(budget.alloc_guard.current_bytes(), 0);
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default()))
+                    .unwrap(),
+                input
+            );
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default()))
+                    .unwrap(),
+                b"KEEP"
+            );
+        }
+    }
+}
+
+#[test]
+fn pruning_preserves_type3_glyph_resource_scopes() {
+    for (fixture, input) in [
+        (
+            "fallback",
+            include_bytes!("../../pdf-ast/src/fixtures/type3-resources/fallback.pdf").as_slice(),
+        ),
+        (
+            "explicit",
+            include_bytes!("../../pdf-ast/src/fixtures/type3-resources/explicit.pdf").as_slice(),
+        ),
+        (
+            "collision",
+            include_bytes!("../../pdf-ast/src/fixtures/type3-resources/collision.pdf").as_slice(),
+        ),
+    ] {
+        for mode in ["yes", "no"] {
+            let fs = Arc::new(MemoryVfs::new());
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/in.pdf",
+                input,
+                &Default::default(),
+            ))
+            .unwrap();
+            let mut shell = Shell::new(
+                Arc::new(fs.fuse()),
+                ShellOptions {
+                    mode: BackendMode::NativeOnly,
+                    ..Default::default()
+                },
+            );
+            let result = shell.exec("pdftoppm -r 72 in.pdf before").unwrap();
+            assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+            let before = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/before-1.ppm",
+                &Default::default(),
+            ))
+            .unwrap();
+            assert!(
+                before[b"P6\n120 100\n255\n".len()..].contains(&0),
+                "source paints colors"
+            );
+            let result = shell.exec(&format!("qpdf in.pdf --remove-unreferenced-resources={mode} --stream-data=uncompress --pages . 1 -- out.pdf")).unwrap();
+            assert_eq!(
+                (result.exit_code, result.stderr.as_str()),
+                (0, ""),
+                "{fixture}: {mode}"
+            );
+            let output =
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default()))
+                    .unwrap();
+            let image = [255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 0];
+            assert!(
+                output.windows(image.len()).any(|bytes| bytes == image),
+                "{fixture}: {mode}: exact glyph image survives"
+            );
+            let glyph = b"600 0 d0 q 500 0 0 500 0 0 cm /GlyphImage Do Q\n";
+            assert!(output.windows(glyph.len()).any(|bytes| bytes == glyph));
+            if mode == "yes" {
+                assert!(!output.windows(5).any(|bytes| bytes == b"/Drop"));
+                if fixture != "fallback" {
+                    assert_eq!(
+                        output
+                            .windows(11)
+                            .filter(|bytes| *bytes == b"/GlyphImage")
+                            .count(),
+                        2,
+                        "font-local name does not retain the page alias"
+                    );
+                }
+            }
+            let result = shell.exec("pdftoppm -r 72 out.pdf after").unwrap();
+            assert_eq!(
+                (result.exit_code, result.stderr.as_str()),
+                (0, ""),
+                "{fixture}: {mode}: glyph image resolves"
+            );
+            let after = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/after-1.ppm",
+                &Default::default(),
+            ))
+            .unwrap();
+            assert_eq!(after, before, "{fixture}: {mode}: glyph pixels survive");
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default()))
+                    .unwrap(),
+                input
+            );
+        }
+    }
 }

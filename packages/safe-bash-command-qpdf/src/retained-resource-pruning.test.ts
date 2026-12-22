@@ -45,7 +45,24 @@ for (const mode of ["direct", "indirect", "inherited", "transitive", "annotation
   const actual = await Promise.resolve(createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(bytes: Uint8Array) { errors.push(bytes.slice()); } } })).catch((error: Error) => { actualError = error; return { exitCode: 2 }; });
   assert.equal(actualError?.message, expectedError?.message);
   assert.equal(actual.exitCode, expected.exitCode); assert.equal(Buffer.concat(errors).toString(), expected.stderr);
-  for (const [name, bytes] of files) if (name !== "in.pdf") assert.deepEqual(await readFuseFile(fs, `/${name}`), bytes);
+  for (const [name, bytes] of files) if (name !== "in.pdf") {
+    const output = await readFuseFile(fs, `/${name}`);
+    if (mode !== "page-self") { assert.deepEqual(output, bytes); continue; }
+    // A page used as its own Resources also carries non-resource keys such as
+    // Parent. Retained ancestry recovery may serialize that unused key differently.
+    const actual = PdfDocument.load(output), expected = PdfDocument.load(bytes);
+    assert.equal(actual.pageCount, expected.pageCount);
+    for (const [index, page] of actual.getPages().entries()) {
+      assert.deepEqual(page.getRawContentStream(), expected.getPage(index).getRawContentStream());
+      const fonts = actual.cos.resolveDict(dictGet(page.getResourcesDict(), "Font"));
+      assert.deepEqual(fonts?.entries.map(entry => entry.key.decoded) ?? [], index === 0 ? ["Used"] : []);
+      if (fonts) {
+        const font = actual.cos.resolveDict(dictGet(fonts, "Used"));
+        const name = dictGet(font!, "BaseFont");
+        assert.equal(name?.kind === "name" ? name.decoded : undefined, "Helvetica");
+      }
+    }
+  }
   assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
   assert.equal(outstanding, 0); assert.ok(peak <= 65536);
 });

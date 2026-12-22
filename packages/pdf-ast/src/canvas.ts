@@ -29,6 +29,7 @@ import { parseContentStream } from "./content/parser.js";
 import { serializeContentAst } from "./content/serializer.js";
 import type { ParsedCosDocument } from "./cos/parser.js";
 import { redactPageContentAst, type RedactOptions } from "./edit/redact.js";
+import { scaleAnnotationStyles, scalePageDestinations } from "./edit/scale-page.js";
 import { extractTablesFromDisplayList } from "./extract/tables.js";
 import { extractPageFromDisplayList, formatExtractedPageText, type ExtractTextOptions } from "./extract/text.js";
 import {
@@ -274,6 +275,7 @@ export class PdfPage {
     for (const item of annotsArr.items) {
       const annotDict = this.cosDoc.resolveDict(item);
       if (!annotDict) continue;
+      scaleAnnotationStyles(this.cosDoc, annotDict, xFactor, yFactor);
       const rectArr = this.cosDoc.resolveArray(dictGet(annotDict, "Rect"));
       if (rectArr && rectArr.items.length >= 4) {
         const n0 = this.cosDoc.resolve(rectArr.items[0]);
@@ -311,10 +313,14 @@ export class PdfPage {
   }
 
   scale(xFactor: number, yFactor: number): void {
-    const { width, height } = this.getSize();
-    this.setSize(width * xFactor, height * yFactor);
+    // Resolve fallbacks before changing MediaBox or an inherited CropBox.
+    const boxes = ["MediaBox", "CropBox", "BleedBox", "TrimBox", "ArtBox"].map(key => ({ key, box: this.resolveBox(key) }));
+    for (const { key, box } of boxes) {
+      dictSet(this.pageDict, key, cosArray(box.map((value, index) => cosNumber(value * (index % 2 ? yFactor : xFactor)))));
+    }
     this.scaleContent(xFactor, yFactor);
     this.scaleAnnotations(xFactor, yFactor);
+    scalePageDestinations(this.cosDoc, this.pageRef, xFactor, yFactor);
   }
 
   private resolveInheritedNode(key: string) {

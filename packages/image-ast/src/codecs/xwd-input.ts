@@ -17,7 +17,7 @@ export function readXwdHeader(bytes: Uint8Array, size = bytes.length) {
   if (view.getUint32(8) !== 2 || view.getUint32(24) !== 0 || byteOrder > 1 || !depth || depth > bits) throw new Error("Unsupported XWD pixel layout");
   const indexed = (visual === 2 || visual === 3) && bits === 8, monochrome = visual === 0 && depth === 1 && bits === 1;
   const bitOrder = view.getUint32(36), bitmapUnit = view.getUint32(32), bitmapPad = view.getUint32(40);
-  if (!indexed && !monochrome && !((visual === 4 || visual === 5) && (bits === 24 || bits === 32))) throw new Error("Unsupported XWD visual or pixel depth");
+  if (!indexed && !monochrome && !((visual === 4 || visual === 5) && (bits === 16 || bits === 24 || bits === 32))) throw new Error("Unsupported XWD visual or pixel depth");
   if (monochrome && (colors || bitOrder > 1 || ![8, 16, 32].includes(bitmapUnit) || ![8, 16, 32].includes(bitmapPad) || stride % (bitmapPad / 8))) throw new Error("Unsupported XWD monochrome layout");
   if (indexed && (!colors || colors > 256)) throw new Error("Invalid XWD palette size");
   if (visual === 5 && colors) throw new Error("Unsupported XWD DirectColor palette");
@@ -37,12 +37,12 @@ export function readXwdHeader(bytes: Uint8Array, size = bytes.length) {
   const pixelStart = headerSize + colors * 12, end = pixelStart + stride * height;
   if (stride < Math.ceil(width * bits / (8 * unitBytes)) * unitBytes || !Number.isSafeInteger(end) || end > size) throw new Error("Truncated XWD pixels or palette");
   const metadata: ImageMetadata = { format: "xwd", width, height, channels: 3, space: "srgb", depth: "uchar", density: 72, hasAlpha: false, size };
-  return { metadata, headerSize, pixelStart, stride, bits, byteOrder, indexed, monochrome, bitOrder, unitBytes, colors, scales };
+  return { metadata, headerSize, pixelStart, stride, bits, byteOrder, indexed, monochrome, bitOrder, unitBytes, colors, scales, highDepth: indexed || bits === 16 };
 }
 
 /** Range requests and bounded pixel blocks share decoding across buffered and retained inputs. */
 function* xwdPixels(header: ReturnType<typeof readXwdHeader>): Generator<{ position: number; length: number } | { data: Uint8Array; data16?: Uint16Array }, void, Uint8Array> {
-  const { metadata: { width, height }, headerSize, pixelStart, stride, bits, byteOrder, indexed, monochrome, bitOrder, unitBytes, colors, scales } = header;
+  const { metadata: { width, height }, headerSize, pixelStart, stride, bits, byteOrder, indexed, monochrome, bitOrder, unitBytes, colors, scales, highDepth } = header;
   const palette = new Uint16Array(indexed ? 1024 : 0);
   if (indexed) {
     const bytes = yield { position: headerSize, length: colors * 12 };
@@ -54,10 +54,10 @@ function* xwdPixels(header: ReturnType<typeof readXwdHeader>): Generator<{ posit
       palette[pixel * 4 + 3] = 65535;
     }
   }
-  const pixelBytes = bits / 8, blockPixels = indexed ? 512 : 1024;
+  const pixelBytes = bits / 8, blockPixels = highDepth ? 512 : 1024;
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x += blockPixels) {
     const count = Math.min(blockPixels, width - x), data = new Uint8Array(count * 4);
-    const data16 = indexed ? new Uint16Array(data.length) : undefined;
+    const data16 = highDepth ? new Uint16Array(data.length) : undefined;
     const bytes = yield { position: pixelStart + y * stride + x * pixelBytes, length: Math.ceil(count * pixelBytes / unitBytes) * unitBytes };
     for (let i = 0; i < count; i++) {
       let pixel = 0;
@@ -77,9 +77,13 @@ function* xwdPixels(header: ReturnType<typeof readXwdHeader>): Generator<{ posit
       } else {
         for (let c = 0; c < 3; c++) {
           const { mask, shift, max } = scales[c]!;
-          data[i * 4 + c] = Math.round(((pixel & mask) >>> 0) / shift * 255 / max);
+          const sample = ((pixel & mask) >>> 0) / shift;
+          data[i * 4 + c] = Math.round(sample * 255 / max);
+          // XWD expands packed channels by truncating to the Q16 range.
+          if (data16) data16[i * 4 + c] = Math.floor(sample * 65535 / max);
         }
         data[i * 4 + 3] = 255;
+        if (data16) data16[i * 4 + 3] = 65535;
       }
     }
     yield { data, ...(data16 ? { data16 } : {}) };
@@ -90,7 +94,7 @@ export function decodeXwdImage(bytes: Uint8Array, options?: SharpInputOptions): 
   const header = readXwdHeader(bytes), { metadata } = header;
   checkLimitInputPixels(metadata.width, metadata.height, options);
   const data = new Uint8Array(metadata.width * metadata.height * 4), steps = xwdPixels(header);
-  const data16 = header.indexed ? new Uint16Array(data.length) : undefined;
+  const data16 = header.highDepth ? new Uint16Array(data.length) : undefined;
   let next = steps.next(), offset = 0;
   while (!next.done) {
     if ("data" in next.value) {
@@ -108,8 +112,8 @@ export async function decodeXwdToStorage(source: ImageByteSource, storage: Image
   const header = readXwdHeader(await source.read(0, Math.min(100, source.size), { signal }), source.size), { metadata } = header;
   signal.throwIfAborted();
   checkLimitInputPixels(metadata.width, metadata.height, options);
-  const length = metadata.width * metadata.height * 4, position = storage.allocate(length * (header.indexed ? 3 : 1)), steps = xwdPixels(header);
-  const storedData16 = header.indexed ? { position: position + length, length } : undefined;
+  const length = metadata.width * metadata.height * 4, position = storage.allocate(length * (header.highDepth ? 3 : 1)), steps = xwdPixels(header);
+  const storedData16 = header.highDepth ? { position: position + length, length } : undefined;
   let next = steps.next(), offset = 0;
   while (!next.done) {
     signal.throwIfAborted();

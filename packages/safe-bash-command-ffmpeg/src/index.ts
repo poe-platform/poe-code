@@ -15197,6 +15197,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               }
 
               const rawBytes = detectedBytes ?? (await readInput(filePath, explicitFormat !== "rawvideo" && explicitFormat !== "data")).subarray(input?.skipInitialBytes ?? 0);
+              budget.checkCpu();
               if (input?.patternType !== undefined && !imageDemuxer) {
                 throw new Error("Option pattern_type not found");
               }
@@ -24775,6 +24776,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 try { await writeBytes(context.stderr, encodeUtf8(report), context.signal); }
                 finally { budget.releaseMemory(report.length * 3); }
               }
+              budget.checkCpu();
               options.onMetrics?.(budget.getStats());
               return { exitCode: decodeExitCode };
             }

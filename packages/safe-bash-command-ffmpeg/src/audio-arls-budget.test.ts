@@ -13,24 +13,27 @@ function track(length = 64, channels = 1): MediaTrack {
   };
 }
 
-it("reserves the matrix, history and coefficients before output; releases scratch on success", async () => {
-  // Covariance matrix, duplicated history, coefficients, projection and gain,
-  // one output channel and one packet, reserved before their allocations.
-  const scratch = (16 * 16 + 5 * 16) * 8;
-  const retained = 64 * 8 + 96;
-  for (const maxMemoryBytes of [scratch - 1, scratch + 64 * 8 - 1, scratch + retained - 1]) {
-    const budget = new MediaBudgetTracker({ maxMemoryBytes });
-    await assert.rejects(recursiveLeastSquaresAudio(track(), track(), "arls=precision=double", budget),
-      { limitName: "maxMemoryBytes" });
-    assert.equal(budget.getStats().currentMemoryBytes, 0);
-  }
-  const budget = new MediaBudgetTracker({ maxMemoryBytes: scratch + retained });
-  const output = await recursiveLeastSquaresAudio(track(), track(), "arls=precision=double", budget);
-  assert.equal(budget.getStats().peakMemoryBytes, scratch + retained);
-  assert.equal(budget.getStats().currentMemoryBytes, retained);
-  assert.equal(output.samples[0]!.pts, 16);
-  assert.equal(output.duration, 64);
-});
+for (const [order, precision, bytes] of [[4, "float", 4], [8, "float", 4], [16, "double", 8], [17, "double", 8]] as const) {
+  it(`reserves padded history at order=${order}; releases scratch on success and failure`, async () => {
+    // Covariance matrix, duplicated history, coefficients, projection and gain,
+    // one output channel and one packet, reserved before their allocations.
+    const scratch = (order * order + 4 * order + Math.ceil(order / 16) * 16) * bytes;
+    const retained = 64 * bytes + 96;
+    const filter = `arls=order=${order}:precision=${precision}`;
+    for (const maxMemoryBytes of [scratch - 1, scratch + 64 * bytes - 1, scratch + retained - 1]) {
+      const budget = new MediaBudgetTracker({ maxMemoryBytes });
+      await assert.rejects(recursiveLeastSquaresAudio(track(), track(), filter, budget),
+        { limitName: "maxMemoryBytes" });
+      assert.equal(budget.getStats().currentMemoryBytes, 0);
+    }
+    const budget = new MediaBudgetTracker({ maxMemoryBytes: scratch + retained });
+    const output = await recursiveLeastSquaresAudio(track(), track(), filter, budget);
+    assert.equal(budget.getStats().peakMemoryBytes, scratch + retained);
+    assert.equal(budget.getStats().currentMemoryBytes, retained);
+    assert.equal(output.samples[0]!.pts, 16);
+    assert.equal(output.duration, 64);
+  });
+}
 
 it("resets coefficients per channel and stops at the shorter input", async () => {
   const first = track(64, 2), desired = track(32, 2);

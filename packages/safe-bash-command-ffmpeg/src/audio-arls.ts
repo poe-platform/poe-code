@@ -44,15 +44,13 @@ export async function recursiveLeastSquaresAudio(
   const ArrayType = double ? Float64Array : Float32Array;
   const round = double ? (value: number) => value : Math.fround;
   const { order, lambda, delta, out_mode: mode } = options;
-  // FFmpeg starts at the end of its aligned history, then wraps at order.
-  const initialOffset = Math.ceil(order / 16) * 16 - 1;
-  const historyLength = initialOffset + 1 + order;
+  const kernelSize = Math.ceil(order / 16) * 16;
   // Reuse scratch across channels; only the output survives the filter.
-  const scratchBytes = (order * order + historyLength + 3 * order) * ArrayType.BYTES_PER_ELEMENT;
+  const scratchBytes = (order * order + 4 * order + kernelSize) * ArrayType.BYTES_PER_ELEMENT;
   let outputBytes = 0;
   try {
     budget.allocateMemory(scratchBytes);
-    const history = new ArrayType(historyLength);
+    const history = new ArrayType(kernelSize + order);
     const coefficients = new ArrayType(order);
     const covariance = new ArrayType(order * order);
     const projected = new ArrayType(order);
@@ -67,7 +65,9 @@ export async function recursiveLeastSquaresAudio(
         if (work++ % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
         covariance[index] = index % (order + 1) === 0 ? delta : 0;
       }
-      let offset = initialOffset;
+      // FFmpeg starts at the padded kernel boundary, then wraps at order.
+      // Until the cursor reaches the active taps, their history stays zero.
+      let offset = kernelSize - 1;
       for (let sample = 0; sample < length; sample++) {
         if (work++ % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
         const input = round(a.channelData[channel]![sample]!);
@@ -75,7 +75,6 @@ export async function recursiveLeastSquaresAudio(
         history[offset] = history[offset + order] = input;
         let prediction = 0;
         // Sum in physical history order, as FFmpeg does for the FIR output.
-        // The first order samples remain zero during aligned startup.
         for (let tap = 0; offset < order && tap < order; tap++) {
           if (work++ % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
           prediction = round(prediction + round(history[tap]! * coefficients[(order - offset + tap) % order]!));

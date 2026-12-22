@@ -300,8 +300,10 @@ export function* decodeAudio(codec: "AAC" | "MP3" | "Vorbis" | "Opus" | "AMR-WB"
 /** Encode bounded PCM frames as AAC, MPEG audio or AMR frames. */
 export function encodeAudio(
   codec: "aac" | "mp3" | "amr_nb" | "amr_wb", sampleRate: number,
-  channelData: readonly (Float32Array | Float64Array)[], bitrate?: number, quality?: number
+  channelData: readonly (Float32Array | Float64Array)[], bitrate?: number, quality?: number,
+  budget?: { checkCpu(): void }
 ): { packets: Uint8Array[]; extra: Uint8Array; frameSize: number; delay: number } {
+  budget?.checkCpu();
   if (quality !== undefined && !Number.isFinite(quality)) throw new Error("Invalid audio quality");
   const count = channelData[0]?.length ?? 0;
   if (!Number.isInteger(sampleRate) || sampleRate < 8000 || sampleRate > 96000 ||
@@ -333,6 +335,7 @@ export function encodeAudio(
     if (!input) throw new Error("Audio encoder allocation failed");
     const packets: Uint8Array[] = [];
     for (let offset = 0; offset < count; offset += frameSize) {
+      budget?.checkCpu();
       const length = Math.min(frameSize, count - offset);
       const view = new Float32Array(module.HEAPU8.buffer, input, length * channelData.length);
       for (let channel = 0; channel < channelData.length; channel++) {
@@ -342,12 +345,15 @@ export function encodeAudio(
       if (module._audio_encoder_send(encoder, input, length) < 0) throw new Error("Audio encoding failed");
       receive();
     }
+    budget?.checkCpu();
     if (module._audio_encoder_send(encoder, 0, 0) < 0) throw new Error("Audio encoder flush failed");
     receive();
+    budget?.checkCpu();
     return { packets, extra, frameSize, delay };
 
     function receive(): void {
       for (;;) {
+        budget?.checkCpu();
         const pointer = module._audio_encoder_receive(encoder);
         if (pointer === 0) return;
         if (pointer < 0) throw new Error(`Audio encoding failed (${pointer})`);

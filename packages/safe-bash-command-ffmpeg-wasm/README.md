@@ -32,6 +32,11 @@ with `-map '[v]'` to compare distorted video against a reference using libvmaf 3
 The first input passes through unchanged; per-frame scores are written to the
 virtual filesystem. Add `:n_subsample=2` to score every second frame.
 
+Use `-filter_complex '[0:v][1:v]signature=nb_inputs=2:detectmode=full'` to find
+matching video sequences while preserving the first video's frames. Matching
+messages appear at `-v info`; `detectmode=off` disables them. The `th_d` and
+`th_dc` word thresholds preserve FFmpeg 7's integer scoring and candidate order.
+
 Use `ssim360=use_tape=1:main_projection=c2x3:ref_projection=c2x3:main_stereo=mono:ref_stereo=mono:stats_file=/stats`
 to compare rotated cube maps. Set `main_pad` and `ref_pad` independently to the
 padding fraction on each input's faces. The reference determines the sampling

@@ -1,0 +1,14 @@
+--- a/libavfilter/signature_lookup.c
++++ b/libavfilter/signature_lookup.c
+@@ -127,10 +127,9 @@
+ {
+     int jaccarddist, i, composdist = 0, cwthcount = 0;
+     for (i = 0; i < 5; i++) {
+-        if ((jaccarddist = (1 << 16) * intersection_word(first->data[i], second->data[i])) > 0) {
++        if ((jaccarddist = intersection_word(first->data[i], second->data[i])) > 0) {
+             jaccarddist /= union_word(first->data[i], second->data[i]);
+         }
+-        jaccarddist = (1 << 16) - jaccarddist;
+         if (jaccarddist >= sc->thworddist) {
+             if (++cwthcount > 2) {
+                 /* more than half (5/2) of distances are too wide */

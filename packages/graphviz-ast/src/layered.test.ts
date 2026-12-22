@@ -151,36 +151,3 @@ it("reads arc ranks only once while minimizing crossings", () => {
   minimizeCrossings(layers, vertices, arcs);
   expect(rankReads).toBeLessThanOrEqual(arcs.length * 2);
 });
-
-it.each([
-  { layers: [], expected: [], checks: 12 },
-  { layers: [[]], expected: [[]], checks: 12 },
-  { layers: [[0, 1], [], [2, 3], [4, 5]], expected: [[0, 1], [], [3, 2], [4, 5]], checks: 388 },
-  { layers: [[0, 1], [2, 3], [4, 5]], expected: [[0, 1], [3, 2], [4, 5]], checks: 546 }
-])("preserves crossing orders and budget checks for $layers", ({ layers, expected, checks: expectedChecks }) => {
-  const vertices: Vertex[] = [];
-  layers.forEach((layer, rank) => layer.forEach((id, order) => {
-    vertices[id] = { rank, order, width: 1, height: 1, x: 0, y: 0 };
-  }));
-  const arcs = vertices.length ? [
-    [0, 3], [1, 2], [0, 3], [2, 5], [3, 4],
-    [0, 5], [5, 0], [0, 1], [2, 2]
-  ].map(([from, to]) => ({ from: from!, to: to!, weight: 1, minlen: 1 })) : [];
-  let checks = 0;
-  minimizeCrossings(layers, vertices, arcs, () => { checks++; });
-  expect(layers).toEqual(expected);
-  expected.forEach(layer => layer.forEach((id, order) => expect(vertices[id]!.order).toBe(order)));
-  expect(checks).toBe(expectedChecks);
-});
-
-it("reads arc ranks only once while minimizing crossings", () => {
-  let rankReads = 0;
-  const vertices: Vertex[] = Array.from({ length: 60 }, (_, i) => ({
-    get rank() { rankReads++; return Math.floor(i / 2); },
-    width: 1, height: 1, order: 0, x: 0, y: 0
-  }));
-  const layers = Array.from({ length: 30 }, (_, r) => [r * 2, r * 2 + 1]);
-  const arcs = vertices.slice(2).map((_, i) => ({ from: i, to: i + 2, weight: 1, minlen: 1 }));
-  minimizeCrossings(layers, vertices, arcs);
-  expect(rankReads).toBeLessThanOrEqual(arcs.length * 2);
-});

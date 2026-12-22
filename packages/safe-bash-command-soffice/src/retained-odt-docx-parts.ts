@@ -135,37 +135,51 @@ export class OdtDocxParts {
   }
 
   async frame(xml: RetainedXml, tokens: AsyncIterator<XmlLexicalToken>, resources: SpanMap): Promise<string> {
-    const attributes = new Map<string, string>();
-    let attribute = "", image = false, drawing = "";
+    const attributes = new Map<string, string>(), metadata = new Map<string, string>();
+    let attribute = "", element = "draw:frame", image = false;
     for (;;) {
       this.signal.throwIfAborted();
       const next = await tokens.next();
       if (next.done) break;
       const token = next.value;
-      if (token.kind === "text") continue;
-      if (token.kind === "start-end") {
-        if (!image && token.empty) break;
-        if (image && !drawing) {
-          const path = new TextEncoder().encode(odtImagePath(attributes.get("xlink:href")));
-          const resource = await resources.get({ position: await this.storage.append(path), size: path.length });
-          if (!resource?.size) throw new Error("Missing referenced ODT image");
-          const placement = odtImagePlacement(attributes.get("svg:width"), attributes.get("svg:height"), attributes.get("text:anchor-type"), attributes.get("svg:x"), attributes.get("svg:y"));
-          drawing = await this.image(resource, placement.width, placement.height, undefined, attributes.get("draw:name"));
+      if (token.kind === "text" || token.kind === "cdata") {
+        if (element === "svg:title" || element === "svg:desc") {
+          const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+          let text = metadata.get(element) ?? "";
+          for await (const bytes of xml.value(token.range, false, token.kind === "text")) {
+            this.signal.throwIfAborted();
+            text += decoder.decode(bytes, {stream: true});
+          }
+          metadata.set(element, text + decoder.decode());
         }
         continue;
       }
+      if (token.kind === "start-end") {
+        if (element === "draw:frame" && token.empty) break;
+        if (element === "draw:image") image = true;
+        if (token.empty) element = "";
+        continue;
+      }
+      if (token.kind === "comment" || token.kind === "instruction") continue;
       if (token.range.length > 4096) throw new Error("Invalid ODT image attribute");
       const span = await retainXmlText(this.storage, xml.read(token.range), this.signal, false);
       const value = new TextDecoder().decode(await this.storage.read(span.position, span.size));
       if (token.kind === "end-name" && value === "draw:frame") break;
-      if (token.kind === "start-name") image = value === "draw:image";
+      if (token.kind === "start-name") element = value;
+      if (token.kind === "end-name") element = "";
       if (token.kind === "attribute-name") attribute = value;
       if (token.kind === "attribute-value" && ["draw:name", "xlink:href", "svg:width", "svg:height", "text:anchor-type", "svg:x", "svg:y"].includes(attribute)) attributes.set(attribute, value);
     }
-    return drawing;
+    if (!image) return "";
+    const path = new TextEncoder().encode(odtImagePath(attributes.get("xlink:href")));
+    const resource = await resources.get({ position: await this.storage.append(path), size: path.length });
+    if (!resource?.size) throw new Error("Missing referenced ODT image");
+    const placement = odtImagePlacement(attributes.get("svg:width"), attributes.get("svg:height"), attributes.get("text:anchor-type"), attributes.get("svg:x"), attributes.get("svg:y"));
+    const title = metadata.get("svg:title"), description = metadata.get("svg:desc");
+    return this.image(resource, placement.width, placement.height, undefined, attributes.get("draw:name"), title ? title + (description ? "\n" + description : "") : undefined);
   }
 
-  async image(resource: SofficeSnapshot, width: number, height: number, story?: "header" | "footer", sourceName?: string): Promise<string> {
+  async image(resource: SofficeSnapshot, width: number, height: number, story?: "header" | "footer", sourceName?: string, description?: string): Promise<string> {
     const header = await this.storage.read(resource.position, Math.min(8, resource.size));
     const png = header.length === 8 && [137, 80, 78, 71, 13, 10, 26, 10].every((value, index) => header[index] === value);
     if (!png && !(header[0] === 255 && header[1] === 216 && header[2] === 255)) throw new Error("Unsupported ODT image format");
@@ -177,7 +191,8 @@ export class OdtDocxParts {
       images.push(id);
       this.storyImages.set(story, images);
     }
-    return `<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="${name}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="image${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+    const alternative = description ? ` descr="${escapeHtmlText(description).replaceAll("\n", "&#10;").replaceAll("\r", "&#13;").replaceAll("\t", "&#9;")}"` : "";
+    return `<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${id}" name="${name}"${alternative}/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}"${alternative}/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="image${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
   }
 
   async *parts(): AsyncGenerator<{ name: string; source: AsyncIterable<Uint8Array> }> {

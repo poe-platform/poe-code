@@ -1,0 +1,26 @@
+[
+  {
+    "name": "null/color/gbrap/8/high/rgba64le",
+    "size": "8x8",
+    "input": "eJz7/38UjGQAAB7x/hA=",
+    "alpha": "eJxj+M8woiEAxLF/gQ=="
+  },
+  {
+    "name": "null/color/gbrap/8/ramp/rgba64le",
+    "size": "8x8",
+    "input": "eJxjZGTit69vOPDv3///DEDASCKffJ0QPvk6IXyKHE8FPqUmUeoGSj0DACemwWE=",
+    "alpha": "eJxj4GewZ6hnaGA4wPAPCP8DIQwwAiETA63lB85msDwAMRcwWQ=="
+  },
+  {
+    "name": "null/color/gbrap/16/high/rgba64le",
+    "size": "16x16",
+    "input": "eJz7/38UjIJRMApGwSgYBSMNAADia/hq",
+    "alpha": "eJxj+M8wCkfhKByhEAA/xP4Q"
+  },
+  {
+    "name": "null/color/gbrap/16/ramp/rgba64le",
+    "size": "16x16",
+    "input": "eJxjZGTit69vOPDv3///DEDAOML4g8clA8MfPC4ZGP6gccgof0D4g8clA8MfPC4ZGP6gccgA8QGmlwWu",
+    "alpha": "eJxj4GewZ6hnaGA4wPAPCP8DIQwwAiETw6j88JYfvC4blaeDPADlWsFh"
+  }
+]

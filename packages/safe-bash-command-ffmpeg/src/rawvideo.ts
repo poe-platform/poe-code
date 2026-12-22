@@ -427,6 +427,8 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
       } else if (format === "rgb48be" || format === "rgba64be" || format === "rgb48le" || format === "rgba64le") {
         const littleEndian = format === "rgb48le" || format === "rgba64le";
         const channels = format === "rgba64be" || format === "rgba64le" ? 4 : 3;
+        // swscale shifts planar GBRAP8 alpha into the high byte without replication.
+        const alphaScale = track.codecDescriptions[0]?.pixFmt === "gbrap" ? 256 : 257;
         const native = frame.native?.rgba === frame.data && frame.native.width === frame.width && frame.native.height === frame.height
           ? frame.native : undefined;
         if (native?.format === (channels === 3 ? (littleEndian ? 35 : 34) : (littleEndian ? 105 : 104))) {
@@ -485,7 +487,7 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
           view.setUint16(offset, Math.max(0, Math.min(65535, (y + v * 13075) >> 14)), littleEndian);
           view.setUint16(offset + 2, Math.max(0, Math.min(65535, (y - v * 6660 - u * 3209) >> 14)), littleEndian);
           view.setUint16(offset + 4, Math.max(0, Math.min(65535, (y + u * 16525) >> 14)), littleEndian);
-          if (channels === 4) view.setUint16(offset + 6, frame.data[pixel * 4 + 3]! * 257, littleEndian);
+          if (channels === 4) view.setUint16(offset + 6, frame.data[pixel * 4 + 3]! * alphaScale, littleEndian);
         }
         append(bytes);
       } else if (format === "gray10le") {

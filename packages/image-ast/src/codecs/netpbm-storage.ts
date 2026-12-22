@@ -120,22 +120,24 @@ export async function* encodeNetpbmFromStorage(image:StoredRgbaImage,storage:Ima
   }
   return;
  }
- if(format!=="pbm"&&image.storedData16) {
-  const samples=image.storedData16,count=width*height;
-  if(!Number.isSafeInteger(samples.position)||samples.position<0||!Number.isSafeInteger(samples.position+count*8)||!Number.isSafeInteger(samples.length)||samples.length<count*4) throw new RangeError("Invalid Netpbm sample backing");
+ const working=format==="pgm"&&ascii&&depth>8?image.storedEvaluateSamples:undefined;
+ if(format!=="pbm"&&(image.storedData16||working!==undefined)) {
+  const samples=image.storedData16,count=width*height,sampleBytes=working!==undefined?8:2;
+  const start=working??samples!.position,chunkPixels=4096/(4*sampleBytes);
+  if(!Number.isSafeInteger(start)||start<0||!Number.isSafeInteger(start+count*4*sampleBytes)||(working===undefined&&(!Number.isSafeInteger(samples!.length)||samples!.length<count*4))) throw new RangeError("Invalid Netpbm sample backing");
   yield new TextEncoder().encode(format==="pam"?pamHeader:`${format==="ppm"?(ascii?"P3":"P6"):(ascii?"P2":"P5")}\n${comment}${width} ${height}\n${maximum}\n`);
-  for(let offset=0;offset<count;offset+=512) {
+  for(let offset=0;offset<count;offset+=chunkPixels) {
    signal.throwIfAborted();if(offset%16384===0) await defaultRuntime.yieldTurn(signal);
-   const pixels=Math.min(512,count-offset),length=pixels*8;
-   const bytes=await storage.read(samples.position+offset*8,length,{signal});
+   const pixels=Math.min(chunkPixels,count-offset),length=pixels*4*sampleBytes;
+   const bytes=await storage.read(start+offset*4*sampleBytes,length,{signal});
    signal.throwIfAborted();
    if(bytes.length!==length) throw new Error("Truncated Netpbm sample storage");
-   const data=new Uint16Array(new Uint8Array(bytes).buffer),out=new Uint8Array(ascii?0:pixels*channels*(depth>16?4:depth>8?2:1));let dst=0;const text:string[]=[];
+   const data=working!==undefined?new Float64Array(new Uint8Array(bytes).buffer):new Uint16Array(new Uint8Array(bytes).buffer),out=new Uint8Array(ascii?0:pixels*channels*(depth>16?4:depth>8?2:1));let dst=0;const text:string[]=[];
    for(let i=0;i<pixels;i++) {
     const r=data[i*4]!,g=data[i*4+1]!,b=data[i*4+2]!;
     const peak=Math.max(r,g,b),inks=cmyk?[peak===0?0:(1-r/peak)*65535,peak===0?0:(1-g/peak)*65535,peak===0?0:(1-b/peak)*65535,65535-peak]:[];
     if(cmyk&&image.hasAlpha) inks.push(data[i*4+3]!);
-    for(const value of cmyk?inks:format==="pam"?(gray?(image.hasAlpha?[r,data[i*4+3]!]:[r]):(image.hasAlpha?[r,g,b,data[i*4+3]!]:[r,g,b])):format==="ppm"?[r,g,b]:[0.212656*r+0.715158*g+0.072186*b]) {const scaled=Math.round(value*maximum/65535);if(ascii){text.push(layout.sample(scaled));continue;}if(depth>16){out[dst++]=scaled>>>24;out[dst++]=scaled>>>16;}if(depth>8)out[dst++]=scaled>>>8;out[dst++]=scaled&255;}
+    for(const value of cmyk?inks:format==="pam"?(gray?(image.hasAlpha?[r,data[i*4+3]!]:[r]):(image.hasAlpha?[r,g,b,data[i*4+3]!]:[r,g,b])):format==="ppm"?[r,g,b]:[0.212656*r+0.715158*g+0.072186*b]) {const scaled=Math.round(value*maximum/(working!==undefined?255:65535));if(ascii){text.push(layout.sample(scaled));continue;}if(depth>16){out[dst++]=scaled>>>24;out[dst++]=scaled>>>16;}if(depth>8)out[dst++]=scaled>>>8;out[dst++]=scaled&255;}
    }
    yield ascii?new TextEncoder().encode(text.join("")):out;
   }

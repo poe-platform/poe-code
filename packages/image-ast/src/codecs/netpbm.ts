@@ -200,12 +200,13 @@ export function encodePgm(img: RgbaImage, depth = Math.min(16, img.bitsPerSample
   const out = new Uint8Array(ascii ? 0 : headerBytes.length + img.width * img.height * (depth > 16 ? 4 : depth > 8 ? 2 : 1));
   if (!ascii) out.set(headerBytes, 0);
   let dst = headerBytes.length;
+  // Plain short luma is rounded after combining the fractional RGB quanta.
+  const samples = (ascii && depth > 8 ? img.evaluateSamples : undefined) ?? img.data16 ?? img.data;
   for (let i = 0; i < img.width * img.height; i++) {
-    const samples = img.data16 ?? img.data;
     const r = samples[i * 4]!;
     const g = samples[i * 4 + 1]!;
     const b = samples[i * 4 + 2]!;
-    const value = Math.round((0.212656 * r + 0.715158 * g + 0.072186 * b) * maximum / (img.data16 ? 65535 : 255));
+    const value = Math.round((0.212656 * r + 0.715158 * g + 0.072186 * b) * maximum / (samples === img.data16 ? 65535 : 255));
     if (ascii) { text.push(layout.sample(value)); continue; }
     if (depth > 16) { out[dst++] = value >>> 24; out[dst++] = value >>> 16; }
     if (depth > 8) out[dst++] = value >>> 8;

@@ -13833,7 +13833,11 @@ function* prepareGifFrames(stack: readonly MagickImage[], dither: MagickState["d
         }
         hasAlpha ||= outputFrame.hasAlpha;
         disposals.push(typeof outputFrame.disposal === "number" ? outputFrame.disposal : 0);
-        const delay = outputFrame.delay?.[(stack[idx] as MagickImage)[magickInput]?.sceneIdx ?? 0] ?? 0;
+        const source = stack[idx]!, timing = source[magickInput];
+        const ticks = timing?.delayTicks ?? source.delayTicks;
+        const delay = format === "apng" && ticks !== undefined
+            ? ticks * 1000 / (timing?.ticksPerSecond ?? source.ticksPerSecond ?? 100)
+            : outputFrame.delay?.[timing?.sceneIdx ?? 0] ?? 0;
         const duration = format === "webp" && delay >= 0 && delay < 10 ? 100 : delay;
         if (format === "webp" && (!Number.isInteger(duration) || duration < 0 || duration > 0xffffff)) throw new RangeError("Invalid WebP frame duration");
         if (format === "webp") combined.fill(0, pages * size, (pages + 1) * size);
@@ -13972,7 +13976,10 @@ async function prepareStoredGifFrames(stack: StoredImageStack, backend: CompareF
             storedDelay: { length: stack.length, async at(index) {
                 const frame = (await stack.get(index))!;
                 const scene = frame[magickInput]?.sceneIdx ?? 0;
-                const delay = await frame.storedDelay?.at(scene, { signal }) ?? frame.delay?.[scene] ?? 0;
+                const ticks = frame[magickInput]?.delayTicks ?? frame.delayTicks;
+                const delay = format === "apng" && ticks !== undefined
+                    ? ticks * 1000 / (frame[magickInput]?.ticksPerSecond ?? frame.ticksPerSecond ?? 100)
+                    : await frame.storedDelay?.at(scene, { signal }) ?? frame.delay?.[scene] ?? 0;
                 return format === "webp" && delay >= 0 && delay < 10 ? 100 : delay;
             } }
         };

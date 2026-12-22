@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setup } from "./helpers.js";
 import { basicCommands } from "../../src/commands/basic.js";
-import { createStandardCommands, standardCommands } from "../../src/commands/index.js";
+import { createEnvCommand } from "../../src/commands/env/index.js";
 import { arraysExtension } from "../../src/shell/extensions/arrays/index.js";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { Shell } from "../../src/shell/shell.js";
@@ -172,7 +172,8 @@ for (const extensions of [[], [arraysExtension()]]) for (const command of ["decl
     ["set -a; export -n V=new", "parent:new\n"],
   ]) test(`declaration allexport (${extensions.length ? "arrays" : "default"}, ${command}): ${source}`, async t => {
     const { shell, commands } = setup({ extensions });
-    for (const builtin of createStandardCommands()) commands.register(builtin);
+    for (const builtin of basicCommands()) commands.register(builtin);
+    commands.register(createEnvCommand());
     t.after(() => shell.dispose());
     const body = `${source}; env | while IFS= read -r row; do case "$row" in V=*) echo "$row";; esac; done; echo "parent:$V"`;
     const result = await shell.exec(command === "local" ? `f() { ${body}; }; f` : body);
@@ -241,7 +242,8 @@ for (const middleware of [false, true]) for (const [source, stdout, exitCode] of
   ['set -a; { say() { echo called; }; }; set +a; export -fn say; bash -c say', '', 127],
 ] as const) {
   test(`function allexport (middleware=${middleware}): ${source}`, async context => {
-    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) }).use(standardCommands());
+    const shell = new Shell({ fs: (createMemoryFuseFileSystem()) });
+    for (const command of basicCommands()) shell.register(command);
     context.after(() => shell.dispose());
     if (middleware) shell.use((_invocation, next) => next());
     const result = await shell.exec(source);
@@ -464,7 +466,8 @@ for (const [source, expected] of [
   ['export -z; printf %s "$?"', '2'],
 ] as const) test(`export: ${source}`, async () => {
   const { shell, commands } = setup();
-  for (const command of createStandardCommands()) commands.register(command);
+  for (const command of basicCommands()) commands.register(command);
+  commands.register(createEnvCommand());
   try {
     const result = await shell.exec(source);
     assert.equal(result.stdout, expected);

@@ -37,8 +37,10 @@ export function encodeApngImage(image: RgbaImage, options: OutputEncodeOptions):
   const parts: Uint8Array[] = [PNG_SIGNATURE];
   let sequence = 0;
   const size = image.width * height * 4;
+  const pngCoder = (options.pngBitDepth ?? image.bitsPerSample ?? (image.data16 ? 16 : 8)) > 8 ? "png64" : "png32";
   for (let frame = 0; frame < frames; frame++) {
-    const png = encodePngImage({ ...image, width: image.width, height, data: image.data.subarray(frame * size, (frame + 1) * size) }, { pngCoder: "png32" });
+    const png = encodePngImage({ ...image, width: image.width, height, data: image.data.subarray(frame * size, (frame + 1) * size),
+      ...(image.data16 ? { data16: image.data16.subarray(frame * size, (frame + 1) * size) } : {}) }, { pngCoder });
     const delay = typeof options.delay === "number" ? options.delay : options.delay?.[frame] ?? image.delay?.[frame] ?? 0;
     for (let offset = 8; offset < png.length;) {
       const length = new DataView(png.buffer, png.byteOffset + offset, 4).getUint32(0);
@@ -62,10 +64,14 @@ export async function* encodeApngFromStorage(image: StoredRgbaImage, storage: Im
   const { height, frames, control } = animationLayout(image, options);
   yield PNG_SIGNATURE.slice();
   let sequence = 0;
+  const size = image.width * height * 4;
+  const pngCoder = (options.pngBitDepth ?? image.bitsPerSample ?? (image.storedData16 ? 16 : 8)) > 8 ? "png64" : "png32";
   for (let frame = 0; frame < frames; frame++) {
     const delay = typeof options.delay === "number" ? options.delay : options.delay?.[frame] ?? await image.storedDelay?.at(frame, { signal }) ?? image.delay?.[frame] ?? 0;
-    const raster: StoredRgbaImage = { width: image.width, height, position: image.position + frame * image.width * height * 4, format: "png", space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: true };
-    for await (const chunk of encodePngFromStorage(raster, storage, signal, { pngCoder: "png32" })) {
+    const raster: StoredRgbaImage = { width: image.width, height, position: image.position + frame * size,
+      ...(image.storedData16 ? { storedData16: { position: image.storedData16.position + frame * size * 2, length: size } } : {}),
+      format: "png", space: "srgb", channels: 4, depth: image.depth, density: 72, hasAlpha: true };
+    for await (const chunk of encodePngFromStorage(raster, storage, signal, { pngCoder })) {
       const type = String.fromCharCode(...chunk.subarray(4, 8));
       if (type === "IHDR") {
         if (frame === 0) { yield chunk; yield control; }

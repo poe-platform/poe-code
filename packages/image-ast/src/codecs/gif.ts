@@ -232,7 +232,8 @@ export function decodeGifImage(
 
 /** Explicit in-memory convenience; file workflows use the retained encoder. */
 export function encodeGifImage(img:RgbaImage,options:GifOptions={}):Uint8Array {
- const layout=gifLayout(img,options),palette=new GifPalette(options.transparentColor, false, img.isPalette !== false && layout.frames === 1 && !options.optimizeFrames ? img.pngPalette : undefined),data=img.data;
+ const layout=gifLayout(img,options),data=img.data;
+ let palette=new GifPalette(options.transparentColor, false, img.isPalette !== false && layout.frames === 1 && !options.optimizeFrames ? img.pngPalette : undefined);
  const firstFrame = img.gifFrames?.[0];
  let solid = img.format !== "gif" && !img.pngPalette && data[3] === 255;
  for (let i = 0; i < img.width * img.height; i++) {
@@ -261,10 +262,27 @@ export function encodeGifImage(img:RgbaImage,options:GifOptions={}):Uint8Array {
  }
  // Optimized frames can introduce transparent pixels after palette collection.
  if (layout.frames > 1 && (options.optimizeFrames || options.gifTransdiff)) palette.add(0, 0, 0, 0);
- palette.finish();const chunks:Uint8Array[]=[gifHeader(headerImage,options,layout,palette)];
+ // Keep a shared table when it is lossless; otherwise retain only one frame palette.
+ const localPalettes = layout.frames > 1 && (options.globalPalette === false || (options.globalPalette === undefined && palette.exceedsCapacity));
+ if (!localPalettes) palette.finish();
+ const chunks:Uint8Array[]=[];
  for(let frame=0;frame<layout.frames;frame++){
   const start=frame*layout.framePixels, rectangle=img.gifFrames?.[frame], count=rectangle ? rectangle.width*rectangle.height : layout.framePixels;
   const pixel=(i:number)=>start+(rectangle?Math.floor(i/rectangle.width)*img.width+i%rectangle.width:i);let transparent=false;
+  if (localPalettes) {
+    palette = new GifPalette(options.transparentColor);
+    for (let i = 0; i < count; i++) {
+      const at = pixel(i) * 4;
+      palette.add(data[at]!, data[at + 1]!, data[at + 2]!, data[at + 3]!);
+    }
+    if (frame === 0 && headerImage.backgroundColor) {
+      const c = headerImage.backgroundColor;
+      palette.add(c.r, c.g, c.b, 255);
+    }
+    if (layout.frames > 1 && (options.optimizeFrames || options.gifTransdiff)) palette.add(0, 0, 0, 0);
+    palette.finish();
+  }
+  if (frame === 0) chunks.push(gifHeader(headerImage, options, layout, palette));
   for(let i=0;i<count;i++)if(palette.hasTransparency && palette.index(data[pixel(i)*4]!,data[pixel(i)*4+1]!,data[pixel(i)*4+2]!,data[pixel(i)*4+3]!)===255){transparent=true;break;}
 
     let left = rectangle?.x ?? img.virtualCanvas?.x ?? 0, top = rectangle?.y ?? img.virtualCanvas?.y ?? 0, width = rectangle?.width ?? layout.width, height = rectangle?.height ?? layout.frameHeight;
@@ -299,7 +317,8 @@ export function encodeGifImage(img:RgbaImage,options:GifOptions={}):Uint8Array {
   }
   if (empty || transdiff) transparent = true;
   const disposal = resetFrames ? 3 : options.optimizeFrames && currentDisposal <= 1 ? 1 : undefined;
-  chunks.push(gifFrameHeader(img,palette,options,layout,frame,transparent,undefined,disposal,{left,top,width,height,...(rectangle ? {icc:rectangle.icc} : {}),gifApplications:rectangle?.gifApplications,comment:rectangle?.comment,gifCommentBytes:rectangle?.gifCommentBytes}));const codes=new GifCodes();codes.code(256);
+  const frameOptions = localPalettes && frame > 0 ? { ...options, globalPalette: false } : options;
+  chunks.push(gifFrameHeader(img,palette,frameOptions,layout,frame,transparent,undefined,disposal,{left,top,width,height,...(rectangle ? {icc:rectangle.icc} : {}),gifApplications:rectangle?.gifApplications,comment:rectangle?.comment,gifCommentBytes:rectangle?.gifCommentBytes}));const codes=new GifCodes();codes.code(256);
   let emitted = 0;
   for (const row of gifRows(height, options.gifInterlace)) for (let x = 0; x < width; x++) {
    const i = row * width + x;

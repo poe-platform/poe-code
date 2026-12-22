@@ -55,6 +55,7 @@ export class GifPalette {
   }
   get hasTransparency(): boolean { return this.hasTransparentColor || this.retained !== undefined; }
   get retainsPalette(): boolean { return this.retained !== undefined; }
+  get exceedsCapacity(): boolean { return this.used.size + this.missing.size > (this.hasTransparentColor ? 255 : 256); }
   addSourceColors(samples: Uint8Array | Uint16Array) {
     // Count source RGBA distinctions before rounding samples or discarding alpha.
     for (let i = 0; i < samples.length && this.sourceColors.size < 257; i += 4) {
@@ -101,7 +102,7 @@ export class GifPalette {
       return;
     }
     const capacity = this.hasTransparentColor ? 255 : 256;
-    if (this.used.size + this.missing.size <= capacity) {
+    if (!this.exceedsCapacity) {
       let probe = 1;
       for (const key of this.missing) {
         while (this.used.has(probe)) probe = (probe + 1) % capacity;

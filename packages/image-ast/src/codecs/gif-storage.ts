@@ -26,8 +26,8 @@ export async function* encodeGifFromStorage(
   )
     throw new RangeError("Invalid GIF backing allocation");
   const pixels = new Pixels(image, storage, signal),
-    palette = new GifPalette(options.transparentColor, false, image.isPalette !== false && layout.frames === 1 && !options.optimizeFrames ? image.pngPalette : undefined),
     previousPixels = new Pixels(image, storage, signal);
+  let palette = new GifPalette(options.transparentColor, false, image.isPalette !== false && layout.frames === 1 && !options.optimizeFrames ? image.pngPalette : undefined);
   const firstFrame = await image.storedGifFrame?.at(0) ?? image.gifFrames?.[0];
   let firstPixel = 0;
   let solid = image.format !== "gif" && !image.pngPalette;
@@ -64,14 +64,29 @@ export async function* encodeGifFromStorage(
   }
   // Optimized frames can introduce transparent pixels after palette collection.
   if (layout.frames > 1 && (options.optimizeFrames || options.gifTransdiff)) palette.add(0, 0, 0, 0);
-  palette.finish();
-  signal.throwIfAborted();
-  yield gifHeader(headerImage, options, layout, palette, firstFrame);
+  // Keep a shared table when it is lossless; otherwise retain only one frame palette.
+  const localPalettes = layout.frames > 1 && (options.globalPalette === false || (options.globalPalette === undefined && palette.exceedsCapacity));
+  if (!localPalettes) palette.finish();
   for (let frame = 0; frame < layout.frames; frame++) {
     const start = frame * layout.framePixels;
     const rectangle = await image.storedGifFrame?.at(frame) ?? image.gifFrames?.[frame];
     const count = rectangle ? rectangle.width * rectangle.height : layout.framePixels;
     const pixel = (i: number) => start + (rectangle ? Math.floor(i / rectangle.width) * image.width + i % rectangle.width : i);
+    if (localPalettes) {
+      palette = new GifPalette(options.transparentColor);
+      for (let i = 0; i < count; i++) {
+        const p = await pixels.pixel(pixel(i));
+        palette.add(p & 255, (p >>> 8) & 255, (p >>> 16) & 255, p >>> 24);
+      }
+      if (frame === 0 && headerImage.backgroundColor) {
+        const c = headerImage.backgroundColor;
+        palette.add(c.r, c.g, c.b, 255);
+      }
+      if (layout.frames > 1 && (options.optimizeFrames || options.gifTransdiff)) palette.add(0, 0, 0, 0);
+      palette.finish();
+    }
+    signal.throwIfAborted();
+    if (frame === 0) yield gifHeader(headerImage, options, layout, palette, firstFrame);
     let transparent = false;
     for (let i = 0; i < count; i++) {
       const p = await pixels.pixel(pixel(i));
@@ -118,7 +133,8 @@ export async function* encodeGifFromStorage(
     }
     if (empty || transdiff) transparent = true;
     const disposal = resetFrames ? 3 : options.optimizeFrames && currentDisposal <= 1 ? 1 : frameDisposal;
-    yield gifFrameHeader(image, palette, options, layout, frame, transparent, frameDelay, disposal, { left, top, width, height, ...(rectangle ? { icc: rectangle.icc } : {}), gifApplications: rectangle?.gifApplications, comment: rectangle?.comment, gifCommentBytes: rectangle?.gifCommentBytes });
+    const frameOptions = localPalettes && frame > 0 ? { ...options, globalPalette: false } : options;
+    yield gifFrameHeader(image, palette, frameOptions, layout, frame, transparent, frameDelay, disposal, { left, top, width, height, ...(rectangle ? { icc: rectangle.icc } : {}), gifApplications: rectangle?.gifApplications, comment: rectangle?.comment, gifCommentBytes: rectangle?.gifCommentBytes });
     const codes = new GifCodes();
     codes.code(256);
     let emitted = 0;

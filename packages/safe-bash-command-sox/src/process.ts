@@ -262,6 +262,7 @@ export function processAudio(
     let precision = options.guard || options.norm !== undefined ? 32 : inputPrecision;
     let consumed = source.channels[0]!.length;
     let stopped = false;
+    let draining = false;
     let defaultChannels: number | undefined;
     let defaultRate: number | undefined;
     const frames = () => pcm.channels[0]!.length;
@@ -418,6 +419,10 @@ export function processAudio(
         // Restarts retain each trim's original position basis, but consume only remaining input.
         const positionLength = trimLengths[i] ??= frames();
         const result = trimAudio(pcm, effectArgs(), memory, positionLength);
+        // A downstream trim can stop while an upstream effect has consumed all
+        // input. Run the next chain so restarted pad/remix can emit their tail.
+        // Leading trim consumes input directly; exhausted input ends that chain.
+        if (!firstEffect && !draining && result.consumed < frames()) stopped = true;
         charge(result.consumed * pcm.channels.length);
         pcm = result.pcm;
         if (firstEffect) consumed = result.consumed;
@@ -661,7 +666,11 @@ export function processAudio(
         defaultRate ??= source.sampleRate;
         pcm = { ...pcm, sampleRate };
       } else if (effect === "rate") {
-        pcm = rateAudio(pcm, rateOptions(effectArgs(), output.rate ?? pcm.sampleRate), check, charge, 0, memory);
+        const settings = rateOptions(effectArgs(), output.rate ?? pcm.sampleRate);
+        // Materialized resampling includes its EOF drain. A following trim
+        // cannot restart input that the resampler has already finished.
+        draining ||= settings.rate !== pcm.sampleRate;
+        pcm = rateAudio(pcm, settings, check, charge, 0, memory);
         defaultRate = pcm.sampleRate;
       } else if (effect === "channels") {
         const count = numeric(next(), "channels");
@@ -687,9 +696,11 @@ export function processAudio(
           ...pcm,
           channels: pcm.channels.map((channel, index, channels) => channels[index ^ 1] ?? channel)
         };
-      } else if (effect === "reverse")
+      } else if (effect === "reverse") {
+        // Reverse emits samples only after consuming and draining its input.
+        draining = true;
         pcm = { ...pcm, channels: pcm.channels.map((ch) => memory.allocate(ch.byteLength, () => ch.slice()).reverse()) };
-      else if (effect === "fade") {
+      } else if (effect === "fade") {
         let shape = "l";
         if (["q", "h", "t", "l", "p"].includes(args[i + 1] ?? "")) shape = next()!;
         const fadeIn = time(next());

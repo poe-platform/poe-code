@@ -7,6 +7,9 @@ export type RtfTextStep =
   | { readonly kind: "read"; readonly position: number }
   | { readonly kind: "group-read"; readonly index: number }
   | { readonly kind: "group-write"; readonly index: number; readonly value: number }
+  | { readonly kind: "tab-group"; readonly active: boolean }
+  | { readonly kind: "tab-content" }
+  | { readonly kind: "tab-control"; readonly control: "tx" | "tqc" | "tqr" | "tqdec" | "tldot" | "pard"; readonly value?: number }
   | { readonly kind: "uri-text"; readonly value: string }
   | { readonly kind: "uri-end"; readonly index: number; readonly valid: boolean }
   | { readonly kind: "picture"; readonly format: "png" | "jpeg"; readonly position: number; readonly length: number; readonly binary: boolean; readonly width: number; readonly height: number; readonly scaleX: number; readonly scaleY: number; readonly crop: readonly [number, number, number, number] }
@@ -95,6 +98,8 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
       defaultTabStop = undefined;
     }
     const unit = value.charCodeAt(0);
+    // Paragraph tab metadata starts at the lexical character, before surrogate assembly.
+    if (unit >= 0xd800 && unit <= 0xdbff) yield {kind: "tab-content"};
     if (pending) {
       const previous = pending;
       pending = undefined;
@@ -121,6 +126,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
     const byte = yield { kind: "read", position: position++ };
     if (byte === 123 || byte === 125 || byte === 92) yield* finishSpace();
     if (byte === 123) {
+      yield {kind: "tab-group", active: true};
       skip = 0;
       yield { kind: "group-write", index: depth * 23, value: hidden ? 1 : 0 };
       yield { kind: "group-write", index: depth * 23 + 1, value: (bold ? 1 : 0) | (autoKerning ? 2 : 0) | (nonzeroTracking ? 4 : 0) };
@@ -185,6 +191,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
       if (depth === colorTableDepth) colorTableDepth = 0;
       if (depth === fontTableDepth) fontTableDepth = 0;
       if (depth) {
+        yield {kind: "tab-group", active: false};
         depth--;
         highlight = (yield {kind: "group-read", index: depth * 23 + 19}) ?? 0;
         const retainedLine = (yield {kind: "group-read", index: depth * 23 + 20}) ?? 0;
@@ -350,13 +357,15 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
             if (word === "highlight") highlight = parameter === 0 ? 0 : selected + 1;
             else color = parameter === 0 ? 0 : selected + 1;
           }
+          else if (word === "tx" && hasParameter && Number.isSafeInteger(parameter)) yield {kind: "tab-control", control: word, value: parameter};
+          else if (word === "tqc" || word === "tqr" || word === "tqdec" || word === "tldot") yield {kind: "tab-control", control: word};
           else if (word === "qc") alignment = "center";
           else if (word === "qr") alignment = "right";
           else if (word === "keep") keepLines = !hasParameter || parameter !== 0;
           else if (word === "keepn") keepNext = !hasParameter || parameter !== 0;
           else if (word === "widctlpar") widowControl = true;
           else if (word === "nowidctlpar") widowControl = false;
-          else if (word === "pard") { keepLines = keepNext = widowControl = false; lineSpace = 0; lineMultiple = false; alignment = undefined; before = after = leftIndent = firstLineIndent = rightIndent = 0; }
+          else if (word === "pard") { yield {kind: "tab-control", control: word}; keepLines = keepNext = widowControl = false; lineSpace = 0; lineMultiple = false; alignment = undefined; before = after = leftIndent = firstLineIndent = rightIndent = 0; }
           else if (word === "qj") alignment = "both";
           else if (word === "ql") alignment = undefined;
           else if (word === "li" || word === "fi" || word === "ri") {

@@ -83,8 +83,8 @@ for (const sample of recorded.records) it(`preserves the recorded ODT default ta
   assert.equal(actual.declaration, '<?xml version="1.0" encoding="UTF-8"?>');
   assert.deepEqual(stripped[0], stripped[1], "only the paragraph default and existing serializer declaration may change");
   assert.deepEqual([...parts.keys()].sort(), Object.keys(sample.before.parts).sort());
-  for (const [name, digest] of Object.entries(sample.before.parts)) if (name !== "styles.xml") assert.equal(hash(parts.get(name)!), digest, name);
-  if (sample.name === "odt-tab-authored-stop1440-control") assert.equal(hash(files.get("/input.odt")!), sample.before.sha256, "authored stops remain a separate unchanged import residual");
+  for (const [name, digest] of Object.entries(sample.before.parts)) if (name !== "styles.xml") assert.equal(hash(parts.get(name)!), sample.name === "odt-tab-authored-stop1440-control" && name === "content.xml" ? "7bab94cb8d80fec446668ccfa05efedaaf16edaaf66b01d1dcefe9e1e7d200bb" : digest, name);
+  if (sample.name === "odt-tab-authored-stop1440-control") assert.equal(hash(files.get("/input.odt")!), "92855cdf264d995452342f81704ec4db6b5f4623e461817799a3110cfefea927", "authored 1in stop changes only the recorded paragraph style");
   assert.deepEqual(files.get("/input.rtf"), input);
 });
 

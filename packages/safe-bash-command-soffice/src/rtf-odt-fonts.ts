@@ -13,12 +13,12 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, pageSiz
   if (result.kind !== "binary") throw new Error("ODT writer did not return a package");
   const bytes = result.bytes, parts = readZipArchiveEntries(bytes);
   const root = parseXml(new TextDecoder().decode(parts.get("content.xml")), {retainContent: true});
-  const paragraphs: {inlines: readonly Inline[]; alignment: string | undefined; leftIndent: string | undefined; firstLineIndent: string | undefined; rightIndent: string | undefined}[] = [];
-  const collect = (blocks: readonly Block[], alignment?: string, leftIndent?: string, firstLineIndent?: string, rightIndent?: string) => {
+  const paragraphs: {inlines: readonly Inline[]; alignment: string | undefined; leftIndent: string | undefined; firstLineIndent: string | undefined; rightIndent: string | undefined; tabStops: string | undefined}[] = [];
+  const collect = (blocks: readonly Block[], alignment?: string, leftIndent?: string, firstLineIndent?: string, rightIndent?: string, tabStops?: string) => {
     for (const block of blocks) {
-      if (block.t === "Para" || block.t === "Plain") paragraphs.push({inlines: block.c, alignment, leftIndent, firstLineIndent, rightIndent});
-      else if (block.t === "Header") paragraphs.push({inlines: block.c[2], alignment, leftIndent, firstLineIndent, rightIndent});
-      else if (block.t === "Div") collect(block.c[1], block.c[0][2].find(([name]) => name === "data-rtf-alignment")?.[1] ?? alignment, block.c[0][2].find(([name]) => name === "data-rtf-left-indent")?.[1] ?? leftIndent, block.c[0][2].find(([name]) => name === "data-rtf-first-line-indent")?.[1] ?? firstLineIndent, block.c[0][2].find(([name]) => name === "data-rtf-right-indent")?.[1] ?? rightIndent);
+      if (block.t === "Para" || block.t === "Plain") paragraphs.push({inlines: block.c, alignment, leftIndent, firstLineIndent, rightIndent, tabStops});
+      else if (block.t === "Header") paragraphs.push({inlines: block.c[2], alignment, leftIndent, firstLineIndent, rightIndent, tabStops});
+      else if (block.t === "Div") collect(block.c[1], block.c[0][2].find(([name]) => name === "data-rtf-alignment")?.[1] ?? alignment, block.c[0][2].find(([name]) => name === "data-rtf-left-indent")?.[1] ?? leftIndent, block.c[0][2].find(([name]) => name === "data-rtf-first-line-indent")?.[1] ?? firstLineIndent, block.c[0][2].find(([name]) => name === "data-rtf-right-indent")?.[1] ?? rightIndent, block.c[0][2].find(([name]) => name === "data-rtf-tab-stops")?.[1] ?? tabStops);
       else if (block.t === "Table") {
         collect(block.c[1][1]);
         for (const row of [...block.c[3][1], ...block.c[4].flatMap(body => [...body[2], ...body[3]]), ...block.c[5][1]])
@@ -68,12 +68,17 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, pageSiz
       }
     };
     read(source.inlines);
-    const properties = `${source.alignment ? ` fo:text-align="${source.alignment === "both" ? "justify" : escape(source.alignment)}"` : ""}${source.leftIndent ? ` fo:margin-left="${escape(source.leftIndent)}"` : ""}${source.firstLineIndent ? ` fo:text-indent="${escape(source.firstLineIndent)}"` : ""}${source.rightIndent ? ` fo:margin-right="${escape(source.rightIndent)}"` : ""}`;
+    const attributes = `${source.alignment ? ` fo:text-align="${source.alignment === "both" ? "justify" : escape(source.alignment)}"` : ""}${source.leftIndent ? ` fo:margin-left="${escape(source.leftIndent)}"` : ""}${source.firstLineIndent ? ` fo:text-indent="${escape(source.firstLineIndent)}"` : ""}${source.rightIndent ? ` fo:margin-right="${escape(source.rightIndent)}"` : ""}`;
+    const tabs = source.tabStops?.split(";").map(stop => {
+      const [position, alignment, leader] = stop.split(",");
+      return `<style:tab-stop style:position="${Math.round(Math.round(Number(position) * 2540 / 72) * 10000 / 2540) / 10000}in"${alignment === "decimal" ? ' style:type="char" style:char="."' : alignment === "left" ? "" : ` style:type="${escape(alignment!)}"`}${leader === "dot" ? ' style:leader-style="dotted" style:leader-text="."' : ""}/>`;
+    }).join("");
+    const properties = attributes || tabs ? `<style:paragraph-properties${attributes}${tabs ? `><style:tab-stops>${tabs}</style:tab-stops></style:paragraph-properties>` : "/>"}` : "";
     if (properties) {
       let name = paragraphFormats.get(properties);
       if (!name) {
         let serial = paragraphFormats.size;
-        do {name = `${source.leftIndent || source.firstLineIndent || source.rightIndent ? "RtfIndent" : "RtfAlignment"}${++serial}`;} while (names.has(name));
+        do {name = `${source.leftIndent || source.firstLineIndent || source.rightIndent ? "RtfIndent" : tabs ? "RtfTabs" : "RtfAlignment"}${++serial}`;} while (names.has(name));
         names.add(name); paragraphFormats.set(properties, name);
       }
       paragraphStyles.set(node, name);
@@ -184,7 +189,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, pageSiz
   const tabDistance = tabbed || defaultTabStop !== undefined;
   if (!formatted && !sized && !margined && !tabDistance) return bytes;
   if (formatted || tabbed) {
-    replacements.set(automatic, tag(automatic, automatic.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + [...families].map(([family, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-family="${escape(family)}"/></style:style>`).join("") + [...sizes].map(([size, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-size="${escape(size)}"/></style:style>`).join("") + [...colors].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties ${color === "auto" ? 'style:use-window-font-color="true"' : `fo:color="${escape(color)}"`}/></style:style>`).join("") + [...kerning].map(([value, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties style:letter-kerning="${escape(value)}"/></style:style>`).join("") + (doubleUnderline ? `<style:style style:name="${doubleUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-type="double"/></style:style>` : "") + (wordUnderline ? `<style:style style:name="${wordUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-mode="skip-white-space"/></style:style>` : "") + (waveUnderline ? `<style:style style:name="${waveUnderline}" style:family="text"><style:text-properties style:text-underline-style="wave"/></style:style>` : "") + (doubleStrike ? `<style:style style:name="${doubleStrike}" style:family="text"><style:text-properties style:text-line-through-style="solid" style:text-line-through-type="double"/></style:style>` : "") + [...paragraphFormats].map(([properties, name]) => `<style:style style:name="${name}" style:family="paragraph"><style:paragraph-properties${properties}/></style:style>`).join("")));
+    replacements.set(automatic, tag(automatic, automatic.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + [...families].map(([family, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-family="${escape(family)}"/></style:style>`).join("") + [...sizes].map(([size, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-size="${escape(size)}"/></style:style>`).join("") + [...colors].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties ${color === "auto" ? 'style:use-window-font-color="true"' : `fo:color="${escape(color)}"`}/></style:style>`).join("") + [...kerning].map(([value, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties style:letter-kerning="${escape(value)}"/></style:style>`).join("") + (doubleUnderline ? `<style:style style:name="${doubleUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-type="double"/></style:style>` : "") + (wordUnderline ? `<style:style style:name="${wordUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-mode="skip-white-space"/></style:style>` : "") + (waveUnderline ? `<style:style style:name="${waveUnderline}" style:family="text"><style:text-properties style:text-underline-style="wave"/></style:style>` : "") + (doubleStrike ? `<style:style style:name="${doubleStrike}" style:family="text"><style:text-properties style:text-line-through-style="solid" style:text-line-through-type="double"/></style:style>` : "") + [...paragraphFormats].map(([properties, name]) => `<style:style style:name="${name}" style:family="paragraph">${properties}</style:style>`).join("")));
     parts.set("content.xml", new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>${serialize(root)}`));
   }
   if (sized || margined || tabDistance) {

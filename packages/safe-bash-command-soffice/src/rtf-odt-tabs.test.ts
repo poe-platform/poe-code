@@ -76,7 +76,7 @@ for (const sample of recorded.records) it(`preserves recorded native ODT body ta
   else assert.equal(sample.referenceDefaultDistance, "0.5in");
   if (sample.name === "odt-tab-authored-stop1440-control") {
     assert.ok(sample.referenceExplicitStops.some(p => p["{urn:oasis:names:tc:opendocument:xmlns:style:1.0}position"] === "1in"));
-    assert.equal(actual.nodes.filter(n => n.name === "style:tab-stop").length, 0, "authored stops remain a separate import residual");
+    assert.deepEqual(actual.nodes.filter(n => n.name === "style:tab-stop").map(n => n.attributes.map(a => [a.localName, a.value])), [[["position", "1in"]]], "retain the recorded authored left stop");
   }
   if (sample.name === "odt-tab-whitespace-component") assert.deepEqual(sample.reference.paragraphs.map(p => p.text), [" BEFORE \tSAMPLE\tAFTER. ", "SECOND."], "retain raw edge whitespace; only the named TAB component is expected");
 });

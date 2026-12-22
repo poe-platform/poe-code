@@ -5241,7 +5241,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
       b.widowControl === undefined ? "" : `widows:${b.widowControl ? 2 : 1};orphans:${b.widowControl ? 2 : 1}`,
       b.paragraphFill === undefined ? "" : `background-color:${b.paragraphFill ? `#${b.paragraphFill.toUpperCase()}` : "transparent"}`
     ].filter(Boolean).join(";");
-    const style = `${authoredFonts && b.alignment ? ` data-rtf-alignment="${b.alignment}"` : ""}${authoredFonts && b.indent?.left ? ` data-rtf-left-indent="${b.indent.left}pt"` : ""}${authoredFonts && b.indent?.firstLine ? ` data-rtf-first-line-indent="${b.indent.firstLine}pt"` : ""}${authoredFonts && b.indent?.right ? ` data-rtf-right-indent="${b.indent.right}pt"` : ""}${css ? ` style="${css}"` : ""}`;
+    const style = `${authoredFonts && b.alignment ? ` data-rtf-alignment="${b.alignment}"` : ""}${authoredFonts && b.indent?.left ? ` data-rtf-left-indent="${b.indent.left}pt"` : ""}${authoredFonts && b.indent?.firstLine ? ` data-rtf-first-line-indent="${b.indent.firstLine}pt"` : ""}${authoredFonts && b.indent?.right ? ` data-rtf-right-indent="${b.indent.right}pt"` : ""}${authoredFonts && b.kind === "paragraph" && b.tabStops?.length ? ` data-rtf-tab-stops="${b.tabStops.map(stop => `${stop.position},${stop.alignment},${stop.leader ?? ""}`).join(";")}"` : ""}${css ? ` style="${css}"` : ""}`;
     if (b.kind === "heading") {
       const level = b.outline?.level;
       const tag = `h${level && level <= 6 ? level : 1}`;
@@ -5319,6 +5319,9 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   let alignment: "center" | "right" | "both" | undefined;
   let pageNumberStart: number | undefined;
   let defaultTabStop: number | undefined;
+  let tabs: {stops: DocxTabStop[]; alignment: DocxTabStop["alignment"]; leader: DocxTabStop["leader"]; shared: boolean} = {stops: [], alignment: "left", leader: undefined, shared: false};
+  const tabGroups: typeof tabs[] = [];
+  let paragraphTabs: DocxTabStop[] | undefined, emptyParagraphTabs: DocxTabStop[] | undefined;
   let table: DocBlock | undefined, inRow = false, edge = 0;
   let row: string[] = [], rowStyles: NonNullable<DocBlock["styles"]>[] = [], widths: number[] = [];
   const paragraph = () => {
@@ -5329,16 +5332,39 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       if (previous?.kind === "paragraph") previous.spaceAfter = 0;
       blocks.push({kind: "image", pageSize, imageBytes: image.bytes, width: image.width, height: image.height, crop: image.crop,
         imageMargins: {left: 0, right: 0, top: -11, bottom: 11}, spaceAfter: 0});
-    } else if (value) blocks.push({kind: "paragraph", text: value, pageSize, lineSpacing, keepLines, keepNext, widowControl, indent: pdf || html || editable === "docx" || editable === "odt" ? {left: leftIndent / 20, firstLine: firstLineIndent / 20, right: rightIndent / 20} : undefined, alignment, spaceBefore, spaceAfter,
+    } else if (value) blocks.push({kind: "paragraph", text: value, ...(paragraphTabs?.length ? {tabStops: paragraphTabs} : {}), pageSize, lineSpacing, keepLines, keepNext, widowControl, indent: pdf || html || editable === "docx" || editable === "odt" ? {left: leftIndent / 20, firstLine: firstLineIndent / 20, right: rightIndent / 20} : undefined, alignment, spaceBefore, spaceAfter,
       // RTF hyperlink ownership ends a Writer layout portion even when its
       // font properties are unchanged. Reuse the PDF painter's portion cursor.
       ...(pdf ? {bodyGlyphOriginOffset: 0.1, portionBoundaries: styles.filter((style, index) => index > 0 && styles[index - 1]!.uri !== style.uri).map(style => style.start)} : {}),
       styles: styles.filter(style => style.start < value.length).map(style => ({...style, end: Math.min(style.end, value.length)}))});
-    text = ""; styles = [];
+    if (!blocks.length && paragraphTabs !== undefined) emptyParagraphTabs = paragraphTabs;
+    text = ""; styles = []; paragraphTabs = undefined;
   };
   let next = steps.next();
   while (!next.done) {
     const step = next.value;
+    if (editable === "odt") {
+      if (step.kind === "tab-group") {
+        if (step.active) {
+          tabs.shared = true; tabGroups.push(tabs); tabs = {...tabs};
+        } else tabs = tabGroups.pop()!;
+      } else if (step.kind === "tab-control" && !story && !inRow) {
+        if (step.control === "pard") tabs = {stops: [], alignment: "left", leader: undefined, shared: false};
+        else if (step.control === "tldot") tabs.leader = "dot";
+        else if (step.control !== "tx") tabs.alignment = step.control === "tqr" ? "right" : step.control === "tqc" ? "center" : "decimal";
+        else {
+          if (tabs.shared) { tabs.stops = tabs.stops.slice(); tabs.shared = false; }
+          const position = step.value! / 20, stop = {position, alignment: tabs.alignment, leader: tabs.leader};
+          const at = tabs.stops.findIndex(value => value.position >= position);
+          if (at < 0) tabs.stops.push(stop);
+          else tabs.stops.splice(at, tabs.stops[at]!.position === position ? 1 : 0, stop);
+          tabs.alignment = "left"; tabs.leader = undefined;
+        }
+      } else if ((step.kind === "text" || step.kind === "tab-content" || step.kind === "page-break") && !story && !inRow && paragraphTabs === undefined) {
+        // First content fixes this paragraph; later definitions remain scoped for the next one.
+        paragraphTabs = tabs.stops; tabs.shared = true;
+      }
+    }
     if (step.kind === "text" && !story) { keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl; lineSpacing = step.lineSpacing; alignment = step.alignment; spaceBefore = step.before / 20; spaceAfter = step.after / 20; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent; }
     if (step.kind === "read") next = steps.next(rtfBytes[step.position]);
     else if (step.kind === "group-read") next = steps.next(groups[step.index]);
@@ -5398,7 +5424,11 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         table.columnWidths = widths; table.rows!.push(row); table.cellStyles!.push(rowStyles); inRow = false;
         table.cellParagraphs!.push(row.map((text, column) => [{left: 0, top: 0, text, styles: rowStyles[column]!, margins: [0, 0]}]));
       }
-      else if (step.kind === "page-break") { table = undefined; paragraph(); blocks.push({kind: "pageBreak", pageSize}); }
+      else if (step.kind === "page-break") {
+        const currentTabs = paragraphTabs;
+        table = undefined; paragraph(); blocks.push({kind: "pageBreak", pageSize});
+        paragraphTabs = currentTabs;
+      }
       else if (step.kind === "picture") {
         const inline = pdf || html;
         if (!inline) paragraph();
@@ -5431,7 +5461,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
     }
   }
   paragraph();
-  if (!blocks.length) blocks.push({kind: "paragraph", text: "", pageSize});
+  if (!blocks.length) blocks.push({kind: "paragraph", text: "", pageSize, ...(emptyParagraphTabs?.length ? {tabStops: emptyParagraphTabs} : {})});
   if (blocks[0] && pageNumberStart !== undefined) blocks[0].pageNumberStart = pageNumberStart;
   if (blocks[0] && defaultTabStop !== undefined && blocks.some(block => block.kind === "paragraph" || block.kind === "image" || block.kind === "pageBreak")) blocks[0].defaultTabStop = defaultTabStop;
   return {blocks, stories: [stories]};

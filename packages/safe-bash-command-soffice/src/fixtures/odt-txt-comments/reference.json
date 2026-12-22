@@ -1,0 +1,21 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 WASM",
+  "wrapper": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "odt-none",
+      "odtSHA256": "6afbc1cd76f38c47141059dcc70c3e55c785af43caeef21dd7e0b3750453c5f7",
+      "expected": "﻿Before after.\nSecond body paragraph.\n"
+    },
+    {
+      "name": "odt-single",
+      "odtSHA256": "ceda6fb2c13bc182b2110babd13b318e5bd98a65545045dd432c188dbce9f73f",
+      "expected": "﻿Before after.\nSecond body paragraph.\n"
+    },
+    {
+      "name": "odt-pair",
+      "odtSHA256": "7c7df393c0ce708173cbd9b5c3eed75e03f8a975c6e9f0b921808e56f141f002",
+      "expected": "﻿Before after.\nSecond body paragraph. tail.\n"
+    }
+  ]
+}

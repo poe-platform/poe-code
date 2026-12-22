@@ -5494,6 +5494,7 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false, plainText = false, ht
     const root = parseXml(xml);
     const text = (element: XmlElement): string => {
       if ((element.localName === "ruby-text" || element.localName === "note-body") && element.namespace === "urn:oasis:names:tc:opendocument:xmlns:text:1.0") return "";
+      if (element.localName === "annotation" && element.namespace === "urn:oasis:names:tc:opendocument:xmlns:office:1.0") return "";
       return element.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" || part.kind === "cdata" ? part.text : "").join("");
     };
     const pending = [root];

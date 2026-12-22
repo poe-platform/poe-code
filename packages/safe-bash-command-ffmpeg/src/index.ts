@@ -112,6 +112,7 @@ import { deessAudio } from "./audio-deesser.js";
 import { declickAudio, parseDeclick } from "./audio-adeclick.js";
 import { deflicker } from "./deflicker.js";
 import { tmix } from "./tmix.js";
+import { lut2 } from "./lut2.js";
 import { tlut2 } from "./tlut2.js";
 import { bwdif } from "./bwdif.js";
 import { yadif } from "./yadif.js";
@@ -15250,7 +15251,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 const filters = parseFilterChain(pairedVideoGraph.expression);
                 const spec = filters.shift()!;
                 const separator = spec.indexOf("=");
-                const render = name === "mix" ? mix : name === "multiply" ? multiply : name === "maskedthreshold" ? maskedthreshold : name === "corr" ? corr : name === "msad" ? msad : name === "identity" ? identity : name === "ssim360" ? ssim360 : name === "varblur" ? varblur : name === "blend" ? blendFrames : name === "guided" ? guided : name === "morpho" ? morpho : name === "paletteuse" ? paletteuse : name === "haldclut" ? haldclut : midequalizer;
+                const render = name === "lut2" ? lut2 : name === "mix" ? mix : name === "multiply" ? multiply : name === "maskedthreshold" ? maskedthreshold : name === "corr" ? corr : name === "msad" ? msad : name === "identity" ? identity : name === "ssim360" ? ssim360 : name === "varblur" ? varblur : name === "blend" ? blendFrames : name === "guided" ? guided : name === "morpho" ? morpho : name === "paletteuse" ? paletteuse : name === "haldclut" ? haldclut : midequalizer;
                 const main = await ensureDecodedFrames(top.track, top.doc.timescale, budget, context.signal);
                 const reference = await ensureDecodedFrames(bottom.track, bottom.doc.timescale, budget, context.signal);
                 const argument = separator < 0 ? "" : spec.slice(separator + 1);
@@ -15270,7 +15271,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 }
                 if (filters.length) vfFilters.push(serializeFilterChain(filters));
                 graphDoc = { ...top.doc, tracks: [{ ...top.track, samples: [], decodedVideoFrames: frames }] };
-                if (name === "corr" || name === "msad" || name === "identity") {
+                if (name === "lut2" || name === "corr" || name === "msad" || name === "identity") {
                   const timescale = selected.reduce((scale, { track }) =>
                     lcm(scale, Number.isInteger(track.timescale) ? track.timescale : timingRatio(track.timescale)[0]), 1);
                   graphDoc = rescaleVideoTracks(graphDoc, timescale, budget);

@@ -82,8 +82,11 @@ for (const property of ["bold", "italic"] as const) {
     if (format === "odt") {
       const root = parseXml(new TextDecoder().decode(readZipArchiveEntries(output).get("content.xml")), {retainContent: true});
       const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.localName === name)?.value;
-      const styles = new Map([...elements(root)].filter(node => node.localName === "style").map(node =>
-        [attr(node, "name"), node.children.some(child => (property === "bold" ? attr(child, "font-weight") === "bold" : attr(child, "font-style") === "italic"))]));
+      const styles = new Map([...elements(root)].filter(node => node.localName === "style").map(node => {
+        const properties = node.children.find(child => child.localName === "text-properties");
+        const value = properties && attr(properties, property === "bold" ? "font-weight" : "font-style");
+        return [attr(node, "name"), value === undefined ? undefined : value === (property === "bold" ? "bold" : "italic")];
+      }));
       function read(node: XmlElement, inherited = false): (string | boolean)[][] {
         const enabled = styles.get(attr(node, "style-name")) ?? inherited;
         if (node.localName === "s") return Array.from({length: Number(attr(node, "c") ?? 1)}, () => [" ", enabled]);

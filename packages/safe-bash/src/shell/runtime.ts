@@ -1339,7 +1339,7 @@ export interface IO {
   readonly asyncDefaultInput?: ByteSource | undefined;
   readonly compoundInputRedirected?: boolean;
   readonly functionErrexitIO?: IO | undefined;
-  readonly functionBodyExit?: {
+  readonly functionBodyFlow?: {
     readonly target: Command;
     readonly run: (error: Flow, io: IO) => Promise<never>;
   } | undefined;
@@ -6203,7 +6203,7 @@ export class Runtime {
       }
       return { status, io, diagnosticFailure };
     }
-    const functionExit = io.functionBodyExit?.target === command ? io.functionBodyExit : undefined;
+    const functionFlow = io.functionBodyFlow?.target === command ? io.functionBodyFlow : undefined;
     // Compound redirections keep background readers on the inherited cursor.
     // A redirection on a simple function call does not establish this scope.
     if (command.redirects.length) io = { ...io, compoundInputRedirected: command.redirects.some(redirect =>
@@ -6657,8 +6657,8 @@ export class Runtime {
       }
       return { status, io, diagnosticFailure };
     } catch (error) {
-      if (error instanceof Flow && !(error instanceof NounsetDiagnosticFailure) && error.kind === "exit" && !error.expansionFailure && functionExit) {
-        await functionExit.run(error, io);
+      if (error instanceof Flow && !(error instanceof NounsetDiagnosticFailure) && (error.kind === "return" || error.kind === "exit" && !error.expansionFailure) && functionFlow) {
+        await functionFlow.run(error, io);
       }
       throw error;
     }
@@ -8165,7 +8165,14 @@ export class Runtime {
               if (!typed && !previous.readOnly) state.readonlyVariables?.delete(name);});};
           const localFrame = state.locals.at(-1)!;
           localRestorations.set(localFrame, restoreLocals);
-          const exitFunction = async (error: Flow, bodyIO: IO): Promise<never> => {
+          let completedReturn: Flow | undefined;
+          const leaveFunction = async (error: Flow, bodyIO: IO): Promise<never> => {
+            if (error.kind === "return") {
+              // Dispatch before the body releases its redirected descriptors.
+              const status = hasActiveExtensions(state) ? await this.finishReturn("function-return", state, bodyIO, error.status, error.previousStatus) : error.status;
+              completedReturn = new Flow("return", status, 1, error.previousStatus);
+              throw completedReturn;
+            }
             const implicit = error.previousStatus === undefined;
             if (implicit) {
               // Errexit restores locals while retaining the failing function's arguments.
@@ -8188,18 +8195,18 @@ export class Runtime {
               else {
                 const diagnostic = functionDiagnostics.get(body);
                 const status = await this.command(body, state, {
-                  ...io, ...context, functionBodyExit: { target: body, run: exitFunction }, scriptName: body.sourceName ?? io.scriptName ?? "shell", diagnosticOffset: diagnostic?.offset ?? 0, assignmentDiagnosticContext: { name: context.command }, functionCommandLines: diagnostic?.lines, diagnosticCommandLines: diagnostic?.lines, });
+                  ...io, ...context, functionBodyFlow: { target: body, run: leaveFunction }, scriptName: body.sourceName ?? io.scriptName ?? "shell", diagnosticOffset: diagnostic?.offset ?? 0, assignmentDiagnosticContext: { name: context.command }, functionCommandLines: diagnostic?.lines, diagnosticCommandLines: diagnostic?.lines, });
                 outcome = { kind: "return", value: { exitCode: hasActiveExtensions(state) ? await this.finishReturn("function-return", state, { ...io, ...context }, status) : status } };
               }
             }
             catch (error) {
               if (error instanceof NounsetDiagnosticFailure) throw error;
               if (error instanceof Flow && error.kind === "return") {
-                outcome = { kind: "return", value: { exitCode: hasActiveExtensions(state) ? await this.finishReturn("function-return", state, { ...io, ...context }, error.status, error.previousStatus) : error.status } };
+                outcome = { kind: "return", value: { exitCode: error !== completedReturn && hasActiveExtensions(state) ? await this.finishReturn("function-return", state, { ...io, ...context }, error.status, error.previousStatus) : error.status } };
               } else {
                 // Fatal expansions unwind every function frame before EXIT sees the caller arguments.
                 if (error instanceof Flow && error.kind === "exit" && !error.expansionFailure && state.extensions) {
-                  await exitFunction(error, { ...io, ...context });
+                  await leaveFunction(error, { ...io, ...context });
                 }
                 throw error;
               }

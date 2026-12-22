@@ -1,3 +1,4 @@
+import {retainOdtChapters} from "./retained-odt-chapters.js";
 import { retainOdtDocxSettings } from "./retained-odt-docx-settings.js";
 import { odtDocumentStatistics } from "./retained-odt-statistics.js";
 import { retainOdtCustomFieldValues } from "./retained-odt-custom-fields.js";
@@ -123,6 +124,7 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       failed = false;
       return {position: storage.allocate(0), size: 0};
     }
+    let chapters: Awaited<ReturnType<typeof retainOdtChapters>> | undefined;
     let wordCount = 0;
     let section = "", documentPrefix = docxDocumentPrefix;
     let paragraphs: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>> | undefined;
@@ -193,6 +195,9 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
         runs = await retainOdtDocxRuns(xml, styleXml, storage, signal);
         tables = await retainOdtDocxTableWidths(xml, styleXml, storage, signal);
       } finally { await styleXml?.close(); }
+      const storyLevels = new Set<number>();
+      for (const part of page.stories?.footer ?? []) if ("text" in part && part.chapterLevel) storyLevels.add(part.chapterLevel);
+      chapters = await retainOdtChapters(xml, storage, signal, options.docx, storyLevels);
       for (const kind of ["header", "footer"] as const) {
         const story = page.stories?.[kind];
         if (!story?.length) continue;
@@ -220,6 +225,12 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
             const properties = font || size || bold || color || underline || strike || smallCaps ? `<w:rPr>${font}${bold}${color}${size}${underline}${strike}${smallCaps}</w:rPr>` : "";
             if ("field" in part) {
               paragraph += `<w:fldSimple w:instr=" ${part.field} " w:dirty="true"><w:r>${properties}<w:t></w:t></w:r></w:fldSimple>`;
+              continue;
+            }
+            if (part.chapterLevel) {
+              const cache = chapters.headings[part.chapterLevel - 1]?.text;
+              const text = cache ? new TextDecoder().decode(await storage.read(cache.position, cache.size)) : "";
+              paragraph += `<w:r>${properties}<w:fldChar w:fldCharType="begin"/></w:r><w:r>${properties}<w:instrText xml:space="preserve"> STYLEREF  ${part.chapterLevel} \\* MERGEFORMAT </w:instrText></w:r><w:r>${properties}<w:fldChar w:fldCharType="separate"/></w:r><w:r>${properties}<w:t xml:space="preserve">${escapeHtmlText(text)}</w:t></w:r><w:r>${properties}<w:fldChar w:fldCharType="end"/></w:r>`;
               continue;
             }
             const lines = part.text.split("\n");
@@ -293,13 +304,13 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       } finally { await styleXml?.close(); }
     }
     const tableNames = await retainOdtTableNames(xml, storage, context);
-    const result = await extract(xml, storage, signal, paragraphCount, tableNames, options, resources, section, documentPrefix, wordCount, runs, paragraphs, lists, prefixes, fieldValues, tables, creationDates, modificationDates, printDates, customFields?.values, customDates, durationFields, editingDuration, characterCount, fixedDates, fixedTimes);
+    const result = await extract(xml, storage, signal, paragraphCount, tableNames, options, resources, section, documentPrefix, wordCount, runs, paragraphs, lists, prefixes, fieldValues, tables, creationDates, modificationDates, printDates, customFields?.values, customDates, durationFields, editingDuration, characterCount, fixedDates, fixedTimes, chapters);
     failed = false;
     return result;
   } finally { await xml.close().catch(error => { if (!failed) throw error; }); }
 }
 
-async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, paragraphCount: number, tableNames: IntegerTable | undefined, options: OdtOutput, resources: SpanMap, section: string, documentPrefix: string, wordCount: number, runs?: OdtDocxRuns, paragraphs?: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>>, lists?: IntegerTable, prefixes?: IntegerTable, fieldValues?: IntegerTable, tables?: Awaited<ReturnType<typeof retainOdtDocxTableWidths>>, creationDates?: IntegerTable, modificationDates?: IntegerTable, printDates?: IntegerTable, customFields?: SpanMap, customDates?: IntegerTable, durationFields?: IntegerTable, editingDuration = 0, characterCount = 0, fixedDates?: IntegerTable, fixedTimes?: IntegerTable): Promise<SofficeSnapshot> {
+async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSignal, paragraphCount: number, tableNames: IntegerTable | undefined, options: OdtOutput, resources: SpanMap, section: string, documentPrefix: string, wordCount: number, runs?: OdtDocxRuns, paragraphs?: Awaited<ReturnType<typeof retainOdtDocxParagraphProperties>>, lists?: IntegerTable, prefixes?: IntegerTable, fieldValues?: IntegerTable, tables?: Awaited<ReturnType<typeof retainOdtDocxTableWidths>>, creationDates?: IntegerTable, modificationDates?: IntegerTable, printDates?: IntegerTable, customFields?: SpanMap, customDates?: IntegerTable, durationFields?: IntegerTable, editingDuration = 0, characterCount = 0, fixedDates?: IntegerTable, fixedTimes?: IntegerTable, chapters?: Awaited<ReturnType<typeof retainOdtChapters>>): Promise<SofficeSnapshot> {
   const spans = new IntegerTable(storage), decoder = new TextDecoder();
   let tokens = xml.tokens();
   const html = options.htmlTitle !== undefined, docx = options.docx !== undefined, structured = html || docx, encoder = new TextEncoder();
@@ -422,7 +433,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const insertions = docx ? await retainOdtDocxInsertions(xml, storage, signal) : undefined;
   let hasRuns = runs !== undefined;
   if (docx && !hasRuns) for await (const token of xml.tokens()) {
-    if (token.kind === "start-name" && ["text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:text-input", "text:drop-down", "text:placeholder", "text:variable-set", "text:variable-get", "text:word-count", "text:sequence", "text:sequence-ref", "text:bookmark-ref", "text:reference-ref", "text:reference-mark", "text:page-number", "text:page-count", "text:character-count", "text:paragraph-count", "text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator", "text:user-defined", "text:editing-cycles", "text:editing-duration", "text:time", "text:date", "text:creation-date", "text:modification-date", "text:print-date", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
+    if (token.kind === "start-name" && ["text:chapter", "text:change-start", "text:change", "office:annotation", "text:note", "draw:frame", "text:a", "text:bookmark", "text:bookmark-start", "text:bookmark-end", "text:conditional-text", "text:text-input", "text:drop-down", "text:placeholder", "text:variable-set", "text:variable-get", "text:word-count", "text:sequence", "text:sequence-ref", "text:bookmark-ref", "text:reference-ref", "text:reference-mark", "text:page-number", "text:page-count", "text:character-count", "text:paragraph-count", "text:title", "text:subject", "text:description", "text:keywords", "text:initial-creator", "text:creator", "text:user-defined", "text:editing-cycles", "text:editing-duration", "text:time", "text:date", "text:creation-date", "text:modification-date", "text:print-date", "text:s", "text:tab", "text:line-break"].includes(await name(token))) { hasRuns = true; break; }
   }
   const referenceMarks = docx ? await retainOdtReferenceMarks(xml, storage, signal) : undefined;
   const sequenceReferences = docx ? await retainOdtSequenceReferences(xml, storage, signal) : undefined;
@@ -679,6 +690,19 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         await runProperties(token.range.start);
         await markup('<w:fldChar w:fldCharType="end"/></w:r>');
         collapseSpace = false;
+      } else if (token.kind === "start-name" && await name(token) === "text:chapter") {
+        const key = BigInt(token.range.start * 4), nameSize = Number(await chapters?.fields.get(key + 1n) ?? 0n);
+        if (!nameSize) continue;
+        if (await opening()) for await (const ignored of textUntil("text:chapter")) { /* Discard the stale cache. */ }
+        const style = decoder.decode(await storage.read(Number(await chapters!.fields.get(key)), nameSize));
+        await markup("<w:r>"); await runProperties(token.range.start);
+        await markup('<w:fldChar w:fldCharType="begin"/></w:r><w:r>'); await runProperties(token.range.start);
+        await markup(`<w:instrText xml:space="preserve"> STYLEREF &quot;${escapeHtmlText(style.replaceAll('"', '\\"'))}&quot;</w:instrText></w:r><w:r>`);
+        await runProperties(token.range.start); await markup('<w:fldChar w:fldCharType="separate"/></w:r><w:r>');
+        await runProperties(token.range.start); await markup('<w:t xml:space="preserve">');
+        await add(await escaped({position: Number(await chapters!.fields.get(key + 2n)), size: Number(await chapters!.fields.get(key + 3n))}));
+        await markup('</w:t></w:r><w:r>'); await runProperties(token.range.start);
+        await markup('<w:fldChar w:fldCharType="end"/></w:r>');
       } else if (token.kind === "start-name" && ["text:variable-set", "text:variable-get"].includes(await name(token))) {
         const tag = await name(token), setter = tag === "text:variable-set";
         let attribute = "", type = "", display = "", empty = false;
@@ -1308,7 +1332,8 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     const borderSize = Number(await paragraphs?.borderSizes.get(BigInt(token.range.start)) ?? 0n);
     const borders = borderSize ? decoder.decode(await storage.read(Number(await paragraphs!.borderPositions.get(BigInt(token.range.start))), borderSize)) : "";
     const tabs = tabSize ? decoder.decode(await storage.read(Number(await paragraphs!.tabPositions.get(BigInt(token.range.start))), tabSize)) : "";
-    await markup(`<w:p><w:pPr>${keepNext === undefined ? "" : keepNext ? "<w:keepNext/>" : '<w:keepNext w:val="false"/>'}${keepLines === undefined ? "" : keepLines ? "<w:keepLines/>" : '<w:keepLines w:val="false"/>'}${breakBefore && breakBefore & 1n ? "<w:pageBreakBefore/>" : ""}${widowControl === undefined ? "" : widowControl ? "<w:widowControl/>" : '<w:widowControl w:val="false"/>'}${list ? `<w:numPr><w:ilvl w:val="${list % 9n}"/><w:numId w:val="${list / 9n}"/></w:numPr>` : ""}${borders}${background ? `<w:shd w:val="clear" w:fill="${(background - 1n).toString(16).padStart(6, "0").toUpperCase()}"/>` : ""}${tabs}${before !== undefined || after !== undefined || line !== undefined ? `<w:spacing${before !== undefined ? ` w:before="${before}"` : ""}${after !== undefined ? ` w:after="${after}"` : ""}${line !== undefined ? ` w:line="${line / 4n}" w:lineRule="${line % 4n === 2n ? "atLeast" : line % 4n === 1n ? "exact" : "auto"}"` : ""}/>` : ""}${!list && left !== undefined ? `<w:ind w:left="${left}" w:right="${right ?? 0n}" w:${firstLine < 0n ? "hanging" : "firstLine"}="${firstLine < 0n ? -firstLine : firstLine}"/>` : ""}<w:jc w:val="${value === 1n ? "center" : value === 2n ? "right" : value === 3n ? "both" : value === 4n ? "distribute" : "left"}"/>${tag === "text:h" ? `<w:outlineLvl w:val="${outlineLevel}"/>` : ""}`);
+    const chapterStyle = await chapters?.paragraphs.get(BigInt(token.range.start));
+    await markup(`<w:p><w:pPr>${chapterStyle ? `<w:pStyle w:val="ChapterHeading${chapterStyle}"/>` : ""}${keepNext === undefined ? "" : keepNext ? "<w:keepNext/>" : '<w:keepNext w:val="false"/>'}${keepLines === undefined ? "" : keepLines ? "<w:keepLines/>" : '<w:keepLines w:val="false"/>'}${breakBefore && breakBefore & 1n ? "<w:pageBreakBefore/>" : ""}${widowControl === undefined ? "" : widowControl ? "<w:widowControl/>" : '<w:widowControl w:val="false"/>'}${list ? `<w:numPr><w:ilvl w:val="${list % 9n}"/><w:numId w:val="${list / 9n}"/></w:numPr>` : ""}${borders}${background ? `<w:shd w:val="clear" w:fill="${(background - 1n).toString(16).padStart(6, "0").toUpperCase()}"/>` : ""}${tabs}${before !== undefined || after !== undefined || line !== undefined ? `<w:spacing${before !== undefined ? ` w:before="${before}"` : ""}${after !== undefined ? ` w:after="${after}"` : ""}${line !== undefined ? ` w:line="${line / 4n}" w:lineRule="${line % 4n === 2n ? "atLeast" : line % 4n === 1n ? "exact" : "auto"}"` : ""}/>` : ""}${!list && left !== undefined ? `<w:ind w:left="${left}" w:right="${right ?? 0n}" w:${firstLine < 0n ? "hanging" : "firstLine"}="${firstLine < 0n ? -firstLine : firstLine}"/>` : ""}<w:jc w:val="${value === 1n ? "center" : value === 2n ? "right" : value === 3n ? "both" : value === 4n ? "distribute" : "left"}"/>${tag === "text:h" ? `<w:outlineLvl w:val="${outlineLevel}"/>` : ""}`);
     if (list) await runProperties(token.range.start);
     else if (tag === "text:p") {
       // DOCX marks use resolved paragraph fonts, including automatic overrides.

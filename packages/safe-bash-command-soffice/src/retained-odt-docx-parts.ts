@@ -11,6 +11,7 @@ import type { SofficeSnapshot } from "./retained-input.js";
 /** Package relationships share one directory; media remain in the bounded store. */
 export class OdtDocxParts {
   readonly metadata: Record<string, string> = {...docxMetadata};
+  chapterStyles?: AsyncIterable<Uint8Array>;
   documentCustom?: SofficeSnapshot | undefined;
   readonly userVariables: SpanMap;
   documentSettings?: SofficeSnapshot | undefined;
@@ -169,6 +170,7 @@ export class OdtDocxParts {
 
   async *parts(): AsyncGenerator<{ name: string; source: AsyncIterable<Uint8Array> }> {
     const encoder = new TextEncoder(), storage = this.storage, signal = this.signal;
+    if (this.chapterStyles) yield {name: "word/styles.xml", source: this.chapterStyles};
     for (const [name, part] of [["docProps/custom.xml", this.documentCustom], ["word/settings.xml", this.documentSettings]] as const) {
       if (part?.size) yield {name, source: (async function* () {
         for (let offset = 0; offset < part.size; offset += 16384) {
@@ -196,8 +198,9 @@ export class OdtDocxParts {
     })()};
     const header = this.metadata["word/header1.xml"] !== undefined;
     const footer = this.metadata["word/footer1.xml"] !== undefined;
+    const styles = this.chapterStyles !== undefined;
     const settings = this.documentSettings !== undefined;
-    if (!settings && !this.count && !this.linkCount && !header && !footer && !this.listCount && !this.notes.size && !this.commentCount) return;
+    if (!styles && !settings && !this.count && !this.linkCount && !header && !footer && !this.listCount && !this.notes.size && !this.commentCount) return;
     const links = this.links, linkCount = this.linkCount;
     const records = this.records, count = this.count, numbering = this.numbering, listCount = this.listCount;
     const comments = this.comments, commentCount = this.commentCount;
@@ -281,6 +284,7 @@ export class OdtDocxParts {
       }
       if (commentCount) yield encoder.encode('<Relationship Id="comments" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="comments.xml"/>');
       for (const kind of notes.keys()) yield encoder.encode(`<Relationship Id="${kind}s" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/>`);
+      if (styles) yield encoder.encode('<Relationship Id="styles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>');
       if (settings) yield encoder.encode('<Relationship Id="settings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>');
       if (listCount) yield encoder.encode('<Relationship Id="numbering" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>');
       if (header) yield encoder.encode('<Relationship Id="header" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>');

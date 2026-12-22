@@ -1,0 +1,341 @@
+{
+  "oracle": "@matbee/libreoffice-converter@2.7.2, actual WASM; recorded ODT exports and heading-only rename rereads",
+  "cases": [
+    {
+      "base": "odt-docx-chapter-name-arial-plain",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Alpha Chapter",
+        "Beta Section",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "base": "odt-docx-chapter-name-arial-level1-first",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Alpha Chapter",
+        "Beta Section",
+        "Value: Alpha Chapter end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 3,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " STYLEREF \"AuditHeading1\"",
+          "result": "Alpha Chapter",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-chapter-name-arial-level2-first",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Alpha Chapter",
+        "Beta Section",
+        "Value: Beta Section end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 3,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " STYLEREF \"AuditHeading2\"",
+          "result": "Beta Section",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-chapter-name-arial-level1-second",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Alpha Chapter",
+        "Beta Section",
+        "Gamma Chapter",
+        "Delta Section",
+        "Value: Gamma Chapter end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 5,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " STYLEREF \"AuditHeading1\"",
+          "result": "Gamma Chapter",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-chapter-name-arial-level2-second",
+      "font": "Arial",
+      "paragraphs": [
+        "DocStart",
+        "Alpha Chapter",
+        "Beta Section",
+        "Gamma Chapter",
+        "Delta Section",
+        "Value: Delta Section end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 5,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " STYLEREF \"AuditHeading2\"",
+          "result": "Delta Section",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-chapter-name-times-plain",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Alpha Chapter",
+        "Beta Section",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "base": "odt-docx-chapter-name-times-level1-first",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Alpha Chapter",
+        "Beta Section",
+        "Value: Alpha Chapter end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 3,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " STYLEREF \"AuditHeading1\"",
+          "result": "Alpha Chapter",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-chapter-name-times-level2-first",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Alpha Chapter",
+        "Beta Section",
+        "Value: Beta Section end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 3,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " STYLEREF \"AuditHeading2\"",
+          "result": "Beta Section",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-chapter-name-times-level1-second",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Alpha Chapter",
+        "Beta Section",
+        "Gamma Chapter",
+        "Delta Section",
+        "Value: Gamma Chapter end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 5,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " STYLEREF \"AuditHeading1\"",
+          "result": "Gamma Chapter",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-chapter-name-times-level2-second",
+      "font": "Times New Roman",
+      "paragraphs": [
+        "DocStart",
+        "Alpha Chapter",
+        "Beta Section",
+        "Gamma Chapter",
+        "Delta Section",
+        "Value: Delta Section end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 5,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " STYLEREF \"AuditHeading2\"",
+          "result": "Delta Section",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-chapter-name-courier-plain",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Alpha Chapter",
+        "Beta Section",
+        "Value: Plain body end.",
+        "DocEnd"
+      ],
+      "fields": []
+    },
+    {
+      "base": "odt-docx-chapter-name-courier-level1-first",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Alpha Chapter",
+        "Beta Section",
+        "Value: Alpha Chapter end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 3,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " STYLEREF \"AuditHeading1\"",
+          "result": "Alpha Chapter",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-chapter-name-courier-level2-first",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Alpha Chapter",
+        "Beta Section",
+        "Value: Beta Section end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 3,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " STYLEREF \"AuditHeading2\"",
+          "result": "Beta Section",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-chapter-name-courier-level1-second",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Alpha Chapter",
+        "Beta Section",
+        "Gamma Chapter",
+        "Delta Section",
+        "Value: Gamma Chapter end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 5,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " STYLEREF \"AuditHeading1\"",
+          "result": "Gamma Chapter",
+          "separated": true
+        }
+      ]
+    },
+    {
+      "base": "odt-docx-chapter-name-courier-level2-second",
+      "font": "Courier New",
+      "paragraphs": [
+        "DocStart",
+        "Alpha Chapter",
+        "Beta Section",
+        "Gamma Chapter",
+        "Delta Section",
+        "Value: Delta Section end.",
+        "DocEnd"
+      ],
+      "fields": [
+        {
+          "form": "complex",
+          "paragraph": 5,
+          "start": 7,
+          "attrs": {
+            "fldCharType": "begin"
+          },
+          "instruction": " STYLEREF \"AuditHeading2\"",
+          "result": "Delta Section",
+          "separated": true
+        }
+      ]
+    }
+  ]
+}

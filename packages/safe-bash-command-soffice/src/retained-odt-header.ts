@@ -203,6 +203,33 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
           story.add(decoder.decode(), style);
         } else if (token.kind === "start-name") {
           const name = await styles.name(token.range), first = index;
+          if (kind === "footer" && name === "chapter") {
+            for await (const field of styles.elements(first, paragraph.end, [name], true)) {
+              const read = async (attribute: string) => {
+                const range = await styles.attribute(field, attribute);
+                if (!range || range.length > 16) return "";
+                let value = "";
+                for await (const bytes of styles.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+                return value;
+              };
+              const level = Number(await read("outline-level"));
+              if (await read("display") === "name" && Number.isInteger(level) && level >= 1 && level <= 9) {
+                if (!hidden) {
+                  story.parts.push({text: "", chapterLevel: level, ...style});
+                  const decoder = new TextDecoder();
+                  for (let at = field.open + 1; at < field.end; at++) {
+                    const token = await styles.token(at);
+                    if (token.kind !== "text" && token.kind !== "cdata") continue;
+                    for await (const bytes of styles.xml.value(token.range, token.kind === "text")) story.add(decoder.decode(bytes, {stream: true}), {...style, chapterLevel: level});
+                  }
+                  story.add(decoder.decode(), {...style, chapterLevel: level});
+                }
+                index = field.end;
+              }
+              break;
+            }
+            if (index !== first) continue;
+          }
           if (name === "page-number" || kind === "footer" && name === "page-count") {
             for await (const field of styles.elements(first, paragraph.end, [name], true)) {
               if (!hidden) story.simple(name === "page-count" ? "NUMPAGES" : "PAGE", {underline, strike, smallCaps});

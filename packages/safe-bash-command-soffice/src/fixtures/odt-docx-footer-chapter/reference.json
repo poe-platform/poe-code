@@ -1,0 +1,167 @@
+{
+  "oracle": "@matbee/libreoffice-converter@2.7.2, saved DOCX reread through WASM",
+  "cases": [
+    {
+      "base": "odt-docx-chapter-story-footer-arial-plain",
+      "level": null,
+      "body": [
+        "Alpha Chapter",
+        "Beta Section",
+        "Page 1 body.",
+        "Gamma Chapter",
+        "Delta Section",
+        "Page 2 body."
+      ],
+      "instruction": null,
+      "cache": "Plain body",
+      "pages": [
+        "Alpha Chapter",
+        "Gamma Chapter"
+      ]
+    },
+    {
+      "base": "odt-docx-chapter-story-footer-arial-level1",
+      "level": 1,
+      "body": [
+        "Alpha Chapter",
+        "Beta Section",
+        "Page 1 body.",
+        "Gamma Chapter",
+        "Delta Section",
+        "Page 2 body."
+      ],
+      "instruction": "STYLEREF  1 \\* MERGEFORMAT",
+      "cache": "Gamma Chapter",
+      "pages": [
+        "Alpha Chapter",
+        "Gamma Chapter"
+      ]
+    },
+    {
+      "base": "odt-docx-chapter-story-footer-arial-level2",
+      "level": 2,
+      "body": [
+        "Alpha Chapter",
+        "Beta Section",
+        "Page 1 body.",
+        "Gamma Chapter",
+        "Delta Section",
+        "Page 2 body."
+      ],
+      "instruction": "STYLEREF  2 \\* MERGEFORMAT",
+      "cache": "Delta Section",
+      "pages": [
+        "Beta Section",
+        "Delta Section"
+      ]
+    },
+    {
+      "base": "odt-docx-chapter-story-footer-times-plain",
+      "level": null,
+      "body": [
+        "Alpha Chapter",
+        "Beta Section",
+        "Page 1 body.",
+        "Gamma Chapter",
+        "Delta Section",
+        "Page 2 body."
+      ],
+      "instruction": null,
+      "cache": "Plain body",
+      "pages": [
+        "Alpha Chapter",
+        "Gamma Chapter"
+      ]
+    },
+    {
+      "base": "odt-docx-chapter-story-footer-times-level1",
+      "level": 1,
+      "body": [
+        "Alpha Chapter",
+        "Beta Section",
+        "Page 1 body.",
+        "Gamma Chapter",
+        "Delta Section",
+        "Page 2 body."
+      ],
+      "instruction": "STYLEREF  1 \\* MERGEFORMAT",
+      "cache": "Gamma Chapter",
+      "pages": [
+        "Alpha Chapter",
+        "Gamma Chapter"
+      ]
+    },
+    {
+      "base": "odt-docx-chapter-story-footer-times-level2",
+      "level": 2,
+      "body": [
+        "Alpha Chapter",
+        "Beta Section",
+        "Page 1 body.",
+        "Gamma Chapter",
+        "Delta Section",
+        "Page 2 body."
+      ],
+      "instruction": "STYLEREF  2 \\* MERGEFORMAT",
+      "cache": "Delta Section",
+      "pages": [
+        "Beta Section",
+        "Delta Section"
+      ]
+    },
+    {
+      "base": "odt-docx-chapter-story-footer-courier-plain",
+      "level": null,
+      "body": [
+        "Alpha Chapter",
+        "Beta Section",
+        "Page 1 body.",
+        "Gamma Chapter",
+        "Delta Section",
+        "Page 2 body."
+      ],
+      "instruction": null,
+      "cache": "Plain body",
+      "pages": [
+        "Alpha Chapter",
+        "Gamma Chapter"
+      ]
+    },
+    {
+      "base": "odt-docx-chapter-story-footer-courier-level1",
+      "level": 1,
+      "body": [
+        "Alpha Chapter",
+        "Beta Section",
+        "Page 1 body.",
+        "Gamma Chapter",
+        "Delta Section",
+        "Page 2 body."
+      ],
+      "instruction": "STYLEREF  1 \\* MERGEFORMAT",
+      "cache": "Gamma Chapter",
+      "pages": [
+        "Alpha Chapter",
+        "Gamma Chapter"
+      ]
+    },
+    {
+      "base": "odt-docx-chapter-story-footer-courier-level2",
+      "level": 2,
+      "body": [
+        "Alpha Chapter",
+        "Beta Section",
+        "Page 1 body.",
+        "Gamma Chapter",
+        "Delta Section",
+        "Page 2 body."
+      ],
+      "instruction": "STYLEREF  2 \\* MERGEFORMAT",
+      "cache": "Delta Section",
+      "pages": [
+        "Beta Section",
+        "Delta Section"
+      ]
+    }
+  ]
+}

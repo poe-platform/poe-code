@@ -6,6 +6,7 @@ import { programVersion, pixelFormats } from "./reports.js";
 import { formatIntrospectionOutput } from "./introspection.js";
 export { audioGraphFilterNames } from "./filters.js";
 export { formatIntrospectionOutput } from "./introspection.js";
+export { ffmpegColors } from "./colors.js";
 import { isFsError } from "@poe-code/safe-fs/contracts";
 import { readFuseFileStream, openFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
 import { StringValidation, stringValidationOption } from "./string-validation.js";
@@ -1603,6 +1604,7 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
             arg === "--help" ||
             arg === "-formats" ||
             arg === "-devices" ||
+            arg === "-colors" ||
             arg === "-layouts" ||
             arg === "-demuxers" ||
             arg === "-muxers" ||
@@ -1911,6 +1913,7 @@ export function evalSyncFfprobe(
         arg === "--help" ||
         arg === "-formats" ||
         arg === "-devices" ||
+        arg === "-colors" ||
         arg === "-layouts" ||
         arg === "-demuxers" ||
         arg === "-muxers" ||

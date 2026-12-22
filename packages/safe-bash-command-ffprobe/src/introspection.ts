@@ -1,3 +1,4 @@
+import { ffmpegColors } from "./colors.js";
 import type { MediaAstPlugin } from "@poe-code/mp4-ast";
 import { codecCapabilities } from "./codec-capabilities.js";
 import { programVersion } from "./reports.js";
@@ -47,6 +48,15 @@ Third-party components retain their own licenses; see the package LICENSE and de
       `${command} version ${programVersion.version} ${programVersion.copyright}`,
       `  built with @poe-code/mp4-ast (registered ASTs: ${astIds || "none"})`,
       `  ${programVersion.configuration}`,
+      ""
+    ].join("\n");
+  }
+
+  if (flag === "-colors") {
+    return [
+      `${"name".padEnd(32)} #RRGGBB`,
+      ...Object.entries(ffmpegColors).map(([name, rgb]) =>
+        `${name.padEnd(32)} #${rgb.map(value => value.toString(16).padStart(2, "0")).join("")}`),
       ""
     ].join("\n");
   }

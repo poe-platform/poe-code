@@ -10,6 +10,31 @@ export function* renderLife(
   const seed = Number(options.random_seed ?? options.seed ?? -1);
   if (!Number.isFinite(ratio) || ratio < 0 || ratio > 1) throw new Error("life: invalid random_fill_ratio");
   if (!Number.isInteger(seed) || seed < -1 || seed > 0xffffffff) throw new Error("life: invalid random_seed");
+  const rule = options.rule ?? "B3/S23";
+  let birthMask = 0;
+  let survivalMask = 0;
+  if (rule.length > 0 && "bBsS".includes(rule[0]!)) {
+    for (const part of rule.split("/")) {
+      const kind = part[0]?.toLowerCase();
+      if (kind !== "b" && kind !== "s") throw new Error("life: invalid rule");
+      let mask = 0;
+      for (const digit of part.slice(1)) {
+        if (digit < "0" || digit > "8") throw new Error("life: invalid rule");
+        mask += 1 << Number(digit);
+      }
+      if (kind === "b") birthMask = (birthMask + mask) & 0xffff;
+      else survivalMask = (survivalMask + mask) & 0xffff;
+    }
+  } else {
+    const digits = rule.trimStart();
+    const unsigned = digits.startsWith("+") || digits.startsWith("-") ? digits.slice(1) : digits;
+    const value = Number(rule);
+    if (!Number.isSafeInteger(value) || (rule !== "" && unsigned.length === 0) ||
+        Array.from(unsigned).some(digit => digit < "0" || digit > "9")) throw new Error("life: invalid rule");
+    // FFmpeg's numeric form stores birth in the low nine bits and survival above it.
+    birthMask = value & 0x1ff;
+    survivalMask = (value >> 9) & 0x1ff;
+  }
   const count = width * height;
   const frames: MediaVideoFrame[] = [];
   if (frameCount === 0) return frames;
@@ -62,7 +87,7 @@ export function* renderLife(
               if (dx || dy) neighbors += grid[((y + dy + height) % height) * width + (x + dx + width) % width]!;
             }
           }
-          next[pixel] = neighbors === 3 || (neighbors === 2 && grid[pixel] === 1) ? 1 : 0;
+          next[pixel] = ((grid[pixel] === 1 ? survivalMask : birthMask) >> neighbors) & 1;
         }
       }
       [grid, next] = [next, grid];

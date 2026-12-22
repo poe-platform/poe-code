@@ -42,7 +42,7 @@ for (const limits of [
   { maxFrames: 1 }
 ]) {
   it(`life retains resource limits ${JSON.stringify(limits)}`, () => {
-    const steps = renderLife(16, 8, 4, 4, { seed: "42", ratio: "0.5" }, new MediaBudgetTracker(limits));
+    const steps = renderLife(16, 8, 4, 4, { seed: "42", ratio: "0.5", rule: "B36/S23" }, new MediaBudgetTracker(limits));
     assert.throws(() => { while (!steps.next().done) { /* consume pixel batches */ } },
       new RegExp(Object.keys(limits)[0]!));
   });
@@ -53,7 +53,7 @@ it("life checks CPU during initialization, rendering and evolution", (t) => {
   t.mock.method(Date, "now", () => now);
   for (const batches of [1, 3, 5]) {
     now = 0;
-    const steps = renderLife(64, 32, 4, 4, { seed: "42" }, new MediaBudgetTracker({ maxCpuMs: 1 }));
+    const steps = renderLife(64, 32, 4, 4, { seed: "42", rule: "B36/S23" }, new MediaBudgetTracker({ maxCpuMs: 1 }));
     for (let i = 0; i < batches; i++) assert.equal(steps.next().done, false);
     now = 2;
     assert.throws(() => steps.next(), /maxCpuMs/);
@@ -71,7 +71,7 @@ it("life cancels cooperatively without replacing the output", async () => {
   let errors = "";
   try {
     const result = await executeWithFiles(createFfmpegCommand(), {
-      command: "ffmpeg", args: ["-y", "-f", "lavfi", "-i", "life=s=64x32:r=4:seed=42", "-frames:v", "4", "-f", "rawvideo", "/out"],
+      command: "ffmpeg", args: ["-y", "-f", "lavfi", "-i", "life=s=64x32:r=4:seed=42:rule=B36/S23", "-frames:v", "4", "-f", "rawvideo", "/out"],
       cwd: "/", env: {}, signal: controller.signal,
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors += new TextDecoder().decode(bytes); } }

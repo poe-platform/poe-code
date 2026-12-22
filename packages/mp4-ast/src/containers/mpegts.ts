@@ -500,7 +500,7 @@ export function serializeMpegTs(
     throw new Error("Invalid sdt_period: expected nonnegative seconds");
   }
   const sdtPeriod90k = Math.round(sdtPeriod * 90000);
-  let lastSdtDts: number | undefined;
+  let lastSdt90k: number | undefined;
   const tsPackets: Uint8Array[] = [];
   const ccByPid = new Map<number, number>();
   let clockOrigin90k = 0;

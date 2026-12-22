@@ -131,7 +131,6 @@ export function createPythonSubprocessCapability(context: CommandContext, option
     const request = value as Record<string,PythonHostValue>;
     if (request.op === 'available') return true;
     if (request.op === 'spawn') {
-      if (processes.size >= maxChildren) throw new RangeError('Python subprocess child limit exceeded');
       const argv = request.argv;
       if (!Array.isArray(argv) || !argv.length || argv.some(arg => typeof arg !== 'string' || arg.includes('\0')) || !argv[0]) throw new TypeError('Invalid subprocess argv');
       const args = argv as string[];
@@ -156,6 +155,7 @@ export function createPythonSubprocessCapability(context: CommandContext, option
       }
       if (closed) throw new Error('Python subprocess capability closed');
       context.signal.throwIfAborted();
+      if (processes.size >= maxChildren) return {error:{code:'EAGAIN',message:'Python subprocess child limit exceeded'}};
       const free = context.memoryBudget?.reserve(chunkSize * 8);
       let released = false;
       const release = () => { if (!released) {released=true;free?.();} };

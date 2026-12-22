@@ -33,6 +33,60 @@ test('concurrent children poll separately and missing commands fail at launch', 
   await capability.close!();
 });
 
+test('subprocess capacity returns a retryable launch error and admits a replacement after release', async () => {
+  const {capability,call} = setup(async (_name,_args,options) => {
+    await new Promise<void>(resolve => options!.signal!.addEventListener('abort',()=>resolve(),{once:true}));
+    options!.signal!.throwIfAborted();
+    return {exitCode:0};
+  });
+  try {
+    const first = await call({op:'spawn',argv:['tool']});
+    await call({op:'spawn',argv:['tool']});
+    assert.deepEqual(await call({op:'spawn',argv:['tool']}), {
+      error:{code:'EAGAIN',message:'Python subprocess child limit exceeded'},
+    });
+    await call({op:'signal',pid:first.pid,signal:9});
+    await call({op:'wait',pid:first.pid});
+    await call({op:'release',pid:first.pid});
+    assert.equal(typeof (await call({op:'spawn',argv:['tool']})).pid,'number');
+  } finally { await capability.close!(); }
+});
+
+test('concurrent cwd lookups cannot overbook subprocess child slots', async () => {
+  const signal = new AbortController().signal;
+  const fs = createMemoryFuseFileSystem();
+  const getattr = fs.getattr.bind(fs);
+  let entered!: () => void, resume!: () => void;
+  const waiting = new Promise<void>(resolve => {entered=resolve;});
+  const held = new Promise<void>(resolve => {resume=resolve;});
+  let lookups = 0, launches = 0;
+  const context = {command:'python',args:[],signal,cwd:'/',env:{PATH:'/bin'},executionScope:{},
+    commandDiscovery:{isExecutable:()=>true},
+    fs:{...fs,async getattr(...args:Parameters<typeof getattr>) {
+      if (++lookups === 3) entered();
+      await held;
+      return getattr(...args);
+    }},
+    invoke:async (_name,_args,options) => {
+      launches++;
+      await new Promise<void>(resolve => options!.signal!.addEventListener('abort',()=>resolve(),{once:true}));
+      options!.signal!.throwIfAborted();
+      return {exitCode:0};
+    },
+    stdin:{async *[Symbol.asyncIterator]() {}},stdout:{async write() {}},stderr:{async write() {}},
+  } as CommandContext;
+  const capability = createPythonSubprocessCapability(context,{maxChildren:2});
+  try {
+    const pending = Array.from({length:3},()=>capability.call!({op:'spawn',argv:['tool']},{signal}));
+    await waiting;
+    resume();
+    const results = await Promise.all(pending);
+    assert.equal(launches,2);
+    assert.deepEqual(results.filter(result => result !== null && typeof result === 'object' && 'error' in result),
+      [{error:{code:'EAGAIN',message:'Python subprocess child limit exceeded'}}]);
+  } finally { resume();await capability.close!();await fs.destroy(); }
+});
+
 test('exchange drains large bidirectional traffic while writes apply backpressure', async () => {
   const {capability,call} = setup(async (_command,_args,options) => {
     for await (const bytes of options!.stdin!) {

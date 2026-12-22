@@ -812,7 +812,7 @@ fn fractional_dropout_errors_preserve_existing_output() {
                 max_memory_bytes: 8192,
                 ..Default::default()
             },
-            "input byte limit",
+            "limit exceeded",
         ),
     ] {
         let mut shell = normalization_shell();

@@ -4182,7 +4182,7 @@ async function applyVideoFilterChain(
           }
           stats = ` checksum:${hex(checksum)} plane_checksum:[${checksums.join(" ")}] mean:[${means.join(" ")}] stdev:[${deviations.join(" ")}]`;
         }
-        const frameInfo = `[showinfo] n:${n} pts:${Math.round(frame.ptsSeconds * diagnostics.timescale)} pts_time:${formatTime(frame.ptsSeconds)} duration:${Math.round(frame.durationSeconds * diagnostics.timescale)} duration_time:${formatTime(frame.durationSeconds)} fmt:${format} cl:${diagnostics.chromaLocation ?? "unspecified"} sar:${frame.sarWidth ?? diagnostics.sarWidth}/${frame.sarHeight ?? diagnostics.sarHeight} s:${frame.width}x${frame.height} i:${frame.interlaced ? frame.topFieldFirst ? "T" : "B" : "P"} iskey:${Number(frame.keyframe)} type:${["?", "I", "P", "B", "S", "i", "p", "b"][frame.pictureType ?? 0] ?? "?"}${stats}\n`;
+        const frameInfo = `[showinfo] n:${n} pts:${Math.round(frame.ptsSeconds * timescale)} pts_time:${formatTime(frame.ptsSeconds)} duration:${Math.round(frame.durationSeconds * timescale)} duration_time:${formatTime(frame.durationSeconds)} fmt:${format} cl:${diagnostics.chromaLocation ?? "unspecified"} sar:${frame.sarWidth ?? diagnostics.sarWidth}/${frame.sarHeight ?? diagnostics.sarHeight} s:${frame.width}x${frame.height} i:${frame.interlaced ? frame.topFieldFirst ? "T" : "B" : "P"} iskey:${Number(frame.keyframe)} type:${["?", "I", "P", "B", "S", "i", "p", "b"][frame.pictureType ?? 0] ?? "?"}${stats}\n`;
         budget.checkOutputBytes(diagnosticBytes += frameInfo.length);
         await diagnostics.write(frameInfo);
         const range = frame.colorRange ?? diagnostics.codec?.colorRange ??
@@ -8096,6 +8096,7 @@ async function applyVideoFilterChain(
       // tinterlace forwards input EOF even when selected frames have longer durations.
       if (lastInputFrame) endTimeSeconds ??= lastInputFrame.ptsSeconds + lastInputFrame.durationSeconds;
       const doubleRate = roundToEven(mode) === 6;
+      if (doubleRate) timescale *= 2;
       const sliding = roundToEven(mode) === 7;
       const heightFactor = [0, 3, 7].includes(roundToEven(mode)) ? 2 : 1;
       if (heightFactor === 2) {
@@ -8198,6 +8199,7 @@ async function applyVideoFilterChain(
       if (fieldOrder < 0 || !pattern.length || pattern.some(count => count < 0 || count > 9) || !fieldsPerCycle) {
         throw new Error("telecine: expected first_field=top or bottom and a nonzero digit pattern");
       }
+      timescale *= fieldsPerCycle / (2 * pattern.length);
       const durationSeconds = (current[0]?.durationSeconds ?? 0) * 2 * pattern.length / fieldsPerCycle;
       const start = current[0]?.ptsSeconds ?? 0;
       const output: typeof current = [];

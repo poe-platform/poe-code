@@ -4,7 +4,8 @@ import { scaleWeights } from "./scale.js";
 
 export async function scalePlanarYuv(
   frame: MediaVideoFrame, width: number, height: number, format: "yuv420p" | "yuv422p" | "yuv444p",
-  algorithm: "bicubic" | "area" | "bilinear" | "lanczos", budget: MediaBudgetTracker, signal?: AbortSignal
+  algorithm: "bicubic" | "area" | "bilinear" | "lanczos", budget: MediaBudgetTracker, signal?: AbortSignal,
+  outputRange = frame.native?.fullRange ?? 0
 ): Promise<MediaVideoFrame | undefined> {
   const source = frame.native;
   if (!source || (source.format !== 5 && !(source.format === 0 && format === "yuv420p" && algorithm === "bicubic")) || source.rgba !== frame.data ||
@@ -77,7 +78,16 @@ export async function scalePlanarYuv(
               horizontalValue += source.pixels[inputOffset + row.index * inputWidth + column.index]! * column.weight;
             }
             // Keep signed 15-bit intermediates until the final 8-bit clipping.
-            const product = Math.min(32767, Math.floor(horizontalValue / 128)) * row.weight;
+            let sample = Math.min(32767, Math.floor(horizontalValue / 128));
+            // swscale converts range at 15-bit precision between the two passes.
+            if (source.fullRange !== outputRange) {
+              sample = outputRange
+                ? plane === 0 ? (Math.min(sample, 30189) * 19077 - 39057361) >> 14
+                  : (Math.min(sample, 30775) * 4663 - 9289992) >> 12
+                : plane === 0 ? (sample * 14071 + 33561947) >> 14
+                  : (sample * 1799 + 4081085) >> 11;
+            }
+            const product = sample * row.weight;
             value += truncate ? Math.floor(product / 65536) : product;
           }
           pixels[outputOffset + y * outputWidth + x] = Math.max(0, Math.min(255, Math.floor(value / (truncate ? 8 : 524288))));
@@ -88,7 +98,7 @@ export async function scalePlanarYuv(
     }
     signal?.throwIfAborted();
     budget.checkCpu();
-    const native = { ...source, width, height, pixels, format: format === "yuv420p" ? 0 : format === "yuv422p" ? 4 : 5 };
+    const native = { ...source, width, height, pixels, fullRange: outputRange, format: format === "yuv420p" ? 0 : format === "yuv422p" ? 4 : 5 };
     const data = scaleVideoPicture({ ...frame, width, height, native }, width, height)!;
     completed = true;
     return { ...frame, width, height, data, native: { ...native, rgba: data } };

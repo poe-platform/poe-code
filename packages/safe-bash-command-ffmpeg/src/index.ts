@@ -3446,7 +3446,7 @@ async function applyVideoFilterChain(
   registry: ReturnType<typeof createMediaAstRegistry>,
   signal?: AbortSignal,
   cleanFrames?: MediaVideoFrame[],
-  output?: { frames: number | undefined; start: number | undefined; end: number | undefined; pixelFormat?: string | undefined; synchronization?: { filterIndex: number; duplicates: number } | undefined }
+  output?: { frames: number | undefined; start: number | undefined; end: number | undefined; pixelFormat?: string | undefined; colorRange?: number | undefined; synchronization?: { filterIndex: number; duplicates: number } | undefined }
 ): Promise<(MediaVideoFrame & { colorRange?: string; colorTransfer?: string; colorSpace?: string; colorPrimaries?: string; colorMetadata?: MediaTrack["codecDescriptions"][number]["colorMetadata"]; interlaced?: boolean; topFieldFirst?: boolean })[]> {
   let work = 0;
 
@@ -4192,7 +4192,7 @@ async function applyVideoFilterChain(
       }, signal);
     } else if (name === "scale") {
       for (const key of Object.keys(named)) {
-        if (!["w", "width", "h", "height", "s", "size", "flags", "param0", "param1", "eval", "src_format", "dst_format", "force_original_aspect_ratio", "force_divisible_by", "threads"].includes(key)) {
+        if (!["w", "width", "h", "height", "s", "size", "flags", "param0", "param1", "eval", "src_format", "dst_format", "dst_range", "out_range", "force_original_aspect_ratio", "force_divisible_by", "threads"].includes(key)) {
           throw new Error(`scale: unsupported option ${key}`);
         }
       }
@@ -4221,6 +4221,12 @@ async function applyVideoFilterChain(
           throw new Error(`scale: invalid ${key}`);
         }
       }
+      const dstRange = parseFilterExpression(named.dst_range ?? "0", "scale", {});
+      if (!Number.isFinite(dstRange) || dstRange < 0 || dstRange > 1) throw new Error("scale: invalid dst_range");
+      const outRange = parseFilterExpression(named.out_range ?? "auto", "scale", {
+        auto: 0, unknown: 0, limited: 1, tv: 1, mpeg: 1, full: 2, pc: 2, jpeg: 2
+      });
+      if (!Number.isFinite(outRange) || outRange < 0 || outRange > 2) throw new Error("scale: invalid out_range");
       // swscale uses 123456 as the independently defaulted parameter sentinel.
       const b = named.param0 === undefined || Number(named.param0) === 123456 ? 0 : Number(named.param0);
       const c = named.param1 === undefined || Number(named.param1) === 123456 ? 0.6 : Number(named.param1);
@@ -4317,15 +4323,18 @@ async function applyVideoFilterChain(
           f = { ...f, sarWidth, sarHeight };
         }
         budget.recordFrame(targetW, targetH);
+        const negotiatedRange = roundToEven(outRange) || output?.colorRange || ({ tv: 1, pc: 2 }[f.colorRange ?? diagnostics.codec?.colorRange ?? ""] ?? 0);
+        const outputRange = negotiatedRange ? negotiatedRange - 1 : roundToEven(dstRange);
+        if (negotiatedRange) f = { ...f, colorRange: outputRange ? "pc" : "tv" };
         if (named.flags === "neighbor" && (expandChroma || targetW !== f.width || targetH !== f.height)) {
           const yuvScaled = await scaleNeighborYuv(f, targetW, targetH, budget, signal, expandChroma ? 5 : undefined);
           if (yuvScaled) return yuvScaled;
         }
         // Retain native samples when scaling leaves the frame dimensions unchanged.
-        if (targetW === f.width && targetH === f.height) return f;
+        if (targetW === f.width && targetH === f.height && (!negotiatedRange || f.native?.fullRange === outputRange)) return f;
         if (!named.flags || named.flags === "bicubic") {
           if (b === 0 && c === 0.6) {
-            const scaled = await scalePlanarYuv(f, targetW, targetH, f.native?.format === 0 ? "yuv420p" : "yuv444p", "bicubic", budget, signal);
+            const scaled = await scalePlanarYuv(f, targetW, targetH, f.native?.format === 0 ? "yuv420p" : "yuv444p", "bicubic", budget, signal, outputRange);
             if (scaled) return scaled;
           }
           return {
@@ -4342,7 +4351,7 @@ async function applyVideoFilterChain(
             ? next.slice("format=".length).replace("pix_fmts=", "")
             : next === undefined ? output?.pixelFormat : undefined;
           if (format === "yuv420p" || format === "yuv422p" || (format === "yuv444p" && named.flags === "bilinear")) {
-            const scaled = await scalePlanarYuv(f, targetW, targetH, format, named.flags, budget, signal);
+            const scaled = await scalePlanarYuv(f, targetW, targetH, format, named.flags, budget, signal, outputRange);
             if (scaled) return scaled;
           }
           return {
@@ -17292,8 +17301,12 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     ? await ensureDecodedFrames(decimateSource.track, decimateSource.doc.timescale, budget, context.signal) : undefined;
                   const synchronization = synchronizationFilterIndex === undefined ? undefined
                     : { filterIndex: synchronizationFilterIndex, duplicates: 0 };
+                  let outputColorRange: number | undefined;
+                  for (const [specifier, field, value] of outputColors) {
+                    if (field === "range" && metadataMapTracks(workingDoc.tracks, specifier).includes(t)) outputColorRange = value;
+                  }
                   let filtered = await applyVideoFilterChain(inputFrames, combinedChain, budget, diagnostics, filename => readInput(resolvePath(context.cwd, filename)), registry, context.signal, cleanFrames, {
-                    frames: streamFrameLimits[index], start: outputSs, synchronization, pixelFormat: rawPixelFormat,
+                    frames: streamFrameLimits[index], start: outputSs, synchronization, pixelFormat: rawPixelFormat, colorRange: outputColorRange,
                     end: outputDuration === undefined ? outputTo : (outputSs ?? 0) + outputDuration
                   });
                   progressDuplicates += synchronization?.duplicates ?? 0;

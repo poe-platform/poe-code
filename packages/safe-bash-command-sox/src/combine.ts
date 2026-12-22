@@ -57,14 +57,15 @@ export function combineAudio(
         let sample = mode === "multiply" ? 1 : 0;
         for (const input of inputs) {
           const value = input.channels[c]?.[frame] ?? 0;
-          if (mode === "multiply") sample *= value;
-          else {
-            sample += value;
-            // SoX clips each ordered addition, before a later input can cancel it.
-            if (sample < -1 || sample >= 1) {
-              clipped++;
-              sample = Math.max(-1, Math.min(1 - 2 ** -31, sample));
-            }
+          if (mode === "multiply") {
+            // SoX rounds each product to PCM32, with half samples away from zero.
+            const product = sample * value * 2 ** 31;
+            sample = Math.trunc(product + Math.sign(product) * .5) / 2 ** 31;
+          } else sample += value;
+          // Clip before a later input can attenuate or cancel the result.
+          if (sample < -1 || sample >= 1) {
+            clipped++;
+            sample = Math.max(-1, Math.min(1 - 2 ** -31, sample));
           }
         }
         result[c]![frame] = sample;

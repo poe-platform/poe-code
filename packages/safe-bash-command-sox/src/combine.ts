@@ -43,8 +43,6 @@ export function combineAudio(
     return { streams, clipped: 0 };
   }
   if (inputs.length < 2) throw new Error("Combining requires at least two input files");
-  if (inputs.some((input) => input.sampleRate !== first.sampleRate))
-    throw new Error("Combining requires matching sample rates");
   const frames = Math.max(...inputs.map((input) => input.channels[0]!.length));
   const channels =
     mode === "merge"

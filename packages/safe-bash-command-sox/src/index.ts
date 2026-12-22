@@ -734,7 +734,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           }
         }
         if (result.stderr) await writeBytes(context.stderr, new TextEncoder().encode(result.stderr), context.signal);
-        return { exitCode: 0 };
+        return { exitCode: result.exitCode };
       } catch (error) {
         if (budgetFailed) throw error;
         context.signal.throwIfAborted();

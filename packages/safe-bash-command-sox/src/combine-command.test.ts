@@ -84,7 +84,6 @@ it("combines stdin and writes WAV to stdout", async () => {
 it.each([
   { args: ["--combine", "invalid", "a.wav", "out.wav"], limits: {} },
   { args: ["-m", "a.wav", "out.wav"], limits: {} },
-  { args: ["--combine", "merge", "a.wav", "rate.wav", "out.wav"], limits: {} },
   { args: ["-v", "NaN", "a.wav", "out.wav"], limits: {} },
   { args: ["a.wav", "-v", "2", "out.wav"], limits: {} },
   { args: ["a.wav", "out.wav", "newfile", "reverse"], limits: {} },

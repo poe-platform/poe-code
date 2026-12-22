@@ -68,7 +68,7 @@ export function processAudio(
   },
   inputOptions: (FormatOptions & { name?: string })[] = [],
   options: ProcessingOptions = {}
-): { outputs: Uint8Array[]; profiles: { name: string; bytes: Uint8Array }[]; stderr: string } {
+): { outputs: Uint8Array[]; profiles: { name: string; bytes: Uint8Array }[]; stderr: string; exitCode: number } {
   const memory = options.memory ?? new AudioMemory();
   const keep: ArrayBufferView[] = [];
   const bound = (frames: number, channels: number) => {
@@ -166,11 +166,17 @@ export function processAudio(
     }
     return pcm;
   });
+  const rateMismatch = mode !== "concatenate" && mode !== "sequence" &&
+    buffers.some((input) => input.sampleRate !== buffers[0]!.sampleRate);
+  // SoX reports the rate failure before the channel warning, then stops.
+  if (rateMismatch)
+    stderr += "sox FAIL sox: Input files must have the same sample-rate\n";
   if (
     ["mix", "mix-power", "multiply"].includes(mode) &&
     buffers.some((input) => input.channels.length !== buffers[0]!.channels.length)
   )
     stderr += "sox WARN sox: Input files don't have the same # channels\n";
+  if (rateMismatch) return { outputs: [], profiles, stderr, exitCode: 1 };
   const { streams, clipped } = buffers.length
     ? combineAudio(buffers, mode, bound, charge, memory)
     : {
@@ -836,7 +842,7 @@ export function processAudio(
   // The command awaits the invocation stderr sink after all output writes succeed.
   if (options.progress) memory.reserve(512);
   if (options.progress) stderr += `Out: ${outputFrames} samples\nDone.\n`;
-  if (output.type === "null") return { outputs: [], profiles, stderr };
+  if (output.type === "null") return { outputs: [], profiles, stderr, exitCode: 0 };
   if (
     ![8, 16, 24, 32, 64].includes(bits) ||
     (floating && bits !== 32 && bits !== 64) ||
@@ -925,5 +931,5 @@ export function processAudio(
     return bytes;
   });
   memory.retain([...outputs, ...profiles.map(profile => profile.bytes)]);
-  return { outputs, profiles, stderr };
+  return { outputs, profiles, stderr, exitCode: 0 };
 }

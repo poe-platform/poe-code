@@ -77,7 +77,8 @@ jobs:
           node packages/tiny-http-mcp-server/scripts/check-package.mjs "$TARBALL"
       - name: Publish checked tarball
         if: github.event_name != 'pull_request' && steps.version.outputs.already != 'true'
-        run: npm publish "./${{ steps.package.outputs.tarball }}" --ignore-scripts --registry=https://registry.npmjs.org --provenance --access public
+        working-directory: packages/tiny-http-mcp-server
+        run: npm publish "${{ github.workspace }}/${{ steps.package.outputs.tarball }}" --ignore-scripts --registry=https://registry.npmjs.org --provenance --access public
       - name: Verify downloaded public package
         if: github.event_name != 'pull_request'
         run: |-

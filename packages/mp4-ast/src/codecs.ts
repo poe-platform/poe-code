@@ -13,6 +13,7 @@ import {
   yuv420pToRgba
 } from "./binary.js";
 import type {
+  MediaBudgetTracker,
   Mp4AudioSpecificConfig,
   Mp4Av1CConfig,
   Mp4AvcCConfig,
@@ -685,39 +686,56 @@ export function parseDOps(payload: Uint8Array): Mp4OpusConfig {
 }
 
 /**
- * Convert AVCC length-prefixed NAL units to Annex-B (`00 00 00 01`) stream.
+ * Convert AVCC to Annex B, keeping leading metadata ahead of injected parameter sets.
  */
 export function avccToAnnexB(
   sampleData: Uint8Array,
   lengthSize = 4,
-  prependSpsPps?: { sps: readonly Uint8Array[]; pps: readonly Uint8Array[] }
+  prependSpsPps?: { sps: readonly Uint8Array[]; pps: readonly Uint8Array[] },
+  budget?: MediaBudgetTracker
 ): Uint8Array {
-  const writer = new BinaryWriter(sampleData.byteLength + 64);
-  if (prependSpsPps) {
-    for (const sps of prependSpsPps.sps) {
-      writer.writeBytes(new Uint8Array([0, 0, 0, 1]));
-      writer.writeBytes(sps);
+  if (!Number.isInteger(lengthSize) || lengthSize < 1 || lengthSize > 4) throw new Error("Invalid AVCC length size");
+  let output: Uint8Array | undefined;
+  // Size first so limits are enforced before allocating the exact output buffer.
+  for (let pass = 0; pass < 2; pass++) {
+    let position = 0;
+    const append = (data: Uint8Array, parameterSet = false) => {
+      budget?.checkCpu();
+      const prefix = position === 0 || parameterSet ? 4 : 3;
+      if (output) {
+        output[position + prefix - 1] = 1;
+        output.set(data, position + prefix);
+      }
+      position += prefix + data.byteLength;
+    };
+    let parameters = prependSpsPps;
+    let offset = 0;
+    while (offset + lengthSize <= sampleData.byteLength) {
+      budget?.checkCpu();
+      let naluLen = 0;
+      for (let i = 0; i < lengthSize; i++) naluLen = naluLen * 256 + sampleData[offset + i]!;
+      offset += lengthSize;
+      if (naluLen <= 0 || offset + naluLen > sampleData.byteLength) break;
+      const type = sampleData[offset]! & 31;
+      if (parameters && type >= 1 && type <= 5) {
+        for (const sps of parameters.sps) append(sps, true);
+        for (const pps of parameters.pps) append(pps, true);
+        parameters = undefined;
+      }
+      append(sampleData.subarray(offset, offset + naluLen), type === 7 || type === 8);
+      offset += naluLen;
     }
-    for (const pps of prependSpsPps.pps) {
-      writer.writeBytes(new Uint8Array([0, 0, 0, 1]));
-      writer.writeBytes(pps);
+    if (parameters) {
+      for (const sps of parameters.sps) append(sps, true);
+      for (const pps of parameters.pps) append(pps, true);
+    }
+    if (pass === 0) {
+      budget?.checkOutputBytes(position);
+      budget?.allocateMemory(position);
+      output = new Uint8Array(position);
     }
   }
-
-  let offset = 0;
-  while (offset + lengthSize <= sampleData.byteLength) {
-    let naluLen = 0;
-    for (let i = 0; i < lengthSize; i++) {
-      naluLen = naluLen * 256 + sampleData[offset + i]!;
-    }
-    offset += lengthSize;
-    if (naluLen <= 0 || offset + naluLen > sampleData.byteLength) break;
-    writer.writeBytes(new Uint8Array([0, 0, 0, 1]));
-    writer.writeBytes(sampleData.subarray(offset, offset + naluLen));
-    offset += naluLen;
-  }
-
-  return writer.toUint8Array();
+  return output!;
 }
 
 /**

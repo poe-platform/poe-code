@@ -860,21 +860,28 @@ export function serializeMpegTs(
         const s = samples[i]!;
         const pts90k = Math.round((s.pts / ts) * 90000);
         const dts90k = Math.round((s.dts / ts) * 90000);
-        const audNalu = new Uint8Array([0x00, 0x00, 0x00, 0x01, 0x09, 0xf0]);
         const annexB = avccToAnnexB(
           s.data,
           lengthSize,
-          s.isKeyframe || i === 0 ? { sps: spsList, pps: ppsList } : undefined
+          s.isKeyframe || i === 0 ? { sps: spsList, pps: ppsList } : undefined,
+          budget
         );
+        budget.checkOutputBytes(6 + annexB.byteLength);
+        budget.allocateMemory(6 + annexB.byteLength);
+        const payload = new Uint8Array(6 + annexB.byteLength);
+        payload.set([0, 0, 0, 1, 9, 240]);
+        payload.set(annexB, 6);
+        budget.releaseMemory(annexB.byteLength);
         yield [
           pid,
           0xe0,
           pts90k,
           dts90k,
-          concatBytes([audNalu, annexB]),
+          payload,
           pid === pcrPid && (s.isKeyframe || i === 0),
           s.isKeyframe
         ];
+        budget.releaseMemory(payload.byteLength);
       }
     })());
   }

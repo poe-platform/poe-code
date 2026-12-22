@@ -24,7 +24,8 @@ function inspect(bytes: Uint8Array) {
 }
 
 // Recorded FFmpeg 7.0.2 default SDT packet positions. The digest preserves every
-// existing non-SDT packet, including media, timestamps, PAT and PMT.
+// non-SDT packet, including media, timestamps, PAT and PMT. The video digest
+// includes native Annex B parameter ordering and three-byte slice prefixes.
 for (const row of cases) {
   it(`repeats default SDT on the ${row.kind} output clock`, () => {
     const input = readFileSync(new URL(`./fixtures/mpegts-sdt-${row.kind}.mp4`, import.meta.url));

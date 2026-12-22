@@ -30,14 +30,7 @@ test("vidstabdetect show=1 matches recorded overlays and motion records", async 
   assert.equal(reserved, 0);
   assert.ok(peak > 0);
   assert.ok(checks > 1);
-  // libc qsort may reorder fields with equal contrast. Compare every record,
-  // including its location, size, contrast and match score, within each frame.
-  const motions = new TextDecoder().decode(await readFuseFile(fs, "/moves.trf"));
-  const records = (text: string) => text.split("\n").map(line => {
-    const fields = line.split("(LM ");
-    return [fields[0], fields.slice(1).map(field => field.slice(0, field.indexOf(")"))).sort()];
-  });
-  assert.deepEqual(records(motions), records(fixture.motions));
+  assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/moves.trf")), fixture.motions);
   assert.equal(Buffer.compare(Buffer.from(await readFuseFile(fs, "/out")), inflateSync(Buffer.from(fixture.expected, "base64"))), 0, "recorded frame bytes");
   assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in")), input);
 });

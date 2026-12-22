@@ -17,12 +17,16 @@ const cases = [
   { name: "one destination", options: ["-map_metadata:s:a:0", "0:s:a:1"], tags: [["Bob", "fra"], [undefined, "und"]] },
   { name: "swap", options: ["-map_metadata:s:a:0", "0:s:a:1", "-map_metadata:s:a:1", "0:s:a:0"], tags: [["Bob", "fra"], ["Alice", "eng"]] },
   { name: "all audio", options: ["-map_metadata:s:a", "0:s:a:1"], tags: [["Bob", "fra"], ["Bob", "fra"]] },
-  { name: "clear", options: ["-map_metadata:s:a", "-1"], tags: [[undefined, "und"], [undefined, "und"]] },
+  { name: "clear selected streams", options: ["-map_metadata:s:a", "-1"], title: undefined, tags: [[undefined, "und"], [undefined, "und"]] },
+  { name: "clear streams only", options: ["-map_metadata:s", "-1:s"], tags: [[undefined, "und"], [undefined, "und"]] },
+  { name: "clear implicit global source", options: ["-map_metadata:s", "-1"], title: undefined, tags: [[undefined, "und"], [undefined, "und"]] },
+  { name: "clear explicit global source", options: ["-map_metadata:s", "-1:g"], title: undefined, tags: [[undefined, "und"], [undefined, "und"]] },
+  { name: "restore global metadata", options: ["-map_metadata:s", "-1", "-map_metadata:g", "0:g"], tags: [[undefined, "und"], [undefined, "und"]] },
   { name: "explicit override", options: ["-map_metadata:s:a", "0:s:a:1", "-metadata:s:a:0", "title=Edited"], tags: [["Edited", "fra"], ["Bob", "fra"]] },
   { name: "first source wins", options: ["-map_metadata:s:a", "0:s:a:1", "-map_metadata:s:a", "0:s:a:0"], tags: [["Bob", "fra"], ["Bob", "fra"]] }
 ];
 for (const sync of [false, true]) {
-  for (const { name, options, tags } of cases) {
+  for (const { name, options, tags, title } of cases.map(testCase => ({ title: original.metadata.title, ...testCase }))) {
     it(`maps stream metadata: ${name} (${sync ? "sync" : "async"})`, async () => {
       const volume = Volume.fromJSON({});
       volume.writeFileSync("/in.mkv", input);
@@ -49,7 +53,7 @@ for (const sync of [false, true]) {
         return;
       }
       const output = mkvAst().parse(volume.readFileSync("/out.mkv") as Buffer);
-      assert.equal(output.metadata.title, original.metadata.title);
+      assert.equal(output.metadata.title, title);
       assert.deepEqual(output.tracks.map(track => [track.metadata?.title, track.language]), sync ? tags.slice(0, 1) : tags);
       for (const [index, track] of output.tracks.entries()) {
         assert.deepEqual(track.samples.map(sample => sample.data), original.tracks[index]!.samples.map(sample => sample.data));

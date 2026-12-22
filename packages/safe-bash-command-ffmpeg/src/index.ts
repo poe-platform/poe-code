@@ -11947,7 +11947,7 @@ export function evalSyncFfmpeg(
     if (chapterSource >= loadedDocs.length) return undefined;
     workingDoc = { ...workingDoc, chapters: applyChapterMetadata(mapChapterMetadata(chapterSource < 0 ? undefined : outputChapters(loadedDocs[chapterSource]!.chapters, outputSs, outputDuration, outputTo, inputChapterOffsets[chapterSource], copyChapterMetadata), chapterMetadataMaps), chapterMetadata) };
     const suppressGlobalMetadata = metadataSources.length === 0 &&
-      chapterMetadataMaps.some(([, source]) => (source.split(":")[1] ?? "g") === "g");
+      [...chapterMetadataMaps, ...streamMetadataMaps].some(([, source]) => (source.split(":")[1] ?? "g") === "g");
     const sourceMetadata = suppressGlobalMetadata ? {} : mapGlobalMetadata(loadedDocs, metadataSources);
     let metaTags: Mp4MetadataTags = {
       ...sourceMetadata,
@@ -24783,7 +24783,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             }
             workingDoc = { ...workingDoc, chapters: applyChapterMetadata(mapChapterMetadata(chapterSource < 0 ? undefined : outputChapters(loadedDocs[chapterSource]!.chapters, outputSs, outputDuration, outputTo, inputChapterOffsets[chapterSource], copyChapterMetadata), chapterMetadataMaps), chapterMetadata) };
             const suppressGlobalMetadata = metadataSources.length === 0 &&
-              chapterMetadataMaps.some(([, source]) => (source.split(":")[1] ?? "g") === "g");
+              [...chapterMetadataMaps, ...streamMetadataMaps].some(([, source]) => (source.split(":")[1] ?? "g") === "g");
             const sourceMetadata = suppressGlobalMetadata ? {} : mapGlobalMetadata(loadedDocs, metadataSources);
 
             // Apply `-metadata` tags

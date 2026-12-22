@@ -20564,6 +20564,21 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         }
                         if (firstPts !== undefined) {
                           rate ??= 0;
+                          const sameRate = (rate || (index === undefined ? undefined : audioRate) || origRate) === origRate;
+                          if (sameRate && !audioTimestamps) {
+                            audioTimestamps = [];
+                            const length = stretched[0]?.length ?? 0;
+                            for (let start = 0, n = 0; start < length; n++) {
+                              if (++work % 1024 === 0) { budget.checkCpu(); await yieldTurn(context.signal); context.signal?.throwIfAborted(); }
+                              const packet = t.samples[n];
+                              const count = packet ? Math.max(1, Math.round(packet.duration * origRate / t.timescale)) : 1024;
+                              const end = Math.min(length, start + count);
+                              budget.allocateMemory(32);
+                              audioTimestamps.push({ start, end,
+                                pts: packet ? packet.pts * origRate / t.timescale : audioStartSample + start });
+                              start = end;
+                            }
+                          }
                           const start = audioTimestamps?.[0]?.pts ?? audioStartSample;
                           const offset = start - firstPts;
                           // libswresample's default minimum compensation is 1 ms.
@@ -20589,8 +20604,22 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                               discard = -offset;
                             }
                           }
+                          if (sameRate) {
+                            const padding = offset > 0 && offset / origRate > 0.001 ? offset : 0;
+                            for (const [n, frame] of audioTimestamps!.entries()) {
+                              if (++work % 1024 === 0) { budget.checkCpu(); await yieldTurn(context.signal); context.signal?.throwIfAborted(); }
+                              // Padding belongs to the first packet; trimming below clips
+                              // packet ranges while retaining the requested first PTS.
+                              frame.start += n === 0 ? 0 : padding;
+                              frame.end += padding;
+                              frame.pts += -offset + (n === 0 ? 0 : padding);
+                              frame.exactPts = undefined;
+                              frame.exactTimestamp = undefined;
+                            }
+                          } else {
+                            audioTimestamps = undefined;
+                          }
                           audioStartSample = firstPts;
-                          audioTimestamps = undefined;
                         }
                         const inputSampleFormat = filteredSampleFormat;
                         const outputSampleFormat = format ?? filteredSampleFormat;

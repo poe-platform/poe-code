@@ -1379,7 +1379,7 @@ describe("opencode service", () => {
     const message = (error as Error).message;
     expect(message).toContain(withProviderPrefix("anthropic/claude-haiku-4.5"));
     expect(message).toContain("poe-code models");
-    expect(message).toContain("poe-code configure opencode");
+    expect(message).toContain("poe-code test opencode --model <id>");
   });
 
   it("omits the raw agent stack from the OpenCode model-not-found error", async () => {

@@ -231,7 +231,7 @@ function createModelNotFoundError(agentId: string, model: string | undefined): V
   return new ValidationError(
     [
       `${agentId} could not find ${subject}, which is the id poe-code sent to it.`,
-      `Run "poe-code models" to list available model ids, then "poe-code configure ${agentId} --model <id>".`
+      `Run "poe-code models" to list available model ids, then "poe-code test ${agentId} --model <id>".`
     ].join("\n")
   );
 }

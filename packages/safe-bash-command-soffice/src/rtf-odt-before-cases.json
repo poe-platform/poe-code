@@ -1,0 +1,57 @@
+[
+  {
+    "name": "before-12",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\sb0 FIRST.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sb240 MIDDLE.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sb0 LAST.\\par}",
+    "inputSHA256": "b2409263ec1ad9cc7c6e901275935dc46c2bfe4873df868e473b74811493c7f4",
+    "referenceSHA256": "b2ebe2dd018a97a6d8662a5612808845a366038bcdbd6f00181f6b0bc1acc98b",
+    "before": [
+      "0in",
+      "0.1665in",
+      "0in"
+    ]
+  },
+  {
+    "name": "before-24",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\sb0 FIRST.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sb480 MIDDLE.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sb0 LAST.\\par}",
+    "inputSHA256": "ea79ce79dde97e0b1ddb3edb2abc092cc46bf2805de9e76dd1a16045eee1f8cf",
+    "referenceSHA256": "297f109ad87a739cc9687d779418c4340e9fcad72209e1bc04a56cf328285df4",
+    "before": [
+      "0in",
+      "0.3335in",
+      "0in"
+    ]
+  },
+  {
+    "name": "before-zero",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\sb0 FIRST.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sb0 MIDDLE.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sb0 LAST.\\par}",
+    "inputSHA256": "d3f74e53342045562571b69b713f3c75d90db37972d4993c2fb9355fa3d5d597",
+    "referenceSHA256": "b36073a2c35a1a0dd3a2ee06d51e8fc2480d79cae1dce0543782b2d65a383582",
+    "before": [
+      "0in",
+      "0in",
+      "0in"
+    ]
+  },
+  {
+    "name": "before-reset",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\sb240 FIRST.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sb0 MIDDLE.\\par\\pard\\plain\\f0\\fs24\\kerning0\\sb240 LAST.\\par}",
+    "inputSHA256": "88fab22c19602afecf4c1a89a8e968492936c01ce190692ca96fcd817e41c00d",
+    "referenceSHA256": "9682ecc954e05deb40cae0b9e3ee206cf1e0c168ba6dfe3b3e3f6d1e75a82b8d",
+    "before": [
+      "0.1665in",
+      "0in",
+      "0.1665in"
+    ]
+  },
+  {
+    "name": "plain",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 FIRST.\\par\\pard\\plain\\f0\\fs24\\kerning0 MIDDLE.\\par\\pard\\plain\\f0\\fs24\\kerning0 LAST.\\par}",
+    "inputSHA256": "2f381f8a0f3bef4fd6a4cb72d42c8a91b48b29b364f7f4f3f0f501066d5b3033",
+    "referenceSHA256": "e194e9a568c19fbea03dda31805e434d6817584331d2b01f7cbb64eeb0ad6993",
+    "before": [
+      "0in",
+      "0in",
+      "0in"
+    ]
+  }
+]

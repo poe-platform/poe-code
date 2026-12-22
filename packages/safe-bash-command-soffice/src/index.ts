@@ -5199,6 +5199,7 @@ function renderBlocksToText(blocks: readonly DocBlock[], separator = "\n\n"): Ui
 }
 
 function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf = false, authoredFonts = false): Uint8Array {
+  const spacedBefore = authoredFonts && blocks.some(block => block.kind === "paragraph" && block.spaceBefore);
   const spacedAfter = authoredFonts && blocks.some(block => block.kind === "paragraph" && block.spaceAfter);
   let html = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(title)}</title></head><body>\n`;
   for (const [blockIndex, b] of blocks.entries()) {
@@ -5256,7 +5257,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
       b.widowControl === undefined ? "" : `widows:${b.widowControl ? 2 : 1};orphans:${b.widowControl ? 2 : 1}`,
       b.paragraphFill === undefined ? "" : `background-color:${b.paragraphFill ? `#${b.paragraphFill.toUpperCase()}` : "transparent"}`
     ].filter(Boolean).join(";");
-    const style = `${spacedAfter && b.kind === "paragraph" ? ` data-rtf-space-after="${b.spaceAfter ?? 0}pt"` : ""}${authoredFonts && b.alignment ? ` data-rtf-alignment="${b.alignment}"` : ""}${authoredFonts && b.indent?.left ? ` data-rtf-left-indent="${b.indent.left}pt"` : ""}${authoredFonts && b.indent?.firstLine ? ` data-rtf-first-line-indent="${b.indent.firstLine}pt"` : ""}${authoredFonts && b.indent?.right ? ` data-rtf-right-indent="${b.indent.right}pt"` : ""}${authoredFonts && b.kind === "paragraph" && b.tabStops?.length ? ` data-rtf-tab-stops="${b.tabStops.map(stop => `${stop.position},${stop.alignment},${stop.leader ?? ""}`).join(";")}"` : ""}${css ? ` style="${css}"` : ""}`;
+    const style = `${spacedBefore && b.kind === "paragraph" ? ` data-rtf-space-before="${b.spaceBefore ?? 0}pt"` : ""}${spacedAfter && b.kind === "paragraph" ? ` data-rtf-space-after="${b.spaceAfter ?? 0}pt"` : ""}${authoredFonts && b.alignment ? ` data-rtf-alignment="${b.alignment}"` : ""}${authoredFonts && b.indent?.left ? ` data-rtf-left-indent="${b.indent.left}pt"` : ""}${authoredFonts && b.indent?.firstLine ? ` data-rtf-first-line-indent="${b.indent.firstLine}pt"` : ""}${authoredFonts && b.indent?.right ? ` data-rtf-right-indent="${b.indent.right}pt"` : ""}${authoredFonts && b.kind === "paragraph" && b.tabStops?.length ? ` data-rtf-tab-stops="${b.tabStops.map(stop => `${stop.position},${stop.alignment},${stop.leader ?? ""}`).join(";")}"` : ""}${css ? ` style="${css}"` : ""}`;
     if (b.kind === "heading") {
       const level = b.outline?.level;
       const tag = `h${level && level <= 6 ? level : 1}`;

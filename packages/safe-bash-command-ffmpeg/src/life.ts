@@ -1,5 +1,6 @@
 import type { MediaBudgetTracker, MediaVideoFrame } from "@poe-code/mp4-ast";
 import { createHasher } from "safe-bash-checksum-engine";
+import { parseColorRgba } from "./ffmpeg-colors.js";
 import { parseFilterExpression } from "./filter-expression.js";
 
 export function* renderLife(
@@ -10,6 +11,11 @@ export function* renderLife(
   const seed = Number(options.random_seed ?? options.seed ?? -1);
   if (!Number.isFinite(ratio) || ratio < 0 || ratio > 1) throw new Error("life: invalid random_fill_ratio");
   if (!Number.isInteger(seed) || seed < -1 || seed > 0xffffffff) throw new Error("life: invalid random_seed");
+  const mold = Number(options.mold ?? 0);
+  if (!Number.isInteger(mold) || mold < 0 || mold > 255) throw new Error("life: invalid mold");
+  const lifeColor = parseColorRgba(options.life_color ?? "white");
+  const deathColor = parseColorRgba(options.death_color ?? "black");
+  const moldColor = parseColorRgba(options.mold_color ?? "black");
   const rule = options.rule ?? "B3/S23";
   let birthMask = 0;
   let survivalMask = 0;
@@ -72,7 +78,7 @@ export function* renderLife(
         if (i % 1024 === 0) { budget.checkCpu(); yield; }
         const byte = pattern[i]!;
         if (byte === 10) { row++; column = left; }
-        else grid[row * width + column++] = byte >= 33 && byte <= 126 ? 1 : 0;
+        else grid[row * width + column++] = byte >= 33 && byte <= 126 ? 255 : 0;
       }
     } else {
       const state = new Uint32Array(64);
@@ -94,7 +100,7 @@ export function* renderLife(
         const index = pixel & 63;
         const random = (state[(index + 40) & 63]! + state[(index + 9) & 63]!) >>> 0;
         state[index] = random;
-        grid[pixel] = random <= ratio * 0xffffffff ? 1 : 0;
+        grid[pixel] = random <= ratio * 0xffffffff ? 255 : 0;
       }
     }
     for (let frame = 0; frame < frameCount; frame++) {
@@ -103,7 +109,15 @@ export function* renderLife(
       const data = new Uint8Array(count * 4);
       for (let pixel = 0; pixel < count; pixel++) {
         if (pixel % 1024 === 0) { budget.checkCpu(); yield; }
-        data[pixel * 4] = data[pixel * 4 + 1] = data[pixel * 4 + 2] = grid[pixel]! * 255;
+        const cell = grid[pixel]!;
+        const color = cell === 255 ? lifeColor : deathColor;
+        const age = Math.min(255, (255 - cell) * mold);
+        for (let channel = 0; channel < 3; channel++) {
+          // Match vsrc_life.c's 256-scaled death color and FAST_DIV255 rounding.
+          data[pixel * 4 + channel] = mold && cell !== 255
+            ? (((deathColor[channel]! * 256 + (moldColor[channel]! - deathColor[channel]!) * age + 128) * 257) >> 16)
+            : color[channel]!;
+        }
         data[pixel * 4 + 3] = 255;
       }
       frames.push({ width, height, data, ptsSeconds: frame / fps, durationSeconds: 1 / fps, keyframe: true });
@@ -115,10 +129,11 @@ export function* renderLife(
           let neighbors = 0;
           for (let dy = -1; dy <= 1; dy++) {
             for (let dx = -1; dx <= 1; dx++) {
-              if (dx || dy) neighbors += grid[((y + dy + height) % height) * width + (x + dx + width) % width]!;
+              if (dx || dy) neighbors += grid[((y + dy + height) % height) * width + (x + dx + width) % width] === 255 ? 1 : 0;
             }
           }
-          next[pixel] = ((grid[pixel] === 1 ? survivalMask : birthMask) >> neighbors) & 1;
+          next[pixel] = ((grid[pixel] === 255 ? survivalMask : birthMask) >> neighbors) & 1
+            ? 255 : Math.max(0, grid[pixel]! - 1);
         }
       }
       [grid, next] = [next, grid];

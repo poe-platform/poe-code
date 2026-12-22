@@ -34,15 +34,15 @@ for (const fixture of fixtures) {
   });
 }
 
-for (const limits of [
+for (const mold of ["0", "64"]) for (const limits of [
   { maxMemoryBytes: 543 }, // Two grids and the RNG do not fit.
   { maxMemoryBytes: 1055 }, // First retained RGBA frame does not fit.
   { maxMemoryBytes: 1567 }, // Second retained frame does not fit.
   { maxPixelsPerFrame: 127 },
   { maxFrames: 1 }
 ]) {
-  it(`life retains resource limits ${JSON.stringify(limits)}`, () => {
-    const steps = renderLife(16, 8, 4, 4, { seed: "42", ratio: "0.5", rule: "B36/S23" }, new MediaBudgetTracker(limits));
+  it(`life mold=${mold} retains resource limits ${JSON.stringify(limits)}`, () => {
+    const steps = renderLife(16, 8, 4, 4, { seed: "42", ratio: "0.5", rule: "B36/S23", mold, mold_color: "red" }, new MediaBudgetTracker(limits));
     assert.throws(() => { while (!steps.next().done) { /* consume pixel batches */ } },
       new RegExp(Object.keys(limits)[0]!));
   });
@@ -53,7 +53,7 @@ it("life checks CPU during initialization, rendering and evolution", (t) => {
   t.mock.method(Date, "now", () => now);
   for (const batches of [1, 3, 5]) {
     now = 0;
-    const steps = renderLife(64, 32, 4, 4, { seed: "42", rule: "B36/S23" }, new MediaBudgetTracker({ maxCpuMs: 1 }));
+    const steps = renderLife(64, 32, 4, 4, { seed: "42", rule: "B36/S23", mold: "64", mold_color: "red" }, new MediaBudgetTracker({ maxCpuMs: 1 }));
     for (let i = 0; i < batches; i++) assert.equal(steps.next().done, false);
     now = 2;
     assert.throws(() => steps.next(), /maxCpuMs/);
@@ -71,7 +71,7 @@ it("life cancels cooperatively without replacing the output", async () => {
   let errors = "";
   try {
     const result = await executeWithFiles(createFfmpegCommand(), {
-      command: "ffmpeg", args: ["-y", "-f", "lavfi", "-i", "life=s=64x32:r=4:seed=42:rule=B36/S23", "-frames:v", "4", "-f", "rawvideo", "/out"],
+      command: "ffmpeg", args: ["-y", "-f", "lavfi", "-i", "life=s=64x32:r=4:seed=42:rule=B36/S23:mold=64:mold_color=red", "-frames:v", "4", "-f", "rawvideo", "/out"],
       cwd: "/", env: {}, signal: controller.signal,
       stdin: (async function* () {})(), stdout: { async write() {} },
       stderr: { async write(bytes: Uint8Array) { errors += new TextDecoder().decode(bytes); } }

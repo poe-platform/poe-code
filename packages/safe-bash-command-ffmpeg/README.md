@@ -12,6 +12,7 @@ flowchart LR
 
 | Task                      | Use                                                     |
 | ------------------------- | ------------------------------------------------------- |
+| Blur luma while preserving edges | `-vf "yaepblur=radius=2:sigma=2048:planes=1"` (8-bit gray or planar YUV/YUVA; `r`, `s`, and `p` aliases; windows clip at borders, unselected planes and frame timing stay unchanged) |
 | Compare successive video planes | `-vf "tlut2=c1=abs(x-y):c2=abs(x-y):c3=abs(x-y)"` (8-bit gray, YUV444P or YUVA444P; `c0`–`c3` select independent expressions with current sample `x` and previous sample `y`; omitted planes keep current samples; the first frame primes history and emits no output) |
 | Blend pseudocolor lookups | `-vf "pseudocolor=i=0:c0=255-val:c1=val:c2=42:c3=255-val:opacity=0.25"` (8-bit YUV444P or YUVA444P; `i` / `index` selects the lookup input plane, `c0`–`c3` map its values into each component, and `opacity` blends with each original component, including alpha) |
 | Colorize alpha with a preset | `-vf "pseudocolor=preset=viridis:i=3"` (8-bit YUVA444P; `viridis`, `magma`, or `turbo`; `p` aliases `preset`; maps alpha to YUV colors with opaque output, and `opacity` blends with the original planes) |

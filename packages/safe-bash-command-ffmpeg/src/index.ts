@@ -120,6 +120,7 @@ import { noiseUniform } from "./noise-uniform.js";
 import { amplify } from "./amplify.js";
 import { prewitt } from "./prewitt.js";
 import { avgblur } from "./avgblur.js";
+import { yaepblur } from "./yaepblur.js";
 import { guided } from "./guided.js";
 import { convolution } from "./convolution.js";
 import { doubleweave } from "./doubleweave.js";
@@ -5506,6 +5507,8 @@ async function applyVideoFilterChain(
       current = await convolution(current, argStr, budget, signal);
     } else if (name === "guided") {
       current = await guided(current, undefined, argStr, budget, signal);
+    } else if (name === "yaepblur") {
+      current = await yaepblur(current, argStr, pixelFormat, budget, signal);
     } else if (name === "avgblur") {
       current = await avgblur(current, argStr, pixelFormat, budget, signal);
     } else if (name === "sobel") {

@@ -1,3 +1,4 @@
+import { rtfNoteParagraphs } from "./retained-rtf-notes.js";
 import { decodeJpegToStorage } from "@poe-code/image-ast";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -44,43 +45,10 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     await names.set(BigInt(id * 2 + 1), BigInt(key.size));
     return id;
   };
-  async function* noteParagraphs(note: NonNullable<Exclude<FootnoteLine, string>["content"]>) {
-    const blocks = new RetainedOfficeBlocks(storage, signal);
-    let start = 0, styleOffset = 0, paragraph = 0;
-    const retain = async (end: number) => {
-      const firstStyle = styleOffset, block = blocks.snapshot().count;
-      while (styleOffset < note.styles.size) {
-        const bytes = await storage.read(note.styles.position + styleOffset, 8);
-        if (new DataView(bytes.buffer, bytes.byteOffset, 8).getFloat64(0) >= end) break;
-        styleOffset += 120;
-      }
-      await blocks.paragraph({position: note.text.position + start, size: end - start}, false,
-        {position: note.styles.position + firstStyle, size: styleOffset - firstStyle}, -start);
-      const bytes = await storage.read(note.paragraphs.position + paragraph++ * 104, 104), view = new DataView(bytes.buffer, bytes.byteOffset, 104);
-      const fontLength = view.getFloat64(96);
-      const sourceFontFamily = fontLength ? new TextDecoder().decode(await storage.read(view.getFloat64(88), fontLength)) : undefined;
-      async function* styles() {
-        // The content encoder resets character properties for every paragraph.
-        for await (const run of blocks.styles(blocks.snapshot(), block)) yield {...run, sourceFontFamily: run.sourceFontFamily ?? run.fontFamily ?? sourceFontFamily};
-      }
-      start = end + 1;
-      return {text: blocks.streamBlock(blocks.snapshot(), block), styles: styles(),
-        before: view.getFloat64(0), after: view.getFloat64(8), line: view.getFloat64(16), rule: view.getFloat64(24), alignment: view.getFloat64(32),
-        left: view.getFloat64(40), firstLine: view.getFloat64(48), right: view.getFloat64(56),
-        size: Number((view.getBigUint64(72) >> 5n) & 2047n) / 2,
-        sourceFontFamily};
-    };
-    for (let offset = 0; offset < note.text.size; offset += 16384) {
-      await yieldTurn(signal);
-      const bytes = await storage.read(note.text.position + offset, Math.min(16384, note.text.size - offset));
-      for (let at = 0; at < bytes.length; at++) if (bytes[at] === 30) yield await retain(offset + at);
-    }
-    if (start < note.text.size || !paragraph) yield await retain(note.text.size);
-  }
   for (let block = 0; block < snapshot.count; block++) {
     await yieldTurn(signal);
     for (const note of await document.footnotes(snapshot, block)) if (typeof note !== "string" && note.content) {
-      for await (const paragraph of noteParagraphs(note.content)) {
+      for await (const paragraph of rtfNoteParagraphs(storage, signal, note.content)) {
         if (paragraph.sourceFontFamily) await fontId(paragraph.sourceFontFamily);
         for await (const run of paragraph.styles) if (run.sourceFontFamily) await fontId(run.sourceFontFamily);
       }
@@ -170,7 +138,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
   for (let block = 0; block < snapshot.count; block++) {
     await yieldTurn(signal);
     for (const note of await document.footnotes(snapshot, block)) if (typeof note !== "string" && note.content)
-      for await (const paragraph of noteParagraphs(note.content)) await palette(paragraph.styles);
+      for await (const paragraph of rtfNoteParagraphs(storage, signal, note.content)) await palette(paragraph.styles);
     const table = await document.table(snapshot, block);
     if (table) {
       for (let row = 0; row < table.rows; row++) {
@@ -233,7 +201,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
       const note = bodies[noteIndex++];
       if (!note) throw new Error("Missing retained DOCX footnote body");
       await append(`{\\*\\footnote ${customNoteLabel === undefined ? "\\chftn" : escape(customNoteLabel)}`);
-      for await (const paragraph of noteParagraphs(note)) {
+      for await (const paragraph of rtfNoteParagraphs(storage, signal, note)) {
         await append(`\\pard\\plain\\kerning0\\${paragraph.alignment === 1 ? "qc" : paragraph.alignment === 2 ? "qr" : paragraph.alignment === 3 ? "qj" : "ql"}\\sb${paragraph.before ? paragraph.before - 1 : 0}\\sa${paragraph.after ? paragraph.after - 1 : 0}\\li${Math.round(paragraph.left * 20)}\\fi${Math.round(paragraph.firstLine * 20)}\\ri${Math.round(paragraph.right * 20)}`);
         if (paragraph.line) await append(`\\sl${paragraph.rule === 1 ? -paragraph.line : paragraph.line}\\slmult${paragraph.rule === 1 || paragraph.rule === 2 ? 0 : 1}`);
         if (paragraph.sourceFontFamily) await append(`\\f${await fontId(paragraph.sourceFontFamily)}`);

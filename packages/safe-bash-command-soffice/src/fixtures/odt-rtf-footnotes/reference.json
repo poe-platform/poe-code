@@ -1,0 +1,17 @@
+[
+  {
+    "name": "none-plain",
+    "odtSHA256": "d50d867cfa905911288852820fa7b5c14d64f306216ec6c3109074c588387d1e",
+    "rtfSHA256": "e5ed16dcf488e9e5828a5fffa0ec9aef66590602d6640ab42b7ef2150434d871"
+  },
+  {
+    "name": "footnote-plain",
+    "odtSHA256": "21fc0b84822f15948d2341be97f810c82ecbbfa79d0646ff3e222fa77984ccf0",
+    "rtfSHA256": "66af6ed64a4696a68c50e8f2d7bd6f7dd2971ce34bf99370f67506ccbc8af282"
+  },
+  {
+    "name": "footnote-pair",
+    "odtSHA256": "3d0ec842acb101a2bc29701ad0923376c2338393fc6823b881bf6b89d18fe41e",
+    "rtfSHA256": "133ad0dc4bd7550a302ecf3462fb78e6403237a11037c6ee7fde49f9864367f9"
+  }
+]

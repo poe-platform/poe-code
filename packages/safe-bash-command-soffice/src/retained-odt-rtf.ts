@@ -1,3 +1,5 @@
+import type { FootnoteLine } from "./docx-footnotes.js";
+import { rtfNoteParagraphs } from "./retained-rtf-notes.js";
 import { odtExportLineSpacing } from "./retained-odt-spacing.js";
 import { decodeJpegToStorage } from "@poe-code/image-ast";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
@@ -68,7 +70,9 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     }
     await append("}");
   };
-  const styledText = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, skip = 0, images?: ReturnType<NonNullable<RetainedTable["images"]>>) => {
+  const styledText = async (bytes: AsyncIterable<Uint8Array>, styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, skip = 0, images?: ReturnType<NonNullable<RetainedTable["images"]>>, notes: FootnoteLine[] = []) => {
+    const bodies = notes.flatMap(note => typeof note === "string" || !note.content ? [] : [note.content]);
+    let noteIndex = 0;
     const pictures = images?.[Symbol.asyncIterator]();
     let nextPicture = await pictures?.next();
     const chunks = bytes[Symbol.asyncIterator](), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
@@ -127,6 +131,22 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
         await append("}}"); uri = undefined;
       }
       await text(start);
+      if (run.footnoteReference) {
+        const note = bodies[noteIndex++];
+        if (!note) throw new Error("Missing retained ODT footnote body");
+        await append("{\\super\\chftn{\\*\\footnote\\chftn ");
+        for await (const paragraph of rtfNoteParagraphs(storage, signal, note)) {
+          await append(`{\\pard\\plain\\f${Math.max(0, bodyFonts.findIndex(font => font.family === odtFontFamily(paragraph.sourceFontFamily ?? "Times New Roman")))}\\fs${(paragraph.size || 12) * 2}\\${paragraph.alignment === 1 ? "qc" : paragraph.alignment === 2 ? "qr" : paragraph.alignment === 3 ? "qj" : "ql"}\\sb${paragraph.before ? paragraph.before - 1 : 0}\\sa${paragraph.after ? paragraph.after - 1 : 0}\\li${Math.round(paragraph.left * 20)}\\ri${Math.round(paragraph.right * 20)}\\fi${Math.round(paragraph.firstLine * 20)}`);
+          if (paragraph.line) await append(`\\sl${paragraph.rule === 1 ? -paragraph.line : paragraph.line}\\slmult${paragraph.rule === 0 ? 1 : 0}`);
+          await append(" ");
+          await styledText(paragraph.text, paragraph.styles);
+          await append("\\par}");
+        }
+        await append("}}");
+        const previousSkip = skip;
+        skip = end; await text(end); skip = previousSkip;
+        continue;
+      }
       if (run.ruby?.annotation) {
         ruby ??= {id: run.ruby.id, annotation: new RetainedSpans(storage, signal), style: run, base: false};
         // ODT import yields annotation first. Retain it in paged storage until
@@ -305,6 +325,8 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
   };
   for (let block = 0; block < snapshot.count; block++) {
     await yieldTurn(signal);
+    for (const note of await document.footnotes(snapshot, block)) if (typeof note !== "string" && note.content)
+      for await (const paragraph of rtfNoteParagraphs(storage, signal, note.content)) await palette(paragraph.styles);
     const table = await document.table(snapshot, block);
     if (table) {
       for (let row = 0; row < table.rows; row++) {
@@ -463,7 +485,7 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       const indent = await document.indent(snapshot, block);
       if (indent) await append(`\\li${Math.round(indent.left * 20)}\\ri${Math.round((indent.right ?? 0) * 20)}\\fi${Math.round(indent.firstLine * 20)} `);
     }
-    await styledText(document.streamBlock(snapshot, block), document.styles(snapshot, block), list?.bullet || list?.numbering ? encoder.encode(list.label).length : 0);
+    await styledText(document.streamBlock(snapshot, block), document.styles(snapshot, block), list?.bullet || list?.numbering ? encoder.encode(list.label).length : 0, undefined, await document.footnotes(snapshot, block));
     await append("\\par}\n");
   }
   await append("}\n");

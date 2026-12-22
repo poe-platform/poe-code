@@ -32,7 +32,7 @@ import { retainOdtTabs } from "./retained-odt-tabs.js";
 import { retainOdtParagraphProperties } from "./retained-odt-paragraph-properties.js";
 import {retainOdtDropCaps} from "./retained-odt-drop-caps.js";
 import { retainOdtNoteDefaults } from "./retained-odt-note-defaults.js";
-import { retainOdtSpacing } from "./retained-odt-spacing.js";
+import { odtExportLineSpacing, retainOdtSpacing } from "./retained-odt-spacing.js";
 import { retainOdtLists, type OdtListElement } from "./retained-odt-lists.js";
 import { retainOdtInsertions } from "./retained-odt-insertions.js";
 import { retainOdtBibliographySequence } from "./retained-odt-bibliography-sequence.js";
@@ -743,7 +743,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         }
         continue;
       }
-      let citation: SofficeSnapshot | undefined, noteEnd = at;
+      let citation: SofficeSnapshot | undefined, noteEnd = at, footnoteReference = false;
       if (token.kind === "start-name" && await index.name(token.range) === "note") {
         for await (const note of index.elements(at, end, ["note"], true)) {
           const kind = await attribute(note, "note-class");
@@ -759,18 +759,41 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           if (endnote) { noteEnd = note.end; break; }
           noteParagraphProperties ??= await retainOdtParagraphProperties(index, definitions, storage, signal,
             await retainOdtNoteDefaults(index, definitions, storage, signal));
-          let firstParagraph = true;
+          footnoteReference = true;
+          const noteText = new RetainedSpans(storage, signal), noteStyles = new RetainedSpans(storage, signal), noteParagraphs = new RetainedSpans(storage, signal);
+          const firstLine = notes.length;
+          let noteLength = 0, firstParagraph = true;
           for await (const body of index.elements(note.open + 1, note.end, ["note-body"])) {
             for await (const nested of index.elements(body.open + 1, body.end, ["note"], true)) {
               throw new Error(`Unsupported nested ODT footnote at ${nested.open}`);
             }
-            for await (const paragraph of index.elements(body.open + 1, body.end, ["p", "h"])) {
+            for await (const paragraph of index.elements(body.open + 1, body.end, ["p", "h"], true)) {
               const span = await formattedText(paragraph.open + 1, paragraph.end, false, paragraph);
               const resolved = await font(paragraph, "paragraph");
               const face = resolved.face && resolved.face.size <= 4096 ? new TextDecoder().decode(await storage.read(resolved.face.position, resolved.face.size)) : undefined;
               const base: DocxStoryStyle = {size: resolved.size ?? bodyFontSize, bold: !!resolved.bold, italic: !!resolved.italic,
                 underline: resolved.underline ?? false, strike: resolved.strike ?? false, strikeWords: resolved.strikeWords, fontFamily: odtFontFamily(face)};
-              const {indent} = await noteParagraphProperties(paragraph);
+              const {indent, alignment} = await noteParagraphProperties(paragraph);
+              const paragraphSpacing = await spacing(paragraph);
+              const record = new Uint8Array(104), recordView = new DataView(record.buffer);
+              recordView.setFloat64(0, paragraphSpacing.before === undefined ? 0 : Math.round(paragraphSpacing.before * 20) + 1);
+              recordView.setFloat64(8, paragraphSpacing.after === undefined ? 0 : Math.round(paragraphSpacing.after * 20) + 1);
+              const lineSpacing = odtExportLineSpacing(paragraphSpacing.lineSpacing, {size: base.size, sourceFontFamily: face});
+              recordView.setFloat64(16, lineSpacing?.line ?? 0);
+              recordView.setFloat64(24, lineSpacing?.rule === "exact" ? 1 : lineSpacing?.rule === "atLeast" ? 2 : 0);
+              recordView.setFloat64(32, alignment === "center" ? 1 : alignment === "right" ? 2 : alignment === "both" ? 3 : 0);
+              recordView.setFloat64(40, indent.left); recordView.setFloat64(48, indent.firstLine); recordView.setFloat64(56, indent.right);
+              recordView.setBigUint64(72, BigInt(Math.round((base.size ?? bodyFontSize) * 2)) << 5n);
+              recordView.setFloat64(88, resolved.face?.position ?? 0); recordView.setFloat64(96, resolved.face?.size ?? 0);
+              await noteParagraphs.add({position: await storage.append(record), size: record.length});
+              await noteText.add(span);
+              await noteText.add({position: await storage.append(Uint8Array.of(30)), size: 1});
+              for (let offset = 0; offset < span.styles.size; offset += 120) {
+                const style = new Uint8Array(await storage.read(span.styles.position + offset, 120)), view = new DataView(style.buffer);
+                view.setFloat64(0, view.getFloat64(0) - span.trim + noteLength);
+                await noteStyles.add({position: await storage.append(style), size: style.length});
+              }
+              noteLength += span.size + 1;
               const lines = new DocxStoryLines(width - indent.left - indent.right,
                 blocks.pageSize.height - footnoteHeight(notes), indent.firstLine);
               if (firstParagraph) {
@@ -807,6 +830,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
               }
             }
           }
+          const retained = notes[firstLine];
+          if (retained && typeof retained !== "string") retained.content = {text: await noteText.finish(), styles: await noteStyles.finish(), paragraphs: await noteParagraphs.finish()};
           if (footnoteHeight(notes) > blocks.pageSize.height) throw new Error("Unsupported ODT footnotes: notes do not fit on page");
           noteEnd = note.end; break;
         }
@@ -1187,7 +1212,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           view.setUint16(116, horizontalScale ?? 0);
           bytes[118] = ((emphasis === 0 ? 5 : emphasis ?? 0) << 4) | (outline ? 1 : 0) | (shadow ? 4 : 0) | (relief === "engraved" ? 8 : 0);
           // Line breaks separate rotated and combined portions.
-          bytes[119] = (relief === "embossed" ? 1 : 0) | (rotation === true && !lineBreak ? 16 : 0) | (combine && !lineBreak ? 32 : 0);
+          bytes[119] = (footnoteReference ? 2 : 0) | (relief === "embossed" ? 1 : 0) | (rotation === true && !lineBreak ? 16 : 0) | (combine && !lineBreak ? 32 : 0);
           bytes[86] = (runStrike === "double" ? 2 : runStrike === "bold" ? 3 : Number(!!runStrike)) | (strikeWords ? 4 : 0) | (overline === "bold" ? 24 : overline === "double" ? 16 : overline ? 8 : 0) | (overlineWords === undefined ? 0 : overlineWords ? 32 : 64) | (autoKerning ? 128 : 0);
           // The high underline bit retains displayed revision membership.
           bytes[87] = Number(runUnderline) | (insertion || resume ? 128 : 0);

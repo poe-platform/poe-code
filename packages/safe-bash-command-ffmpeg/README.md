@@ -12,6 +12,7 @@ flowchart LR
 
 | Task                      | Use                                                     |
 | ------------------------- | ------------------------------------------------------- |
+| Disable input acceleration | `-hwaccel none -i /input` uses the ordinary software path without device lookup. Other accelerator values are unsupported; caller resource limits still apply. |
 | Record frames before video encoding | `-stats_enc_pre /stats.txt` writes the output index, stream index, frame number, and timestamp in seconds to a virtual file, one LF-terminated row per frame. It applies to the next output, excludes stream copy, and shares the command's output, memory, and CPU limits. |
 | Limit conversion CPU time | `-timelimit 2` sets a two-second user CPU ceiling. Runtimes without CPU accounting use elapsed time. Caller CPU, memory, and output limits still apply. |
 | Accept a per-stream muxing queue limit | `-max_muxing_queue_size:v:0 32` accepts an integer from 0 to 2147483647 before an output. Streams are ready before serialization, so no startup packet queue is allocated; caller resource limits still apply. |

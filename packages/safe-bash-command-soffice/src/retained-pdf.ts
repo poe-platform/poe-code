@@ -331,11 +331,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   // Index explicit page anchors before pagination, including pictures authored
   // after their target page. Keep only block links in caller-owned storage.
   let pageImages: IntegerTable | undefined, nextPageImage: IntegerTable | undefined;
-  let hasTopAndBottomPictures = false;
+  let hasTopAndBottomPictures = false, hasBothSidePictures = false;
   for (let block = snapshot.count - 1; text.image && block >= 0; block--) {
     await yieldTurn(signal);
     const position = (await text.image(snapshot, block))?.pagePosition;
     hasTopAndBottomPictures ||= !!position?.wrapTopAndBottom;
+    hasBothSidePictures ||= !!position?.wrapBothSides;
     const pageNumber = position?.pageNumber;
     if (pageNumber === undefined) continue;
     pageImages ??= new IntegerTable(storage);
@@ -682,7 +683,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // every inline picture above the same measured line baseline.
       const imageLeft = image.pagePosition?.x ?? columnLeft() + imageLineOffset + imageAdvance + (margins?.left ?? 0), imageTop = image.pagePosition ? height - image.pagePosition.y : y + (layout.baselineInset || docxParagraphAscent(11)) - (margins?.top ?? 0) + naturalHeight - imageLineAscent;
       if (image.pagePosition) {
-        if (image.pagePosition.wrapTopAndBottom) {
+        if (image.pagePosition.wrapTopAndBottom || image.pagePosition.wrapBothSides) {
           pageImages ??= new IntegerTable(storage);
           nextPageImage ??= new IntegerTable(storage);
           await nextPageImage.set(BigInt(block), await pageImages.get(BigInt(page)) ?? 0n);
@@ -1654,8 +1655,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       await pdf.append(`q\n${dashed ? "[8 2.5] 0 d\n" : ""}${color} RG\n${border.width} w\n${fromX} ${fromY} m\n${toX} ${toY} l\nS\nQ\n`);
     };
     const inset = (side: "top" | "right" | "bottom" | "left") => (paragraphBox?.padding[side] ?? 0) + (paragraphBox?.borders[side]?.width ?? 0);
-    const lineIndent = (first: boolean) => inset("left") + (indent?.left ?? 0) + (first ? indent?.firstLine ?? 0 : 0);
-    const lineWidth = (first: boolean) => contentWidth - lineIndent(first) - (indent?.right ?? 0) - inset("right");
+    let lineSpan: {left: number; right: number} | undefined;
+    const lineIndent = (first: boolean) => lineSpan?.left ?? inset("left") + (indent?.left ?? 0) + (first ? indent?.firstLine ?? 0 : 0);
+    const lineWidth = (first: boolean) => lineSpan ? lineSpan.right - lineSpan.left : contentWidth - lineIndent(first) - (indent?.right ?? 0) - inset("right");
     if (lineWidth(true) <= 0 || lineWidth(false) <= 0) throw new Error("Unsupported DOCX paragraph indent: no text width");
     const lineMaximum = (first: boolean) => Math.max(1, Math.floor(columns || sized ? lineWidth(first) * unitScale : maximum * lineWidth(first) / contentWidth));
     const space = columns ? docxColumnTextWidth(" ", heading) : 1, decoder = new TextDecoder("utf-8", { ignoreBOM: true });
@@ -2154,7 +2156,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const nextSize = measuring && block + 1 < snapshot.count ? await text.pageSizeAt?.(snapshot, block + 1) : undefined;
     const nextNeeded = measuring && (!nextSize || sameDocxPageSize(nextSize, currentSize)) ? Number(await keeps.get(BigInt(block + 1))) / 1_000_000 : 0;
     const measuredLines = !!text.pageSize || !!text.pageSizeAt || !!spacingRule || !!frame || columns;
-    const measureLine = async (first: number, firstLine: boolean) => {
+    const measureLine = async (first: number, firstLine: boolean, minimum?: {ascent: number; descent: number; natural: number; blankHeight: number; hasImage: boolean}) => {
       const leadingGap = retainLeadingGap && (first === 0 || await words.get(BigInt((first - 1) * 9 + 1)) === 0n);
       let end = first, paintAdjustment = 0, shrinkAllowance: number | undefined;
       let terminalLength: number | undefined;
@@ -2384,6 +2386,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         ascent = Math.round(ascent * 2540 / 72) * 72 / 2540;
       } else natural ||= docxFontHeight(paragraphStyle?.size ?? size, paragraphStyle?.bold ?? heading, !!paragraphStyle?.italic, paragraphStyle?.fontFamily, undefined, addExternalLeading);
       if (!ascent && !frame) ascent = docxParagraphAscent(paragraphStyle?.size ?? size, paragraphStyle?.bold ?? heading, !!paragraphStyle?.italic, paragraphStyle?.fontFamily, undefined, addExternalLeading) + ascentOffset;
+      if (minimum) {
+        ascent = Math.max(ascent, minimum.ascent); descent = Math.max(descent, minimum.descent);
+        natural = Math.max(natural, minimum.natural); blankHeight = Math.max(blankHeight, minimum.blankHeight);
+        hasImage ||= minimum.hasImage;
+      }
+      const fontMetrics = {ascent, descent, natural, blankHeight, hasImage};
       // Combine portions after wrapping: the tallest ascent and deepest descent
       // can belong to different fonts or images on the same line.
       const textHeight = natural;
@@ -2423,7 +2431,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const forced = bodyPaint && !hasImage && !hasTab && end === first + 1
         && Math.round(units / unitScale * 20) / 20 > lineMaximum(firstLine) / unitScale;
       const next = !forced && end < count && await words.get(BigInt(end * 9 + 1)) === 0n ? end + 1 : end;
-      return {end, next, leadingGap, terminalLength: end === count ? terminalLength : undefined, hyphen, shaped, paintWidth, alignmentWidth, justificationWidth, ascent, descent, natural, leading, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset};
+      return {end, next, fontMetrics, leadingGap, terminalLength: end === count ? terminalLength : undefined, hyphen, shaped, paintWidth, alignmentWidth, justificationWidth, ascent, descent, natural, leading, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset};
     };
     const widowControl = !frame && await text.widowControl?.(snapshot, block);
     const suppressLineNumbers = dimensions?.lineNumbering && await text.suppressLineNumbers?.(snapshot, block);
@@ -2446,18 +2454,95 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       joinedLink = undefined;
     };
     let first = 0, firstLine = true, measuredHeight = 0, measuredNeed = 0;
+    const wrapSpans = new IntegerTable(storage);
+    let wrappedRow: {count: number; index: number; left: number; y: number; metrics: NonNullable<Parameters<typeof measureLine>[2]>} | undefined;
+    const readWrapSpan = async (index: number) => ({
+      left: wrappedRow!.left + Number(await wrapSpans.get(BigInt(index * 2))) / 1_000_000,
+      right: wrappedRow!.left + Number(await wrapSpans.get(BigInt(index * 2 + 1))) / 1_000_000
+    });
+    const measureWrappedRow = async (initial: Awaited<ReturnType<typeof measureLine>>) => {
+      const left = lineIndent(firstLine), right = contentWidth - (indent?.right ?? 0) - inset("right");
+      let band = initial.topInset + initial.advance + initial.bottomInset;
+      // Scan one free interval at a time. Neither pictures nor the paragraph's
+      // segments accumulate in memory; only their coordinates use paged storage.
+      for (;;) {
+        let cursor = left, word = first, segments = 0, below = -Infinity, touched = false;
+        const metrics = {ascent: 0, descent: 0, natural: 0, blankHeight: 0, hasImage: false};
+        let neededBand = band;
+        while (cursor < right) {
+          let start = cursor, end = right, previous: number;
+          do {
+            previous = start; end = right;
+            for (let entry = await pageImages?.get(BigInt(page)); entry; entry = await nextPageImage!.get(entry - 1n)) {
+              await yieldTurn(signal);
+              const picture = (await text.image!(snapshot, Number(entry - 1n)))!;
+              const position = picture.pagePosition!, margins = picture.margins;
+              if (!position.wrapBothSides && !position.wrapTopAndBottom) continue;
+              const top = height - position.y + (margins?.top ?? 0);
+              const bottom = height - position.y - picture.height - (margins?.bottom ?? 0);
+              if (y + baselineInset <= bottom || y + baselineInset - band >= top) continue;
+              const from = position.x - (margins?.left ?? 0) - columnLeft();
+              const to = position.x + picture.width + (margins?.right ?? 0) - columnLeft();
+              if (from >= right || to <= left) continue;
+              touched = true; below = Math.max(below, bottom);
+              if (position.wrapTopAndBottom) {start = right; break;}
+              if (from <= start && to > start) start = to;
+              else if (from > start) end = Math.min(end, from);
+            }
+          } while (start > previous && start < right);
+          if (!touched) return undefined;
+          if (start >= right) break;
+          lineSpan = {left: start, right: end};
+          const measured = await measureLine(word, firstLine && word === first);
+          // A word that cannot fit beside the picture tries the next free area.
+          // An oversized word still uses the ordinary full-width fallback below it.
+          if (measured.paintWidth <= end - start || start === left && end === right) {
+            await wrapSpans.set(BigInt(segments * 2), BigInt(Math.round((start - left) * 1_000_000)));
+            await wrapSpans.set(BigInt(segments * 2 + 1), BigInt(Math.round((end - left) * 1_000_000)));
+            segments++;
+            for (const key of ["ascent", "descent", "natural", "blankHeight"] as const) metrics[key] = Math.max(metrics[key], measured.fontMetrics[key]);
+            metrics.hasImage ||= measured.fontMetrics.hasImage;
+            neededBand = Math.max(neededBand, measured.topInset + measured.advance + measured.bottomInset);
+            word = measured.next;
+            if (measured.end === count || measured.next > measured.end) break;
+          }
+          cursor = end;
+        }
+        lineSpan = undefined;
+        if (segments) {
+          // A taller portion on either side changes the exclusion band for both.
+          const combined = await measureLine(first, firstLine, metrics);
+          neededBand = Math.max(neededBand, combined.topInset + combined.advance + combined.bottomInset);
+          if (neededBand > band) {band = neededBand; continue;}
+          return {count: segments, index: 0, left, y, metrics};
+        }
+        y = below - baselineInset;
+        if (y - initial.lineNeeded < bodyBottom()) await nextColumn();
+      }
+    };
     let currentLine: Awaited<ReturnType<typeof measureLine>> | undefined = await measureLine(first, firstLine);
     while (currentLine) {
+      if (hasBothSidePictures && !frame && !measuring && !wrappedRow) {
+        wrappedRow = await measureWrappedRow(currentLine);
+        if (wrappedRow) {
+          lineSpan = await readWrapSpan(0);
+          currentLine = await measureLine(first, firstLine, wrappedRow.metrics);
+        }
+      }
       const {end, leadingGap, terminalLength, hyphen, shaped, paintWidth, alignmentWidth, justificationWidth, ascent, descent, natural: lineNatural, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset}: Awaited<ReturnType<typeof measureLine>> = currentLine;
-      const following: Awaited<ReturnType<typeof measureLine>> | undefined = end < count ? await measureLine(currentLine.next, false) : undefined;
+      const sameRow = wrappedRow && wrappedRow.index + 1 < wrappedRow.count;
+      const currentSpan = lineSpan;
+      if (wrappedRow) lineSpan = sameRow ? await readWrapSpan(wrappedRow.index + 1) : undefined;
+      const following: Awaited<ReturnType<typeof measureLine>> | undefined = end < count ? await measureLine(currentLine.next, false, sameRow ? wrappedRow!.metrics : undefined) : undefined;
+      lineSpan = currentSpan;
       const leading = currentLine.leading;
       // Added leading between paragraphs uses the larger adjoining value.
       // Subsequent lines take proportional leading from their own font height.
-      const leadingChange = firstLine
+      const leadingChange = wrappedRow && wrappedRow.index > 0 ? 0 : firstLine
         ? spacingRule?.rule === "leading" && followsParagraph ? Math.max(0, spacingRule.line / 20 - precedingLeading) : 0
         : leading - previousLeading;
       let protectedNeed = lineNeeded;
-      if (widowControl && following && (firstLine || following.end === count)) {
+      if (widowControl && !sameRow && following && (firstLine || following.end === count)) {
         protectedNeed = Math.max(lineNeeded, advance + borderHeight + topInset + bottomInset + following.lineNeeded);
         // Three lines cannot split without leaving either a widow or an orphan.
         if (firstLine && following.end < count) {
@@ -2490,6 +2575,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       y -= leadingChange;
       const previousWidth = contentWidth;
+      const previousPage = page, previousColumn = column, previousY = y;
       while (!frame) {
         if (hasTopAndBottomPictures) {
           // A top-and-bottom picture excludes the complete line, including
@@ -2520,7 +2606,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await nextColumn();
         if (!hasTopAndBottomPictures || contentWidth !== previousWidth) break;
       }
-      if (contentWidth !== previousWidth) {
+      if (contentWidth !== previousWidth || hasBothSidePictures && !frame && (page !== previousPage || column !== previousColumn || y !== previousY)) {
+        if (page === previousPage && column === previousColumn) y += leadingChange;
+        wrappedRow = undefined; lineSpan = undefined;
         currentLine = await measureLine(first, firstLine);
         continue;
       }
@@ -2532,6 +2620,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await pdf.append(`q\n0 g 0 G 0.1 w\n${rule.x} ${rule.y} ${rule.width} ${rule.height} re B\nQ\n`);
       }
       y -= topInset;
+      if (wrappedRow?.index === 0) wrappedRow.y = y;
       if (paragraphFill) {
         const x = Math.max(0, columnLeft() + (indent?.left ?? 0));
         const top = Math.min(height, boxTop), bottom = Math.max(layout.bottom, boxBottom);
@@ -4226,6 +4315,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       previousLeading = spacingRule?.rule === "auto" || spacingRule?.rule === "leading" ? advance - docxLineAdvance(currentLine.natural, undefined) : 0;
       y -= advance - extraAbove - baselineOffset + borderHeight + bottomInset; first = currentLine.next;
+      if (sameRow) {
+        y = wrappedRow!.y;
+        lineSpan = await readWrapSpan(++wrappedRow!.index);
+      } else {wrappedRow = undefined; lineSpan = undefined;}
       currentLine = following;
       firstLine = false;
       await yieldTurn(signal);

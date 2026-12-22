@@ -12,7 +12,7 @@ const native = readFileSync(new URL("./fixtures/mpegts-clock-native-100.ts.bin",
 
 function inspect(bytes: Uint8Array) {
   let pmt = -1, clockPid = -1;
-  const clocks: { packet: number; ticks: number }[] = [];
+  const clocks: { packet: number; ticks: number; randomAccess: boolean }[] = [];
   const audio: Uint8Array[] = [];
   const continuity = new Map<number, number>();
   let nulls = 0;
@@ -31,7 +31,7 @@ function inspect(bytes: Uint8Array) {
       assert.equal(pid, clockPid, "PCR belongs to the PMT clock PID");
       const base = packet.readUInt32BE(6) * 2 + (packet[10]! >> 7);
       const extension = ((packet[10]! & 1) << 8) | packet[11]!;
-      clocks.push({ packet: offset / 188, ticks: base * 300 + extension });
+      clocks.push({ packet: offset / 188, ticks: base * 300 + extension, randomAccess: Boolean(packet[5]! & 64) });
     }
     if (!(adaptation & 1)) continue;
     let pos = 4 + ((adaptation & 2) ? 1 + packet[4]! : 0);
@@ -61,7 +61,10 @@ function verifyClock(bytes: Uint8Array, period: number) {
     const elapsed = current.ticks - previous.ticks;
     assert.equal(elapsed, (current.packet - previous.packet) * packetTicks, "PCR follows the byte clock");
     assert.ok(elapsed > 0 && elapsed <= period * 27000 + packetTicks * 3, `PCR gap ${elapsed / 27000}ms`);
-    if (i > 1 && i < actual.clocks.length - 1) assert.ok(elapsed >= period * 27000 - packetTicks * 3, "period does not collapse to per-PES PCR");
+    // Random-access packets also carry PCR without moving the periodic deadline.
+    if (i > 1 && i < actual.clocks.length - 1 && !previous.randomAccess && !current.randomAccess) {
+      assert.ok(elapsed >= period * 27000 - packetTicks * 3, "period does not collapse to per-PES PCR");
+    }
   }
   return actual;
 }
@@ -116,12 +119,14 @@ for (const sync of [false, true]) {
 }
 
 it("forwards PCR period to HLS MPEG-TS segments", async () => {
+  const counts: number[] = [];
   for (const period of [20, 100]) {
     const volume = Volume.fromJSON({ "/input.m4a": input });
     await run(volume, ["-y", "-i", "/input.m4a", "-c", "copy", "-muxrate", "500000",
       "-pcr_period", String(period), "-f", "hls", "-hls_time", "1", "/index.m3u8"], false, true);
-    verifyClock(volume.readFileSync("/index0.ts") as Buffer, period);
+    counts.push(verifyClock(volume.readFileSync("/index0.ts") as Buffer, period).clocks.length);
   }
+  assert.ok(counts[0]! > counts[1]!, "HLS forwards the selected PCR interval");
 });
 
 it("checks output limits before allocating constant-rate padding", () => {

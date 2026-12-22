@@ -10,7 +10,7 @@ import { executeWithVolume } from "./test-filesystem.test.js";
 // timestamps and program tables byte for byte.
 for (const row of [
   { file: "mpegts-service.m4a", map: "0:a", positions: [0, 37], hash: "15e8dfcbf13cd2d93e23843dd5863c9c93f6c89ef01a2802413132e7314c7d7f" },
-  { file: "mpegts-sdt-video.mp4", map: "0:v", positions: [0, 21, 38], hash: "7173ff64a2dfc688922acc213455109fadf5f4682feeebd382b39d0c512c0f51" }
+  { file: "mpegts-sdt-video.mp4", map: "0:v", positions: [0, 21, 38], hash: "2a6240d3836f4d5799bd1974132255eea576d2a76595b70533c1200f2bf094ab" }
 ]) for (const sync of [false, true]) {
   it(`repeats default SDT for ${row.map} (sync=${sync})`, async () => {
     const input = readFileSync(new URL(`./fixtures/${row.file}`, import.meta.url));

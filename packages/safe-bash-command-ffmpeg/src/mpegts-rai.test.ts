@@ -62,7 +62,8 @@ for (const [flags, omit] of [
       assert.deepEqual(actual.random, omit ? [] : [0, 5, 10]);
       assert.deepEqual(actual.pcr, [0, 5, 10]);
       assert.equal(actual.frames, 15);
-      assert.equal(actual.hash, "0a6867e3f00e577fcff36b05c0c5218fdf45fda04d18df97278ac5a75874c4e0");
+      // Baseline includes native Annex B ordering and short slice prefixes.
+      assert.equal(actual.hash, "123f1865dadf465d71c5ffe99fec9e408de58d82836b91175229640da2f65509");
     });
   }
 }

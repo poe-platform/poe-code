@@ -12,7 +12,7 @@ import { RetainedRtfText } from "./retained-rtf.js";
 const fixtures = JSON.parse(readFileSync(new URL("./fixtures/rtf-keep-lines.json", import.meta.url), "utf8")) as {name: string; input: string; pages: string[][]}[];
 const encode = (value: string) => new TextEncoder().encode(value);
 const routes = ["sync", "file", "async", "command"] as const;
-async function convert(source: string, route: typeof routes[number]) {
+async function convert(source: string, route: typeof routes[number], pageSize: readonly [number, number] = [300, 320]) {
   const input = encode(source), original = input.slice();
   const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.rtf"];
   let output: Uint8Array;
@@ -40,7 +40,7 @@ async function convert(source: string, route: typeof routes[number]) {
   const pdf = PdfDocument.load(output);
   return Array.from({length: pdf.pageCount}, (_, index) => {
     const page = pdf.getPage(index), lines = new Map<number, string>();
-    assert.equal(page.width, 300); assert.equal(page.height, 320);
+    assert.equal(page.width, pageSize[0]); assert.equal(page.height, pageSize[1]);
     for (const glyph of page.evaluateDisplayList().glyphs) lines.set(glyph.baselineY, (lines.get(glyph.baselineY) ?? "") + glyph.unicode);
     return [...lines.values()];
   });
@@ -53,8 +53,20 @@ for (const route of routes) for (const fixture of fixtures) {
   });
 }
 
+// Numeric parameters do not toggle this RTF flag in the recorded WASM reader.
+const zeroFixtures = JSON.parse(readFileSync(new URL("./fixtures/rtf-keep-zero.json", import.meta.url), "utf8")) as {
+  cases: {name: string; input: string; pages: string[]}[];
+};
+for (const route of routes) for (const fixture of zeroFixtures.cases) for (const parameter of [0, 1]) {
+  if ((route === "async" || route === "command") && (fixture.name !== "docx-loose" || parameter !== 0)) continue;
+  it(`matches recorded keep${parameter} page text: ${fixture.name} (${route})`, async () => {
+    const pages = await convert(fixture.input.replace(String.raw`\keep0`, `\\keep${parameter}`), route, [612, 792]);
+    assert.deepEqual(pages.map(lines => lines.join(" ").split(" ").filter(Boolean).join(" ")), fixture.pages);
+  });
+}
+
 for (const route of ["sync", "file"] as const) {
-  for (const [name, control, kept] of [["explicit on", String.raw`\keep1`, true], ["explicit off", String.raw`\keep\keep0`, false], ["plain retains paragraph flag", String.raw`\keep\plain\f0\fs24`, true], ["hidden flag", String.raw`{\*\unknown\keep}`, false]] as const) {
+  for (const [name, control, kept] of [["explicit on", String.raw`\keep1`, true], ["zero enables the flag", String.raw`\keep0`, true], ["zero retains the flag", String.raw`\keep\keep0`, true], ["plain retains paragraph flag", String.raw`\keep\plain\f0\fs24`, true], ["hidden flag", String.raw`{\*\unknown\keep0}`, false]] as const) {
     it(`resolves ${name} before PDF pagination (${route})`, async () => {
       const plain = fixtures.find(fixture => fixture.name === "plain")!;
       assert.deepEqual(await convert(plain.input.replace("Target paragraph", `${control} Target paragraph`), route), fixtures.find(fixture => fixture.name === (kept ? "on" : "plain"))!.pages);
@@ -66,11 +78,11 @@ it("restores kept paragraph state from bounded group storage and isolates subseq
   const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
   const storage = new PagedStorage({fs, cwd: "/", env: {}, signal}, 1);
   try {
-    const input = encode(String.raw`{\rtf1\keep Outer\par ${"{".repeat(260)}\keep0 Inner\par${"}".repeat(260)}Restored\line continuation\par\pard Reset\par\keep Last}`);
+    const input = encode(String.raw`{\rtf1\keep Outer\par ${"{".repeat(260)}\pard Inner\par{\keep0 Nested\par}Inner reset\par${"}".repeat(260)}Restored\line continuation\par\pard Reset\par\keep Last}`);
     const text = new RetainedRtfText(storage, signal), position = await storage.append(input);
     const snapshot = await text.retain(position, input.length, true);
-    assert.equal(snapshot.count, 5);
-    assert.deepEqual(await Promise.all(Array.from({length: snapshot.count}, (_, index) => text.keepLines(snapshot, index))), [true, false, true, false, true]);
+    assert.equal(snapshot.count, 7);
+    assert.deepEqual(await Promise.all(Array.from({length: snapshot.count}, (_, index) => text.keepLines(snapshot, index))), [true, false, true, false, true, false, true]);
     const other = encode(String.raw`{\rtf1 Ordinary}`), next = await text.retain(await storage.append(other), other.length, true);
     assert.equal(await text.keepLines(next, 0), false);
     assert.deepEqual(new Uint8Array(await storage.read(position, input.length)), input);
@@ -79,7 +91,7 @@ it("restores kept paragraph state from bounded group storage and isolates subseq
 
 for (const failure of ["cancel", "output-limit"] as const) it(`preserves kept RTF source, output sentinel and cleanup on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), cancelled = new Error("cancel kept RTF");
-  const input = encode(fixtures.find(fixture => fixture.name === "on")!.input), previous = encode("previous output");
+  const input = encode(zeroFixtures.cases[0]!.input), previous = encode("previous output");
   try {
     await writeFuseFile(fs, "/input.rtf", input); await writeFuseFile(fs, "/input.pdf", previous);
     await assert.rejects(runSofficeFileCli(["--convert-to", "pdf", "/input.rtf"], {

@@ -3453,7 +3453,7 @@ async function applyVideoFilterChain(
   frames: MediaVideoFrame[],
   filterChainStr: string,
   budget: MediaBudgetTracker,
-  diagnostics: { codec?: MediaTrack["codecDescriptions"][number] | undefined; commands?: { time: number; target: string; action: string; expression: string }[]; sharedPixels?: WeakSet<Uint8Array>; frameDuration: number; endTimeSeconds?: number | undefined; frameRateScale?: number; frameRateKnown?: boolean; preserveFrameDurations?: boolean; sar: number; sarWidth: number; sarHeight: number; timescale: number; pixelFormat: string | undefined; chromaLocation: string | undefined; logLevel: number; write: (text: string) => Promise<void>; writeReport: (file: string, text: string) => Promise<void> },
+  diagnostics: { filterThreads?: number; codec?: MediaTrack["codecDescriptions"][number] | undefined; commands?: { time: number; target: string; action: string; expression: string }[]; sharedPixels?: WeakSet<Uint8Array>; frameDuration: number; endTimeSeconds?: number | undefined; frameRateScale?: number; frameRateKnown?: boolean; preserveFrameDurations?: boolean; sar: number; sarWidth: number; sarHeight: number; timescale: number; pixelFormat: string | undefined; chromaLocation: string | undefined; logLevel: number; write: (text: string) => Promise<void>; writeReport: (file: string, text: string) => Promise<void> },
   readFilterFile: (filename: string) => Promise<Uint8Array>,
   registry: ReturnType<typeof createMediaAstRegistry>,
   signal?: AbortSignal,
@@ -6133,7 +6133,7 @@ async function applyVideoFilterChain(
     } else if (name === "il") {
       current = await mapWork(current, createIl(argStr, pixelFormat, budget, signal), signal);
     } else if (name === "geq") {
-      current = await mapWork(current, createGeq(argStr, pixelFormat, budget, signal), signal);
+      current = await mapWork(current, createGeq(argStr, pixelFormat, budget, signal, diagnostics.filterThreads), signal);
     } else if (name === "colorkey") {
       current = await mapWork(current, createColorkey(argStr, pixelFormat, budget, signal), signal);
     } else if (name === "chromahold") {
@@ -12337,6 +12337,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       let progressSize: number | undefined;
       let inputReadFailed = false;
       let filterComplex: string | undefined;
+      let filterThreads = 1;
+      let filterComplexThreads = 1;
       const mappedAudioLabels = new Set<string>();
       const audioSegmentSources = new Map<string, Promise<MediaTrack>>();
       const videoSegmentOutputs = new Map<string, Promise<Map<string, MediaTrack>>>();
@@ -12846,7 +12848,16 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               await writeBytes(context.stderr, encodeUtf8("ffmpeg: -hwaccel supports only 'none' before an input\n"), context.signal);
               return { exitCode: 1 };
             }
-          } else if (arg === "-hwaccel_device" || arg === "-threads" || arg === "-filter_threads" || arg === "-filter_complex_threads") {
+          } else if (arg === "-filter_threads" || arg === "-filter_complex_threads") {
+            const value = args[++i];
+            const threads = value?.trim() ? Number(value) : NaN;
+            if (!Number.isInteger(threads) || threads < 0 || threads > 2147483647) {
+              await writeBytes(context.stderr, encodeUtf8(`ffmpeg: ${arg} requires an integer from 0 to 2147483647\n`), context.signal);
+              return { exitCode: 1 };
+            }
+            if (arg === "-filter_threads") filterThreads = threads;
+            else filterComplexThreads = threads;
+          } else if (arg === "-hwaccel_device" || arg === "-threads") {
             i++;
           } else if (arg === "-max_muxing_queue_size" || arg.startsWith("-max_muxing_queue_size:")) {
             const value = args[++i];
@@ -16116,6 +16127,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     const description = source.track.codecDescriptions[0];
                     const diagnostics: Parameters<typeof applyVideoFilterChain>[3] = {
                       sharedPixels,
+                      filterThreads: filterComplexThreads,
                       commands: graphCommands,
                       frameDuration: source.frames[0]?.durationSeconds ?? 1 / source.track.timescale,
                       timescale: 1 / source.timebase,
@@ -16206,6 +16218,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   pending = (async () => {
                     const codec = track.codecDescriptions[0];
                     const diagnostics: Parameters<typeof applyVideoFilterChain>[3] = {
+                      filterThreads: filterComplexThreads,
                       frameDuration: 1 / track.timescale, timescale: track.timescale,
                       sarWidth: codec?.sarWidth ?? 1, sarHeight: codec?.sarHeight || 1,
                       sar: (codec?.sarWidth || 1) / (codec?.sarHeight || 1), codec,
@@ -17220,6 +17233,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     if (vfFilters.length) throw new Error("Cannot combine simple and complex video filters");
                     const track = output.track;
                     const diagnostics = {
+                      filterThreads: filterComplexThreads,
                       frameDuration: 0.1, timescale: track.timescale, sar: 1, sarWidth: 1, sarHeight: 1,
                       codec: track.codecDescriptions[0],
                       pixelFormat: track.codecDescriptions[0]?.pixFmt, chromaLocation: undefined, logLevel,
@@ -17699,6 +17713,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   videoAutoscale.set(t.id, decoded.some(frame =>
                     frame.width !== decoded[0]!.width || frame.height !== decoded[0]!.height));
                   const diagnostics = {
+                    filterThreads: filterComplex ? filterComplexThreads : filterThreads,
                     frameDuration: decoded[0]?.durationSeconds ?? 1 / t.timescale,
                     endTimeSeconds: videoEndTimeSeconds === undefined ? undefined : videoEndTimeSeconds - offsetTicks / t.timescale,
                     frameRateKnown: true,

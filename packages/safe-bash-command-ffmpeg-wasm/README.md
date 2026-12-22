@@ -32,6 +32,10 @@ to evaluate each GBRAP plane independently. Bilinear sampling retains FFmpeg 7
 edge clamping to the penultimate row and column; nearest sampling includes the
 last row and column. Alpha is evaluated separately from the color planes.
 
+Use `-vf frei0r=invert0r` (or `frei0r=filter_name=invert0r`) to invert RGB
+while preserving alpha. Applying it twice restores the original RGBA pixels.
+The effect is built in; other frei0r plugins and plugin parameters are unsupported.
+
 Use `-vf vidstabdetect=result=/moves.trf` to analyze camera motion while retaining
 the original video pixels. Then use `-vf vidstabtransform=input=/moves.trf`
 to stabilize the video. The motion file stays in the virtual filesystem. Native

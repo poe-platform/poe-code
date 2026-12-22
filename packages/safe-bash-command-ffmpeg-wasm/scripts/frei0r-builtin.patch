@@ -1,0 +1,4 @@
+--- a/configure
++++ b/configure
+@@ -3966 +3965,0 @@
+-frei0r_filter_deps="frei0r"

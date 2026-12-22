@@ -2327,6 +2327,23 @@ test("async Rust commands pull stdin on demand and resume independently", {skip:
 });
 
 
+test("async stdin cleanup preserves execution limit failures", {skip: !WebAssembly.Suspending}, async () => {
+  const bash = new RustWasmBash();
+  try {
+    for (const [command, limit] of [["wc -c", "maxInputBytes"], ["echo too-long", "maxOutputBytes"]]) {
+      let closed = 0, read = false;
+      const stdin = {[Symbol.asyncIterator]() { return {
+        next() { if (read) return {done: true}; read = true; return {value: Uint8Array.of(1, 2), done: false}; },
+        return() { closed++; throw Error("secondary cleanup failure"); },
+      }; }};
+      await assert.rejects(bash.exec(command, {stdin, limits: {[limit]: 1}}), {name: "ShellLimitError", limit});
+      assert.equal(closed, 1);
+    }
+    assert.equal((await bash.exec("echo reusable")).stdout, "reusable\n");
+  } finally { await bash.dispose(); }
+});
+
+
 test("standalone plugins run async handlers in Rust pipelines and sessions", {skip: typeof WebAssembly.Suspending !== "function"}, async () => {
   const bash = new RustWasmBash({cwd:"/"});
   const trace = [];

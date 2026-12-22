@@ -270,7 +270,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         if (word === "fldinst" && fieldDepth) { instructionDepth = depth; instruction = ""; hidden = true; }
         if (word === "fldrslt" && !hidden && fieldDepth) {
           const field = yield {kind: "group-read", index: (fieldDepth - 1) * 23 + 12};
-          if (field === 2 || editable === "docx" && field === 1) { resultDepth = depth; resultEmitted = false; resultField = field === 2 ? "PAGE" : "NUMPAGES"; }
+          if (field === 2 || editable !== undefined && field === 1) { resultDepth = depth; resultEmitted = false; resultField = field === 2 ? "PAGE" : "NUMPAGES"; }
           else if (pdf && field === 1) { yield* text("1", "NUMPAGES"); hidden = true; }
         }
         if (word === "pict" && !hidden) picture = {depth, format: undefined, position: -1, end: -1, binary: false, width: 0, height: 0, scaleX: 100, scaleY: 100, crop: [0, 0, 0, 0]};

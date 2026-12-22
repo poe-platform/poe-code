@@ -1,0 +1,58 @@
+[
+  {
+    "name": "plain",
+    "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Value 1.\\par\\pard\\plain\\f0\\fs24\\kerning0 RESET.\\par}",
+    "inputSHA256": "7b2e77ca5c03ce97ea4b0c917aa0a2bf38deda610aaa8de65d803e447701456f",
+    "referenceSHA256": "ee95dfa5404fa03674db2190bf2a775107506990ea8f691dcd3f0426fe29c981",
+    "fields": [],
+    "paragraphs": [
+      "Value 1.",
+      "RESET."
+    ]
+  },
+  {
+    "name": "numpages",
+    "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Value {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}.\\par\\pard\\plain\\f0\\fs24\\kerning0 RESET.\\par}",
+    "inputSHA256": "7adb6af8e16055274c490ec7761fede698fb151c291233a6ad83c5dd7939153f",
+    "referenceSHA256": "947c044b988ec95106439bf0bd6ba392edd4c7e0b016cd51b2a21e742f41832d",
+    "fields": [
+      "page-count"
+    ],
+    "paragraphs": [
+      "Value 1.",
+      "RESET."
+    ],
+    "editedPages": [
+      [
+        "INSERTED."
+      ],
+      [
+        "Value 2.",
+        "RESET."
+      ]
+    ]
+  },
+  {
+    "name": "both",
+    "rtf": "{\\rtf1\\ansi\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Page {\\field{\\*\\fldinst PAGE}{\\fldrslt 99}} of {\\field{\\*\\fldinst NUMPAGES}{\\fldrslt 99}}.\\par\\pard\\plain\\f0\\fs24\\kerning0 RESET.\\par}",
+    "inputSHA256": "75cb4b52d3fced3bbba395be831bf18404ede3dfaa8e90752028d3c9e5560ea6",
+    "referenceSHA256": "94a046e8ebe1894f54786b08b19da56cf8c754cd99f97f05e9be05f6ea242aaa",
+    "fields": [
+      "page-number",
+      "page-count"
+    ],
+    "paragraphs": [
+      "Page 1 of 1.",
+      "RESET."
+    ],
+    "editedPages": [
+      [
+        "INSERTED."
+      ],
+      [
+        "Page 2 of 2.",
+        "RESET."
+      ]
+    ]
+  }
+]

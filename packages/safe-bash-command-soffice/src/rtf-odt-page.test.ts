@@ -68,7 +68,7 @@ for (const mode of ["async", "file", "command"] as const) it(`preserves recorded
 });
 
 it("keeps adjacent PAGE fields, result formatting, literals and opaque fields separate", async () => {
-  const input = encode(String.raw`{\rtf1 Before 99 ${field}${field}{\field{\*\fldinst  page \\* MERGEFORMAT }{\fldrslt {\b 9}9}} after 99\par RESET. {\field{\*\fldinst PAGE}{\fldrslt }} {\field{\*\fldinst PAGE \\* ROMAN}{\fldrslt IX}} {\field{\*\fldinst NUMPAGES}{\fldrslt 99}}}`);
+  const input = encode(String.raw`{\rtf1 Before 99 ${field}${field}{\field{\*\fldinst  page \\* MERGEFORMAT }{\fldrslt {\b 9}9}} after 99\par RESET. {\field{\*\fldinst PAGE}{\fldrslt }} {\field{\*\fldinst PAGE \\* ROMAN}{\fldrslt IX}} {\field{\*\fldinst NUMWORDS}{\fldrslt 99}}}`);
   const files = new Map([["/source.rtf", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.rtf"], files);
   assert.equal(result.exitCode, 0, result.stderr);

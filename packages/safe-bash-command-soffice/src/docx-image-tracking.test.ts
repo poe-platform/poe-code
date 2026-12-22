@@ -35,21 +35,30 @@ test(`inline image tracking matches WASM: ${name} (${route})`, async () => {
     assert.equal(images.length, 1);
     const image = images[0]!;
     assert.deepEqual(image.matrix.slice(0, 4), [24, 0, 0, 12]);
-    assert.ok(Math.abs(image.matrix[4]! - expected.imageX) < 0.1, `image x=${image.matrix[4]}, expected ${expected.imageX}`);
+    // The composed RTL line now uses inclusive whole-twip alignment. Its
+    // raw width is 24pt of image, 16pt of tracking, and bundled 2048-UPEM
+    // hmtx widths: After=4325, shaped Arabic=4206, two DejaVu spaces=2*651.
+    // Remove only that line translation from the historical native comparison;
+    // docx-body-bidi-alignment.test.ts independently checks exact alignment.
+    const composedWidth = 24 + 16 + (4325 + 4206 + 2 * 651) * 12 / 2048;
+    const alignmentShift = name === "bidi-image-compose-rtl-spacing"
+      ? composedWidth - (Math.round(composedWidth * 20) - 1) / 20 : 0;
+    assert.ok(Math.abs(image.matrix[4]! - alignmentShift - expected.imageX) < 0.1, `image x=${image.matrix[4]}, expected ${expected.imageX} + ${alignmentShift}`);
     assert.ok(Math.abs(image.matrix[5]! - expected.imageY) < 0.1);
     assert.equal(image.decodedRgba!.length, 80 * 40 * 4);
     assert.ok(image.decodedRgba!.every((value, i) => i % 4 !== 3 || value === 255));
     assert.equal(createHash("md5").update(image.decodedRgba!.filter((_, i) => i % 4 !== 3)).digest("hex"), expected.digest);
     assert.equal(glyphs.map(g => g.unicode).join(""), name.includes("compose") ? "سلام  After" : "سلامAfter");
-    // Space font classification is a separate behavior. The reduced inputs
-    // protect every existing glyph origin, including the lam-alef cluster.
+    // Native coordinates cover every character, including the lam-alef cluster.
+    // Exact device/bidi origins and quantized paint advances have independent
+    // controls in docx-{body-origin,bidi-origin,body-font-advances}.test.ts.
+    // originalGlyphX predates those paint rules; it is not a native baseline.
+    // Space font classification remains a separate behavior.
     if (!name.includes("compose")) {
-      const origins = glyphs.flatMap(g => [...g.unicode].map(() => g.matrix[4]));
-      assert.equal(origins.length, expected.originalGlyphX.length);
-      for (let i = 0; i < origins.length; i++) assert.ok(Math.abs(origins[i]! - (name.includes("-rtl-") ? 0 : 0.1) - expected.originalGlyphX[i]!) < 0.00001);
-      for (const glyph of glyphs) {
-        const target = expected.glyphs.find(g => g.text === glyph.unicode[0])!;
-        assert.ok(Math.abs(glyph.matrix[4] - target.x) < 0.26);
+      assert.equal(glyphs.flatMap(g => [...g.unicode]).length, expected.glyphs.length);
+      for (const glyph of glyphs) for (const character of glyph.unicode) {
+        const target = expected.glyphs.find(g => g.text === character)!;
+        assert.ok(Math.abs(glyph.matrix[4] - target.x) < 0.26, `${character}: x=${glyph.matrix[4]}, expected ${target.x}`);
         assert.equal(glyph.baselineY, target.y);
       }
     }
@@ -81,8 +90,14 @@ test(`distinct tracked pictures keep RTL visual order and their own spacing (${r
     const visual = [...images].sort((a, b) => a.matrix[4]! - b.matrix[4]!);
     assert.deepEqual(visual.map(image => image.decodedRgba), [blue, red]);
     for (const image of images) assert.deepEqual(image.matrix.slice(0, 4), [24, 0, 0, 12]);
-    assert.ok(Math.abs(visual[1]!.matrix[4]! - 467.35546875) < 0.00001);
-    assert.ok(Math.abs(visual[0]!.matrix[4]! - 446.35546875) < 0.00001);
+    // Bundled hmtx advances plus tracking: five Latin gaps, two Arabic gaps.
+    // Both 24pt pictures retain their advances; only their paint origins track.
+    const afterWidth = 4325 * 12 / 2048 + 10;
+    const lineWidth = afterWidth + 48 + 4206 * 12 / 2048 + 4;
+    const left = 90 + (432 * 20 + 1 - Math.round(lineWidth * 20)) / 20;
+    assert.ok(Math.abs(visual[1]!.matrix[4]! - (left + afterWidth + 24 - 2)) < 0.00001);
+    assert.ok(Math.abs(visual[0]!.matrix[4]! - (left + afterWidth + 1)) < 0.00001);
+    assert.ok(Math.abs(visual[1]!.matrix[4]! - visual[0]!.matrix[4]! - 21) < 0.00001);
     assert.equal(glyphs.map(g => g.unicode).join(""), "سلامAfter");
     assert.deepEqual(files.get("/input.docx"), original);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);

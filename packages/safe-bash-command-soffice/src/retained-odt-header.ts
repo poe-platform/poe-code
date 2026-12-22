@@ -181,6 +181,8 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
       for await (const bytes of styles.xml.read(display)) value += new TextDecoder().decode(bytes);
       if (value === "false") continue;
     }
+    // An active ODT header starts at the selected page's print-area top.
+    if (kind === "header") margins.header = margins.top;
     const story = new DocxStoryContent<SofficeSnapshot>(blocks.pageSize.width - margins.left - margins.right, blocks.pageSize.height);
     for await (const paragraph of styles.elements(element.open + 1, element.end, ["p", "h"], true)) {
       const {alignment, indent} = await paragraphProperties(paragraph, styles);

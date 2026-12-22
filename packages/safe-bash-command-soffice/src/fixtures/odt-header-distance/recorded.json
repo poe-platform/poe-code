@@ -1,0 +1,279 @@
+{
+  "oracle": "@matbee/libreoffice-converter@2.7.2 WASM",
+  "wrapper": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "file": "odt-docx-header-geometry-header-arial-none.odt",
+      "font": "Arial",
+      "top": 54.0,
+      "headerTwips": null,
+      "headerY": null
+    },
+    {
+      "file": "odt-docx-header-geometry-header-arial-default.odt",
+      "font": "Arial",
+      "top": 54.0,
+      "headerTwips": 1080,
+      "headerY": 70.9
+    },
+    {
+      "file": "odt-docx-header-geometry-header-arial-zero.odt",
+      "font": "Arial",
+      "top": 54.0,
+      "headerTwips": 1080,
+      "headerY": 70.9
+    },
+    {
+      "file": "odt-docx-header-geometry-header-arial-min24.odt",
+      "font": "Arial",
+      "top": 54.0,
+      "headerTwips": 1080,
+      "headerY": 70.9
+    },
+    {
+      "file": "odt-docx-header-geometry-header-arial-min48.odt",
+      "font": "Arial",
+      "top": 54.0,
+      "headerTwips": 1080,
+      "headerY": 70.9
+    },
+    {
+      "file": "odt-docx-header-geometry-header-arial-bottom12.odt",
+      "font": "Arial",
+      "top": 54.0,
+      "headerTwips": 1080,
+      "headerY": 70.9
+    },
+    {
+      "file": "odt-docx-header-geometry-header-arial-top12.odt",
+      "font": "Arial",
+      "top": 54.0,
+      "headerTwips": 1080,
+      "headerY": 70.9
+    },
+    {
+      "file": "odt-docx-header-geometry-header-arial-both12.odt",
+      "font": "Arial",
+      "top": 54.0,
+      "headerTwips": 1080,
+      "headerY": 70.9
+    },
+    {
+      "file": "odt-docx-header-geometry-header-arial-min24-bottom12.odt",
+      "font": "Arial",
+      "top": 54.0,
+      "headerTwips": 1080,
+      "headerY": 70.9
+    },
+    {
+      "file": "odt-docx-header-geometry-header-times-none.odt",
+      "font": "Times New Roman",
+      "top": 54.0,
+      "headerTwips": null,
+      "headerY": null
+    },
+    {
+      "file": "odt-docx-header-geometry-header-times-default.odt",
+      "font": "Times New Roman",
+      "top": 54.0,
+      "headerTwips": 1080,
+      "headerY": 70.8
+    },
+    {
+      "file": "odt-docx-header-geometry-header-times-zero.odt",
+      "font": "Times New Roman",
+      "top": 54.0,
+      "headerTwips": 1080,
+      "headerY": 70.8
+    },
+    {
+      "file": "odt-docx-header-geometry-header-times-min24.odt",
+      "font": "Times New Roman",
+      "top": 54.0,
+      "headerTwips": 1080,
+      "headerY": 70.8
+    },
+    {
+      "file": "odt-docx-header-geometry-header-times-min48.odt",
+      "font": "Times New Roman",
+      "top": 54.0,
+      "headerTwips": 1080,
+      "headerY": 70.8
+    },
+    {
+      "file": "odt-docx-header-geometry-header-times-bottom12.odt",
+      "font": "Times New Roman",
+      "top": 54.0,
+      "headerTwips": 1080,
+      "headerY": 70.8
+    },
+    {
+      "file": "odt-docx-header-geometry-header-times-top12.odt",
+      "font": "Times New Roman",
+      "top": 54.0,
+      "headerTwips": 1080,
+      "headerY": 70.8
+    },
+    {
+      "file": "odt-docx-header-geometry-header-times-both12.odt",
+      "font": "Times New Roman",
+      "top": 54.0,
+      "headerTwips": 1080,
+      "headerY": 70.8
+    },
+    {
+      "file": "odt-docx-header-geometry-header-times-min24-bottom12.odt",
+      "font": "Times New Roman",
+      "top": 54.0,
+      "headerTwips": 1080,
+      "headerY": 70.8
+    },
+    {
+      "file": "odt-docx-header-geometry-header-courier-none.odt",
+      "font": "Courier New",
+      "top": 54.0,
+      "headerTwips": null,
+      "headerY": null
+    },
+    {
+      "file": "odt-docx-header-geometry-header-courier-default.odt",
+      "font": "Courier New",
+      "top": 54.0,
+      "headerTwips": 1080,
+      "headerY": 69.0
+    },
+    {
+      "file": "odt-docx-header-geometry-header-courier-zero.odt",
+      "font": "Courier New",
+      "top": 54.0,
+      "headerTwips": 1080,
+      "headerY": 69.0
+    },
+    {
+      "file": "odt-docx-header-geometry-header-courier-min24.odt",
+      "font": "Courier New",
+      "top": 54.0,
+      "headerTwips": 1080,
+      "headerY": 69.0
+    },
+    {
+      "file": "odt-docx-header-geometry-header-courier-min48.odt",
+      "font": "Courier New",
+      "top": 54.0,
+      "headerTwips": 1080,
+      "headerY": 69.0
+    },
+    {
+      "file": "odt-docx-header-geometry-header-courier-bottom12.odt",
+      "font": "Courier New",
+      "top": 54.0,
+      "headerTwips": 1080,
+      "headerY": 69.0
+    },
+    {
+      "file": "odt-docx-header-geometry-header-courier-top12.odt",
+      "font": "Courier New",
+      "top": 54.0,
+      "headerTwips": 1080,
+      "headerY": 69.0
+    },
+    {
+      "file": "odt-docx-header-geometry-header-courier-both12.odt",
+      "font": "Courier New",
+      "top": 54.0,
+      "headerTwips": 1080,
+      "headerY": 69.0
+    },
+    {
+      "file": "odt-docx-header-geometry-header-courier-min24-bottom12.odt",
+      "font": "Courier New",
+      "top": 54.0,
+      "headerTwips": 1080,
+      "headerY": 69.0
+    },
+    {
+      "file": "odt-docx-header-margins-header-arial-top36.odt",
+      "font": "Arial",
+      "top": 36.0,
+      "headerTwips": 720,
+      "headerY": 52.9
+    },
+    {
+      "file": "odt-docx-header-margins-header-arial-top72.odt",
+      "font": "Arial",
+      "top": 72.0,
+      "headerTwips": 1440,
+      "headerY": 88.9
+    },
+    {
+      "file": "odt-docx-header-margins-header-arial-top90.odt",
+      "font": "Arial",
+      "top": 90.0,
+      "headerTwips": 1800,
+      "headerY": 106.9
+    },
+    {
+      "file": "odt-docx-header-margins-header-arial-top72-min48.odt",
+      "font": "Arial",
+      "top": 72.0,
+      "headerTwips": 1440,
+      "headerY": 88.9
+    },
+    {
+      "file": "odt-docx-header-margins-header-times-top36.odt",
+      "font": "Times New Roman",
+      "top": 36.0,
+      "headerTwips": 720,
+      "headerY": 52.8
+    },
+    {
+      "file": "odt-docx-header-margins-header-times-top72.odt",
+      "font": "Times New Roman",
+      "top": 72.0,
+      "headerTwips": 1440,
+      "headerY": 88.8
+    },
+    {
+      "file": "odt-docx-header-margins-header-times-top90.odt",
+      "font": "Times New Roman",
+      "top": 90.0,
+      "headerTwips": 1800,
+      "headerY": 106.8
+    },
+    {
+      "file": "odt-docx-header-margins-header-times-top72-min48.odt",
+      "font": "Times New Roman",
+      "top": 72.0,
+      "headerTwips": 1440,
+      "headerY": 88.8
+    },
+    {
+      "file": "odt-docx-header-margins-header-courier-top36.odt",
+      "font": "Courier New",
+      "top": 36.0,
+      "headerTwips": 720,
+      "headerY": 51.0
+    },
+    {
+      "file": "odt-docx-header-margins-header-courier-top72.odt",
+      "font": "Courier New",
+      "top": 72.0,
+      "headerTwips": 1440,
+      "headerY": 87.0
+    },
+    {
+      "file": "odt-docx-header-margins-header-courier-top90.odt",
+      "font": "Courier New",
+      "top": 90.0,
+      "headerTwips": 1800,
+      "headerY": 105.0
+    },
+    {
+      "file": "odt-docx-header-margins-header-courier-top72-min48.odt",
+      "font": "Courier New",
+      "top": 72.0,
+      "headerTwips": 1440,
+      "headerY": 87.0
+    }
+  ]
+}

@@ -918,6 +918,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const cellAlignments = this.cellAlignments, sharedBottomMargins = this.sharedBottomMargins;
     const cellParagraphs = this.cellParagraphs, defaultTabStop = this.defaultTabStop;
     const cellLayouts = this.cellLayouts, cellVerticals = this.cellVerticals, storage = this.storage, signal = this.signal;
+    const wordLigatures = !!this.bodyTextOriginOffset && this.bodyGlyphOriginOffset === undefined;
     const indentPointer = await this.tableIndents.get(BigInt(snapshot.firstBlock + index));
     const indentBytes = indentPointer === undefined ? undefined : await storage.read(Number(indentPointer), 8);
     const indent = indentBytes ? new DataView(indentBytes.buffer, indentBytes.byteOffset, 8).getFloat64(0) : 0;
@@ -974,10 +975,10 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
             yield {left: view.getFloat64(0), top: view.getFloat64(8), text: read(position, length), styles: readStyles(stylePosition, styleSize, -trim)};
             continue;
           }
-          const [{docxCellTabWidths}, {docxDisplayUppercase}, {docxMathSize}, {docxBidiParagraph},
+          const [{docxCellTabWidths}, {docxDisplayUppercase}, {docxMathSize}, {docxBidiParagraph}, {docxLigatureParagraph},
             {readDocxTabStops}, {DocxCellLines, docxCellAlignmentOffset}, {docxRunWidth, docxCharacterSpacing}] = await Promise.all([
             import("./docx-cell-tab-widths.js"), import("./docx-small-caps.js"), import("./docx-math.js"),
-            import("./docx-bidi.js"), import("./retained-docx-paragraph-properties.js"),
+            import("./docx-bidi.js"), import("./docx-ligatures.js"), import("./retained-docx-paragraph-properties.js"),
             import("./docx-cell-lines.js"), import("./docx-run-size.js")
           ]);
           const left = view.getFloat64(72), right = view.getFloat64(80), available = Math.max(1, width - left - right);
@@ -993,7 +994,9 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
           // The final paragraph's lower spacing consumes its print area before
           // any lines paint. Keep this separate from baseline and row sizing.
           const minimumCellHeight = offset + 96 === size && after > 1 ? paragraphTop + (after - 1) / 20 : undefined;
-          const bidi = await docxBidiParagraph(() => read(position, length), () => readStyles(stylePosition, styleSize, -trim), false, signal, spacing.getFloat64(104) ? "rtl" : "ltr");
+          const bidi = await docxBidiParagraph(() => read(position, length), () => readStyles(stylePosition, styleSize, -trim), false, signal, spacing.getFloat64(104) ? "rtl" : "ltr")
+            ?? (wordLigatures ? await docxLigatureParagraph(range => read(position + (range?.start ?? 0), Math.max(0, Math.min(range?.length ?? length, length - (range?.start ?? 0)))),
+              () => readStyles(stylePosition, styleSize, -trim), false, signal) : undefined);
           const tabStops = await readDocxTabStops(storage, spacing.getFloat64(128));
           const tabWidths = tabStops.some(stop => stop.alignment !== "left") ? docxCellTabWidths(read(position, length), readStyles(stylePosition, styleSize, -trim), signal) : undefined;
           const measuredTabWidths = tabWidths ? new IntegerTable(storage) : undefined;
@@ -1002,8 +1005,8 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
           let style = await styles.next(), cursor = 0, lineNumber = 0;
           const points = readDocxCommentPoints(storage, signal, {position: spacing.getFloat64(216), size: spacing.getFloat64(224)}, -trim, length);
           let point = await points.next(), previousLineEnd = -1;
-          const line = (span: ReturnType<import("./docx-cell-lines.js").DocxCellLines["finish"]>, last = false) => {
-            const alignment = view.getFloat64(64), shaped = bidi?.line(span.start, span.end, available - span.left);
+          const line = async (span: ReturnType<import("./docx-cell-lines.js").DocxCellLines["finish"]>, last = false) => {
+            const alignment = view.getFloat64(64), shaped = await bidi?.line(span.start, span.end, available - span.left);
             const lower = previousLineEnd;
             previousLineEnd = span.end;
             async function* comments() {
@@ -1011,7 +1014,14 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
                 const comment = point.value;
                 point = await points.next();
                 if (comment.offset <= lower) continue;
-                yield {...comment, offset: Math.max(0, Math.min(span.end, comment.offset) - span.start), x: shaped?.anchor(Math.max(span.start, Math.min(span.end, comment.offset)))};
+                const byte = Math.max(span.start, Math.min(span.end, comment.offset));
+                let x: number | undefined;
+                if (shaped && "segments" in shaped) {
+                  for await (const segment of shaped.segments()) if (byte <= segment.end) {
+                    x = segment.left + segment.line.anchor(byte); break;
+                  }
+                } else x = shaped?.anchor(byte);
+                yield {...comment, offset: byte - span.start, x};
               }
             }
             return {comments: comments(), direction: spacing.getFloat64(104) ? "rtl" as const : "ltr" as const, shaped, defaultTabStop, tabStops, tabWidth: async (offset: number) => ({
@@ -1032,7 +1042,8 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
                 const display = active?.smallCaps && !active.pageField ? docxDisplayUppercase(character, active.turkishCase) : character;
                 const paintSize = (active?.size ?? 10) * (display !== character ? 0.8 : 1);
                 // Neutral fallback spaces affect width, not the occupied script line band.
-                const shapedFont = character.trim() ? bidi?.fontAt(cursor) : undefined;
+                const font = await bidi?.fontAt(cursor);
+                const shapedFont = character.trim() ? font : undefined;
                 const advance = bidi ? bidi.widthAt(cursor) : math ? math.width * docxMathSize : docxRunWidth(display, paintSize, !!active?.bold, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
                 if (math && advance > available) throw new Error("Unsupported DOCX equation: wider than the table cell");
                 const tabWidth = character === "\t" && tabWidths ? (await tabWidths.next()).value : undefined;
@@ -1040,14 +1051,14 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
                   await measuredTabWidths!.set(BigInt(cursor * 2), BigInt(Math.round(tabWidth.width * 1_000_000)));
                   await measuredTabWidths!.set(BigInt(cursor * 2 + 1), BigInt(Math.round(tabWidth.decimal * 1_000_000)));
                 }
-                for (const span of lines.add(character, count, advance, math ? Math.max(10, (math.ascent + math.descent) * docxMathSize) : shapedFont?.size ?? active?.escapementSize ?? active?.size, !!active?.bold, !!active?.italic, active?.fontFamily, undefined, math ? undefined : active?.position, math || bidi ? 0 : docxCharacterSpacing(active?.characterSpacing, paintSize), math ? 0 : active?.emphasis, math || bidi ? undefined : active?.border, shapedFont?.font, tabWidth?.width, tabWidth?.decimal, active)) yield line(span);
+                for (const span of lines.add(character, count, advance, math ? Math.max(10, (math.ascent + math.descent) * docxMathSize) : shapedFont?.size ?? active?.escapementSize ?? active?.size, !!active?.bold, !!active?.italic, active?.fontFamily, undefined, math ? undefined : active?.position, math || bidi ? 0 : docxCharacterSpacing(active?.characterSpacing, paintSize), math ? 0 : active?.emphasis, math || bidi ? undefined : active?.border, shapedFont?.font, tabWidth?.width, tabWidth?.decimal, active)) yield await line(span);
                 cursor += count;
               }
             }
           } finally { await tabWidths?.return(undefined); }
           previousAfter = !suppressAfter && after ? (after - 1) / 20 : 0;
           previousContext = context;
-          const last = line(lines.finish(), true);
+          const last = await line(lines.finish(), true);
           yield {...last, height: last.height + previousAfter};
           paragraphTop += lines.paragraphAdvance;
         }

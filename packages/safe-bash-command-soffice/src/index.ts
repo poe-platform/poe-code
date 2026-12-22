@@ -3997,7 +3997,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             byte += point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4; index += character.length;
           }
           byteOffsets[index] = byte;
-          const bidi = docxBidiText(paragraph.text, paragraph.styles.map(style => ({...style, start: byteOffsets[Math.max(0, style.start)]!, length: byteOffsets[Math.min(paragraph.text.length, style.end)]! - byteOffsets[Math.max(0, style.start)]!})), false, new AbortController().signal, paragraph.direction, undefined, false);
+          const styles = paragraph.styles.map(style => ({...style, start: byteOffsets[Math.max(0, style.start)]!, length: byteOffsets[Math.min(paragraph.text.length, style.end)]! - byteOffsets[Math.max(0, style.start)]!}));
+          const bidi = docxBidiText(paragraph.text, styles, false, new AbortController().signal, paragraph.direction, undefined, false)
+            ?? (bodyTextOriginOffset && !odtFonts ? docxLigatureText(paragraph.text, styles, false, new AbortController().signal) : undefined);
           const lines = new DocxCellLines(available, paragraph.lineSpacing, paragraph.paragraphFontHeight, paragraph.firstLine, paragraph.paragraphMarkMetrics, paragraph.defaultTabStop, paragraph.tabStops), spans: ReturnType<DocxCellLines["finish"]>[] = [];
           const tabWidths = new Map<number, ReturnType<typeof docxCellTabWidth>>();
           let position = 0, styleIndex = 0;
@@ -4216,7 +4218,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             runBox = undefined;
           };
           if (paragraph.shaped) {
-            drawDocxBidiLine(doc, page, paragraph.shaped, x, rowTop - 16 - paragraph.top! - offsetY, 10, textOriginOffset);
+            for (const segment of paragraph.shaped.segments ? paragraph.shaped.segments() : [{line: paragraph.shaped, left: 0}])
+              drawDocxBidiLine(doc, page, segment.line, x + segment.left, rowTop - 16 - paragraph.top! - offsetY, 10, textOriginOffset);
             emitCellComments(Infinity, (_offset, shapedX) => x + (shapedX ?? 0), styles[0]?.size, styles[0]?.bold, styles[0]?.italic, styles[0]?.fontFamily);
             draws++;
           }

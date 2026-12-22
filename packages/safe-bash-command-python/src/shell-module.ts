@@ -43,8 +43,10 @@ def _payload(args, *, shell=False, input=None, cwd=None, env=None, timeout=None,
         if not args[0]:
             raise ValueError('Command must not be empty')
         result = {'argv': args}
-    if cwd is not None and (not isinstance(cwd, str) or '\0' in cwd):
-        raise TypeError('cwd must be a canonical filesystem path')
+    if cwd is not None:
+        cwd = os.fspath(cwd)
+        if not isinstance(cwd, str) or '\0' in cwd:
+            raise TypeError('cwd must be a canonical filesystem path')
     if env is not None and (not isinstance(env, dict) or any(not isinstance(key, str) or not isinstance(value, str) or '\0' in key + value or '=' in key for key, value in env.items())):
         raise TypeError('env must map strings to strings')
     if timeout is not None and (type(timeout) not in (int, float) or not math.isfinite(timeout) or timeout <= 0):

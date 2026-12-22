@@ -70,6 +70,11 @@ resource limits, and cancellation. HLS and DASH readers use an explicit
 `resolveResource(uri)` callback for local playlist resources; the parser does not
 fetch them implicitly.
 
+WAV serialization admits PCM storage, metadata, and output buffers under
+`maxMemoryBytes` before allocating them. Temporary storage is released on success
+or failure. A shared `budget` retains the returned bytes; call
+`budget.releaseMemory(output.byteLength)` when you discard the output.
+
 HLS supports MPEG-TS and fragmented MP4 media with initialization and byte-range
 segments. Encrypted HLS and multi-variant or nested master playlists are
 unsupported. DASH supports a static single Period and selects the first

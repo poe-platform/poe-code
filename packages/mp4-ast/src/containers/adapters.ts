@@ -1010,429 +1010,490 @@ function wavDocument(header: WavHeader, samples: MediaSample[], seekable = true,
 }
 
 export function serializeWav(doc: MediaDocument, options: SerializeMediaOptions = {}, format: "wav" | "w64" = "wav"): Uint8Array {
-  if (options.audioCodec?.startsWith("pcm_") && options.audioCodec.endsWith("be")) {
-    throw new Error(`Codec ${options.audioCodec} not supported in WAVE format`);
-  }
-  const audioTrack = doc.tracks.find((t) => t.type === "audio");
-  if (options.audioCodec === "copy" && (audioTrack?.codecDescriptions[0]?.codecName.endsWith("be") ||
-    audioTrack?.codecDescriptions[0]?.codecName === "pcm_f24le")) {
-    throw new Error(`Codec ${audioTrack.codecDescriptions[0].codecName} not supported in WAVE format`);
-  }
-  if (audioTrack?.codecDescriptions[0]?.codecName === "") throw new Error("Unknown audio codec cannot be written to WAVE format");
-  const sampleRate = audioTrack?.codecDescriptions[0]?.sampleRate ?? audioTrack?.timescale ?? 44100;
-  const channels = audioTrack?.codecDescriptions[0]?.channels ?? 2;
-  let bitsPerSample = 16;
-  let formatTag = 1;
+  const budget = options.budget ?? new MediaBudgetTracker(options.limits);
+  const retained = budget.getStats().currentMemoryBytes;
+  let outputBytes = 0;
+  try {
+    budget.checkCpu();
+    if (options.audioCodec?.startsWith("pcm_") && options.audioCodec.endsWith("be")) {
+      throw new Error(`Codec ${options.audioCodec} not supported in WAVE format`);
+    }
+    const audioTrack = doc.tracks.find((t) => t.type === "audio");
+    if (options.audioCodec === "copy" && (audioTrack?.codecDescriptions[0]?.codecName.endsWith("be") ||
+      audioTrack?.codecDescriptions[0]?.codecName === "pcm_f24le")) {
+      throw new Error(`Codec ${audioTrack.codecDescriptions[0].codecName} not supported in WAVE format`);
+    }
+    if (audioTrack?.codecDescriptions[0]?.codecName === "") throw new Error("Unknown audio codec cannot be written to WAVE format");
+    const sampleRate = audioTrack?.codecDescriptions[0]?.sampleRate ?? audioTrack?.timescale ?? 44100;
+    const channels = audioTrack?.codecDescriptions[0]?.channels ?? 2;
+    let bitsPerSample = 16;
+    let formatTag = 1;
 
-  let formatBytes = options.audioCodec === "copy" ? audioTrack?.codecDescriptions[0]?.rawWavFormatBytes : undefined;
-  let factBytes = formatBytes ? audioTrack?.codecDescriptions[0]?.rawWavFactBytes : undefined;
-  let pcmBytes: Uint8Array;
-  const decodedAudio = options.audioCodec === "copy" ? undefined : audioTrack?.decodedAudio ?? (audioTrack?.samples.length &&
-    (audioTrack.codecDescriptions[0]?.codecName === "aac" ? decodeAacTrack(doc, audioTrack) :
-      audioTrack.codecDescriptions[0]?.codecName === "mp3" ? decodeMp3Track(audioTrack) :
-      audioTrack.codecDescriptions[0]?.codecName === "vorbis" ? decodeVorbisTrack(audioTrack) : undefined));
-  if (decodedAudio && (options.audioCodec === "aac" || options.audioCodec === "mp3")) {
-    const codec = options.audioCodec;
-    const encoded = encodeAudio(codec, sampleRate, decodedAudio.channelData);
-    const { packets, frameSize } = encoded;
-    const extra = codec === "aac" ? encoded.extra : undefined;
-    const channelConfiguration = extra ? (extra[1]! >>> 3) & 15 : channels;
-    if (extra && channelConfiguration === 0) throw new Error("AAC WAV encoding requires a standard AAC channel layout");
-    // ADTS keeps access-unit boundaries intact when WAV readers split the data chunk.
-    pcmBytes = concatBytes(extra ? packets.map(packet => wrapAdtsFrame(packet, sampleRate, channelConfiguration)) : packets);
-    formatBytes = new Uint8Array(extra ? 18 + extra.length : 30);
-    const format = new DataView(formatBytes.buffer);
-    format.setUint16(0, codec === "aac" ? 255 : 85, true);
-    format.setUint16(2, channels, true);
-    format.setUint32(4, sampleRate, true);
-    format.setUint32(8, Math.round(pcmBytes.length * sampleRate / (packets.length * frameSize)), true);
-    format.setUint16(12, codec === "aac" ? 768 * channels : frameSize, true);
-    if (extra) {
+    let formatBytes = options.audioCodec === "copy" ? audioTrack?.codecDescriptions[0]?.rawWavFormatBytes : undefined;
+    let factBytes = formatBytes ? audioTrack?.codecDescriptions[0]?.rawWavFactBytes : undefined;
+    let pcmBytes: Uint8Array;
+    const decodedAudio = options.audioCodec === "copy" ? undefined : audioTrack?.decodedAudio ?? (audioTrack?.samples.length &&
+      (audioTrack.codecDescriptions[0]?.codecName === "aac" ? decodeAacTrack(doc, audioTrack) :
+        audioTrack.codecDescriptions[0]?.codecName === "mp3" ? decodeMp3Track(audioTrack) :
+        audioTrack.codecDescriptions[0]?.codecName === "vorbis" ? decodeVorbisTrack(audioTrack) : undefined));
+    if (decodedAudio && (options.audioCodec === "aac" || options.audioCodec === "mp3")) {
+      const codec = options.audioCodec;
+      const encoded = encodeAudio(codec, sampleRate, decodedAudio.channelData);
+      const { packets, frameSize } = encoded;
+      const extra = codec === "aac" ? encoded.extra : undefined;
+      const channelConfiguration = extra ? (extra[1]! >>> 3) & 15 : channels;
+      if (extra && channelConfiguration === 0) throw new Error("AAC WAV encoding requires a standard AAC channel layout");
+      // ADTS keeps access-unit boundaries intact when WAV readers split the data chunk.
+      budget.allocateMemory(packets.reduce((size, packet) => size + (extra ? 2 * (packet.length + 7) : packet.length), 0));
+      pcmBytes = concatBytes(extra ? packets.map(packet => wrapAdtsFrame(packet, sampleRate, channelConfiguration)) : packets);
+      if (extra) budget.releaseMemory(pcmBytes.length);
+      budget.allocateMemory(extra ? 18 + extra.length : 30);
+      formatBytes = new Uint8Array(extra ? 18 + extra.length : 30);
+      const format = new DataView(formatBytes.buffer);
+      format.setUint16(0, codec === "aac" ? 255 : 85, true);
+      format.setUint16(2, channels, true);
+      format.setUint32(4, sampleRate, true);
+      format.setUint32(8, Math.round(pcmBytes.length * sampleRate / (packets.length * frameSize)), true);
+      format.setUint16(12, codec === "aac" ? 768 * channels : frameSize, true);
+      if (extra) {
+        format.setUint16(14, 16, true);
+        format.setUint16(16, extra.length, true);
+        formatBytes.set(extra, 18);
+      } else {
+        format.setUint16(16, 12, true);
+        format.setUint16(18, 1, true); // MPEGLAYER3_ID_MPEG
+        format.setUint32(20, 2, true); // padding is encoded in each MPEG frame
+        format.setUint16(24, packets[0]?.length ?? 0, true);
+        format.setUint16(26, 1, true);
+        format.setUint16(28, 1393, true); // LAME decoder delay
+      }
+      budget.allocateMemory(4);
+      factBytes = new Uint8Array(4);
+      new DataView(factBytes.buffer).setUint32(0, codec === "aac"
+        ? decodedAudio.channelData[0]!.length + encoded.delay : packets.length * frameSize, true);
+    } else if (decodedAudio && options.audioCodec === "g726") {
+      if (channels !== 1) throw new Error("G.726 requires mono audio");
+      if (sampleRate !== 8000) throw new Error("G.726 requires an 8000 Hz sample rate");
+      const width = Math.round((options.audioBitrate ?? 32000) / sampleRate);
+      const bits = width <= 2 ? 2 : width === 3 ? 3 : width === 4 ? 4 : 5;
+      pcmBytes = encodeG726(decodedAudio.channelData[0]!, bits, budget);
+      budget.allocateMemory(18);
+      formatBytes = new Uint8Array(18);
+      const format = new DataView(formatBytes.buffer);
+      format.setUint16(0, 0x45, true);
+      format.setUint16(2, channels, true);
+      format.setUint32(4, sampleRate, true);
+      format.setUint32(8, sampleRate * bits / 8, true);
+      format.setUint16(12, 1, true);
+      format.setUint16(14, bits, true);
+      budget.allocateMemory(4);
+      factBytes = new Uint8Array(4);
+      new DataView(factBytes.buffer).setUint32(0, decodedAudio.channelData[0]!.length, true);
+    } else if (decodedAudio && options.audioCodec === "adpcm_yamaha") {
+      budget.allocateMemory(Math.ceil(decodedAudio.channelData[0]!.length * channels / 2048) * 1024);
+      pcmBytes = encodeYamahaWav(decodedAudio.channelData);
+      budget.allocateMemory(18);
+      formatBytes = new Uint8Array(18);
+      const format = new DataView(formatBytes.buffer);
+      format.setUint16(0, 32, true);
+      format.setUint16(2, channels, true);
+      format.setUint32(4, sampleRate, true);
+      // FFmpeg advertises its default 128 kbit/s encoder rate in this header.
+      format.setUint32(8, 16000, true);
+      format.setUint16(12, 1024, true);
+      format.setUint16(14, 4, true);
+      budget.allocateMemory(4);
+      factBytes = new Uint8Array(4);
+      new DataView(factBytes.buffer).setUint32(0, decodedAudio.channelData[0]!.length, true);
+    } else if (decodedAudio && (options.audioCodec === "adpcm_ima_wav" || options.audioCodec === "adpcm_ms")) {
+      const blockAlign = options.blockSize ?? 1024;
+      if (!Number.isInteger(blockAlign) || blockAlign < 32 || blockAlign > 8192 || (blockAlign & (blockAlign - 1)) !== 0) {
+        throw new Error("Invalid block_size: expected a power of two from 32 to 8192");
+      }
+      const microsoft = options.audioCodec === "adpcm_ms";
+      if (microsoft && options.trellis) throw new Error("MS ADPCM trellis encoding is not supported");
+      const frames = microsoft ? msBlockFrames(blockAlign, channels) : imaBlockFrames(blockAlign, channels);
+      if (!microsoft) budget.allocateMemory(Math.ceil(decodedAudio.channelData[0]!.length / frames) * blockAlign);
+      pcmBytes = microsoft ? encodeMsWav(decodedAudio.channelData, blockAlign, budget)
+        : encodeImaWav(decodedAudio.channelData, blockAlign, options.trellis, budget);
+      budget.allocateMemory(microsoft ? 50 : 20);
+      formatBytes = new Uint8Array(microsoft ? 50 : 20);
+      const format = new DataView(formatBytes.buffer);
+      format.setUint16(0, microsoft ? 2 : 17, true);
+      format.setUint16(2, channels, true);
+      format.setUint32(4, sampleRate, true);
+      // Microsoft ADPCM headers report the encoder's advertised bitrate.
+      format.setUint32(8, microsoft ? Math.floor((options.audioBitrate ?? 128_000) / 8) : Math.floor(sampleRate * blockAlign / frames), true);
+      format.setUint16(12, blockAlign, true);
+      format.setUint16(14, 4, true);
+      format.setUint16(16, formatBytes.length - 18, true);
+      format.setUint16(18, frames, true);
+      if (microsoft) {
+        format.setUint16(20, msCoefficients.length, true);
+        msCoefficients.forEach(([first, second], index) => {
+          format.setInt16(22 + index * 4, first, true);
+          format.setInt16(24 + index * 4, second, true);
+        });
+      }
+      budget.allocateMemory(4);
+      factBytes = new Uint8Array(4);
+      new DataView(factBytes.buffer).setUint32(0, Math.max(1, decodedAudio.channelData[0]!.length), true);
+    } else if (formatBytes) {
+      budget.allocateMemory(audioTrack!.samples.reduce((size, sample) => size + sample.data.length, 0));
+      pcmBytes = concatBytes(audioTrack!.samples.map(s => s.data));
+
+      const fmt = new DataView(formatBytes.buffer, formatBytes.byteOffset, formatBytes.byteLength);
+      if (formatBytes.length >= 40 && fmt.getUint16(0, true) === 0xfffe && fmt.getUint32(24, true) === 1 &&
+          fmt.getUint16(18, true) <= fmt.getUint16(14, true)) {
+        // The codec width comes from valid bits, but copied packets retain their storage alignment.
+        const validBits = fmt.getUint16(18, true) || fmt.getUint16(14, true);
+        bitsPerSample = Math.ceil(validBits / 8) * 8;
+        const mask = fmt.getUint32(20, true);
+        const extensible = channels > 2 || sampleRate > 48000 || bitsPerSample > 16 ||
+          (mask !== 0 && mask !== (channels === 1 ? 4 : 3));
+        budget.allocateMemory(extensible ? 40 : 16);
+        formatBytes = new Uint8Array(formatBytes.subarray(0, extensible ? 40 : 16));
+        const output = new DataView(formatBytes.buffer);
+        output.setUint16(0, extensible ? 0xfffe : 1, true);
+        output.setUint16(14, bitsPerSample, true);
+        if (extensible) output.setUint16(18, bitsPerSample, true);
+      }
+      if (fmt.getUint16(0, true) === 85 && fmt.getUint32(8, true) === 0 && pcmBytes.length >= 4) {
+        // WAV demuxing obtains a missing MP3 rate from the MPEG frame header.
+        const header = new DataView(pcmBytes.buffer, pcmBytes.byteOffset, 4).getUint32(0);
+        const { bitrate } = mpegFrame(header, 0, pcmBytes.length).fields;
+        if (typeof bitrate === "number") {
+          budget.allocateMemory(formatBytes.length);
+          formatBytes = new Uint8Array(formatBytes);
+          new DataView(formatBytes.buffer).setUint32(8, bitrate / 8, true);
+        }
+      }
+    } else if (options.audioCodec === "copy" && audioTrack?.codecDescriptions[0]?.codecName === "aac") {
+      const description = audioTrack.codecDescriptions[0];
+      const extra = description.esds?.decoderSpecificInfo ?? description.extraData ?? new Uint8Array();
+      budget.allocateMemory(audioTrack.samples.reduce((size, sample) => size + sample.data.length, 0));
+      pcmBytes = concatBytes(audioTrack.samples.map(sample => sample.data));
+      const frames = Math.round(audioTrack.samples.reduce((sum, sample) => sum + sample.duration, 0) * sampleRate / audioTrack.timescale);
+      const bitrate = description.esds?.avgBitrate ?? (frames ? pcmBytes.length * 8 * sampleRate / frames : 0);
+      budget.allocateMemory(18 + extra.length + extra.length % 2);
+      formatBytes = new Uint8Array(18 + extra.length + extra.length % 2);
+      const format = new DataView(formatBytes.buffer);
+      format.setUint16(0, 0xff, true);
+      format.setUint16(2, channels, true);
+      format.setUint32(4, sampleRate, true);
+      format.setUint32(8, Math.floor(bitrate / 8), true);
+      format.setUint16(12, 768 * channels, true);
       format.setUint16(14, 16, true);
       format.setUint16(16, extra.length, true);
       formatBytes.set(extra, 18);
-    } else {
-      format.setUint16(16, 12, true);
-      format.setUint16(18, 1, true); // MPEGLAYER3_ID_MPEG
-      format.setUint32(20, 2, true); // padding is encoded in each MPEG frame
-      format.setUint16(24, packets[0]?.length ?? 0, true);
-      format.setUint16(26, 1, true);
-      format.setUint16(28, 1393, true); // LAME decoder delay
-    }
-    factBytes = new Uint8Array(4);
-    new DataView(factBytes.buffer).setUint32(0, codec === "aac"
-      ? decodedAudio.channelData[0]!.length + encoded.delay : packets.length * frameSize, true);
-  } else if (decodedAudio && options.audioCodec === "g726") {
-    if (channels !== 1) throw new Error("G.726 requires mono audio");
-    if (sampleRate !== 8000) throw new Error("G.726 requires an 8000 Hz sample rate");
-    const width = Math.round((options.audioBitrate ?? 32000) / sampleRate);
-    const bits = width <= 2 ? 2 : width === 3 ? 3 : width === 4 ? 4 : 5;
-    pcmBytes = encodeG726(decodedAudio.channelData[0]!, bits, options.budget ?? new MediaBudgetTracker());
-    formatBytes = new Uint8Array(18);
-    const format = new DataView(formatBytes.buffer);
-    format.setUint16(0, 0x45, true);
-    format.setUint16(2, channels, true);
-    format.setUint32(4, sampleRate, true);
-    format.setUint32(8, sampleRate * bits / 8, true);
-    format.setUint16(12, 1, true);
-    format.setUint16(14, bits, true);
-    factBytes = new Uint8Array(4);
-    new DataView(factBytes.buffer).setUint32(0, decodedAudio.channelData[0]!.length, true);
-  } else if (decodedAudio && options.audioCodec === "adpcm_yamaha") {
-    pcmBytes = encodeYamahaWav(decodedAudio.channelData);
-    formatBytes = new Uint8Array(18);
-    const format = new DataView(formatBytes.buffer);
-    format.setUint16(0, 32, true);
-    format.setUint16(2, channels, true);
-    format.setUint32(4, sampleRate, true);
-    // FFmpeg advertises its default 128 kbit/s encoder rate in this header.
-    format.setUint32(8, 16000, true);
-    format.setUint16(12, 1024, true);
-    format.setUint16(14, 4, true);
-    factBytes = new Uint8Array(4);
-    new DataView(factBytes.buffer).setUint32(0, decodedAudio.channelData[0]!.length, true);
-  } else if (decodedAudio && (options.audioCodec === "adpcm_ima_wav" || options.audioCodec === "adpcm_ms")) {
-    const blockAlign = options.blockSize ?? 1024;
-    if (!Number.isInteger(blockAlign) || blockAlign < 32 || blockAlign > 8192 || (blockAlign & (blockAlign - 1)) !== 0) {
-      throw new Error("Invalid block_size: expected a power of two from 32 to 8192");
-    }
-    const microsoft = options.audioCodec === "adpcm_ms";
-    if (microsoft && options.trellis) throw new Error("MS ADPCM trellis encoding is not supported");
-    const frames = microsoft ? msBlockFrames(blockAlign, channels) : imaBlockFrames(blockAlign, channels);
-    pcmBytes = microsoft ? encodeMsWav(decodedAudio.channelData, blockAlign, options.budget)
-      : encodeImaWav(decodedAudio.channelData, blockAlign, options.trellis, options.budget);
-    formatBytes = new Uint8Array(microsoft ? 50 : 20);
-    const format = new DataView(formatBytes.buffer);
-    format.setUint16(0, microsoft ? 2 : 17, true);
-    format.setUint16(2, channels, true);
-    format.setUint32(4, sampleRate, true);
-    // Microsoft ADPCM headers report the encoder's advertised bitrate.
-    format.setUint32(8, microsoft ? Math.floor((options.audioBitrate ?? 128_000) / 8) : Math.floor(sampleRate * blockAlign / frames), true);
-    format.setUint16(12, blockAlign, true);
-    format.setUint16(14, 4, true);
-    format.setUint16(16, formatBytes.length - 18, true);
-    format.setUint16(18, frames, true);
-    if (microsoft) {
-      format.setUint16(20, msCoefficients.length, true);
-      msCoefficients.forEach(([first, second], index) => {
-        format.setInt16(22 + index * 4, first, true);
-        format.setInt16(24 + index * 4, second, true);
-      });
-    }
-    factBytes = new Uint8Array(4);
-    new DataView(factBytes.buffer).setUint32(0, Math.max(1, decodedAudio.channelData[0]!.length), true);
-  } else if (formatBytes) {
-    pcmBytes = concatBytes(audioTrack!.samples.map(s => s.data));
-
-    const fmt = new DataView(formatBytes.buffer, formatBytes.byteOffset, formatBytes.byteLength);
-    if (formatBytes.length >= 40 && fmt.getUint16(0, true) === 0xfffe && fmt.getUint32(24, true) === 1 &&
-        fmt.getUint16(18, true) <= fmt.getUint16(14, true)) {
-      // The codec width comes from valid bits, but copied packets retain their storage alignment.
-      const validBits = fmt.getUint16(18, true) || fmt.getUint16(14, true);
-      bitsPerSample = Math.ceil(validBits / 8) * 8;
-      const mask = fmt.getUint32(20, true);
-      const extensible = channels > 2 || sampleRate > 48000 || bitsPerSample > 16 ||
-        (mask !== 0 && mask !== (channels === 1 ? 4 : 3));
-      formatBytes = new Uint8Array(formatBytes.subarray(0, extensible ? 40 : 16));
-      const output = new DataView(formatBytes.buffer);
-      output.setUint16(0, extensible ? 0xfffe : 1, true);
-      output.setUint16(14, bitsPerSample, true);
-      if (extensible) output.setUint16(18, bitsPerSample, true);
-    }
-    if (fmt.getUint16(0, true) === 85 && fmt.getUint32(8, true) === 0 && pcmBytes.length >= 4) {
-      // WAV demuxing obtains a missing MP3 rate from the MPEG frame header.
-      const header = new DataView(pcmBytes.buffer, pcmBytes.byteOffset, 4).getUint32(0);
-      const { bitrate } = mpegFrame(header, 0, pcmBytes.length).fields;
-      if (typeof bitrate === "number") {
-        formatBytes = new Uint8Array(formatBytes);
-        new DataView(formatBytes.buffer).setUint32(8, bitrate / 8, true);
+      budget.allocateMemory(4);
+      factBytes = new Uint8Array(4);
+      new DataView(factBytes.buffer).setUint32(0, frames, true);
+    } else if (decodedAudio) {
+      switch (options.audioCodec) {
+        case "pcm_u8": bitsPerSample = 8; break;
+        case "pcm_mulaw": bitsPerSample = 8; formatTag = 7; break;
+        case "pcm_alaw": bitsPerSample = 8; formatTag = 6; break;
+        case "pcm_s24le": bitsPerSample = 24; break;
+        case "pcm_s32le": bitsPerSample = 32; break;
+        case "pcm_f32le": bitsPerSample = 32; formatTag = 3; break;
+        case "pcm_s64le": bitsPerSample = 64; break;
+        case "pcm_f64le": bitsPerSample = 64; formatTag = 3; break;
       }
-    }
-  } else if (options.audioCodec === "copy" && audioTrack?.codecDescriptions[0]?.codecName === "aac") {
-    const description = audioTrack.codecDescriptions[0];
-    const extra = description.esds?.decoderSpecificInfo ?? description.extraData ?? new Uint8Array();
-    pcmBytes = concatBytes(audioTrack.samples.map(sample => sample.data));
-    const frames = Math.round(audioTrack.samples.reduce((sum, sample) => sum + sample.duration, 0) * sampleRate / audioTrack.timescale);
-    const bitrate = description.esds?.avgBitrate ?? (frames ? pcmBytes.length * 8 * sampleRate / frames : 0);
-    formatBytes = new Uint8Array(18 + extra.length + extra.length % 2);
-    const format = new DataView(formatBytes.buffer);
-    format.setUint16(0, 0xff, true);
-    format.setUint16(2, channels, true);
-    format.setUint32(4, sampleRate, true);
-    format.setUint32(8, Math.floor(bitrate / 8), true);
-    format.setUint16(12, 768 * channels, true);
-    format.setUint16(14, 16, true);
-    format.setUint16(16, extra.length, true);
-    formatBytes.set(extra, 18);
-    factBytes = new Uint8Array(4);
-    new DataView(factBytes.buffer).setUint32(0, frames, true);
-  } else if (decodedAudio) {
-    switch (options.audioCodec) {
-      case "pcm_u8": bitsPerSample = 8; break;
-      case "pcm_mulaw": bitsPerSample = 8; formatTag = 7; break;
-      case "pcm_alaw": bitsPerSample = 8; formatTag = 6; break;
-      case "pcm_s24le": bitsPerSample = 24; break;
-      case "pcm_s32le": bitsPerSample = 32; break;
-      case "pcm_f32le": bitsPerSample = 32; formatTag = 3; break;
-      case "pcm_s64le": bitsPerSample = 64; break;
-      case "pcm_f64le": bitsPerSample = 64; formatTag = 3; break;
-    }
-    const chData = decodedAudio.channelData;
-    const numSamples = chData[0]?.length ?? Math.round(doc.durationSeconds * sampleRate);
-    const bytesPerSample = bitsPerSample >>> 3;
-    // Integer PCM and lossless audio narrowing discard low bits; floating-point sources round.
-    const source = audioTrack?.codecDescriptions[0];
-    // G.711 decodes to PCM16 despite its 8-bit compressed storage width.
-    const truncate = formatTag === 1 && ((source?.codecName === "pcm_alaw" || source?.codecName === "pcm_mulaw") ? bitsPerSample < 16
-      : (source?.codecName === "flac" || source?.codecName === "alac" || source?.codecName.startsWith("pcm_s")) &&
-        (source.bitsPerSample ?? 0) > bitsPerSample);
-    // PCM8 rounds directly; companded audio and PCM24 use PCM16/PCM32 precision.
-    const scale = 2 ** ((bitsPerSample === 8 && formatTag !== 1 ? 16 : bitsPerSample === 24 ? 32 : bitsPerSample) - 1);
-    pcmBytes = new Uint8Array(numSamples * channels * bytesPerSample);
-    const pView = new DataView(pcmBytes.buffer);
-    for (let i = 0; i < numSamples; i++) {
-      for (let c = 0; c < channels; c++) {
-        const offset = (i * channels + c) * bytesPerSample;
-        if (formatTag === 3) {
-          if (bitsPerSample === 64) pView.setFloat64(offset, chData[c]?.[i] ?? 0, true);
-          else pView.setFloat32(offset, chData[c]?.[i] ?? 0, true);
-          continue;
+      const chData = decodedAudio.channelData;
+      const numSamples = chData[0]?.length ?? Math.round(doc.durationSeconds * sampleRate);
+      const bytesPerSample = bitsPerSample >>> 3;
+      // Integer PCM and lossless audio narrowing discard low bits; floating-point sources round.
+      const source = audioTrack?.codecDescriptions[0];
+      // G.711 decodes to PCM16 despite its 8-bit compressed storage width.
+      const truncate = formatTag === 1 && ((source?.codecName === "pcm_alaw" || source?.codecName === "pcm_mulaw") ? bitsPerSample < 16
+        : (source?.codecName === "flac" || source?.codecName === "alac" || source?.codecName.startsWith("pcm_s")) &&
+          (source.bitsPerSample ?? 0) > bitsPerSample);
+      // PCM8 rounds directly; companded audio and PCM24 use PCM16/PCM32 precision.
+      const scale = 2 ** ((bitsPerSample === 8 && formatTag !== 1 ? 16 : bitsPerSample === 24 ? 32 : bitsPerSample) - 1);
+      budget.allocateMemory(numSamples * channels * bytesPerSample);
+      pcmBytes = new Uint8Array(numSamples * channels * bytesPerSample);
+      const pView = new DataView(pcmBytes.buffer);
+      for (let i = 0; i < numSamples; i++) {
+        if (i % 4096 === 0) budget.checkCpu();
+        for (let c = 0; c < channels; c++) {
+          const offset = (i * channels + c) * bytesPerSample;
+          if (formatTag === 3) {
+            if (bitsPerSample === 64) pView.setFloat64(offset, chData[c]?.[i] ?? 0, true);
+            else pView.setFloat32(offset, chData[c]?.[i] ?? 0, true);
+            continue;
+          }
+          const value = chData[c]?.[i] ?? 0;
+          const val = Math.max(-1, Math.min(1, value));
+          const scaled = (bitsPerSample === 16 ? Number.isFinite(value) ? value : 0 : val) * scale;
+          const lower = Math.floor(scaled);
+          // FFmpeg rounds halfway PCM values to the nearest even integer.
+          let rounded = scaled - lower === 0.5 ? lower + Math.abs(lower % 2) : Math.round(scaled);
+          if (bitsPerSample === 16) {
+            // FFmpeg x86_64 lrint returns INT64_MIN on overflow, then narrows
+            // to int32 before clipping to PCM16, just like the raw PCM encoder.
+            rounded = rounded >= 2 ** 63 || rounded < -(2 ** 63) ? 0 : rounded | 0;
+          }
+          const sample = Math.max(-scale, Math.min(scale - 1, truncate ? lower : rounded));
+          if (formatTag === 6 || formatTag === 7) pcmBytes[offset] = (formatTag === 7 ? mulawTable : alawTable)[(sample & 65535) >> 2]!;
+          else if (bitsPerSample === 64) pView.setBigInt64(offset, val >= 1 ? (1n << 63n) - 1n : BigInt(sample), true);
+          else if (bitsPerSample === 8) pView.setUint8(offset, (sample | 0) + 128);
+          else if (bitsPerSample === 16) pView.setInt16(offset, sample, true);
+          else if (bitsPerSample === 24) {
+            pcmBytes[offset] = (sample >> 8) & 255;
+            pcmBytes[offset + 1] = (sample >> 16) & 255;
+            pcmBytes[offset + 2] = (sample >> 24) & 255;
+          } else pView.setInt32(offset, sample, true);
         }
-        const value = chData[c]?.[i] ?? 0;
-        const val = Math.max(-1, Math.min(1, value));
-        const scaled = (bitsPerSample === 16 ? Number.isFinite(value) ? value : 0 : val) * scale;
-        const lower = Math.floor(scaled);
-        // FFmpeg rounds halfway PCM values to the nearest even integer.
-        let rounded = scaled - lower === 0.5 ? lower + Math.abs(lower % 2) : Math.round(scaled);
-        if (bitsPerSample === 16) {
-          // FFmpeg x86_64 lrint returns INT64_MIN on overflow, then narrows
-          // to int32 before clipping to PCM16, just like the raw PCM encoder.
-          rounded = rounded >= 2 ** 63 || rounded < -(2 ** 63) ? 0 : rounded | 0;
-        }
-        const sample = Math.max(-scale, Math.min(scale - 1, truncate ? lower : rounded));
-        if (formatTag === 6 || formatTag === 7) pcmBytes[offset] = (formatTag === 7 ? mulawTable : alawTable)[(sample & 65535) >> 2]!;
-        else if (bitsPerSample === 64) pView.setBigInt64(offset, val >= 1 ? (1n << 63n) - 1n : BigInt(sample), true);
-        else if (bitsPerSample === 8) pView.setUint8(offset, (sample | 0) + 128);
-        else if (bitsPerSample === 16) pView.setInt16(offset, sample, true);
-        else if (bitsPerSample === 24) {
-          pcmBytes[offset] = (sample >> 8) & 255;
-          pcmBytes[offset + 1] = (sample >> 16) & 255;
-          pcmBytes[offset + 2] = (sample >> 24) & 255;
-        } else pView.setInt32(offset, sample, true);
       }
-    }
-  } else if (
-    options.audioCodec !== "aac" && options.audioCodec !== "mp3" && options.audioCodec !== "adpcm_ima_wav" && options.audioCodec !== "adpcm_ms" && options.audioCodec !== "adpcm_yamaha" && options.audioCodec !== "g726" &&
-    audioTrack &&
-    audioTrack.codecDescriptions[0]?.codecName.startsWith("pcm_")
-  ) {
-    pcmBytes = concatBytes(audioTrack.samples.map((s) => s.data));
-    bitsPerSample = audioTrack.codecDescriptions[0]!.bitsPerSample ?? 16;
-    const codec = audioTrack.codecDescriptions[0]!.codecName;
-    formatTag = codec === "pcm_mulaw" ? 7 : codec === "pcm_alaw" ? 6 : codec.startsWith("pcm_f") ? 3 : 1;
-  } else {
-    throw new Error("WAV encoding requires decoded PCM audio");
-  }
-
-  if (options.writeHeader === false) return pcmBytes;
-
-  // Count the packets actually written, including any encoded block padding.
-  // Raw AAC WAV has no per-packet timing; Wave64 data sizes include alignment padding.
-  if (options.audioCodec === "copy" && format === "wav" && doc.containerFormat !== "w64" &&
-      audioTrack?.codecDescriptions[0]?.codecName !== "aac" && factBytes && factBytes.length >= 4 &&
-      audioTrack!.samples.every(sample => sample.duration > 0)) {
-    const frames = Math.round(audioTrack!.samples.reduce((sum, sample) => sum + sample.duration, 0) * sampleRate / audioTrack!.timescale);
-    factBytes = new Uint8Array(factBytes);
-    const fact = new DataView(factBytes.buffer);
-    fact.setUint32(0, frames, true);
-  }
-
-  if (!factBytes && (formatTag === 3 || formatTag === 6 || formatTag === 7)) {
-    const frames = pcmBytes.length / (channels * (bitsPerSample >>> 3));
-    factBytes = new Uint8Array(format === "w64" ? 8 : 4);
-    const fact = new DataView(factBytes.buffer);
-    if (format === "w64") fact.setBigUint64(0, BigInt(frames), true);
-    else fact.setUint32(0, frames, true);
-  }
-
-  // FFmpeg's default layouts from 2.1 through 7.1; explicit masks take precedence.
-  const channelMask = audioTrack?.decodedAudio?.channelMask ?? (decodedAudio ? decodedAudio.channelMask : undefined) ??
-    [0xb, 0x107, 0x37, 0x3f, 0x70f, 0x63f][channels - 3];
-  const extensible = (channelMask !== undefined && channelMask !== (channels === 1 ? 4 : 3)) ||
-    channels > 2 || sampleRate > 48000 ||
-    (formatTag === 1 && bitsPerSample > 16);
-  const fmtSize = formatBytes?.length ?? (extensible ? 40 : formatTag === 3 || formatTag === 6 || formatTag === 7 ? 18 : 16);
-  const wave64 = format === "w64";
-  const writePeak = !wave64 && options.writePeak !== undefined && options.writePeak !== "off";
-  const peakOnly = writePeak && options.writePeak === "only";
-  const pcmFormat = formatBytes ? new DataView(formatBytes.buffer, formatBytes.byteOffset, formatBytes.byteLength) : undefined;
-  if (writePeak && ((pcmFormat?.getUint16(0, true) ?? formatTag) !== 1 ||
-    (pcmFormat?.getUint16(14, true) ?? bitsPerSample) !== 16)) {
-    throw new Error("Peak envelope requires 16-bit PCM audio");
-  }
-  const peakBlockSize = options.peakBlockSize ?? 256;
-  const peakFormat = options.peakFormat ?? 2;
-  const peakPpv = options.peakPpv ?? 2;
-  for (const [name, value, min, max] of [
-    ["peak_block_size", peakBlockSize, 0, 65536],
-    ["peak_format", peakFormat, 1, 2],
-    ["peak_ppv", peakPpv, 1, 2]
-  ] as const) {
-    if (!Number.isInteger(value) || value < min || value > max) {
-      throw new Error(`Invalid ${name}: expected an integer from ${min} to ${max}`);
-    }
-  }
-  const frames = pcmBytes.length / (channels * 2);
-  // FFmpeg emits the envelope only after at least one complete block.
-  const peakFrames = writePeak && peakBlockSize > 0 && frames >= peakBlockSize ? Math.ceil(frames / peakBlockSize) : 0;
-  const peakSize = peakFrames ? 120 + peakFrames * channels * peakFormat * peakPpv : 0;
-  const alignment = wave64 ? 8 : 2;
-  const pad = (size: number) => (alignment - size % alignment) % alignment;
-  const fmtPadding = pad(fmtSize);
-  const factSize = factBytes ? (wave64 ? 24 : 8) + factBytes.length + pad(factBytes.length) : 0;
-  const padding = pad(pcmBytes.byteLength);
-  const tags = options.metadata ?? doc.metadata;
-  const info = wave64 || peakOnly ? [] : [
-    ...Object.entries(wavInfoTags).map(([id, key]) => [id, tags[key]] as const),
-    ["ITCH", tags.custom?.encoded_by] as const
-  ].filter((entry): entry is readonly [string, string] => !!entry[1])
-    .map(([id, value]) => ({ id, bytes: new TextEncoder().encode(value + "\0") }));
-  const infoSize = info.length ? 4 + info.reduce((size, entry) => size + 8 + entry.bytes.length + pad(entry.bytes.length), 0) : 0;
-  const history = !wave64 && options.writeBext && tags.custom?.coding_history !== undefined
-    ? new TextEncoder().encode(tags.custom.coding_history + "\0") : new Uint8Array();
-  const bextSize = !wave64 && options.writeBext ? 602 + history.length : 0;
-  const reserveDs64 = !wave64 && (options.rf64 === "always" || options.rf64 === "auto");
-  const size = (infoSize ? 8 + infoSize : 0) + (reserveDs64 ? 36 : 0) + (bextSize ? 8 + bextSize + pad(bextSize) : 0) +
-    (peakOnly ? 12 : (wave64 ? 88 : 28) + fmtSize + fmtPadding + factSize + pcmBytes.byteLength + padding) +
-    (peakSize ? 8 + peakSize + pad(peakSize) : 0);
-  const rf64 = reserveDs64 && (options.rf64 === "always" || size - 8 > 0xffffffff);
-  options.budget?.checkOutputBytes(size);
-  const writer = new BinaryWriter(size);
-  const chunk = (id: string, length: number) => {
-    if (wave64) {
-      writer.writeBytes(wave64Guid(id));
-      writer.writeU32LE((length + 24) >>> 0);
-      writer.writeU32LE(Math.floor((length + 24) / 2 ** 32));
+    } else if (
+      options.audioCodec !== "aac" && options.audioCodec !== "mp3" && options.audioCodec !== "adpcm_ima_wav" && options.audioCodec !== "adpcm_ms" && options.audioCodec !== "adpcm_yamaha" && options.audioCodec !== "g726" &&
+      audioTrack &&
+      audioTrack.codecDescriptions[0]?.codecName.startsWith("pcm_")
+    ) {
+      budget.allocateMemory(audioTrack.samples.reduce((size, sample) => size + sample.data.length, 0));
+      pcmBytes = concatBytes(audioTrack.samples.map((s) => s.data));
+      bitsPerSample = audioTrack.codecDescriptions[0]!.bitsPerSample ?? 16;
+      const codec = audioTrack.codecDescriptions[0]!.codecName;
+      formatTag = codec === "pcm_mulaw" ? 7 : codec === "pcm_alaw" ? 6 : codec.startsWith("pcm_f") ? 3 : 1;
     } else {
-      writer.writeFourCC(id);
-      writer.writeU32LE(length);
+      throw new Error("WAV encoding requires decoded PCM audio");
     }
-  };
-  if (wave64) {
-    chunk("riff", size - 24);
-    writer.writeBytes(wave64Guid("wave"));
-  } else {
-    writer.writeFourCC(rf64 ? "RF64" : "RIFF");
-    writer.writeU32LE(rf64 || options.seekable === false ? 0xffffffff : size - 8);
-    writer.writeFourCC("WAVE");
-    if (reserveDs64) {
-      chunk(rf64 ? "ds64" : "JUNK", 28);
-      const ds64 = new Uint8Array(28);
-      if (rf64) {
-        const view = new DataView(ds64.buffer);
-        const frames = factBytes && factBytes.length >= 4
-          ? new DataView(factBytes.buffer, factBytes.byteOffset, factBytes.byteLength).getUint32(0, true)
-          : Math.round((audioTrack?.duration ?? 0) * sampleRate / (audioTrack?.timescale ?? sampleRate));
-        view.setBigUint64(0, BigInt(size - 8), true);
-        view.setBigUint64(8, BigInt(pcmBytes.byteLength), true);
-        view.setBigUint64(16, BigInt(frames), true);
-      }
-      writer.writeBytes(ds64);
+
+    if (options.writeHeader === false) {
+      budget.checkOutputBytes(pcmBytes.length);
+      budget.checkCpu();
+      outputBytes = pcmBytes.length;
+      return pcmBytes;
     }
-  }
-  if (!peakOnly) {
-    chunk("fmt ", fmtSize);
-    if (formatBytes) {
-      writer.writeBytes(formatBytes);
-    } else {
-      writer.writeU16LE(extensible ? 0xfffe : formatTag);
-      writer.writeU16LE(channels);
-      writer.writeU32LE(sampleRate);
-      writer.writeU32LE(sampleRate * channels * (bitsPerSample >>> 3));
-      writer.writeU16LE(channels * (bitsPerSample >>> 3));
-      writer.writeU16LE(bitsPerSample);
-      if (!extensible && (formatTag === 3 || formatTag === 6 || formatTag === 7)) writer.writeU16LE(0);
-      if (extensible) {
-        writer.writeU16LE(22);
-        writer.writeU16LE(bitsPerSample);
-        writer.writeU32LE(channelMask ?? (channels === 1 ? 4 : channels === 2 ? 3 : 0));
-        writer.writeU32LE(formatTag);
-        writer.writeBytes(Uint8Array.of(0, 0, 0x10, 0, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71));
-      }
+
+    // Count the packets actually written, including any encoded block padding.
+    // Raw AAC WAV has no per-packet timing; Wave64 data sizes include alignment padding.
+    if (options.audioCodec === "copy" && format === "wav" && doc.containerFormat !== "w64" &&
+        audioTrack?.codecDescriptions[0]?.codecName !== "aac" && factBytes && factBytes.length >= 4 &&
+        audioTrack!.samples.every(sample => sample.duration > 0)) {
+      const frames = Math.round(audioTrack!.samples.reduce((sum, sample) => sum + sample.duration, 0) * sampleRate / audioTrack!.timescale);
+      budget.allocateMemory(factBytes.length);
+      factBytes = new Uint8Array(factBytes);
+      const fact = new DataView(factBytes.buffer);
+      fact.setUint32(0, frames, true);
     }
-    if (fmtPadding) writer.writeBytes(new Uint8Array(fmtPadding));
-    if (factBytes) {
-      chunk("fact", factBytes.length);
-      writer.writeBytes(factBytes);
-      if (pad(factBytes.length)) writer.writeBytes(new Uint8Array(pad(factBytes.length)));
+
+    if (!factBytes && (formatTag === 3 || formatTag === 6 || formatTag === 7)) {
+      const frames = pcmBytes.length / (channels * (bitsPerSample >>> 3));
+      budget.allocateMemory(format === "w64" ? 8 : 4);
+      factBytes = new Uint8Array(format === "w64" ? 8 : 4);
+      const fact = new DataView(factBytes.buffer);
+      if (format === "w64") fact.setBigUint64(0, BigInt(frames), true);
+      else fact.setUint32(0, frames, true);
     }
-  }
-  if (infoSize) {
-    chunk("LIST", infoSize);
-    writer.writeFourCC("INFO");
-    for (const { id, bytes } of info) {
-      chunk(id, bytes.length);
-      writer.writeBytes(bytes);
-      if (pad(bytes.length)) writer.writeBytes(new Uint8Array(pad(bytes.length)));
+
+    // FFmpeg's default layouts from 2.1 through 7.1; explicit masks take precedence.
+    const channelMask = audioTrack?.decodedAudio?.channelMask ?? (decodedAudio ? decodedAudio.channelMask : undefined) ??
+      [0xb, 0x107, 0x37, 0x3f, 0x70f, 0x63f][channels - 3];
+    const extensible = (channelMask !== undefined && channelMask !== (channels === 1 ? 4 : 3)) ||
+      channels > 2 || sampleRate > 48000 ||
+      (formatTag === 1 && bitsPerSample > 16);
+    const fmtSize = formatBytes?.length ?? (extensible ? 40 : formatTag === 3 || formatTag === 6 || formatTag === 7 ? 18 : 16);
+    const wave64 = format === "w64";
+    const writePeak = !wave64 && options.writePeak !== undefined && options.writePeak !== "off";
+    const peakOnly = writePeak && options.writePeak === "only";
+    const pcmFormat = formatBytes ? new DataView(formatBytes.buffer, formatBytes.byteOffset, formatBytes.byteLength) : undefined;
+    if (writePeak && ((pcmFormat?.getUint16(0, true) ?? formatTag) !== 1 ||
+      (pcmFormat?.getUint16(14, true) ?? bitsPerSample) !== 16)) {
+      throw new Error("Peak envelope requires 16-bit PCM audio");
     }
-  }
-  if (bextSize) {
-    chunk("bext", bextSize);
-    const bext = new Uint8Array(602);
-    for (const [key, offset, length] of [
-      ["description", 0, 256], ["originator", 256, 32], ["originator_reference", 288, 32],
-      ["origination_date", 320, 10], ["origination_time", 330, 8]
+    const peakBlockSize = options.peakBlockSize ?? 256;
+    const peakFormat = options.peakFormat ?? 2;
+    const peakPpv = options.peakPpv ?? 2;
+    for (const [name, value, min, max] of [
+      ["peak_block_size", peakBlockSize, 0, 65536],
+      ["peak_format", peakFormat, 1, 2],
+      ["peak_ppv", peakPpv, 1, 2]
     ] as const) {
-      const value = key === "description" ? tags.description : tags.custom?.[key];
-      if (value !== undefined) new TextEncoder().encodeInto(value, bext.subarray(offset, offset + length));
-    }
-    const view = new DataView(bext.buffer);
-    view.setBigUint64(338, BigInt(tags.custom?.time_reference || "0"), true);
-    view.setUint16(346, 1, true);
-    writer.writeBytes(bext);
-    writer.writeBytes(history);
-    if (pad(bextSize)) writer.writeBytes(new Uint8Array(pad(bextSize)));
-  }
-  if (!peakOnly) {
-    // Native FFmpeg counts Wave64 alignment bytes as part of the data payload.
-    chunk("data", rf64 || (!wave64 && options.seekable === false) ? 0xffffffff : pcmBytes.byteLength + (wave64 ? padding : 0));
-    writer.writeBytes(pcmBytes);
-    if (padding) writer.writeBytes(new Uint8Array(padding));
-  }
-  if (peakSize) {
-    chunk("levl", peakSize);
-    for (const value of [1, peakFormat, peakPpv, peakBlockSize, channels, peakFrames, 0xffffffff, 128]) writer.writeU32LE(value);
-    const timestamp = new Uint8Array(28);
-    if (!options.bitexact) {
-      const now = new Date();
-      timestamp.set(new TextEncoder().encode([
-        now.getFullYear(), now.getMonth() + 1, now.getDate(), now.getHours(), now.getMinutes(), now.getSeconds()
-      ].map((value, index) => String(value).padStart(index === 0 ? 4 : 2, "0")).join(":") + ":" + String(now.getMilliseconds()).padStart(3, "0")));
-    }
-    writer.writeBytes(timestamp);
-    writer.writeBytes(new Uint8Array(60));
-    const pcm = new DataView(pcmBytes.buffer, pcmBytes.byteOffset, pcmBytes.byteLength);
-    for (let block = 0; block < peakFrames; block++) {
-      for (let channel = 0; channel < channels; channel++) {
-        let positive = 0, negative = 0;
-        for (let frame = block * peakBlockSize; frame < Math.min(frames, (block + 1) * peakBlockSize); frame++) {
-          const sample = pcm.getInt16((frame * channels + channel) * 2, true);
-          positive = Math.max(positive, sample);
-          negative = Math.min(negative, sample);
-        }
-        if (peakPpv === 1) positive = Math.max(positive, negative === -32768 ? -32768 : -negative);
-        if (peakFormat === 1) {
-          writer.writeU8(positive >>> 8);
-          if (peakPpv === 2) writer.writeU8(-negative >>> 8);
-        } else {
-          writer.writeU16LE(positive);
-          if (peakPpv === 2) writer.writeU16LE(-negative);
-        }
+      if (!Number.isInteger(value) || value < min || value > max) {
+        throw new Error(`Invalid ${name}: expected an integer from ${min} to ${max}`);
       }
     }
-    if (pad(peakSize)) writer.writeBytes(new Uint8Array(pad(peakSize)));
+    const frames = pcmBytes.length / (channels * 2);
+    // FFmpeg emits the envelope only after at least one complete block.
+    const peakFrames = writePeak && peakBlockSize > 0 && frames >= peakBlockSize ? Math.ceil(frames / peakBlockSize) : 0;
+    const peakSize = peakFrames ? 120 + peakFrames * channels * peakFormat * peakPpv : 0;
+    const alignment = wave64 ? 8 : 2;
+    const pad = (size: number) => (alignment - size % alignment) % alignment;
+    const fmtPadding = pad(fmtSize);
+    const factSize = factBytes ? (wave64 ? 24 : 8) + factBytes.length + pad(factBytes.length) : 0;
+    const padding = pad(pcmBytes.byteLength);
+    const tags = options.metadata ?? doc.metadata;
+    const encodeMetadata = (value: string) => {
+      let size = 1; // Trailing NUL.
+      for (const character of value) {
+        const code = character.codePointAt(0)!;
+        size += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
+      }
+      budget.allocateMemory(size);
+      return new TextEncoder().encode(value + "\0");
+    };
+    const info = wave64 || peakOnly ? [] : [
+      ...Object.entries(wavInfoTags).map(([id, key]) => [id, tags[key]] as const),
+      ["ITCH", tags.custom?.encoded_by] as const
+    ].filter((entry): entry is readonly [string, string] => !!entry[1])
+      .map(([id, value]) => ({ id, bytes: encodeMetadata(value) }));
+    const infoSize = info.length ? 4 + info.reduce((size, entry) => size + 8 + entry.bytes.length + pad(entry.bytes.length), 0) : 0;
+    const history = !wave64 && options.writeBext && tags.custom?.coding_history !== undefined
+      ? encodeMetadata(tags.custom.coding_history) : new Uint8Array();
+    const bextSize = !wave64 && options.writeBext ? 602 + history.length : 0;
+    const reserveDs64 = !wave64 && (options.rf64 === "always" || options.rf64 === "auto");
+    const size = (infoSize ? 8 + infoSize : 0) + (reserveDs64 ? 36 : 0) + (bextSize ? 8 + bextSize + pad(bextSize) : 0) +
+      (peakOnly ? 12 : (wave64 ? 88 : 28) + fmtSize + fmtPadding + factSize + pcmBytes.byteLength + padding) +
+      (peakSize ? 8 + peakSize + pad(peakSize) : 0);
+    const rf64 = reserveDs64 && (options.rf64 === "always" || size - 8 > 0xffffffff);
+    budget.checkOutputBytes(size);
+    budget.allocateMemory(size);
+    const writer = new BinaryWriter(size);
+    const chunk = (id: string, length: number) => {
+      if (wave64) {
+        budget.allocateMemory(20); // Encoded FourCC and GUID.
+        writer.writeBytes(wave64Guid(id));
+        budget.releaseMemory(20);
+        writer.writeU32LE((length + 24) >>> 0);
+        writer.writeU32LE(Math.floor((length + 24) / 2 ** 32));
+      } else {
+        writer.writeFourCC(id);
+        writer.writeU32LE(length);
+      }
+    };
+    if (wave64) {
+      chunk("riff", size - 24);
+      budget.allocateMemory(20);
+      writer.writeBytes(wave64Guid("wave"));
+      budget.releaseMemory(20);
+    } else {
+      writer.writeFourCC(rf64 ? "RF64" : "RIFF");
+      writer.writeU32LE(rf64 || options.seekable === false ? 0xffffffff : size - 8);
+      writer.writeFourCC("WAVE");
+      if (reserveDs64) {
+        chunk(rf64 ? "ds64" : "JUNK", 28);
+        budget.allocateMemory(28);
+        const ds64 = new Uint8Array(28);
+        if (rf64) {
+          const view = new DataView(ds64.buffer);
+          const frames = factBytes && factBytes.length >= 4
+            ? new DataView(factBytes.buffer, factBytes.byteOffset, factBytes.byteLength).getUint32(0, true)
+            : Math.round((audioTrack?.duration ?? 0) * sampleRate / (audioTrack?.timescale ?? sampleRate));
+          view.setBigUint64(0, BigInt(size - 8), true);
+          view.setBigUint64(8, BigInt(pcmBytes.byteLength), true);
+          view.setBigUint64(16, BigInt(frames), true);
+        }
+        writer.writeBytes(ds64);
+        budget.releaseMemory(28);
+      }
+    }
+    if (!peakOnly) {
+      chunk("fmt ", fmtSize);
+      if (formatBytes) {
+        writer.writeBytes(formatBytes);
+      } else {
+        writer.writeU16LE(extensible ? 0xfffe : formatTag);
+        writer.writeU16LE(channels);
+        writer.writeU32LE(sampleRate);
+        writer.writeU32LE(sampleRate * channels * (bitsPerSample >>> 3));
+        writer.writeU16LE(channels * (bitsPerSample >>> 3));
+        writer.writeU16LE(bitsPerSample);
+        if (!extensible && (formatTag === 3 || formatTag === 6 || formatTag === 7)) writer.writeU16LE(0);
+        if (extensible) {
+          writer.writeU16LE(22);
+          writer.writeU16LE(bitsPerSample);
+          writer.writeU32LE(channelMask ?? (channels === 1 ? 4 : channels === 2 ? 3 : 0));
+          writer.writeU32LE(formatTag);
+          for (const word of [0x00100000, 0xaa000080, 0x719b3800]) writer.writeU32LE(word);
+        }
+      }
+      if (fmtPadding) writer.writeZeros(fmtPadding);
+      if (factBytes) {
+        chunk("fact", factBytes.length);
+        writer.writeBytes(factBytes);
+        if (pad(factBytes.length)) writer.writeZeros(pad(factBytes.length));
+      }
+    }
+    if (infoSize) {
+      chunk("LIST", infoSize);
+      writer.writeFourCC("INFO");
+      for (const { id, bytes } of info) {
+        chunk(id, bytes.length);
+        writer.writeBytes(bytes);
+        if (pad(bytes.length)) writer.writeZeros(pad(bytes.length));
+      }
+    }
+    if (bextSize) {
+      chunk("bext", bextSize);
+      budget.allocateMemory(602);
+      const bext = new Uint8Array(602);
+      for (const [key, offset, length] of [
+        ["description", 0, 256], ["originator", 256, 32], ["originator_reference", 288, 32],
+        ["origination_date", 320, 10], ["origination_time", 330, 8]
+      ] as const) {
+        const value = key === "description" ? tags.description : tags.custom?.[key];
+        if (value !== undefined) new TextEncoder().encodeInto(value, bext.subarray(offset, offset + length));
+      }
+      const view = new DataView(bext.buffer);
+      view.setBigUint64(338, BigInt(tags.custom?.time_reference || "0"), true);
+      view.setUint16(346, 1, true);
+      writer.writeBytes(bext);
+      budget.releaseMemory(602);
+      writer.writeBytes(history);
+      if (pad(bextSize)) writer.writeZeros(pad(bextSize));
+    }
+    if (!peakOnly) {
+      // Native FFmpeg counts Wave64 alignment bytes as part of the data payload.
+      chunk("data", rf64 || (!wave64 && options.seekable === false) ? 0xffffffff : pcmBytes.byteLength + (wave64 ? padding : 0));
+      writer.writeBytes(pcmBytes);
+      if (padding) writer.writeZeros(padding);
+    }
+    if (peakSize) {
+      chunk("levl", peakSize);
+      for (const value of [1, peakFormat, peakPpv, peakBlockSize, channels, peakFrames, 0xffffffff, 128]) writer.writeU32LE(value);
+      budget.allocateMemory(28);
+      const timestamp = new Uint8Array(28);
+      if (!options.bitexact) {
+        const now = new Date();
+        new TextEncoder().encodeInto([
+          now.getFullYear(), now.getMonth() + 1, now.getDate(), now.getHours(), now.getMinutes(), now.getSeconds()
+        ].map((value, index) => String(value).padStart(index === 0 ? 4 : 2, "0")).join(":") + ":" + String(now.getMilliseconds()).padStart(3, "0"), timestamp);
+      }
+      writer.writeBytes(timestamp);
+      budget.releaseMemory(28);
+      writer.writeZeros(60);
+      const pcm = new DataView(pcmBytes.buffer, pcmBytes.byteOffset, pcmBytes.byteLength);
+      for (let block = 0; block < peakFrames; block++) {
+        budget.checkCpu();
+        for (let channel = 0; channel < channels; channel++) {
+          let positive = 0, negative = 0;
+          for (let frame = block * peakBlockSize; frame < Math.min(frames, (block + 1) * peakBlockSize); frame++) {
+            const sample = pcm.getInt16((frame * channels + channel) * 2, true);
+            positive = Math.max(positive, sample);
+            negative = Math.min(negative, sample);
+          }
+          if (peakPpv === 1) positive = Math.max(positive, negative === -32768 ? -32768 : -negative);
+          if (peakFormat === 1) {
+            writer.writeU8(positive >>> 8);
+            if (peakPpv === 2) writer.writeU8(-negative >>> 8);
+          } else {
+            writer.writeU16LE(positive);
+            if (peakPpv === 2) writer.writeU16LE(-negative);
+          }
+        }
+      }
+      if (pad(peakSize)) writer.writeZeros(pad(peakSize));
+    }
+    budget.checkCpu();
+    budget.allocateMemory(size);
+    const output = writer.toUint8Array();
+    outputBytes = output.length;
+    return output;
+  } finally {
+    budget.releaseMemory(budget.getStats().currentMemoryBytes - retained - outputBytes);
   }
-  return writer.toUint8Array();
 }
 
 /** WAV metadata and attached frames without PCM payload or per-packet allocation. */

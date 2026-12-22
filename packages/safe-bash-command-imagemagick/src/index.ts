@@ -36,6 +36,7 @@ import { measureFontLabel } from "./font/label.js";
 import { defaultCaptionFont } from "./font/default.js";
 import { polaroidPixels } from "./polaroid-caption.js";
 import { complexPixelSteps, parseComplexOperator } from "./complex.js";
+import { inverseFourierPixelSteps } from "./inverse-fourier.js";
 import { parseCdlSteps, cdlImageSteps } from "./cdl.js";
 import { localContrastPixelSteps, parseLocalContrastGeometry } from "./local-contrast-kernel.js";
 import { liquidRescaleSteps } from "./liquid-rescale.js";
@@ -16595,9 +16596,9 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
         else if (t === "-ift" || t === "+ift") {
             if (!stack.length) throw new Error(`no images found for operation '${t}'`);
             if (stack.length < 2) throw new Error(`image sequence is required '${t}'`);
-            // Fourier delegates are unavailable; native consumes only the first pair.
-            analysis.warnings += `magick: delegate library support not built-in \`${(stack[0] as MagickImage)[magickInput]?.filePath ?? ""}' (FFTW)\n`;
-            stack = stack.slice(2);
+            const inputs = stack.slice(0, 2), image = inputs[0]!;
+            const output = yield* applyMagickRasterSteps(image, inverseFourierPixelSteps(inputs, t === "-ift", state.optionProperties?.["fourier:normalize"]?.toLowerCase() === "inverse"), signal, image, inputs);
+            stack = [output, ...stack.slice(2)];
         }
         else if (t === "-complex") {
             const argument = tokens[++i], image = stack[0];
@@ -19222,12 +19223,14 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
             continue;
         }
         if (!operandsOnly && (token === "-ift" || token === "+ift")) {
-            stackStep(async (stack) => {
+            const normalize = state.optionProperties?.["fourier:normalize"]?.toLowerCase() === "inverse";
+            stackStep(async (stack, backend) => {
                 if (!stack.length) throw new Error(`no images found for operation '${token}'`);
                 if (stack.length < 2) throw new Error(`image sequence is required '${token}'`);
-                const image = (await stack.get(0))!;
-                analysis.warnings += `magick: delegate library support not built-in \`${image[magickInput]?.filePath ?? ""}' (FFTW)\n`;
-                await stack.remove([0, 1]);
+                const inputs = [(await stack.get(0))!, (await stack.get(1))!], image = inputs[0]!;
+                const output = await transformStoredMagickRaster(image, backend, inverseFourierPixelSteps(inputs, token === "-ift", normalize, backend.storage.memoryBudget), signal, image, inputs);
+                await stack.set(0, output);
+                await stack.remove([1]);
                 return stack;
             });
             continue;

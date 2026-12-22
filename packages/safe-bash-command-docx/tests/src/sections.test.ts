@@ -81,7 +81,7 @@ it.each([{ leftMargin: { value: 9, unit: "in" } }, { gutter: { value: 9, unit: "
 
 it("rejects revised and duplicate properties and stale section tokens", async () => {
   await expect(edit(paragraph("Bay") + section(geometry + '<w:sectPrChange w:id="1"/>'), { section: 1, columns: 2 })).rejects.toMatchObject({ code: "unsupported-edit" });
-  await expect(edit(paragraph("Bay") + section(geometry + '<w:pgSz w:w="100" w:h="200"/>'), { section: 1, columns: 2 })).rejects.toMatchObject({ code: "unsupported-edit" });
+  await expect(edit(paragraph("Bay") + section('<w:pgSz w:w="100" w:h="200"/>' + geometry), { section: 1, columns: 2 })).rejects.toMatchObject({ code: "unsupported-edit" });
   const listed = await docx.inspectDocumentSections(await textFixture(multiple), {}, textContext);
   await expect(edit(paragraph("New") + section(), { select: listed.items[0]!.location.token, columns: 2 })).rejects.toMatchObject({ code: "stale-selection" });
 });

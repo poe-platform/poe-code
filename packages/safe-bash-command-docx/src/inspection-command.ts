@@ -29,6 +29,7 @@ import { executeListsCommand } from "./lists-command.js";
 import { executeSectionsCommand } from "./sections-command.js";
 import { executeStoriesCommand } from "./stories-command.js";
 import { UnsupportedEditError } from "safe-bash-docx-engine/xml-write";
+import { SemanticValidationError } from "safe-bash-docx-engine/validation";
 import { SelectionError } from "safe-bash-docx-engine/location-token";
 import { DocxUsageError } from "safe-bash-docx-engine/argument-json";
 import { inspectDocumentFonts } from "safe-bash-docx-engine/font-inventory";
@@ -348,7 +349,9 @@ export function createDocxInspectionCommandEngine(options: { readonly limits?: P
         exitCode = error instanceof ResourceLimitError ? 4 : code === "conflict" ? 1 : acquiring || error instanceof PublicationError || code === "permission" || code === "source-failure" || code === "sink-failure" ? 3 : code === "usage" ? 2 : 1;
         if (cancelled) exitCode = 130;
         else if (invocation.operation === "diff") exitCode = 2;
-        const failureMessage = acquiring ? "Unable to read the declared document input." : error instanceof PublicationError && error.stdoutMayBePartial ? "Binary stdout may contain partial output." : "Document operation failed: " + code;
+        const validationFailure = !acquiring && error instanceof SemanticValidationError ? error.diagnostics[0] : undefined;
+        const failureMessage = acquiring ? "Unable to read the declared document input." : error instanceof PublicationError && error.stdoutMayBePartial ? "Binary stdout may contain partial output." :
+          validationFailure ? `Document operation failed: ${code}; ${validationFailure.code}: ${validationFailure.message}` : "Document operation failed: " + code;
         // Only engine-owned refusal types carry public reasons; a code on an arbitrary
         // exception does not authorize exposing its message or underlying cause.
         const refusal = !acquiring && (error instanceof UnsupportedEditError || error instanceof SelectionError) ? error : undefined;

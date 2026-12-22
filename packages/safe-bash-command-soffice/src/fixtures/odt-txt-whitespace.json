@@ -1,0 +1,41 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "sourceSha256": "22c1f303c2fd9cbfadf887586b795f69c2e3a994624513a43bc739838460945b",
+  "cases": [
+    {
+      "name": "single",
+      "body": "<text:p xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" text:style-name=\"Standard\">Before After</text:p><text:p xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" text:style-name=\"Standard\">Unchanged ordinary text.</text:p>",
+      "expected": "﻿Before After\nUnchanged ordinary text.\n"
+    },
+    {
+      "name": "double",
+      "body": "<text:p xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" text:style-name=\"Standard\">Before  After</text:p><text:p xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" text:style-name=\"Standard\">Unchanged ordinary text.</text:p>",
+      "expected": "﻿Before After\nUnchanged ordinary text.\n"
+    },
+    {
+      "name": "three",
+      "body": "<text:p xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" text:style-name=\"Standard\">Before   After</text:p><text:p xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" text:style-name=\"Standard\">Unchanged ordinary text.</text:p>",
+      "expected": "﻿Before After\nUnchanged ordinary text.\n"
+    },
+    {
+      "name": "split",
+      "body": "<text:p xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" text:style-name=\"Standard\">Before <text:span /> After</text:p><text:p xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" text:style-name=\"Standard\">Unchanged ordinary text.</text:p>",
+      "expected": "﻿Before After\nUnchanged ordinary text.\n"
+    },
+    {
+      "name": "newline-tab",
+      "body": "<text:p xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" text:style-name=\"Standard\">Before \n\t After</text:p><text:p xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" text:style-name=\"Standard\">Unchanged ordinary text.</text:p>",
+      "expected": "﻿Before After\nUnchanged ordinary text.\n"
+    },
+    {
+      "name": "explicit",
+      "body": "<text:p xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" text:style-name=\"Standard\">Before<text:s text:c=\"3\" />After</text:p><text:p xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" text:style-name=\"Standard\">Unchanged ordinary text.</text:p>",
+      "expected": "﻿Before   After\nUnchanged ordinary text.\n"
+    },
+    {
+      "name": "nbsp",
+      "body": "<text:p xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" text:style-name=\"Standard\">Before    After</text:p><text:p xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" text:style-name=\"Standard\">Unchanged ordinary text.</text:p>",
+      "expected": "﻿Before    After\nUnchanged ordinary text.\n"
+    }
+  ]
+}

@@ -458,6 +458,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     }
   };
   async function* textUntil(end?: string): AsyncGenerator<Uint8Array> {
+    let ignoreLeadingSpace = true;
     for (;;) {
       signal.throwIfAborted();
       const next = await tokens.next();
@@ -468,6 +469,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       if (fieldValues && (field === "text:page-number" || field === "text:page-count")) {
         const size = Number(await fieldValues.get(BigInt(token.range.start * 2 + 1)) ?? 0n);
         if (size) {
+          ignoreLeadingSpace = false;
           yield new Uint8Array(await storage.read(Number(await fieldValues.get(BigInt(token.range.start * 2))), size));
           if (await opening()) for await (const ignoredBytes of textUntil(field)) { /* Omit the stale cached value. */ }
           continue;
@@ -487,12 +489,31 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           }
         }
         if (!Number.isSafeInteger(count) || count < 1 || count > 16384) throw new Error("ODF space count exceeds limit");
+        ignoreLeadingSpace = false;
         yield encoder.encode("&#32;".repeat(count));
       }
-      if (token.kind === "start-name" && await name(token) === "text:tab") yield encoder.encode("&#9;");
+      if (token.kind === "start-name" && await name(token) === "text:tab") {
+        ignoreLeadingSpace = false;
+        yield encoder.encode("&#9;");
+      }
       // Expand after trimming so explicit breaks at paragraph edges survive.
-      if (options.plainText && token.kind === "start-name" && await name(token) === "text:line-break") yield encoder.encode("&#10;");
-      if (token.kind === "text") yield* xml.read(token.range);
+      if (options.plainText && token.kind === "start-name" && await name(token) === "text:line-break") {
+        ignoreLeadingSpace = false;
+        yield encoder.encode("&#10;");
+      }
+      if (token.kind === "text") for await (const bytes of xml.read(token.range)) {
+        if (!options.plainText) { yield bytes; continue; }
+        // ODF lexical whitespace shares state across spans and storage chunks.
+        // Authored spacing above bypasses this collapse and resets that state.
+        const normalized = new Uint8Array(bytes.length);
+        let used = 0;
+        for (const byte of bytes) {
+          const space = byte === 32 || byte === 9 || byte === 10 || byte === 13;
+          if (!space || !ignoreLeadingSpace) normalized[used++] = space ? 32 : byte;
+          ignoreLeadingSpace = space;
+        }
+        yield normalized.subarray(0, used);
+      }
     }
   }
   let ordinaryParagraph = false;

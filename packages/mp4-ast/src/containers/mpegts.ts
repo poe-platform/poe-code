@@ -495,6 +495,12 @@ export function serializeMpegTs(
   }
   const patPeriod90k = Math.round(patPeriod * 90000);
   let lastPatDts: number | undefined;
+  const sdtPeriod = options.sdtPeriod ?? 0.5;
+  if (!Number.isFinite(sdtPeriod) || sdtPeriod < 0) {
+    throw new Error("Invalid sdt_period: expected nonnegative seconds");
+  }
+  const sdtPeriod90k = Math.round(sdtPeriod * 90000);
+  let lastSdtDts: number | undefined;
   const tsPackets: Uint8Array[] = [];
   const ccByPid = new Map<number, number>();
   let clockOrigin90k = 0;
@@ -503,12 +509,6 @@ export function serializeMpegTs(
   let lastPcr90k = -Infinity;
 
   const createPacket = () => {
-  const sdtPeriod = options.sdtPeriod ?? 0.5;
-  if (!Number.isFinite(sdtPeriod) || sdtPeriod < 0) {
-    throw new Error("Invalid sdt_period: expected nonnegative seconds");
-  }
-  const sdtPeriod90k = Math.round(sdtPeriod * 90000);
-  let lastSdtDts: number | undefined;
     budget.checkCpu();
     budget.checkOutputBytes((tsPackets.length + 1) * 188);
     budget.allocateMemory(188);
@@ -627,6 +627,12 @@ export function serializeMpegTs(
     let first = true;
 
     while (offset < fullPes.byteLength) {
+      if (lastSdtDts === undefined) {
+        lastSdtDts = dts90k;
+      } else if (dts90k - lastSdtDts >= sdtPeriod90k) {
+        emitSectionPacket(0x0011, sdtSection);
+        lastSdtDts = dts90k;
+      }
       if (lastPatDts === undefined) {
         lastPatDts = dts90k;
       } else if ((first && streamId === 0xe0 && options.patPmtAtFrames) || dts90k - lastPatDts >= patPeriod90k) {
@@ -635,12 +641,6 @@ export function serializeMpegTs(
         lastPatDts = dts90k;
       }
       if (muxRate > 1 && pid !== pcrPid && pcrPeriod !== 0 && tsPackets.length - lastPcrPacket >= pcrInterval) emitPcrPacket();
-      if (lastSdtDts === undefined) {
-        lastSdtDts = dts90k;
-      } else if (dts90k - lastSdtDts >= sdtPeriod90k) {
-        emitSectionPacket(0x0011, sdtSection);
-        lastSdtDts = dts90k;
-      }
       const pkt = createPacket();
       pkt[0] = 0x47;
       pkt[1] = (first ? 0x40 : 0x00) | ((pid >>> 8) & 0x1f);

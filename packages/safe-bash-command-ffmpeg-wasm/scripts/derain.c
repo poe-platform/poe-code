@@ -167,7 +167,7 @@ static int compile_model(AVFilterContext *ctx, Slice graph)
         if (f.tag == 4 && f.wire == 2) continue; /* GraphDef VersionDef. */
         if (f.tag != 1 || f.wire != 2 || count == MODEL_NODES) return AVERROR_INVALIDDATA;
         if ((result = parse_node(f.bytes, &nodes[count])) < 0) {
-            av_log(ctx, AV_LOG_ERROR, "derain: unsupported or malformed GraphDef node; only float32 Placeholder, Square and Identity are supported\n");
+            av_log(ctx, AV_LOG_ERROR, "%s: unsupported or malformed GraphDef node; only float32 Placeholder, Square and Identity are supported\n", ctx->filter->name);
             return result;
         }
         for (int i = 0; i < count; i++)
@@ -207,7 +207,7 @@ static av_cold int init(AVFilterContext *ctx)
     int result;
     FILE *file;
     if (!s->model || !s->input || !s->output) {
-        av_log(ctx, AV_LOG_ERROR, "derain: model, input and output are required\n");
+        av_log(ctx, AV_LOG_ERROR, "%s: model, input and output are required\n", ctx->filter->name);
         return AVERROR(EINVAL);
     }
     file = fopen(s->model, "rb");
@@ -221,7 +221,7 @@ static av_cold int init(AVFilterContext *ctx)
     if (!result) result = compile_model(ctx, (Slice){ bytes, size });
     av_free(bytes);
     if (result < 0)
-        av_log(ctx, AV_LOG_ERROR, "derain: invalid or unsupported model/tensors (limit: %d bytes, %d nodes)\n", MODEL_BYTES, MODEL_NODES);
+        av_log(ctx, AV_LOG_ERROR, "%s: invalid or unsupported model/tensors (limit: %d bytes, %d nodes)\n", ctx->filter->name, MODEL_BYTES, MODEL_NODES);
     return result;
 }
 
@@ -229,7 +229,7 @@ static int config_input(AVFilterLink *link)
 {
     DerainContext *s = link->dst->priv;
     if ((s->width != -1 && s->width != link->w) || (s->height != -1 && s->height != link->h)) {
-        av_log(link->dst, AV_LOG_ERROR, "derain: model shape does not match RGB24 frame\n");
+        av_log(link->dst, AV_LOG_ERROR, "%s: model shape does not match RGB24 frame\n", link->dst->filter->name);
         return AVERROR(EINVAL);
     }
     return 0;
@@ -267,6 +267,20 @@ const FFFilter ff_vf_derain = {
     .p.description = NULL_IF_CONFIG_SMALL("Apply a portable Square/Identity GraphDef to RGB24."),
     .p.priv_class = &derain_class,
     .p.flags = AVFILTER_FLAG_SUPPORT_TIMELINE_GENERIC,
+    .priv_size = sizeof(DerainContext),
+    .init = init,
+    FILTER_INPUTS(derain_inputs),
+    FILTER_OUTPUTS(ff_video_default_filterpad),
+    FILTER_SINGLE_PIXFMT(AV_PIX_FMT_RGB24),
+};
+
+#define dnn_processing_options derain_options
+AVFILTER_DEFINE_CLASS(dnn_processing);
+
+const FFFilter ff_vf_dnn_processing = {
+    .p.name = "dnn_processing",
+    .p.description = NULL_IF_CONFIG_SMALL("Apply a portable Square/Identity GraphDef to RGB24."),
+    .p.priv_class = &dnn_processing_class,
     .priv_size = sizeof(DerainContext),
     .init = init,
     FILTER_INPUTS(derain_inputs),

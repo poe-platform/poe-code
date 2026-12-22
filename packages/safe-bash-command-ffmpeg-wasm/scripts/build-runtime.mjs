@@ -95,6 +95,8 @@ const directory = join(root, 'ffmpeg-8.0.1');
 await copyFile(new URL('./derain.c', import.meta.url), join(directory, 'libavfilter/vf_derain.c'));
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./derain.patch', import.meta.url))]);
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
+  fileURLToPath(new URL('./dnn-processing.patch', import.meta.url))]);
 // An unused donor must not truncate the primary freezeframes input.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./freezeframes-eof.patch', import.meta.url))]);

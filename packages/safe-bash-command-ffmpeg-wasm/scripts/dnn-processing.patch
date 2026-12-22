@@ -1,0 +1,9 @@
+--- a/configure
++++ b/configure
+@@ -3954 +3954,0 @@
+-dnn_processing_filter_select="dnn"
+--- a/libavfilter/Makefile
++++ b/libavfilter/Makefile
+@@ -295 +295 @@
+-OBJS-$(CONFIG_DNN_PROCESSING_FILTER)         += vf_dnn_processing.o
++OBJS-$(CONFIG_DNN_PROCESSING_FILTER)         += vf_derain.o

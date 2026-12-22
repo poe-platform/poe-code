@@ -31,6 +31,9 @@ can run before upload and after download. This profile supports adjacent
 upload/download pairs in `-vf` or `-filter:v`, followed by `format=rgba`.
 Physical devices and direct mapping are unsupported.
 
+Use `-vf "dnn_processing=model=/m.pb:input=x:output=y"` for named RGB24 model
+processing with the same portable GraphDef backend and limits as `derain`.
+
 Use `-vf "convolution=0m=1 2 1:0rdiv=0.25:0bias=3:0mode=column"`
 to filter Y vertically while preserving Cb, Cr and alpha. Set `1m` through `3m`
 and their matching divisor, bias and mode options to filter those planes independently.

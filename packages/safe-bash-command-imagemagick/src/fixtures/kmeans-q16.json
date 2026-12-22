@@ -1,0 +1,364 @@
+[
+  {
+    "size": [
+      7,
+      5
+    ],
+    "input": "50370a574944544820370a48454947485420350a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520a000000000000ffff4e200000ffffffff9c4000000000ffffffff0000ffffffff000000000000ffff4e200000ffffffff9c4000000000ffff00008000ffffffff4e2080000000ffff9c408000ffffffffffff80000000ffff00008000ffffffff4e2080000000ffff9c408000ffffffff0000ffff0000ffff4e20ffffffffffff9c40ffff0000ffffffffffffffffffff0000ffff0000ffff4e20ffffffffffff9c40ffff0000ffff00000000ffffffff4e2000000000ffff9c400000ffffffffffff00000000ffff00000000ffffffff4e2000000000ffff9c400000ffffffff000080000000ffff4e208000ffffffff9c4080000000ffffffff8000ffffffff000080000000ffff4e208000ffffffff9c4080000000ffff",
+    "cases": [
+      {
+        "name": "-kmeans/7x5/baseline",
+        "args": [
+          "/in.pam",
+          "-alpha",
+          "off",
+          "-seed",
+          "1",
+          "-kmeans",
+          "2x10+0.001",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "-write",
+          "rgba:/out.raw",
+          "-format",
+          "%wx%h",
+          "info:/out.meta"
+        ],
+        "palette": [
+          "61e36aaa0000ffff",
+          "6d8461e2ffffffff"
+        ],
+        "indices": "01010101010101010101010101010101010"
+      },
+      {
+        "name": "-kmeans/7x5/active",
+        "args": [
+          "/in.pam",
+          "-alpha",
+          "off",
+          "-seed",
+          "1",
+          "-kmeans",
+          "4x10+0.001",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "-write",
+          "rgba:/out.raw",
+          "-format",
+          "%wx%h",
+          "info:/out.meta"
+        ],
+        "palette": [
+          "1f4066660000ffff",
+          "67890000ffffffff",
+          "b53070000000ffff",
+          "71b3a666ffffffff"
+        ],
+        "indices": "01210123032303032303210121010323032"
+      },
+      {
+        "name": "promote/-kmeans/7x5/baseline",
+        "args": [
+          "/in.pam",
+          "-alpha",
+          "off",
+          "-seed",
+          "1",
+          "-evaluate",
+          "Add",
+          "0",
+          "-kmeans",
+          "2x10+0.001",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "-write",
+          "rgba:/out.raw",
+          "-format",
+          "%wx%h",
+          "info:/out.meta"
+        ],
+        "palette": [
+          "61e36aaa0000ffff",
+          "6d8461e2ffffffff"
+        ],
+        "indices": "01010101010101010101010101010101010"
+      },
+      {
+        "name": "seed-colors/-kmeans/7x5/baseline",
+        "args": [
+          "/in.pam",
+          "-alpha",
+          "off",
+          "-seed",
+          "1",
+          "-define",
+          "kmeans:seed-colors=black;white",
+          "-kmeans",
+          "2x10+0.001",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "-write",
+          "rgba:/out.raw",
+          "-format",
+          "%wx%h",
+          "info:/out.meta"
+        ],
+        "palette": [
+          "61e36aaa0000ffff",
+          "6d8461e2ffffffff"
+        ],
+        "indices": "01010101010101010101010101010101010"
+      },
+      {
+        "name": "promote/-kmeans/7x5/active",
+        "args": [
+          "/in.pam",
+          "-alpha",
+          "off",
+          "-seed",
+          "1",
+          "-evaluate",
+          "Add",
+          "0",
+          "-kmeans",
+          "4x10+0.001",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "-write",
+          "rgba:/out.raw",
+          "-format",
+          "%wx%h",
+          "info:/out.meta"
+        ],
+        "palette": [
+          "1f4066660000ffff",
+          "67890000ffffffff",
+          "b53070000000ffff",
+          "71b3a666ffffffff"
+        ],
+        "indices": "01210123032303032303210121010323032"
+      },
+      {
+        "name": "seed-colors/-kmeans/7x5/active",
+        "args": [
+          "/in.pam",
+          "-alpha",
+          "off",
+          "-seed",
+          "1",
+          "-define",
+          "kmeans:seed-colors=red;green;blue;white",
+          "-kmeans",
+          "4x10+0.001",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "-write",
+          "rgba:/out.raw",
+          "-format",
+          "%wx%h",
+          "info:/out.meta"
+        ],
+        "palette": [
+          "42f780000000ffff",
+          "50172e8cffffffff",
+          "ce2020000000ffff",
+          "a375c000ffffffff"
+        ],
+        "indices": "01210121032103030303010121010103010"
+      }
+    ]
+  },
+  {
+    "size": [
+      17,
+      13
+    ],
+    "input": "50370a57494454482031370a4845494748542031330a444550544820340a4d415856414c2036353533350a5455504c54595045205247425f414c5048410a454e444844520a000000000000ffff4e200000ffffffff9c4000000000ffffffff0000ffffffff000000000000ffff4e200000ffffffff9c4000000000ffffffff0000ffffffff000000000000ffff4e200000ffffffff9c4000000000ffffffff0000ffffffff000000000000ffff4e200000ffffffff9c4000000000ffffffff0000ffffffff000000000000ffff00008000ffffffff4e2080000000ffff9c408000ffffffffffff80000000ffff00008000ffffffff4e2080000000ffff9c408000ffffffffffff80000000ffff00008000ffffffff4e2080000000ffff9c408000ffffffffffff80000000ffff00008000ffffffff4e2080000000ffff9c408000ffffffffffff80000000ffff00008000ffffffff0000ffff0000ffff4e20ffffffffffff9c40ffff0000ffffffffffffffffffff0000ffff0000ffff4e20ffffffffffff9c40ffff0000ffffffffffffffffffff0000ffff0000ffff4e20ffffffffffff9c40ffff0000ffffffffffffffffffff0000ffff0000ffff4e20ffffffffffff9c40ffff0000ffffffffffffffffffff0000ffff0000ffff00000000ffffffff4e2000000000ffff9c400000ffffffffffff00000000ffff00000000ffffffff4e2000000000ffff9c400000ffffffffffff00000000ffff00000000ffffffff4e2000000000ffff9c400000ffffffffffff00000000ffff00000000ffffffff4e2000000000ffff9c400000ffffffffffff00000000ffff00000000ffffffff000080000000ffff4e208000ffffffff9c4080000000ffffffff8000ffffffff000080000000ffff4e208000ffffffff9c4080000000ffffffff8000ffffffff000080000000ffff4e208000ffffffff9c4080000000ffffffff8000ffffffff000080000000ffff4e208000ffffffff9c4080000000ffffffff8000ffffffff000080000000ffff0000ffffffffffff4e20ffff0000ffff9c40ffffffffffffffffffff0000ffff0000ffffffffffff4e20ffff0000ffff9c40ffffffffffffffffffff0000ffff0000ffffffffffff4e20ffff0000ffff9c40ffffffffffffffffffff0000ffff0000ffffffffffff4e20ffff0000ffff9c40ffffffffffffffffffff0000ffff0000ffffffffffff000000000000ffff4e200000ffffffff9c4000000000ffffffff0000ffffffff000000000000ffff4e200000ffffffff9c4000000000ffffffff0000ffffffff000000000000ffff4e200000ffffffff9c4000000000ffffffff0000ffffffff000000000000ffff4e200000ffffffff9c4000000000ffffffff0000ffffffff000000000000ffff00008000ffffffff4e2080000000ffff9c408000ffffffffffff80000000ffff00008000ffffffff4e2080000000ffff9c408000ffffffffffff80000000ffff00008000ffffffff4e2080000000ffff9c408000ffffffffffff80000000ffff00008000ffffffff4e2080000000ffff9c408000ffffffffffff80000000ffff00008000ffffffff0000ffff0000ffff4e20ffffffffffff9c40ffff0000ffffffffffffffffffff0000ffff0000ffff4e20ffffffffffff9c40ffff0000ffffffffffffffffffff0000ffff0000ffff4e20ffffffffffff9c40ffff0000ffffffffffffffffffff0000ffff0000ffff4e20ffffffffffff9c40ffff0000ffffffffffffffffffff0000ffff0000ffff00000000ffffffff4e2000000000ffff9c400000ffffffffffff00000000ffff00000000ffffffff4e2000000000ffff9c400000ffffffffffff00000000ffff00000000ffffffff4e2000000000ffff9c400000ffffffffffff00000000ffff00000000ffffffff4e2000000000ffff9c400000ffffffffffff00000000ffff00000000ffffffff000080000000ffff4e208000ffffffff9c4080000000ffffffff8000ffffffff000080000000ffff4e208000ffffffff9c4080000000ffffffff8000ffffffff000080000000ffff4e208000ffffffff9c4080000000ffffffff8000ffffffff000080000000ffff4e208000ffffffff9c4080000000ffffffff8000ffffffff000080000000ffff0000ffffffffffff4e20ffff0000ffff9c40ffffffffffffffffffff0000ffff0000ffffffffffff4e20ffff0000ffff9c40ffffffffffffffffffff0000ffff0000ffffffffffff4e20ffff0000ffff9c40ffffffffffffffffffff0000ffff0000ffffffffffff4e20ffff0000ffff9c40ffffffffffffffffffff0000ffff0000ffffffffffff000000000000ffff4e200000ffffffff9c4000000000ffffffff0000ffffffff000000000000ffff4e200000ffffffff9c4000000000ffffffff0000ffffffff000000000000ffff4e200000ffffffff9c4000000000ffffffff0000ffffffff000000000000ffff4e200000ffffffff9c4000000000ffffffff0000ffffffff000000000000ffff",
+    "cases": [
+      {
+        "name": "-kmeans/17x13/baseline",
+        "args": [
+          "/in.pam",
+          "-alpha",
+          "off",
+          "-seed",
+          "1",
+          "-kmeans",
+          "2x10+0.001",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "-write",
+          "rgba:/out.raw",
+          "-format",
+          "%wx%h",
+          "info:/out.meta"
+        ],
+        "palette": [
+          "6fa8759f0000ffff",
+          "772476b1ffffffff"
+        ],
+        "indices": "01010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010"
+      },
+      {
+        "name": "-kmeans/17x13/active",
+        "args": [
+          "/in.pam",
+          "-alpha",
+          "off",
+          "-seed",
+          "1",
+          "-kmeans",
+          "4x10+0.001",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "-write",
+          "rgba:/out.raw",
+          "-format",
+          "%wx%h",
+          "info:/out.meta"
+        ],
+        "palette": [
+          "815514140000ffff",
+          "25b7772cffffffff",
+          "d1f67627ffffffff",
+          "60a2c8880000ffff"
+        ],
+        "indices": "01020102010201020132013201320132013132313231323132310201020102010201313231323132313231323132313231323101020102010201020132013201320132013132313231323132310201020102010201313231323132313231323132313231323101020102010201020"
+      },
+      {
+        "name": "promote/-kmeans/17x13/baseline",
+        "args": [
+          "/in.pam",
+          "-alpha",
+          "off",
+          "-seed",
+          "1",
+          "-evaluate",
+          "Add",
+          "0",
+          "-kmeans",
+          "2x10+0.001",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "-write",
+          "rgba:/out.raw",
+          "-format",
+          "%wx%h",
+          "info:/out.meta"
+        ],
+        "palette": [
+          "6fa8759f0000ffff",
+          "772476b1ffffffff"
+        ],
+        "indices": "01010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010"
+      },
+      {
+        "name": "seed-colors/-kmeans/17x13/baseline",
+        "args": [
+          "/in.pam",
+          "-alpha",
+          "off",
+          "-seed",
+          "1",
+          "-define",
+          "kmeans:seed-colors=black;white",
+          "-kmeans",
+          "2x10+0.001",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "-write",
+          "rgba:/out.raw",
+          "-format",
+          "%wx%h",
+          "info:/out.meta"
+        ],
+        "palette": [
+          "6fa8759f0000ffff",
+          "772476b1ffffffff"
+        ],
+        "indices": "01010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010"
+      },
+      {
+        "name": "promote/-kmeans/17x13/active",
+        "args": [
+          "/in.pam",
+          "-alpha",
+          "off",
+          "-seed",
+          "1",
+          "-evaluate",
+          "Add",
+          "0",
+          "-kmeans",
+          "4x10+0.001",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "-write",
+          "rgba:/out.raw",
+          "-format",
+          "%wx%h",
+          "info:/out.meta"
+        ],
+        "palette": [
+          "815514140000ffff",
+          "25b7772cffffffff",
+          "d1f67627ffffffff",
+          "60a2c8880000ffff"
+        ],
+        "indices": "01020102010201020132013201320132013132313231323132310201020102010201313231323132313231323132313231323101020102010201020132013201320132013132313231323132310201020102010201313231323132313231323132313231323101020102010201020"
+      },
+      {
+        "name": "seed-colors/-kmeans/17x13/active",
+        "args": [
+          "/in.pam",
+          "-alpha",
+          "off",
+          "-seed",
+          "1",
+          "-define",
+          "kmeans:seed-colors=red;green;blue;white",
+          "-kmeans",
+          "4x10+0.001",
+          "-depth",
+          "16",
+          "-endian",
+          "MSB",
+          "-write",
+          "rgba:/out.raw",
+          "-format",
+          "%wx%h",
+          "info:/out.meta"
+        ],
+        "palette": [
+          "3a55851e0000ffff",
+          "307e53ddffffffff",
+          "e70f40004000ffff",
+          "b486ccccffffffff"
+        ],
+        "indices": "01220122012201220103210321032103210303030303030303010121012101210121010301030103010301032103210321032101220122012201220103210321032103210303030303030303010121012101210121010301030103010301032103210321032101220122012201220"
+      }
+    ]
+  }
+]

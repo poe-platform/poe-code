@@ -67,7 +67,6 @@ export function* kmeansPixelSteps(image: Pick<RgbaImage, "width" | "height" | "h
         return pixels;
     }
     let palette: number[][];
-    let reportOrder: number[] | undefined;
     if (options.seedColors) {
         palette = options.seedColors.slice(0, options.colors).map(color => [color.r / 255, color.g / 255, color.b / 255, color.a / 255, ...(cmyk ? [0] : [])]);
         const random = createMagickRandom(options.seed);
@@ -75,16 +74,15 @@ export function* kmeansPixelSteps(image: Pick<RgbaImage, "width" | "height" | "h
     } else {
         let depth = 1;
         for (let n = options.colors; n > 0; n = Math.floor(n / 4)) depth++;
-        const seeds = quantizePixelSteps(length, options.colors, false, depth), colors = new Map<number, number[]>();
+        // Match the input's alpha trait and classify full-precision RGB by rows.
+        // Consume the colormap directly so byte output cannot round seed colors.
+        palette = [];
+        const seeds = quantizePixelSteps(length, options.colors, false, depth, image.hasAlpha,
+            false, undefined, undefined, !cmyk && !hue, undefined, undefined, image.width, palette);
         let next = seeds.next();
         while (!next.done) {
             const request = next.value;
             if (request?.kind === "write") {
-                if (request.evaluate || request.pngIndices) { next = seeds.next(); continue; }
-                for (let i = 0; i < request.data.length; i += 4) {
-                    const data = request.data, key = data[i]! * 0x1000000 + data[i + 1]! * 0x10000 + data[i + 2]! * 256 + data[i + 3]!;
-                    if (!colors.has(key)) colors.set(key, [...Array.from(data.subarray(i, i + 4), value => value / 255), ...(cmyk ? [0] : [])]);
-                }
                 next = seeds.next();
             } else if (cmyk && request?.kind === "read") {
                 // Native quantization seeds on C/M/Y and alpha; black starts at zero.
@@ -97,12 +95,7 @@ export function* kmeansPixelSteps(image: Pick<RgbaImage, "width" | "height" | "h
                 next = seeds.next(data);
             } else next = seeds.next(yield request);
         }
-        palette = [...colors.values()];
-        if (options.report) {
-            const indices = new Map([...colors.keys()].map((color, index) => [color, index]));
-            reportOrder = next.value.map(color => indices.get((color % 0x1000000) * 256 + Math.floor(color / 0x1000000)))
-                .filter((index): index is number => index !== undefined);
-        }
+        palette = palette.map(color => [...color.map(value => value / 255), ...(cmyk ? [0] : [])]);
     }
     // Explicit opaque colors retain an undefined alpha trait in the native colormap.
     const alphaTraits = palette.map((_, index) => options.seedColors ? (options.seedColors[index]?.a ?? 255) < 255 : image.hasAlpha);
@@ -149,7 +142,7 @@ export function* kmeansPixelSteps(image: Pick<RgbaImage, "width" | "height" | "h
         previousDistortion = distortion;
     }
     if (options.report && options.iterations > 0) {
-        for (const index of reportOrder ?? palette.keys()) {
+        for (const index of palette.keys()) {
             const center = palette[index]!;
             yield;
             const depth = options.seedColors?.[index]?.depth ?? image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8);

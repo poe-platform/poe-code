@@ -249,6 +249,9 @@ run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
 // Reuse the same FFT rounding for phase-sensitive showspatial dots.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./showspatial-rounding.patch', import.meta.url))]);
+// Preserve phase unwrapping at quiet sinc bins with the same native FFT rounding.
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
+  fileURLToPath(new URL('./sinc-phase-rounding.patch', import.meta.url))]);
 // Match native SAB prefilter per-tap fixed-point truncation.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./sab-rounding.patch', import.meta.url))]);

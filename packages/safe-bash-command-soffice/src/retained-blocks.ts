@@ -182,7 +182,7 @@ export interface RetainedImage {
   readonly description?: {readonly position: number; readonly size: number} | undefined;
   /** ODT floating character anchor: rightward from the cursor, upward from its bottom. */
   readonly characterPosition?: {readonly x: number; readonly y: number} | undefined;
-  readonly pagePosition?: {readonly pageNumber?: number; readonly x: number; readonly y: number; readonly horizontalRelativeFrom?: "page" | "margin" | "paragraph"; readonly verticalRelativeFrom?: "page" | "paragraph"; readonly behindText?: boolean} | undefined;
+  readonly pagePosition?: {readonly pageNumber?: number; readonly x: number; readonly y: number; readonly horizontalRelativeFrom?: "page" | "margin" | "paragraph"; readonly verticalRelativeFrom?: "page" | "paragraph"; readonly behindText?: boolean; readonly wrapTopAndBottom?: boolean} | undefined;
   readonly crop?: readonly [left: number, top: number, right: number, bottom: number] | undefined;
   readonly rotation?: number;
   readonly flipHorizontal?: boolean;

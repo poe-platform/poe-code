@@ -1096,7 +1096,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         throw new Error("Unsupported ODT paragraph-relative image position");
       const pagePosition = anchor === "paragraph" && placement.pagePosition
         ? {...placement.pagePosition, horizontalRelativeFrom: "paragraph" as const, verticalRelativeFrom: "paragraph" as const}
-        : !presentation && placement.pagePosition ? {...placement.pagePosition, behindText: positioning.wrap?.trim() === "run-through" && positioning["run-through"]?.trim() === "background"} : placement.pagePosition;
+        : !presentation && placement.pagePosition ? {...placement.pagePosition, wrapTopAndBottom: positioning.wrap?.trim() === "none", behindText: positioning.wrap?.trim() === "run-through" && positioning["run-through"]?.trim() === "background"} : placement.pagePosition;
       const frameShadow = presentation ? undefined : odtPictureShadow(shadow);
       mode = (mode ?? defaultColorMode)?.trim();
       const colorMode = mode === "greyscale" || mode === "watermark" || mode === "mono" ? mode : undefined;

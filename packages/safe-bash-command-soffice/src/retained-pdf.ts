@@ -331,9 +331,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   // Index explicit page anchors before pagination, including pictures authored
   // after their target page. Keep only block links in caller-owned storage.
   let pageImages: IntegerTable | undefined, nextPageImage: IntegerTable | undefined;
+  let hasTopAndBottomPictures = false;
   for (let block = snapshot.count - 1; text.image && block >= 0; block--) {
     await yieldTurn(signal);
-    const pageNumber = (await text.image(snapshot, block))?.pagePosition?.pageNumber;
+    const position = (await text.image(snapshot, block))?.pagePosition;
+    hasTopAndBottomPictures ||= !!position?.wrapTopAndBottom;
+    const pageNumber = position?.pageNumber;
     if (pageNumber === undefined) continue;
     pageImages ??= new IntegerTable(storage);
     nextPageImage ??= new IntegerTable(storage);
@@ -679,6 +682,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // every inline picture above the same measured line baseline.
       const imageLeft = image.pagePosition?.x ?? columnLeft() + imageLineOffset + imageAdvance + (margins?.left ?? 0), imageTop = image.pagePosition ? height - image.pagePosition.y : y + (layout.baselineInset || docxParagraphAscent(11)) - (margins?.top ?? 0) + naturalHeight - imageLineAscent;
       if (image.pagePosition) {
+        if (image.pagePosition.wrapTopAndBottom) {
+          pageImages ??= new IntegerTable(storage);
+          nextPageImage ??= new IntegerTable(storage);
+          await nextPageImage.set(BigInt(block), await pageImages.get(BigInt(page)) ?? 0n);
+          await pageImages.set(BigInt(page), BigInt(block + 1));
+          continue;
+        }
         await retainFloatingPicture(image, imageLeft, imageTop);
         continue;
       }
@@ -2479,17 +2489,40 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         balanceCursor = Number(await balanceLines.get(at + 1n));
       }
       y -= leadingChange;
-      const remaining = y - protectedNeed - bodyBottom();
-      if (!frame && (measuredLines ? Math.round(remaining * 1_000_000) : remaining) < 0) {
+      const previousWidth = contentWidth;
+      while (!frame) {
+        if (hasTopAndBottomPictures) {
+          // A top-and-bottom picture excludes the complete line, including
+          // its wrap margins. Revisit earlier pictures when moving below one
+          // exposes another band; all placements remain in paged storage.
+          let previousY: number;
+          do {
+            previousY = y;
+            for (let entry = await pageImages?.get(BigInt(page)); entry; entry = await nextPageImage!.get(entry - 1n)) {
+              await yieldTurn(signal);
+              const picture = (await text.image!(snapshot, Number(entry - 1n)))!;
+              if (!picture.pagePosition?.wrapTopAndBottom) continue;
+              const position = picture.pagePosition, margins = picture.margins;
+              if (position.x + picture.width + (margins?.right ?? 0) <= columnLeft() + lineIndent(firstLine)
+                || position.x - (margins?.left ?? 0) >= columnLeft() + contentWidth - (indent?.right ?? 0) - inset("right")) continue;
+              const top = height - position.y + (margins?.top ?? 0);
+              const bottom = height - position.y - picture.height - (margins?.bottom ?? 0);
+              const lineTop = y + baselineInset;
+              if (lineTop > bottom && lineTop - topInset - advance - bottomInset < top) y = bottom - baselineInset;
+            }
+          } while (y < previousY);
+        }
+        const remaining = y - protectedNeed - bodyBottom();
+        if ((measuredLines ? Math.round(remaining * 1_000_000) : remaining) >= 0) break;
         for (const [edge, side] of dashedSides) await paintParagraphBorder(edge, side.x, side.top, side.x, side.bottom);
         dashedSides.clear();
-        const previousWidth = contentWidth;
         await finishJoinedLink(); previousLinkSource = undefined;
         await nextColumn();
-        if (contentWidth !== previousWidth) {
-          currentLine = await measureLine(first, firstLine);
-          continue;
-        }
+        if (!hasTopAndBottomPictures || contentWidth !== previousWidth) break;
+      }
+      if (contentWidth !== previousWidth) {
+        currentLine = await measureLine(first, firstLine);
+        continue;
       }
       if (!frame) { bodyBlock = block; bodyRow = -1; }
       if (frame && firstLine) y -= size;

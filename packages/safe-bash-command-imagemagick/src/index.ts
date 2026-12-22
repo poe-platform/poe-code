@@ -14168,7 +14168,9 @@ function* prepareMagickOutput(image: RgbaImage, format: ImageFormat, dither: Mag
     }
     if (format !== "rgf" && format !== "otb" && format !== "pbm" && format !== "xbm" && format !== "wbmp" && format !== "isobrl" && format !== "isobrl6" && format !== "mono" && format !== "brf") return image;
     const source = image.data16 ? { ...image, data: new Uint8Array(image.data16.buffer, image.data16.byteOffset, image.data16.byteLength) } : image;
-    return yield* applyMagickRasterSteps({ ...image, space: "b-w", channels: 1, hasAlpha: false }, bilevelPixelSteps(image.width * image.height, !!image.data16), undefined, { ...image, hasAlpha: false }, [source]);
+    // BRF sampling needs the source alpha cache layout after bilevel conversion.
+    const hasAlpha = format === "brf" && image.hasAlpha;
+    return yield* applyMagickRasterSteps({ ...image, space: "b-w", channels: hasAlpha ? 2 : 1, hasAlpha }, bilevelPixelSteps(image.width * image.height, !!image.data16), undefined, { ...image, hasAlpha }, [source]);
 }
 
 async function prepareStoredMagickOutput(image: StoredRgbaImage, format: ImageFormat, backend: CompareFileSession, signal: AbortSignal, dither: MagickState["dither"] = false, diffusionAmount = 1, pngCoder?: ReturnType<typeof inferOutputFormat>["pngCoder"], inputType?: string, pngColorType?: string): Promise<StoredRgbaImage> {
@@ -14304,7 +14306,9 @@ async function prepareStoredMagickOutput(image: StoredRgbaImage, format: ImageFo
     }
     if (format !== "rgf" && format !== "otb" && format !== "pbm" && format !== "xbm" && format !== "wbmp" && format !== "isobrl" && format !== "isobrl6" && format !== "mono" && format !== "brf") return image;
     const source = image.storedData16 ? { ...image, position: image.storedData16.position } : image;
-    return transformStoredMagickRaster({ ...image, space: "b-w", channels: 1, hasAlpha: false }, backend, bilevelPixelSteps(image.width * image.height, !!image.storedData16), signal, { ...image, hasAlpha: false }, [source]);
+    // BRF sampling needs the source alpha cache layout after bilevel conversion.
+    const hasAlpha = format === "brf" && image.hasAlpha;
+    return transformStoredMagickRaster({ ...image, space: "b-w", channels: hasAlpha ? 2 : 1, hasAlpha }, backend, bilevelPixelSteps(image.width * image.height, !!image.storedData16), signal, { ...image, hasAlpha }, [source]);
 }
 
 function parseMagickDisposal(value: string): number | undefined {

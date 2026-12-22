@@ -8734,6 +8734,9 @@ async function applyVideoFilterChain(
         throw new Error("gradfun: only 8-bit grayscale and planar YUV video is supported");
       }
       const radius = (roundToEven(radiusOption) + 1) & ~1;
+      const hsub = yuvFormat === "yuv420p" || yuvFormat === "yuv422p" ? 1 : 0;
+      const vsub = yuvFormat === "yuv420p" ? 1 : 0;
+      const chromaRadius = Math.max(4, ((Math.floor(((radius >> hsub) + (radius >> vsub)) / 2) + 1) & ~1));
       const threshold = Math.trunc(32768 / strength);
       const dither = [
         [0, 96, 24, 120, 6, 102, 30, 126], [64, 32, 88, 56, 70, 38, 94, 62],
@@ -8749,7 +8752,8 @@ async function applyVideoFilterChain(
           parseFilterExpression(named.enable, "gradfun enable", variables, undefined, registers);
           if (!(Math.abs(parseFilterExpression(named.enable, "gradfun enable", variables, undefined, registers)) >= 0.5)) return f;
         }
-        if (Math.min(f.width, f.height) <= 2 * radius) return f;
+        if (Math.min(f.width, f.height) <= 2 * radius &&
+            (!yuvFormat || Math.min(Math.ceil(f.width / (1 << hsub)), Math.ceil(f.height / (1 << vsub))) <= 2 * chromaRadius)) return f;
         if (yuvFormat && (f.native?.rgba !== f.data || f.native.width !== f.width || f.native.height !== f.height)) {
           budget.allocateMemory(f.width * f.height * 7);
           f = await formatYuv(f, yuvFormat, signal);
@@ -8759,9 +8763,6 @@ async function applyVideoFilterChain(
         const stride = native ? 1 : 4;
         budget.allocateMemory(source.byteLength + (native ? f.data.byteLength : 0));
         const data = new Uint8Array(source);
-        const hsub = yuvFormat === "yuv420p" || yuvFormat === "yuv422p" ? 1 : 0;
-        const vsub = yuvFormat === "yuv420p" ? 1 : 0;
-        const chromaRadius = Math.max(4, ((Math.floor(((radius >> hsub) + (radius >> vsub)) / 2) + 1) & ~1));
         let offset = 0;
         let work = 0;
         for (let plane = 0; plane < (native ? 3 : 1); plane++) {

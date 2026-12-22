@@ -10,6 +10,7 @@ async function run(filter: string, options?: FfmpegCommandsOptions, signal = new
   const volume = Volume.fromJSON({ "/in": input, "/out": "KEEP" });
   let stderr = "";
   const execution = executeWithVolume(createFfmpegCommand(options), {
+    command: "ffmpeg",
     args: ["-y", "-v", "error", "-f", "rawvideo", "-pixel_format", "gray", "-video_size", "8x8",
       "-framerate", "10", "-i", "/in", "-vf", filter, "-f", "rawvideo", "/out"],
     cwd: "/", env: {}, signal,

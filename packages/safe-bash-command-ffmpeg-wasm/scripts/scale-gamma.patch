@@ -1,0 +1,12 @@
+--- a/libswscale/graph.c
++++ b/libswscale/graph.c
+@@ -316,3 +316,9 @@
++    /* Gamma tables and descriptors belong to this context, not its option
++     * copies. The input conversion also mutates rows in place, so overlapping
++     * slices must not apply it more than once. */
++    if (c->is_internal_gamma)
++        align = 0;
++
+     if (c->src0Alpha && !c->dst0Alpha && isALPHA(sws->dst_format)) {
+         ret = pass_append(graph, AV_PIX_FMT_RGBA, src_w, src_h, &input, 1, c, run_rgb0);
+         if (ret < 0) {

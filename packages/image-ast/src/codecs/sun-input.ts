@@ -14,15 +14,15 @@ export function readSunHeader(bytes: Uint8Array, size = bytes.length) {
   if (!width || !height || !Number.isSafeInteger(width * height * 4)) throw new Error("Invalid SUN dimensions");
   const channels = view.getUint32(12) / 8, type = view.getUint32(20);
   const bgr = type === 1 && channels === 3;
-  if ((channels !== 3 && channels !== 4) || (type !== 3 && !bgr) || view.getUint32(24) !== 0 || view.getUint32(28) !== 0)
+  if (!(type === 1 ? channels === 1 || channels === 3 : type === 3 && (channels === 3 || channels === 4)) || view.getUint32(24) !== 0 || view.getUint32(28) !== 0)
     throw new Error("Unsupported SUN pixel layout");
   const stride = Math.ceil(width * channels / 2) * 2;
   if (size - 32 < stride * height) throw new Error("Truncated SUN pixels");
-  const metadata: ImageMetadata = { format: "sun", width, height, channels, space: "srgb", depth: "uchar", bitsPerSample: 8, density: 72, hasAlpha: channels === 4, size };
+  const metadata: ImageMetadata = { format: "sun", width, height, channels, space: channels === 1 ? "b-w" : "srgb", depth: "uchar", bitsPerSample: 8, density: 72, hasAlpha: channels === 4, size };
   return { metadata, stride, bgr };
 }
 
-// Type 1 stores BGR; type 3 stores RGB or ARGB. Rows are top-first and word-aligned.
+// Type 1 stores grayscale or BGR; type 3 stores RGB or ARGB. Rows are top-first and word-aligned.
 function* sunPixels(header: ReturnType<typeof readSunHeader>): Generator<{ position: number; length: number } | Uint8Array, void, Uint8Array> {
   const { metadata: { width, height, channels }, stride, bgr } = header;
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x += 1024) {
@@ -31,8 +31,8 @@ function* sunPixels(header: ReturnType<typeof readSunHeader>): Generator<{ posit
     for (let i = 0; i < count; i++) {
       const rgb = i * channels + (channels === 4 ? 1 : 0);
       data[i * 4] = bytes[rgb + (bgr ? 2 : 0)]!;
-      data[i * 4 + 1] = bytes[rgb + 1]!;
-      data[i * 4 + 2] = bytes[rgb + (bgr ? 0 : 2)]!;
+      data[i * 4 + 1] = bytes[rgb + (channels === 1 ? 0 : 1)]!;
+      data[i * 4 + 2] = bytes[rgb + (channels === 1 || bgr ? 0 : 2)]!;
       data[i * 4 + 3] = channels === 4 ? bytes[i * channels]! : 255;
     }
     yield data;

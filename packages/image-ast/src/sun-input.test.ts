@@ -32,7 +32,7 @@ for (const retained of [false, true]) {
   });
 
   it(`rejects unsupported layouts, invalid dimensions, and truncated rasters (${retained})`, async () => {
-    for (const [offset, value] of [[4, 0], [8, 0], [12, 8], [20, 2], [24, 1], [28, 3]] as const) {
+    for (const [offset, value] of [[4, 0], [8, 0], [12, 8], [20, 4], [24, 1], [28, 3]] as const) {
       const bytes = input(); bytes.writeUInt32BE(value, offset);
       await expect(decode(bytes)).rejects.toThrow();
     }

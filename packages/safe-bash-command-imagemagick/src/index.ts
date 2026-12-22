@@ -14168,8 +14168,8 @@ function* prepareMagickOutput(image: RgbaImage, format: ImageFormat, dither: Mag
     }
     if (format !== "rgf" && format !== "otb" && format !== "pbm" && format !== "xbm" && format !== "wbmp" && format !== "isobrl" && format !== "isobrl6" && format !== "mono" && format !== "brf") return image;
     const source = image.data16 ? { ...image, data: new Uint8Array(image.data16.buffer, image.data16.byteOffset, image.data16.byteLength) } : image;
-    // BRF sampling needs the source alpha cache layout after bilevel conversion.
-    const hasAlpha = format === "brf" && image.hasAlpha;
+    // Braille packing retains the alpha channel in its bilevel cache layout.
+    const hasAlpha = image.hasAlpha && (format === "brf" || format === "isobrl" || format === "isobrl6");
     return yield* applyMagickRasterSteps({ ...image, space: "b-w", channels: hasAlpha ? 2 : 1, hasAlpha }, bilevelPixelSteps(image.width * image.height, !!image.data16), undefined, { ...image, hasAlpha }, [source]);
 }
 
@@ -14306,8 +14306,8 @@ async function prepareStoredMagickOutput(image: StoredRgbaImage, format: ImageFo
     }
     if (format !== "rgf" && format !== "otb" && format !== "pbm" && format !== "xbm" && format !== "wbmp" && format !== "isobrl" && format !== "isobrl6" && format !== "mono" && format !== "brf") return image;
     const source = image.storedData16 ? { ...image, position: image.storedData16.position } : image;
-    // BRF sampling needs the source alpha cache layout after bilevel conversion.
-    const hasAlpha = format === "brf" && image.hasAlpha;
+    // Braille packing retains the alpha channel in its bilevel cache layout.
+    const hasAlpha = image.hasAlpha && (format === "brf" || format === "isobrl" || format === "isobrl6");
     return transformStoredMagickRaster({ ...image, space: "b-w", channels: hasAlpha ? 2 : 1, hasAlpha }, backend, bilevelPixelSteps(image.width * image.height, !!image.storedData16), signal, { ...image, hasAlpha }, [source]);
 }
 

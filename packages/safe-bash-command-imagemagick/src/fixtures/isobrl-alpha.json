@@ -1,0 +1,74 @@
+[
+  {
+    "name": "rgb/4",
+    "input": "50370a574944544820340a48454947485420340a444550544820330a4d415856414c203235350a5455504c54595045205247420a454e444844520ad321628ae68d1668111668111668111007f51007f5d32162d32162d321628ae68d1668118ae68d1668111007f51007f5",
+    "cases": [
+      {"args": ["-depth", "16", "isobrl:/out.raw"], "hex": "f7fe"},
+      {"args": ["-alpha", "off", "-depth", "16", "isobrl:/out.raw"], "hex": "f7fe"},
+      {"args": ["-alpha", "on", "-depth", "16", "isobrl:/out.raw"], "hex": "752b"},
+      {"args": ["-alpha", "opaque", "-depth", "16", "isobrl:/out.raw"], "hex": "752b"},
+      {"args": ["-depth", "16", "isobrl6:/out.raw"], "hex": "373e0809"},
+      {"args": ["-alpha", "off", "-depth", "16", "isobrl6:/out.raw"], "hex": "373e0809"},
+      {"args": ["-alpha", "on", "-depth", "16", "isobrl6:/out.raw"], "hex": "352b0009"},
+      {"args": ["-alpha", "opaque", "-depth", "16", "isobrl6:/out.raw"], "hex": "352b0009"},
+      {"args": ["-depth", "16", "pbm:/out.raw"], "hex": "50340a3420340ab0f0d070"},
+      {"args": ["-alpha", "off", "-depth", "16", "pbm:/out.raw"], "hex": "50340a3420340ab0f0d070"},
+      {"args": ["-alpha", "on", "-depth", "16", "pbm:/out.raw"], "hex": "50340a3420340ab0f0d070"},
+      {"args": ["-alpha", "opaque", "-depth", "16", "pbm:/out.raw"], "hex": "50340a3420340ab0f0d070"}
+    ]
+  },
+  {
+    "name": "rgb/9",
+    "input": "50370a574944544820390a48454947485420380a444550544820330a4d415856414c203235350a5455504c54595045205247420a454e444844520ad321628ae68d1668111668111007f5d32162d321628ae68d1668118ae68d1668111007f51007f5d321628ae68d8ae68d1668111007f51668111007f5d32162d321628ae68d1668111668111007f5d321621007f5d321628ae68d8ae68d1668111007f51007f5d321628ae68dd321628ae68d1668111668111007f5d32162d321628ae68d1668118ae68d1668111007f51007f5d321628ae68d8ae68d1668111007f51668111007f5d32162d321628ae68d1668111668111007f5d321621007f5d321628ae68d8ae68d1668111007f51007f5d321628ae68d",
+    "cases": [
+      {"args": ["-depth", "16", "isobrl:/out.raw"], "hex": "333eedff45333eedff45"},
+      {"args": ["-alpha", "off", "-depth", "16", "isobrl:/out.raw"], "hex": "333eedff45333eedff45"},
+      {"args": ["-alpha", "on", "-depth", "16", "isobrl:/out.raw"], "hex": "47db38074747db380747"},
+      {"args": ["-alpha", "opaque", "-depth", "16", "isobrl:/out.raw"], "hex": "47db38074747db380747"},
+      {"args": ["-depth", "16", "isobrl6:/out.raw"], "hex": "333e2d3f051f33362c071b1b1b1302"},
+      {"args": ["-alpha", "off", "-depth", "16", "isobrl6:/out.raw"], "hex": "333e2d3f051f33362c071b1b1b1302"},
+      {"args": ["-alpha", "on", "-depth", "16", "isobrl6:/out.raw"], "hex": "071b3807070724080103031b100201"},
+      {"args": ["-alpha", "opaque", "-depth", "16", "isobrl6:/out.raw"], "hex": "071b3807070724080103031b100201"},
+      {"args": ["-depth", "16", "pbm:/out.raw"], "hex": "50340a3920380abe807980f780cf00be807980f780cf00"},
+      {"args": ["-alpha", "off", "-depth", "16", "pbm:/out.raw"], "hex": "50340a3920380abe807980f780cf00be807980f780cf00"},
+      {"args": ["-alpha", "on", "-depth", "16", "pbm:/out.raw"], "hex": "50340a3920380abe807980f780cf00be807980f780cf00"},
+      {"args": ["-alpha", "opaque", "-depth", "16", "pbm:/out.raw"], "hex": "50340a3920380abe807980f780cf00be807980f780cf00"}
+    ]
+  },
+  {
+    "name": "rgba/4",
+    "input": "50370a574944544820340a48454947485420340a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520ad32162388ae68dff166811f0166811f0166811f01007f5801007f580d3216238d3216238d32162388ae68dff166811f08ae68dff166811f01007f5801007f580",
+    "cases": [
+      {"args": ["-depth", "16", "isobrl:/out.raw"], "hex": "752b"},
+      {"args": ["-alpha", "off", "-depth", "16", "isobrl:/out.raw"], "hex": "f7fe"},
+      {"args": ["-alpha", "on", "-depth", "16", "isobrl:/out.raw"], "hex": "752b"},
+      {"args": ["-alpha", "opaque", "-depth", "16", "isobrl:/out.raw"], "hex": "752b"},
+      {"args": ["-depth", "16", "isobrl6:/out.raw"], "hex": "352b0009"},
+      {"args": ["-alpha", "off", "-depth", "16", "isobrl6:/out.raw"], "hex": "373e0809"},
+      {"args": ["-alpha", "on", "-depth", "16", "isobrl6:/out.raw"], "hex": "352b0009"},
+      {"args": ["-alpha", "opaque", "-depth", "16", "isobrl6:/out.raw"], "hex": "352b0009"},
+      {"args": ["-depth", "16", "pbm:/out.raw"], "hex": "50340a3420340ab0f0d070"},
+      {"args": ["-alpha", "off", "-depth", "16", "pbm:/out.raw"], "hex": "50340a3420340ab0f0d070"},
+      {"args": ["-alpha", "on", "-depth", "16", "pbm:/out.raw"], "hex": "50340a3420340ab0f0d070"},
+      {"args": ["-alpha", "opaque", "-depth", "16", "pbm:/out.raw"], "hex": "50340a3420340ab0f0d070"}
+    ]
+  },
+  {
+    "name": "rgba/9",
+    "input": "50370a574944544820390a48454947485420380a444550544820340a4d415856414c203235350a5455504c54595045205247425f414c5048410a454e444844520ad32162388ae68dff166811f0166811f01007f580d3216238d32162388ae68dff166811f08ae68dff166811f01007f5801007f580d32162388ae68dff8ae68dff166811f01007f580166811f01007f580d3216238d32162388ae68dff166811f0166811f01007f580d32162381007f580d32162388ae68dff8ae68dff166811f01007f5801007f580d32162388ae68dffd32162388ae68dff166811f0166811f01007f580d3216238d32162388ae68dff166811f08ae68dff166811f01007f5801007f580d32162388ae68dff8ae68dff166811f01007f580166811f01007f580d3216238d32162388ae68dff166811f0166811f01007f580d32162381007f580d32162388ae68dff8ae68dff166811f01007f5801007f580d32162388ae68dff",
+    "cases": [
+      {"args": ["-depth", "16", "isobrl:/out.raw"], "hex": "47db38074747db380747"},
+      {"args": ["-alpha", "off", "-depth", "16", "isobrl:/out.raw"], "hex": "333eedff45333eedff45"},
+      {"args": ["-alpha", "on", "-depth", "16", "isobrl:/out.raw"], "hex": "47db38074747db380747"},
+      {"args": ["-alpha", "opaque", "-depth", "16", "isobrl:/out.raw"], "hex": "47db38074747db380747"},
+      {"args": ["-depth", "16", "isobrl6:/out.raw"], "hex": "071b3807070724080103031b100201"},
+      {"args": ["-alpha", "off", "-depth", "16", "isobrl6:/out.raw"], "hex": "333e2d3f051f33362c071b1b1b1302"},
+      {"args": ["-alpha", "on", "-depth", "16", "isobrl6:/out.raw"], "hex": "071b3807070724080103031b100201"},
+      {"args": ["-alpha", "opaque", "-depth", "16", "isobrl6:/out.raw"], "hex": "071b3807070724080103031b100201"},
+      {"args": ["-depth", "16", "pbm:/out.raw"], "hex": "50340a3920380abe807980f780cf00be807980f780cf00"},
+      {"args": ["-alpha", "off", "-depth", "16", "pbm:/out.raw"], "hex": "50340a3920380abe807980f780cf00be807980f780cf00"},
+      {"args": ["-alpha", "on", "-depth", "16", "pbm:/out.raw"], "hex": "50340a3920380abe807980f780cf00be807980f780cf00"},
+      {"args": ["-alpha", "opaque", "-depth", "16", "pbm:/out.raw"], "hex": "50340a3920380abe807980f780cf00be807980f780cf00"}
+    ]
+  }
+]

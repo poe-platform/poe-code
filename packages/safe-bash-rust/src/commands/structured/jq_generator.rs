@@ -14,6 +14,18 @@ pub(super) enum JqFault {
     Limit(&'static str),
     Halt(i32, String),
 }
+impl JqFault {
+    pub(super) fn input((code, message): (i32, String)) -> Self {
+        if code == 1 {
+            // XML conversion fails before jq evaluates a value or its catch handler.
+            return Self::Halt(code, format!("xq: {message}\n"));
+        }
+        Self::Input(code, JVal::Str(
+            message.strip_prefix("parse error: ").unwrap_or(&message).into(),
+        ))
+    }
+}
+
 impl From<String> for JqFault {
     fn from(s: String) -> Self {
         Self::Error(5, JVal::Str(s))
@@ -191,12 +203,6 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
         let body = pair.as_ref().map_or(rest, |(body, _)| body);
         return protected(body, input, vars, emit, |fault, emit| {
             let e = match fault {
-                JqFault::Input(_, JVal::Str(message)) => JVal::Str(
-                    message
-                        .strip_prefix("parse error: ")
-                        .unwrap_or(&message)
-                        .into(),
-                ),
                 JqFault::Error(_, e) | JqFault::Input(_, e) => e,
                 _ => unreachable!("protected catches evaluation errors"),
             };
@@ -948,7 +954,7 @@ fn visit_filter(s: &str, input: &JVal, vars: &JqScope<'_>, emit: &mut Emit<'_>) 
     if s == "inputs" {
         while let Some(value) = vars
             .pop_input()
-            .map_err(|(code, e)| JqFault::Input(code, JVal::Str(e)))?
+            .map_err(JqFault::input)?
         {
             if emit(value)?.is_break() {
                 return Ok(Break(()));

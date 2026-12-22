@@ -2828,7 +2828,7 @@ fn try_eval_jq_builtin(
         "input" => {
             if let Some(v) = vars
                 .pop_input()
-                .map_err(|(code, e)| JqFault::Input(code, JVal::Str(e)))?
+                .map_err(JqFault::input)?
             {
                 return Ok(Some(vec![v]));
             }
@@ -57005,6 +57005,25 @@ SELECT id || ':' || owner || ':' || pinned || ':' || COUNT(*) OVER (PARTITION BY
 
         let error = xml::resolve_output(&vfs, &budget, "/missing/../out").err().unwrap();
         assert!(error.starts_with("ENOENT:"), "{error}");
+    }
+
+    #[test]
+    fn jq_input_errors_keep_json_handlers_and_xml_frontend_boundaries() {
+        let vfs = MemoryVfs::new().fuse();
+        let budget = ExecutionBudget::default();
+        write_operand(&vfs, &budget, "/invalid", b"[", FuseCreateFlag::Write).unwrap();
+        write_operand(&vfs, &budget, "/badxml", b"<r>", FuseCreateFlag::Write).unwrap();
+        let cases: &[(&str, &[&str], i32, &str, &str)] = &[
+            ("jq", &["-nc", "input", "invalid"], 5, "", "jq: error (at invalid:0): Unfinished JSON term at EOF at line 1, column 1\n"),
+            ("jq", &["-nc", "try input catch .", "invalid"], 0, "\"Unfinished JSON term at EOF at line 1, column 1\"\n", ""),
+            ("jq", &["-nc", "try error(\"parse error: keep\") catch ."], 0, "\"parse error: keep\"\n", ""),
+            ("xq", &["-nc", "try input catch .", "badxml"], 1, "", "xq: Invalid XML: incomplete document\n"),
+            ("xq", &["-nc", "try inputs catch .", "badxml"], 1, "", "xq: Invalid XML: incomplete document\n"),
+        ];
+        for &(command, argv, code, stdout, stderr) in cases {
+            let result = try_run_structured_command(command, &args(argv), "", "/", &BTreeMap::new(), &vfs, &ExecutionBudget::default()).unwrap();
+            assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()), (code, stdout, stderr), "{command} {argv:?}");
+        }
     }
 
     #[test]

@@ -243,6 +243,7 @@ import { parseFilterBoolean } from "./filter-boolean.js";
 import { afirSteps } from "./audio-afir.js";
 import { headphoneAudio } from "./audio-headphone.js";
 import { mixAudio } from "./audio-amix.js";
+import { interleaveAudio, parseAinterleaveInputs } from "./audio-ainterleave.js";
 import { joinAudio } from "./audio-join.js";
 import { enhanceDialogue } from "./audio-dialogue.js";
 import { normalizeLoudness, resampleLoudnorm } from "./audio-loudnorm.js";
@@ -2361,7 +2362,7 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
     const filters = parseFilterChain(expression);
     for (const filter of filters) {
       const name = filter.split("=", 1)[0]!.split("@", 1)[0]!;
-      if (name !== "amovie" && name !== "arls" && name !== "aap" && name !== "adrc" && name !== "tiltshelf" && name !== "biquad" && name !== "allpass" && name !== "asidedata" && name !== "aperms" && name !== "firequalizer" && name !== "afir" && !audioGraphFilterNames.has(name)) unsupportedFilter ??= name;
+      if (name !== "ainterleave" && name !== "amovie" && name !== "arls" && name !== "aap" && name !== "adrc" && name !== "tiltshelf" && name !== "biquad" && name !== "allpass" && name !== "asidedata" && name !== "aperms" && name !== "firequalizer" && name !== "afir" && !audioGraphFilterNames.has(name)) unsupportedFilter ??= name;
     }
     const last = filters.at(-1)!;
     const split = last === "channelsplit" || last.startsWith("channelsplit=") || last.startsWith("channelsplit@") ? parseChannelSplit(last) : undefined;
@@ -2424,7 +2425,7 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
     const filter = parseFilterChain(expression)[0]!;
     const first = filter.split("=", 1)[0]?.split("@", 1)[0];
     const concat = parseConcatOptions(filter);
-    const inputCount = first === "amovie" ? 0 : first === "amerge" ? parseAmergeInputs(filter)
+    const inputCount = first === "ainterleave" ? parseAinterleaveInputs(filter) : first === "amovie" ? 0 : first === "amerge" ? parseAmergeInputs(filter)
       : first === "astreamselect" ? parseAstreamselectOptions(filter, budget).count : (first === "arls" || first === "aap" || first === "afir" || first === "acrossfade" || first === "amultiply" || first === "anlmf" || first === "anlms") ? 2 : concat ? concat.n * concat.a : 1;
     if (first === "amerge" && inputs.length > inputCount) {
       throw new Error(`amerge requires ${inputCount} inputs (inputs=${inputCount})`);
@@ -2990,6 +2991,21 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
           firstInput.inputs === secondInput.inputs &&
           ["fltp", "dblp"].includes(audioGraphFormats.get(sources[0]!.track) ?? "");
         const track = await correlateAudio(sources[0]!.track, sources[1]!.track, filters[0]!, budget, signal, pairedInputs);
+        return { track, expression: serializeFilterChain(filters.slice(1)) || "anull" };
+      }
+      if (filters[0] === "ainterleave" || filters[0]?.startsWith("ainterleave=")) {
+        if (sources.length !== parseAinterleaveInputs(filters[0])) {
+          throw new Error("ainterleave: inputs must match the number of connected inputs");
+        }
+        for (const source of sources) {
+          if (source.expression && source.expression !== "anull") {
+            source.track = await filterAudio(source.track, source.expression);
+          }
+        }
+        const track = await interleaveAudio(sources.map(source => source.track), budget, signal);
+        audioGraphTimeBases.set(track, 1 / 1000000);
+        const format = audioGraphFormats.get(sources[0]!.track);
+        if (format !== undefined) audioGraphFormats.set(track, format);
         return { track, expression: serializeFilterChain(filters.slice(1)) || "anull" };
       }
       if (filters[0] === "amix" || filters[0]?.startsWith("amix=")) {

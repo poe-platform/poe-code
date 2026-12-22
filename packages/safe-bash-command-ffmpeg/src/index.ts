@@ -274,6 +274,7 @@ import { filterScheduledTempo } from "./audio-tempo-commands.js";
 import { datascopeFrame } from "./datascope.js";
 import { scaleFrame, scaleNeighborGray16 } from "./scale.js";
 import { scaleNeighborYuv } from "./scale-neighbor-yuv.js";
+import { scaleYuv444 } from "./scale-yuv444.js";
 import { scaleNeighborRgba } from "./scale-neighbor-rgba.js";
 import { xbrFrame } from "./xbr.js";
 import { super2xsaiFrame } from "./super2xsai.js";
@@ -4268,6 +4269,14 @@ async function applyVideoFilterChain(
           };
         }
         if (named.flags === "bilinear" || named.flags === "area" || named.flags === "lanczos") {
+          const next = filters[filterIndex + 1];
+          const format = next?.startsWith("format=")
+            ? next.slice("format=".length).replace("pix_fmts=", "")
+            : next === undefined ? output?.pixelFormat : undefined;
+          if (format === "yuv420p" || format === "yuv422p") {
+            const scaled = await scaleYuv444(f, targetW, targetH, format, named.flags, budget, signal);
+            if (scaled) return scaled;
+          }
           return {
             ...f, width: targetW, height: targetH,
             data: await scaleFrame(f.data, f.width, f.height, targetW, targetH, budget, signal, named.flags)

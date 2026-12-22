@@ -516,6 +516,23 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           } else if (documentField?.fixed) await append(output, `<text:${documentField.name} text:fixed="true">`);
         }
         if (active?.image) await picture(output, active.image);
+        if (active?.textBox) {
+          const box = active.textBox, style = `TextBox${serial++}`;
+          const [left, top, right, bottom] = box.padding;
+          await append(styles, `<style:style style:name="${style}" style:family="graphic"><style:graphic-properties ${box.kind === "frame" ? 'draw:fill="solid" draw:fill-color="#ffffff" fo:border="0.06pt solid #000000"' : 'draw:stroke="none" draw:fill="none"'} draw:auto-grow-height="false" fo:padding-left="${left}pt" fo:padding-top="${top}pt" fo:padding-right="${right}pt" fo:padding-bottom="${bottom}pt" style:wrap="run-through" style:run-through="foreground" style:horizontal-pos="from-left" style:horizontal-rel="${escape(box.horizontal)}" style:vertical-pos="${box.anchor === "as-char" ? "top" : "from-top"}" style:vertical-rel="${box.anchor === "as-char" ? "baseline" : escape(box.vertical)}"/></style:style>`);
+          await append(output, `<draw:${box.kind} draw:style-name="${style}" text:anchor-type="${box.anchor}" svg:width="${box.width}pt" svg:height="${box.height}pt"${box.anchor === "char" ? ` svg:x="${box.x}pt" svg:y="${box.y}pt"` : ""}>`);
+          if (box.kind === "frame") await append(output, "<draw:text-box>");
+          for (let offset = 0; offset < box.paragraphs.size; offset += 32) {
+            signal.throwIfAborted();
+            const bytes = await storage.read(box.paragraphs.position + offset, 32), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+            await append(output, "<text:p>");
+            await styledText(output, read({position: view.getFloat64(0), size: view.getFloat64(8)}), document.readStyles(view.getFloat64(16), view.getFloat64(24), 0));
+            await append(output, "</text:p>");
+          }
+          if (box.kind === "frame") await append(output, "</draw:text-box>");
+          else await append(output, '<draw:enhanced-geometry draw:type="rectangle" svg:viewBox="0 0 21600 21600" draw:enhanced-path="M 0 0 L 21600 0 21600 21600 0 21600 Z N"/>');
+          await append(output, `</draw:${box.kind}>`);
+        }
       }
     };
     const advanceRuns = async () => {
@@ -564,7 +581,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           const count = Math.min(bytes.length - offset, (active ? active.start + active.length : !run.done ? run.value.start : Infinity) - position,
             pictures && !pictures.next.done && pictures.next.value.paragraph === pictures.paragraph ? pictures.next.value.textOffset - pictures.offset - position : Infinity,
             mark && !mark.done ? mark.value.offset - position : Infinity);
-          if (!active?.noteLabel && !active?.image) {
+          if (!active?.noteLabel && !active?.image && !active?.textBox) {
             const value = decoder.decode(bytes.subarray(offset, offset + count), {stream: true});
             if (bodyRuby && active?.ruby?.annotation) await append(ruby!.annotation, escape(value));
             else if (inputAnswer) await append(inputAnswer, escape(value).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;"));

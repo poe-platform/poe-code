@@ -5,7 +5,7 @@ import type { RetainedSofficeContext } from "./retained-input.js";
 
 const compatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 // These vocabularies supply the text, inline pictures and extents we render.
-// Declared extensions such as wps (floating Word shapes) are not capabilities.
+// WPS text boxes are an additional capability only for editable ODT exports.
 const supported = new Set([
   "http://schemas.openxmlformats.org/wordprocessingml/2006/main",
   "http://schemas.openxmlformats.org/drawingml/2006/main",
@@ -27,7 +27,7 @@ async function shortValue(source: AsyncIterable<Uint8Array>): Promise<string> {
   return result + decoder.decode();
 }
 
-async function understands(document: RetainedXmlDocument, choice: RetainedXmlNode, storage: PagedStorage, signal: AbortSignal): Promise<boolean> {
+async function understands(document: RetainedXmlDocument, choice: RetainedXmlNode, storage: PagedStorage, signal: AbortSignal, textBoxes: boolean): Promise<boolean> {
   let requires: RetainedXmlNode | undefined;
   for await (const attribute of document.attributes(choice))
     if (await shortValue(document.raw(attribute.name)) === "Requires") requires = attribute;
@@ -44,7 +44,8 @@ async function understands(document: RetainedXmlDocument, choice: RetainedXmlNod
     await validateRetainedLocalName(prefix());
     const namespace = await document.resolveNamespace(choice, prefix);
     if (!namespace) throw new Error("Unbound DOCX AlternateContent Requires");
-    accepted = supported.has(await shortValue(namespace)) && accepted;
+    const uri = await shortValue(namespace);
+    accepted = (supported.has(uri) || textBoxes && uri === "http://schemas.microsoft.com/office/word/2010/wordprocessingShape") && accepted;
     count++; position = storage.allocate(0); size = 0;
   };
   // Requires can contain arbitrarily long prefixes. Keep them in caller storage,
@@ -66,7 +67,7 @@ async function understands(document: RetainedXmlDocument, choice: RetainedXmlNod
 }
 
 /** Remove discarded subtrees before indexing, including raw image attributes. */
-export async function* docxCompatibilityTokens(xml: RetainedXml, storage: PagedStorage, context: RetainedSofficeContext): AsyncGenerator<XmlLexicalToken> {
+export async function* docxCompatibilityTokens(xml: RetainedXml, storage: PagedStorage, context: RetainedSofficeContext, textBoxes = false): AsyncGenerator<XmlLexicalToken> {
   let alternatives = false, work = 0;
   const checkpoint = async () => {
     context.signal.throwIfAborted();
@@ -99,7 +100,7 @@ export async function* docxCompatibilityTokens(xml: RetainedXml, storage: PagedS
         let keep: boolean;
         if (name === "Choice") {
           choices++;
-          keep = await understands(document, branch, storage, context.signal) && !selected;
+          keep = await understands(document, branch, storage, context.signal, textBoxes) && !selected;
         } else { fallback = true; keep = !selected; }
         if (keep) selected = true;
         else await discarded.set(BigInt(branch.name.start), 1n);

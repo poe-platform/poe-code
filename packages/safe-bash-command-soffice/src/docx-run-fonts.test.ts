@@ -82,7 +82,7 @@ for (const mode of ["command", "async", "sync"] as const) {
       const result = await convert(input);
       assert.equal(result.exitCode, 0, result.stderr);
       const glyphs = PdfDocument.load(result.output).getPage(0).evaluateDisplayList().glyphs.filter(g => g.unicode.trim());
-      assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName?.split("+").at(-1)]), [["Before", "Carlito-Regular"], ["Target", font], ["After", "Carlito-Regular"]].flatMap(([text, name]) => Array.from(text!, char => [char, name])));
+      assert.deepEqual(glyphs.flatMap(g => Array.from(g.unicode, char => [char, g.fontName?.split("+").at(-1)])), [["Before", "Carlito-Regular"], ["Target", font], ["After", "Carlito-Regular"]].flatMap(([text, name]) => Array.from(text!, char => [char, name])));
     });
 
   it(`preserves DOCX run families, style variants, resets and real advances (${mode})`, async () => {

@@ -1,3 +1,4 @@
+import {docxTextBox, type RetainedTextBox} from "./docx-text-box.js";
 import type {RetainedImage} from "./retained-blocks.js";
 import {docxPageNumberFormats} from "./docx-page-size.js";
 import { docxCombineBrackets } from "./docx-combine-brackets.js";
@@ -90,7 +91,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const xml = await openRetainedXml(read(span), { signal, workingStorage: { fs: context.fs, directory: context.cwd } });
     const indexed = new OfficeXml(xml, storage, signal);
     try {
-      const tokens = documentBlocks ? docxCompatibilityTokens(xml, storage, context) : xml.tokens();
+      const tokens = documentBlocks ? docxCompatibilityTokens(xml, storage, context, paragraphPictures === "all") : xml.tokens();
       await indexed.retain(documentBlocks && visible && !(documentBlocks.preserveHiddenText && span === document) ? docxVisibleTokens(xml, tokens, styles, await names.get(await literal("word/settings.xml")), storage, context) : tokens);
       if (documentBlocks && (!pdf || span !== document))
         for await (const ignored of indexed.elements(0, indexed.count, ["chart"], true))
@@ -556,7 +557,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let customPdfStyles: {id: number; positions: IntegerTable; count: number} | undefined;
     let ruby: DocxRuby | undefined;
     async function* content(parent: OfficeElement): AsyncGenerator<OfficeElement> {
-      for await (const run of xml.elements(parent.open + 1, parent.end, ["pPr", "t", "sym", "tab", "br", "cr", "noBreakHyphen", "softHyphen", ...(paragraphPictures ? ["drawing"] : []), ...(documentBlocks ? ["ruby", "oMath", "oMathPara", "commentRangeEnd", "commentReference", "bookmarkStart", "bookmarkEnd"] : []), ...(documentBlocks || plainText ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
+      for await (const run of xml.elements(parent.open + 1, parent.end, ["pPr", "t", "sym", "tab", "br", "cr", "noBreakHyphen", "softHyphen", ...(paragraphPictures ? ["drawing", ...(paragraphPictures === "all" ? ["pict"] : [])] : []), ...(documentBlocks ? ["ruby", "oMath", "oMathPara", "commentRangeEnd", "commentReference", "bookmarkStart", "bookmarkEnd"] : []), ...(documentBlocks || plainText ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
         if (await xml.name(run.name) === "ruby") {
           if (ruby) throw new Error("Unsupported nested DOCX ruby");
           let alignment: DocxRuby["alignment"] = "center", annotationSize: number | undefined, baseSize: number | undefined;
@@ -779,9 +780,24 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       const documentField = documentBlocks || activeDocument?.name === "table-formula" ? activeDocument : undefined;
       if (documentField?.name === "variable-get") variableReference = true;
       if (documentField?.name === "variable-input") hiddenAssignment = true;
+      let textBox: RetainedTextBox | undefined;
+      if (paragraphPictures === "all" && (name === "drawing" || name === "pict")) {
+        const box = await docxTextBox(xml, run);
+        if (box) {
+          const paragraphs = new RetainedSpans(storage, signal);
+          for await (const paragraph of xml.elements(box.content.open + 1, box.content.end, ["p"], true)) {
+            const nested = await text(paragraph, true);
+            const bytes = new Uint8Array(32), view = new DataView(bytes.buffer);
+            for (const [i, value] of [nested.position, nested.size, nested.styles?.position ?? 0, nested.styles?.size ?? 0].entries()) view.setFloat64(i * 8, value);
+            await paragraphs.add({position: await storage.append(bytes), size: bytes.length});
+          }
+          const {content: ignoredContent, ...geometry} = box;
+          textBox = {...geometry, paragraphs: await paragraphs.finish()};
+        }
+      }
       const imagePosition = name === "drawing" ? await inlineImages.get(BigInt(run.first * 2)) : undefined;
       const image = imagePosition === undefined ? undefined : {position: Number(imagePosition), size: Number(await inlineImages.get(BigInt(run.first * 2 + 1)))};
-      if (name === "drawing" && image === undefined) continue;
+      if ((name === "drawing" || name === "pict") && image === undefined && !textBox) continue;
       const math = name === "oMath" || name === "oMathPara" ? await retainedDocxMath(xml, run) : undefined;
       if (math && !preserveStyles) throw new Error("Unsupported DOCX equation in table");
       let span: SofficeSnapshot | undefined;
@@ -823,7 +839,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const size = fieldValues ? Number(await fieldValues.get(BigInt(run.name.start * 2 + 1))) : 0;
         span = size ? {position: Number(await fieldValues!.get(BigInt(run.name.start * 2))), size} : await literal("1");
       }
-      else if (math || image !== undefined) span = await literal("\ufffc");
+      else if (textBox || math || image !== undefined) span = await literal("\ufffc");
       else if (name === "noBreakHyphen") span = await literal("\u2011");
       else if (name === "softHyphen") span = await literal("\u00ad");
       else if (resolveNotes.has(name)) {
@@ -1035,7 +1051,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const characterStyleColor = characterStyle && Boolean(await runProperties?.characterStyleColors.get(BigInt(run.name.start))) || undefined;
         // Keep editable automatic color separate from the resolved RGB used for painting.
         const automaticTextColor = documentBlocks?.preserveTextCase && !reference && !!(inherited & 8n) && (rgb === 0n || rgb === 0x1000001n) || undefined;
-        if (heading || automaticTextColor || characterStyle || language || documentField || hidden !== undefined || caps || ruby || combine !== undefined || rotation !== undefined || fontFamilyAsian || fontFamilyCs || boldCs || italicCs || sizeCs || runBorder || borderNone || imprint || shadow || shading !== undefined || emboss || emphasis || outline || horizontalScale || characterSpacing !== undefined || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
+        if (textBox || heading || automaticTextColor || characterStyle || language || documentField || hidden !== undefined || caps || ruby || combine !== undefined || rotation !== undefined || fontFamilyAsian || fontFamilyCs || boldCs || italicCs || sizeCs || runBorder || borderNone || imprint || shadow || shading !== undefined || emboss || emphasis || outline || horizontalScale || characterSpacing !== undefined || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
           const equation = math ? await literal(JSON.stringify(math)) : image;
           const endnote = name === "endnoteReference" ? await endnoteReferences.get(await literal(String(span.position))) : undefined;
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
@@ -1058,9 +1074,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bytes[88] = image ? 3 : 0;
           const hyperlinkSource = pdf && uri?.size && linkedOwner >= 0 ? linkedOwner : undefined;
           const background = highlight || (shading ? Number(shading - 1n).toString(16).padStart(6, "0") : undefined);
-          if (!image && !math && (hyperlinkSource !== undefined || automaticTextColor || underlineWordMode || targetFrame || tooltip || baselineReset || characterStyle || shadingNone || language || documentField || hidden !== undefined || combine === false || rotation === false || customMark || endnote || ruby || combine && combineBrackets !== "none" || runBorder || borderNone || sizeCs || italicCs || boldCs || fontFamilyAsian || fontFamilyCs || pageField === "PAGE" && background)) {
+          if (!image && !math && (textBox || hyperlinkSource !== undefined || automaticTextColor || underlineWordMode || targetFrame || tooltip || baselineReset || characterStyle || shadingNone || language || documentField || hidden !== undefined || combine === false || rotation === false || customMark || endnote || ruby || combine && combineBrackets !== "none" || runBorder || borderNone || sizeCs || italicCs || boldCs || fontFamilyAsian || fontFamilyCs || pageField === "PAGE" && background)) {
             bytes[118] |= 2;
-            const payload = await literal(JSON.stringify({hyperlinkSource, automaticTextColor, targetFrame, tooltip, baselineReset, characterStyle, characterStyleColor, characterStyleSize, characterStyleFont, characterStyleFontAsian, characterStyleUnderline, characterStyleUnderlineColor, underlineWordMode, characterStyleBold, characterStyleItalic, characterStyleKerning, characterStyleSpacing, characterStyleScale, characterStyleHidden, language, documentField, hidden, combine, rotation, customNoteLabel: customMark?.text, endnote: endnote ? {...JSON.parse(new TextDecoder().decode(await storage.read(endnote.position, endnote.size))), source: run.first} : undefined, ruby, combineBrackets, fontFamilyAsian, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, borderNone: borderNone || undefined, shadingNone: shadingNone || undefined, shading: background, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
+            const payload = await literal(JSON.stringify({textBox, hyperlinkSource, automaticTextColor, targetFrame, tooltip, baselineReset, characterStyle, characterStyleColor, characterStyleSize, characterStyleFont, characterStyleFontAsian, characterStyleUnderline, characterStyleUnderlineColor, underlineWordMode, characterStyleBold, characterStyleItalic, characterStyleKerning, characterStyleSpacing, characterStyleScale, characterStyleHidden, language, documentField, hidden, combine, rotation, customNoteLabel: customMark?.text, endnote: endnote ? {...JSON.parse(new TextDecoder().decode(await storage.read(endnote.position, endnote.size))), source: run.first} : undefined, ruby, combineBrackets, fontFamilyAsian, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, borderNone: borderNone || undefined, shadingNone: shadingNone || undefined, shading: background, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
             view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);
           }
           if (background && !image && !math && !(bytes[118] & 2)) {
@@ -3385,6 +3401,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               pending = undefined;
             }
             if (name !== "drawing" && name !== "pict" && name !== "oMathPara") continue;
+            if (paragraphPictures === "all" && name === "pict" && await docxTextBox(xml, item)) continue;
             if (paragraphPictures && name === "drawing") {
               let inline = false;
               for await (const ignored of xml.elements(item.open + 1, item.end, ["inline"])) { inline = true; break; }

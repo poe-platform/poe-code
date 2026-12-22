@@ -188,7 +188,13 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
     return true;
   };
   let fallbackCs: {position: number; size: number} | undefined;
-  for await (const paragraph of xml.elements(0, xml.count, ["p"], true)) {
+  // Text-box paragraphs have their own paragraph styles, even inside a body run.
+  async function* paragraphs() {
+    for await (const start of xml.elements(0, xml.count, ["p"], true, true)) {
+      for await (const paragraph of xml.elements(start.first, xml.count, ["p"], true)) {yield paragraph; break;}
+    }
+  }
+  for await (const paragraph of paragraphs()) {
     const inherited = await inherit(await lookup(xml, paragraph, "pStyle") ?? paragraphStyle);
     const paragraphProperties = {...defaults, ...inherited};
     if (tableFonts && styles) {

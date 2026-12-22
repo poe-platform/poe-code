@@ -1085,7 +1085,7 @@ fn regex_results(
         }
         other => return Err(format!("{} is not a string", describe(other)).into()),
     };
-    if !flags.chars().all(|c| "gimnpsx".contains(c)) {
+    if !flags.chars().all(|c| "gilmnpsx".contains(c)) {
         return Err(format!("{flags} is not a valid modifier string").into());
     }
     let JVal::Str(text) = input else {

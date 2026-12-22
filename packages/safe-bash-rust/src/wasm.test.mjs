@@ -14683,7 +14683,8 @@ test("jq regex generators consume patterns and flags only as requested", async (
       ['[scan(empty)]', '[]\n'],
       ['scan(["a"])', '', 'array (["a"]) is not a string'],
       ['scan("a";3)', '', 'string ("g") and number (3) cannot be added'],
-      ['match("a";"l")', '', 'l is not a valid modifier string'],
+      ['match("a|ab";"l")|.string', '"ab"\n'],
+      ['match("a";"z")', '', 'z is not a valid modifier string'],
     ]) {
       const cmd = `echo '"ab"' | jq -c '${filter}'`;
       for (const shell of [js, rs]) {

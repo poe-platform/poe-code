@@ -566,6 +566,7 @@ pub fn is_known_command(name: &str) -> bool {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum RxSearch {
     Longest,
+    JqLongest,
     Expr,
     BytewiseLongest,
     First,
@@ -1152,7 +1153,11 @@ impl ZeroRegex {
             format!("Regex failure: {message}")
         })?;
         let mut rx = Self::from_branches([branches], false, false, false);
-        rx.search = RxSearch::First;
+        rx.search = if flags.contains('l') {
+            RxSearch::JqLongest
+        } else {
+            RxSearch::First
+        };
         rx.branches[0].nonempty = flags.contains('n');
         Ok(rx)
     }
@@ -1655,6 +1660,54 @@ impl ZeroRegex {
                 .map_or(0, |last| last + 1);
         }
         let last_start = if self.anchored { 0 } else { hay.len() };
+        if self.search == RxSearch::JqLongest {
+            // Oniguruma's longest mode searches all remaining start positions
+            // and compares byte lengths, retaining the first equal-length match.
+            while pos <= last_start {
+                let mut best: Option<RxMatch> = None;
+                for start in pos..=last_start {
+                    charge(1)?;
+                    let mut exhausted = false;
+                    let matched = self.branches[0].run(
+                        &hay,
+                        start..=hay.len(),
+                        self.ignore_case,
+                        RxSearch::Longest,
+                        true,
+                        capture,
+                        |bytes| {
+                            let result = charge(bytes.max(1));
+                            exhausted |= result.is_none();
+                            result
+                        },
+                        |_| true,
+                    );
+                    if exhausted {
+                        return None;
+                    }
+                    if let Some(m) = matched
+                        && best.as_ref().is_none_or(|b| {
+                            byte_at(m.pos) - byte_at(m.start) > byte_at(b.pos) - byte_at(b.start)
+                        })
+                    {
+                        best = Some(m);
+                    }
+                }
+                let Some(mut m) = best else { break };
+                found = true;
+                pos = if m.pos > m.start { m.pos } else { m.pos + 1 };
+                if capture {
+                    for (lo, hi) in m.caps.iter_mut().flatten() {
+                        *lo = byte_at(*lo);
+                        *hi = byte_at(*hi);
+                    }
+                }
+                if !visit(byte_at(m.start), byte_at(m.pos), &m.caps) {
+                    break;
+                }
+            }
+            return Some(found);
+        }
         let first = !matches!(self.search, RxSearch::Longest | RxSearch::BytewiseLongest);
         let rg = matches!(self.search, RxSearch::Rg { .. });
         let word = |c| if self.unicode_word_regexp { is_unicode_word_char(c) } else { is_word_char(c) };

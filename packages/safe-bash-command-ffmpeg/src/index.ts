@@ -4192,7 +4192,7 @@ async function applyVideoFilterChain(
       }, signal);
     } else if (name === "scale") {
       for (const key of Object.keys(named)) {
-        if (!["w", "width", "h", "height", "s", "size", "flags", "param0", "param1", "eval", "src_format", "dst_format", "force_original_aspect_ratio", "force_divisible_by"].includes(key)) {
+        if (!["w", "width", "h", "height", "s", "size", "flags", "param0", "param1", "eval", "src_format", "dst_format", "force_original_aspect_ratio", "force_divisible_by", "threads"].includes(key)) {
           throw new Error(`scale: unsupported option ${key}`);
         }
       }
@@ -4201,6 +4201,13 @@ async function applyVideoFilterChain(
         if (named[key] !== undefined && !["gray", "rgb24"].includes(named[key])) {
           throw new Error(`scale: unsupported ${key}`);
         }
+      }
+      if (named.threads !== undefined) {
+        const threads = Number(named.threads);
+        if (!named.threads.trim() || !Number.isInteger(threads) || threads < 0 || threads > 2147483647) {
+          throw new Error("scale: threads must be an integer from 0 to 2147483647");
+        }
+        // Scheduling stays host-controlled; this hint does not change pixels or budgets.
       }
       if (positional.some((part, index) => index > 1 && !part.includes("="))) {
         throw new Error("scale: unsupported positional option");

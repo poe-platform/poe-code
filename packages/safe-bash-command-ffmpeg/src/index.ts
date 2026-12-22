@@ -10952,6 +10952,7 @@ export function evalSyncFfmpeg(
     for (let i = 0; i < args.length; i++) {
       const arg = args[i]!;
       if (
+        arg === "-L" ||
         arg === "-version" ||
         arg === "--version" ||
         arg === "-h" ||
@@ -12477,6 +12478,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             break;
           }
           if (
+            arg === "-L" ||
             arg === "-version" ||
             arg === "--version" ||
             arg === "-h" ||

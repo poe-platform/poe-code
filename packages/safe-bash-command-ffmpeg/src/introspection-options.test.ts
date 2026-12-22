@@ -34,6 +34,18 @@ async function run(args: string[], sync = false, options: FfmpegCommandsOptions 
 }
 
 for (const sync of [false, true]) {
+  it(`reports the portable license without input (${sync ? "sync" : "async"})`, async () => {
+    const result = await run(["-hide_banner", "-L"], sync);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.ok(result.stdout.startsWith("safe-bash-command-ffmpeg (portable ffmpeg implementation)\n"));
+    assert.ok(result.stdout.includes("MIT License"));
+    assert.ok(result.stdout.includes("Third-party components retain their own licenses"));
+    assert.equal(result.stderr, "");
+    if (sync) assert.equal(result.syncResult, result.stdout);
+    assert.deepEqual(result.reads, []);
+    assert.deepEqual(result.writes, []);
+  });
+
   for (const filename of ["-version", "--help"]) {
     it(`converts the literal ${filename} WAV (${sync ? "sync" : "async"})`, async () => {
       const result = await run(["-y", "-i", filename, "-c:a", "copy", "out.wav"], sync);
@@ -69,6 +81,15 @@ for (const sync of [false, true]) {
     });
   }
 }
+
+it("limits license output before publication", async () => {
+  const result = await run(["-hide_banner", "-L"], false, { limits: { maxOutputBytes: 1 } });
+  assert.equal(result.exitCode, 1);
+  assert.ok(result.stderr.includes("maxOutputBytes"), result.stderr);
+  assert.equal(result.stdout, "");
+  assert.deepEqual(result.reads, []);
+  assert.deepEqual(result.writes, []);
+});
 
 for (const limits of [{ maxInputBytes: 1 }, { maxOutputBytes: 1 }, { maxMemoryBytes: 1 }]) {
   it(`retains ${Object.keys(limits)[0]} for a flag-named input`, async () => {

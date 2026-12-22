@@ -1,0 +1,512 @@
+[
+  {
+    "name": "absent",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "d5ea7ae658186775f5aafb21e892b20dd6a1de809aeb41dd6227af7d8b4a8870",
+    "referenceSHA256": "c5cb3a20d201387425c00ca9ab8d2d2904bf657feafba18c954a682031e50159",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": true
+      }
+    ],
+    "baselineSHA256": "27e77b48789ccb2d0e5ae1dd2718628d7b6ab826a253604063d9e03ea312639e",
+    "baselineFileSHA256": "15b7f6250cfb6689d1f009237f3445c074bd5cf1a022db2fec614db9385d02d6",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>AVATAR To WA Ta AV.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "false",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 \\kerning0 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "66ac42ce5aa0643f810f1a7325eb83d325908b1e8360a9fbc2627d87c4b43515",
+    "referenceSHA256": "310b685b07d3e9bf5ccd1e847004d95ba843446cf672e516ded4aa9889e5f088",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": false
+      }
+    ],
+    "baselineSHA256": "27e77b48789ccb2d0e5ae1dd2718628d7b6ab826a253604063d9e03ea312639e",
+    "baselineFileSHA256": "15b7f6250cfb6689d1f009237f3445c074bd5cf1a022db2fec614db9385d02d6",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>AVATAR To WA Ta AV.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "mixed-false-true",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 \\kerning0 AV {\\kerning1 AV} AV.\\par}",
+    "inputSHA256": "ad1476375f88898065d2a4986952cda0dbac66708fd2643740e0fec3f6d9ed4c",
+    "referenceSHA256": "cfa8b9a24876f61856c23d786fd848e87fd4f068c83aed5d212aba36cc299f71",
+    "runs": [
+      {
+        "text": "AV ",
+        "kerning": false
+      },
+      {
+        "text": "AV",
+        "kerning": true
+      },
+      {
+        "text": " AV.",
+        "kerning": false
+      }
+    ],
+    "baselineSHA256": "84511d5d078ab855b31b66d2422c7df7e070eb82e62db87d33f3bf85d63211e3",
+    "baselineFileSHA256": "8532f729c427f2e63f5df886bbeb9ae50c502aaaa3aa66f6dde5276691e5be0f",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>AV AV AV.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "mixed-true-false",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 \\kerning1 AV {\\kerning0 AV} AV.\\par}",
+    "inputSHA256": "8269025863ab0d698a729f5c44d27e50a941d4f14d398bd6f6a1256d5509de41",
+    "referenceSHA256": "ed0140d2c3ce9e3e0399fbd7999bf4c715eb283d082aa20e12542d5e76f7d825",
+    "runs": [
+      {
+        "text": "AV ",
+        "kerning": true
+      },
+      {
+        "text": "AV",
+        "kerning": false
+      },
+      {
+        "text": " AV.",
+        "kerning": true
+      }
+    ],
+    "baselineSHA256": "84511d5d078ab855b31b66d2422c7df7e070eb82e62db87d33f3bf85d63211e3",
+    "baselineFileSHA256": "8532f729c427f2e63f5df886bbeb9ae50c502aaaa3aa66f6dde5276691e5be0f",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>AV AV AV.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "true",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 \\kerning1 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "b2451e2f009abded062784ead829c99ab57b1d4442330663426fdf200a3a47fe",
+    "referenceSHA256": "697e291e667dcf7682e0e90bc5b664f8d14ce672e9e31d380e84babed13b47a9",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": true
+      }
+    ],
+    "baselineSHA256": "27e77b48789ccb2d0e5ae1dd2718628d7b6ab826a253604063d9e03ea312639e",
+    "baselineFileSHA256": "15b7f6250cfb6689d1f009237f3445c074bd5cf1a022db2fec614db9385d02d6",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>AVATAR To WA Ta AV.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "positive2",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 \\kerning2 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "278ab7446a89091738c97cdfbfdd3612670e71c7cb227a2651d1f97b9493a6f7",
+    "referenceSHA256": "697e291e667dcf7682e0e90bc5b664f8d14ce672e9e31d380e84babed13b47a9",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": true
+      }
+    ],
+    "baselineSHA256": "27e77b48789ccb2d0e5ae1dd2718628d7b6ab826a253604063d9e03ea312639e",
+    "baselineFileSHA256": "15b7f6250cfb6689d1f009237f3445c074bd5cf1a022db2fec614db9385d02d6",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>AVATAR To WA Ta AV.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "positive22",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 \\kerning22 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "7bc53ed886b3cc54fc4c48dee23a677381e68022763ad12b5767b1c79fa3e459",
+    "referenceSHA256": "697e291e667dcf7682e0e90bc5b664f8d14ce672e9e31d380e84babed13b47a9",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": true
+      }
+    ],
+    "baselineSHA256": "27e77b48789ccb2d0e5ae1dd2718628d7b6ab826a253604063d9e03ea312639e",
+    "baselineFileSHA256": "15b7f6250cfb6689d1f009237f3445c074bd5cf1a022db2fec614db9385d02d6",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>AVATAR To WA Ta AV.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "positive23",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 \\kerning23 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "339e7d92144f7a5b67d8bbf7ce55a428c4016a9dd04c12e1af76be6bc8b6e37d",
+    "referenceSHA256": "697e291e667dcf7682e0e90bc5b664f8d14ce672e9e31d380e84babed13b47a9",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": true
+      }
+    ],
+    "baselineSHA256": "27e77b48789ccb2d0e5ae1dd2718628d7b6ab826a253604063d9e03ea312639e",
+    "baselineFileSHA256": "15b7f6250cfb6689d1f009237f3445c074bd5cf1a022db2fec614db9385d02d6",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>AVATAR To WA Ta AV.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "positive1000",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 \\kerning1000 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "cf321bed481559168676a9ccc51c550c5e5117aafe500703f1c65b3f8d1e221e",
+    "referenceSHA256": "697e291e667dcf7682e0e90bc5b664f8d14ce672e9e31d380e84babed13b47a9",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": true
+      }
+    ],
+    "baselineSHA256": "27e77b48789ccb2d0e5ae1dd2718628d7b6ab826a253604063d9e03ea312639e",
+    "baselineFileSHA256": "15b7f6250cfb6689d1f009237f3445c074bd5cf1a022db2fec614db9385d02d6",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>AVATAR To WA Ta AV.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "plain-reset",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 \\kerning0 AV {\\plain\\f0\\fs22 AV} AV.\\par}",
+    "inputSHA256": "6a40fda9ba66061c6a41deecaf175785636eed4544ac4b9d344a892320ea1ba3",
+    "referenceSHA256": "4f73389f1f70a53de8b7f83803b2d60d9984db2b2e6be2679c9525661e2e836f",
+    "runs": [
+      {
+        "text": "AV ",
+        "kerning": false
+      },
+      {
+        "text": "AV",
+        "kerning": true
+      },
+      {
+        "text": " AV.",
+        "kerning": false
+      }
+    ],
+    "baselineSHA256": "84511d5d078ab855b31b66d2422c7df7e070eb82e62db87d33f3bf85d63211e3",
+    "baselineFileSHA256": "8532f729c427f2e63f5df886bbeb9ae50c502aaaa3aa66f6dde5276691e5be0f",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>AV AV AV.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "deep-groups",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 \\kerning0 AV {\\kerning1 AV {\\kerning0 AV} AV} AV.\\par}",
+    "inputSHA256": "ce1db91d65ad04810436920789f77ebfa7c9d50ca45650f033edcdd292e57909",
+    "referenceSHA256": "e2d6440d92ea471a4bf58d280cb9a592b005c5275ef30497c7f4d89d8e0e716a",
+    "runs": [
+      {
+        "text": "AV ",
+        "kerning": false
+      },
+      {
+        "text": "AV ",
+        "kerning": true
+      },
+      {
+        "text": "AV",
+        "kerning": false
+      },
+      {
+        "text": " AV",
+        "kerning": true
+      },
+      {
+        "text": " AV.",
+        "kerning": false
+      }
+    ],
+    "baselineSHA256": "11845ffb6a96fedcaa21d9cef425e69c242550b6a2037d965ff469b8b7ddfb2a",
+    "baselineFileSHA256": "86216950f18f1b7cff6ea6adba5e123a9645ac86a926b855d1b28d2904eba818",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>AV AV AV AV AV.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "repeated-off",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 \\kerning0\\kerning1\\kerning0 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "ff5db1711f127a7cca6583d09d586bc0a450fa5bda9423f2e304185c53ca0c3c",
+    "referenceSHA256": "310b685b07d3e9bf5ccd1e847004d95ba843446cf672e516ded4aa9889e5f088",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": false
+      }
+    ],
+    "baselineSHA256": "27e77b48789ccb2d0e5ae1dd2718628d7b6ab826a253604063d9e03ea312639e",
+    "baselineFileSHA256": "15b7f6250cfb6689d1f009237f3445c074bd5cf1a022db2fec614db9385d02d6",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>AVATAR To WA Ta AV.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "repeated-on",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 \\kerning1\\kerning0\\kerning1 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "84f2152458213cf44a6210d818056748c0ec0256703d5b77658c985ce8726e65",
+    "referenceSHA256": "697e291e667dcf7682e0e90bc5b664f8d14ce672e9e31d380e84babed13b47a9",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": true
+      }
+    ],
+    "baselineSHA256": "27e77b48789ccb2d0e5ae1dd2718628d7b6ab826a253604063d9e03ea312639e",
+    "baselineFileSHA256": "15b7f6250cfb6689d1f009237f3445c074bd5cf1a022db2fec614db9385d02d6",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>AVATAR To WA Ta AV.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "empty-group",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 \\kerning1 AV {\\kerning0} AV.\\par}",
+    "inputSHA256": "d623495abfe4fd4fc0f6315abe6e0d338e92fe12374d418faeaff594c18bafd8",
+    "referenceSHA256": "4cf016fd549470d1afd478294ee9858caadbfbbeec5b6502d2a2073fd702d271",
+    "runs": [
+      {
+        "text": "AV  AV.",
+        "kerning": true
+      }
+    ],
+    "baselineSHA256": "2dee43fa7ab4906a42e3aab57d4f67fe18ef11329966f8c00915ef5486c75e1f",
+    "baselineFileSHA256": "7a8b96b63c4ad5da76ab4dd553a369c3d56093c41847b26f0b43674ad7d3299e",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>AV  AV.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "empty-source",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 \\kerning0\\par}",
+    "inputSHA256": "dced62b8f403112d3c909f881882efb195a9149a8d77557f6903d6187334d851",
+    "referenceSHA256": "0046dc2daa1ac919640c06cbf7c9f8a966f20f5518e0c44e735d22be4aa030bb",
+    "runs": [
+      {
+        "text": "",
+        "kerning": false
+      }
+    ],
+    "baselineSHA256": "0d27e8bbac8b0843aff21e66af35bba92ef9f5a8e572b4bfac735ebbcfa949e7",
+    "baselineFileSHA256": "9a8144dcfd97536ac0a9e334b20a243db847fdf67643b6cca1d59aec57fdfdf4",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t></w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "threshold-21-size11",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 \\kerning21 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "fcd560d97d623112cc923ec1bb4fb6eb893563172b1484f5876740d7ba0b0079",
+    "referenceSHA256": "fbba7fa523524aa81c1a1eec4b0cfa0c5c5a29d455ed1e9ab4bfbf6ff31c58ab",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": true
+      }
+    ],
+    "baselineSHA256": "27e77b48789ccb2d0e5ae1dd2718628d7b6ab826a253604063d9e03ea312639e",
+    "baselineFileSHA256": "15b7f6250cfb6689d1f009237f3445c074bd5cf1a022db2fec614db9385d02d6",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>AVATAR To WA Ta AV.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "threshold-1998-size11",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 \\kerning1998 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "f015b144d41cceeebfa444ba5c883ede79aaef70f59b581ca8c7ec0a5b45a793",
+    "referenceSHA256": "fbba7fa523524aa81c1a1eec4b0cfa0c5c5a29d455ed1e9ab4bfbf6ff31c58ab",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": true
+      }
+    ],
+    "baselineSHA256": "27e77b48789ccb2d0e5ae1dd2718628d7b6ab826a253604063d9e03ea312639e",
+    "baselineFileSHA256": "15b7f6250cfb6689d1f009237f3445c074bd5cf1a022db2fec614db9385d02d6",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>AVATAR To WA Ta AV.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "threshold-1-size9",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs18 \\kerning1 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "ac599a68e3407efdd62572861d042cbf61e4e8cc0d78c7cafa90b766a31841cd",
+    "referenceSHA256": "a350ac6eb20eab72fb57a1608f46ec0a45f052d8334a4edf2af6a842476bbfbf",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": true
+      }
+    ],
+    "baselineSHA256": "fe30065dd7ccab0bf212cf75fc62f612067de6ba110f3a5939d0700f1d9bb483",
+    "baselineFileSHA256": "13ba2eea5ad39a5ad5da6e4adef42ed12d8f7dffb33f5e5810f5c028e20a125a",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:rPr><w:sz w:val=\"18\"/></w:rPr><w:t xml:space=\"preserve\">AVATAR To WA Ta AV.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "threshold-21-size9",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs18 \\kerning21 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "9a8b57bfa13a07c453ec1e842207b5588371f037cc2c6397e8e412a3c92ffa49",
+    "referenceSHA256": "a350ac6eb20eab72fb57a1608f46ec0a45f052d8334a4edf2af6a842476bbfbf",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": true
+      }
+    ],
+    "baselineSHA256": "fe30065dd7ccab0bf212cf75fc62f612067de6ba110f3a5939d0700f1d9bb483",
+    "baselineFileSHA256": "13ba2eea5ad39a5ad5da6e4adef42ed12d8f7dffb33f5e5810f5c028e20a125a",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:rPr><w:sz w:val=\"18\"/></w:rPr><w:t xml:space=\"preserve\">AVATAR To WA Ta AV.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "threshold-22-size9",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs18 \\kerning22 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "e4685b9b72cc9f631027d288677a1dcfe229c8df59f0e9224c44f54c10108453",
+    "referenceSHA256": "a350ac6eb20eab72fb57a1608f46ec0a45f052d8334a4edf2af6a842476bbfbf",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": true
+      }
+    ],
+    "baselineSHA256": "fe30065dd7ccab0bf212cf75fc62f612067de6ba110f3a5939d0700f1d9bb483",
+    "baselineFileSHA256": "13ba2eea5ad39a5ad5da6e4adef42ed12d8f7dffb33f5e5810f5c028e20a125a",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:rPr><w:sz w:val=\"18\"/></w:rPr><w:t xml:space=\"preserve\">AVATAR To WA Ta AV.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "threshold-23-size9",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs18 \\kerning23 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "dc143c2994243c27e527aa4001f0739e10d578c52f90d3da375a3f48ee52a4a9",
+    "referenceSHA256": "a350ac6eb20eab72fb57a1608f46ec0a45f052d8334a4edf2af6a842476bbfbf",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": true
+      }
+    ],
+    "baselineSHA256": "fe30065dd7ccab0bf212cf75fc62f612067de6ba110f3a5939d0700f1d9bb483",
+    "baselineFileSHA256": "13ba2eea5ad39a5ad5da6e4adef42ed12d8f7dffb33f5e5810f5c028e20a125a",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:rPr><w:sz w:val=\"18\"/></w:rPr><w:t xml:space=\"preserve\">AVATAR To WA Ta AV.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "threshold-1998-size9",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs18 \\kerning1998 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "596648f3b71428d6b0eaf8f21243db518d81d0ab535a8fe7f673b569a61a6a24",
+    "referenceSHA256": "a350ac6eb20eab72fb57a1608f46ec0a45f052d8334a4edf2af6a842476bbfbf",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": true
+      }
+    ],
+    "baselineSHA256": "fe30065dd7ccab0bf212cf75fc62f612067de6ba110f3a5939d0700f1d9bb483",
+    "baselineFileSHA256": "13ba2eea5ad39a5ad5da6e4adef42ed12d8f7dffb33f5e5810f5c028e20a125a",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:rPr><w:sz w:val=\"18\"/></w:rPr><w:t xml:space=\"preserve\">AVATAR To WA Ta AV.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "threshold-1-size24",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs48 \\kerning1 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "372226fea0863f97d2ea6e9f86d6f3174e5392fac815bdea7d505fbb0af86aa8",
+    "referenceSHA256": "be355ebb0b73522529a32f29bd54a7f40e9203c5ab2db68145189b2f8af087e3",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": true
+      }
+    ],
+    "baselineSHA256": "675babb874a58c42a840a68a5cfac0bb04b2b353ab8d641238cf306bf44516f8",
+    "baselineFileSHA256": "fea8e22b4db07f69dbf0180b136260005234a054f134f1d1371c037e562e6212",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:rPr><w:sz w:val=\"48\"/></w:rPr><w:t xml:space=\"preserve\">AVATAR To WA Ta AV.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "threshold-21-size24",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs48 \\kerning21 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "13997885091b925ba65e75e9677a1f3f74f99700e40c0c463651be4a932a201a",
+    "referenceSHA256": "be355ebb0b73522529a32f29bd54a7f40e9203c5ab2db68145189b2f8af087e3",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": true
+      }
+    ],
+    "baselineSHA256": "675babb874a58c42a840a68a5cfac0bb04b2b353ab8d641238cf306bf44516f8",
+    "baselineFileSHA256": "fea8e22b4db07f69dbf0180b136260005234a054f134f1d1371c037e562e6212",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:rPr><w:sz w:val=\"48\"/></w:rPr><w:t xml:space=\"preserve\">AVATAR To WA Ta AV.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "threshold-22-size24",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs48 \\kerning22 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "0192ac133b5f11c3908610ec19f4ccda8007b9c62cc3a2536437c7c1685956e0",
+    "referenceSHA256": "be355ebb0b73522529a32f29bd54a7f40e9203c5ab2db68145189b2f8af087e3",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": true
+      }
+    ],
+    "baselineSHA256": "675babb874a58c42a840a68a5cfac0bb04b2b353ab8d641238cf306bf44516f8",
+    "baselineFileSHA256": "fea8e22b4db07f69dbf0180b136260005234a054f134f1d1371c037e562e6212",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:rPr><w:sz w:val=\"48\"/></w:rPr><w:t xml:space=\"preserve\">AVATAR To WA Ta AV.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "threshold-23-size24",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs48 \\kerning23 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "caae41dd77b6e4c0b8a2c78ab828d49a497905e0dcc85f34023218495b3e9cdb",
+    "referenceSHA256": "be355ebb0b73522529a32f29bd54a7f40e9203c5ab2db68145189b2f8af087e3",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": true
+      }
+    ],
+    "baselineSHA256": "675babb874a58c42a840a68a5cfac0bb04b2b353ab8d641238cf306bf44516f8",
+    "baselineFileSHA256": "fea8e22b4db07f69dbf0180b136260005234a054f134f1d1371c037e562e6212",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:rPr><w:sz w:val=\"48\"/></w:rPr><w:t xml:space=\"preserve\">AVATAR To WA Ta AV.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "threshold-1998-size24",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs48 \\kerning1998 AVATAR To WA Ta AV.\\par}",
+    "inputSHA256": "669e325c60047f79828309c420e73832fe6c2ea66140f6c53c28ff96270ec14e",
+    "referenceSHA256": "be355ebb0b73522529a32f29bd54a7f40e9203c5ab2db68145189b2f8af087e3",
+    "runs": [
+      {
+        "text": "AVATAR To WA Ta AV.",
+        "kerning": true
+      }
+    ],
+    "baselineSHA256": "675babb874a58c42a840a68a5cfac0bb04b2b353ab8d641238cf306bf44516f8",
+    "baselineFileSHA256": "fea8e22b4db07f69dbf0180b136260005234a054f134f1d1371c037e562e6212",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:rPr><w:sz w:val=\"48\"/></w:rPr><w:t xml:space=\"preserve\">AVATAR To WA Ta AV.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "pard-preserves",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 \\kerning0 AV\\par\\pard AV.\\par}",
+    "inputSHA256": "504ad2968510bd1a5de10aff57bf1eb22dc2846f595ab7703df0e326c5700d56",
+    "referenceSHA256": "78e8a9ac13fe5f007dd9271b7f1793e7d7ce785c536271b9adbec8f2ae328acf",
+    "runs": [
+      {
+        "text": "AV",
+        "kerning": false
+      },
+      {
+        "text": "AV.",
+        "kerning": false
+      }
+    ],
+    "baselineSHA256": "c76cc5b31f6f240f276700a683acdc31e156b9a73c14684844c6af6e820bb288",
+    "baselineFileSHA256": "5909e2c37e1b2a691f8faa03d1c539d39d4d33bc00e8675d3af589ac48d58390",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>AV</w:t></w:r></w:p><w:p><w:r><w:t>AV.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "bolditalic-boundary",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 \\kerning0 AV {\\b\\i\\kerning1 AV} AV.\\par}",
+    "inputSHA256": "5ba84c57de7a70d70f70ddf4a2f89086f88b2b5a5b61505951eff630f10abdaf",
+    "referenceSHA256": "1ef4b9272119221f4d8c3028245497bccf33df6a71ebad52dec89de52d000068",
+    "runs": [
+      {
+        "text": "AV ",
+        "kerning": false
+      },
+      {
+        "text": "AV",
+        "kerning": true
+      },
+      {
+        "text": " AV.",
+        "kerning": false
+      }
+    ],
+    "baselineSHA256": "27693bd1fcac08bee21ac9c7a6a066a365001da325990abf3d52e5738adead89",
+    "baselineFileSHA256": "48b8be6491e274a87697545e2d709e93a6cb6315f1e6b142ddbaaa82c4e7006f",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t xml:space=\"preserve\">AV </w:t></w:r><w:r><w:rPr><w:b/><w:i/></w:rPr><w:t xml:space=\"preserve\">AV</w:t></w:r><w:r><w:t xml:space=\"preserve\"> AV.</w:t></w:r></w:p></w:body></w:document>"
+  },
+  {
+    "name": "font-boundary",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0\\fswiss Calibri;}{\\f1\\fswiss Arial;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22 \\kerning0 AV {\\f1\\kerning1 AV} AV.\\par}",
+    "inputSHA256": "505fbc06fce670dcc10e05f3d31e4981db817622f40b4efd7c1fdf79a1b6166b",
+    "referenceSHA256": "de127354cf0fe84fdbc5f2686c4e12a77a565edc5bef82d19a06c4a44b036692",
+    "runs": [
+      {
+        "text": "AV ",
+        "kerning": false
+      },
+      {
+        "text": "AV",
+        "kerning": true
+      },
+      {
+        "text": " AV.",
+        "kerning": false
+      }
+    ],
+    "baselineSHA256": "c20221b3b79a12c2ae773e7795e3f882f18a06200deea6a1b7d8f27b2f738762",
+    "baselineFileSHA256": "5c6d7dc64ef1c12914d7f731b2472fb0bcfbbe4897a544a55235362560d0b584",
+    "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t xml:space=\"preserve\">AV </w:t></w:r><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\"/></w:rPr><w:t xml:space=\"preserve\">AV</w:t></w:r><w:r><w:t xml:space=\"preserve\"> AV.</w:t></w:r></w:p></w:body></w:document>"
+  }
+]

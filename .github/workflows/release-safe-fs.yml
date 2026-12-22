@@ -14,7 +14,52 @@ permissions:
   id-token: write
   actions: read
 jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04-arm, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: packages/safe-fs
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Install native headers
+        run: |
+          npm install --prefix out/native-headers --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org https://registry.npmjs.org/node-api-headers/-/node-api-headers-1.9.0.tgz
+          if [ "${{ runner.os }}" = Linux ]; then
+            sudo apt-get update
+            sudo apt-get install -y libfuse3-dev
+          fi
+      - name: Build and exercise the platform binding
+        run: |
+          mkdir -p packages/safe-fs/dist
+          node -e 'require("node:fs").writeFileSync("packages/safe-fs/dist/package.json", JSON.stringify({type:"module"}))'
+          NODE_PATH="$PWD/out/native-headers/node_modules" node packages/safe-fs/scripts/native-assets.mjs
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {loadBinding} from './packages/safe-fs/dist/native/fs-seek/loader.mjs';
+          const binding = await loadBinding();
+          const root = await binding.realRoot(Buffer.from(process.cwd()));
+          assert.equal(root.errno, 0);
+          try { assert.equal((await binding.realGetattr(root.fd)).errno, 0); }
+          finally { assert.equal((await binding.realClose(root.fd)).errno, 0); }
+          NODE
+      - uses: actions/upload-artifact@v7.0.1
+        with:
+          name: safe-fs-native-${{ matrix.runner }}
+          path: packages/safe-fs/dist/native/fs-seek
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 1
   package:
+    needs: native
     uses: ./.github/workflows/package-npm.yml
     with:
       package: safe-fs

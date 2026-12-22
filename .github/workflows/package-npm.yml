@@ -256,6 +256,15 @@ jobs:
             npx --no-install turbo run build lint test:unit --filter="./packages/$PACKAGE" --force=${{ inputs.package == 'safe-fs' }}
           fi
         if: "!inputs.publish || steps.version.outputs.publish == 'true'"
+      - name: Include verified macOS and ARM filesystem bindings
+        if: inputs.package == 'safe-fs' && (!inputs.publish || steps.version.outputs.publish == 'true')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern "safe-fs-native-*" --dir out/native-platforms
+          for directory in out/native-platforms/*; do
+            node packages/safe-fs/scripts/native-assets.mjs --merge "$directory"
+          done
       - name: Install the Bash package archiver
         if: steps.version.outputs.publish == 'true' && inputs.package == 'safe-bash'
         run: |-

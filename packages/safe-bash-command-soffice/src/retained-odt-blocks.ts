@@ -1,4 +1,5 @@
 import {odtPictureContour} from "./odt-picture-contour.js";
+import {odtAutoContour} from "./odt-auto-contour.js";
 import {odtSoftEdgeRadius} from "./odt-picture-soft-edge.js";
 import {odtPictureGlow, type OdtPictureGlow} from "./odt-picture-glow.js";
 import {odtPictureShadow} from "./odt-picture-shadow.js";
@@ -1126,7 +1127,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             const value = await attribute(shape, name.slice(name.indexOf(":") + 1), 4096);
             if (value !== undefined) attributes.set(name, value);
           }
-          const contour = odtPictureContour(attributes);
+          const contour = attributes.get("draw:recreate-on-edit")?.trim() === "true"
+            ? await odtAutoContour(resource, storage, signal) : odtPictureContour(attributes);
           if (contour) {
             const metadata = await readImageMetadataFromSource({size: resource.size, read: (offset, length) => storage.read(resource.position + offset, length)}, signal);
             for (const point of contour) {

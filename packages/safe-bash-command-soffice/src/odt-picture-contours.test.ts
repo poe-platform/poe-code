@@ -81,7 +81,6 @@ it("resolves inherited contour styles and rejects unbounded geometry through the
     ["default contour", "true", "", "", 'draw:points="0,0 1200,0 1200,1200 0,1200"', 288],
     ["inherited contour", "false", "true", "", 'svg:d="m0 0 1200 0 0 1200 -1200 0z"', 288],
     ["disabled override", "true", "true", "false", 'svg:d="invalid"', 360],
-    ["automatic contour", "true", "", "", 'draw:recreate-on-edit="true" svg:d="invalid"', 360],
     ["nonfinite", "true", "", "", 'svg:d="M0 0 L1e999 0 L0 1200Z"', 0],
     ["too many vertices", "true", "", "", `draw:points="${"0,0 ".repeat(513)}"`, 0]
   ] as const) {

@@ -91,10 +91,6 @@ Third-party components retain their own licenses; see the package LICENSE and de
 
   if ((flag === "-h" || flag === "-?" || flag === "-help" || flag === "--help") && target?.startsWith("decoder=")) {
     const name = target.slice("decoder=".length);
-    const supported = plugins.some(plugin => plugin.canDemux &&
-      [...plugin.supportedVideoCodecs, ...plugin.supportedAudioCodecs, ...plugin.supportedSubtitleCodecs ?? []]
-        .some(codec => codecCapabilities.get(codec)?.decoders.includes(name)));
-    if (!supported) return `Unknown decoder '${name}'.\n`;
     const description = decoderDescriptions[name as keyof typeof decoderDescriptions] ?? name;
     // Native AVCodec buffer allocation, parameter-change and threading flags
     // are not capabilities of the portable pixel/PCM/text implementation.

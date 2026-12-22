@@ -11933,7 +11933,11 @@ export class Runtime {
         if (command === "export" && !enabled.has("n") || enabled.has("x")) {
           state.exported.add(attributeName);
         }
-        if (command === "export" && enabled.has("n")) state.exported.delete(attributeName);
+        if (command === "export" && enabled.has("n")) {
+          state.exported.delete(attributeName);
+          // A bare name only unexports the temporary binding; keep the caller snapshot.
+          if (assignedText === undefined) continue;
+        }
         if (command === "readonly" && attributeTarget !== attributeName) {
           await this.diagnostic(context, `readonly: \`${attributeTarget}': not a valid identifier`);
         } else if (command === "readonly" || enabled.has("r")) {

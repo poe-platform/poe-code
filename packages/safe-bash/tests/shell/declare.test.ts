@@ -247,6 +247,26 @@ for (const extensions of [[], [arraysExtension()]]) for (const command of ["decl
   }
 }
 
+for (const extensions of [[], [arraysExtension()]]) {
+  for (const [source, parent, child] of [
+    ["V=original; V=temp export -n V", "original", "missing"],
+    ["export V=original; V=temp export -n V", "original", "original"],
+    ["unset V; V=temp export -n V", "missing", "missing"],
+    ["export V=original; export -n V", "original", "missing"],
+    ["V=original; V=temp export -n V=changed", "changed", "missing"],
+  ]) {
+    test(`export removal preserves temporary assignment scope (${extensions.length ? "arrays" : "default"}): ${source}`, async t => {
+      const { shell, commands } = setup({ extensions });
+      for (const builtin of basicCommands()) commands.register(builtin);
+      t.after(() => shell.dispose());
+      const result = await shell.exec(`${source}; echo "$? [\${V-missing}]"; bash -c 'echo "child [\${V-missing}]"'`);
+      assert.equal(result.stdout, `0 [${parent}]\nchild [${child}]\n`);
+      assert.equal(result.stderr, "");
+      assert.equal(result.exitCode, 0);
+    });
+  }
+}
+
 for (const [source, stdout, exitCode] of [
   [
     "declare -i value=08; printf \"unreachable\\n\"",

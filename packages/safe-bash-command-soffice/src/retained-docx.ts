@@ -42,11 +42,11 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
           size = fontSize;
           color = textColor;
         }
-        for await (const bytes of text.streamBlock(snapshot, block, run)) yield encoder.encode(escape(decoder.decode(bytes, { stream: true })));
+        for await (const bytes of text.streamBlock(snapshot, block, run)) yield encoder.encode(escape(decoder.decode(bytes, { stream: true })).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">'));
       }
       if (bold === undefined) {
         yield encoder.encode("<w:r><w:t>");
-        for await (const bytes of text.streamBlock(snapshot, block)) yield encoder.encode(escape(decoder.decode(bytes, { stream: true })));
+        for await (const bytes of text.streamBlock(snapshot, block)) yield encoder.encode(escape(decoder.decode(bytes, { stream: true })).replaceAll("\n", !table ? '</w:t><w:br/><w:t xml:space="preserve">' : "\n"));
       }
       yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r></w:p>");
     }

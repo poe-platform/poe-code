@@ -284,10 +284,10 @@ export class RetainedRtfText {
         lineSpacing = step.lineSpacing; keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl;
         alignment = step.alignment; before = step.before; after = step.after; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent;
         if (!inRow) tableBlock = undefined;
-        if (step.value === "\n" && !inRow && (!(pdf || html) || step.paragraphEnd)) await paragraph();
+        if (step.value === "\n" && !inRow && (!(pdf || html || docx) || step.paragraphEnd)) await paragraph();
         else {
           const whitespace = step.value.trim().length === 0;
-          if (start !== undefined || !whitespace || (pdf || html) && step.value === "\n") {
+          if (start !== undefined || !whitespace || (pdf || html || docx && !inRow) && step.value === "\n") {
             start ??= length;
             const uri = step.uri ? Number(await links.get(BigInt(step.uri)) ?? 0n) : 0;
             const font = Number(await fonts.get(BigInt(step.font)) ?? 0n);
@@ -300,7 +300,7 @@ export class RetainedRtfText {
             }
             const bytes = encoder.encode(step.value);
             for (const byte of bytes) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
-            if (!whitespace || pdf && step.value === "\n") end = length;
+            if (!whitespace || (pdf || docx && !inRow) && step.value === "\n") end = length;
           }
         }
         next = steps.next();

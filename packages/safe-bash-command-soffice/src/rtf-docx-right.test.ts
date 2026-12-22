@@ -22,7 +22,7 @@ function inspect(bytes: Uint8Array) {
   const parts = readZipArchiveEntries(bytes), root = parseXml(new TextDecoder().decode(parts.get("word/document.xml")), {retainContent: true});
   const values = [...elements(root)].filter(node => node.name === "w:p").map(node => {
     const properties = node.children.find(node => node.name === "w:pPr");
-    return {text: [...elements(node)].filter(node => node.name === "w:t").map(node => node.text).join(""),
+    return {text: [...elements(node)].filter(node => node.name === "w:t" || node.name === "w:br").map(node => node.name === "w:br" ? "\n" : node.text).join(""),
       firstLine: Number(attr(properties?.children.find(node => node.name === "w:ind") ?? node, "w:firstLine") ?? 0) - Number(attr(properties?.children.find(node => node.name === "w:ind") ?? node, "w:hanging") ?? 0),
       right: Number(attr(properties?.children.find(node => node.name === "w:ind") ?? node, "w:right") ?? 0),
       left: Number(attr(properties?.children.find(node => node.name === "w:ind") ?? node, "w:left") ?? 0),
@@ -76,7 +76,7 @@ for (const route of ["sync", "file"] as const) for (const [name, body, expected]
   ["Unicode and blank paragraphs", String.raw`\ri720\par\par <&\u233?\par\pard \u-10179?\u-8704?`, [720, 0]],
   ["independent LI and FI", String.raw`\li720\fi-360\ri540 A\par\li360\fi180\ri720 B\par\li0 C\par\ri0 D\par\pard E`, [540, 720, 720, 0, 0]],
   ["positive negative switching", String.raw`\ri360 A\par\ri-360 B\par\ri180 C\par\ri-180 D\par\ri0 E`, [360, -360, 180, -180, 0]],
-  ["whitespace across emphasis", String.raw`\ri360  A {\b B } C\tab D\line E\par\pard F`, [360, 360, 0]]
+  ["whitespace across emphasis", String.raw`\ri360  A {\b B } C\tab D\line E\par\pard F`, [360, 0]]
 ] as const)
 it(`preserves right-indent ${name} (${route})`, async () => {
   const input = encode(String.raw`{\rtf1\ansi\deff0{\fonttbl{\f0 Calibri;}}\fs22 ${body}}`), files = new Map([["/input.rtf", input]]), fs = createMemoryFuseFileSystem();
@@ -89,8 +89,11 @@ it(`preserves right-indent ${name} (${route})`, async () => {
     assert.deepEqual(actual.values.map(value => value.right), expected);
     assert.deepEqual(actual.values.map(value => value.left), name === "independent LI and FI" ? [720, 360, 0, 0, 0] : expected.map(() => 0));
     assert.deepEqual(actual.values.map(value => value.firstLine), name === "independent LI and FI" ? [-360, 180, 180, 180, 0] : expected.map(() => 0));
-    // The existing writer normalizes a soft line break into another paragraph.
-    if (name === "whitespace across emphasis") assert.deepEqual(actual.values.map(value => value.text), ["A B  C\tD", "E", "F"]);
+    // A manual line stays inside the paragraph and keeps its indent.
+    if (name === "whitespace across emphasis") {
+      assert.deepEqual(actual.values.map(value => value.text), ["A B  C\tD\nE", "F"]);
+      assert.deepEqual([...elements(actual.root)].filter(node => node.name === "w:p").map(node => [...elements(node)].filter(node => node.name === "w:br").length), [1, 0]);
+    }
     assert.deepEqual(route === "sync" ? files.get("/input.rtf") : await readFuseFile(fs, "/input.rtf"), input);
   } finally {await fs.destroy();}
 });

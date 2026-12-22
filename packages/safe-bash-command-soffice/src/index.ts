@@ -5249,7 +5249,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   let table: DocBlock | undefined, inRow = false, edge = 0;
   let row: string[] = [], rowStyles: NonNullable<DocBlock["styles"]>[] = [], widths: number[] = [];
   const paragraph = () => {
-    const value = pdf ? text : text.trimEnd();
+    const value = pdf ? text : editable === "docx" && !inRow ? text.slice(0, Math.max(text.trimEnd().length, text.lastIndexOf("\n") + 1)) : text.trimEnd();
     const image = !html && value === "\ufffc" ? styles[0]?.image : undefined;
     if (image) {
       const previous = blocks.at(-1);
@@ -5336,8 +5336,8 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         text += "\ufffc";
         if (!inline) paragraph();
       }
-      else if (step.kind === "text" && step.value === "\n" && (!(pdf || html) || step.paragraphEnd) && !inRow) { table = undefined; paragraph(); }
-      else if (step.kind === "text" && (text.length || step.value.trim() || (pdf || html) && step.value === "\n")) {
+      else if (step.kind === "text" && step.value === "\n" && (!(pdf || html || editable === "docx") || step.paragraphEnd) && !inRow) { table = undefined; paragraph(); }
+      else if (step.kind === "text" && (text.length || step.value.trim() || (pdf || html || editable === "docx" && !inRow) && step.value === "\n")) {
         if (!inRow) table = undefined;
         const start = text.length;
         text += step.value;
@@ -5394,10 +5394,10 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false): Uint8Arr
             size = fontSize;
             color = textColor;
           }
-          runs += esc(text.slice(style.start, style.end));
+          runs += esc(text.slice(style.start, style.end)).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">');
         }
         runs += "</w:t></w:r>";
-      } else runs = `<w:r><w:t>${esc(text)}</w:t></w:r>`;
+      } else runs = `<w:r><w:t>${esc(text).replaceAll("\n", rtf ? '</w:t><w:br/><w:t xml:space="preserve">' : "\n")}</w:t></w:r>`;
       const alignment = rtf ? b.alignment : undefined, leftIndent = rtf ? b.indent?.left : undefined, firstLineIndent = rtf ? b.indent?.firstLine : undefined, rightIndent = rtf ? b.indent?.right : undefined;
       bodyParts.push(`<w:p>${b.kind === "heading" || alignment || leftIndent || firstLineIndent || rightIndent ? `<w:pPr>${b.kind === "heading" ? '<w:pStyle w:val="Heading1"/>' : ""}${alignment ? `<w:jc w:val="${alignment}"/>` : ""}${leftIndent || firstLineIndent || rightIndent ? `<w:ind${leftIndent ? ` w:left="${Math.round(leftIndent * 20)}"` : ""}${firstLineIndent ? ` w:${firstLineIndent < 0 ? "hanging" : "firstLine"}="${Math.round(Math.abs(firstLineIndent) * 20)}"` : ""}${rightIndent ? ` w:right="${Math.round(rightIndent * 20)}"` : ""}/>` : ""}</w:pPr>` : ""}${runs}</w:p>`);
     }

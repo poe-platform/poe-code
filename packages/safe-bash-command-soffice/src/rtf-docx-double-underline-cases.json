@@ -1,0 +1,131 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 WASM; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "plain",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+      "inputSHA256": "00ebafe79e4f67e3c390bbd5c26439e1b3e8ad79490090a0dc2ae002587b446d",
+      "referenceSHA256": "3e9ecda2f9201716fc0fdeb56be2c5eea62d55cfa61f1e2eeb5ceb51c01470b2",
+      "paragraphs": [
+        [
+          {
+            "text": "BEFORE SAMPLE AFTER.",
+            "underline": "none"
+          }
+        ],
+        [
+          {
+            "text": "SECOND.",
+            "underline": "none"
+          }
+        ]
+      ],
+      "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>",
+      "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e"
+    },
+    {
+      "name": "on",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\uldb BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+      "inputSHA256": "affafbaca5e2a59ef343d3caf1b913d1fbf3360f96ca351ce2d584ae37971759",
+      "referenceSHA256": "9d127495b0ada669a835b0cdd093ca548481e9117ec047efc6c505059542d82c",
+      "paragraphs": [
+        [
+          {
+            "text": "BEFORE SAMPLE AFTER.",
+            "underline": "double"
+          }
+        ],
+        [
+          {
+            "text": "SECOND.",
+            "underline": "none"
+          }
+        ]
+      ],
+      "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>",
+      "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e"
+    },
+    {
+      "name": "off",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\ulnone BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+      "inputSHA256": "24ca81d27f5736de06f54f22929304a99487e77209adaccf84a63a20e933a7a0",
+      "referenceSHA256": "dc254a184116019d9de3b09793b43d428aecdeced88afdbab501b3b65470cfa6",
+      "paragraphs": [
+        [
+          {
+            "text": "BEFORE SAMPLE AFTER.",
+            "underline": "none"
+          }
+        ],
+        [
+          {
+            "text": "SECOND.",
+            "underline": "none"
+          }
+        ]
+      ],
+      "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>",
+      "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e"
+    },
+    {
+      "name": "mixed-on",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 BEFORE {\\uldb SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+      "inputSHA256": "1ee2702f59557f38c21532df6a7a08bc6f591df400abe8d6fb707a2dc52c0d4d",
+      "referenceSHA256": "fb2b6eddfb97da1c156a91ab7f4dd30ab169a706f486336f8e5e7d5987f00a71",
+      "paragraphs": [
+        [
+          {
+            "text": "BEFORE ",
+            "underline": "none"
+          },
+          {
+            "text": "SAMPLE",
+            "underline": "double"
+          },
+          {
+            "text": " AFTER.",
+            "underline": "none"
+          }
+        ],
+        [
+          {
+            "text": "SECOND.",
+            "underline": "none"
+          }
+        ]
+      ],
+      "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>",
+      "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e"
+    },
+    {
+      "name": "mixed-off",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\uldb BEFORE {\\ulnone SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+      "inputSHA256": "7c026918c992d25fad1c992a6113836f9168136cdbebc8428956633722707204",
+      "referenceSHA256": "9dc6c5e284467dea54ca08162a5e118c8b83f78894fc7c98b315a9dea38ef541",
+      "paragraphs": [
+        [
+          {
+            "text": "BEFORE ",
+            "underline": "double"
+          },
+          {
+            "text": "SAMPLE",
+            "underline": "none"
+          },
+          {
+            "text": " AFTER.",
+            "underline": "double"
+          }
+        ],
+        [
+          {
+            "text": "SECOND.",
+            "underline": "none"
+          }
+        ]
+      ],
+      "baselineXml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>BEFORE SAMPLE AFTER.</w:t></w:r></w:p><w:p><w:r><w:t>SECOND.</w:t></w:r></w:p></w:body></w:document>",
+      "baselineFileSHA256": "a70493fc8ea8ee5297ab05eac3b051499e532faeec1f78723c93026cd4084c1e"
+    }
+  ]
+}

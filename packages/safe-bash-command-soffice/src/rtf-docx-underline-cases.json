@@ -390,7 +390,7 @@
   {
     "name": "underline-double-control",
     "format": "docx",
-    "preserveOnly": true,
+    "preserveOnly": false,
     "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 BEFORE {\\uldb SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
     "inputSHA256": "1ee2702f59557f38c21532df6a7a08bc6f591df400abe8d6fb707a2dc52c0d4d",
     "referenceSHA256": "12fff8f34781743239d8e30ea0b2db964098bb8afdefd7b14290bf60527731b1",

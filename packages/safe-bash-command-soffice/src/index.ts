@@ -5510,16 +5510,17 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false): Uint8Arr
     } else {
       const text = b.text ?? "";
       let runs = "";
-      if (rtf && b.styles?.some(style => style.highlight || style.documentField?.name === "bibliography-mark" || style.bold || style.italic || style.sourceFontFamily && style.sourceFontFamily !== "Calibri" || style.size !== undefined && style.size !== 11 || style.color || style.autoKerning === false || style.underline === 1 || style.strike === true || style.strike === "double" || style.verticalAlign)) {
+      if (rtf && b.styles?.some(style => style.highlight || style.documentField?.name === "bibliography-mark" || style.bold || style.italic || style.sourceFontFamily && style.sourceFontFamily !== "Calibri" || style.size !== undefined && style.size !== 11 || style.color || style.autoKerning === false || style.underline === 1 || style.underline === 2 || style.strike === true || style.strike === "double" || style.verticalAlign)) {
         let citation: number | undefined, highlight: string | undefined;
-        let verticalAlign: "superscript" | "subscript" | undefined, strike: boolean | "double" | undefined, underline: boolean | undefined, autoKerning: boolean | undefined, bold: boolean | undefined, italic: boolean | undefined, family: string | undefined, size: number | undefined, color: string | undefined;
+        let verticalAlign: "superscript" | "subscript" | undefined, strike: boolean | "double" | undefined, underline: number | undefined, autoKerning: boolean | undefined, bold: boolean | undefined, italic: boolean | undefined, family: string | undefined, size: number | undefined, color: string | undefined;
         for (const style of b.styles) {
           const field = style.documentField?.name === "bibliography-mark" ? style.documentField : undefined;
           const font = style.sourceFontFamily === "Calibri" ? undefined : style.sourceFontFamily;
           const fontSize = style.size === 11 ? undefined : style.size;
           const textColor = style.color;
+          const runUnderline = style.underline === 1 || style.underline === 2 ? style.underline : 0;
           const background = Object.entries(docxNoteHighlightColors).find(([, color]) => color === style.highlight)?.[0];
-          if (verticalAlign !== style.verticalAlign || highlight !== background || citation !== field?.id || strike !== (style.strike === "double" ? "double" : style.strike === true) || underline !== (style.underline === 1) || autoKerning !== style.autoKerning || bold !== style.bold || italic !== style.italic || family !== font || size !== fontSize || color !== textColor) {
+          if (verticalAlign !== style.verticalAlign || highlight !== background || citation !== field?.id || strike !== (style.strike === "double" ? "double" : style.strike === true) || underline !== runUnderline || autoKerning !== style.autoKerning || bold !== style.bold || italic !== style.italic || family !== font || size !== fontSize || color !== textColor) {
             if (bold !== undefined) runs += "</w:t></w:r>";
             if (citation !== field?.id) {
               if (citation !== undefined) runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
@@ -5527,10 +5528,10 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false): Uint8Arr
               citation = field?.id;
             }
             const fonts = font ? `<w:rFonts w:ascii="${esc(font).replaceAll('"', "&quot;")}" w:hAnsi="${esc(font).replaceAll('"', "&quot;")}"/>` : "";
-            runs += `<w:r>${background || style.bold || style.italic || fonts || fontSize !== undefined || textColor || style.autoKerning === false || style.underline === 1 || style.strike === true || style.strike === "double" || style.verticalAlign ? `<w:rPr>${fonts}${style.bold ? "<w:b/>" : ""}${style.italic ? "<w:i/>" : ""}${textColor ? `<w:color w:val="${textColor}"/>` : ""}${fontSize !== undefined ? `<w:sz w:val="${fontSize * 2}"/>` : ""}${style.autoKerning === false ? '<w:kern w:val="0"/>' : ""}${background ? `<w:highlight w:val="${background}"/>` : ""}${style.underline === 1 ? '<w:u w:val="single"/>' : ""}${style.strike === "double" ? "<w:dstrike/>" : style.strike === true ? "<w:strike/>" : ""}${style.verticalAlign ? `<w:vertAlign w:val="${style.verticalAlign}"/>` : ""}</w:rPr>` : ""}<w:t xml:space="preserve">`;
+            runs += `<w:r>${background || style.bold || style.italic || fonts || fontSize !== undefined || textColor || style.autoKerning === false || style.underline === 1 || style.underline === 2 || style.strike === true || style.strike === "double" || style.verticalAlign ? `<w:rPr>${fonts}${style.bold ? "<w:b/>" : ""}${style.italic ? "<w:i/>" : ""}${textColor ? `<w:color w:val="${textColor}"/>` : ""}${fontSize !== undefined ? `<w:sz w:val="${fontSize * 2}"/>` : ""}${style.autoKerning === false ? '<w:kern w:val="0"/>' : ""}${background ? `<w:highlight w:val="${background}"/>` : ""}${runUnderline ? `<w:u w:val="${runUnderline === 2 ? "double" : "single"}"/>` : ""}${style.strike === "double" ? "<w:dstrike/>" : style.strike === true ? "<w:strike/>" : ""}${style.verticalAlign ? `<w:vertAlign w:val="${style.verticalAlign}"/>` : ""}</w:rPr>` : ""}<w:t xml:space="preserve">`;
             verticalAlign = style.verticalAlign;
             strike = style.strike === "double" ? "double" : style.strike === true;
-            underline = style.underline === 1;
+            underline = runUnderline;
             autoKerning = style.autoKerning;
             bold = style.bold;
             italic = style.italic;

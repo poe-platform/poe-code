@@ -98,6 +98,15 @@ fn form_pdf(kind: &str) -> Vec<u8> {
         pages.len(),
         refs(&pages)
     );
+    // Sharing immutable image bytes must not share editable page/widget/field objects.
+    let image = objects.len() + 1;
+    objects.push("<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /ASCIIHexDecode /Length 7 >>\nstream\nff0000>\nendstream".into());
+    for page in &pages {
+        objects[page - 1] = objects[page - 1].replace(
+            "/Resources << >>",
+            &format!("/Resources << /XObject << /Im {image} 0 R >> >>"),
+        );
+    }
     objects[2] = format!(
         "<< /Fields [{}] /DA (/Helv 12 Tf 0 g) /DR << /Font << /Helv 4 0 R >> >> >>",
         refs(&fields)
@@ -158,9 +167,15 @@ fn widgets(shell: &mut Shell, path: &str) -> Vec<Vec<(String, String)>> {
         "/Helvetica"
     );
     let mut pages = Vec::new();
+    let mut image = None;
     for page in array(report.get("pages").unwrap()) {
         let page_ref = page.get("object").unwrap();
         let page = resolve(objects, page_ref);
+        let resources = resolve(objects, page.get("/Resources").unwrap());
+        let current_image = resolve(objects, resources.get("/XObject").unwrap())
+            .get("/Im")
+            .unwrap();
+        assert_eq!(*image.get_or_insert(current_image), current_image);
         let mut values = Vec::new();
         for widget_ref in array(resolve(objects, page.get("/Annots").unwrap())) {
             let mut field = resolve(objects, widget_ref);

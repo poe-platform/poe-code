@@ -80,6 +80,23 @@ mod pdf_docx_inline_tests;
 
 type Matrix = [f64; 6];
 const ID: Matrix = [1., 0., 0., 1., 0., 0.];
+
+// Reference-bearing image dictionaries may capture page-local identities. Keep
+// masks, indirect color spaces, optional content and deep values on the ordinary
+// copy path, including an indirect Length before stream normalization.
+fn shared_image(value: &Value<'_>) -> bool {
+    fn direct(value: &Value<'_>, depth: usize) -> bool {
+        if depth >= 64 { return false; }
+        match value {
+            Value::Ref(_) => false,
+            Value::Array(items) => items.iter().all(|item| direct(item, depth + 1)),
+            Value::Dict(entries) => entries.iter().all(|(_, value)| direct(value, depth + 1)),
+            Value::Word(_) | Value::String { .. } => true,
+        }
+    }
+    value.get(b"Subtype").and_then(Value::word) == Some(b"/Image") && direct(value, 0)
+}
+
 fn concat([a, b, c, d, e, f]: Matrix, n: Matrix) -> Matrix {
     [
         a * n[0] + b * n[2],
@@ -665,8 +682,9 @@ pub(in super::super) struct PageOutput {
     // PDFtk shares fields across pages of one source occurrence; repeated pages
     // use another occurrence and receive a numeric parent on name collision.
     pdftk_fields: Option<BTreeMap<ObjectId, usize>>,
-    // Layers belong to a source, including across repeated page occurrences.
-    pdftk_layers: BTreeMap<ObjectId, usize>,
+    // Layers and fully direct image streams belong to a source, including across
+    // repeated page occurrences. ObjectId retains both number and generation.
+    pdftk_shared_objects: BTreeMap<ObjectId, usize>,
     pdftk_pages: Vec<usize>,
     pdftk_destinations: BTreeMap<ObjectId, usize>,
     optional_content: Option<usize>,
@@ -689,7 +707,7 @@ impl PageOutput {
             memory: None,
             form: None,
             pdftk_fields: None,
-            pdftk_layers: BTreeMap::new(),
+            pdftk_shared_objects: BTreeMap::new(),
             pdftk_pages: Vec::new(),
             pdftk_destinations: BTreeMap::new(),
             optional_content: None,
@@ -1062,7 +1080,7 @@ impl PageOutput {
             output.pdftk_pages.push(reference);
             destinations.entry(handle).or_default().entry(id).or_insert(reference);
         }
-        let mut layer_copies = BTreeMap::<&str, BTreeMap<ObjectId, usize>>::new();
+        let mut shared_copies = BTreeMap::<&str, BTreeMap<ObjectId, usize>>::new();
         let mut field_copies = BTreeMap::<(&str, usize), BTreeMap<ObjectId, usize>>::new();
         let mut occurrences = BTreeMap::<(&str, usize), usize>::new();
         let mut used = Vec::new();
@@ -1084,7 +1102,7 @@ impl PageOutput {
             *occurrence += 1;
             output.pdftk_destinations = destinations.remove(handle.as_str()).ok_or(INVALID)?;
             output.pdftk_fields = Some(field_copies.remove(&key).unwrap_or_default());
-            output.pdftk_layers = layer_copies.remove(handle.as_str()).unwrap_or_default();
+            output.pdftk_shared_objects = shared_copies.remove(handle.as_str()).unwrap_or_default();
             output.copy_selected_labels(source, std::iter::once(index)).ok_or(INVALID)?;
             output
                 .copy_pages(
@@ -1098,7 +1116,7 @@ impl PageOutput {
                 .ok_or(INVALID)?;
             destinations.insert(handle, std::mem::take(&mut output.pdftk_destinations));
             field_copies.insert(key, output.pdftk_fields.take().ok_or(INVALID)?);
-            layer_copies.insert(handle, std::mem::take(&mut output.pdftk_layers));
+            shared_copies.insert(handle, std::mem::take(&mut output.pdftk_shared_objects));
             let id = *output.pages.last().ok_or(INVALID)?;
             source.objects.tokens.reserve(256).ok_or(INVALID)?;
             if !bookmark_pages.contains_key(&key) { bookmark_order.push(key); }
@@ -2001,11 +2019,13 @@ impl<'a> Copy<'_, 'a> {
         self.inline_value(value, out, depth, &mut pending)?;
         while let Some((id, n)) = pending.pop() {
             let (mut v, mut cursor) = self.objects.object(id)?;
+            cursor.skip();
             if self.output.pdftk_fields.is_some()
-                && matches!(v.get(b"Type").and_then(Value::word), Some(b"/OCG" | b"/OCMD"))
+                && (matches!(v.get(b"Type").and_then(Value::word), Some(b"/OCG" | b"/OCMD"))
+                    || (cursor.0.starts_with(b"stream") && shared_image(&v)))
             {
                 self.objects.tokens.reserve(std::mem::size_of::<(ObjectId, usize)>().saturating_mul(2))?;
-                self.output.pdftk_layers.insert(id, n);
+                self.output.pdftk_shared_objects.insert(id, n);
             }
             if self.selected_fields.contains_key(&id) {
                 self.output.pdftk_fields.as_mut()?.insert(id, n);
@@ -2015,7 +2035,6 @@ impl<'a> Copy<'_, 'a> {
                 }
             }
             let mut body = Vec::new();
-            cursor.skip();
             if cursor.0.starts_with(b"stream") {
                 let stream = self.objects.raw_stream(id, &mut v, cursor)?;
                 // Normalize Length before traversing the dependencies we will serialize.
@@ -2087,7 +2106,7 @@ impl<'a> Copy<'_, 'a> {
             }
         }
         encode_value(value, out, depth, &mut |id, out, _| {
-            if let Some(n) = self.output.pdftk_destinations.get(id).or_else(|| self.ids.get(id)).or_else(|| self.output.pdftk_layers.get(id)).or_else(|| self.output.pdftk_fields.as_ref().and_then(|fields| fields.get(id))) {
+            if let Some(n) = self.output.pdftk_destinations.get(id).or_else(|| self.ids.get(id)).or_else(|| self.output.pdftk_shared_objects.get(id)).or_else(|| self.output.pdftk_fields.as_ref().and_then(|fields| fields.get(id))) {
                 write!(out, "{n} 0 R").ok()?;
             } else if self.tree.contains_key(id) {
                 out.extend_from_slice(b"null");

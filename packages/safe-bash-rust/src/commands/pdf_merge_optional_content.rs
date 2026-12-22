@@ -220,7 +220,7 @@ impl<'a> Copy<'_, 'a> {
 
     pub(super) fn optional_content(&mut self, node: &Value<'a>) -> Option<()> {
         // PDFtk's source map survives page occurrences; import its registry once.
-        if self.output.pdftk_fields.is_some() && self.output.pdftk_layers.contains_key(&(0, 0)) {
+        if self.output.pdftk_fields.is_some() && self.output.pdftk_shared_objects.contains_key(&(0, 0)) {
             return Some(());
         }
         let source = self.objects.resolve(node)?;
@@ -250,7 +250,7 @@ impl<'a> Copy<'_, 'a> {
         }
         if self.output.pdftk_fields.is_some() {
             self.output
-                .pdftk_layers
+                .pdftk_shared_objects
                 .insert((0, 0), self.output.optional_content?);
         }
         Some(())

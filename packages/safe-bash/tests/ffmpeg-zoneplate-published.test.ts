@@ -1,7 +1,46 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { gunzipSync } from "node:zlib";
 import { createMemoryFuseFileSystem, readFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
+
+// FFmpeg 7.0.2 YUV444P recordings with nonzero spatial/temporal coefficients.
+// Each offset is applied to its chroma plane immediately before the lookup.
+const chromaCases = JSON.parse(gunzipSync(readFileSync(new URL("./fixtures/ffmpeg-zoneplate-chroma.json.gz", import.meta.url))).toString()) as {
+  size: string; option: string; args: string[]; expected: string;
+}[];
+
+for (const { size, option, args, expected } of chromaCases) {
+  test(`bundled zoneplate preserves independent chroma phases: ${option} at ${size}`, async t => {
+    const fs = createMemoryFuseFileSystem();
+    t.after(() => fs.destroy());
+    let stderr = "";
+    const result = await createFfmpegCommand().execute({
+      command: "ffmpeg", args, fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
+      stdin: (async function* () {})(), stdout: { async write() {} },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }
+    });
+    assert.equal(result.exitCode, 0, stderr);
+    assert.equal(stderr, "");
+    const output = Buffer.from(await readFuseFile(fs, "/out"));
+    assert.deepEqual(output, Buffer.from(expected, "hex"));
+    if (option === "baseline") return;
+    const baseline = Buffer.from(chromaCases.find(entry => entry.size === size && entry.option === "baseline")!.expected, "hex");
+    const [width, height] = size.split("x").map(Number);
+    const planeSize = width! * height!;
+    const changedPlane = option === "ku" ? 1 : 2;
+    for (let offset = 0; offset < output.length; offset += planeSize * 3) {
+      for (let plane = 0; plane < 3; plane++) {
+        const start = offset + plane * planeSize;
+        const actual = output.subarray(start, start + planeSize);
+        const control = baseline.subarray(start, start + planeSize);
+        if (plane === changedPlane) assert.notDeepEqual(actual, control);
+        else assert.deepEqual(actual, control, `${option} must preserve plane ${plane}`);
+      }
+    }
+  });
+}
 
 // Recorded FFmpeg 7.0.2 outputs: every RGB24 byte is 0x80 with default phase coefficients.
 const cases = ([[32, 24, 2], [64, 48, 2], [64, 48, 4]] as const).map(([width, height, frames]) => ({

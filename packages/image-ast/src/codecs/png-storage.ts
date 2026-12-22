@@ -247,7 +247,7 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
   const requestedColor = defaultCoder && (defaultCoder === "png8" || options.pngColorType === 4 || options.pngColorType === 3 && (options.pngBitDepth ?? defaultDepth) === 16) ? undefined : options.pngColorType;
   const coder = requestedColor === undefined ? defaultCoder : undefined;
   const palette = (coder === "png8" || requestedColor === 3) ? new GifPalette(undefined, requestedColor === 3) : undefined;
-  const paletteSource16 = requestedColor === 3 ? image.storedData16 : undefined;
+  const paletteSource16 = palette ? image.storedData16 : undefined;
   if (palette) {
     const sourceBytes = paletteSource16 ? 2 : 1;
     for (let offset = 0; offset < width * height * 4; offset += 4096 / sourceBytes) {
@@ -360,7 +360,7 @@ export async function* encodePngFromStorage(image: StoredRgbaImage, storage: Ima
   }
   const packedGray = grayDepth < 8;
   const quantize = requestedColor === 3 || !palette && (defaultCoder === "png24" && requestedColor !== 6 || coder === "png32" && sampleBytes === 1 || bitDepth === 8);
-  const source16 = sampleBytes === 2 || quantize ? image.storedData16 : undefined;
+  const source16 = sampleBytes === 2 || quantize || paletteSource16 ? image.storedData16 : undefined;
   const sourceBytes = source16 ? 2 : 1;
   const header = new Uint8Array(13), view = new DataView(header.buffer);
   view.setUint32(0,width); view.setUint32(4,height); header[8] = exactPalette?.depth ?? (palette ? paletteDepth : packedGray ? grayDepth : sampleBytes * 8); header[9] = exactPalette || palette ? 3 : gray ? alpha ? 4 : 0 : alpha ? 6 : 2;

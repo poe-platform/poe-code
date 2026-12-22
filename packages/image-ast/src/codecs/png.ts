@@ -298,7 +298,7 @@ export function encodePngImage(
       bitDepth = requestedColor === 4 ? 8 : undefined;
     }
   }
-  if ((bitDepth === 8 && coder !== "png8" || defaultCoder === "png24" && requestedColor !== 6) && img.data16) {
+  if ((bitDepth === 8 || defaultCoder === "png24" && requestedColor !== 6) && img.data16) {
     data = Uint8Array.from(img.data16, value => Math.round(value / 257));
   }
   // Working precision must not promote a source with an eight-bit sample depth.

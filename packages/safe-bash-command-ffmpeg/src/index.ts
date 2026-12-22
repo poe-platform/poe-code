@@ -12504,10 +12504,13 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             arg === "-filters" ||
             arg === "-bsfs"
           ) {
-            const bytes = encodeUtf8((arg === "-h" || arg === "-?" || arg === "-help" || arg === "--help") && args[i + 1] === "filter=atempo"
-              ? tempoHelp : formatIntrospectionOutput(arg, astPlugins));
+            const output = (arg === "-h" || arg === "-?" || arg === "-help" || arg === "--help") && args[i + 1] === "filter=atempo"
+              ? tempoHelp : formatIntrospectionOutput(arg, astPlugins);
             try {
               budget.checkCpu();
+              // UTF-8 needs at most three bytes per UTF-16 code unit.
+              budget.allocateMemory(output.length * 3);
+              const bytes = encodeUtf8(output);
               budget.checkOutputBytes(bytes.byteLength);
               await writeBytes(context.stdout, bytes, context.signal);
               return { exitCode: 0 };

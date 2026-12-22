@@ -1617,10 +1617,22 @@ export function createFfprobeCommand(options: MediaCommandsOptions = {}): Comman
             arg === "-filters" ||
             arg === "-bsfs"
           ) {
-            const bytes = encodeUtf8(formatIntrospectionOutput(arg, astPlugins, "ffprobe"));
-            checkOutput(bytes.byteLength);
-            await writeBytes(context.stdout, bytes, context.signal);
-            return { exitCode: 0 };
+            const output = formatIntrospectionOutput(arg, astPlugins, "ffprobe");
+            // UTF-8 needs at most three bytes per UTF-16 code unit.
+            const memoryBytes = output.length * 3;
+            budget.allocateMemory(memoryBytes);
+            let release: (() => void) | undefined;
+            try {
+              try { release = context.memoryBudget?.reserve(memoryBytes); }
+              catch (reason) { parentFailed = true; parentFailure = reason; throw reason; }
+              const bytes = encodeUtf8(output);
+              checkOutput(bytes.byteLength);
+              await writeBytes(context.stdout, bytes, context.signal);
+              return { exitCode: 0 };
+            } finally {
+              budget.releaseMemory(memoryBytes);
+              release?.();
+            }
           }
         }
 

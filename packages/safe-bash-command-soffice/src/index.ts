@@ -5004,9 +5004,9 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
     const text = styledText(b.text ?? "", b.styles);
     const css = [
       b.alignment === "center" || b.alignment === "right" ? `text-align:${b.alignment}` : "",
-      b.indent?.left ? `margin-left:${b.indent.left}pt` : "",
-      b.indent?.right ? `margin-right:${b.indent.right}pt` : "",
-      b.indent?.firstLine ? `text-indent:${b.indent.firstLine}pt` : "",
+      !authoredFonts && b.indent?.left ? `margin-left:${b.indent.left}pt` : "",
+      !authoredFonts && b.indent?.right ? `margin-right:${b.indent.right}pt` : "",
+      !authoredFonts && b.indent?.firstLine ? `text-indent:${b.indent.firstLine}pt` : "",
       b.spaceBefore === undefined ? "" : `margin-top:${b.spaceBefore}pt`,
       b.spaceAfter === undefined ? "" : `margin-bottom:${b.spaceAfter}pt`,
       rtf && (!b.lineSpacing || b.lineSpacing.rule === "auto") ? `line-height:${(b.lineSpacing?.line ?? 240) / 240 * 100}%` : rtf && b.lineSpacing?.rule === "atLeast" ? `line-height:${b.lineSpacing.line / 20}pt` : "",
@@ -5015,7 +5015,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
       b.widowControl === undefined ? "" : `widows:${b.widowControl ? 2 : 1};orphans:${b.widowControl ? 2 : 1}`,
       b.paragraphFill === undefined ? "" : `background-color:${b.paragraphFill ? `#${b.paragraphFill.toUpperCase()}` : "transparent"}`
     ].filter(Boolean).join(";");
-    const style = `${authoredFonts && b.alignment ? ` data-rtf-alignment="${b.alignment}"` : ""}${css ? ` style="${css}"` : ""}`;
+    const style = `${authoredFonts && b.alignment ? ` data-rtf-alignment="${b.alignment}"` : ""}${authoredFonts && b.indent?.left ? ` data-rtf-left-indent="${b.indent.left}pt"` : ""}${css ? ` style="${css}"` : ""}`;
     if (b.kind === "heading") {
       const level = b.outline?.level;
       const tag = `h${level && level <= 6 ? level : 1}`;
@@ -5102,7 +5102,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       if (previous?.kind === "paragraph") previous.spaceAfter = 0;
       blocks.push({kind: "image", pageSize, imageBytes: image.bytes, width: image.width, height: image.height, crop: image.crop,
         imageMargins: {left: 0, right: 0, top: -11, bottom: 11}, spaceAfter: 0});
-    } else if (value) blocks.push({kind: "paragraph", text: value, pageSize, lineSpacing, keepLines, keepNext, widowControl, indent: pdf || html || editable === "docx" ? {left: leftIndent / 20, firstLine: firstLineIndent / 20, right: rightIndent / 20} : undefined, alignment, spaceBefore, spaceAfter,
+    } else if (value) blocks.push({kind: "paragraph", text: value, pageSize, lineSpacing, keepLines, keepNext, widowControl, indent: pdf || html || editable === "docx" || editable === "odt" ? {left: leftIndent / 20, firstLine: firstLineIndent / 20, right: rightIndent / 20} : undefined, alignment, spaceBefore, spaceAfter,
       // RTF hyperlink ownership ends a Writer layout portion even when its
       // font properties are unchanged. Reuse the PDF painter's portion cursor.
       ...(pdf ? {portionBoundaries: styles.filter((style, index) => index > 0 && styles[index - 1]!.uri !== style.uri).map(style => style.start)} : {}),

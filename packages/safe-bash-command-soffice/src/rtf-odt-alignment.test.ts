@@ -30,7 +30,7 @@ function inspect(bytes: Uint8Array) {
 function unchangedProperties(actual: ReturnType<typeof inspect>, digest: string) {
   assert.deepEqual([...actual.parts.keys()].sort(), ["content.xml", ...Object.keys(controls.baselineParts)].sort());
   for (const [name, value] of Object.entries(controls.baselineParts)) assert.equal(hash(actual.parts.get(name)!), value, name);
-  const alignmentStyles = new Set([...elements(actual.root)].filter(node => node.name === "style:style" && attr(node, "style:family") === "paragraph" && node.attributes.length === 2 && node.children.length === 1 && node.children[0]!.name === "style:paragraph-properties" && node.children[0]!.attributes.length === 1 && attr(node.children[0]!, "fo:text-align")).map(node => attr(node, "style:name")));
+  const alignmentStyles = new Set([...elements(actual.root)].filter(node => node.name === "style:style" && attr(node, "style:family") === "paragraph" && node.attributes.length === 2 && node.children.length === 1 && node.children[0]!.name === "style:paragraph-properties" && node.children[0]!.attributes.every(a => ["fo:text-align", "fo:margin-left"].includes(a.name))).map(node => attr(node, "style:name")));
   const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
   const canonical = (node: XmlElement): string => {
     if (node.name === "style:style" && alignmentStyles.has(attr(node, "style:name"))) return "";
@@ -38,7 +38,7 @@ function unchangedProperties(actual: ReturnType<typeof inspect>, digest: string)
     const content = node.content.map(child => child.kind === "element" ? canonical(child) : child.kind === "text" ? escape(child.text) : "").join("");
     return `<${node.name}${attributes.map(a => ` ${a.name}="${escape(a.value)}"`).sort().join("")}>${content}</${node.name}>`;
   };
-  assert.equal(hash(canonical(actual.root)), digest, "only paragraph alignment style/reference may change; preserve fonts, indents, kerning, sections, tables and package defaults");
+  assert.equal(hash(canonical(actual.root)), digest, "only paragraph alignment/left-margin style/reference may change; preserve fonts, FI/RI, kerning, sections, tables and package defaults");
 }
 const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};
 

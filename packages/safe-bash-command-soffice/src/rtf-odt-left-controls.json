@@ -1,0 +1,99 @@
+[
+  {
+    "name": "nested-emphasis",
+    "left": [
+      36,
+      36
+    ],
+    "baselineContentSHA256": "cde19a92f864530114839dca7f2cfe2d1cfe122e46f6279bc965775c14734b08"
+  },
+  {
+    "name": "unicode-escaping",
+    "left": [
+      36,
+      36
+    ],
+    "baselineContentSHA256": "731f6425a079b3a499038e010c7d289526e7c4b2c22d7bfea30bb379938403c0"
+  },
+  {
+    "name": "whitespace",
+    "left": [
+      36,
+      0
+    ],
+    "baselineContentSHA256": "81e416d8ad4c356e9620fb97a71c29a0ee58f477949f63a730376d7d2d82b860"
+  },
+  {
+    "name": "nbsp",
+    "left": [
+      36,
+      36
+    ],
+    "baselineContentSHA256": "498f404f4c40cdc594f25b6303a6403213286bff1d5a6f4299b775ae1f3d9e8c"
+  },
+  {
+    "name": "tabs-lines",
+    "left": [
+      36,
+      36,
+      36
+    ],
+    "baselineContentSHA256": "5f58e7777dad1fe11afd53728361d1bf88d93d73be912ea3a324ce14a7437a99"
+  },
+  {
+    "name": "blank-paragraphs",
+    "left": [
+      36
+    ],
+    "baselineContentSHA256": "1136ada01b3aaedc00f26c3a5158768a348043908750ec771b5405bea3df7782"
+  },
+  {
+    "name": "blank-cell",
+    "left": [
+      0,
+      0
+    ],
+    "baselineContentSHA256": "9fff223f81c3e5e3f82eb6d36332f5807464fc2b8330fa773c1fb936e504bb50"
+  },
+  {
+    "name": "nested-table",
+    "left": [
+      0,
+      36,
+      0
+    ],
+    "baselineContentSHA256": "cdf441f7cdb8c20ea5b306f39187b5301bc5d5ea8d670feb6923b2d1bc1907db"
+  },
+  {
+    "name": "object-marker",
+    "left": [
+      36,
+      36
+    ],
+    "baselineContentSHA256": "3c479648d09a998a93b519c0a7354f5fe83db2faa359f214e550e92cd7fc12cf"
+  },
+  {
+    "name": "no-font-table",
+    "left": [
+      36
+    ],
+    "baselineContentSHA256": "46b3403485af1aadb2066a112f70ae127b4704091b836ebbc79b43746a888f44"
+  },
+  {
+    "name": "picture",
+    "left": [
+      36,
+      36
+    ],
+    "baselineContentSHA256": "0ed4e140bc8dae790550936514e531ecd28c99669dc371fd6971cca9acb1add9"
+  },
+  {
+    "name": "mixed-font-size-color",
+    "left": [
+      36.55,
+      36.55,
+      0
+    ],
+    "baselineContentSHA256": "a654d6ed584854b791208597621fdc45b8595cc578ee1db1aedb05cc77696b60"
+  }
+]

@@ -4,7 +4,7 @@ import {yieldTurn} from "safe-bash-contracts/yield";
 import {escapeHtmlText as escape} from "./html-escape.js";
 import {readDocument, writeDocument, type Block, type Inline} from "safe-bash-command-pandoc";
 
-/** Retain authored fonts and paragraph alignment omitted by the HTML ODT writer,
+/** Retain authored fonts and paragraph properties omitted by the HTML ODT writer,
  * preserving its normalized markup and other package parts. */
 export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal): Promise<Uint8Array> {
   const document = await readDocument({bytes: html}, {from: "html"}, {signal});
@@ -12,12 +12,12 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal): Promis
   if (result.kind !== "binary") throw new Error("ODT writer did not return a package");
   const bytes = result.bytes, parts = readZipArchiveEntries(bytes);
   const root = parseXml(new TextDecoder().decode(parts.get("content.xml")), {retainContent: true});
-  const paragraphs: {inlines: readonly Inline[]; alignment: string | undefined}[] = [];
-  const collect = (blocks: readonly Block[], alignment?: string) => {
+  const paragraphs: {inlines: readonly Inline[]; alignment: string | undefined; leftIndent: string | undefined}[] = [];
+  const collect = (blocks: readonly Block[], alignment?: string, leftIndent?: string) => {
     for (const block of blocks) {
-      if (block.t === "Para" || block.t === "Plain") paragraphs.push({inlines: block.c, alignment});
-      else if (block.t === "Header") paragraphs.push({inlines: block.c[2], alignment});
-      else if (block.t === "Div") collect(block.c[1], block.c[0][2].find(([name]) => name === "data-rtf-alignment")?.[1] ?? alignment);
+      if (block.t === "Para" || block.t === "Plain") paragraphs.push({inlines: block.c, alignment, leftIndent});
+      else if (block.t === "Header") paragraphs.push({inlines: block.c[2], alignment, leftIndent});
+      else if (block.t === "Div") collect(block.c[1], block.c[0][2].find(([name]) => name === "data-rtf-alignment")?.[1] ?? alignment, block.c[0][2].find(([name]) => name === "data-rtf-left-indent")?.[1] ?? leftIndent);
       else if (block.t === "Table") {
         collect(block.c[1][1]);
         for (const row of [...block.c[3][1], ...block.c[4].flatMap(body => [...body[2], ...body[3]]), ...block.c[5][1]])
@@ -27,7 +27,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal): Promis
   };
   collect(document.blocks);
   const replacements = new Map<XmlElement, string>(), families = new Map<string, string>(), sizes = new Map<string, string>(), colors = new Map<string, string>();
-  const alignments = new Map<string, string>(), paragraphStyles = new Map<XmlElement, string>();
+  const paragraphFormats = new Map<string, string>(), paragraphStyles = new Map<XmlElement, string>();
   const elements: XmlElement[] = [], pending = [root];
   while (pending.length) {
     const node = pending.pop()!;
@@ -67,12 +67,13 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal): Promis
       }
     };
     read(source.inlines);
-    if (source.alignment) {
-      let name = alignments.get(source.alignment);
+    const properties = `${source.alignment ? ` fo:text-align="${source.alignment === "both" ? "justify" : escape(source.alignment)}"` : ""}${source.leftIndent ? ` fo:margin-left="${escape(source.leftIndent)}"` : ""}`;
+    if (properties) {
+      let name = paragraphFormats.get(properties);
       if (!name) {
-        let serial = alignments.size;
-        do {name = `RtfAlignment${++serial}`;} while (names.has(name));
-        names.add(name); alignments.set(source.alignment, name);
+        let serial = paragraphFormats.size;
+        do {name = `${source.leftIndent ? "RtfIndent" : "RtfAlignment"}${++serial}`;} while (names.has(name));
+        names.add(name); paragraphFormats.set(properties, name);
       }
       paragraphStyles.set(node, name);
     }
@@ -128,8 +129,8 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal): Promis
     if (offset !== text.length) throw new Error("RTF ODT text mismatch");
   }
   if (paragraph !== paragraphs.length) throw new Error("RTF ODT paragraph mismatch");
-  if (!families.size && !sizes.size && !colors.size && !alignments.size) return bytes;
-  replacements.set(automatic, tag(automatic, automatic.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + [...families].map(([family, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-family="${escape(family)}"/></style:style>`).join("") + [...sizes].map(([size, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-size="${escape(size)}"/></style:style>`).join("") + [...colors].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties ${color === "auto" ? 'style:use-window-font-color="true"' : `fo:color="${escape(color)}"`}/></style:style>`).join("") + [...alignments].map(([alignment, name]) => `<style:style style:name="${name}" style:family="paragraph"><style:paragraph-properties fo:text-align="${alignment === "both" ? "justify" : escape(alignment)}"/></style:style>`).join("")));
+  if (!families.size && !sizes.size && !colors.size && !paragraphFormats.size) return bytes;
+  replacements.set(automatic, tag(automatic, automatic.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + [...families].map(([family, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-family="${escape(family)}"/></style:style>`).join("") + [...sizes].map(([size, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-size="${escape(size)}"/></style:style>`).join("") + [...colors].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties ${color === "auto" ? 'style:use-window-font-color="true"' : `fo:color="${escape(color)}"`}/></style:style>`).join("") + [...paragraphFormats].map(([properties, name]) => `<style:style style:name="${name}" style:family="paragraph"><style:paragraph-properties${properties}/></style:style>`).join("")));
   parts.set("content.xml", new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>${serialize(root)}`));
   signal.throwIfAborted();
   return createStoredZipArchive(Object.fromEntries(parts));

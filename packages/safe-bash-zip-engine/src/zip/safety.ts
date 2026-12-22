@@ -248,7 +248,7 @@ export async function publishZip(scope: ZipScope, prepared: ZipPublication): Pro
   }
 }
 
-/** Retain one archive object, validating its version around every range read. */
+/** Retain one archive object, validating its original version after every range read. */
 export async function openZipSource(scope: Pick<ZipScope, "context" | "limits" | "operation">, path: string, maximum = scope.limits.maxArchiveBytes): Promise<{ source: ZipReadSource; stat: FuseEntry; close(): Promise<void> }> {
   const { fs, signal } = archiveStorageContext(scope.context);
   let file: Awaited<ReturnType<typeof openFuseFile>> | undefined;
@@ -299,11 +299,10 @@ export async function openZipSource(scope: Pick<ZipScope, "context" | "limits" |
       if (closed) fail("ZIP retained archive is closed");
       const operation = scope.operation(async () => {
         if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(length) || offset < 0 || length < 0 || offset > size || length > size - offset) fail("ZIP invalid archive range");
-        const before = await fs.getattr(file!.ino, file!.fh, { signal, expected: revision });
-        if (!unchangedZipSource(stat, { ino: file!.ino, attr: before })) fail("ZIP archive changed while reading");
         const bytes = await fs.read(file!.ino, file!.fh, BigInt(offset), Math.min(length, scope.limits.chunkSize, scope.limits.maxInputMemoryBytes), { signal });
         if (!(bytes instanceof Uint8Array) || bytes.length > length) fail("ZIP invalid archive range");
         if (bytes.buffer.byteLength > scope.limits.maxInputMemoryBytes) fail("ZIP input memory budget exceeded");
+        // Validate before exposing bytes; this also detects changes preceding the read.
         const after = await fs.getattr(file!.ino, file!.fh, { signal, expected: revision });
         if (!unchangedZipSource(stat, { ino: file!.ino, attr: after })) fail("ZIP archive changed while reading");
         return bytes;
@@ -396,8 +395,6 @@ export async function spoolZipSource(scope: Pick<ZipScope, "context" | "limits" 
       if (closing) fail("ZIP spool is closed");
       if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(length) || offset < 0 || length < 0 || offset > size || length > size - offset) fail("ZIP invalid spool range");
       return run(async () => {
-        const before = await fs.getattr(file!.ino, file!.fh, { signal, expected: revision });
-        if (!unchangedZipSource({ ino: file!.ino, attr }, { ino: file!.ino, attr: before })) fail("ZIP spool changed after sealing");
         const bytes = await fs.read(file!.ino, file!.fh, BigInt(offset), Math.min(length, scope.limits.chunkSize), { signal });
         const after = await fs.getattr(file!.ino, file!.fh, { signal, expected: revision });
         if (!unchangedZipSource({ ino: file!.ino, attr }, { ino: file!.ino, attr: after })) fail("ZIP spool changed after sealing");

@@ -204,6 +204,34 @@ function reissuedRevisions(backing: FuseFileSystem): FuseFileSystem {
   };
 }
 
+for (const mode of ["range", "spool"] as const) test(`ZIP ${mode} checks each read once against the original revision`, async () => {
+  const backing = createMemoryFuseFileSystem(), fs = reissuedRevisions(backing);
+  const bytes = Uint8Array.of(1, 2, 3);
+  await writeFuseFile(backing, "/a", bytes);
+  const scope = new ZipScope(context(fs), settings({}));
+  try {
+    const input = mode === "range" ? await openZipSource(scope, "/a")
+      : await spoolZipSource(scope, "/", toByteSource(bytes), 3);
+    try {
+      const events: string[] = [];
+      const read = fs.read, getattr = fs.getattr;
+      fs.read = async (...args) => { events.push("read"); return read(...args); };
+      fs.getattr = async (...args) => {
+        events.push("validate");
+        assert.equal(args[2]?.expected, input.stat.attr.revision);
+        return getattr(...args);
+      };
+      assert.deepEqual(await input.source.read(0, 3), bytes);
+      assert.deepEqual(events, ["read", "validate"]);
+      // Change bytes before the next read, with all exposed stat fields frozen.
+      const writer = await backing.open(input.stat.ino, { access: "write" });
+      try { await backing.write!(input.stat.ino, writer, 0n, Uint8Array.of(9)); }
+      finally { await backing.release(input.stat.ino, writer); }
+      await assert.rejects(input.source.read(0, 3), /changed/);
+    } finally { await input.close(); }
+  } finally { await scope.close(); await backing.destroy(); }
+});
+
 for (const mode of ["range", "stream", "spool"] as const) test(`ZIP ${mode} validates reissued receipts on retained handles`, async () => {
   const backing = createMemoryFuseFileSystem(), fs = reissuedRevisions(backing);
   const bytes = Uint8Array.of(1, 2, 3);

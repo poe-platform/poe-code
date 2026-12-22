@@ -17509,20 +17509,65 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                       const surroundDownmix = layouts[0] === "5.1" && inputMask === 0x70f;
                       const backSideDownmix = layouts[0] === "5.1" && inputMask === 0x63f;
                       const downmixMono = layouts[0] === "mono" && inputMask === 0x60000000;
-                      if (!stereoExpansion && !multichannelStereo && !twoChannelStereo && !centerLfeExpansion && !centerLfeMono && !downmixMono && !backSideDownmix && !surroundDownmix &&
+                      const twoPointOneMono = layouts[0] === "mono" && inputMask === 0xb;
+                      if (!stereoExpansion && !multichannelStereo && !twoChannelStereo && !centerLfeExpansion && !centerLfeMono && !downmixMono && !twoPointOneMono && !backSideDownmix && !surroundDownmix &&
                           !(inputLayout === "mono" && layouts[0] === "stereo" || inputLayout === "stereo" && layouts[0] === "mono")) {
                         throw new Error(`${filterName}: unsupported input channel layout`);
                       }
                       if (filterName === "aformat" && !autoConversionFilters) throw new Error(audioConversionDisabled);
                       // Integer rematrixing normalizes the contributing speakers.
                       const assignment = ["u8", "u8p", "s16", "s16p", "s32", "s32p", "s64", "s64p"].includes(outputSampleFormat) ? "<" : "=";
+                      let monoGains: number[] | undefined;
+                      if (twoPointOneMono) {
+                        monoGains = [Math.SQRT1_2, Math.SQRT1_2, Math.fround(lfeLevel ?? 0)];
+                        const maxval = matrixMaxval || (assignment === "<" ? 1 : 2147483647);
+                        const normalization = remixVolume < 0 ? -remixVolume / maxval
+                          : Math.max(1, monoGains.reduce((sum, gain) => sum + Math.abs(gain), 0) / maxval);
+                        monoGains = monoGains.map(gain => gain / normalization * (remixVolume > 0 ? remixVolume : 1));
+                        // The filter consumes its gain before PCM rounding; do not apply it again at the encoder.
+                        remixVolume = 1;
+                        if (panSampleFormat === "s16" || panSampleFormat === "s16p") {
+                          const generic = monoGains.filter(gain => gain !== 0).length > 2;
+                          let remainder = 0;
+                          monoGains = monoGains.map(gain => {
+                            const target = gain * 32768 + (generic ? 0 : remainder);
+                            const coefficient = roundToEven(Math.fround(target));
+                            remainder = target - coefficient;
+                            return coefficient;
+                          });
+                          const length = stretched[0]!.length;
+                          budget.allocateMemory(length * Float32Array.BYTES_PER_ELEMENT);
+                          const mono = new Float32Array(length);
+                          for (let sample = 0; sample < length; sample++) {
+                            if (sample % 4096 === 0) {
+                              await yieldTurn(context.signal);
+                              context.signal?.throwIfAborted();
+                              budget.checkCpu();
+                            }
+                            let value = 0;
+                            for (let channel = 0; channel < monoGains.length; channel++) {
+                              const input = stretched[channel]![sample]! * 32768;
+                              value += generic ? Math.imul(input, monoGains[channel]!) : input * monoGains[channel]!;
+                            }
+                            // SWR's two-input mixer saturates with a wide accumulator;
+                            // the generic mixer wraps both its sum and PCM16 output.
+                            value = generic ? (value + 16384) >> 15 : Math.floor((value + 16384) / 32768);
+                            mono[sample] = (generic ? (value << 16) >> 16 : Math.max(-32768, Math.min(32767, value))) / 32768;
+                          }
+                          stretched = [mono];
+                          filteredChannelMask = 4;
+                          filteredChannelNames = undefined;
+                          return;
+                        }
+                      }
                       // Native's 4.0 PCM16 mixer rounds each Q15 coefficient independently.
                       const fourChannelGains = inputMask === 0x107 && (panSampleFormat === "s16" || panSampleFormat === "s16p")
                         ? [1, Math.SQRT1_2, 0.5].map(gain => Math.round(gain / (1.5 + Math.SQRT1_2) * 32768) / 32768)
                         : undefined;
                       // Default center/surround mix levels are float options even for double output.
                       const downmixGain = Math.fround(Math.SQRT1_2);
-                      const expression = centerLfeMono ? "mono|c0=c0" : centerLfeExpansion
+                      const expression = monoGains ? `mono|c0=${monoGains.map((gain, channel) => `${gain}*c${channel}`).join("+")}`
+                        : centerLfeMono ? "mono|c0=c0" : centerLfeExpansion
                         ? `2.1|FL=${Math.SQRT1_2}*FC|FR=${Math.SQRT1_2}*FC|LFE=LFE`
                         : twoChannelStereo
                         ? inputMask === 0xc ? `stereo|c0=${Math.SQRT1_2}*c0|c1=${Math.SQRT1_2}*c0` : "stereo|c0=c0|c1=c1"

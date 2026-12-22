@@ -8,7 +8,7 @@ test('session-store cycles remain visible to JavaScript GC after the store becom
   import {setImmediate} from 'node:timers/promises';
   import {createSessionStore} from ${JSON.stringify(moduleUrl)};
   const weak=(()=>{const store=createSessionStore();store.create('a').owner=store;return new WeakRef(store);})();
-  for(let i=0;i<20;i++){await setImmediate();global.gc();}
+  for(let i=0;i<20;i++){await setImmediate();global.gc();if(weak.deref()===undefined)break;}
   assert.equal(weak.deref(),undefined,'native ownership must not keep an unreachable store cycle alive');
  `],{encoding:'utf8',timeout:3000});
  assert.equal(child.status,0,child.stderr||child.error?.message);

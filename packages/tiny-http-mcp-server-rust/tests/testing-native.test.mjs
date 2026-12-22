@@ -84,8 +84,8 @@ test('real addon releases test token snapshots and cycles after helper owner dro
    helper.issueToken({issuer:'issuer',audience:['resource'],scopes:[],expiresAt:100,claims});
    return [new WeakRef(helper),new WeakRef(claims)];
   })();
-  for(let i=0;i<32;i++){await new Promise(resolve=>setImmediate(resolve));global.gc();}
+  for(let i=0;i<32;i++){await new Promise(resolve=>setImmediate(resolve));global.gc();if(weak.every(value=>value.deref()===undefined))break;}
   assert.ok(weak.every(value=>value.deref()===undefined),'dropped helper must not be rooted by native token state');
  `],{encoding:'utf8',timeout:2000});
- assert.equal(child.status,0,child.stderr||child.stdout);
+ assert.equal(child.status,0,child.stderr||child.stdout||child.error?.message);
 });

@@ -115,7 +115,7 @@ test('cancelled in-memory response cycles are collectible during listener reuse'
   const url='http://127.0.0.1:'+server.address().port;
   async function exchange(){const response=await nodeFetch(url);const reader=response.body.getReader();await reader.read();await reader.cancel();reader.releaseLock();}
   for(let i=0;i<128;i++)await exchange();
-  for(let i=0;i<8;i++){await new Promise(resolve=>setImmediate(resolve));global.gc();}
+  for(let i=0;i<8;i++){await new Promise(resolve=>setImmediate(resolve));global.gc();if(responses.every(ref=>ref.deref()===undefined))break;}
   assert.equal(responses.filter(ref=>ref.deref()!==undefined).length,0,'cancelled responses must release during listener reuse');
   await new Promise(resolve=>server.close(resolve));
  `],{encoding:'utf8',timeout:2000});

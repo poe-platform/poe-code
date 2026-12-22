@@ -1,0 +1,80 @@
+[
+  {
+    "name": "minimal-plain",
+    "inputSHA256": "0c8a1cdf517fec41f55dd80f9bfd10a1788ee667a4794083799a0414f00f918e",
+    "instructions": [],
+    "markers": [],
+    "textInputs": 0,
+    "text": "Before Alex AfterUnchanged ordinary text.",
+    "result": ""
+  },
+  {
+    "name": "minimal-text",
+    "inputSHA256": "8f292b9df5ac13a47e98161d5d8b8757553c5118764e85339ef21608a0d3813c",
+    "instructions": [
+      "FORMTEXT"
+    ],
+    "markers": [
+      "begin",
+      "separate",
+      "end"
+    ],
+    "textInputs": 1,
+    "text": "Before Alex AfterUnchanged ordinary text.",
+    "result": "Alex"
+  },
+  {
+    "name": "minimal-text-empty",
+    "inputSHA256": "6a85bfb27f196ac0e2f62e14647ace63d0d5e1159ff1497d83c9bee7fe511dd9",
+    "instructions": [
+      "FORMTEXT"
+    ],
+    "markers": [
+      "begin",
+      "separate",
+      "end"
+    ],
+    "textInputs": 1,
+    "text": "Before  AfterUnchanged ordinary text.",
+    "result": ""
+  },
+  {
+    "name": "import-plain",
+    "inputSHA256": "a40ea2a3f903fad3997d3ace3351c5bd7d8f94aa707d8d64ebe5899dfe2dc017",
+    "instructions": [],
+    "markers": [],
+    "textInputs": 0,
+    "text": "Before Alex AfterUnchanged ordinary text.",
+    "result": ""
+  },
+  {
+    "name": "import-text",
+    "inputSHA256": "4b908334a8da619cfd58358bb385c6c9643c4b3c829d20e8532a153573cdea90",
+    "instructions": [
+      "FORMTEXT"
+    ],
+    "markers": [
+      "begin",
+      "separate",
+      "end"
+    ],
+    "textInputs": 1,
+    "text": "Before Alex AfterUnchanged ordinary text.",
+    "result": "Alex"
+  },
+  {
+    "name": "import-text-empty",
+    "inputSHA256": "b5c92cf401628dd2f48125ffd1a0b3112f37856f8029fcf0c95b686983665c1f",
+    "instructions": [
+      "FORMTEXT"
+    ],
+    "markers": [
+      "begin",
+      "separate",
+      "end"
+    ],
+    "textInputs": 1,
+    "text": "Before  AfterUnchanged ordinary text.",
+    "result": ""
+  }
+]

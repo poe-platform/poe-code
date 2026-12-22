@@ -1,3 +1,4 @@
+import type { DocxDocumentField } from "./docx-body-fields.js";
 import { createZipCodec, type ZipSealedArchive } from "@poe-code/office-package";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedTextSnapshot, RetainedTextBlocks } from "./retained-blocks.js";
@@ -96,27 +97,28 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
       let hasStyle = false;
       if (text.styles) for await (const run of text.styles(snapshot, block)) {
-        if (run.image || run.uri || run.pageField || run.highlight || run.documentField?.name === "bibliography-mark" || run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign) { hasStyle = true; break; }
+        if (run.image || run.uri || run.pageField || run.highlight || (run.documentField?.name === "bibliography-mark" || run.documentField?.name === "form-text") || run.bold || run.italic || run.sourceFontFamily && run.sourceFontFamily !== "Calibri" || run.size !== undefined && run.size !== 11 || run.color || run.autoKerning === false || run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 || run.strike === true || run.strike === "double" || run.verticalAlign) { hasStyle = true; break; }
       }
       let pageField: "PAGE" | "NUMPAGES" | false | undefined;
       let uri: {position: number; size: number} | undefined;
-      let citation: number | undefined, highlight: string | undefined;
+      let documentField: DocxDocumentField | undefined;
+      let highlight: string | undefined;
       let verticalAlign: "superscript" | "subscript" | undefined, strike: boolean | "double" | undefined, underline: number | undefined, autoKerning: boolean | undefined, bold: boolean | undefined, italic: boolean | undefined, family: string | undefined, size: number | undefined, color: string | undefined;
       if (hasStyle) for await (const run of text.styles!(snapshot, block)) {
         signal.throwIfAborted();
-        const field = run.documentField?.name === "bibliography-mark" ? run.documentField : undefined;
+        const field = (run.documentField?.name === "bibliography-mark" || run.documentField?.name === "form-text") ? run.documentField : undefined;
         const font = run.sourceFontFamily === "Calibri" ? undefined : run.sourceFontFamily;
         const fontSize = run.size === 11 ? undefined : run.size;
         const textColor = run.color;
         const runUnderline = run.underline === 1 || run.underline === 2 || run.underline === 3 || run.underline === 4 ? run.underline : 0;
         const background = Object.entries(docxNoteHighlightColors).find(([, color]) => color === run.highlight)?.[0];
-        if (uri?.position !== run.uri?.position || uri?.size !== run.uri?.size || run.pageField || pageField || verticalAlign !== run.verticalAlign || highlight !== background || citation !== field?.id || strike !== (run.strike === "double" ? "double" : run.strike === true) || underline !== runUnderline || autoKerning !== run.autoKerning || bold !== run.bold || italic !== run.italic || family !== font || size !== fontSize || color !== textColor) {
+        if (uri?.position !== run.uri?.position || uri?.size !== run.uri?.size || run.pageField || pageField || verticalAlign !== run.verticalAlign || highlight !== background || documentField?.id !== field?.id || documentField?.name !== field?.name || strike !== (run.strike === "double" ? "double" : run.strike === true) || underline !== runUnderline || autoKerning !== run.autoKerning || bold !== run.bold || italic !== run.italic || family !== font || size !== fontSize || color !== textColor) {
           if (bold !== undefined) yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>");
           if (pageField) yield encoder.encode("</w:fldSimple>");
-          if (citation !== field?.id) {
-            if (citation !== undefined) yield encoder.encode('<w:r><w:fldChar w:fldCharType="end"/></w:r>');
-            if (field) yield encoder.encode(`<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve">${escape(field.identifier)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`);
-            citation = field?.id;
+          if (documentField?.id !== field?.id || documentField?.name !== field?.name) {
+            if (documentField !== undefined) yield encoder.encode('<w:r><w:fldChar w:fldCharType="end"/></w:r>');
+            if (field) yield encoder.encode(`<w:r><w:fldChar w:fldCharType="begin">${field.name === "form-text" ? "<w:ffData><w:enabled/><w:textInput/></w:ffData>" : ""}</w:fldChar></w:r><w:r><w:instrText xml:space="preserve">${field.name === "form-text" ? "FORMTEXT" : escape(field.identifier)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`);
+            documentField = field;
           }
           if (uri?.position !== run.uri?.position || uri?.size !== run.uri?.size) {
             if (uri) yield encoder.encode("</w:hyperlink>");
@@ -151,7 +153,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
         yield encoder.encode("<w:r><w:t>");
         for await (const bytes of text.streamBlock(snapshot, block)) yield encoder.encode(escape(decoder.decode(bytes, { stream: true })).replaceAll("\n", '</w:t><w:br/><w:t xml:space="preserve">').replaceAll("\t", text.defaultTabStop === 36 ? '</w:t><w:tab/><w:t xml:space="preserve">' : "\t"));
       }
-      yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>" + (pageField ? "</w:fldSimple>" : "") + (uri ? "</w:hyperlink>" : "") + (citation !== undefined ? '<w:r><w:fldChar w:fldCharType="end"/></w:r>' : ""));
+      yield encoder.encode(escape(decoder.decode()) + "</w:t></w:r>" + (pageField ? "</w:fldSimple>" : "") + (uri ? "</w:hyperlink>" : "") + (documentField !== undefined ? '<w:r><w:fldChar w:fldCharType="end"/></w:r>' : ""));
       // A page marker ends the preceding paragraph; consecutive markers own blank pages.
       if (block + 1 < snapshot.count && await text.pageBreak?.(snapshot, block + 1) === "always") {
         yield encoder.encode('<w:r><w:br w:type="page"/></w:r>');

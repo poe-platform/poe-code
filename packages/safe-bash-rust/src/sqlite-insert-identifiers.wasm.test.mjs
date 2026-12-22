@@ -1,21 +1,12 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
 import cases from "../tests/fixtures/sqlite-insert-identifiers.json" with {type: "json"};
 
-for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite3 decodes INSERT identifiers and reopens binary databases`, async () => {
-  let shell, fs;
-  if (runtime === "Rust") {
-    shell = new RustWasmBash({cwd: "/", forceNative: true});
-    fs = shell.fs;
-  }
-  else {
-    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
-    fs = createMemoryFuseFileSystem();
-    shell = new Shell({fs: fs}).use(agentCommands());
-  }
+test(`Rust sqlite3 decodes INSERT identifiers and reopens binary databases`, async () => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
+  const fs = shell.fs;
   try {
     for (const [index, c] of cases.entries()) {
       const path = `/insert-${index}.db`;
@@ -26,6 +17,6 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite3 decodes I
         assert.equal(new TextDecoder().decode(bytes.subarray(0, 16)), "SQLite format 3\0");
       }
     }
-    if (runtime === "Rust") assert.equal(shell._companion, null);
+    assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });

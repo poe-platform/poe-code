@@ -1,15 +1,9 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
 
-for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite3 retains generated-column metadata after reopen`, async () => {
-  let shell;
-  if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
-  else {
-    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
-  }
+test(`Rust sqlite3 retains generated-column metadata after reopen`, async () => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     let file = 0;
     for (const [type, expression, first, next] of [
@@ -28,6 +22,6 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite3 retains g
         assert.deepEqual([updated.exitCode, updated.stdout, updated.stderr], [0, `${expected}|integer\n`, ""], `${type} ${storage}: ${value}`);
       }
     }
-    if (runtime === "Rust") assert.equal(shell._companion, null);
+    assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });

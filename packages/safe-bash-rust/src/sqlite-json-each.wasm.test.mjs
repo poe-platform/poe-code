@@ -1,16 +1,10 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
 import cases from "../../safe-bash-command-sqlite3/src/json-each-cases.json" with {type: "json"};
 
-for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite3 exposes native json_each metadata`, async () => {
-  let shell;
-  if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
-  else {
-    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
-  }
+test(`Rust sqlite3 exposes native json_each metadata`, async () => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     for (const item of cases) {
       const args = item.args.map(arg => `'${arg.replaceAll("'", "'\\''")}'`).join(" ");
@@ -40,6 +34,6 @@ CREATE VIEW items AS SELECT n,j.key,j.value,j.type,j.atom,j.parent,j.fullkey,j.p
       assert.equal(direct.stdout.split("\n")[0], "key|value|type|atom|id|parent|fullkey|path");
     }
     await assert.rejects(shell.exec("sqlite3 -header data.db 'SELECT * FROM items'", {limits: {maxOutputBytes: 16}}), {name: "ShellLimitError", limit: "maxOutputBytes"});
-    if (runtime === "Rust") assert.equal(shell._companion, null);
+    assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });

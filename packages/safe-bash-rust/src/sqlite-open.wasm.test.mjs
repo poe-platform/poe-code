@@ -1,15 +1,9 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
 
-for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite3 switches connections without losing committed data`, async () => {
-  let shell;
-  if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
-  else {
-    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
-  }
+test(`Rust sqlite3 switches connections without losing committed data`, async () => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     for (const begin of ["BEGIN", "SAVEPOINT outer"]) {
       const result = await shell.exec("sqlite3 :memory:", {stdin: `.open --new first.db\nCREATE TABLE t(v); INSERT INTO t VALUES(1); ${begin}; INSERT INTO t VALUES(2);\n.open --new second.db\nCREATE TABLE u(v); INSERT INTO u VALUES(3);\n.open --readonly first.db\nSELECT v FROM t;\n.open second.db\nINSERT INTO u VALUES(4); SELECT v FROM u;\n`});
@@ -37,6 +31,6 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite3 switches 
     assert.deepEqual([corrupt.exitCode, corrupt.stdout], [1, "2\n"]);
     assert.match(corrupt.stderr, /file is not a database/);
     assert.equal((await shell.exec("cat bad.db")).stdout, "not a database");
-    if (runtime === "Rust") assert.equal(shell._companion, null);
+    assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });

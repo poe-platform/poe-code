@@ -1,4 +1,3 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
@@ -82,13 +81,8 @@ const cases = [
     "status": 0
   }
 ];
-for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite CSV uses configured separators and native quoting`, async () => {
-  let shell;
-  if (runtime === "Rust") shell = new RustWasmBash({cwd:"/",forceNative:true});
-  else {
-    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs:createMemoryFuseFileSystem()}).use(agentCommands());
-  }
+test(`Rust sqlite CSV uses configured separators and native quoting`, async () => {
+  const shell = new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for (const {setup,sql,stdout} of cases) {
       const result = await shell.exec("sqlite3 :memory:",{stdin:setup+sql+"\n"});
@@ -96,6 +90,6 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite CSV uses c
       assert.equal(result.stderr,"");
       assert.equal(result.stdout,stdout,setup+sql);
     }
-    if (runtime === "Rust") assert.equal(shell._companion,null);
+    assert.equal(shell._companion,null);
   } finally {await shell.dispose();}
 });

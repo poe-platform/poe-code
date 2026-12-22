@@ -1,16 +1,10 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
 import cases from "../../safe-bash-command-sqlite3/src/temporary-view-cases.json" with {type: "json"};
 
-for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} temporary views stay connection-local`, async () => {
-  let shell;
-  if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
-  else {
-    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
-  }
+test(`Rust temporary views stay connection-local`, async () => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     for (const item of cases) {
       const result = await shell.exec("sqlite3 :memory:", {stdin: item.sql});
@@ -31,17 +25,12 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} temporary views s
     }
     const opened = await shell.exec("sqlite3 :memory:", {stdin: "CREATE TEMP VIEW hidden AS SELECT 42;\n.open /saved\nSELECT count(*) FROM temp.sqlite_schema;\n"});
     assert.deepEqual([opened.exitCode, opened.stdout, opened.stderr], [0, "0\n", ""]);
-    if (runtime === "Rust") assert.equal(shell._companion, null);
+    assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });
 
-for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} qualified drops with foreign keys preserve temporary namesakes`, async () => {
-  let shell;
-  if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
-  else {
-    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
-  }
+test(`Rust qualified drops with foreign keys preserve temporary namesakes`, async () => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     for (const target of ["main.t", 'main."t"']) {
       const result = await shell.exec("sqlite3 :memory:", {stdin: `
@@ -56,6 +45,6 @@ SELECT count(*) FROM main.sqlite_schema WHERE name='t';
 `});
       assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "42\n0\n", ""], target);
     }
-    if (runtime === "Rust") assert.equal(shell._companion, null);
+    assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });

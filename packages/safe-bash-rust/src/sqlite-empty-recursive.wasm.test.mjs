@@ -1,15 +1,9 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
 
-for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite empty recursive CTEs have no rows`, async () => {
-  let shell;
-  if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
-  else {
-    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
-  }
+test(`Rust sqlite empty recursive CTEs have no rows`, async () => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     for (const flags of ["", "-json", "-csv", "-header"]) for (const projection of ["n", "sum(n) over ()"]) {
       const sql = `CREATE TABLE t(n); WITH RECURSIVE c(n) AS (SELECT n FROM t UNION ALL SELECT n+1 FROM c WHERE n<3) SELECT ${projection} FROM c;`;
@@ -22,6 +16,6 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite empty recu
       assert.equal(result.stdout, "", sql);
       assert.notEqual(result.stderr, "", sql);
     }
-    if (runtime === "Rust") assert.equal(shell._companion, null);
+    assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });

@@ -1,15 +1,9 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
 
-for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite3 shows widths and database filename`, async () => {
-  let shell;
-  if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
-  else {
-    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
-  }
+test(`Rust sqlite3 shows widths and database filename`, async () => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     for (const [args, filename] of [["", ":memory:"], [":memory:", ":memory:"], ["relative.db", "relative.db"], ["/absolute.db", "/absolute.db"]]) {
       for (const [input, width] of [
@@ -28,6 +22,6 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite3 shows wid
     assert.deepEqual([redirected.exitCode, redirected.stderr], [0, ""]);
     assert.ok(redirected.stdout.split("\n").includes("       width: 3 -4 "), redirected.stdout);
     assert.ok(redirected.stdout.split("\n").includes("    filename: :memory:"), redirected.stdout);
-    if (runtime === "Rust") assert.equal(shell._companion, null);
+    assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });

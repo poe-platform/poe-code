@@ -1,4 +1,3 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
@@ -26,10 +25,8 @@ const cases = [
   [".print;", [10]],
   [".print -- comment /* literal */ ;", [45, 45, 32, 99, 111, 109, 109, 101, 110, 116, 32, 47, 42, 32, 108, 105, 116, 101, 114, 97, 108, 32, 42, 47, 10]]
 ];
-for (const runtime of ["TypeScript","Rust"]) test(`${runtime} sqlite dot quoting and escaped bytes`,async()=>{
- let shell;
- if(runtime==="Rust") shell=new RustWasmBash({cwd:"/",forceNative:true});
- else {const { Shell, agentCommands }=await import("@poe-platform/safe-bash");shell=new Shell({fs:createMemoryFuseFileSystem()}).use(agentCommands());}
+test(`Rust sqlite dot quoting and escaped bytes`,async()=>{
+ const shell = new RustWasmBash({cwd:"/",forceNative:true});
  try {
   let next = 0;
   for(const [line,expected] of cases) for(const output of ["", ".once /result\n", ".output /result\n"]) {
@@ -42,6 +39,6 @@ for (const runtime of ["TypeScript","Rust"]) test(`${runtime} sqlite dot quoting
   const script = String.raw`.print "a\"b"` + "\nSELECT 1;\n.print -- comment /* literal */ ;\nSELECT 2;\n.mode csv;\n.headers on;\nSELECT 3 AS a;\n";
   const result = await shell.exec("sqlite3 :memory:",{stdin:script});
   assert.deepEqual([result.exitCode,result.stdout,result.stderr],[0,'a"b\n1\n-- comment /* literal */\n2\na\r\n3\r\n',""]);
-  if(runtime==="Rust") assert.equal(shell._companion,null);
+  assert.equal(shell._companion,null);
  }finally{await shell.dispose();}
 });

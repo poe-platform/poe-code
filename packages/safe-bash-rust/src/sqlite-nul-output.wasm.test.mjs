@@ -1,15 +1,9 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
 
-for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite3 truncates displayed TEXT at NUL without truncating stored values`, async () => {
-  let shell;
-  if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
-  else {
-    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
-  }
+test(`Rust sqlite3 truncates displayed TEXT at NUL without truncating stored values`, async () => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     for (const [mode, expected] of [
       ["list", "A|A\n"],
@@ -32,6 +26,6 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite3 truncates
     assert.deepEqual([quoted.exitCode, quoted.stdout, quoted.stderr], [0, "274127|2727\n", ""]);
     const nulls = await shell.exec("sqlite3 :memory: <<'SQL'\n.mode quote\nSELECT quote(NULL),NULL,'',char(0),char(955,0,946),x'00';\nSQL");
     assert.deepEqual([nulls.exitCode, nulls.stdout, nulls.stderr], [0, "'NULL',NULL,'','','λ',X'00'\n", ""]);
-    if (runtime === "Rust") assert.equal(shell._companion, null);
+    assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });

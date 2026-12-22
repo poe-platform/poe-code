@@ -59,6 +59,24 @@ import "./ssh-signature-hash.wasm.test.mjs";
 import "./openssl-certificates.wasm.test.mjs";
 import "./openssl-password.wasm.test.mjs";
 import "./yq-octal-arithmetic.wasm.test.mjs";
+// SQLite uses recorded native fixtures; the published Safe Bash package excludes
+// sqlite3. The standalone TypeScript command owns its implementation tests.
+import "./sqlite-boolean-literals.wasm.test.mjs";
+import "./sqlite-csv-endings.wasm.test.mjs";
+import "./sqlite-csv-quoting.wasm.test.mjs";
+import "./sqlite-csv-separators.wasm.test.mjs";
+import "./sqlite-dot-arguments.wasm.test.mjs";
+import "./sqlite-dot-quoting.wasm.test.mjs";
+import "./sqlite-empty-recursive.wasm.test.mjs";
+import "./sqlite-invalid-mode.wasm.test.mjs";
+import "./sqlite-invalid-with.wasm.test.mjs";
+import "./sqlite-json-remove-root.wasm.test.mjs";
+import "./sqlite-json-subtype.wasm.test.mjs";
+import "./sqlite-missing-table.wasm.test.mjs";
+import "./sqlite-output-truncate.wasm.test.mjs";
+import "./sqlite-stdin-constraint.wasm.test.mjs";
+import "./sqlite-termination.wasm.test.mjs";
+import "./sqlite-values-types.wasm.test.mjs";
 import "./sqlite-error-counters.wasm.test.mjs";
 import "./yq-timestamp-add.wasm.test.mjs";
 import "./yq-custom-comparison.wasm.test.mjs";

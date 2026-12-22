@@ -1,16 +1,10 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import cases from "../../safe-bash-command-sqlite3/src/cte-view-cases.json" with {type: "json"};
 import {RustWasmBash} from "./index.js";
 
-for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite3 evaluates CTE-backed views`, async () => {
-  let shell;
-  if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
-  else {
-    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
-  }
+test(`Rust sqlite3 evaluates CTE-backed views`, async () => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     const failures = [];
     for (const [index, item] of cases.entries()) {
@@ -20,18 +14,13 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite3 evaluates
       if (reopened.exitCode !== 0 || reopened.stdout !== item.stdout || reopened.stderr !== "") failures.push({name:`reopen ${item.name}`,result:reopened,expected:item.stdout});
     }
     assert.deepEqual(failures, []);
-    if (runtime === "Rust") assert.equal(shell._companion, null);
+    assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });
 
 
-for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite3 clears view guards between reads`, async () => {
-  let shell;
-  if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
-  else {
-    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
-  }
+test(`Rust sqlite3 clears view guards between reads`, async () => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     for (const [sql, stdout, error] of [
       ["CREATE VIEW v AS SELECT 7 AS n; SELECT n FROM v; SELECT n FROM v; SELECT a.n,b.n FROM v a JOIN v b;", "7\n7\n7|7\n", ""],
@@ -46,6 +35,6 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite3 clears vi
       else assert.ok(result.stderr.includes(error), JSON.stringify(result));
       if (error === "no such table: t") assert.ok(!result.stderr.includes("circularly"));
     }
-    if (runtime === "Rust") assert.equal(shell._companion, null);
+    assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });

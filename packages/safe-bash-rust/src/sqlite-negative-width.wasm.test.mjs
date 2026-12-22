@@ -1,15 +1,9 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
 
-for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite3 honors negative widths`, async () => {
-  let shell;
-  if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
-  else {
-    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
-  }
+test(`Rust sqlite3 honors negative widths`, async () => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     for (const [mode, expected] of [
       ["column", "    n\n-----\n    1\n"],
@@ -22,6 +16,6 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite3 honors ne
     }
     const mixed = await shell.exec("sqlite3 :memory:", {stdin: ".headers on\n.mode column\n.width -5 4\n.nullvalue NULL\nSELECT 'é' AS a, 'ok' AS b UNION ALL SELECT NULL, 'z';\n"});
     assert.deepEqual([mixed.exitCode, mixed.stdout, mixed.stderr], [0, "    a  b   \n-----  ----\n    é  ok  \n NULL  z   \n", ""]);
-    if (runtime === "Rust") assert.equal(shell._companion, null);
+    assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });

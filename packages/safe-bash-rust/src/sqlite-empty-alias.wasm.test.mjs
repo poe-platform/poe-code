@@ -1,15 +1,9 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
 
-for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite3 preserves empty result aliases`, async () => {
-  let shell;
-  if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
-  else {
-    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
-  }
+test(`Rust sqlite3 preserves empty result aliases`, async () => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     for (const query of [
       'SELECT 1 AS "";',
@@ -25,6 +19,6 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} sqlite3 preserves
       const expected = mode === "list" ? "\n1\n" : query.includes("CAST") ? '[{"":"1"}]\n' : '[{"":1}]\n';
       assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, expected, ""], query);
     }
-    if (runtime === "Rust") assert.equal(shell._companion, null);
+    assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });

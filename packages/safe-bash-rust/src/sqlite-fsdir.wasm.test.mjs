@@ -1,4 +1,3 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {RustWasmBash} from "./index.js";
@@ -17,13 +16,8 @@ const cases = [
   ["WITH p(n) AS (VALUES('data/row.txt'),('data/empty')) SELECT f.name FROM p,fsdir(p.n) AS f ORDER BY f.name;", "data/empty\ndata/row.txt\n"],
 ];
 
-for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} public shell fsdir matches recorded SQLite results`, async () => {
-  let shell;
-  if (runtime === "Rust") shell = new RustWasmBash({cwd: "/", forceNative: true});
-  else {
-    const { Shell, agentCommands } = await import("@poe-platform/safe-bash");
-    shell = new Shell({fs: createMemoryFuseFileSystem()}).use(agentCommands());
-  }
+test(`Rust public shell fsdir matches recorded SQLite results`, async () => {
+  const shell = new RustWasmBash({cwd: "/", forceNative: true});
   try {
     const setup = await shell.exec("mkdir -p /work/data/sub; printf 'abc\\n' > /work/data/row.txt; printf '\\000\\377\\200' > /work/data/sub/bin; touch /work/data/empty; ln -s row.txt /work/data/link; ln -s . /work/data/loop; ln -s absent /work/data/dangling");
     assert.equal(setup.exitCode, 0, setup.stderr);
@@ -46,6 +40,6 @@ for (const runtime of ["TypeScript", "Rust"]) test(`${runtime} public shell fsdi
     const missing = await shell.exec("sqlite3 :memory: \"SELECT * FROM fsdir('/etc/passwd');\"");
     assert.equal(missing.exitCode, 1);
     assert.ok(missing.stderr.includes("cannot stat file: /etc/passwd"), missing.stderr);
-    if (runtime === "Rust") assert.equal(shell._companion, null);
+    assert.equal(shell._companion, null);
   } finally {await shell.dispose();}
 });

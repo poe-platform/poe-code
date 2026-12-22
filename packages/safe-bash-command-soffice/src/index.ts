@@ -1,3 +1,4 @@
+import {RtfPdfFootnote} from "./rtf-pdf-footnote.js";
 import {docxRubyMarkup} from "./rtf-ruby.js";
 import {docxTextFrame} from "./docx-text-frame.js";
 import {paintOdtPictureGlow} from "./odt-picture-glow.js";
@@ -5438,6 +5439,7 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false, plainText = false): D
 function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editable?: "docx" | "odt", txt = false): {blocks: DocBlock[]; stories: DocxStories[]; notesXml: Record<"footnote" | "endnote", string>; footnotesHtml: string} {
   const notesXml = {footnote: "", endnote: ""};
   let noteKind: "footnote" | "endnote" = "footnote", footnotesHtml = "";
+  let pdfNote: RtfPdfFootnote | undefined, paragraphNotes: FootnoteLine[] = [];
   const fontNames = new Map<number, string>();
   const fonts = new Map<number, number>(), colors = new Map<number, number>();
   const uris = new Map<number, string>();
@@ -5494,7 +5496,9 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       // RTF hyperlink ownership ends a Writer layout portion even when its
       // font properties are unchanged. Reuse the PDF painter's portion cursor.
       ...(pdf ? {bodyGlyphOriginOffset: 0.1, portionBoundaries: styles.filter((style, index) => index > 0 && styles[index - 1]!.uri !== style.uri).map(style => style.start)} : {}),
-      styles: styles.filter(style => style.start < value.length || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox").map(style => ({...style, end: Math.min(style.end, value.length)}))});
+      styles: styles.filter(style => style.start < value.length || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox").map(style => ({...style, end: Math.min(style.end, value.length)})),
+      ...(paragraphNotes.length ? {footnotes: paragraphNotes} : {})});
+    paragraphNotes = [];
     if (!blocks.length && paragraphTabs !== undefined) emptyParagraphTabs = paragraphTabs;
     text = ""; styles = []; paragraphTabs = undefined; paragraphStyle = undefined; cellParagraphStart = cellStyleStart = 0;
   };
@@ -5547,17 +5551,32 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
     else if (step.kind === "color-read") next = steps.next(colors.get(step.index));
     else {
       if (step.kind === "footnote-start" || step.kind === "footnote-text" || step.kind === "footnote-paragraph" || step.kind === "footnote-end") {
-        if (step.kind === "footnote-start") {
-          noteKind = step.noteKind;
-          styles.push({start: text.length, end: text.length + 1, bold: false, italic: false, noteId: step.id, noteKind});
-          text += "\ufffc";
+        if (pdf) {
+          if (step.kind === "footnote-start") {
+            if (inRow) throw new Error("Unsupported RTF footnote in a table");
+            pdfNote = new RtfPdfFootnote(step.id, pageSize.width - pageSize.margins.left - pageSize.margins.right,
+              pageSize.height - pageSize.margins.top - pageSize.margins.bottom - footnoteHeight(paragraphNotes));
+            const fontFamily = docxFontFamilies[fonts.get(step.anchor?.font ?? 0) ?? 2]!;
+            const bold = step.anchor?.bold ?? false, italic = step.anchor?.italic ?? false, marker = String(step.id);
+            styles.push({start: text.length, end: text.length + marker.length, bold, italic, fontFamily,
+              ...rtfSuperscript(step.anchor?.size ?? 12, bold, italic, fontFamily)});
+            text += marker;
+          } else if (step.kind === "footnote-text") pdfNote!.add(step, docxFontFamilies[fonts.get(step.style?.font ?? 0) ?? 2]!);
+          else if (step.kind === "footnote-paragraph") pdfNote!.endParagraph();
+          else { paragraphNotes.push(...pdfNote!.finish()); pdfNote = undefined; }
+        } else {
+          if (step.kind === "footnote-start") {
+            noteKind = step.noteKind;
+            styles.push({start: text.length, end: text.length + 1, bold: false, italic: false, noteId: step.id, noteKind});
+            text += "\ufffc";
+          }
+          if (editable === "odt") {
+            if (step.kind === "footnote-start") footnotesHtml += `<li id="rtf-note-${step.id}"><p>`;
+            else if (step.kind === "footnote-end") footnotesHtml += "</p></li>";
+            else if (step.kind === "footnote-paragraph") footnotesHtml += "</p><p>";
+            else footnotesHtml += escapeHtmlText(step.value).replaceAll(" ", "<code> </code>").replaceAll("\t", "<code>\t</code>").replaceAll("\n", "<br>");
+          } else notesXml[noteKind] += rtfDocxNote(step, noteKind);
         }
-        if (editable === "odt") {
-          if (step.kind === "footnote-start") footnotesHtml += `<li id="rtf-note-${step.id}"><p>`;
-          else if (step.kind === "footnote-end") footnotesHtml += "</p></li>";
-          else if (step.kind === "footnote-paragraph") footnotesHtml += "</p><p>";
-          else footnotesHtml += escapeHtmlText(step.value).replaceAll(" ", "<code> </code>").replaceAll("\t", "<code>\t</code>").replaceAll("\n", "<br>");
-        } else notesXml[noteKind] += rtfDocxNote(step, noteKind);
       }
       else if (step.kind === "dropdown-text") choice += step.value;
       else if (step.kind === "dropdown-entry-end") { choices.push(choice); choice = ""; }

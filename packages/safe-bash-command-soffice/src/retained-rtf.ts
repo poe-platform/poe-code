@@ -1,3 +1,5 @@
+import {RtfPdfFootnote} from "./rtf-pdf-footnote.js";
+import {footnoteHeight, type FootnoteLine} from "./docx-footnotes.js";
 import type {DocxRuby} from "./docx-ruby.js";
 import { readJpegMetadataFromSource } from "@poe-code/image-ast";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
@@ -18,6 +20,7 @@ export class RetainedRtfText {
   readonly bodyGlyphOriginOffset = 0.1;
   defaultTabStop?: number;
   readonly stories = {header: [], footer: [], margins: {left: 72, right: 72, top: 72, bottom: 72, header: 36, footer: 36}};
+  private readonly pdfNotes: IntegerTable;
   private readonly spacing: IntegerTable;
   private readonly lineSpacings: IntegerTable;
   private readonly keptLines: IntegerTable;
@@ -53,6 +56,7 @@ export class RetainedRtfText {
   private page = 0;
   private count = 0;
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) {
+    this.pdfNotes = new IntegerTable(storage);
     this.spacing = new IntegerTable(storage);
     this.lineSpacings = new IntegerTable(storage);
     this.keptLines = new IntegerTable(storage);
@@ -79,6 +83,8 @@ export class RetainedRtfText {
     if (docx) this.defaultTabStop = 36;
     else delete this.defaultTabStop;
     const margins = {...this.stories.margins};
+    let pageWidth = 612, pageHeight = 792, pdfNote: RtfPdfFootnote | undefined;
+    let paragraphNotes: FootnoteLine[] = [];
     const stories: DocxStories<never> = {bodyFontMetrics: true, header: [], footer: [], margins};
     let story: DocxStoryContent | undefined, storyFirstLine = true, footerLineDescent = 0;
     let storyKind: "header" | "footer" = "header";
@@ -148,6 +154,16 @@ export class RetainedRtfText {
       if (pageBreak) start = end = length;
       if (start === undefined) return;
       await finishRun();
+      if (paragraphNotes.length) {
+        const bytes = encoder.encode(JSON.stringify(paragraphNotes)), at = storage.allocate(bytes.length);
+        for (let offset = 0; offset < bytes.length; offset += 4096) {
+          signal.throwIfAborted();
+          await storage.write(at + offset, bytes.subarray(offset, offset + 4096));
+        }
+        await this.pdfNotes.set(BigInt(this.count * 2), BigInt(at));
+        await this.pdfNotes.set(BigInt(this.count * 2 + 1), BigInt(bytes.length));
+        paragraphNotes = [];
+      }
       if (!inRow && !pageBreak) {
         if (widowControl) await this.widows.set(BigInt(this.count), 1n);
         if (keepNext) { await this.keptNext.set(BigInt(this.count), 1n); this.hasKeepNext = true; }
@@ -184,6 +200,24 @@ export class RetainedRtfText {
         }
         next = steps.next(sourceBytes[step.position % 4096]);
       } else if (step.kind === "footnote-start" || step.kind === "footnote-text" || step.kind === "footnote-paragraph" || step.kind === "footnote-end") {
+        if (pdf) {
+          if (step.kind === "footnote-start") {
+            if (inRow) throw new Error("Unsupported RTF footnote in a table");
+            pdfNote = new RtfPdfFootnote(step.id, pageWidth - margins.left - margins.right,
+              pageHeight - margins.top - margins.bottom - footnoteHeight(paragraphNotes));
+            await finishRun();
+            runFont = Number(await fonts.get(BigInt(step.anchor?.font ?? 0)) ?? 2n);
+            runBold = step.anchor?.bold ?? false; runItalic = step.anchor?.italic ?? false;
+            const marker = rtfSuperscript(step.anchor?.size ?? 12, runBold, runItalic, docxFontFamilies[runFont]!);
+            runSize = marker.size; runRise = marker.baselineRise;
+            start ??= length;
+            for (const byte of encoder.encode(String(step.id))) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
+            end = length; await finishRun();
+          } else if (step.kind === "footnote-text") pdfNote!.add(step, docxFontFamilies[Number(await fonts.get(BigInt(step.style?.font ?? 0)) ?? 2n)]!);
+          else if (step.kind === "footnote-paragraph") pdfNote!.endParagraph();
+          else { paragraphNotes.push(...pdfNote!.finish()); pdfNote = undefined; }
+          next = steps.next(); continue;
+        }
         if (step.kind === "footnote-start") {
           await finishRun();
           // The low bit distinguishes endnotes in the unsigned reference table.
@@ -258,6 +292,7 @@ export class RetainedRtfText {
       else if (step.kind === "default-tab-stop" || step.kind === "tab-group" || step.kind === "tab-control" || step.kind === "tab-content" || step.kind === "paragraph-style" || step.kind === "paragraph-style-select") next = steps.next();
       else if (step.kind === "margin") { margins[step.side] = step.value; next = steps.next(); }
       else if (step.kind === "page-size") {
+        pageWidth = step.value.width; pageHeight = step.value.height;
         const at = BigInt(firstBlock * 3);
         await this.pageSizes.set(at, BigInt(Math.round(step.value.width * 20)));
         await this.pageSizes.set(at + 1n, BigInt(Math.round(step.value.height * 20)));
@@ -458,6 +493,17 @@ export class RetainedRtfText {
     const position = Number(await this.storySections.get(BigInt(index * 2)));
     const size = Number(await this.storySections.get(BigInt(index * 2 + 1)));
     return JSON.parse(new TextDecoder().decode(await this.storage.read(position, size)));
+  }
+  async footnotes(snapshot: RetainedTextSnapshot, index: number): Promise<FootnoteLine[]> {
+    const key = (snapshot.firstBlock + index) * 2, size = Number(await this.pdfNotes.get(BigInt(key + 1)) ?? 0n);
+    if (!size) return [];
+    const position = Number(await this.pdfNotes.get(BigInt(key))), decoder = new TextDecoder();
+    let json = "";
+    for (let offset = 0; offset < size; offset += 4096) {
+      this.signal.throwIfAborted();
+      json += decoder.decode(await this.storage.read(position + offset, Math.min(4096, size - offset)), {stream: true});
+    }
+    return JSON.parse(json + decoder.decode());
   }
   async notePart(snapshot: RetainedTextSnapshot, kind: "footnote" | "endnote") {
     const at = BigInt(snapshot.firstBlock * 4 + (kind === "endnote" ? 2 : 0));

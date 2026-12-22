@@ -4,10 +4,15 @@ import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import { docxBodyField, docxFieldWords, type DocxDocumentField } from "./docx-body-fields.js";
 import { docxFontFamilies, docxRunFont } from "./docx-run-font.js";
 
+export interface RtfNoteStyle {
+  font: number; size: number; bold: boolean; italic: boolean; script: number; autoKerning: boolean;
+  before: number; after: number; lineSpacing: DocxLineSpacing | undefined;
+}
+
 /** The RTF compatibility grammar requests bytes and group state from its caller. */
 export type RtfTextStep =
-  | { readonly kind: "footnote-start"; readonly id: number; readonly noteKind: "footnote" | "endnote" }
-  | { readonly kind: "footnote-text"; readonly value: string }
+  | { readonly kind: "footnote-start"; readonly id: number; readonly noteKind: "footnote" | "endnote"; readonly anchor?: RtfNoteStyle }
+  | { readonly kind: "footnote-text"; readonly value: string; readonly style?: RtfNoteStyle; readonly marker?: boolean }
   | { readonly kind: "footnote-paragraph" }
   | { readonly kind: "footnote-end" }
   | { readonly kind: "read"; readonly position: number }
@@ -53,11 +58,14 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   let leftIndent = 0, firstLineIndent = 0, rightIndent = 0;
   let unicodeFallback = 1, skip = 0, storyDepth = 0;
   let noteDepth = 0, noteCount = 0, noteStarted = false, endnote = false, noteText = "", noteParagraphs = 0;
+  let noteAnchor: RtfNoteStyle | undefined, noteStyle: RtfNoteStyle | undefined;
+  const currentNoteStyle = (): RtfNoteStyle => ({font, size: fontSize / 2, bold, italic, script, autoKerning, before, after,
+    lineSpacing: lineSpace ? {line: Math.abs(lineSpace), rule: lineMultiple ? "auto" : lineSpace < 0 ? "exact" : "atLeast"} : undefined});
   function* startNote(): Generator<RtfTextStep, void, number | undefined> {
-    if (!noteStarted) { yield {kind: "footnote-start", id: ++noteCount, noteKind: endnote ? "endnote" : "footnote"}; noteStarted = true; }
+    if (!noteStarted) { yield {kind: "footnote-start", id: ++noteCount, noteKind: endnote ? "endnote" : "footnote", ...(noteAnchor ? {anchor: noteAnchor} : {})}; noteStarted = true; }
   }
   function* flushNote(): Generator<RtfTextStep, void, number | undefined> {
-    if (noteText) { yield {kind: "footnote-text", value: noteText}; noteText = ""; }
+    if (noteText) { yield {kind: "footnote-text", value: noteText, ...(noteStyle ? {style: noteStyle} : {})}; noteText = ""; }
   }
   let before = 0, after = 0;
   let alignment: "center" | "right" | "both" | undefined;
@@ -137,9 +145,11 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     }
     if (uriInstructionDepth) { if (instructionDepth && instruction.length < 128) instruction += value; yield* instructionText(value); return; }
     if (noteDepth) {
+      if (pdf && endnote) return;
       yield* startNote();
       if (paragraphEnd) { yield* flushNote(); noteParagraphs++; return; }
       while (noteParagraphs) { yield {kind: "footnote-paragraph"}; noteParagraphs--; }
+      if (pdf && !noteText) noteStyle = currentNoteStyle();
       noteText += value;
       const unit = noteText.charCodeAt(noteText.length - 1);
       if (noteText.length >= 1024 && !(unit >= 0xd800 && unit <= 0xdbff)) yield* flushNote();
@@ -183,6 +193,11 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   while (position < size) {
     const byte = yield { kind: "read", position: position++ };
     if (byte === 123 || byte === 125 || byte === 92) yield* finishSpace();
+    if (pdf && noteDepth && (byte === 123 || byte === 125 || byte === 92)) {
+      // A second Unicode control can complete the preceding surrogate.
+      const unit = noteText.charCodeAt(noteText.length - 1);
+      if (!(unit >= 0xd800 && unit <= 0xdbff)) yield* flushNote();
+    }
     if (byte === 123) {
       yield {kind: "tab-group", active: true};
       skip = 0;
@@ -214,9 +229,11 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
     } else if (byte === 125) {
       let completedRuby: ReturnType<typeof rtfRubyInstruction>;
       if (noteDepth && depth === noteDepth) {
-        yield* startNote(); yield* flushNote();
-        while (noteParagraphs > 1) { yield {kind: "footnote-paragraph"}; noteParagraphs--; }
-        yield {kind: "footnote-end"};
+        if (!pdf || !endnote) {
+          yield* startNote(); yield* flushNote();
+          while (noteParagraphs > 1) { yield {kind: "footnote-paragraph"}; noteParagraphs--; }
+          yield {kind: "footnote-end"};
+        }
         noteDepth = 0; noteStarted = false; endnote = false; noteParagraphs = 0;
       }
       if (stylesheetDepth && depth === stylesheetDepth + 1 && paragraphStyle) {
@@ -339,14 +356,20 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           if (word === "bin" && Number.isSafeInteger(parameter) && parameter > 0) position += parameter;
           continue;
         }
-        if ((editable === "docx" || editable === "odt") && word === "footnote" && !storyDepth && depth && !(yield {kind: "group-read", index: (depth - 1) * 23})) {
+        if ((pdf || editable === "docx" || editable === "odt") && word === "footnote" && !storyDepth && depth && !(yield {kind: "group-read", index: (depth - 1) * 23})) {
           if (noteDepth) throw new Error("Unsupported nested RTF footnote");
           if (pending) { yield pending; pending = undefined; }
+          noteAnchor = pdf ? currentNoteStyle() : undefined;
           noteDepth = depth; hidden = false;
         }
         if (noteDepth && word === "ftnalt") {
           if (noteStarted) throw new Error("Invalid RTF endnote destination");
-          endnote = true;
+          endnote = true; hidden = pdf;
+        }
+        if (pdf && noteDepth && !hidden && !endnote && word === "chftn") {
+          yield* startNote();
+          yield {kind: "footnote-text", value: String(noteCount), style: currentNoteStyle(), marker: true};
+          continue;
         }
         if (word === "generator") { generatorDepth = depth; generatorPrefix = ""; hidden = true; }
         if (!hidden && (word === "dntblnsbdb" || word === "stshfdbch" && hasParameter && parameter !== 31505)) longerSpaceSequence = false;

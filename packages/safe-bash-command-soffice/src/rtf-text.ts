@@ -300,6 +300,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
           if (!hidden || uriInstructionDepth) yield* text(String.fromCharCode(parameter & 0xffff));
           skip = unicodeFallback;
         }
+        if (word === "ldblquote" && (!hidden || uriInstructionDepth)) yield* text("\u201c");
         if (word === "lquote" && (!hidden || uriInstructionDepth)) yield* text("\u2018");
         if (word === "colortbl") { colorTableDepth = depth; colorIndex = 0; red = green = blue = 0; }
         if (colorTableDepth && ["red", "green", "blue"].includes(word)) {

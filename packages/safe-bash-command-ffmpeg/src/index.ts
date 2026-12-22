@@ -17565,12 +17565,46 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                           return;
                         }
                       }
-                      // Native's 4.0 PCM16 mixer rounds each Q15 coefficient independently.
-                      const fourChannelGains = inputMask === 0x107 && (panSampleFormat === "s16" || panSampleFormat === "s16p")
-                        ? [1, Math.SQRT1_2, 0.5].map(gain => Math.round(gain / (1.5 + Math.SQRT1_2) * 32768) / 32768)
-                        : undefined;
-                      // Default center/surround mix levels are float options even for double output.
-                      const downmixGain = Math.fround(Math.SQRT1_2);
+                      // Mix levels are float options even for double output.
+                      const centerGain = Math.fround(mixLevel ?? Math.SQRT1_2);
+                      const surroundGain = Math.fround(surroundLevel ?? Math.SQRT1_2);
+                      const lfeGain = Math.fround(lfeLevel ?? 0) * Math.SQRT1_2;
+                      let stereoGains: number[][] | undefined;
+                      if (multichannelStereo) {
+                        const speakers = Object.keys(audioSpeakerMasks).filter(name => (inputMask! & audioSpeakerMasks[name]!) !== 0);
+                        const surroundStereo = inputMask === 0x3f || inputMask === 0x60f || inputMask === 0x63f;
+                        stereoGains = ["L", "R"].map(side => speakers.map(name =>
+                          name === `F${side}` ? 1 : name === "FC" ? centerGain : name === "LFE" ? lfeGain
+                            : name === "BC" ? surroundGain * Math.SQRT1_2
+                            : name === `B${side}` || name === `S${side}` ? surroundGain : 0));
+                        // Both rows share the loudest row's normalization, including LFE.
+                        const maxval = matrixMaxval || (assignment === "<" ? 1 : 2147483647);
+                        const normalization = remixVolume < 0
+                          ? -remixVolume * Math.max(...stereoGains.flat().map(Math.abs))
+                          : Math.max(1, ...stereoGains.map(row => row.reduce((sum, gain) => sum + Math.abs(gain), 0) / maxval));
+                        stereoGains = stereoGains.map(row => {
+                          let remainder = 0;
+                          return row.map((gain, input) => {
+                            gain = gain / normalization * (remixVolume > 0 ? remixVolume : 1);
+                            if (panSampleFormat !== "s16" && panSampleFormat !== "s16p") return gain;
+                            // SWR carries Q15 error through zero inputs too; 4.0 uses its generic mixer.
+                            const target = gain * 32768 + (inputMask === 0x107 ? 0 : remainder);
+                            const coefficient = roundToEven(Math.fround(target));
+                            remainder += target - coefficient;
+                            return gain !== 0 || surroundStereo && (speakers[input] === "FC" || speakers[input] === "LFE")
+                              ? coefficient / 32768 : 0;
+                          });
+                        });
+                        if (surroundStereo) {
+                          // Native 5.1/7.1 mixers reuse the left row's center/LFE subtotal in both outputs.
+                          for (const name of ["FC", "LFE"]) {
+                            const input = speakers.indexOf(name);
+                            stereoGains[1]![input] = stereoGains[0]![input]!;
+                          }
+                        }
+                        // Consume the gain before Q15 rounding; the encoder must not apply it again.
+                        remixVolume = 1;
+                      }
                       const expression = monoGains ? `mono|c0=${monoGains.map((gain, channel) => `${gain}*c${channel}`).join("+")}`
                         : centerLfeMono ? "mono|c0=c0" : centerLfeExpansion
                         ? `2.1|FL=${Math.SQRT1_2}*FC|FR=${Math.SQRT1_2}*FC|LFE=LFE`
@@ -17581,10 +17615,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                         : backSideDownmix
                         ? `5.1|FL=FL|FR=FR|FC=FC|LFE=LFE|BL${assignment}BL+${Math.SQRT1_2}*SL|BR${assignment}BR+${Math.SQRT1_2}*SR`
                         : stereoExpansion ? `${layouts[0]}|FL=FL|FR=FR`
-                        : multichannelStereo && fourChannelGains
-                        ? `stereo|FL=${fourChannelGains[0]}*FL+${fourChannelGains[1]}*FC+${fourChannelGains[2]}*BC|FR=${fourChannelGains[0]}*FR+${fourChannelGains[1]}*FC+${fourChannelGains[2]}*BC`
-                        : multichannelStereo
-                        ? `stereo|FL${assignment}FL+${downmixGain}*FC+${downmixGain * Math.SQRT1_2}*BC+${downmixGain}*BL+${downmixGain}*SL|FR${assignment}FR+${downmixGain}*FC+${downmixGain * Math.SQRT1_2}*BC+${downmixGain}*BR+${downmixGain}*SR`
+                        : stereoGains
+                        ? `stereo|${stereoGains.map((row, output) => `c${output}=${row.map((gain, input) => `${gain}*c${input}`).join("+")}`).join("|")}`
                         : layouts[0] === "mono" ? `mono|c0${assignment}${Math.SQRT1_2}*c0+${Math.SQRT1_2}*c1`
                         : `stereo|c0=${Math.SQRT1_2}*c0|c1=${Math.SQRT1_2}*c0`;
                       // swresample mixes <=32-bit input in float even when the destination is double.

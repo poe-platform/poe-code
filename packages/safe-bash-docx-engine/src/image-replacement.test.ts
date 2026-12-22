@@ -280,12 +280,10 @@ it("updates shared image owners across body and header stories", async () => {
     files.set(
       "word/document.xml",
       encode(
-        body
-          .replace("<w:sectPr", "<w:sectPr")
-          .replace(
-            "</w:sectPr>",
-            `<w:headerReference w:type="default" r:id="header" xmlns:r="${r}"/></w:sectPr>`
-          )
+        body.replace(
+          "<w:sectPr>",
+          `<w:sectPr><w:headerReference w:type="default" r:id="header" xmlns:r="${r}"/>`
+        )
       )
     );
     const rels = new TextDecoder().decode(files.get("word/_rels/document.xml.rels"));

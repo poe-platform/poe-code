@@ -65,7 +65,7 @@ it("uses RGB key colors and treats an exact maximum distance as transparent", as
   assert.deepEqual(maximum.output, Buffer.from([255, 255, 255, 0]));
 });
 
-for (const options of ["similarity=0", "similarity=0.001", "similarity=2", "similarity=nan", "blend=0.5", "unknown=1"]) {
+for (const options of ["similarity=0", "similarity=0.001", "similarity=2", "similarity=nan", "blend=-0.5", "blend=2", "blend=nan", "unknown=1"]) {
   it(`rejects unsupported colorkey ${options} before overwriting output`, async () => {
     const { result, error, output } = await run(Buffer.alloc(4), 1, 1, `colorkey=${options}`);
     assert.equal(result.exitCode, 1);

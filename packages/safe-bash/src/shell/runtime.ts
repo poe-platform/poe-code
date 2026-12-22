@@ -7501,7 +7501,7 @@ export class Runtime {
             ? binding.getValue(binding.associative ? binding.keys.get("30")?.index ?? -1 : 0) ?? ""
             : stateMonitor(state)?.values.get(assignment.name, state.variables[assignment.name] ?? "") ?? state.variables[assignment.name] ?? "";
           value = state.variableAttributes?.get(assignment.name)?.includes("i")
-            ? concatShellValues([`(${shellValueText(current) || "0"})+(`, value, ")"], io[valueScope])
+            ? concatShellValues([`(${shellValueText(current) || "0"})+(`, shellValueByteLength(value) ? value : "0", ")"], io[valueScope])
             : concatShellValues([current, value], io[valueScope]);
         }
         if (state.readonlyVariables?.has(assignment.name)) {
@@ -11858,7 +11858,7 @@ export class Runtime {
               await this.arrayAssignment({ kind: "element", name: element.name, append: true, index: stringIndex(element.subscript, this.budget.parsing, parseArraySubscript(element.subscript, this.budget.parsing, byteLocale(state.variables), state.depth, false, state.extensions?.syntax, !!state.extglob)), value: { offset: 0, parts: [{ kind: "text", value: shellValueText(value), quoted: true, ...(typeof value === "string" ? {} : { byteValue: value }) }] } }, state, context);
             } else {
               if (append) value = state.variableAttributes?.get(target)?.includes("i")
-                ? concatShellValues([`(${state.variables[target] || "0"})+(`, value, ")"], context[valueScope])
+                ? concatShellValues([`(${state.variables[target] || "0"})+(`, shellValueByteLength(value) ? value : "0", ")"], context[valueScope])
                 : concatShellValues([stateMonitor(state)?.values.get(target, state.variables[target] ?? "") ?? state.variables[target] ?? "", value], context[valueScope]);
               await this.assignVariable(state, name, value, context);
             }

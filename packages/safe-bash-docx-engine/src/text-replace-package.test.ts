@@ -96,3 +96,20 @@ it("fails without publishing for locked content, incompatible options and exhaus
     expect(writes).toBe(0);
   }
 });
+
+it("supports consecutive package replacements in an ordered batch", async () => {
+  const input = await textFixture(`<w:p><w:del w:id="9" w:author="Mira Vale"><w:r><w:delText>Mira </w:delText></w:r><w:r><w:delText>Vale</w:delText></w:r></w:del></w:p>`);
+  const chunks: Uint8Array[] = [];
+  const data = await docx.executeDocumentBatch(input, { version: 1, operations: [
+    { operation: "text.replace", arguments: { scope: "package", find: "Mira Vale", with: "Reviewer 7", all: true } },
+    { operation: "text.replace", arguments: { scope: "package", find: "Reviewer 7", with: "Reviewer 8", all: true } }
+  ] }, { output: "-" }, { ...textContext, encoding: { order: "input", compression: "store" },
+    stdout: { async write(bytes) { chunks.push(bytes.slice()); } }
+  });
+  expect(data.results.map(result => result.affected)).toEqual([2, 2]);
+  const xml = new TextDecoder().decode(readPackage(new Uint8Array(Buffer.concat(chunks))).get("word/document.xml"));
+  expect(xml).toContain('w:author="Reviewer 8"');
+  expect(xml).toContain('<w:delText>Reviewer 8</w:delText>');
+  expect(xml).not.toContain("Mira Vale");
+  expect(xml).not.toContain("Reviewer 7");
+});

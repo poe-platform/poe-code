@@ -80,12 +80,13 @@ for (const variant of route === "command" || route === "sync"
 const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 for (const route of ["command", "sync"] as const) for (const spacing of [-20, 20])
 it(`preserves table shadow geometry with tracking ${spacing}, scaling, position and neighboring content (${route})`, async () => {
+  // Keep neighboring text free of ligature pairs so this exercises the ordinary cell painter.
   const input = (shadow: boolean) => createStoredZipArchive({
     "word/document.xml": encode(`<w:document xmlns:w="${namespace}"><w:body><w:p><w:r><w:t>Before</w:t><w:footnoteReference w:id="1"/></w:r></w:p>
       <w:tbl><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:tc><w:p>
       <w:r><w:rPr><w:rStyle w:val="Shadow"/><w:position w:val="4"/></w:rPr><w:t>HH HH HH HH HH HH</w:t></w:r>
       <w:r><w:rPr><w:rStyle w:val="Shadow"/><w:shadow w:val="false"/></w:rPr><w:t>Reset</w:t></w:r>
-      <w:r><w:t>After</w:t></w:r></w:p><w:p><w:r><w:t>Next paragraph</w:t></w:r></w:p></w:tc></w:tr>
+      <w:r><w:t>Tail</w:t></w:r></w:p><w:p><w:r><w:t>Next paragraph</w:t></w:r></w:p></w:tc></w:tr>
       <w:tr><w:tc><w:p><w:r><w:t>Next row</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:t>Body</w:t></w:r></w:p></w:body></w:document>`),
     "word/styles.xml": encode(`<w:styles xmlns:w="${namespace}"><w:style w:type="character" w:styleId="Shadow"><w:name w:val="Shadow"/><w:rPr>
       <w:rFonts w:ascii="Arial"/><w:sz w:val="48"/><w:color w:val="CC0000"/><w:w w:val="150"/><w:spacing w:val="${spacing}"/>${shadow ? "<w:shadow/>" : ""}

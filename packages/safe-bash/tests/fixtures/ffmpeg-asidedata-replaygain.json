@@ -1,0 +1,40 @@
+{
+  "reference": "FFmpeg 7.0.2",
+  "cases": [
+    {
+      "args": [
+        "-v",
+        "error",
+        "-y",
+        "-i",
+        "/in",
+        "-af",
+        "asidedata=mode=select:type=REPLAYGAIN",
+        "-f",
+        "s16le",
+        "/out"
+      ],
+      "exitCode": 0,
+      "outputHex": "00008e2c6a52e76b2e75dd6c3254e22e8802ccd567af1d95e08a3a9211aacfcef1fad527be4ed3690475a26ea3577a3396078eda26b34997268b8f90b4a643cae4f50a23ec4a8e67a2743370ea5af937a10c63df0bb7a899a38b198f83a3d1c5dcf02d1ef646176509748e71055e5e3ca51146e412bb379c598cd98d7ea07bc1dbeb4319df4270623873b372f460a540a11637e939bff69e458dcf8ca69d42bde4e64c14a73e995f3072a173b463ce44931b33ee80c3e3a1688efd8bfd9a2ab9f9e14b0f523a955cf27058744566d648772038f3e4c7fda4c28f618b859833b51ddd440ae03565597e6fd774a568bb4c4c2542f862cc43a85191fe8a3e9660b118f49101cd0ed019f32023230c2025189e0c32ffe4f1b5e653dfd9dca6df4fe7adf20c00690dc21863202823a4203a19060eb6004cf3c9e7eadfdcdc16df40e649f187fefe0ba817c51f1c232d21421a670f3b02b9f4e9e891e0f1dc95de3ee5ecef04fd8e0a8316171fff22a5213f1bc010be032cf613ea46e116dd24de48e496ee81fb190953155a1ed1220e222e1c12123f05a3f748eb0ae24cddc4dd60e349ed01faa00719148e1d932266220f1d5b13be061ef987ecdde292dd74dd85e204ec83f82306d612b51c4422ae22e31d9b143a089dfacfedbde3e9dd34ddb8e1c9ea0af7a3048911ce1be521e622a81ed015b2091efc20efabe450de05ddfae0",
+      "stderr": ""
+    },
+    {
+      "args": [
+        "-v",
+        "error",
+        "-y",
+        "-i",
+        "/in",
+        "-af",
+        "asidedata=mode=select:type=MATRIXENCODING",
+        "-f",
+        "s16le",
+        "/out"
+      ],
+      "exitCode": 0,
+      "outputHex": "",
+      "stderr": ""
+    }
+  ],
+  "input": "eJxL80l0ZmBgUGJyYHIA0gwsUxm/MHxgwAJYGBjW8ABpn8SyNDNDPSA0MGAF8uWAOMg1wMcx0t3R0y8+JMjR2TsexLTVNtMzMFBIcZLCpiLA1dHb1kDP0hRNv6OPU6gvRL+uMVb9EBVw/SJA2dS85PyU1CJbZLc1Mihg88YoGAWjYBSMglEwCkbBKBgFo2AUjIJRMApGwSgYBaNgFIyCUTAKRsEoGAWjYBSMglEwCoYY+P+jhYOhyY2BQacvKCv7+bM1PK+j3z2+xjAhajrnJSbXcy9mdlSWxmfaazqejpxtmMp53Eec/9vmyGrJwJo39zP9n2yc2awULNvKGvf71dOpm0zdb18yLfnVdXKq0dLYZyFTzretvCmtHVa3N93NP2PFTGG9CPnQidZfslx7N12d/OvWZpfPXJq9xq4rGtet9G/1X+M6c+0U+ZoTl3eru6mcFVdSOKwsO9VwQ1nezot5+gJ+G6bNULaK63is11xiMmvfzVXfPXbeYU5QlmCYYfBIyPXxIl3FSUyKYZqP22yTp+k8nMcUHxjwoMZq+txJM7PETt+9tPv99Jolnws/fEio8Ytfeuu9eTT/s9oPQmfdN5+c0LBqp9vme3nXvPiWvp3Yy7744oyuTWudN8Xpi2XpXX0t0LO8+eaKSXsW/k/aHacbMo/7Qq3h3PNph4qV4q9Wva7cFrwzX/fJnlK72adyXtybenruq/uBrxq2tgIAqkvdBA=="
+}

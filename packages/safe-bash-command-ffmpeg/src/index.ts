@@ -840,7 +840,8 @@ async function* lavfiSteps(
   if (filterName === "afirsrc") return yield* firSourceSteps(argsPart, budget, durationOverride);
   if (filterName === "aevalsrc") return yield* expressionSourceSteps(argsPart, budget, durationOverride);
   if (filterName === "anoisesrc") return yield* noiseSourceSteps(argsPart, budget, durationOverride, sourceFilters.length === 1 ? maxFrames : undefined);
-  if (filterName === "sinc") return yield* sincSourceSteps(argsPart, budget, durationOverride);
+  if (filterName === "sinc") return yield* sincSourceSteps(argsPart, budget, durationOverride,
+    sourceFilters.length === 1 && maxFrames !== undefined && maxFrames >= 0 ? maxFrames : undefined);
   if (filterName === "hilbert") return yield* hilbertSourceSteps(argsPart, budget, durationOverride);
   const kv: Record<string, string> = {};
   let positionalIndex = 0;

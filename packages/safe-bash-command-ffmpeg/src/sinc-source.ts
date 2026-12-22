@@ -35,11 +35,11 @@ function kaiserBeta(attenuation: number, transition: number): number {
   return values[0]! + (values[1]! - values[0]!) * (realm - Math.trunc(realm));
 }
 
-export function* sincSourceSteps(argument: string, budget: MediaBudgetTracker, durationOverride?: number): Generator<void, MediaDocument> {
-  const values: Record<string, number> = { sample_rate: 44100, nb_samples: 1024, hp: 0, phase: 50, beta: -1, att: 120, round: 0, hptaps: 0 };
+export function* sincSourceSteps(argument: string, budget: MediaBudgetTracker, durationOverride?: number, maxFrames?: number): Generator<void, MediaDocument> {
+  const values: Record<string, number> = { sample_rate: 44100, nb_samples: 1024, hp: 0, lp: 0, phase: 50, beta: -1, att: 120, round: 0, hptaps: 0, lptaps: 0 };
   const aliases: Record<string, string> = { r: "sample_rate", n: "nb_samples" };
   const bounds: Record<string, [number, number]> = { sample_rate: [1, 2147483647], nb_samples: [1, 2147483647],
-    hp: [0, 2147483647], phase: [0, 100], beta: [-1, 256], att: [40, 180], round: [0, 1], hptaps: [0, 32768] };
+    hp: [0, 2147483647], lp: [0, 2147483647], phase: [0, 100], beta: [-1, 256], att: [40, 180], round: [0, 1], hptaps: [0, 32768], lptaps: [0, 32768] };
   let position = 0;
   for (const part of argument ? argument.split(":") : []) {
     const separator = part.indexOf("=");
@@ -49,17 +49,18 @@ export function* sincSourceSteps(argument: string, budget: MediaBudgetTracker, d
     const [min, max] = bounds[key]!;
     const value = yield* parseFilterExpressionSteps(separator < 0 ? part : part.slice(separator + 1), "sinc", { min, max, default: values[key]! });
     if (!Number.isFinite(value) || value < min || value > max) throw new Error(`sinc: invalid ${key}`);
-    values[key] = ["sample_rate", "nb_samples", "round", "hptaps"].includes(key) ? Math.round(value) : Math.fround(value);
+    values[key] = ["sample_rate", "nb_samples", "round", "hptaps", "lptaps"].includes(key) ? Math.round(value) : Math.fround(value);
     budget.checkCpu();
     yield;
   }
   if (values.phase !== 50) throw new Error("sinc: only linear phase (phase=50) is supported");
   const sampleRate = values.sample_rate!, frameSize = values.nb_samples!;
-  if (values.hp! >= sampleRate / 2) throw new Error("sinc: filter frequency must be below half the sample rate");
-  if (!values.hp) throw new Error("sinc: hp must be positive");
-  const cutoff = values.hp! * 2 / sampleRate;
+  if (values.hp! >= sampleRate / 2 || values.lp! >= sampleRate / 2) throw new Error("sinc: filter frequency must be below half the sample rate");
+  if (!values.hp && !values.lp) throw new Error("sinc: hp or lp must be positive");
+  if (values.hp && values.lp) throw new Error("sinc: combined high-pass and low-pass filters are unsupported");
+  const cutoff = (values.hp || values.lp)! * 2 / sampleRate;
   const beta = values.beta! < 0 ? kaiserBeta(values.att!, 0.0125 / cutoff) : values.beta!;
-  let taps = values.hptaps!;
+  let taps = (values.hp ? values.hptaps : values.lptaps)!;
   if (!taps) {
     const width = values.att! < 60 ? (values.att! - 7.95) / (2.285 * Math.PI * 2)
       : ((0.0007528358 - 1.577737e-5 * beta) * beta + 0.6248022) * beta + 0.06186902;
@@ -68,7 +69,8 @@ export function* sincSourceSteps(argument: string, budget: MediaBudgetTracker, d
   }
   taps |= 1;
   const paddedSamples = 2 ** (Math.floor(Math.log2(taps)) + 1);
-  const totalSamples = Math.min(paddedSamples, durationOverride === undefined ? paddedSamples : Math.max(0, Math.round(durationOverride * sampleRate)));
+  const totalSamples = Math.min(paddedSamples, maxFrames === undefined ? paddedSamples : maxFrames * frameSize,
+    durationOverride === undefined ? paddedSamples : Math.max(0, Math.round(durationOverride * sampleRate)));
   budget.checkDuration(totalSamples / sampleRate);
   budget.checkSamples(Math.ceil(totalSamples / frameSize));
   budget.checkStreams(1);
@@ -80,12 +82,12 @@ export function* sincSourceSteps(argument: string, budget: MediaBudgetTracker, d
     const channel = new Float32Array(totalSamples);
     const normalization = besselI0(beta);
     const center = (taps - 1) / 2;
-    for (let i = 0; i <= center; i++) {
+    for (let i = 0; i <= center && i < totalSamples; i++) {
       if (i % 128 === 0) { budget.checkCpu(); yield; }
       const z = i - center, x = z * Math.PI;
       const window = besselI0(beta * Math.sqrt(Math.max(0, 1 - (center ? z / center : 0) ** 2))) / normalization;
       const lowpass = Math.fround((x ? Math.sin(cutoff * x) / x : cutoff) * window);
-      const value = Math.fround((i === center ? 1 : 0) - lowpass);
+      const value = values.hp ? Math.fround((i === center ? 1 : 0) - lowpass) : lowpass;
       if (i < totalSamples) channel[i] = value;
       if (taps - 1 - i < totalSamples) channel[taps - 1 - i] = value;
     }

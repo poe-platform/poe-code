@@ -53,7 +53,7 @@ async function collect(source: AsyncIterable<Uint8Array>) { const chunks = []; f
 
 for (const change of ["none", "before", "after"] as const) {
   test(`CSV anonymous replay validates backend receipts: ${change}`, async () => {
-    const b = backend(), file = await createReplayFile(b.fs, "/", signal());
+    const b = backend(), file = await createReplayFile(b.fs, "/", signal(), () => {});
     try {
       await file.write(new Uint8Array(70000).fill(42)); await file.seal();
       if (change === "before") await b.mutate();
@@ -190,7 +190,7 @@ for (const change of [false, true]) test(`Python sequential package acquisition 
 
 
 test("CSV replay preserves receipt-less metadata validation", async () => {
-  const b = backend(false), file = await createReplayFile(b.fs, "/", signal());
+  const b = backend(false), file = await createReplayFile(b.fs, "/", signal(), () => {});
   try { await file.write(new Uint8Array(70000).fill(42)); await file.seal(); assert.deepEqual(await collect(file.read()), Buffer.alloc(70000, 42)); assert.equal(b.checks, 0); }
   finally { await file.close(); await b.core.destroy(); }
 });

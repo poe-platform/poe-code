@@ -428,6 +428,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
               }
             }
             if (odtControl.date) await append(output, ' loext:date="true"');
+            if (odtControl.picture) await append(output, ' loext:picture="true"');
             if (odtControl.combo) await append(output, ' loext:combobox="true" loext:dropdown="true"');
             const attribute = async (name: string, value: SofficeSnapshot) => {
               await append(output, ` loext:${name}="`);

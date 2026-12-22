@@ -1,0 +1,113 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "wrapperRevision": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "evidenceSHA256": "ef4c2667e9b77798ce7763ff9e23b1cb1cd0207ff2324e901ddfdf14a0738fb5",
+  "description": "Recorded DOCX to ODT picture controls. Independent Writer rereads restored each control and its own image; replacing only the first linked PNG changed only that image. Picture controls produce no PDF widgets.",
+  "cases": [
+    {
+      "name": "plain-one",
+      "sha256": "b5afe916e347db8750a5d40f2323bf585fa3d7240d5ae350bffb3d8c4ec86278",
+      "controls": [],
+      "images": [
+        {
+          "size": [
+            48,
+            32
+          ],
+          "rgbSHA256": "5d57e0c29a4a4872abe29bae5d32e3cbedeb05f2110a579ec63cd0fd58721d2a",
+          "fileSHA256": "bd0921cb6500cd374c73cc6e04f9d8ec7e81edfa2b20fd4aa66530f6377d5e5d"
+        }
+      ]
+    },
+    {
+      "name": "picture-one",
+      "sha256": "0b5961104a2d34ecf45349fd47ac62c960b9e481d42f911296a202a2e7732c09",
+      "controls": [
+        {
+          "attributes": {
+            "picture": "true",
+            "alias": "Recipient picture 1",
+            "tag": "picture-tag",
+            "id": "12345"
+          },
+          "images": 1
+        }
+      ],
+      "images": [
+        {
+          "size": [
+            48,
+            32
+          ],
+          "rgbSHA256": "5d57e0c29a4a4872abe29bae5d32e3cbedeb05f2110a579ec63cd0fd58721d2a",
+          "fileSHA256": "bd0921cb6500cd374c73cc6e04f9d8ec7e81edfa2b20fd4aa66530f6377d5e5d"
+        }
+      ]
+    },
+    {
+      "name": "plain-pair",
+      "sha256": "08a6f6141a812d2c6ce85f2f19338d036937d766b2d74ee98ccbc5ad291612c0",
+      "controls": [],
+      "images": [
+        {
+          "size": [
+            48,
+            32
+          ],
+          "rgbSHA256": "5d57e0c29a4a4872abe29bae5d32e3cbedeb05f2110a579ec63cd0fd58721d2a",
+          "fileSHA256": "bd0921cb6500cd374c73cc6e04f9d8ec7e81edfa2b20fd4aa66530f6377d5e5d"
+        },
+        {
+          "size": [
+            48,
+            32
+          ],
+          "rgbSHA256": "ac85cc34df99aada665cd3e4520e343e6a16008097c8270d1437700fe5362beb",
+          "fileSHA256": "2cb2312e253f2b0b3aa046abe1050190e2e143f64bae72dab3a6fcb02ca6dbac"
+        }
+      ]
+    },
+    {
+      "name": "picture-pair",
+      "sha256": "72b3a4c40fb9e2da3011e803fa3a6e9e9662795cfad86f247f5a4c598acbf3d1",
+      "controls": [
+        {
+          "attributes": {
+            "picture": "true",
+            "alias": "Recipient picture 1",
+            "tag": "picture-tag",
+            "id": "12345"
+          },
+          "images": 1
+        },
+        {
+          "attributes": {
+            "picture": "true",
+            "alias": "Recipient picture 2",
+            "tag": "picture-tag",
+            "id": "12346"
+          },
+          "images": 1
+        }
+      ],
+      "images": [
+        {
+          "size": [
+            48,
+            32
+          ],
+          "rgbSHA256": "5d57e0c29a4a4872abe29bae5d32e3cbedeb05f2110a579ec63cd0fd58721d2a",
+          "fileSHA256": "bd0921cb6500cd374c73cc6e04f9d8ec7e81edfa2b20fd4aa66530f6377d5e5d"
+        },
+        {
+          "size": [
+            48,
+            32
+          ],
+          "rgbSHA256": "ac85cc34df99aada665cd3e4520e343e6a16008097c8270d1437700fe5362beb",
+          "fileSHA256": "2cb2312e253f2b0b3aa046abe1050190e2e143f64bae72dab3a6fcb02ca6dbac"
+        }
+      ]
+    }
+  ]
+}

@@ -586,9 +586,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const token = await xml.token(index);
                 if (token.kind !== "start-name") continue;
                 const name = await xml.name(token.range);
-                if (!["alias", "tag", "id", "checkbox", "comboBox", "date", "text", "richText", "rPr", "lock", "placeholder", "showingPlcHdr", "dataBinding", "temporary", "color", "appearance", "tabIndex"].includes(name)) supported = false;
+                if (!["alias", "tag", "id", "checkbox", "comboBox", "date", "picture", "text", "richText", "rPr", "lock", "placeholder", "showingPlcHdr", "dataBinding", "temporary", "color", "appearance", "tabIndex"].includes(name)) supported = false;
                 for await (const property of xml.elements(index, properties.end, [name], true)) {
                   if (name === "text") control.plain = true;
+                  if (name === "picture") control.picture = true;
                   if (name === "checkbox") {
                     control.checkbox = {checked: false};
                     for await (const state of xml.elements(property.open + 1, property.end, ["checked", "checkedState", "uncheckedState"], true)) {
@@ -1337,6 +1338,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bytes[86] = strike === "double" ? 2 : Number(strike);
           bytes[87] = underline;
           bytes[88] = image ? 3 : 0;
+          if (image && odtControl) {
+            const payload = await literal(JSON.stringify({...JSON.parse(new TextDecoder().decode(await storage.read(image.position, image.size))), odtControl}));
+            view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);
+            bytes[118] |= 2;
+          }
           const hyperlinkSource = pdf && uri?.size && linkedOwner >= 0 ? linkedOwner : undefined;
           const background = highlight || (shading ? Number(shading - 1n).toString(16).padStart(6, "0") : undefined);
           if (!image && !math && (textControl || odtControl || checkbox !== undefined || contentControl || textBox || hyperlinkSource !== undefined || automaticTextColor || underlineWordMode || targetFrame || tooltip || baselineReset || characterStyle || shadingNone || language || documentField || hidden !== undefined || combine === false || rotation === false || customMark || endnote || ruby || combine && combineBrackets !== "none" || runBorder || borderNone || sizeCs || italicCs || boldCs || fontFamilyAsian || fontFamilyCs || pageField === "PAGE" && background)) {

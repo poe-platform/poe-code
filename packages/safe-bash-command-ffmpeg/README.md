@@ -12,6 +12,7 @@ flowchart LR
 
 | Task                      | Use                                                     |
 | ------------------------- | ------------------------------------------------------- |
+| Copy concatenated JPEG pictures | `ffmpeg -f mjpeg -i /input.mjpeg -c copy -f framecrc /out` preserves each JPEG as a separate packet at 25 fps, with a 1/1200000 time base. Raw MJPEG is also detected automatically. |
 | Choose the MPEG-TS program map PID | `-mpegts_pmt_start_pid 600` updates PAT references and PMT packets while preserving elementary PIDs. Use `-mpegts_start_pid` separately to choose elementary PIDs. |
 | Write Blu-ray transport packets | `-c copy -mpegts_m2ts_mode 1 -f mpegts /out.m2ts` writes 192-byte packets with arrival timestamps and final padding. The `.m2ts` extension enables this by default; use `-mpegts_m2ts_mode 0` for 188-byte TS. |
 | Copy MP3 into an MPEG program stream | `ffmpeg -i /input.mp3 -c:a copy -f mpeg /output.mpeg` preserves MP3 frames in MPEG-1 packs and audio PES packets, with the default 0.5-second preload. |

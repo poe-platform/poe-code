@@ -66,11 +66,21 @@ for (const option of ["-q:a", "-aq"]) {
   }
 }
 
-it("retains fixed bitrate MP3 conversion", async () => {
-  const { volume, exitCode, stderr } = await convert(["-b:a", "192k"]);
-  assert.equal(exitCode, 0, stderr);
-  assert.ok(mp3Ast().parse(volume.readFileSync("/out.mp3") as Buffer).tracks[0]!.samples.length);
-});
+for (const sync of [false, true]) {
+  it(`honors fixed MP3 bitrate with ${sync ? "sync/fallback" : "async"} conversion`, async () => {
+    for (const [rate, bitrateIndex] of [["128k", 9], ["192k", 11]] as const) {
+      const { volume, exitCode, stderr } = await convert(["-c:a", "libmp3lame", "-b:a", rate], sync);
+      assert.equal(exitCode, 0, stderr);
+      const doc = mp3Ast().parse(volume.readFileSync("/out.mp3") as Buffer);
+      assert.ok(doc.tracks[0]!.samples.length);
+      for (const { data } of doc.tracks[0]!.samples) assert.equal(data[2]! >> 4, bitrateIndex);
+      const audio = parseWav(serializeWav(doc)).tracks[0]!.decodedAudio!;
+      assert.equal(audio.sampleRate, 44100);
+      assert.equal(audio.channels, 1);
+      assert.equal(audio.channelData[0]!.length, samples.length);
+    }
+  });
+}
 
 for (const option of ["-q:a", "-aq"]) {
   it(`rejects a missing ${option} argument before writing output`, async () => {
@@ -80,6 +90,21 @@ for (const option of ["-q:a", "-aq"]) {
     assert.equal(volume.existsSync("/out.mp3"), false);
   });
 }
+
+it("keeps fixed bitrate MP3 conversion within the command memory limit", async () => {
+  const volume = Volume.fromJSON({});
+  volume.writeFileSync("/in.wav", encodeWav({ sampleRate: 44100, channels: [samples] }));
+  let stderr = "";
+  const result = await executeWithVolume(createFfmpegCommand({ limits: { maxMemoryBytes: 1 } }), {
+    args: ["-v", "error", "-i", "/in.wav", "-b:a", "192k", "/out.mp3"],
+    cwd: "/", env: {}, signal: new AbortController().signal,
+    stdin: (async function* () {})(), stdout: { async write() {} },
+    stderr: { async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } }
+  } as never, volume);
+  assert.notEqual(result.exitCode, 0);
+  assert.match(stderr, /maxMemoryBytes/);
+  assert.equal(volume.existsSync("/out.mp3"), false);
+});
 
 it("supports the qscale audio alias", async () => {
   const quality = await convert(["-q:a", "2"]);

@@ -193,11 +193,12 @@ export async function passAudio(
     const amplitude = audioExp2(Math.log2(10) * (gainDb / 40));
     let alpha = sine / (2 * options.width);
     switch (options.width_type) {
-      case 1: alpha = sine * options.width / (2 * options.frequency); break;
+      // Keep native division order: algebraic rewrites change binary64 rounding.
+      case 1: alpha = sine / (2 * options.frequency / options.width); break;
       case 2: alpha = sine * Math.sinh(Math.LN2 / 2 * options.width * angle / sine); break;
       case 4: alpha = sine / 2 * Math.sqrt(shelf || equalizer
         ? (amplitude + 1 / amplitude) * (1 / options.width - 1) + 2 : 2 / options.width); break;
-      case 5: alpha = sine * options.width * 1000 / (2 * options.frequency); break;
+      case 5: alpha = sine / (2 * options.frequency / (options.width * 1000)); break;
     }
     if (coefficients) {
       a1 = coefficients.a1 / coefficients.a0;

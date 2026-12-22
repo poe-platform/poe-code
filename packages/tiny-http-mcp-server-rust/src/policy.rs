@@ -458,8 +458,8 @@ impl Policy {
                             && let Value::Object(fields) = capability
                         {
                             fields.retain(|(k, _)| {
-                                !k.iter().copied().eq("listChanged".encode_utf16())
-                                    && !(name.iter().copied().eq("resources".encode_utf16())
+                                !(k.iter().copied().eq("listChanged".encode_utf16())
+                                    || name.iter().copied().eq("resources".encode_utf16())
                                         && k.iter().copied().eq("subscribe".encode_utf16()))
                             });
                         }

@@ -1,0 +1,132 @@
+{
+  "reference": "SoX 14.4.2",
+  "files": {
+    "audio3710.wav": "524946465000000057415645666d74201000000001000100401f0000007d000004002000646174612c00000000000040000000c000000060000000a0ffffff7f00000080000000001f000000e1ffffff10000000f0ffffff",
+    "audio3711.wav": "524946464000000057415645666d74201000000001000100401f0000007d000004002000646174611c00000000000040000000c000000060000000a0ffffff7f0000008000000000"
+  },
+  "cases": [
+    {
+      "name": "mix/1/1/8000/unit",
+      "args": [
+        "-D",
+        "--combine",
+        "mix",
+        "-v",
+        "1",
+        "audio3710.wav",
+        "-v",
+        "1",
+        "audio3711.wav",
+        "-t",
+        "raw",
+        "-L",
+        "-e",
+        "signed-integer",
+        "-b",
+        "32",
+        "out371.raw"
+      ],
+      "exitCode": 0,
+      "stderr": "sox WARN sox: mix-combining clipped 5 samples; decrease volume?\n",
+      "hex": "ffffff7f00000080ffffff7f00000080ffffff7f00000080000000001f000000e1ffffff10000000f0ffffff"
+    },
+    {
+      "name": "mix-power/1/1/8000/unit",
+      "args": [
+        "-D",
+        "--combine",
+        "mix-power",
+        "-v",
+        "1",
+        "audio3710.wav",
+        "-v",
+        "1",
+        "audio3711.wav",
+        "-t",
+        "raw",
+        "-L",
+        "-e",
+        "signed-integer",
+        "-b",
+        "32",
+        "out371.raw"
+      ],
+      "exitCode": 0,
+      "stderr": "sox WARN sox: mix-combining clipped 5 samples; decrease volume?\n",
+      "hex": "ffffff7f00000080ffffff7f00000080ffffff7f00000080000000001f000000e1ffffff10000000f0ffffff"
+    },
+    {
+      "name": "multiply/1/1/8000/unit",
+      "args": [
+        "-D",
+        "--combine",
+        "multiply",
+        "-v",
+        "1",
+        "audio3710.wav",
+        "-v",
+        "1",
+        "audio3711.wav",
+        "-t",
+        "raw",
+        "-L",
+        "-e",
+        "signed-integer",
+        "-b",
+        "32",
+        "out371.raw"
+      ],
+      "exitCode": 0,
+      "stderr": "sox WARN sox: mix-combining clipped 1 samples; decrease volume?\n",
+      "hex": "00000020000000200000004800000048feffff7fffffff7f0000000000000000000000000000000000000000"
+    },
+    {
+      "name": "mix/1/1/8000/both",
+      "args": [
+        "-D",
+        "--combine",
+        "mix",
+        "-v",
+        "2",
+        "audio3710.wav",
+        "-v",
+        "2",
+        "audio3711.wav",
+        "-t",
+        "raw",
+        "-L",
+        "-e",
+        "signed-integer",
+        "-b",
+        "32",
+        "out371.raw"
+      ],
+      "exitCode": 0,
+      "stderr": "sox WARN sox: mix-combining clipped 6 samples; decrease volume?\nsox WARN sox: `audio3710.wav' balancing clipped 5 samples; decrease volume?\nsox WARN sox: `audio3711.wav' balancing clipped 5 samples; decrease volume?\n",
+      "hex": "ffffff7f00000080ffffff7f00000080ffffff7f00000080000000003e000000c2ffffff20000000e0ffffff"
+    },
+    {
+      "name": "mix/1/1/8000/zero",
+      "args": [
+        "-D",
+        "--combine",
+        "mix",
+        "-v",
+        "0",
+        "audio3710.wav",
+        "audio3711.wav",
+        "-t",
+        "raw",
+        "-L",
+        "-e",
+        "signed-integer",
+        "-b",
+        "32",
+        "out371.raw"
+      ],
+      "exitCode": 0,
+      "stderr": "",
+      "hex": "00000040000000c000000060000000a0ffffff7f000000800000000000000000000000000000000000000000"
+    }
+  ]
+}

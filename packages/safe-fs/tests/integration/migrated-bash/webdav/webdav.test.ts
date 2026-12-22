@@ -127,7 +127,7 @@ test("unsupported semantics fail without content mutation", async () => {
   ].map((promise) => assert.rejects(promise, { code: "ENOTSUP" })));
   assert.ok(mock.requests.every(request => request.init.method === "PROPFIND"));
   assert.deepEqual(mock.files.get("/file"), new Uint8Array([1, 2]));
-  await assert.rejects(readlinkFusePath(fs, "/file"), { code: "ENOTSUP" });
+  await assert.rejects(readlinkFusePath(fs, "/file"), { code: "EINVAL" });
   await setattrFusePath(fs, "/file", { size: 0n });
   assert.deepEqual(await readFuseFile(fs, "/file"), new Uint8Array());
   await mkdirFusePath(fs, "/dir");

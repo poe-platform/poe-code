@@ -139,6 +139,7 @@ export async function readlinkFusePath(fs: FuseFileSystem, path: FusePath, optio
   try {
     const readlink = fs.readlink;
     options.signal?.throwIfAborted();
+    if (entry.attr.type !== "symlink") fail("EINVAL", "readlink");
     const target = await readlink.call(fs, entry.ino, options);
     try { return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(target); }
     catch (cause) { throw new FsError("ENOTSUP", { syscall: "readlink", cause, message: "link target cannot be represented as UTF-8" }); }

@@ -5,7 +5,7 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-co
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
 import cases from "./fixtures/ffmpeg-fsync.json" with { type: "json" };
 
-// FFmpeg 7.0.2 recordings: gzipped input and output bytes, with identity synchronization maps.
+// FFmpeg 7.0.2 recordings: gzipped input and output bytes, with identity and duplicate/drop synchronization maps.
 for (const fixture of cases) {
   test(`bundled fsync matches native ${fixture.name}`, async t => {
     const fs = createMemoryFuseFileSystem();

@@ -5468,7 +5468,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         text += step.value;
         const sourceFontFamily = fontNames.get(step.font);
         const fontFamily = docxFontFamilies[fonts.get(step.font) ?? 0]!, color = editable && step.autoColor ? undefined : step.color.toString(16).padStart(6, "0");
-        const verticalAlign = editable !== undefined && !inRow && step.script === 1 ? "superscript" : undefined;
+        const verticalAlign = editable !== undefined && !inRow && step.script === 1 ? "superscript" : editable === "docx" && !inRow && step.script === 2 ? "subscript" : undefined;
         const {size, baselineRise} = step.script && !verticalAlign ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, fontFamily) : {size: step.size, baselineRise: step.baselineRise};
         const spaceExpansion = step.expandedSpace && fontFamily !== "Courier" ? size / 6 : 0;
         const previous = styles.at(-1), uri = uris.get(step.uri), documentField = citations.get(step.uri);
@@ -5507,15 +5507,15 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false): Uint8Arr
     } else {
       const text = b.text ?? "";
       let runs = "";
-      if (rtf && b.styles?.some(style => style.documentField?.name === "bibliography-mark" || style.bold || style.italic || style.sourceFontFamily && style.sourceFontFamily !== "Calibri" || style.size !== undefined && style.size !== 11 || style.color || style.autoKerning === false || style.underline === 1 || style.strike === true || style.strike === "double" || style.verticalAlign === "superscript")) {
+      if (rtf && b.styles?.some(style => style.documentField?.name === "bibliography-mark" || style.bold || style.italic || style.sourceFontFamily && style.sourceFontFamily !== "Calibri" || style.size !== undefined && style.size !== 11 || style.color || style.autoKerning === false || style.underline === 1 || style.strike === true || style.strike === "double" || style.verticalAlign)) {
         let citation: number | undefined;
-        let superscript: boolean | undefined, strike: boolean | "double" | undefined, underline: boolean | undefined, autoKerning: boolean | undefined, bold: boolean | undefined, italic: boolean | undefined, family: string | undefined, size: number | undefined, color: string | undefined;
+        let verticalAlign: "superscript" | "subscript" | undefined, strike: boolean | "double" | undefined, underline: boolean | undefined, autoKerning: boolean | undefined, bold: boolean | undefined, italic: boolean | undefined, family: string | undefined, size: number | undefined, color: string | undefined;
         for (const style of b.styles) {
           const field = style.documentField?.name === "bibliography-mark" ? style.documentField : undefined;
           const font = style.sourceFontFamily === "Calibri" ? undefined : style.sourceFontFamily;
           const fontSize = style.size === 11 ? undefined : style.size;
           const textColor = style.color;
-          if (superscript !== (style.verticalAlign === "superscript") || citation !== field?.id || strike !== (style.strike === "double" ? "double" : style.strike === true) || underline !== (style.underline === 1) || autoKerning !== style.autoKerning || bold !== style.bold || italic !== style.italic || family !== font || size !== fontSize || color !== textColor) {
+          if (verticalAlign !== style.verticalAlign || citation !== field?.id || strike !== (style.strike === "double" ? "double" : style.strike === true) || underline !== (style.underline === 1) || autoKerning !== style.autoKerning || bold !== style.bold || italic !== style.italic || family !== font || size !== fontSize || color !== textColor) {
             if (bold !== undefined) runs += "</w:t></w:r>";
             if (citation !== field?.id) {
               if (citation !== undefined) runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
@@ -5523,8 +5523,8 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false): Uint8Arr
               citation = field?.id;
             }
             const fonts = font ? `<w:rFonts w:ascii="${esc(font).replaceAll('"', "&quot;")}" w:hAnsi="${esc(font).replaceAll('"', "&quot;")}"/>` : "";
-            runs += `<w:r>${style.bold || style.italic || fonts || fontSize !== undefined || textColor || style.autoKerning === false || style.underline === 1 || style.strike === true || style.strike === "double" || style.verticalAlign === "superscript" ? `<w:rPr>${fonts}${style.bold ? "<w:b/>" : ""}${style.italic ? "<w:i/>" : ""}${textColor ? `<w:color w:val="${textColor}"/>` : ""}${fontSize !== undefined ? `<w:sz w:val="${fontSize * 2}"/>` : ""}${style.autoKerning === false ? '<w:kern w:val="0"/>' : ""}${style.underline === 1 ? '<w:u w:val="single"/>' : ""}${style.strike === "double" ? "<w:dstrike/>" : style.strike === true ? "<w:strike/>" : ""}${style.verticalAlign === "superscript" ? '<w:vertAlign w:val="superscript"/>' : ""}</w:rPr>` : ""}<w:t xml:space="preserve">`;
-            superscript = style.verticalAlign === "superscript";
+            runs += `<w:r>${style.bold || style.italic || fonts || fontSize !== undefined || textColor || style.autoKerning === false || style.underline === 1 || style.strike === true || style.strike === "double" || style.verticalAlign ? `<w:rPr>${fonts}${style.bold ? "<w:b/>" : ""}${style.italic ? "<w:i/>" : ""}${textColor ? `<w:color w:val="${textColor}"/>` : ""}${fontSize !== undefined ? `<w:sz w:val="${fontSize * 2}"/>` : ""}${style.autoKerning === false ? '<w:kern w:val="0"/>' : ""}${style.underline === 1 ? '<w:u w:val="single"/>' : ""}${style.strike === "double" ? "<w:dstrike/>" : style.strike === true ? "<w:strike/>" : ""}${style.verticalAlign ? `<w:vertAlign w:val="${style.verticalAlign}"/>` : ""}</w:rPr>` : ""}<w:t xml:space="preserve">`;
+            verticalAlign = style.verticalAlign;
             strike = style.strike === "double" ? "double" : style.strike === true;
             underline = style.underline === 1;
             autoKerning = style.autoKerning;

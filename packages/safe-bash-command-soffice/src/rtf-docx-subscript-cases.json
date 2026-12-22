@@ -1,0 +1,118 @@
+[
+  {
+    "name": "plain",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "c3a9903e716b9a4f3821e3551bbece4a52801ba740b24e3b0c0c5dc4ee2d7f56",
+    "referenceSHA256": "99ca8b35beebcd42ad05850110199772b609bcff5f44ff8b9697fa57784d8ef9",
+    "paragraphs": [
+      [
+        {
+          "text": "BEFORE SAMPLE AFTER.",
+          "script": "baseline"
+        }
+      ],
+      [
+        {
+          "text": "SECOND.",
+          "script": "baseline"
+        }
+      ]
+    ]
+  },
+  {
+    "name": "subscript-on",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\sub BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "41e913c34091b70cdbd85278302dcd2fed8e929838f0d0c65b7275c6e71933c5",
+    "referenceSHA256": "84aa8cd42f7ec2d64b592b243fc503bcb0c4a0a5407184dfc303415d9917eb0f",
+    "paragraphs": [
+      [
+        {
+          "text": "BEFORE SAMPLE AFTER.",
+          "script": "subscript"
+        }
+      ],
+      [
+        {
+          "text": "SECOND.",
+          "script": "baseline"
+        }
+      ]
+    ]
+  },
+  {
+    "name": "subscript-off",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\nosupersub BEFORE SAMPLE AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "e784f7d82813580dfa1e87e7e52ba827075980ed9c94edc252aab6a353b4ece0",
+    "referenceSHA256": "99ca8b35beebcd42ad05850110199772b609bcff5f44ff8b9697fa57784d8ef9",
+    "paragraphs": [
+      [
+        {
+          "text": "BEFORE SAMPLE AFTER.",
+          "script": "baseline"
+        }
+      ],
+      [
+        {
+          "text": "SECOND.",
+          "script": "baseline"
+        }
+      ]
+    ]
+  },
+  {
+    "name": "subscript-mixed-on",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 BEFORE {\\sub SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "1e5512fd4adedfe1991b630e8ea32732ca92087cc5be7a1cd4c4ab79042050b4",
+    "referenceSHA256": "54dd4fd2356e810224bc44c367f030f8f4e794782522519bdfbe3d11e8a37530",
+    "paragraphs": [
+      [
+        {
+          "text": "BEFORE ",
+          "script": "baseline"
+        },
+        {
+          "text": "SAMPLE",
+          "script": "subscript"
+        },
+        {
+          "text": " AFTER.",
+          "script": "baseline"
+        }
+      ],
+      [
+        {
+          "text": "SECOND.",
+          "script": "baseline"
+        }
+      ]
+    ]
+  },
+  {
+    "name": "subscript-mixed-off",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}{\\colortbl;\\red255\\green255\\blue0;}\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 \\sub BEFORE {\\nosupersub SAMPLE} AFTER.\\par\\pard\\plain\\f0\\fs22\\kerning1 SECOND.\\par}",
+    "inputSHA256": "9e9e1a5432fc9c608f3e2fa33c02d2a69fe8d0c791d093f1ff4b9cde4d166fcd",
+    "referenceSHA256": "d9152d732e904f0fd641ceed0bd193d2d8acfd4c46abddbce791c019f020675f",
+    "paragraphs": [
+      [
+        {
+          "text": "BEFORE ",
+          "script": "subscript"
+        },
+        {
+          "text": "SAMPLE",
+          "script": "baseline"
+        },
+        {
+          "text": " AFTER.",
+          "script": "subscript"
+        }
+      ],
+      [
+        {
+          "text": "SECOND.",
+          "script": "baseline"
+        }
+      ]
+    ]
+  }
+]

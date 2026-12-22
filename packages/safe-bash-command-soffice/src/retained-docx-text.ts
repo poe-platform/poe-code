@@ -567,13 +567,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let customCache: {id: number; size: number; matches: boolean} | undefined;
     let fixedStyle: {id: number; position: number; start: number} | undefined;
     let customPdfStyles: {id: number; positions: IntegerTable; count: number} | undefined;
-    let comboField: import("./retained-blocks.js").RetainedComboField | undefined;
+    let contentControl: import("./retained-blocks.js").RetainedContentControl | undefined;
     let textControl: {value: SofficeSnapshot; description?: SofficeSnapshot | undefined} | undefined;
     let ruby: DocxRuby | undefined;
     async function* content(parent: OfficeElement): AsyncGenerator<OfficeElement> {
       for await (const run of xml.elements(parent.open + 1, parent.end, [...(pdf ? ["sdt"] : []), "pPr", "t", "sym", "tab", "br", "cr", "noBreakHyphen", "softHyphen", ...(paragraphPictures ? ["drawing", ...(paragraphPictures === "all" || pdf ? ["pict"] : [])] : []), ...(documentBlocks ? ["ruby", "oMath", "oMathPara", "commentRangeEnd", "commentReference", "bookmarkStart", "bookmarkEnd"] : []), ...(documentBlocks || plainText ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
         if (await xml.name(run.name) === "sdt") {
-          const previous = comboField, previousTextControl = textControl;
+          const previous = contentControl, previousTextControl = textControl;
           textControl = undefined;
           for await (const properties of xml.elements(run.open + 1, run.end, ["sdtPr"])) {
             let editable = true, description: SofficeSnapshot | undefined;
@@ -586,9 +586,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
             if (editable) for await (const child of xml.elements(run.open + 1, run.end, ["sdtContent"]))
               textControl = {value: await setCache(child.open + 1, child.end), description};
-            for await (const combo of xml.elements(properties.open + 1, properties.end, ["comboBox"], true)) {
+            for await (const control of xml.elements(properties.open + 1, properties.end, ["comboBox", "date"], true)) {
               const entries = new RetainedSpans(storage, signal), current = new RetainedSpans(storage, signal);
-              for await (const item of xml.elements(combo.open + 1, combo.end, ["listItem"], true)) {
+              for await (const item of xml.elements(control.open + 1, control.end, ["listItem"], true)) {
                 const label = await xml.attribute(item, "displayText") ?? await xml.attribute(item, "value");
                 const span = label ? await retain(xml.xml.value(label, true)) : await literal("");
                 const bytes = new Uint8Array(16), view = new DataView(bytes.buffer);
@@ -602,11 +602,19 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const label = await xml.attribute(alias, "val");
                 if (label) description = await retain(xml.xml.value(label, true));
               }
-              comboField = {value: await current.finish(), choices: await entries.finish(), description};
+              let dateFormat: SofficeSnapshot | undefined;
+              if (await xml.name(control.name) === "date") {
+                dateFormat = await literal("");
+                for await (const format of xml.elements(control.open + 1, control.end, ["dateFormat"], true)) {
+                  const value = await xml.attribute(format, "val");
+                  if (value) dateFormat = await retain(xml.xml.value(value, true));
+                }
+              }
+              contentControl = {value: await current.finish(), choices: dateFormat ? undefined : await entries.finish(), dateFormat, description};
             }
           }
           for await (const child of xml.elements(run.open + 1, run.end, ["sdtContent"])) yield* content(child);
-          comboField = previous;
+          contentControl = previous;
           textControl = previousTextControl;
           continue;
         }
@@ -1232,7 +1240,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const characterStyleColor = characterStyle && Boolean(await runProperties?.characterStyleColors.get(BigInt(run.name.start))) || undefined;
         // Keep editable automatic color separate from the resolved RGB used for painting.
         const automaticTextColor = documentBlocks?.preserveTextCase && !reference && !!(inherited & 8n) && (rgb === 0n || rgb === 0x1000001n) || undefined;
-        if (checkbox !== undefined || textControl || comboField || textBox || heading || automaticTextColor || characterStyle || language || documentField || hidden !== undefined || caps || ruby || combine !== undefined || rotation !== undefined || fontFamilyAsian || fontFamilyCs || boldCs || italicCs || sizeCs || runBorder || borderNone || imprint || shadow || shading !== undefined || emboss || emphasis || outline || horizontalScale || characterSpacing !== undefined || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
+        if (checkbox !== undefined || textControl || contentControl || textBox || heading || automaticTextColor || characterStyle || language || documentField || hidden !== undefined || caps || ruby || combine !== undefined || rotation !== undefined || fontFamilyAsian || fontFamilyCs || boldCs || italicCs || sizeCs || runBorder || borderNone || imprint || shadow || shading !== undefined || emboss || emphasis || outline || horizontalScale || characterSpacing !== undefined || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
           const equation = math ? await literal(JSON.stringify(math)) : image;
           const endnote = name === "endnoteReference" ? await endnoteReferences.get(await literal(String(span.position))) : undefined;
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
@@ -1255,9 +1263,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bytes[88] = image ? 3 : 0;
           const hyperlinkSource = pdf && uri?.size && linkedOwner >= 0 ? linkedOwner : undefined;
           const background = highlight || (shading ? Number(shading - 1n).toString(16).padStart(6, "0") : undefined);
-          if (!image && !math && (checkbox !== undefined || textControl || comboField || textBox || hyperlinkSource !== undefined || automaticTextColor || underlineWordMode || targetFrame || tooltip || baselineReset || characterStyle || shadingNone || language || documentField || hidden !== undefined || combine === false || rotation === false || customMark || endnote || ruby || combine && combineBrackets !== "none" || runBorder || borderNone || sizeCs || italicCs || boldCs || fontFamilyAsian || fontFamilyCs || pageField === "PAGE" && background)) {
+          if (!image && !math && (checkbox !== undefined || textControl || contentControl || textBox || hyperlinkSource !== undefined || automaticTextColor || underlineWordMode || targetFrame || tooltip || baselineReset || characterStyle || shadingNone || language || documentField || hidden !== undefined || combine === false || rotation === false || customMark || endnote || ruby || combine && combineBrackets !== "none" || runBorder || borderNone || sizeCs || italicCs || boldCs || fontFamilyAsian || fontFamilyCs || pageField === "PAGE" && background)) {
             bytes[118] |= 2;
-            const payload = await literal(JSON.stringify({checkbox, checkboxField, textControl, comboField, textBox, hyperlinkSource, automaticTextColor, targetFrame, tooltip, baselineReset, characterStyle, characterStyleColor, characterStyleSize, characterStyleFont, characterStyleFontAsian, characterStyleUnderline, characterStyleUnderlineColor, underlineWordMode, characterStyleBold, characterStyleItalic, characterStyleKerning, characterStyleSpacing, characterStyleScale, characterStyleHidden, language, documentField, hidden, combine, rotation, customNoteLabel: customMark?.text, endnote: endnote ? {...JSON.parse(new TextDecoder().decode(await storage.read(endnote.position, endnote.size))), source: run.first} : undefined, ruby, combineBrackets, fontFamilyAsian, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, borderNone: borderNone || undefined, shadingNone: shadingNone || undefined, shading: background, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
+            const payload = await literal(JSON.stringify({checkbox, checkboxField, textControl, contentControl, textBox, hyperlinkSource, automaticTextColor, targetFrame, tooltip, baselineReset, characterStyle, characterStyleColor, characterStyleSize, characterStyleFont, characterStyleFontAsian, characterStyleUnderline, characterStyleUnderlineColor, underlineWordMode, characterStyleBold, characterStyleItalic, characterStyleKerning, characterStyleSpacing, characterStyleScale, characterStyleHidden, language, documentField, hidden, combine, rotation, customNoteLabel: customMark?.text, endnote: endnote ? {...JSON.parse(new TextDecoder().decode(await storage.read(endnote.position, endnote.size))), source: run.first} : undefined, ruby, combineBrackets, fontFamilyAsian, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, borderNone: borderNone || undefined, shadingNone: shadingNone || undefined, shading: background, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
             view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);
           }
           if (background && !image && !math && !(bytes[118] & 2)) {

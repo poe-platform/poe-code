@@ -1,0 +1,39 @@
+{
+  "source": "Recorded @matbee/libreoffice-converter 2.7.2 WASM outputs; date actions inspected as metadata only.",
+  "cases": [
+    {
+      "id": "date",
+      "sha256": "74280ec47510452f2f1d7134af4a1d3ac58fda5380099aa86c654f940fc64f22",
+      "value": "2026-12-18",
+      "label": "Recipient date",
+      "flags": 0,
+      "rect": [
+        106.64900207519531,
+        71.0009765625,
+        164.7010040283203,
+        86.79901123046875
+      ],
+      "font": "TiRo",
+      "fontSize": 12.0,
+      "format": "yyyy-mm-dd",
+      "edited": "2026-12-19"
+    },
+    {
+      "id": "date-display",
+      "sha256": "d7a8fab8879fe78c2351fe41884a9e6ba9d37126af2d3d3e98185108d821c649",
+      "value": "18/12/2026",
+      "label": "Recipient date",
+      "flags": 0,
+      "rect": [
+        106.64900207519531,
+        71.0009765625,
+        163.3509979248047,
+        86.79901123046875
+      ],
+      "font": "TiRo",
+      "fontSize": 12.0,
+      "format": "dd/mm/yyyy",
+      "edited": "19/12/2026"
+    }
+  ]
+}

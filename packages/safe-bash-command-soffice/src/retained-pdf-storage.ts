@@ -245,16 +245,16 @@ export class RetainedPdf {
     await this.append(`/Form${this.formCount++} Do\nQ\n`);
   }
   async shapedLine(line: {storyDecorations?: PdfContentNode[]; text: string; glyphs: DocxShapedGlyph[]; borders: DocxShapedBorder[]; tabs?: Parameters<typeof docxBidiTabPaths>[0]}, x: number, y: number, textOriginOffset = 0, bodyBidiOrigin = false, selection?: (uri: {position: number; size: number} | undefined, rect: readonly number[]) => Promise<void>, selectionBounds?: {bottom: number; top: number}): Promise<void> {
-    if (this.exportFormFields && line.glyphs.some(glyph => glyph.style?.comboField)) {
+    if (this.exportFormFields && line.glyphs.some(glyph => glyph.style?.contentControl)) {
       for (const glyph of line.glyphs) {
-        const field = glyph.style?.comboField;
+        const field = glyph.style?.contentControl;
         if (!field) continue;
         const ascent = docxParagraphAscent(glyph.size, glyph.style?.bold, glyph.style?.italic, glyph.style?.fontFamily, glyph.font);
         const height = docxFontHeight(glyph.size, glyph.style?.bold, glyph.style?.italic, glyph.style?.fontFamily, glyph.font);
         const left = x + glyph.x, bottom = y + glyph.y + (glyph.baselineRise ?? 0);
         await this.formField(field, [left, bottom + ascent - height, left + glyph.advance, bottom + ascent], glyph.size, glyph.style?.bold, glyph.style?.italic, glyph.style?.fontFamily);
       }
-      line = {...line, text: "", glyphs: line.glyphs.filter(glyph => !glyph.style?.comboField)};
+      line = {...line, text: "", glyphs: line.glyphs.filter(glyph => !glyph.style?.contentControl)};
     }
     // Keep shaped advances when a widget replaces the prompt or placeholder paint is hidden.
     if (this.exportFormFields) {
@@ -490,7 +490,7 @@ export class RetainedPdf {
     if (spacing) await this.append("0 Tc\n");
     return width;
   }
-  async formField(field: {value: {position: number; size: number}; description?: {position: number; size: number} | undefined; choices?: {position: number; size: number} | undefined}, bounds: number[], size = 8, bold = false, italic = false, family?: DocxFontFamily, control?: {color?: string | undefined}): Promise<void> {
+  async formField(field: {value: {position: number; size: number}; description?: {position: number; size: number} | undefined; choices?: {position: number; size: number} | undefined; dateFormat?: {position: number; size: number} | undefined}, bounds: number[], size = 8, bold = false, italic = false, family?: DocxFontFamily, control?: {color?: string | undefined}): Promise<void> {
     this.signal.throwIfAborted();
     let rect = bounds;
     // A layout run can arrive in several word/space portions. Extend the
@@ -505,11 +505,11 @@ export class RetainedPdf {
         : [Math.min(previous.rect[0]!, bounds[0]!), bounds[1]!, Math.max(previous.rect[2]!, bounds[2]!), bounds[3]!];
     } else {
       const body = new ByteChain(this.storage, this.signal);
-      const font = control || field.choices ? docxFontName(family, bold, italic) : undefined;
+      const font = control || field.choices || field.dateFormat ? docxFontName(family, bold, italic) : undefined;
       if (font) this.standardFonts.add(font);
       const color = control?.color;
       const paint = color ? [0, 2, 4].map(i => formatPdfNumber(parseInt(color.slice(i, i + 2), 16) / 255)).join(" ") : "0 0 0";
-      await body.append(this.encoder.encode(` /FT ${field.choices ? "/Ch /Ff 393216" : control ? "/Tx /Ff 4096" : "/Tx"} /DA (${paint} rg /${font ? control ? widgetFontNames[font] : font : "Body"} ${formatPdfNumber(size)} Tf)`));
+      await body.append(this.encoder.encode(` /FT ${field.choices ? "/Ch /Ff 393216" : control ? "/Tx /Ff 4096" : "/Tx"} /DA (${paint} rg /${font ? control || field.dateFormat ? widgetFontNames[font] : font : "Body"} ${formatPdfNumber(size)} Tf)`));
       const string = async (span: {position: number; size: number}, prefix = "") => {
         await body.append(this.encoder.encode(`${prefix}<FEFF`));
         const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
@@ -535,9 +535,36 @@ export class RetainedPdf {
         }
         await body.append(this.encoder.encode("]"));
       }
+      if (field.dateFormat) {
+        await body.append(this.encoder.encode(" /AA <<"));
+        for (const [key, action] of [["F", "AFDate_FormatEx"], ["K", "AFDate_KeystrokeEx"]]) {
+          await body.append(this.encoder.encode(` /${key} << /S /JavaScript /JS <FEFF`));
+          const append = async (text: string) => {
+            let hex = "";
+            for (let i = 0; i < text.length; i++) hex += text.charCodeAt(i).toString(16).padStart(4, "0");
+            await body.append(this.encoder.encode(hex));
+          };
+          await append(`${action}("`);
+          const decoder = new TextDecoder("utf-8", {ignoreBOM: true}), span = field.dateFormat;
+          for (let offset = 0; offset < span.size; offset += 1024) {
+            this.signal.throwIfAborted();
+            const text = decoder.decode(await this.storage.read(span.position + offset, Math.min(1024, span.size - offset)), {stream: offset + 1024 < span.size});
+            let lower = "";
+            // Writer lowercases ASCII format tokens, preserving quoted Unicode text.
+            for (const character of text) {
+              const code = character.charCodeAt(0);
+              lower += code >= 65 && code <= 90 ? String.fromCharCode(code + 32) : character;
+            }
+            await append(JSON.stringify(lower).slice(1, -1));
+          }
+          await append('");');
+          await body.append(this.encoder.encode("> >>"));
+        }
+        await body.append(this.encoder.encode(" >>"));
+      }
       await this.widgets.set(BigInt(this.widgetCount * 7), BigInt(body.first));
       await this.widgets.set(BigInt(this.widgetCount * 7 + 1), BigInt(body.size));
-      await this.widgets.set(BigInt(this.widgetCount * 7 + 6), control ? 2n : field.choices ? 1n : 0n);
+      await this.widgets.set(BigInt(this.widgetCount * 7 + 6), control ? 2n : field.choices || field.dateFormat ? 1n : 0n);
       this.widgetCount++;
     }
     for (const [i, value] of rect.entries()) await this.widgets.set(BigInt((this.widgetCount - 1) * 7 + 2 + i), BigInt(Math.round(value * 1_000_000)));

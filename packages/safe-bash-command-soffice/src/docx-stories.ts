@@ -29,7 +29,7 @@ import { docxTabLeader, nextDocxTab, type DocxTabStop } from "./docx-tab-stops.j
 import { docxCursorWidth, docxFitWidth } from "./docx-pdf-font.js";
 import { PdfError } from "@poe-code/pdf-ast";
 
-export interface DocxStoryStyle { comboField?: import("./retained-blocks.js").RetainedComboField | undefined;
+export interface DocxStoryStyle { contentControl?: import("./retained-blocks.js").RetainedContentControl | undefined;
   /** Resolved named character style, independent of its effective paint. */
   characterStyle?: number | undefined;
   /** Sync page stories retain parsed kerning for qualified ligature shaping;

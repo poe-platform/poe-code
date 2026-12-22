@@ -3704,8 +3704,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await emitBookmarks(offset);
             await emitComments(offset);
             const end = Math.min(limit, portion && !portion.done ? portion.value.offset : limit, bookmark && !bookmark.done ? bookmark.value.offset : limit, comment && !comment.done ? comment.value.offset : limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);
-            if (active?.comboField && pdf.exportFormFields) {
-              // Editable combos keep current-text layout; the widget owns its appearance.
+            if (active?.contentControl && pdf.exportFormFields) {
+              // Editable controls keep current-text layout; the widget owns its appearance.
               // Keep the original retained bytes and character formatting for layout.
               await finishOverline();
               await finishPatternUnderline();
@@ -3726,7 +3726,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (range.space) x += wordSpacing * (end - offset);
               const ascent = docxParagraphAscent(script.size, active.bold ?? heading, active.italic, active.fontFamily);
               const height = docxFontHeight(script.size, active.bold ?? heading, active.italic, active.fontFamily);
-              await pdf.formField(active.comboField, [left, y + ascent - height, x, y + ascent], script.size, active.bold ?? heading, active.italic, active.fontFamily);
+              await pdf.formField(active.contentControl, [left, y + ascent - height, x, y + ascent], script.size, active.bold ?? heading, active.italic, active.fontFamily);
               paintedCharacter = ""; paintedStyle = undefined; trackedGlyphs = undefined;
               await pdf.append(`1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
               offset = end;

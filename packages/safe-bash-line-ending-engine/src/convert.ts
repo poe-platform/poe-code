@@ -1,4 +1,4 @@
-import { TextEncoder as LegacyTextEncoder } from "@kayahr/text-encoding";
+import type { TextEncoder as LegacyTextEncoder } from "@kayahr/text-encoding";
 import { localeEncoding } from "./locale.js";
 import type { ConversionOptions, Direction } from "./internal.js";
 import { LineEndingError } from "./internal.js";
@@ -30,7 +30,7 @@ export async function convert(direction: Direction, reader: Reader, writer: Writ
   const latin1 = codeset === "ISO-8859-1";
   let encoder: LegacyTextEncoder | undefined;
   if (wide && !options.keepUtf16 && !utf8 && !latin1 && codeset !== "ANSI_X3.4-1968") {
-    try { encoder = new LegacyTextEncoder(codeset); }
+    try { encoder = new (await import("@kayahr/text-encoding")).TextEncoder(codeset); }
     catch (error) {
       if (!(error instanceof RangeError)) throw error;
       throw new LineEndingError(`unsupported locale encoding: ${codeset}`);

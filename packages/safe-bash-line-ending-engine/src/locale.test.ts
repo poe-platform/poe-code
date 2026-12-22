@@ -77,3 +77,22 @@ test("locale expansion still enforces the output byte limit before file publicat
   assert.equal(result.stderr, "unix2dos: output bytes limit exceeded\n");
   assert.deepEqual(Buffer.from(await readFuseFile(fs, "/input")), input);
 });
+
+for (const locale of ["xx.invalid", "ja_JP.ISO-2022-JP", "en_US.UTF-16LE", "en_US.x-user-defined"]) {
+  for (const direction of ["dos2unix", "unix2dos"] as const) {
+    test(`${direction} rejects unsupported locale ${locale} without publishing files`, async t => {
+      const fs = createMemoryFuseFileSystem();
+      t.after(() => fs.destroy());
+      const input = Buffer.from("\ufeffA\r\n", "utf16le");
+      await writeFuseFile(fs, "/input", input);
+      await writeFuseFile(fs, "/output", Buffer.from("original"));
+      const result = await run(direction, input, { LANG: locale }, ["-r", "-n", "input", "output"], fs);
+      assert.equal(result.exitCode, 1);
+      assert.equal(result.stdout.length, 0);
+      assert.ok(result.stderr.includes(`unsupported locale encoding: ${locale.split(".")[1]!.toUpperCase()}`));
+      assert.deepEqual(Buffer.from(await readFuseFile(fs, "/input")), input);
+      assert.equal(Buffer.from(await readFuseFile(fs, "/output")).toString(), "original");
+      assert.equal((await readFuseDirectory(fs, "/")).length, 2);
+    });
+  }
+}

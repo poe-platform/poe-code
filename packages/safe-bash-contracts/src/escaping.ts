@@ -50,22 +50,28 @@ export function escapeText(value: string, mode: "display" | "diagnostic", checkO
 /** GNU shell-escape-always operand quoting; C locale unless UTF-8 is enabled. */
 export function quoteShellOperand(value: string, utf8 = false): string {
   const nonprintable = utf8 ? /[\p{Cc}\p{Cn}\p{Zl}\p{Zp}]/u : /[^\x20-\x7e]/;
-  if (value.includes("'") && !["$", "`", "\\", '"'].some(character => value.includes(character))
-    && [...value].every(character => !nonprintable.test(character))) return `"${value}"`;
+  const printable = !nonprintable.test(value);
+  if (printable && !value.includes("'")) return `'${value}'`;
+  if (printable && !["$", "`", "\\", '"'].some(character => value.includes(character))) return `"${value}"`;
   const escapes: Readonly<Record<number, string>> = { 7: "\\a", 8: "\\b", 9: "\\t", 10: "\\n", 11: "\\v", 12: "\\f", 13: "\\r" };
   let result = "'", escaped = false;
+  const batch: string[] = [];
   for (const character of value) {
     const point = character.codePointAt(0)!;
     const special = nonprintable.test(character);
     if (special !== escaped) {
-      result += special ? "'$'" : point === 39 ? "" : "''";
+      batch.push(special ? "'$'" : point === 39 ? "" : "''");
       escaped = special;
     }
     if (special) {
-      for (const byte of encoder.encode(character)) result += escapes[byte] ?? `\\${byte.toString(8).padStart(3, "0")}`;
-    } else result += point === 39 ? "'\\''" : character;
+      for (const byte of encoder.encode(character)) batch.push(escapes[byte] ?? `\\${byte.toString(8).padStart(3, "0")}`);
+    } else batch.push(point === 39 ? "'\\''" : character);
+    if (batch.length >= 1024) {
+      result += batch.join("");
+      batch.length = 0;
+    }
   }
-  return `${result}'`;
+  return `${result}${batch.join("")}'`;
 }
 
 export async function writeDiagnostic(sink: ByteSink, value: string, signal?: AbortSignal): Promise<void> {

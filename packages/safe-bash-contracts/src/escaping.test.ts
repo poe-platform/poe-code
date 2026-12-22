@@ -96,3 +96,36 @@ test("shell operand quoting preserves its C-locale default and supports UTF-8", 
     assert.equal(quoteShellOperand(value!, true), utf8);
   }
 });
+
+test("printable shell operands do not expand into individual characters", t => {
+  const descriptor = Object.getOwnPropertyDescriptor(String.prototype, Symbol.iterator)!;
+  const iterator = t.mock.fn(String.prototype[Symbol.iterator]);
+  Object.defineProperty(String.prototype, Symbol.iterator, { ...descriptor, value: iterator });
+  t.after(() => Object.defineProperty(String.prototype, Symbol.iterator, descriptor));
+  for (const utf8 of [false, true]) {
+    for (const value of ["", "file name".repeat(2048), "$`\\\"", "can't".repeat(2048)]) {
+      assert.equal(quoteShellOperand(value, utf8), value.includes("'") ? `"${value}"` : `'${value}'`);
+    }
+  }
+  for (const value of ["é🙂".repeat(2048), "é🙂'".repeat(2048)]) {
+    assert.equal(quoteShellOperand(value, true), value.includes("'") ? `"${value}"` : `'${value}'`);
+  }
+  assert.equal(iterator.mock.callCount(), 0);
+});
+
+test("shell operand quote transitions survive escaped fragment batch boundaries", () => {
+  for (const length of [1021, 1022, 1023, 1024, 1025, 2048]) {
+    const prefix = "x".repeat(length);
+    for (const [value, c, utf8] of [
+      ["é'\n$", "'$'\\303\\251'\\'''$'\\n''$'", "é'\\'''$'\\n''$'"],
+      ["🙂\ud800\n", "'$'\\360\\237\\231\\202\\357\\277\\275\\n'", "🙂\ud800'$'\\n'"],
+      ["\n'\t'", "'$'\\n'\\'''$'\\t'\\'''", "'$'\\n'\\'''$'\\t'\\'''"],
+    ]) {
+      assert.equal(quoteShellOperand(prefix + value), "'" + prefix + c);
+      assert.equal(quoteShellOperand(prefix + value, true), "'" + prefix + utf8);
+    }
+    const value = "é".repeat(length);
+    assert.equal(quoteShellOperand(value + "'x"), "''$'" + "\\303\\251".repeat(length) + "'\\''x'");
+    assert.equal(quoteShellOperand(value + "'x", true), `"${value}'x"`);
+  }
+});

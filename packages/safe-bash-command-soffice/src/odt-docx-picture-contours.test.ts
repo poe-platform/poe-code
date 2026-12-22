@@ -15,7 +15,7 @@ function* elements(node: XmlElement): Generator<XmlElement> {
 const attribute = (node: XmlElement | undefined, name: string) => node?.attributes.find(a => a.localName === name)?.value;
 const inputs = readZipArchiveEntries(new Uint8Array(await readFile(new URL("./fixtures/odt-docx-picture-contours/inputs.zip", import.meta.url))));
 
-for (const expected of reference.cases) it(`retains authored picture contour geometry (${expected.file})`, async () => {
+for (const expected of reference.cases) it(`retains authored picture contour geometry and mode (${expected.file})`, async () => {
   const input = inputs.get(expected.file)!;
   assert.equal(createHash("sha256").update(input).digest("hex"), expected.sha256);
   const backing = createMemoryFuseFileSystem();
@@ -42,17 +42,45 @@ for (const expected of reference.cases) it(`retains authored picture contour geo
     assert.equal(attribute(polygon, "edited"), expected.edited ?? undefined);
     assert.deepEqual(polygon?.children.map(node => ({x: attribute(node, "x"), y: attribute(node, "y")})) ?? [], expected.points);
     if (polygon) assert.deepEqual(polygon.children.map(node => node.localName), expected.points.map((_, i) => i ? "lineTo" : "start"));
-    // Full-mode selection is independent of retaining the authored geometry.
-    if (expected.wrap !== "wrapThrough") {
-      assert.ok(nodes.some(node => node.localName === expected.wrap));
-      assert.equal(attribute(nodes.find(node => node.localName === expected.wrap), "wrapText"), expected.wrapText ?? undefined);
-    }
+    const wrap = nodes.filter(node => node.localName.startsWith("wrap") && node.localName !== "wrapPolygon");
+    assert.deepEqual(wrap.map(node => node.localName), [expected.wrap]);
+    assert.equal(attribute(wrap[0], "wrapText"), expected.wrapText ?? undefined);
     assert.equal(nodes.filter(node => node.localName === "t").map(node => node.text).join(""), expected.text);
     const sourceImage = [...readZipArchiveEntries(input)].find(([name]) => name.startsWith("Pictures/"))![1];
     const relationships = parseXml(new TextDecoder().decode(parts.get("word/_rels/document.xml.rels")));
     const image = relationships.children.find(node => attribute(node, "Id") === attribute(nodes.find(node => node.localName === "blip"), "embed"));
     assert.deepEqual(parts.get(`word/${attribute(image, "Target")}`), sourceImage);
   } finally { await backing.destroy(); }
+});
+
+it("resolves default, inherited and overridden full contour modes through the SDK", async () => {
+  const input = inputs.get("odt-picture-contours-png-notch-outside.odt")!;
+  const image = [...readZipArchiveEntries(input)].find(([name]) => name.startsWith("Pictures/"))![1];
+  const ns = 'xmlns:office="office" xmlns:style="style" xmlns:text="text" xmlns:draw="draw" xmlns:svg="svg" xmlns:xlink="xlink"';
+  const encode = (value: string) => new TextEncoder().encode(value);
+  for (const [defaults, parent, own, expected] of [
+    ["full", "", "", "wrapThrough"],
+    ["outside", "full", "", "wrapThrough"],
+    ["full", "outside", "", "wrapTight"],
+    ["outside", "full", "outside", "wrapTight"],
+    ["full", "outside", "full", "wrapThrough"]
+  ]) {
+    const source = createStoredZipArchive({
+      "styles.xml": encode(`<office ${ns}><office:styles><style:default-style style:family="graphic"><style:graphic-properties style:wrap="parallel" style:wrap-contour="true" style:wrap-contour-mode="${defaults}"/></style:default-style><style:style style:name="Base" style:family="graphic"><style:graphic-properties${parent ? ` style:wrap-contour-mode="${parent}"` : ""}/></style:style></office:styles></office>`),
+      "content.xml": encode(`<office ${ns}><office:automatic-styles><style:style style:name="Picture" style:family="graphic" style:parent-style-name="Base"><style:graphic-properties${own ? ` style:wrap-contour-mode="${own}"` : ""}/></style:style></office:automatic-styles><office:body><office:text><text:p>Before<draw:frame draw:style-name="Picture" text:anchor-type="page" svg:width="144pt" svg:height="108pt" svg:x="216pt" svg:y="48pt"><draw:image xlink:href="image.png"/><draw:contour-polygon svg:width="24px" svg:height="12px" svg:viewBox="0 0 2400 1200" draw:points="0,0 2400,0 2400,1200 2000,1200 2000,400 400,400 400,1200 0,1200 0,0"/></draw:frame>After</text:p></office:text></office:body></office>`),
+      "image.png": image
+    });
+    const files = new Map([["/input.odt", source]]);
+    const result = await runSofficeCli(["--convert-to", "docx", "/input.odt"], files);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.deepEqual(files.get("/input.odt"), source);
+    const parts = readZipArchiveEntries(files.get("/input.docx")!);
+    const nodes = [...elements(parseXml(new TextDecoder().decode(parts.get("word/document.xml"))))];
+    assert.equal(nodes.find(node => node.localName.startsWith("wrap"))?.localName, expected, `${defaults}/${parent}/${own}`);
+    const polygon = nodes.find(node => node.localName === "wrapPolygon");
+    assert.deepEqual(polygon?.children.map(node => ({x: attribute(node, "x"), y: attribute(node, "y")})), reference.cases.find(item => item.file === "odt-picture-contours-png-notch-outside.odt")!.points);
+    assert.equal(nodes.filter(node => node.localName === "t").map(node => node.text).join(""), "BeforeAfter");
+  }
 });
 
 it("resolves inherited and disabled contours through the SDK and bounds invalid geometry", async () => {

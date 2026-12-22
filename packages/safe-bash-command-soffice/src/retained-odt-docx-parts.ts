@@ -230,10 +230,10 @@ export class OdtDocxParts {
     const span = await this.imageProperties?.outlines.get({position: await this.storage.append(key), size: key.length});
     const outline = span ? JSON.parse(new TextDecoder().decode(await this.storage.read(span.position, span.size))) as {width: number; color: string} : undefined;
     const wrapPosition = await this.imageProperties?.wrapping.get(BigInt(start));
-    let wrap: {wrapText: "bothSides" | "left" | "right" | "largest" | undefined; distances: number[]; polygon?: {x: number; y: number}[]} | undefined;
+    let wrap: {wrapText: "bothSides" | "left" | "right" | "largest" | undefined; distances: number[]; fullContour: boolean; polygon?: {x: number; y: number}[]} | undefined;
     if (wrapPosition !== undefined) {
       const bytes = await this.storage.read(Number(wrapPosition), 34), view = new DataView(bytes.buffer, bytes.byteOffset, 34);
-      wrap = {wrapText: ([undefined, "bothSides", "left", "right", "largest"] as const)[view.getUint8(32)], distances: [0, 1, 2, 3].map(index => view.getFloat64(index * 8))};
+      wrap = {wrapText: ([undefined, "bothSides", "left", "right", "largest"] as const)[view.getUint8(32)], distances: [0, 1, 2, 3].map(index => view.getFloat64(index * 8)), fullContour: view.getUint8(33) === 2};
       if (wrap.wrapText && view.getUint8(33) && contour.size) {
         const metadata = await readImageMetadataFromSource({size: resource.size, read: (offset, length) => this.storage.read(resource.position + offset, length)}, this.signal);
         const resolution = metadata.resolution;
@@ -258,7 +258,7 @@ export class OdtDocxParts {
     return this.image(resource, placement.width, placement.height, undefined, attributes.get("draw:name"), title ? title + (description ? "\n" + description : "") : description, flipHorizontal, crop, rotation ? {rotation, margins} : undefined, await this.imageProperties?.monochrome.get(BigInt(start)) === 1n, await this.imageProperties?.grayscale.get(BigInt(start)) === 1n, await this.imageProperties?.watermark.get(BigInt(start)) === 1n, outline, shadow, drawShadow, click, textPosition ? {...textPosition, behindText, wrap, relativeTo: anchor === "char" ? "character" : "paragraph"} : placement.pagePosition ? {...placement.pagePosition, behindText, wrap, relativeTo: "page"} : undefined);
   }
 
-  async image(resource: SofficeSnapshot, width: number, height: number, story?: "header" | "footer", sourceName?: string, description?: string, flipHorizontal = false, crop?: number[], transform?: {rotation: number; margins: number[]}, monochrome = false, grayscale = false, watermark = false, outline?: {width: number; color: string}, shadow?: {width: number; direction: number; color: string; alpha: number}, drawShadow = "", click = "", anchorPosition?: {x: number; y: number; behindText: boolean; wrap: {wrapText: "bothSides" | "left" | "right" | "largest" | undefined; distances: number[]; polygon?: {x: number; y: number}[]} | undefined; relativeTo: "page" | "paragraph" | "character"}): Promise<string> {
+  async image(resource: SofficeSnapshot, width: number, height: number, story?: "header" | "footer", sourceName?: string, description?: string, flipHorizontal = false, crop?: number[], transform?: {rotation: number; margins: number[]}, monochrome = false, grayscale = false, watermark = false, outline?: {width: number; color: string}, shadow?: {width: number; direction: number; color: string; alpha: number}, drawShadow = "", click = "", anchorPosition?: {x: number; y: number; behindText: boolean; wrap: {wrapText: "bothSides" | "left" | "right" | "largest" | undefined; distances: number[]; fullContour: boolean; polygon?: {x: number; y: number}[]} | undefined; relativeTo: "page" | "paragraph" | "character"}): Promise<string> {
     const header = await this.storage.read(resource.position, Math.min(8, resource.size));
     const png = header.length === 8 && [137, 80, 78, 71, 13, 10, 26, 10].every((value, index) => header[index] === value);
     if (!png && !(header[0] === 255 && header[1] === 216 && header[2] === 255)) throw new Error("Unsupported ODT image format");
@@ -316,8 +316,9 @@ export class OdtDocxParts {
     let wrapping = "";
     if (anchorPosition) {
       const wrap = anchorPosition.wrap;
+      const contourWrap = wrap?.fullContour ? "wrapThrough" : "wrapTight";
       wrapping = !wrap ? "<wp:wrapNone/>" : !wrap.wrapText ? "<wp:wrapTopAndBottom/>"
-        : wrap.polygon ? `<wp:wrapTight wrapText="${wrap.wrapText}"><wp:wrapPolygon edited="0">${wrap.polygon.map((point, index) => `<wp:${index ? "lineTo" : "start"} x="${point.x}" y="${point.y}"/>`).join("")}</wp:wrapPolygon></wp:wrapTight>`
+        : wrap.polygon ? `<wp:${contourWrap} wrapText="${wrap.wrapText}"><wp:wrapPolygon edited="0">${wrap.polygon.map((point, index) => `<wp:${index ? "lineTo" : "start"} x="${point.x}" y="${point.y}"/>`).join("")}</wp:wrapPolygon></wp:${contourWrap}>`
         : `<wp:wrapSquare wrapText="${wrap.wrapText}"/>`;
     }
     const alternative = description ? ` descr="${escapeHtmlText(description).replaceAll("\n", "&#10;").replaceAll("\r", "&#13;").replaceAll("\t", "&#9;")}"` : "";

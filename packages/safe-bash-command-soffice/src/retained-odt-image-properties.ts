@@ -13,7 +13,7 @@ export async function retainOdtImageProperties(xml: RetainedXml, stylesXml: Reta
   const outlines = new SpanMap(storage, signal), behindText = new IntegerTable(storage), wrapping = new IntegerTable(storage);
   let defaultBorders: OdpCellBorders = {};
   let defaultMargins: Record<string, string> = {};
-  let count = 0, fallback: string | undefined, defaultMode: string | undefined, defaultWrap: string | undefined, defaultRunThrough: string | undefined, defaultContour: string | undefined;
+  let count = 0, fallback: string | undefined, defaultMode: string | undefined, defaultWrap: string | undefined, defaultRunThrough: string | undefined, defaultContour: string | undefined, defaultContourMode: string | undefined;
   const attribute = async (source: OfficeXml, element: OfficeElement, name: string, maximum = 4096) => {
     const range = await source.attribute(element, name);
     if (!range) return undefined;
@@ -32,13 +32,14 @@ export async function retainOdtImageProperties(xml: RetainedXml, stylesXml: Reta
     for await (const scope of source.elements(0, source.count, source === content ? ["automatic-styles"] : ["styles"])) {
       for await (const style of source.elements(scope.open + 1, scope.end, ["style", "default-style"], true)) {
         if (await attribute(source, style, "family", 64) !== "graphic") continue;
-        let clip: string | undefined, mode: string | undefined, wrap: string | undefined, runThrough: string | undefined, contour: string | undefined;
+        let clip: string | undefined, mode: string | undefined, wrap: string | undefined, runThrough: string | undefined, contour: string | undefined, contourMode: string | undefined;
         const borders = new Map<string, string>(), margins: Record<string, string> = {};
         for await (const properties of source.elements(style.open + 1, style.end, ["graphic-properties"], true)) {
           clip = await attribute(source, properties, "clip", 512) ?? clip;
           mode = await attribute(source, properties, "color-mode", 64) ?? mode;
           wrap = await attribute(source, properties, "wrap", 64) ?? wrap;
           contour = await attribute(source, properties, "wrap-contour", 64) ?? contour;
+          contourMode = await attribute(source, properties, "wrap-contour-mode", 64) ?? contourMode;
           runThrough = await attribute(source, properties, "run-through", 64) ?? runThrough;
           const margin = await attribute(source, properties, "margin", 64);
           for (const side of ["left", "top", "right", "bottom"]) {
@@ -51,17 +52,17 @@ export async function retainOdtImageProperties(xml: RetainedXml, stylesXml: Reta
           }
         }
         const edges = odfBorders(borders, "paragraph");
-        if (await source.name(style.name) === "default-style") { fallback = clip ?? fallback; defaultMode = mode ?? defaultMode; defaultWrap = wrap ?? defaultWrap; defaultRunThrough = runThrough ?? defaultRunThrough; defaultContour = contour ?? defaultContour; defaultBorders = {...defaultBorders, ...edges}; defaultMargins = {...defaultMargins, ...margins}; continue; }
+        if (await source.name(style.name) === "default-style") { fallback = clip ?? fallback; defaultMode = mode ?? defaultMode; defaultWrap = wrap ?? defaultWrap; defaultRunThrough = runThrough ?? defaultRunThrough; defaultContour = contour ?? defaultContour; defaultContourMode = contourMode ?? defaultContourMode; defaultBorders = {...defaultBorders, ...edges}; defaultMargins = {...defaultMargins, ...margins}; continue; }
         const name = await attribute(source, style, "name");
         if (name === undefined) continue;
         const parent = await attribute(source, style, "parent-style-name");
-        await styles.set(await retain(name), await retain(JSON.stringify({clip, mode, wrap, runThrough, contour, parent, borders: edges, margins})));
+        await styles.set(await retain(name), await retain(JSON.stringify({clip, mode, wrap, runThrough, contour, contourMode, parent, borders: edges, margins})));
         count++;
       }
     }
   }
   for await (const frame of content.elements(0, content.count, ["frame"], true)) {
-    let name = await attribute(content, frame, "style-name"), clip: string | undefined, mode: string | undefined, wrap: string | undefined, runThrough: string | undefined, contour: string | undefined, remaining = count;
+    let name = await attribute(content, frame, "style-name"), clip: string | undefined, mode: string | undefined, wrap: string | undefined, runThrough: string | undefined, contour: string | undefined, contourMode: string | undefined, remaining = count;
     let borders: OdpCellBorders = {};
     let margins: Record<string, string> = {};
     while (name !== undefined) {
@@ -69,11 +70,12 @@ export async function retainOdtImageProperties(xml: RetainedXml, stylesXml: Reta
       const span = await styles.get(await retain(name));
       if (!span) break;
       if (!remaining--) throw new Error("Cyclic ODT picture crop style inheritance");
-      const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {clip?: string; mode?: string; wrap?: string; runThrough?: string; contour?: string; parent?: string; borders: OdpCellBorders; margins: Record<string, string>};
+      const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {clip?: string; mode?: string; wrap?: string; runThrough?: string; contour?: string; contourMode?: string; parent?: string; borders: OdpCellBorders; margins: Record<string, string>};
       clip ??= style.clip;
       mode ??= style.mode;
       wrap ??= style.wrap;
       contour ??= style.contour;
+      contourMode ??= style.contourMode;
       runThrough ??= style.runThrough;
       borders = {...style.borders, ...borders};
       margins = {...style.margins, ...margins};
@@ -94,7 +96,8 @@ export async function retainOdtImageProperties(xml: RetainedXml, stylesXml: Reta
       margins = {...defaultMargins, ...margins};
       const bytes = new Uint8Array(34), view = new DataView(bytes.buffer);
       view.setUint8(32, ["none", "parallel", "left", "right", "dynamic"].indexOf(wrap));
-      view.setUint8(33, (contour ?? defaultContour)?.trim() === "true" ? 1 : 0);
+      // Contour selector: disabled, outside, full; keep the fixed-size record.
+      view.setUint8(33, (contour ?? defaultContour)?.trim() === "true" ? (contourMode ?? defaultContourMode)?.trim() === "full" ? 2 : 1 : 0);
       for (const [index, side] of ["left", "top", "right", "bottom"].entries()) {
         // Writer stores frame distances in twips; DrawingML uses unsigned EMUs.
         const distance = Math.max(0, Math.round(odtLength(margins[side] ?? "0pt") * 20)) * 635;

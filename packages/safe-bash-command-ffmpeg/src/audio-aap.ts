@@ -60,7 +60,7 @@ export async function affineProjectionAudio(
     let work = 0;
     for (let channel = 0; channel < a.channels; channel++) {
       history.fill(0); coefficients.fill(0);
-      let offset = 0, previousError = 0;
+      let offset = 0, previousError = 0, row = 0;
       for (let sample = 0; sample < length; sample++) {
         if (work++ % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
         const input = round(a.channelData[channel]![sample]!);
@@ -84,12 +84,24 @@ export async function affineProjectionAudio(
           matrix[0] = round(matrix[0]! + delta);
           matrix[3] = round(matrix[3]! + delta);
           matrix[2] = matrix[1]!;
-          // Solve the regularized two-row Gram system for the current and
-          // previous residuals, then apply mu to the entire tap correction.
-          const determinant = round(round(matrix[0]! * matrix[3]!) - round(matrix[1]! * matrix[2]!));
-          if (determinant === 0) throw new Error("aap: singular projection matrix; use a positive delta");
-          const w0 = round(round(round(matrix[3]! * error) - round(matrix[1]! * previousError)) / determinant);
-          const w1 = round(round(round(matrix[0]! * previousError) - round(matrix[2]! * error)) / determinant);
+          // Match FFmpeg's pivoted LU inversion, including float rounding and
+          // row pointers retained between samples; a determinant-based solve
+          // changes the response for short, strongly correlated histories.
+          let pivot = false;
+          if (Math.abs(matrix[2 - row]!) > Math.abs(matrix[row]!)) {
+            row = 2 - row;
+            pivot = true;
+          }
+          const upper = matrix[row]!, right = matrix[row + 1]!;
+          const lower = round(matrix[2 - row]! / upper);
+          const diagonal = round(matrix[3 - row]! - round(lower * right));
+          if (upper === 0 || diagonal === 0) throw new Error("aap: singular projection matrix; use a positive delta");
+          const inverse10 = round((pivot ? 1 : -lower) / diagonal);
+          const inverse11 = round((pivot ? -lower : 1) / diagonal);
+          const inverse00 = round(round((pivot ? 0 : 1) - round(right * inverse10)) / upper);
+          const inverse01 = round(round((pivot ? 1 : 0) - round(right * inverse11)) / upper);
+          const w0 = round(round(inverse00 * error) + round(inverse01 * previousError));
+          const w1 = round(round(inverse10 * error) + round(inverse11 * previousError));
           for (let tap = 0; tap < order; tap++) {
             if (work++ % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
             const correction = round(round(history[(offset + tap) % history.length]! * w0)

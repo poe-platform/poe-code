@@ -13,24 +13,26 @@ function track(length = 64, channels = 1): MediaTrack {
   };
 }
 
-it("reserves the matrix, history and coefficients before output; releases scratch on success", async () => {
-  // 16 coefficients, 17 history samples, four matrix entries, one 64-sample
-  // output channel and one packet, all reserved before their allocations.
-  const scratch = (16 + 17 + 4) * 8;
-  const retained = 64 * 8 + 96;
-  for (const maxMemoryBytes of [scratch - 1, scratch + 64 * 8 - 1, scratch + retained - 1]) {
-    const budget = new MediaBudgetTracker({ maxMemoryBytes });
-    await assert.rejects(affineProjectionAudio(track(), track(), "aap=precision=double", budget),
-      { limitName: "maxMemoryBytes" });
-    assert.equal(budget.getStats().currentMemoryBytes, 0);
-  }
-  const budget = new MediaBudgetTracker({ maxMemoryBytes: scratch + retained });
-  const output = await affineProjectionAudio(track(), track(), "aap=precision=double", budget);
-  assert.equal(budget.getStats().peakMemoryBytes, scratch + retained);
-  assert.equal(budget.getStats().currentMemoryBytes, retained);
-  assert.equal(output.samples[0]!.pts, 16);
-  assert.equal(output.duration, 64);
-});
+for (const order of [4, 8, 16]) {
+  it(`reserves order=${order} state before output; releases scratch on success`, async () => {
+    // Order-sized coefficients and history, four matrix entries, one 64-sample
+    // output channel and one packet, all reserved before their allocations.
+    const scratch = (2 * order + 1 + 4) * 8;
+    const retained = 64 * 8 + 96;
+    for (const maxMemoryBytes of [scratch - 1, scratch + 64 * 8 - 1, scratch + retained - 1]) {
+      const budget = new MediaBudgetTracker({ maxMemoryBytes });
+      await assert.rejects(affineProjectionAudio(track(), track(), `aap=order=${order}:precision=double`, budget),
+        { limitName: "maxMemoryBytes" });
+      assert.equal(budget.getStats().currentMemoryBytes, 0);
+    }
+    const budget = new MediaBudgetTracker({ maxMemoryBytes: scratch + retained });
+    const output = await affineProjectionAudio(track(), track(), `aap=order=${order}:precision=double`, budget);
+    assert.equal(budget.getStats().peakMemoryBytes, scratch + retained);
+    assert.equal(budget.getStats().currentMemoryBytes, retained);
+    assert.equal(output.samples[0]!.pts, 16);
+    assert.equal(output.duration, 64);
+  });
+}
 
 it("resets coefficients per channel and stops at the shorter input", async () => {
   const first = track(64, 2), desired = track(32, 2);

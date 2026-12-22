@@ -1,5 +1,6 @@
 import {docxTextBox, type RetainedTextBox} from "./docx-text-box.js";
 import {retainedDocxTextFrame} from "./docx-text-frame.js";
+import {htmlFootnoteAnchor} from "./html-footnotes.js";
 import type {RetainedImage} from "./retained-blocks.js";
 import {docxWpsTextFrame} from "./docx-wps-text-frame.js";
 import {docxParagraphProperties} from "./docx-paragraphs.js";
@@ -110,7 +111,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   const codec = createZipCodec(), limits = resolveOfficeResources({ archiveLimits: { chunkSize: 16384 } }).archiveLimits;
   await codec.readZipArchive({ size: source.size, read: (offset, maximum) => storage.read(source.position + offset, Math.min(16384, maximum, source.size - offset)) }, limits, signal, {
     storage, async onEntry(entry) {
-      const selected = entry.name === "[Content_Types].xml" || entry.name === "word/numbering.xml" || entry.name === "word/settings.xml" || !!documentBlocks || markup?.format === "html" && (entry.name.startsWith("word/theme/") || entry.name.startsWith("word/media/")) || entry.name === "word/document.xml" || entry.name === "word/_rels/document.xml.rels" || entry.name === "word/styles.xml";
+      const selected = entry.name === "[Content_Types].xml" || entry.name === "word/numbering.xml" || entry.name === "word/settings.xml" || !!documentBlocks || markup?.format === "html" && (entry.name.endsWith(".xml") || entry.name.startsWith("word/media/")) || entry.name === "word/document.xml" || entry.name === "word/_rels/document.xml.rels" || entry.name === "word/styles.xml";
       const position = storage.allocate(0); let size = 0;
       for await (const bytes of codec.decodeZipEntry(entry, limits, signal)) if (selected) { await storage.append(bytes); size += bytes.length; }
       const span = { position, size };
@@ -1421,6 +1422,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     if (plainText && pageBreaks === 1 && joined.size === 1 && await xml.name(element.name) === "p") return {position: joined.position, size: 0};
     return {...joined, hiddenAssignment, variableReference, formText, indexMark, ...(preserveStyles ? {styles: await styles.finish(), comments: await points.finish(), bookmarks: await marks.finish()} : {})};
   };
+  const htmlNoteBodies = new RetainedSpans(storage, signal);
+  let htmlFootnote: ((reference: OfficeElement) => Promise<SofficeSnapshot>) | undefined;
   const inlineHtml = async (element: OfficeElement, heading = false): Promise<SofficeSnapshot> => {
     const runs = new RetainedSpans(storage, signal);
     // HTML destinations belong to the paragraph, not the DOCX character range.
@@ -1489,9 +1492,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       await runs.add(await literal((style ? `<span style="${style}">` : "") + (verticalAlign === "superscript" ? "<sup>" : verticalAlign === "subscript" ? "<sub>" : "") + (bold ? "<b>" : "") + (italic ? "<i>" : "") + (underline === 1 ? "<u>" : "") + (strike === true ? "<s>" : "")));
       // Split text at drawings and wrapping breaks to retain their authored order.
       let open = run.open;
-      for await (const content of xml.elements(run.open + 1, run.end, ["br", "cr", "drawing"], true)) {
+      for await (const content of xml.elements(run.open + 1, run.end, ["br", "cr", "drawing", ...(htmlFootnote ? ["footnoteReference"] : [])], true)) {
         const name = await xml.name(content.name);
-        if (name === "br" || name === "cr") {
+        if (name === "footnoteReference") {
+          await runs.add(await escaped(await text({...run, open, end: content.first})));
+          await runs.add(await htmlFootnote!(content));
+        } else if (name === "br" || name === "cr") {
           const type = name === "br" ? await fieldValue(await xml.attribute(content, "type")) : undefined;
           if (type && type !== "textWrapping") continue;
           await runs.add(await escaped(await text({...run, open, end: content.first})));
@@ -1810,16 +1816,66 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         break;
       }
     }
+    const value = async (owner: OfficeXml, element: OfficeElement, name: string): Promise<string | undefined> => {
+      const range = await owner.attribute(element, name);
+      if (!range) return undefined;
+      if (range.length > 4096) throw new Error("Invalid DOCX header/footer attribute");
+      const span = await retainXmlText(storage, owner.xml.read(range), signal, false);
+      return new TextDecoder().decode(await storage.read(span.position, span.size));
+    };
+    const notePart = async (kind: "footnote" | "endnote") => {
+      if (!rels) throw new Error(`Missing DOCX ${kind}s relationship`);
+      const owner = await open(rels); let path: string | undefined;
+      try {
+        for await (const rel of owner.elements(0, owner.count, ["Relationship"], true)) {
+          const type = await value(owner, rel, "Type");
+          if (!type?.endsWith(`/${kind}s`)) continue;
+          if (path) throw new Error(`Invalid duplicate DOCX ${kind}s relationship`);
+          path = docxStoryTarget(`${kind}s`, type, await value(owner, rel, "Target"), await value(owner, rel, "TargetMode"));
+        }
+      } finally { await owner.xml.close(); }
+      const part = path ? await names.get(await literal(path)) : undefined;
+      if (!part) throw new Error(`Missing referenced DOCX ${kind}s part`);
+      return {part, path: path!};
+    };
+    if (html && !(await xml.elements(0, xml.count, ["footnoteReference"], true).next()).done) {
+      const {part} = await notePart("footnote"), owner = await open(part);
+      const notes = new SpanMap(storage, signal), used = new SpanMap(storage, signal);
+      try {
+        if ((await owner.elements(0, owner.count, ["footnotes"], true).next()).done) throw new Error("Invalid DOCX footnotes part");
+        for await (const note of owner.elements(0, owner.count, ["footnote"], true)) {
+          if (["separator", "continuationSeparator", "continuationNotice"].includes(await value(owner, note, "type") ?? "")) continue;
+          const id = await value(owner, note, "id"), key = await literal(id ?? "");
+          if (!id || await notes.get(key)) throw new Error("Invalid duplicate DOCX footnote id");
+          const paragraphs = new RetainedSpans(storage, signal);
+          for await (const paragraph of owner.elements(note.open + 1, note.end, ["p"], true)) {
+            await paragraphs.add(await literal("<p>"));
+            for await (const run of owner.elements(paragraph.open + 1, paragraph.end, ["t", "tab", "br", "cr", "noBreakHyphen", "softHyphen"], true)) {
+              const name = await owner.name(run.name);
+              await paragraphs.add(name === "br" || name === "cr" ? await literal("<br>") : await escaped(name === "t" ? await runText(owner, run) : name === "tab" ? tab : await literal(name === "noBreakHyphen" ? "\u2011" : "\u00ad")));
+            }
+            await paragraphs.add(await literal("</p>"));
+          }
+          const body = await paragraphs.finish();
+          await notes.set(key, body.size ? body : await literal("<p></p>"));
+        }
+      } finally {await owner.xml.close();}
+      let count = 0;
+      htmlFootnote = async reference => {
+        const id = await value(xml, reference, "id"), key = await literal(id ?? ""), body = await notes.get(key);
+        if (!id || !body) throw new Error("Missing referenced DOCX footnote");
+        if (await used.get(key)) throw new Error("Unsupported DOCX footnote reference");
+        const number = ++count, anchor = await literal(htmlFootnoteAnchor(number));
+        await used.set(key, anchor);
+        await htmlNoteBodies.add(await literal(`<div id="sdfootnote${number}"><p>${htmlFootnoteAnchor(number, true)}`));
+        await htmlNoteBodies.add({position: body.position + 3, size: body.size - 3});
+        await htmlNoteBodies.add(await literal("</div>\n"));
+        return anchor;
+      };
+    }
     if (documentBlocks) {
       currentSection = await sections.next();
       documentBlocks.pageSize = await sectionSize(currentSection.value);
-      const value = async (owner: OfficeXml, element: OfficeElement, name: string): Promise<string | undefined> => {
-        const range = await owner.attribute(element, name);
-        if (!range) return undefined;
-        if (range.length > 4096) throw new Error("Invalid DOCX header/footer attribute");
-        const span = await retainXmlText(storage, owner.xml.read(range), signal, false);
-        return new TextDecoder().decode(await storage.read(span.position, span.size));
-      };
       let sectionCount = 0, hasStories = false, hasColumns = false, hasBorders = false, hasOtherSectionType = false;
       for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {
         sectionCount++;
@@ -2518,18 +2574,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         await validateSettings(xml);
         const settings = await names.get(await literal("word/settings.xml"));
         if (settings) { const owner = await open(settings); try { await validateSettings(owner); } finally { await owner.xml.close(); } }
-        if (!rels) throw new Error(`Missing DOCX ${kind}s relationship`);
-        const owner = await open(rels); let path: string | undefined;
-        try {
-          for await (const rel of owner.elements(0, owner.count, ["Relationship"], true)) {
-            const type = await value(owner, rel, "Type");
-            if (!type?.endsWith(`/${kind}s`)) continue;
-            if (path) throw new Error(`Invalid duplicate DOCX ${kind}s relationship`);
-            path = docxStoryTarget(`${kind}s`, type, await value(owner, rel, "Target"), await value(owner, rel, "TargetMode"));
-          }
-        } finally { await owner.xml.close(); }
-        const part = path ? await names.get(await literal(path)) : undefined;
-        if (!part) throw new Error(`Missing referenced DOCX ${kind}s part`);
+        const {part, path} = await notePart(kind);
         const noteLinks = new SpanMap(storage, signal);
         const relPath = path!.slice(0, path!.lastIndexOf("/") + 1) + "_rels/" + path!.slice(path!.lastIndexOf("/") + 1) + ".rels";
         const relPart = await names.get(await literal(relPath));
@@ -4084,6 +4129,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     await emitEndnotes(true);
     await emitEndnotes(false);
     await closeLists();
+    if (html) await output.add(await htmlNoteBodies.finish());
     if (markup) await output.add(await literal(html ? "</body></html>\n" : docxDocumentSuffix));
     const result = await output.finish(); failed = false; return result;
   } finally {

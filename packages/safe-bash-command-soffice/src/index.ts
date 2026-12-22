@@ -5,6 +5,7 @@ import {docxTextFrame} from "./docx-text-frame.js";
 import {paintOdtPictureGlow} from "./odt-picture-glow.js";
 import {paintOdtPictureDrawShadow} from "./odt-picture-draw-shadow.js";
 import {paintOdtPictureFrame} from "./odt-picture-borders.js";
+import {htmlFootnoteAnchor} from "./html-footnotes.js";
 import {docxWord97Deletions} from "./docx-word97-deletions.js";
 import {docxTableAboveSync} from "./docx-table-above-sync.js";
 import {docxWord97Comment} from "./docx-word97-comment.js";
@@ -372,6 +373,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
   let sectionIndex = 0;
   const endnotePosition = (owner: XmlElement | undefined) => owner?.children.find(child => child.localName === "endnotePr")?.children.find(child => child.localName === "pos");
   const defaultEndnotePosition = settingsRoot && endnotePosition(settingsRoot);
+  const htmlFootnotes = new Map<string, string[]>();
   const resolveNotes = new Map<string, (reference: XmlElement, customMark?: DocxNoteLabel) => string>();
   let renumberFootnotes: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined;
   let remainingNotes = 0, pendingFootnotes: FootnoteLine[] = [];
@@ -400,15 +402,17 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
         return label;
       });
     }
-    const references = pdf ? [...pptxElements(root, `${kind}Reference`)] : [];
+    const references = pdf || outputFormat === "html" && kind === "footnote" ? [...pptxElements(root, `${kind}Reference`)] : [];
     if (!references.length) continue;
-    const defaultNoteFont = styleFonts(root, root);
-    noteSeparatorHeight = docxLineAdvance(docxFontHeight(defaultNoteFont.size ?? 11, defaultNoteFont.bold, defaultNoteFont.italic, fonts?.resolve(root, root).fontFamily), undefined);
-    remainingNotes += references.length;
+    if (pdf) {
+      const defaultNoteFont = styleFonts(root, root);
+      noteSeparatorHeight = docxLineAdvance(docxFontHeight(defaultNoteFont.size ?? 11, defaultNoteFont.bold, defaultNoteFont.italic, fonts?.resolve(root, root).fontFamily), undefined);
+      remainingNotes += references.length;
+    }
     const notes = new Map<string, XmlElement>(), usedNotes = new Map<string, string>();
-    if (kind === "footnote" && sections.length > 1)
+    if (pdf && kind === "footnote" && sections.length > 1)
       throw new Error(`Unsupported DOCX ${kind}s in multiple sections`);
-    for (const table of pptxElements(root, "tbl"))
+    for (const table of pdf ? pptxElements(root, "tbl") : [])
       if ([...pptxElements(table, `${kind}Reference`)].length) throw new Error(`Unsupported DOCX ${kind} in table`);
     for (const properties of [...pptxElements(root, `${kind}Pr`), ...(settingsRoot ? pptxElements(settingsRoot, `${kind}Pr`) : [])]) {
       for (const child of properties.children) validateNoteSetting(child.localName, attribute(child, "val"), kind);
@@ -427,6 +431,31 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
       const id = attribute(note, "id");
       if (!id || notes.has(id)) throw new Error(`Invalid duplicate DOCX ${kind} id`);
       notes.set(id, note);
+    }
+    if (outputFormat === "html") {
+      resolveNotes.set("footnoteReference", reference => {
+        const id = attribute(reference, "id"), note = id ? notes.get(id) : undefined;
+        if (!id || !note) throw new Error("Missing referenced DOCX footnote");
+        if (usedNotes.has(id)) throw new Error("Unsupported DOCX footnote reference");
+        const label = String(usedNotes.size + 1);
+        usedNotes.set(id, label);
+        const paragraphs = [...pptxElements(note, "p")].map(paragraph => {
+          let text = "";
+          const visit = (element: XmlElement) => {
+            if (element.localName === "t") text += element.text;
+            else if (element.localName === "tab") text += "\t";
+            else if (element.localName === "br" || element.localName === "cr") text += "\n";
+            else if (element.localName === "noBreakHyphen") text += "\u2011";
+            else if (element.localName === "softHyphen") text += "\u00ad";
+            else for (const child of element.children) visit(child);
+          };
+          visit(paragraph);
+          return text;
+        });
+        htmlFootnotes.set(label, paragraphs.length ? paragraphs : [""]);
+        return label;
+      });
+      continue;
     }
     let automaticNotes = 0;
     resolveNotes.set(`${kind}Reference`, (reference, customMark) => {
@@ -713,6 +742,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
             let fontFamilyCs: string | undefined, boldCs: boolean | undefined, italicCs: boolean | undefined, sizeCs: number | undefined;
             const visit = (part: XmlElement, bold = false, italic = false, size: number | undefined = undefined, fontFamily?: DocxFontFamily, highlight: boolean | string = false, verticalAlign?: string, position?: number, characterSpacing?: number, horizontalScale?: number, outline = false, color?: string, emphasis?: number, shadow = false, emboss = false, imprint = false, strike: boolean | "double" = false, border?: DocxRunBorder, smallCaps = false, caps = false, turkishCase = false, underline = 0, underlineColor?: string, autoKerning = false): void => {
               if (part.localName === "pPr" || part.localName === "rPr" || outputFormat === "txt" && part.localName === "rt") return;
+              if (outputFormat === "html" && resolveNotes.has(part.localName)) {
+                const label = resolveNotes.get(part.localName)!(part);
+                spans.push({start: text.length, end: text.length + label.length, bold: false, italic: false, htmlFootnote: {number: Number(label), paragraphs: htmlFootnotes.get(label)!}});
+                text += label;
+                return;
+              }
               if (outputFormat === "txt" && resolveNotes.has(part.localName)) { text += resolveNotes.get(part.localName)!(part); return; }
               if (pdf && (part.localName === "commentRangeEnd" || part.localName === "commentReference")) {
                 const id = attribute(part, "id") ?? "", comment = comments.get(id);
@@ -1255,6 +1290,11 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           text += "\x02";
         }
         else if (outputFormat === "txt" && resolveNotes.has(run.localName)) text += resolveNotes.get(run.localName)!(run);
+        else if (outputFormat === "html" && resolveNotes.has(run.localName)) {
+          const label = resolveNotes.get(run.localName)!(run);
+          styles.push({start: text.length, end: text.length + label.length, bold: false, italic: false, htmlFootnote: {number: Number(label), paragraphs: htmlFootnotes.get(label)!}});
+          text += label;
+        }
         else if (pdf && resolveNotes.has(run.localName)) {
           let customMark: DocxNoteLabel | undefined;
           if (["1", "true", "on"].includes(attribute(run, "customMarkFollows") ?? "")) {
@@ -5279,6 +5319,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
   const spacedBefore = authoredFonts && blocks.some(block => block.kind === "paragraph" && block.spaceBefore);
   const spacedAfter = authoredFonts && blocks.some(block => block.kind === "paragraph" && block.spaceAfter);
   let html = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(title)}</title></head><body>\n`;
+  let footnotes = "";
   for (const [blockIndex, b] of blocks.entries()) {
     // Empty paragraphs after hard breaks are emitted directly by the ODT writer.
     if (authoredFonts && b.kind === "paragraph" && b.text === "" && !b.styles?.length && blocks[blockIndex - 1]?.kind === "pageBreak") continue;
@@ -5296,6 +5337,14 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
       let rubyEnd = 0;
       for (const [styleIndex, style] of (styles ?? []).entries()) {
         if (styleIndex < rubyEnd) continue;
+        if (style.htmlFootnote) {
+          if (uri) {text += endLink; uri = undefined; citation = undefined;}
+          const {number, paragraphs} = style.htmlFootnote;
+          text += escapeText(value.slice(offset, style.start), offset) + htmlFootnoteAnchor(number);
+          footnotes += `<div id="sdfootnote${number}">` + paragraphs.map((paragraph, index) => `<p>${index ? "" : htmlFootnoteAnchor(number, true)}${escapeHtmlText(paragraph).replaceAll("\n", "<br>")}</p>`).join("") + "</div>\n";
+          offset = style.end;
+          continue;
+        }
         if (authoredFonts && style.noteId) {
           if (uri) {text += endLink; uri = undefined; citation = undefined;}
           text += escapeText(value.slice(offset, style.start), offset);
@@ -5412,7 +5461,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
     }
   }
   if (footnotesHtml) html += `<section role="doc-endnotes"><ol>${footnotesHtml}</ol></section>`;
-  html += "</body></html>\n";
+  html += footnotes + "</body></html>\n";
   return new TextEncoder().encode(html);
 }
 

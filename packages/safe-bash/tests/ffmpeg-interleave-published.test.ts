@@ -6,6 +6,7 @@ import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
 import fixtures from "./fixtures/ffmpeg-interleave.json" with { type: "json" };
 import longestFixtures from "./fixtures/ffmpeg-interleave-longest.json" with { type: "json" };
 import shortestFixtures from "./fixtures/ffmpeg-interleave-shortest.json" with { type: "json" };
+import firstFixtures from "./fixtures/ffmpeg-interleave-first.json" with { type: "json" };
 
 // Recorded FFmpeg 7.0.2 outputs use equal timestamps on both inputs.
 // Reversing the pads must also reverse each pair of output frames.
@@ -16,8 +17,8 @@ const reversed = Buffer.concat(Array.from({ length: recorded.length / 256 }, (_,
   return recorded.subarray(source * 256, (source + 1) * 256);
 }));
 // Unequal lengths and rates: longest drains all inputs; shortest stops at the first EOF.
-// Both break timestamp ties by input pad order.
-const cases = [...fixtures, ...longestFixtures, ...shortestFixtures, {
+// First stops when input zero ends. All break timestamp ties by input pad order.
+const cases = [...fixtures, ...longestFixtures, ...shortestFixtures, ...firstFixtures, {
   ...first, name: "interleave/reversed-input-pads",
   args: first.args.map(arg => arg === "[0:v][1:v]interleave=nb_inputs=2[v]" ? "[1:v][0:v]interleave=nb_inputs=2[v]" : arg),
   expected: deflateSync(reversed).toString("base64")
@@ -56,7 +57,7 @@ for (const limits of [{ maxInputBytes: 100 }, { maxFileBytes: 100 }, { maxOutput
   test(`bundled interleave enforces ${Object.keys(limits)[0]}`, async t => {
     const fs = createMemoryFuseFileSystem();
     t.after(() => fs.destroy());
-    const fixture = shortestFixtures[2]!;
+    const fixture = firstFixtures[2]!;
     for (const [path, input] of Object.entries(fixture.files)) {
       await writeFuseFile(fs, `/${path}`, inflateSync(Buffer.from(input, "base64")));
     }
@@ -98,7 +99,7 @@ for (const stop of ["cancel", "budget"]) {
   test(`bundled interleave stops active processing on ${stop} and releases memory`, async t => {
     const fs = createMemoryFuseFileSystem();
     t.after(() => fs.destroy());
-    const fixture = shortestFixtures[2]!;
+    const fixture = firstFixtures[2]!;
     for (const [path, input] of Object.entries(fixture.files)) {
       await writeFuseFile(fs, `/${path}`, inflateSync(Buffer.from(input, "base64")));
     }

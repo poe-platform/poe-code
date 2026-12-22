@@ -238,6 +238,17 @@ export class RetainedPdf {
     await this.append(`/Form${this.formCount++} Do\nQ\n`);
   }
   async shapedLine(line: {storyDecorations?: PdfContentNode[]; text: string; glyphs: DocxShapedGlyph[]; borders: DocxShapedBorder[]; tabs?: Parameters<typeof docxBidiTabPaths>[0]}, x: number, y: number, textOriginOffset = 0, bodyBidiOrigin = false, selection?: (uri: {position: number; size: number} | undefined, rect: readonly number[]) => Promise<void>, selectionBounds?: {bottom: number; top: number}): Promise<void> {
+    if (this.exportFormFields && line.glyphs.some(glyph => glyph.style?.comboField)) {
+      for (const glyph of line.glyphs) {
+        const field = glyph.style?.comboField;
+        if (!field) continue;
+        const ascent = docxParagraphAscent(glyph.size, glyph.style?.bold, glyph.style?.italic, glyph.style?.fontFamily, glyph.font);
+        const height = docxFontHeight(glyph.size, glyph.style?.bold, glyph.style?.italic, glyph.style?.fontFamily, glyph.font);
+        const left = x + glyph.x, bottom = y + glyph.y + (glyph.baselineRise ?? 0);
+        await this.formField(field, [left, bottom + ascent - height, left + glyph.advance, bottom + ascent], glyph.size, glyph.style?.bold, glyph.style?.italic, glyph.style?.fontFamily);
+      }
+      line = {...line, text: "", glyphs: line.glyphs.filter(glyph => !glyph.style?.comboField)};
+    }
     // Keep shaped advances when a widget replaces the prompt or placeholder paint is hidden.
     if (this.exportFormFields) {
       // Shaping has already bounded and positioned these glyphs. Keep one
@@ -254,7 +265,7 @@ export class RetainedPdf {
         if (previous) previous.rect = [Math.min(previous.rect[0]!, rect[0]!), Math.min(previous.rect[1]!, rect[1]!), Math.max(previous.rect[2]!, rect[2]!), Math.max(previous.rect[3]!, rect[3]!)];
         else fields.set(field.value.position, {field, rect});
       }
-      for (const {field, rect} of fields.values()) await this.textField(field, rect);
+      for (const {field, rect} of fields.values()) await this.formField(field, rect);
     }
     if ((this.exportFormFields || !this.exportPlaceholders) && line.glyphs.some(glyph => glyph.style?.placeholder)) line = {...line, text: "", glyphs: line.glyphs.filter(glyph => !glyph.style?.placeholder)};
     // A line form keeps PDFium from guessing vertical page flow from repeated
@@ -471,7 +482,7 @@ export class RetainedPdf {
     if (spacing) await this.append("0 Tc\n");
     return width;
   }
-  async textField(field: {value: {position: number; size: number}; description?: {position: number; size: number} | undefined}, bounds: number[]): Promise<void> {
+  async formField(field: {value: {position: number; size: number}; description?: {position: number; size: number} | undefined; choices?: {position: number; size: number} | undefined}, bounds: number[], size = 8, bold = false, italic = false, family?: DocxFontFamily): Promise<void> {
     this.signal.throwIfAborted();
     let rect = bounds;
     // A layout run can arrive in several word/space portions. Extend the
@@ -481,9 +492,11 @@ export class RetainedPdf {
       rect = [Math.min(previous.rect[0]!, bounds[0]!), bounds[1]!, Math.max(previous.rect[2]!, bounds[2]!), bounds[3]!];
     } else {
       const body = new ByteChain(this.storage, this.signal);
-      for (const [key, span] of [["V", field.value], ["DV", field.value], ["TU", field.description]] as const) {
-        if (!span) continue;
-        await body.append(this.encoder.encode(` /${key} <FEFF`));
+      const font = field.choices ? docxFontName(family, bold, italic) : "Body";
+      if (field.choices) this.standardFonts.add(docxFontName(family, bold, italic));
+      await body.append(this.encoder.encode(` /FT ${field.choices ? "/Ch /Ff 393216" : "/Tx"} /DA (0 0 0 rg /${font} ${formatPdfNumber(size)} Tf)`));
+      const string = async (span: {position: number; size: number}, prefix = "") => {
+        await body.append(this.encoder.encode(`${prefix}<FEFF`));
         const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
         for (let offset = 0; offset < span.size; offset += 2048) {
           this.signal.throwIfAborted();
@@ -493,12 +506,26 @@ export class RetainedPdf {
           await body.append(this.encoder.encode(hex));
         }
         await body.append(this.encoder.encode(">"));
+      };
+      for (const [key, span] of [["V", field.value], ["DV", field.value], ["TU", field.description]] as const) {
+        if (span) await string(span, ` /${key} `);
       }
-      await this.widgets.set(BigInt(this.widgetCount * 6), BigInt(body.first));
-      await this.widgets.set(BigInt(this.widgetCount * 6 + 1), BigInt(body.size));
+      if (field.choices) {
+        await body.append(this.encoder.encode(" /Opt ["));
+        for (let offset = 0; offset < field.choices.size; offset += 16) {
+          this.signal.throwIfAborted();
+          const bytes = await this.storage.read(field.choices.position + offset, 16);
+          const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+          await string({position: view.getFloat64(0), size: view.getFloat64(8)});
+        }
+        await body.append(this.encoder.encode("]"));
+      }
+      await this.widgets.set(BigInt(this.widgetCount * 7), BigInt(body.first));
+      await this.widgets.set(BigInt(this.widgetCount * 7 + 1), BigInt(body.size));
+      await this.widgets.set(BigInt(this.widgetCount * 7 + 6), field.choices ? 1n : 0n);
       this.widgetCount++;
     }
-    for (const [i, value] of rect.entries()) await this.widgets.set(BigInt((this.widgetCount - 1) * 6 + 2 + i), BigInt(Math.round(value * 1_000_000)));
+    for (const [i, value] of rect.entries()) await this.widgets.set(BigInt((this.widgetCount - 1) * 7 + 2 + i), BigInt(Math.round(value * 1_000_000)));
     this.lastWidget = {id: field.value.position, page: this.pageCount, rect};
   }
   async comment(comment: import("./retained-docx-comments.js").RetainedComment, rect: readonly number[]): Promise<void> {
@@ -972,8 +999,9 @@ export class RetainedPdf {
     const first = Number(await pageWidgets.get(BigInt(page * 2))), end = Number(await pageWidgets.get(BigInt(page * 2 + 1)));
     for (let widget = first; widget < end; widget++) {
       signal.throwIfAborted();
+      if (await widgets.get(BigInt(widget * 7 + 6))) continue;
       const rect = [];
-      for (let i = 0; i < 4; i++) rect.push(Number(await widgets.get(BigInt(widget * 6 + 2 + i))) / 1_000_000);
+      for (let i = 0; i < 4; i++) rect.push(Number(await widgets.get(BigInt(widget * 7 + 2 + i))) / 1_000_000);
       yield encoder.encode(`q\n0.1 w\n0 0 0 RG\n${[rect[0]!, rect[1]!, rect[2]! - rect[0]!, rect[3]! - rect[1]!].map(formatPdfNumber).join(" ")} re S\nQ\n`);
     }
   }
@@ -1158,21 +1186,22 @@ export class RetainedPdf {
         for (let widget = first; widget < end; widget++) {
           signal.throwIfAborted();
           const number = Number(await outputWidgets.get(BigInt(page))) + (widget - first) * 2, rect = [];
-          for (let i = 0; i < 4; i++) rect.push(Number(await widgets.get(BigInt(widget * 6 + 2 + i))) / 1_000_000 + (i % 2 ? offset : 0));
-          // The border uses the full portion; the editable area is inset by two points.
-          const insetX = Math.min(2, (rect[2]! - rect[0]!) / 4), insetY = Math.min(2, (rect[3]! - rect[1]!) / 4);
+          for (let i = 0; i < 4; i++) rect.push(Number(await widgets.get(BigInt(widget * 7 + 2 + i))) / 1_000_000 + (i % 2 ? offset : 0));
+          // Text inputs use a two-point inset; combos extend one point around the text.
+          const combo = await widgets.get(BigInt(widget * 7 + 6)) === 1n;
+          const insetX = combo ? -1 : Math.min(2, (rect[2]! - rect[0]!) / 4), insetY = combo ? -1 : Math.min(2, (rect[3]! - rect[1]!) / 4);
           rect[0]! += insetX; rect[2]! -= insetX; rect[1]! += insetY; rect[3]! -= insetY;
           const name = ++ordinal === 1 ? "Widget" : `_${ordinal}`;
-          const prefix = encoder.encode(`<< /Type /Annot /Subtype /Widget /FT /Tx /F 4 /P ${6 + page * 2} 0 R /T (${name}) /Rect [${rect.map(formatPdfNumber).join(" ")}] /DA (0 0 0 rg /Body 8 Tf) /DR << /Font << ${fonts}>> >> /AP << /N ${number + 1} 0 R >>`);
-          const pointer = Number(await widgets.get(BigInt(widget * 6))), suffix = encoder.encode(" >>");
+          const prefix = encoder.encode(`<< /Type /Annot /Subtype /Widget /F 4 /P ${6 + page * 2} 0 R /T (${name}) /Rect [${rect.map(formatPdfNumber).join(" ")}] /DR << /Font << ${fonts}>> >> /AP << /N ${number + 1} 0 R >>`);
+          const pointer = Number(await widgets.get(BigInt(widget * 7))), suffix = encoder.encode(" >>");
           yield {objectNumber: number, generationNumber: 0, body: {
-            length: prefix.length + Number(await widgets.get(BigInt(widget * 6 + 1))) + suffix.length,
+            length: prefix.length + Number(await widgets.get(BigInt(widget * 7 + 1))) + suffix.length,
             chunks: (async function* () {yield prefix; yield* readChain(storage, pointer, signal); yield suffix;})()
           }};
           // Like Writer, supply an empty normal appearance and ask the viewer to
           // generate it from the editable value and default appearance resources.
           const appearance = encoder.encode("/Tx BMC\nEMC\n");
-          yield {...object(number + 1, cosDict({Type: cosName("XObject"), Subtype: cosName("Form"), BBox: cosArray([0, 0, rect[2]! - rect[0]!, rect[3]! - rect[1]!].map(value => cosNumber(value))), Resources: cosDict({Font: cosDict({Body: cosRef(4)})})})), stream: {length: appearance.length, chunks: (async function* () {yield appearance;})()}};
+          yield {...object(number + 1, cosDict({Type: cosName("XObject"), Subtype: cosName("Form"), BBox: cosArray([0, 0, rect[2]! - rect[0]!, rect[3]! - rect[1]!].map(value => cosNumber(value))), Resources: cosDict({Font: cosDict({Body: cosRef(4), ...Object.fromEntries([...standardFonts].map((name, index) => [name, cosRef(italicFont + 2 + index)]))})})})), stream: {length: appearance.length, chunks: (async function* () {yield appearance;})()}};
         }
       }
     }

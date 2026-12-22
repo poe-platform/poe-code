@@ -1,0 +1,77 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; recorded WASM PDF export",
+  "cases": [
+    {
+      "input": "combo.docx",
+      "sha256": "420cc4d6c92ffc386c6ff63876bf530a59e3d115b8027628f1a0d292ac549e9b",
+      "option": "default",
+      "widgets": []
+    },
+    {
+      "input": "combo.docx",
+      "sha256": "420cc4d6c92ffc386c6ff63876bf530a59e3d115b8027628f1a0d292ac549e9b",
+      "option": "forms-false",
+      "widgets": []
+    },
+    {
+      "input": "combo.docx",
+      "sha256": "420cc4d6c92ffc386c6ff63876bf530a59e3d115b8027628f1a0d292ac549e9b",
+      "option": "forms-true",
+      "widgets": [
+        {
+          "name": "Widget",
+          "label": "Recipient combo",
+          "value": "Robin",
+          "choices": [
+            "Alex",
+            "Sam",
+            "Taylor"
+          ],
+          "flags": 393216,
+          "rect": [
+            106.64900207519531,
+            71.0009765625,
+            138.05099487304688,
+            86.79901123046875
+          ]
+        }
+      ]
+    },
+    {
+      "input": "combo-selected.docx",
+      "sha256": "7098bab67388acbeea6af88bd409e12ddb688738758462109a7e322ab50c0bdd",
+      "option": "default",
+      "widgets": []
+    },
+    {
+      "input": "combo-selected.docx",
+      "sha256": "7098bab67388acbeea6af88bd409e12ddb688738758462109a7e322ab50c0bdd",
+      "option": "forms-false",
+      "widgets": []
+    },
+    {
+      "input": "combo-selected.docx",
+      "sha256": "7098bab67388acbeea6af88bd409e12ddb688738758462109a7e322ab50c0bdd",
+      "option": "forms-true",
+      "widgets": [
+        {
+          "name": "Widget",
+          "label": "Recipient combo",
+          "value": "Taylor",
+          "choices": [
+            "Alex",
+            "Sam",
+            "Taylor"
+          ],
+          "flags": 393216,
+          "rect": [
+            106.64900207519531,
+            71.0009765625,
+            140.7010040283203,
+            86.79901123046875
+          ]
+        }
+      ]
+    }
+  ]
+}

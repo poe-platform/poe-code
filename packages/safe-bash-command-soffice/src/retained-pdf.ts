@@ -3690,6 +3690,34 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await emitBookmarks(offset);
             await emitComments(offset);
             const end = Math.min(limit, portion && !portion.done ? portion.value.offset : limit, bookmark && !bookmark.done ? bookmark.value.offset : limit, comment && !comment.done ? comment.value.offset : limit, active ? active.start + active.length : style && !style.done ? style.value.start : limit);
+            if (active?.comboField && pdf.exportFormFields) {
+              // Editable combos keep current-text layout; the widget owns its appearance.
+              // Keep the original retained bytes and character formatting for layout.
+              await finishOverline();
+              await finishPatternUnderline();
+              await finishLink();
+              const script = docxScript(active.size ?? size, active.verticalAlign, active.bold ?? heading, active.italic, active.fontFamily, active.emphasis);
+              const decoder = new TextDecoder(), left = x;
+              let previous = "";
+              for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset})) {
+                signal.throwIfAborted();
+                for (const character of decoder.decode(bytes, {stream: true})) {
+                  const display = active.smallCaps ? docxDisplayUppercase(character, active.turkishCase) : character;
+                  const fontSize = script.size * (display !== character ? 0.8 : 1);
+                  x += ((bodyFit ? Math.round(docxCursorWidth(display, fontSize, active.bold ?? heading, active.italic, active.fontFamily) * 20) / 20 + docxFitSpacing(active.characterSpacing, fontSize) : docxRunWidth(display, fontSize, active.bold ?? heading, active.italic, active.fontFamily, false, active.characterSpacing))
+                    + (active.autoKerning ? runKerning(previous, display, active.bold ?? heading, active.italic, active.fontFamily) * fontSize : 0)) * (active.horizontalScale ?? 100) / 100;
+                  previous = display;
+                }
+              }
+              if (range.space) x += wordSpacing * (end - offset);
+              const ascent = docxParagraphAscent(script.size, active.bold ?? heading, active.italic, active.fontFamily);
+              const height = docxFontHeight(script.size, active.bold ?? heading, active.italic, active.fontFamily);
+              await pdf.formField(active.comboField, [left, y + ascent - height, x, y + ascent], script.size, active.bold ?? heading, active.italic, active.fontFamily);
+              paintedCharacter = ""; paintedStyle = undefined; trackedGlyphs = undefined;
+              await pdf.append(`1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
+              offset = end;
+              continue;
+            }
             let placeholderCursor: {x: number; layoutLoss: number; spacingLoss: number} | undefined;
             if (active?.placeholder) {
               // Writer always lays out prompts; ExportPlaceholders controls their paint.
@@ -3714,7 +3742,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (pdf.exportFormFields && active.placeholderField) {
                 const ascent = docxParagraphAscent(script.size, active.bold ?? heading, active.italic, active.fontFamily);
                 const height = docxFontHeight(script.size, active.bold ?? heading, active.italic, active.fontFamily);
-                await pdf.textField(active.placeholderField, [x, y + ascent - height, cursor, y + ascent]);
+                await pdf.formField(active.placeholderField, [x, y + ascent - height, cursor, y + ascent]);
               }
               if (pdf.exportFormFields || !pdf.exportPlaceholders) {
                 x = cursor;

@@ -2018,12 +2018,12 @@
           "portable": true
         },
         "safe-bash-command-docx": {
-          "version": "0.0.66",
+          "version": "0.0.68",
           "dependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
             "@poe-code/terminal-text": "npm:@poe-platform/terminal-text@0.0.12",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.24",
-            "safe-bash-docx-engine": "npm:@poe-platform/safe-bash-docx-engine@0.0.82"
+            "safe-bash-docx-engine": "npm:@poe-platform/safe-bash-docx-engine@0.0.83"
           },
           "devDependencies": {
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
@@ -2031,7 +2031,7 @@
             "@vitest/expect": "4.1.11",
             "esbuild": "0.28.1",
             "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.24",
-            "safe-bash-docx-engine": "npm:@poe-platform/safe-bash-docx-engine@0.0.82"
+            "safe-bash-docx-engine": "npm:@poe-platform/safe-bash-docx-engine@0.0.83"
           },
           "portable": true
         },
@@ -2505,7 +2505,7 @@
           }
         },
         "safe-bash-docx-engine": {
-          "version": "0.0.82",
+          "version": "0.0.83",
           "dependencies": {
             "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.2",
             "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
@@ -4924,7 +4924,7 @@
     "safe-bash-command-yq": "npm:@poe-platform/safe-bash-command-yq@0.0.44",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.660.tgz",
     "safe-bash-line-ending-engine": "npm:@poe-platform/safe-bash-line-ending-engine@0.0.54",
-    "safe-bash-docx-engine": "npm:@poe-platform/safe-bash-docx-engine@0.0.82",
+    "safe-bash-docx-engine": "npm:@poe-platform/safe-bash-docx-engine@0.0.83",
     "safe-bash-command-truncate": "npm:@poe-platform/safe-bash-command-truncate@0.0.24",
     "safe-bash-command-base64": "npm:@poe-platform/safe-bash-command-base64@0.0.17",
     "safe-bash-command-xan": "npm:@poe-platform/safe-bash-command-xan@0.0.33",
@@ -4940,7 +4940,7 @@
     "@poe-code/spreadsheet-format-html": "npm:@poe-platform/spreadsheet-format-html@0.0.39",
     "@poe-code/xlsx-ast": "npm:@poe-platform/xlsx-ast@0.0.75",
     "@poe-code/spreadsheet-format-dbf": "npm:@poe-platform/spreadsheet-format-dbf@0.0.22",
-    "safe-bash-command-docx": "npm:@poe-platform/safe-bash-command-docx@0.0.66",
+    "safe-bash-command-docx": "npm:@poe-platform/safe-bash-command-docx@0.0.68",
     "safe-bash-command-pptx": "npm:@poe-platform/safe-bash-command-pptx@0.0.30",
     "safe-bash-command-llm": "npm:@poe-platform/safe-bash-command-llm@0.0.35",
     "@noble/ciphers": "2.4.0",

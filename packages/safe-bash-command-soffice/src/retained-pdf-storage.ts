@@ -635,6 +635,7 @@ export class RetainedPdf {
   let pageLayout: string | undefined;
   let exportNamedDestinations = false;
   let magnification: unknown, zoom: unknown;
+  let convertDocumentTargets = false;
   let outputPages = pageCount, version = "1.7", copied = false;
   if (filterOptions?.trim().startsWith("{")) {
     let filter: Record<string, unknown> | undefined;
@@ -645,6 +646,8 @@ export class RetainedPdf {
       const unwrap = (key: string) => { const value = filter[key]; return value && typeof value === "object" && "value" in value ? value.value : value; };
       magnification = unwrap("Magnification");
       zoom = unwrap("Zoom");
+      const convertTargets = unwrap("ConvertOOoTargetToPDFTarget");
+      convertDocumentTargets = convertTargets === true || convertTargets === "true";
       const initialView = unwrap("InitialView");
       if (initialView === 1 || initialView === "1") pageMode = "UseOutlines";
       else if (initialView === 2 || initialView === "2") pageMode = "UseThumbs";
@@ -799,10 +802,31 @@ export class RetainedPdf {
       if (internal) {
         const target = await destinations.get({position: position + 1, size: size - 1});
         if (!target) continue;
-        const bytes = await storage.read(target.position, target.size), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-        const sourcePage = view.getFloat64(0), outputPage = selectedPages ? selectedPages.indexOf(sourcePage) : sourcePage;
-        if (outputPage < 0) continue;
-        destination = `[${6 + outputPage * 2} 0 R /XYZ ${formatPdfNumber(view.getFloat64(8))} ${formatPdfNumber(view.getFloat64(16) + (await pageGeometry(sourcePage)).offset)} null]`;
+        targetDestination = await destination(target.position);
+        if (!targetDestination) continue;
+      }
+      let extension = -1;
+      if (convertDocumentTargets && !internal) {
+        // Find the path suffix in bounded reads, leaving the authority,
+        // query and fragment untouched. Replacement has the same byte size.
+        let pathEnd = size, schemeEnd = -1, lastSlash = -1, authority = false;
+        for (let at = 0; at < pathEnd; at += 4096) {
+          signal.throwIfAborted();
+          const bytes = await storage.read(position + at, Math.min(4096, pathEnd - at));
+          for (let i = 0; i < bytes.length; i++) {
+            const offset = at + i, byte = bytes[i];
+            if (byte === 63 || byte === 35) {pathEnd = offset; break;}
+            if (byte === 58 && lastSlash < 0) schemeEnd = offset;
+            if (byte === 47) {
+              authority = lastSlash === offset - 1 && offset === schemeEnd + 2;
+              lastSlash = offset;
+            }
+          }
+        }
+        if (!authority && pathEnd >= 4) {
+          const suffix = new TextDecoder().decode(await storage.read(position + pathEnd - 4, 4)).toLowerCase();
+          if (suffix === ".odt" || suffix === ".odm") extension = pathEnd - 3;
+        }
       }
       async function* body() {
         const rect: number[] = [];
@@ -816,7 +840,12 @@ export class RetainedPdf {
           const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
           for (let at = 0; at < size; at += 4096) {
             signal.throwIfAborted();
-            const value = decoder.decode(await storage.read(position + at, Math.min(4096, size - at)), {stream: at + 4096 < size});
+            let bytes = await storage.read(position + at, Math.min(4096, size - at));
+            if (extension >= 0 && at < extension + 3 && at + bytes.length > extension) {
+              bytes = bytes.slice();
+              for (let i = Math.max(at, extension); i < Math.min(at + bytes.length, extension + 3); i++) bytes[i - at] = "pdf".charCodeAt(i - extension);
+            }
+            const value = decoder.decode(bytes, {stream: at + 4096 < size});
             let hex = "";
             for (let i = 0; i < value.length; i++) hex += value.charCodeAt(i).toString(16).padStart(4, "0");
             yield encoder.encode(hex);

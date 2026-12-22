@@ -1,1 +1,1 @@
-export { openRealFuseFileSystem as openDefaultFileSystem } from "@poe-platform/safe-fs/fs/real";
+export { createNodeHost as openDefaultFileSystem } from "./node-host.js";

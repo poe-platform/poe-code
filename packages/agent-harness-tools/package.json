@@ -9,6 +9,13 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./node-host": {
+      "types": "./dist/node-host.d.ts",
+      "browser": null,
+      "workerd": null,
+      "worker": null,
+      "import": "./dist/node-host.js"
     }
   },
   "scripts": {

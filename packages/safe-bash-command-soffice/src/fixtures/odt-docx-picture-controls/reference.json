@@ -1,0 +1,105 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "archiveSha256": "066167408e9939c7c51da9fcb3c742f18b284019a6ec8fa5838b4cc6e20aa127",
+  "cases": [
+    {
+      "name": "plain-one",
+      "sha256": "1542a26919b1948a52af05961e645ab51a9deed6d0165894805c8f68b46accfe",
+      "controls": [],
+      "images": [
+        {
+          "size": [
+            48,
+            32
+          ],
+          "rgbSHA256": "5d57e0c29a4a4872abe29bae5d32e3cbedeb05f2110a579ec63cd0fd58721d2a",
+          "fileSHA256": "bd0921cb6500cd374c73cc6e04f9d8ec7e81edfa2b20fd4aa66530f6377d5e5d"
+        }
+      ]
+    },
+    {
+      "name": "picture-one",
+      "sha256": "d5960c53118754a8ddbfb317b3f62cc470eb4ff64fa280efe21a83f562693227",
+      "controls": [
+        {
+          "alias": "Recipient picture 1",
+          "tag": "picture-tag",
+          "id": "12345",
+          "picture": true,
+          "images": 1
+        }
+      ],
+      "images": [
+        {
+          "size": [
+            48,
+            32
+          ],
+          "rgbSHA256": "5d57e0c29a4a4872abe29bae5d32e3cbedeb05f2110a579ec63cd0fd58721d2a",
+          "fileSHA256": "bd0921cb6500cd374c73cc6e04f9d8ec7e81edfa2b20fd4aa66530f6377d5e5d"
+        }
+      ]
+    },
+    {
+      "name": "plain-pair",
+      "sha256": "032d9d6e7111ba0d3200c7bfb7b56ed8102b505fe5b2172ef241cc39f7b6c1c4",
+      "controls": [],
+      "images": [
+        {
+          "size": [
+            48,
+            32
+          ],
+          "rgbSHA256": "5d57e0c29a4a4872abe29bae5d32e3cbedeb05f2110a579ec63cd0fd58721d2a",
+          "fileSHA256": "bd0921cb6500cd374c73cc6e04f9d8ec7e81edfa2b20fd4aa66530f6377d5e5d"
+        },
+        {
+          "size": [
+            48,
+            32
+          ],
+          "rgbSHA256": "ac85cc34df99aada665cd3e4520e343e6a16008097c8270d1437700fe5362beb",
+          "fileSHA256": "2cb2312e253f2b0b3aa046abe1050190e2e143f64bae72dab3a6fcb02ca6dbac"
+        }
+      ]
+    },
+    {
+      "name": "picture-pair",
+      "sha256": "a539ea6d6d30d00e3e040726b1c47bb16865a8618dcb60e9d58c44f881f529f1",
+      "controls": [
+        {
+          "alias": "Recipient picture 1",
+          "tag": "picture-tag",
+          "id": "12345",
+          "picture": true,
+          "images": 1
+        },
+        {
+          "alias": "Recipient picture 2",
+          "tag": "picture-tag",
+          "id": "12346",
+          "picture": true,
+          "images": 1
+        }
+      ],
+      "images": [
+        {
+          "size": [
+            48,
+            32
+          ],
+          "rgbSHA256": "5d57e0c29a4a4872abe29bae5d32e3cbedeb05f2110a579ec63cd0fd58721d2a",
+          "fileSHA256": "bd0921cb6500cd374c73cc6e04f9d8ec7e81edfa2b20fd4aa66530f6377d5e5d"
+        },
+        {
+          "size": [
+            48,
+            32
+          ],
+          "rgbSHA256": "ac85cc34df99aada665cd3e4520e343e6a16008097c8270d1437700fe5362beb",
+          "fileSHA256": "2cb2312e253f2b0b3aa046abe1050190e2e143f64bae72dab3a6fcb02ca6dbac"
+        }
+      ]
+    }
+  ]
+}

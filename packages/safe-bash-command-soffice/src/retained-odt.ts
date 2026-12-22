@@ -563,7 +563,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     let pictureLink = "";
     let sequenceField: number | undefined, sequenceBookmark: number | undefined, inputField: number | undefined;
     let insertion: SofficeSnapshot | undefined;
-    let controls: IntegerTable | undefined, controlDepth = 0;
+    let controlDepth = 0;
     for (;;) {
       signal.throwIfAborted();
       const next = await tokens.next();
@@ -987,7 +987,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         await runProperties(token.range.start); await markup('<w:fldChar w:fldCharType="end"/></w:r>');
         collapseSpace = false;
       } else if (token.kind === "start-name" && await name(token) === "loext:content-control") {
-        let attribute = "", empty = false, plain = false, date = false, checkbox = false, checked = false, otherKind = false, dropdown = false, combo = false;
+        let attribute = "", empty = false, plain = false, date = false, checkbox = false, checked = false, picture = false, dropdown = false, combo = false;
         let checkedState = 0x2612, uncheckedState = 0x2610;
         const metadata: Partial<Record<"alias" | "tag" | "id" | "current-date" | "date-format" | "date-rfc-language-tag", SofficeSnapshot>> = {};
         for (;;) {
@@ -1005,15 +1005,13 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
             if (part.range.length <= 32) for await (const bytes of xml.value(part.range, true)) value += decoder.decode(bytes);
             if (attribute === "loext:plain-text") plain = value === "true" || value === "1";
             else if (attribute === "loext:date") date = value === "true" || value === "1";
+            else if (attribute === "loext:picture") picture = value === "true" || value === "1";
             else if (attribute === "loext:checkbox") checkbox = value === "true" || value === "1";
             else if (attribute === "loext:checked") checked = value === "true" || value === "1";
             else if (attribute === "loext:checked-state") checkedState = value.codePointAt(0) ?? checkedState;
             else if (attribute === "loext:unchecked-state") uncheckedState = value.codePointAt(0) ?? uncheckedState;
-            else {
-              if (attribute === "loext:dropdown") dropdown = value === "true" || value === "1";
-              if (attribute === "loext:combobox") combo = value === "true" || value === "1";
-              otherKind ||= value === "true" || value === "1";
-            }
+            else if (attribute === "loext:dropdown") dropdown = value === "true" || value === "1";
+            else if (attribute === "loext:combobox") combo = value === "true" || value === "1";
           }
         }
         if (dropdown || combo) {
@@ -1048,33 +1046,27 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           collapseSpace = false;
           continue;
         }
-        if (!otherKind) {
-          await markup("<w:sdt><w:sdtPr>");
-          for (const key of ["alias", "tag", "id"] as const) if (metadata[key]) {
-            await markup(`<w:${key} w:val="`); await add(await escaped(metadata[key], true)); await markup('"/>');
+        await markup("<w:sdt><w:sdtPr>");
+        for (const key of ["alias", "tag", "id"] as const) if (metadata[key]) {
+          await markup(`<w:${key} w:val="`); await add(await escaped(metadata[key], true)); await markup('"/>');
+        }
+        if (checkbox) {
+          await markup(`<w14:checkbox xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"><w14:checked w14:val="${Number(checked)}"/><w14:checkedState w14:val="${checkedState.toString(16).toUpperCase()}"/><w14:uncheckedState w14:val="${uncheckedState.toString(16).toUpperCase()}"/></w14:checkbox>`);
+        } else if (date) {
+          await markup("<w:date");
+          if (metadata["current-date"]) { await markup(' w:fullDate="'); await add(await escaped(metadata["current-date"], true)); await markup('"'); }
+          await markup(">");
+          for (const [key, element] of [["date-format", "dateFormat"], ["date-rfc-language-tag", "lid"]] as const) if (metadata[key]) {
+            await markup(`<w:${element} w:val="`); await add(await escaped(metadata[key], true)); await markup('"/>');
           }
-          if (checkbox) {
-            await markup(`<w14:checkbox xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"><w14:checked w14:val="${Number(checked)}"/><w14:checkedState w14:val="${checkedState.toString(16).toUpperCase()}"/><w14:uncheckedState w14:val="${uncheckedState.toString(16).toUpperCase()}"/></w14:checkbox>`);
-          } else if (date) {
-            await markup("<w:date");
-            if (metadata["current-date"]) { await markup(' w:fullDate="'); await add(await escaped(metadata["current-date"], true)); await markup('"'); }
-            await markup(">");
-            for (const [key, element] of [["date-format", "dateFormat"], ["date-rfc-language-tag", "lid"]] as const) if (metadata[key]) {
-              await markup(`<w:${element} w:val="`); await add(await escaped(metadata[key], true)); await markup('"/>');
-            }
-            await markup("</w:date>");
-          } else if (plain) await markup("<w:text/>");
-          await markup("</w:sdtPr><w:sdtContent>");
-          if (empty) await markup("</w:sdtContent></w:sdt>");
-        }
-        // Store nesting in retained storage; text, styling and whitespace keep
-        // flowing through the same run writer on either side of the wrapper.
-        if (!empty) {
-          controls ??= new IntegerTable(storage);
-          await controls.set(BigInt(controlDepth++), otherKind ? 0n : 1n);
-        }
+          await markup("</w:date>");
+        } else if (picture) await markup("<w:picture/>");
+        else if (plain) await markup("<w:text/>");
+        await markup("</w:sdtPr><w:sdtContent>");
+        if (empty) await markup("</w:sdtContent></w:sdt>");
+        else controlDepth++;
       } else if (token.kind === "end-name" && await name(token) === "loext:content-control") {
-        if (controlDepth && await controls!.get(BigInt(--controlDepth))) await markup("</w:sdtContent></w:sdt>");
+        if (controlDepth) { controlDepth--; await markup("</w:sdtContent></w:sdt>"); }
       } else if (dropdownItems && token.kind === "start-name" && await name(token) === "loext:list-item") {
         let attribute = "";
         const item: Partial<Record<"display-text" | "value", SofficeSnapshot>> = {};

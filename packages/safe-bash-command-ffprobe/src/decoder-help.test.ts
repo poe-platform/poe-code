@@ -67,9 +67,9 @@ it("only describes decoders advertised by a demuxing plugin", () => {
     }
   }
   for (const plugins of [[], astPlugins.map(plugin => ({ ...plugin, canDemux: false }))]) {
-    assert.equal(formatIntrospectionOutput("-h", plugins, "ffprobe", "decoder=pcm_s16le"), "Unknown decoder 'pcm_s16le'.\n");
+    assert.equal(formatIntrospectionOutput("-h", plugins, "ffprobe", "decoder=pcm_s16le"), "Codec 'pcm_s16le' is not recognized by FFmpeg.\n");
   }
-  assert.equal(formatIntrospectionOutput("-h", astPlugins, "ffprobe", "decoder=missing"), "Unknown decoder 'missing'.\n");
+  assert.equal(formatIntrospectionOutput("-h", astPlugins, "ffprobe", "decoder=missing"), "Codec 'missing' is not recognized by FFmpeg.\n");
   assert.equal(formatIntrospectionOutput("-decoders", astPlugins, "ffprobe", "decoder=pcm_s16le"),
     formatIntrospectionOutput("-decoders", astPlugins, "ffprobe"));
 });

@@ -19,7 +19,8 @@ export async function haldclut(
     else if (key === "ts_sync_mode" && ["default", "nearest", "0", "1"].includes(value)) nearest = value === "nearest" || value === "1";
     else throw new Error(`haldclut: unsupported option ${part}`);
   }
-  if (!["nearest", "0"].includes(interpolation)) throw new Error("haldclut: only nearest interpolation is supported");
+  if (!["nearest", "0", "trilinear", "1"].includes(interpolation)) throw new Error("haldclut: unsupported interpolation");
+  const trilinear = interpolation === "trilinear" || interpolation === "1";
   repeatLast &&= eofAction !== "pass" && eofAction !== "2";
   shortest ||= repeatLast && (eofAction === "endall" || eofAction === "1");
   if (main.length && !reference.length) throw new Error("haldclut: requires a CLUT frame");
@@ -54,7 +55,7 @@ export async function haldclut(
         throw new Error("haldclut: expected a square Hald CLUT with a cubed side length");
       }
       if (frame.data.length !== frame.width * frame.height * 4) throw new Error("haldclut: invalid RGBA frame");
-      const size = level * level, scale = (size - 1) / 255;
+      const size = level * level, scale = Math.fround(1 / 255);
       budget.recordFrame(frame.width, frame.height);
       retainedBytes += frame.data.length + 136;
       budget.allocateMemory(frame.data.length + 136);
@@ -63,15 +64,35 @@ export async function haldclut(
         await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
         const end = Math.min(start + 4096, frame.width * frame.height);
         for (let pixel = start; pixel < end; pixel++) {
+          budget.checkCpu(); signal?.throwIfAborted();
           const offset = pixel * 4;
           // Hald stores the RGB cube with red advancing fastest, then green, then blue.
-          const r = Math.round(frame.data[offset]! * scale);
-          const g = Math.round(frame.data[offset + 1]! * scale);
-          const b = Math.round(frame.data[offset + 2]! * scale);
+          const red = Math.min(size - 1, Math.fround(Math.fround(frame.data[offset]! * scale) * (size - 1)));
+          const green = Math.min(size - 1, Math.fround(Math.fround(frame.data[offset + 1]! * scale) * (size - 1)));
+          const blue = Math.min(size - 1, Math.fround(Math.fround(frame.data[offset + 2]! * scale) * (size - 1)));
+          const r = trilinear ? Math.floor(red) : Math.round(red);
+          const g = trilinear ? Math.floor(green) : Math.round(green);
+          const b = trilinear ? Math.floor(blue) : Math.round(blue);
           const lookup = (r + size * (g + size * b)) * 4;
-          data[offset] = clut.data[lookup]!;
-          data[offset + 1] = clut.data[lookup + 1]!;
-          data[offset + 2] = clut.data[lookup + 2]!;
+          if (trilinear) {
+            const dr = r < size - 1 ? 4 : 0;
+            const dg = g < size - 1 ? size * 4 : 0;
+            const db = b < size - 1 ? size * size * 4 : 0;
+            for (let channel = 0; channel < 3; channel++) {
+              const i = lookup + channel;
+              // Normalize each corner and blend red, green, then blue with FFmpeg's float32 arithmetic.
+              const c00 = mix(Math.fround(clut.data[i]! / 255), Math.fround(clut.data[i + dr]! / 255), red - r);
+              const c10 = mix(Math.fround(clut.data[i + dg]! / 255), Math.fround(clut.data[i + dg + dr]! / 255), red - r);
+              const c01 = mix(Math.fround(clut.data[i + db]! / 255), Math.fround(clut.data[i + db + dr]! / 255), red - r);
+              const c11 = mix(Math.fround(clut.data[i + db + dg]! / 255), Math.fround(clut.data[i + db + dg + dr]! / 255), red - r);
+              const value = mix(mix(c00, c10, green - g), mix(c01, c11, green - g), blue - b);
+              data[offset + channel] = Math.max(0, Math.min(255, Math.trunc(Math.fround(value * 255))));
+            }
+          } else {
+            data[offset] = clut.data[lookup]!;
+            data[offset + 1] = clut.data[lookup + 1]!;
+            data[offset + 2] = clut.data[lookup + 2]!;
+          }
           data[offset + 3] = frame.data[offset + 3]!;
         }
       }
@@ -82,4 +103,8 @@ export async function haldclut(
     retainedBytes = 0;
     return output;
   } finally { budget.releaseMemory(retainedBytes); }
+}
+
+function mix(a: number, b: number, fraction: number): number {
+  return Math.fround(a + Math.fround(Math.fround(b - a) * fraction));
 }

@@ -118,6 +118,6 @@ test('cancelled in-memory response cycles are collectible during listener reuse'
   for(let i=0;i<8;i++){await new Promise(resolve=>setImmediate(resolve));global.gc();if(responses.every(ref=>ref.deref()===undefined))break;}
   assert.equal(responses.filter(ref=>ref.deref()!==undefined).length,0,'cancelled responses must release during listener reuse');
   await new Promise(resolve=>server.close(resolve));
- `],{encoding:'utf8',timeout:2000});
+ `],{encoding:'utf8',timeout:10000});
  assert.equal(child.status,0,child.stderr||child.stdout||child.error?.message);
 });

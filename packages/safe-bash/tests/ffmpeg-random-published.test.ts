@@ -34,8 +34,13 @@ test("bundled ffmpeg random preserves every gray frame with native seeded order"
   }
 });
 
-for (const [seed, order] of [[2, [3, 4, 5, 2, 1, 0]], [3, [3, 0, 4, 2, 1, 5]]] as const) {
-  test(`bundled random honors seed ${seed} when draining four YUV444P frames`, async t => {
+for (const [seed, capacity, order] of [
+  [2, 4, [3, 4, 5, 2, 1, 0]],
+  [3, 4, [3, 0, 4, 2, 1, 5]],
+  [4, 2, [1, 0, 2, 4, 5, 3]],
+  [4, 5, [3, 4, 5, 2, 1, 0]]
+] as const) {
+  test(`bundled random honors seed ${seed} with YUV444P capacity ${capacity}`, async t => {
     const size = 8 * 8 * 3;
     const input = Buffer.from(Array.from({ length: size * 6 }, (_, i) => (i * 43 + Math.floor(i / size) * 17) % 256));
     // Recorded FFmpeg 7.0.2 order; compare complete frames, including both chroma planes.
@@ -46,7 +51,7 @@ for (const [seed, order] of [[2, [3, 4, 5, 2, 1, 0]], [3, [3, 0, 4, 2, 1, 5]]] a
     let stderr = "", reserved = 0, checks = 0;
     const result = await createFfmpegCommand().execute({
       command: "ffmpeg", args: ["-v", "error", "-f", "rawvideo", "-pixel_format", "yuv444p",
-        "-video_size", "8x8", "-framerate", "4", "-i", "/in", "-vf", `random=frames=4:seed=${seed}`,
+        "-video_size", "8x8", "-framerate", "4", "-i", "/in", "-vf", `random=frames=${capacity}:seed=${seed}`,
         "-fps_mode", "passthrough", "-pix_fmt", "yuv444p", "-f", "rawvideo", "/out"],
       fs, cwd: "/", env: {}, signal: AbortSignal.timeout(10000),
       stdin: (async function* () {})(), stdout: { async write() {} },

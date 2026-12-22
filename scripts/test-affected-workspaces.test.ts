@@ -41,7 +41,7 @@ describe("change-based unit scope", () => {
     const plan = createWorkspaceTestPlan(root);
     const full = packageChecks(plan, null);
     const groups = [...full.packages, ...full.safe];
-    const expected = [".", ...plan.workspaces.filter(workspace => workspace.manifest.scripts?.["test:unit"] && workspace.name !== "@poe-platform/safe-bash").map(workspace => workspace.name)];
+    const expected = [".", ...plan.workspaces.filter(workspace => workspace.manifest.scripts?.["test:unit"] && !["@poe-platform/safe-bash", "@poe-code/safe-bash-rust"].includes(workspace.name)).map(workspace => workspace.name)];
     expect(groups.flatMap(group => group.workspaces).sort()).toEqual(expected.sort());
     expect(groups.length).toBeLessThanOrEqual(17);
     expect(groups.find(group => group.workspaces.includes("."))?.workspaces).toEqual(["."]);

@@ -232,6 +232,7 @@ on:
       - "!packages/safe-bash-presentation-engine/**"
       - "!packages/safe-bash-query-engine/**"
       - "!packages/safe-bash-regex-engine/**"
+      - "!packages/safe-bash-rust/**"
       - "!packages/safe-bash-search-engine/**"
       - "!packages/safe-bash-sqlite-engine/**"
       - "!packages/safe-bash-svg-engine/**"

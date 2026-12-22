@@ -206,7 +206,7 @@ jobs:
     needs:
       - plan
       - build
-    # Rust and Playground source checks belong to repository CI. The root package
+    # Playground source checks belong to repository CI. The root package
     # consumes published Safe runtimes, verified through its installed tarball.
     if: ${{ github.workflow == 'Package CI' && !inputs.build_only && needs.plan.outputs.safe != '[]' }}
     strategy:

@@ -18,6 +18,8 @@ export function packageChecks(plan, files, { rootOnly = false } = {}) {
   if (!selected || selected.has(".")) groups.packages.push({ workspace: "." });
   let bash = false;
   for (const workspace of workspaces) {
+    // Keep the private Safe Bash Rust runtime's checks local.
+    if (workspace.name === "@poe-code/safe-bash-rust") continue;
     if (selected && !selected.has(workspace.name)) continue;
     if (!workspace.manifest.scripts?.["test:unit"]) continue;
     if (workspace.name === "@poe-platform/safe-bash") { bash = true; continue; }

@@ -1,0 +1,245 @@
+[
+  {
+    "name": "odt-text-frames-no-frame",
+    "spans": [
+      {
+        "text": "BEFORE AFTER",
+        "x": 54.1,
+        "y": 70.9,
+        "size": 18.0,
+        "color": 2236962
+      },
+      {
+        "text": "BODY SECOND",
+        "x": 54.1,
+        "y": 91.6,
+        "size": 18.0,
+        "color": 2236962
+      }
+    ]
+  },
+  {
+    "name": "odt-text-frames-body-text",
+    "spans": [
+      {
+        "text": "BEFORE AFTER",
+        "x": 54.1,
+        "y": 70.9,
+        "size": 18.0,
+        "color": 2236962
+      },
+      {
+        "text": "BODY SECOND",
+        "x": 54.1,
+        "y": 91.6,
+        "size": 18.0,
+        "color": 2236962
+      },
+      {
+        "text": "BOX FIRST",
+        "x": 54.1,
+        "y": 106.65,
+        "size": 12.0,
+        "color": 26316
+      },
+      {
+        "text": "BOX SECOND",
+        "x": 54.1,
+        "y": 120.45,
+        "size": 12.0,
+        "color": 26316
+      }
+    ]
+  },
+  {
+    "name": "odt-text-frames-page-single",
+    "spans": [
+      {
+        "text": "BEFORE  AFTER",
+        "x": 54.1,
+        "y": 70.9,
+        "size": 18.0,
+        "color": 2236962
+      },
+      {
+        "text": "BODY SECOND",
+        "x": 54.1,
+        "y": 91.6,
+        "size": 18.0,
+        "color": 2236962
+      },
+      {
+        "text": "BOX FIRST",
+        "x": 180.0,
+        "y": 155.25,
+        "size": 12.0,
+        "color": 26316
+      }
+    ]
+  },
+  {
+    "name": "odt-text-frames-page-double",
+    "spans": [
+      {
+        "text": "BEFORE  AFTER",
+        "x": 54.1,
+        "y": 70.9,
+        "size": 18.0,
+        "color": 2236962
+      },
+      {
+        "text": "BODY SECOND",
+        "x": 54.1,
+        "y": 91.6,
+        "size": 18.0,
+        "color": 2236962
+      },
+      {
+        "text": "BOX FIRST",
+        "x": 180.0,
+        "y": 155.25,
+        "size": 12.0,
+        "color": 26316
+      },
+      {
+        "text": "BOX SECOND",
+        "x": 180.0,
+        "y": 169.05,
+        "size": 12.0,
+        "color": 26316
+      }
+    ]
+  },
+  {
+    "name": "odt-text-frames-paragraph-single",
+    "spans": [
+      {
+        "text": "BEFORE  AFTER",
+        "x": 54.1,
+        "y": 70.9,
+        "size": 18.0,
+        "color": 2236962
+      },
+      {
+        "text": "BODY SECOND",
+        "x": 54.1,
+        "y": 91.6,
+        "size": 18.0,
+        "color": 2236962
+      },
+      {
+        "text": "BOX FIRST",
+        "x": 180.0,
+        "y": 155.25,
+        "size": 12.0,
+        "color": 26316
+      }
+    ]
+  },
+  {
+    "name": "odt-text-frames-paragraph-double",
+    "spans": [
+      {
+        "text": "BEFORE  AFTER",
+        "x": 54.1,
+        "y": 70.9,
+        "size": 18.0,
+        "color": 2236962
+      },
+      {
+        "text": "BODY SECOND",
+        "x": 54.1,
+        "y": 91.6,
+        "size": 18.0,
+        "color": 2236962
+      },
+      {
+        "text": "BOX FIRST",
+        "x": 180.0,
+        "y": 155.25,
+        "size": 12.0,
+        "color": 26316
+      },
+      {
+        "text": "BOX SECOND",
+        "x": 180.0,
+        "y": 169.05,
+        "size": 12.0,
+        "color": 26316
+      }
+    ]
+  },
+  {
+    "name": "odt-text-frames-inline-single",
+    "spans": [
+      {
+        "text": "BEFORE ",
+        "x": 54.1,
+        "y": 70.9,
+        "size": 18.0,
+        "color": 2236962
+      },
+      {
+        "text": " AFTER",
+        "x": 349.15,
+        "y": 70.9,
+        "size": 18.0,
+        "color": 2236962
+      },
+      {
+        "text": "BODY SECOND",
+        "x": 54.1,
+        "y": 177.85,
+        "size": 18.0,
+        "color": 2236962
+      },
+      {
+        "text": "BOX FIRST",
+        "x": 133.0,
+        "y": 82.15,
+        "size": 12.0,
+        "color": 26316
+      }
+    ]
+  },
+  {
+    "name": "odt-text-frames-inline-double",
+    "spans": [
+      {
+        "text": "BEFORE ",
+        "x": 54.1,
+        "y": 70.9,
+        "size": 18.0,
+        "color": 2236962
+      },
+      {
+        "text": " AFTER",
+        "x": 349.15,
+        "y": 70.9,
+        "size": 18.0,
+        "color": 2236962
+      },
+      {
+        "text": "BODY SECOND",
+        "x": 54.1,
+        "y": 177.85,
+        "size": 18.0,
+        "color": 2236962
+      },
+      {
+        "text": "BOX FIRST",
+        "x": 133.0,
+        "y": 82.15,
+        "size": 12.0,
+        "color": 26316
+      },
+      {
+        "text": "BOX SECOND",
+        "x": 133.0,
+        "y": 95.95,
+        "size": 12.0,
+        "color": 26316
+      }
+    ]
+  }
+]

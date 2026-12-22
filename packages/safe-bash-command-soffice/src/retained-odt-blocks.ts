@@ -382,7 +382,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
     }
   }
-  let textFrame: {x: number; y: number; width: number; height: number; first: boolean; rotation: number; verticalAlign?: string | undefined} | undefined;
+  let textFrame: {x: number; y: number; width: number; height: number; first: boolean; rotation: number; writer?: boolean | undefined; anchor?: number | undefined; verticalAlign?: string | undefined} | undefined;
   let tableFrame: typeof textFrame;
   let frameTextColor: bigint | undefined;
   let firstParagraph: number | undefined, lastParagraph: number | undefined;
@@ -477,7 +477,11 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       if ((cell || inline) && token.kind === "start-name" && await index.name(token.range) === "frame") {
         for await (const image of index.elements(at, end, ["frame"], true)) {
           if (cell) await frame(image, false, trim < 0 ? 0 : length - trim);
-          else if (["page", "paragraph"].includes(await attribute(image, "anchor-type") ?? "")) { at = image.end; break; }
+          else if (["page", "paragraph"].includes(await attribute(image, "anchor-type") ?? "")) {
+            // A text frame separates the authored blanks on either side of its anchor.
+            if (!(await index.elements(image.open + 1, image.end, ["text-box"], true).next()).done) { terminalSpace = false; rawSpace = false; }
+            at = image.end; break;
+          }
           else if (await frame(image, false, undefined, {formats, offset: length, uri, size, bold, italic, family: await families.get(BigInt(at))})) {
             const bytes = new TextEncoder().encode("\ufffc");
             await runs.add({position: await storage.append(bytes), size: bytes.length});
@@ -1058,7 +1062,20 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   };
   const frame = async (element: OfficeElement, continues = false, cellTextOffset?: number, inline?: {formats: RetainedSpans; offset: number; uri: SofficeSnapshot | undefined; size: number | undefined; bold: boolean | undefined; italic: boolean | undefined; family: bigint | undefined}) => {
     for await (const image of index.elements(element.open + 1, element.end, ["image", "text-box"], true)) {
-      if (await index.name(image.name) === "text-box") continue;
+      if (await index.name(image.name) === "text-box") {
+        if (presentation || !inline || await attribute(element, "anchor-type") !== "as-char") continue;
+        const width = odtLength(await attribute(element, "width")), height = odtLength(await attribute(element, "height"));
+        if (width <= 0 || height <= 0) throw new Error("Invalid ODT text frame dimensions");
+        const payload = new TextEncoder().encode(JSON.stringify({textFrame: {id: element.first, width, height}}));
+        const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
+        view.setFloat64(0, inline.offset); view.setFloat64(8, 3);
+        view.setFloat64(16, Number(inline.bold ?? false)); view.setFloat64(24, Number(inline.italic ?? false));
+        view.setFloat64(72, inline.size ?? bodyFontSize); bytes[89] = Number(inline.family ?? 0n);
+        view.setFloat64(48, await storage.append(payload)); view.setFloat64(56, payload.length);
+        bytes[118] = 2;
+        await inline.formats.add({position: await storage.append(bytes), size: bytes.length});
+        return true;
+      }
       const path = odtImagePath(await attribute(image, "href", 4096));
       const bytes = new TextEncoder().encode(path), position = await storage.append(bytes);
       const resource = await resources.get({position, size: bytes.length});
@@ -1454,7 +1471,8 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       const token = await index.token(at);
       if (token.kind === "start-name" && ["frame", "annotation"].includes(await index.name(token.range))) {
         for await (const child of index.elements(at, element.end, ["frame", "annotation"], true)) {
-          if (await index.name(child.name) === "frame" && ["char", "paragraph"].includes(await attribute(child, "anchor-type") ?? "")) inlinePictures = true;
+          if (await index.name(child.name) === "frame" && (["char", "paragraph"].includes(await attribute(child, "anchor-type") ?? "")
+            || !(await index.elements(child.open + 1, child.end, ["text-box"], true).next()).done)) inlinePictures = true;
           at = child.end; break;
         }
       } else if (token.kind === "text" || token.kind === "cdata") {
@@ -1509,6 +1527,33 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
           const bits = BigInt(Math.round((resolved.size ?? bodyFontSize) * 2)) << 5n | (resolved.bold ? 2n : 0n) | (resolved.italic ? 4n : 0n) | (blocks.authoredOdtTabStops && resolved.rtfBold ? 8n : 0n) | (blocks.authoredOdtTabStops && resolved.rtfItalic ? 16n : 0n);
           await blocks.setParagraphFont(firstParagraph, lastParagraph + 1, bits, resolved.face ?? {position: 0, size: 0});
         }
+      }
+    }
+    if (!presentation) for await (const drawing of index.elements(element.open + 1, element.end, ["frame", "annotation"], true)) {
+      if (await index.name(drawing.name) !== "frame") continue;
+      for await (const box of index.elements(drawing.open + 1, drawing.end, ["text-box"], true)) {
+        const inline = await attribute(drawing, "anchor-type") === "as-char";
+        const padding = await margins(await attribute(drawing, "style-name", 4096), "padding");
+        textFrame = {writer: true, anchor: inline ? drawing.first : undefined,
+          x: (inline ? 0 : odtLength(await attribute(drawing, "x") ?? "0pt")) + (padding.left ?? 0),
+          y: (inline ? 0 : odtLength(await attribute(drawing, "y") ?? "0pt")) + (padding.top ?? 0),
+          width: odtLength(await attribute(drawing, "width")) - (padding.left ?? 0) - (padding.right ?? 0),
+          height: odtLength(await attribute(drawing, "height")) - (padding.top ?? 0) - (padding.bottom ?? 0), first: true, rotation: 0};
+        if (textFrame.width <= 0 || textFrame.height <= 0) throw new Error("Invalid ODT text frame dimensions");
+        inlinePictures = false;
+        for await (const child of lists(box.open + 1, box.end, true)) {
+          const tag = await index.name(child.name);
+          if (tag !== "p" && tag !== "h") continue;
+          firstParagraph = lastParagraph = undefined;
+          const first = blocks.snapshot().count;
+          await paragraph(child.open + 1, child.end, tag === "h", child, await paragraphProperties(child));
+          const {before, after, lineSpacing} = await spacing(child);
+          if (blocks.snapshot().count > first) {
+            await blocks.setParagraphSpacing(first, blocks.snapshot().count - 1, before ?? 0, after ?? 0);
+            await blocks.setLineSpacing(first, blocks.snapshot().count, lineSpacing);
+          }
+        }
+        textFrame = undefined;
       }
     }
   }

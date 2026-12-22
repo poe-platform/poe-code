@@ -4,6 +4,7 @@ import { deflateSync, inflateSync } from "node:zlib";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
 import fixtures from "./fixtures/ffmpeg-interleave.json" with { type: "json" };
+import longestFixtures from "./fixtures/ffmpeg-interleave-longest.json" with { type: "json" };
 
 // Recorded FFmpeg 7.0.2 outputs use equal timestamps on both inputs.
 // Reversing the pads must also reverse each pair of output frames.
@@ -13,7 +14,8 @@ const reversed = Buffer.concat(Array.from({ length: recorded.length / 256 }, (_,
   const source = index ^ 1;
   return recorded.subarray(source * 256, (source + 1) * 256);
 }));
-const cases = [...fixtures, {
+// Unequal lengths and rates: drain every input, breaking timestamp ties by pad order.
+const cases = [...fixtures, ...longestFixtures, {
   ...first, name: "interleave/reversed-input-pads",
   args: first.args.map(arg => arg === "[0:v][1:v]interleave=nb_inputs=2[v]" ? "[1:v][0:v]interleave=nb_inputs=2[v]" : arg),
   expected: deflateSync(reversed).toString("base64")
@@ -48,18 +50,19 @@ for (const fixture of cases) {
   });
 }
 
-for (const limits of [{ maxInputBytes: 100 }, { maxFileBytes: 100 }, { maxOperations: 1 }]) {
+for (const limits of [{ maxInputBytes: 100 }, { maxFileBytes: 100 }, { maxOutputBytes: 100 }, { maxOperations: 1 }]) {
   test(`bundled interleave enforces ${Object.keys(limits)[0]}`, async t => {
     const fs = createMemoryFuseFileSystem();
     t.after(() => fs.destroy());
-    const fixture = fixtures[0]!;
+    const fixture = longestFixtures[2]!;
     for (const [path, input] of Object.entries(fixture.files)) {
       await writeFuseFile(fs, `/${path}`, inflateSync(Buffer.from(input, "base64")));
     }
     let stderr = "";
     let reserved = 0;
     const result = await createFfmpegCommand({ limits }).execute({
-      command: "ffmpeg", args: fixture.args, fs, cwd: "/", env: {},
+      command: "ffmpeg", args: limits.maxOutputBytes === undefined ? fixture.args : [...fixture.args.slice(0, -1), "pipe:1"],
+      fs, cwd: "/", env: {},
       signal: AbortSignal.timeout(10000), stdin: (async function* () {})(),
       stdout: { async write() {} },
       stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
@@ -93,7 +96,7 @@ for (const stop of ["cancel", "budget"]) {
   test(`bundled interleave stops active processing on ${stop} and releases memory`, async t => {
     const fs = createMemoryFuseFileSystem();
     t.after(() => fs.destroy());
-    const fixture = fixtures[0]!;
+    const fixture = longestFixtures[2]!;
     for (const [path, input] of Object.entries(fixture.files)) {
       await writeFuseFile(fs, `/${path}`, inflateSync(Buffer.from(input, "base64")));
     }

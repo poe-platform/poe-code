@@ -179,7 +179,23 @@ async function* streamResult(completion: AsyncIterable<string | Uint8Array, LlmR
 }
 
 function validateEmbeddingResponse(result: LlmEmbeddingResponse, model: string, count: number): void {
-  if (!result || result.model !== model || !Array.isArray(result.vectors) || result.vectors.length !== count || Array.from(result.vectors).some(vector => !Array.isArray(vector) || !vector.length || Array.from(vector).some(value => typeof value !== "number" || !Number.isFinite(value)) || vector.length !== result.vectors[0]?.length)) throw new TypeError("Invalid embedding response");
+  if (!result || result.model !== model || !Array.isArray(result.vectors) || result.vectors.length !== count) throw new TypeError("Invalid embedding response");
+  // Preserve custom iterator semantics without materializing ordinary provider arrays.
+  const vectors = Object.getPrototypeOf(result.vectors) === Array.prototype && !Object.hasOwn(result.vectors, Symbol.iterator)
+    ? result.vectors : Array.from(result.vectors);
+  for (let index = 0; index < vectors.length; index++) {
+    const vector = vectors[index];
+    if (!Array.isArray(vector) || !vector.length) throw new TypeError("Invalid embedding response");
+    const values = Object.getPrototypeOf(vector) === Array.prototype && !Object.hasOwn(vector, Symbol.iterator)
+      ? vector : Array.from(vector);
+    let invalid = false;
+    for (let component = 0; component < values.length; component++) {
+      const value = values[component];
+      // Read every component, including holes and getters, before rejecting the row.
+      if (typeof value !== "number" || !Number.isFinite(value)) invalid = true;
+    }
+    if (invalid || vector.length !== result.vectors[0]?.length) throw new TypeError("Invalid embedding response");
+  }
   validateMetadata(result);
 }
 

@@ -12496,6 +12496,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             const bytes = encodeUtf8((arg === "-h" || arg === "-?" || arg === "-help" || arg === "--help") && args[i + 1] === "filter=atempo"
               ? tempoHelp : formatIntrospectionOutput(arg, astPlugins));
             try {
+              budget.checkCpu();
               budget.checkOutputBytes(bytes.byteLength);
               await writeBytes(context.stdout, bytes, context.signal);
               return { exitCode: 0 };

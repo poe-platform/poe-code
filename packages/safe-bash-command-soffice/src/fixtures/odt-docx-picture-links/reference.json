@@ -1,0 +1,243 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "cases": [
+    {
+      "file": "odt-picture-links-png-plain.odt",
+      "sha256": "32819d388d00292bdb7bbf272d40a5b565f2c48852df14c95720095dc8ead68c",
+      "href": null,
+      "pictures": [
+        {
+          "extent": {
+            "cx": "914400",
+            "cy": "457200"
+          },
+          "mediaSHA256": "195dfc822b3e5ee9dcd7c3b32c55b5bd7d0b50ec2a6dd82b78e69714dc599ea3"
+        }
+      ],
+      "text": "Alpha  GammaBody marker",
+      "links": []
+    },
+    {
+      "file": "odt-picture-links-png-external.odt",
+      "sha256": "c74da85cc13f21c3055c1e6aa0098f1036c42b4e7515673b8b3437f7ea2958ff",
+      "href": "https://example.com/manual",
+      "pictures": [
+        {
+          "extent": {
+            "cx": "914400",
+            "cy": "457200"
+          },
+          "mediaSHA256": "195dfc822b3e5ee9dcd7c3b32c55b5bd7d0b50ec2a6dd82b78e69714dc599ea3"
+        }
+      ],
+      "text": "Alpha  GammaBody marker",
+      "links": []
+    },
+    {
+      "file": "odt-picture-links-png-query-fragment.odt",
+      "sha256": "ccea4eb8c69bebdb43804eec6649589bf68e59bb5fe47ef29bc8a382427b154d",
+      "href": "https://example.com/manual?edition=2&lang=en#figure-1",
+      "pictures": [
+        {
+          "extent": {
+            "cx": "914400",
+            "cy": "457200"
+          },
+          "mediaSHA256": "195dfc822b3e5ee9dcd7c3b32c55b5bd7d0b50ec2a6dd82b78e69714dc599ea3"
+        }
+      ],
+      "text": "Alpha  GammaBody marker",
+      "links": []
+    },
+    {
+      "file": "odt-picture-links-png-mailto.odt",
+      "sha256": "5fbe902b9a676ffec5bdae4275d9cac479a6d7e088ebca2f72a67106937229e4",
+      "href": "mailto:reader@example.com",
+      "pictures": [
+        {
+          "extent": {
+            "cx": "914400",
+            "cy": "457200"
+          },
+          "mediaSHA256": "195dfc822b3e5ee9dcd7c3b32c55b5bd7d0b50ec2a6dd82b78e69714dc599ea3"
+        }
+      ],
+      "text": "Alpha  GammaBody marker",
+      "links": []
+    },
+    {
+      "file": "odt-picture-links-png-new-window.odt",
+      "sha256": "a99407771a7add13c009a1577816c3bc656e7743c1f4c510d11dd71eb7d9483c",
+      "href": "https://example.com/manual",
+      "pictures": [
+        {
+          "extent": {
+            "cx": "914400",
+            "cy": "457200"
+          },
+          "mediaSHA256": "195dfc822b3e5ee9dcd7c3b32c55b5bd7d0b50ec2a6dd82b78e69714dc599ea3"
+        }
+      ],
+      "text": "Alpha  GammaBody marker",
+      "links": []
+    },
+    {
+      "file": "odt-picture-links-png-empty.odt",
+      "sha256": "fde1bf28f950262733b5667ef3ba558403ed0bca7b101be98e6cf5226d09eaec",
+      "href": "",
+      "pictures": [
+        {
+          "extent": {
+            "cx": "914400",
+            "cy": "457200"
+          },
+          "mediaSHA256": "195dfc822b3e5ee9dcd7c3b32c55b5bd7d0b50ec2a6dd82b78e69714dc599ea3"
+        }
+      ],
+      "text": "Alpha  GammaBody marker",
+      "links": []
+    },
+    {
+      "file": "odt-picture-links-png-text-control.odt",
+      "sha256": "360f8943c8713c841ad73a497c1948d7b096b50728a329f255a76f9dd11435c4",
+      "href": null,
+      "pictures": [
+        {
+          "extent": {
+            "cx": "914400",
+            "cy": "457200"
+          },
+          "mediaSHA256": "195dfc822b3e5ee9dcd7c3b32c55b5bd7d0b50ec2a6dd82b78e69714dc599ea3"
+        }
+      ],
+      "text": "Alpha  GammaBody markerText link",
+      "links": [
+        {
+          "attrs": {
+            "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id": "rId3"
+          },
+          "text": "Text link"
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-links-jpeg-plain.odt",
+      "sha256": "b3a76b4ab169115c880c9d0889417f8c3a1645e2659a8171945f0c1d656af8b9",
+      "href": null,
+      "pictures": [
+        {
+          "extent": {
+            "cx": "914400",
+            "cy": "457200"
+          },
+          "mediaSHA256": "483c50c0c285dad4818e2b91c6a4faf4707cf9e0a5823c234b1b8eeea3d44ac4"
+        }
+      ],
+      "text": "Alpha  GammaBody marker",
+      "links": []
+    },
+    {
+      "file": "odt-picture-links-jpeg-external.odt",
+      "sha256": "bcfe1705fde11f275170c941a2f5f30124600ab380519d17bdd1f9c25cb4d0ae",
+      "href": "https://example.com/manual",
+      "pictures": [
+        {
+          "extent": {
+            "cx": "914400",
+            "cy": "457200"
+          },
+          "mediaSHA256": "483c50c0c285dad4818e2b91c6a4faf4707cf9e0a5823c234b1b8eeea3d44ac4"
+        }
+      ],
+      "text": "Alpha  GammaBody marker",
+      "links": []
+    },
+    {
+      "file": "odt-picture-links-jpeg-query-fragment.odt",
+      "sha256": "f0fc492ec52b473ea9c10a3b2aee656042ccc2916fa35b4a2d2243024bf4be21",
+      "href": "https://example.com/manual?edition=2&lang=en#figure-1",
+      "pictures": [
+        {
+          "extent": {
+            "cx": "914400",
+            "cy": "457200"
+          },
+          "mediaSHA256": "483c50c0c285dad4818e2b91c6a4faf4707cf9e0a5823c234b1b8eeea3d44ac4"
+        }
+      ],
+      "text": "Alpha  GammaBody marker",
+      "links": []
+    },
+    {
+      "file": "odt-picture-links-jpeg-mailto.odt",
+      "sha256": "4f54dd2b64d533d48f337215d6cb573a9e7c10f4b908e32e4586b6ca11b27892",
+      "href": "mailto:reader@example.com",
+      "pictures": [
+        {
+          "extent": {
+            "cx": "914400",
+            "cy": "457200"
+          },
+          "mediaSHA256": "483c50c0c285dad4818e2b91c6a4faf4707cf9e0a5823c234b1b8eeea3d44ac4"
+        }
+      ],
+      "text": "Alpha  GammaBody marker",
+      "links": []
+    },
+    {
+      "file": "odt-picture-links-jpeg-new-window.odt",
+      "sha256": "e4801d3be8d07d83388137ff45c5106c550492aa3aacf9b0628231ff4fca326e",
+      "href": "https://example.com/manual",
+      "pictures": [
+        {
+          "extent": {
+            "cx": "914400",
+            "cy": "457200"
+          },
+          "mediaSHA256": "483c50c0c285dad4818e2b91c6a4faf4707cf9e0a5823c234b1b8eeea3d44ac4"
+        }
+      ],
+      "text": "Alpha  GammaBody marker",
+      "links": []
+    },
+    {
+      "file": "odt-picture-links-jpeg-empty.odt",
+      "sha256": "50694845bc672676169ea9d03e53a8278df935127629f28abb06695464dd12f0",
+      "href": "",
+      "pictures": [
+        {
+          "extent": {
+            "cx": "914400",
+            "cy": "457200"
+          },
+          "mediaSHA256": "483c50c0c285dad4818e2b91c6a4faf4707cf9e0a5823c234b1b8eeea3d44ac4"
+        }
+      ],
+      "text": "Alpha  GammaBody marker",
+      "links": []
+    },
+    {
+      "file": "odt-picture-links-jpeg-text-control.odt",
+      "sha256": "1b3e0ed63a9e5d1fc5bd01b56d7946e617109f1abff4d401e8ce3f9384f3d283",
+      "href": null,
+      "pictures": [
+        {
+          "extent": {
+            "cx": "914400",
+            "cy": "457200"
+          },
+          "mediaSHA256": "483c50c0c285dad4818e2b91c6a4faf4707cf9e0a5823c234b1b8eeea3d44ac4"
+        }
+      ],
+      "text": "Alpha  GammaBody markerText link",
+      "links": [
+        {
+          "attrs": {
+            "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id": "rId3"
+          },
+          "text": "Text link"
+        }
+      ]
+    }
+  ]
+}

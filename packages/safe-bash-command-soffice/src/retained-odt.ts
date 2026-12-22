@@ -525,6 +525,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
   const docxRuns = async (end: string, deleted = false) => {
     wordStart = true;
     let hyperlink = false, dateField = 0, pageField = false, cachedPropertyField = false, conditionalField = false, collapseSpace = false;
+    let pictureLink = "";
     let sequenceField: number | undefined, sequenceBookmark: number | undefined, inputField: number | undefined;
     let insertion: SofficeSnapshot | undefined;
     for (;;) {
@@ -1263,8 +1264,16 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       } else if (token.kind === "end-name" && await name(token) === "text:a") {
         if (hyperlink) await markup("</w:hyperlink>");
         hyperlink = false;
+      } else if (token.kind === "start-name" && await name(token) === "draw:a") {
+        pictureLink = "";
+        for await (const span of options.docx!.hyperlink(xml, tokens, true)) {
+          // Only the fixed-size click markup is read; destinations stay in storage.
+          pictureLink += decoder.decode(await storage.read(span.position, span.size));
+        }
+      } else if (token.kind === "end-name" && await name(token) === "draw:a") {
+        pictureLink = "";
       } else if (token.kind === "start-name" && await name(token) === "draw:frame") {
-        await markup(await options.docx!.frame(xml, tokens, resources, token.range.start));
+        await markup(await options.docx!.frame(xml, tokens, resources, token.range.start, pictureLink));
       } else if (token.kind === "start-name" && await name(token) === "text:tab") {
         await markup("<w:r>");
         await runProperties(token.range.start);

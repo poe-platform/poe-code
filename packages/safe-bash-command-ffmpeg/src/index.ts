@@ -100,6 +100,7 @@ import { packStereoPair } from "./stereo3d-pack.js";
 import { colorcorrect } from "./colorcorrect.js";
 import { createEq } from "./eq.js";
 import { lutyuv } from "./lutyuv.js";
+import { lut1d } from "./lut1d.js";
 import { pseudocolor } from "./pseudocolor.js";
 import { thistogram } from "./thistogram.js";
 import { createAudioSideDataSelection } from "./audio-asidedata.js";
@@ -5434,6 +5435,8 @@ async function applyVideoFilterChain(
     } else if (name === "lutyuv" || name === "lut" &&
       [0, 4, 5, 12, 13, 14, 33, 79].includes(current[0]?.native?.format ?? -1)) {
       current = await lutyuv(current, argStr, budget, signal);
+    } else if (name === "lut1d") {
+      current = await lut1d(current, argStr, budget, readFilterFile, signal);
     } else if (name === "curves") {
       current = await curves(current, argStr, budget, signal, readFilterFile, diagnostics.writeReport);
     } else if (name === "lutrgb" || name === "lut") {

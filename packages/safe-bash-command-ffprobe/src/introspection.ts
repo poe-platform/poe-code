@@ -37,6 +37,10 @@ Third-party components retain their own licenses; see the package LICENSE and de
 `;
   }
 
+  if (flag === "-buildconf") {
+    return `\n  configuration:\n    ${programVersion.configuration}\n`;
+  }
+
   if (flag === "-version" || flag === "--version") {
     const astIds = plugins.map((p) => p.id).join(", ");
     return [

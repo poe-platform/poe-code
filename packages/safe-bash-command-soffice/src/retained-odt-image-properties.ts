@@ -2,13 +2,16 @@ import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedXml } from "@poe-code/office-xml";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
 import { odtLength } from "./odt-length.js";
+import { odfBorders, type OdpCellBorders } from "./odp-cell-borders.js";
 
 /** Body picture properties resolve graphic styles without retaining images in memory. */
-export async function retainOdtImageProperties(xml: RetainedXml, stylesXml: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal): Promise<{crops: IntegerTable; monochrome: IntegerTable; grayscale: IntegerTable; watermark: IntegerTable}> {
+export async function retainOdtImageProperties(xml: RetainedXml, stylesXml: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal): Promise<{crops: IntegerTable; monochrome: IntegerTable; grayscale: IntegerTable; watermark: IntegerTable; outlines: SpanMap}> {
   const content = new OfficeXml(xml, storage, signal), definitions = stylesXml ? new OfficeXml(stylesXml, storage, signal) : undefined;
   await content.retain();
   if (definitions) await definitions.retain();
   const styles = new SpanMap(storage, signal), crops = new IntegerTable(storage), monochrome = new IntegerTable(storage), grayscale = new IntegerTable(storage), watermark = new IntegerTable(storage);
+  const outlines = new SpanMap(storage, signal);
+  let defaultBorders: OdpCellBorders = {};
   let count = 0, fallback: string | undefined, defaultMode: string | undefined;
   const attribute = async (source: OfficeXml, element: OfficeElement, name: string, maximum = 4096) => {
     const range = await source.attribute(element, name);
@@ -29,32 +32,45 @@ export async function retainOdtImageProperties(xml: RetainedXml, stylesXml: Reta
       for await (const style of source.elements(scope.open + 1, scope.end, ["style", "default-style"], true)) {
         if (await attribute(source, style, "family", 64) !== "graphic") continue;
         let clip: string | undefined, mode: string | undefined;
+        const borders = new Map<string, string>();
         for await (const properties of source.elements(style.open + 1, style.end, ["graphic-properties"], true)) {
           clip = await attribute(source, properties, "clip", 512) ?? clip;
           mode = await attribute(source, properties, "color-mode", 64) ?? mode;
+          for (const name of ["border", "border-top", "border-left", "border-bottom", "border-right"]) {
+            const value = await attribute(source, properties, name, 64);
+            if (value !== undefined) borders.set(name, value);
+          }
         }
-        if (await source.name(style.name) === "default-style") { fallback = clip ?? fallback; defaultMode = mode ?? defaultMode; continue; }
+        const edges = odfBorders(borders, "paragraph");
+        if (await source.name(style.name) === "default-style") { fallback = clip ?? fallback; defaultMode = mode ?? defaultMode; defaultBorders = {...defaultBorders, ...edges}; continue; }
         const name = await attribute(source, style, "name");
         if (name === undefined) continue;
         const parent = await attribute(source, style, "parent-style-name");
-        await styles.set(await retain(name), await retain(JSON.stringify({clip, mode, parent})));
+        await styles.set(await retain(name), await retain(JSON.stringify({clip, mode, parent, borders: edges})));
         count++;
       }
     }
   }
   for await (const frame of content.elements(0, content.count, ["frame"], true)) {
     let name = await attribute(content, frame, "style-name"), clip: string | undefined, mode: string | undefined, remaining = count;
+    let borders: OdpCellBorders = {};
     while (name !== undefined) {
       signal.throwIfAborted();
       const span = await styles.get(await retain(name));
       if (!span) break;
       if (!remaining--) throw new Error("Cyclic ODT picture crop style inheritance");
-      const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {clip?: string; mode?: string; parent?: string};
+      const style = JSON.parse(new TextDecoder().decode(await storage.read(span.position, span.size))) as {clip?: string; mode?: string; parent?: string; borders: OdpCellBorders};
       clip ??= style.clip;
       mode ??= style.mode;
-      if (clip !== undefined && mode !== undefined) break;
+      borders = {...style.borders, ...borders};
       name = style.parent;
     }
+    borders = {...defaultBorders, ...borders};
+    // Writer exports the first present edge and only the outer band of a double border.
+    const border = borders.top ?? borders.left ?? borders.bottom ?? borders.right;
+    if (border) await outlines.set(await retain(String(frame.name.start)), await retain(JSON.stringify({
+      width: border.style === "double" ? border.width / 3 : border.width, color: border.color
+    })));
     if ((mode ?? defaultMode) === "mono") await monochrome.set(BigInt(frame.name.start), 1n);
     if ((mode ?? defaultMode)?.trim() === "greyscale") await grayscale.set(BigInt(frame.name.start), 1n);
     if ((mode ?? defaultMode)?.trim() === "watermark") await watermark.set(BigInt(frame.name.start), 1n);
@@ -76,5 +92,5 @@ export async function retainOdtImageProperties(xml: RetainedXml, stylesXml: Reta
     for (const [index, value] of [values[3]!, values[0]!, values[1]!, values[2]!].entries()) view.setFloat64(index * 8, value);
     await crops.set(BigInt(frame.name.start), BigInt(await storage.append(bytes)));
   }
-  return {crops, monochrome, grayscale, watermark};
+  return {crops, monochrome, grayscale, watermark, outlines};
 }

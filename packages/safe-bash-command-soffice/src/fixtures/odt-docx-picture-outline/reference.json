@@ -1,0 +1,406 @@
+{
+  "oracle": "@matbee/libreoffice-converter@2.7.2",
+  "wrapperGitHead": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "file": "odt-picture-borders-png-baseline.odt",
+      "sha256": "5ff495d271215fa9ccfc903c1474afc5b11a3e1b5bfa600e6c551515481325b5",
+      "docxSHA256": "9e04f8e5af6fcf92f5561dfc7b6ba73367b6e13ae95ea61308e005c9b2be2c63",
+      "outline": null,
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-borders-png-solid1.odt",
+      "sha256": "e98ccebb24c7970015b84d0332c9a125fa9b7039d14437fcf81a696fa58649dd",
+      "docxSHA256": "f76a23c4057aac80f943017e68068f76fa9591ac042a9754dcb83a02413a3e8a",
+      "outline": {
+        "tag": "ln",
+        "attrs": {
+          "w": "12700"
+        },
+        "children": [
+          {
+            "tag": "solidFill",
+            "attrs": {},
+            "children": [
+              {
+                "tag": "srgbClr",
+                "attrs": {
+                  "val": "FF0000"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-borders-png-solid3.odt",
+      "sha256": "f95c648644a9222b9c9834a0dba20f857d09df37a27e919561ac5865f3ab94d4",
+      "docxSHA256": "4700aeb2f070eaaf17ae50da77490fab553277206ebc059e505d3ea6719fd672",
+      "outline": {
+        "tag": "ln",
+        "attrs": {
+          "w": "38100"
+        },
+        "children": [
+          {
+            "tag": "solidFill",
+            "attrs": {},
+            "children": [
+              {
+                "tag": "srgbClr",
+                "attrs": {
+                  "val": "FF0000"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-borders-png-double3.odt",
+      "sha256": "50eee95a67d5d67fa1f3265adb08093b60d013ee8fe58571a62c0aa8dd9a9fba",
+      "docxSHA256": "f76a23c4057aac80f943017e68068f76fa9591ac042a9754dcb83a02413a3e8a",
+      "outline": {
+        "tag": "ln",
+        "attrs": {
+          "w": "12700"
+        },
+        "children": [
+          {
+            "tag": "solidFill",
+            "attrs": {},
+            "children": [
+              {
+                "tag": "srgbClr",
+                "attrs": {
+                  "val": "FF0000"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-borders-png-sides.odt",
+      "sha256": "8e7bf541d084fa674de10e19c7ef597ef7317810b726cd59f66525f8a244e857",
+      "docxSHA256": "46ef86e32a81a9f0d13e4884c40033112d3dcdd047c0240742dfdd2425ef3ed5",
+      "outline": {
+        "tag": "ln",
+        "attrs": {
+          "w": "25400"
+        },
+        "children": [
+          {
+            "tag": "solidFill",
+            "attrs": {},
+            "children": [
+              {
+                "tag": "srgbClr",
+                "attrs": {
+                  "val": "FF0000"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-borders-jpeg-baseline.odt",
+      "sha256": "deec8c625a7aba82b7f178ae1c79912bc411548d4db78bd67f1aab1c8a96a155",
+      "docxSHA256": "acf5a11c0e0c2933e81b31011ec92326be6f24cfbd7a97c0bc066ca4d914c9e0",
+      "outline": null,
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-borders-jpeg-solid1.odt",
+      "sha256": "21e47826a441b232f715a6b33a65230eabac1b5b25934aa788e0b57e73450b93",
+      "docxSHA256": "66d8f3a218f703adcfc2756660f6caf65d2960607368a8a517b1ebc00e360363",
+      "outline": {
+        "tag": "ln",
+        "attrs": {
+          "w": "12700"
+        },
+        "children": [
+          {
+            "tag": "solidFill",
+            "attrs": {},
+            "children": [
+              {
+                "tag": "srgbClr",
+                "attrs": {
+                  "val": "FF0000"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-borders-jpeg-solid3.odt",
+      "sha256": "30785ddea959edf7f80754b1a9d8d557d76783a67a18cbac6765e4bc4de6397a",
+      "docxSHA256": "536cd268a38c725ad08be3bb7961da07facd5471716b97853b5e63eab4873a22",
+      "outline": {
+        "tag": "ln",
+        "attrs": {
+          "w": "38100"
+        },
+        "children": [
+          {
+            "tag": "solidFill",
+            "attrs": {},
+            "children": [
+              {
+                "tag": "srgbClr",
+                "attrs": {
+                  "val": "FF0000"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-borders-jpeg-double3.odt",
+      "sha256": "bba60415f296654c0d92ba29e825a00342201792dfcfebb707e1bf871a1f3fd1",
+      "docxSHA256": "66d8f3a218f703adcfc2756660f6caf65d2960607368a8a517b1ebc00e360363",
+      "outline": {
+        "tag": "ln",
+        "attrs": {
+          "w": "12700"
+        },
+        "children": [
+          {
+            "tag": "solidFill",
+            "attrs": {},
+            "children": [
+              {
+                "tag": "srgbClr",
+                "attrs": {
+                  "val": "FF0000"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    },
+    {
+      "file": "odt-picture-borders-jpeg-sides.odt",
+      "sha256": "26019d7ad4551910bcf693ce922dfe1c206e2a8daa8e86ad2525cef6dd91def0",
+      "docxSHA256": "ce3d81c67bcd83f096bab936792691d513b7a3af0ce646bcf87999a8cfc7ad0b",
+      "outline": {
+        "tag": "ln",
+        "attrs": {
+          "w": "25400"
+        },
+        "children": [
+          {
+            "tag": "solidFill",
+            "attrs": {},
+            "children": [
+              {
+                "tag": "srgbClr",
+                "attrs": {
+                  "val": "FF0000"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "order": [
+        {
+          "text": "Alpha "
+        },
+        {
+          "image": 0
+        },
+        {
+          "text": " Gamma"
+        },
+        {
+          "text": "Body marker"
+        }
+      ]
+    }
+  ]
+}

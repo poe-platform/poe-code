@@ -98,7 +98,7 @@ import { xlsxSheets, xlsxHtmlIndex, xlsxHtmlRows } from "./xlsx-sheets.js";
 import { xlsxDisplayText, xlsxDateSerial } from "./xlsx-dates.js";
 import { xlsxMetadata, xlsxDocumentPrefix, xlsxDocumentSuffix } from "./xlsx-parts.js";
 import { docxMetadata, docxTabMetadata, docxDocumentPrefix, docxDocumentSuffix, isWordPackage, wordMainContentTypes } from "./docx-parts.js";
-import { rtfDocxHeader } from "./rtf-docx-header.js";
+import { rtfDocxStories } from "./rtf-docx-stories.js";
 import { plainTextTabStops, plainTextStories } from "./retained-plain.js";
 import { tryRetainedTextConversion } from "./retained-conversion.js";
 import { docxFontFamilies } from "./docx-run-font.js";
@@ -5565,15 +5565,15 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
     }
   }
   const metadata = {...rtf && blocks.some(block => block.kind !== "table" && block.text?.includes("\t")) ? docxTabMetadata : docxMetadata};
-  const headerReference = rtfDocxHeader(rtf ? stories : undefined, metadata);
+  const storyReferences = rtfDocxStories(rtf ? stories : undefined, metadata);
   const pageSize = rtf ? blocks[0]?.pageSize : undefined;
   if (pageSize) {
     const width = Math.round(docxPageDimension(String(Math.round(pageSize.width * 20)), 612) * 20);
     const height = Math.round(docxPageDimension(String(Math.round(pageSize.height * 20)), 792) * 20);
     const size = width !== 12240 || height !== 15840 ? `<w:pgSz w:w="${width}" w:h="${height}"/>` : "";
     const margins = pageSize.margins;
-    const margin = margins && (headerReference || margins.left !== 72 || margins.right !== 72 || margins.top !== 72 || margins.bottom !== 72) ? `<w:pgMar w:left="${Math.round(margins.left * 20)}" w:right="${Math.round(margins.right * 20)}" w:top="${Math.round(margins.top * 20)}" w:bottom="${Math.round(margins.bottom * 20)}"${headerReference ? ` w:header="${Math.round(stories!.margins.header * 20)}"` : ""}/>` : "";
-    if (size || margin || headerReference) bodyParts.push(`<w:sectPr>${headerReference}${size}${margin}</w:sectPr>`);
+    const margin = margins && (storyReferences || margins.left !== 72 || margins.right !== 72 || margins.top !== 72 || margins.bottom !== 72) ? `<w:pgMar w:left="${Math.round(margins.left * 20)}" w:right="${Math.round(margins.right * 20)}" w:top="${Math.round(margins.top * 20)}" w:bottom="${Math.round(margins.bottom * 20)}"${stories?.header.length ? ` w:header="${Math.round(stories.margins.header * 20)}"` : ""}${stories?.footer.length ? ` w:footer="${Math.round(stories.margins.footer * 20)}"` : ""}/>` : "";
+    if (size || margin || storyReferences) bodyParts.push(`<w:sectPr>${storyReferences}${size}${margin}</w:sectPr>`);
   }
   const enc = new TextEncoder();
   return createStoredZipArchive({

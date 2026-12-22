@@ -4,7 +4,7 @@ import type { RetainedTextSnapshot, RetainedTextBlocks } from "./retained-blocks
 import { docxMetadata, docxTabMetadata, docxDocumentPrefix, docxDocumentSuffix } from "./docx-parts.js";
 import { docxNoteHighlightColors } from "./docx-highlight.js";
 import { docxPageDimension } from "./docx-page-size.js";
-import { rtfDocxHeader } from "./rtf-docx-header.js";
+import { rtfDocxStories } from "./rtf-docx-stories.js";
 
 /** XML and ZIP records remain in the same caller-owned backing as their text. */
 export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBlocks, snapshot: RetainedTextSnapshot, signal: AbortSignal): Promise<ZipSealedArchive> {
@@ -18,7 +18,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
   }
   const metadata = {...hasTabs ? docxTabMetadata : docxMetadata};
   const stories = await text.sectionStories?.(snapshot.firstBlock) ?? text.stories;
-  const headerReference = rtfDocxHeader(stories, metadata);
+  const storyReferences = rtfDocxStories(stories, metadata);
   return retainOfficeXml(storage, (async function* () {
     yield encoder.encode(docxDocumentPrefix);
     for (let block = 0; block < snapshot.count; block++) {
@@ -98,8 +98,8 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       const height = Math.round(docxPageDimension(String(Math.round(pageSize.height * 20)), 792) * 20);
       const size = width !== 12240 || height !== 15840 ? `<w:pgSz w:w="${width}" w:h="${height}"/>` : "";
       const margins = pageSize.margins;
-      const margin = margins && (headerReference || margins.left !== 72 || margins.right !== 72 || margins.top !== 72 || margins.bottom !== 72) ? `<w:pgMar w:left="${Math.round(margins.left * 20)}" w:right="${Math.round(margins.right * 20)}" w:top="${Math.round(margins.top * 20)}" w:bottom="${Math.round(margins.bottom * 20)}"${headerReference ? ` w:header="${Math.round(stories!.margins.header * 20)}"` : ""}/>` : "";
-      if (size || margin || headerReference) yield encoder.encode(`<w:sectPr>${headerReference}${size}${margin}</w:sectPr>`);
+      const margin = margins && (storyReferences || margins.left !== 72 || margins.right !== 72 || margins.top !== 72 || margins.bottom !== 72) ? `<w:pgMar w:left="${Math.round(margins.left * 20)}" w:right="${Math.round(margins.right * 20)}" w:top="${Math.round(margins.top * 20)}" w:bottom="${Math.round(margins.bottom * 20)}"${stories?.header.length ? ` w:header="${Math.round(stories.margins.header * 20)}"` : ""}${stories?.footer.length ? ` w:footer="${Math.round(stories.margins.footer * 20)}"` : ""}/>` : "";
+      if (size || margin || storyReferences) yield encoder.encode(`<w:sectPr>${storyReferences}${size}${margin}</w:sectPr>`);
     }
     yield encoder.encode(docxDocumentSuffix);
   })(), signal, {metadata, documentPath: "word/document.xml"});

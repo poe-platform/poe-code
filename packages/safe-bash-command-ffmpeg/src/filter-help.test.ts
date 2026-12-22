@@ -21,6 +21,22 @@ async function run(args: string[], options: FfmpegCommandsOptions = {}) {
   }
 }
 
+for (const sync of [true, false]) {
+  it(`lists decimate once with dynamic inputs (${sync ? "sync" : "command"})`, async () => {
+    const args = ["-hide_banner", "-filters"];
+    let stdout: string;
+    if (sync) stdout = evalSyncFfmpeg(args)!;
+    else {
+      const result = await run(args);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, "");
+      stdout = result.stdout;
+    }
+    assert.deepEqual(stdout.split("\n").filter(line => line.trimStart().startsWith("decimate ")),
+      ["  decimate           N->V"]);
+  });
+}
+
 // Recorded FFmpeg 7.0.2 result with its banner disabled: successful diagnostic,
 // one stdout line, and no stderr (unlike executing an unknown filter).
 for (const flag of ["-h", "-?", "-help", "--help"]) {

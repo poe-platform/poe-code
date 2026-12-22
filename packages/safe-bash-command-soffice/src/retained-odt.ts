@@ -629,6 +629,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
         }
       } else if (token.kind === "start-name" && await name(token) === "text:variable-set") {
         let attribute = "", type = "", display = "", empty = false;
+        let variable: SofficeSnapshot | undefined, value: SofficeSnapshot | undefined;
         for (;;) {
           signal.throwIfAborted();
           const next = await tokens.next();
@@ -636,16 +637,61 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
           const part = next.value;
           if (part.kind === "start-end") { empty = Boolean(part.empty); break; }
           if (part.kind === "attribute-name") attribute = await name(part);
-          if (part.kind !== "attribute-value" || part.range.length > 32) continue;
-          if (attribute === "office:value-type") for await (const bytes of xml.value(part.range, true)) type += decoder.decode(bytes);
-          if (attribute === "text:display") for await (const bytes of xml.value(part.range, true)) display += decoder.decode(bytes);
+          if (part.kind !== "attribute-value") continue;
+          if (attribute === "text:name" || attribute === "office:string-value") {
+            const retained = await retainXmlText(storage, xml.read(part.range), signal, false);
+            if (attribute === "text:name") variable = retained;
+            else value = retained;
+          } else if (part.range.length <= 32) {
+            if (attribute === "office:value-type") for await (const bytes of xml.value(part.range, true)) type += decoder.decode(bytes);
+            if (attribute === "text:display") for await (const bytes of xml.value(part.range, true)) display += decoder.decode(bytes);
+          }
         }
-        // Numeric assignments flatten to cached text, except hidden setters.
-        if (!empty && type !== "string" && display === "none") for (;;) {
+        if (!empty && display === "none") for (;;) {
           signal.throwIfAborted();
           const next = await tokens.next();
           if (next.done || next.value.kind === "end-name" && await name(next.value) === "text:variable-set") break;
         }
+        // Visible numeric assignments retain their existing literal presentation.
+        if (type !== "string" || !variable?.size || !value) continue;
+        const first = count, bodySize = size, bodyWordStart: boolean = wordStart;
+        if (!empty && display !== "none") await docxRuns("text:variable-set", deleted);
+        const cached = await collect(first, size - bodySize);
+        count = first; size = bodySize;
+        if (display === "none") wordStart = bodyWordStart;
+        const id = bookmarkCount++;
+        // SET is an assignment, not displayed text. Writer follows visible
+        // assignments with REF even though this duplicates the raw cached text.
+        for (const field of display === "none" ? ["SET"] : ["SET", "REF"]) {
+          await markup("<w:r>"); await runProperties(token.range.start);
+          await markup('<w:fldChar w:fldCharType="begin"/></w:r><w:r>');
+          await runProperties(token.range.start);
+          await markup(`<w:instrText xml:space="preserve"> ${field} `);
+          for (const [index, operand] of (field === "SET" ? [variable, value] : [variable]).entries()) {
+            const quoted = field === "REF" || index === 1;
+            if (index) await markup(" ");
+            if (quoted) await markup('&quot;');
+            const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+            for (let offset = 0; offset < operand.size; offset += 2048) {
+              await yieldTurn(signal);
+              const text = decoder.decode(await storage.read(operand.position + offset, Math.min(2048, operand.size - offset)), {stream: true});
+              await markup(escapeHtmlText(quoted ? text.replaceAll('"', '\\"') : text));
+            }
+            await markup(escapeHtmlText(decoder.decode()));
+            if (quoted) await markup('&quot;');
+          }
+          await markup(' </w:instrText></w:r><w:r>'); await runProperties(token.range.start);
+          await markup('<w:fldChar w:fldCharType="separate"/></w:r>');
+          if (field === "SET") {
+            await markup(`<w:bookmarkStart w:id="${id}" w:name="`);
+            await add(await escaped(variable, true)); await markup('"/>');
+          }
+          await add(cached);
+          if (field === "SET") await markup(`<w:bookmarkEnd w:id="${id}"/>`);
+          await markup("<w:r>"); await runProperties(token.range.start);
+          await markup('<w:fldChar w:fldCharType="end"/></w:r>');
+        }
+        collapseSpace = false;
       } else if (token.kind === "start-name" && await name(token) === "text:conditional-text") {
         const values: (SofficeSnapshot | undefined)[] = [];
         let attribute = "", empty = false;

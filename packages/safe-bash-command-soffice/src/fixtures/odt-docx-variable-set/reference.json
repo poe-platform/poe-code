@@ -1,0 +1,443 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2",
+  "cases": [
+    {
+      "id": "odt-docx-variable-text-arial-plain",
+      "sha256": "01f6aa1d9b6d6cd4776eb4d92d3788b9a6e0a5df76ae3a163cd79e3cddcaab24",
+      "font": "Arial",
+      "paragraph": "Set: Plain body end.",
+      "fields": [],
+      "bookmarks": []
+    },
+    {
+      "id": "odt-docx-variable-text-arial-visible",
+      "sha256": "f4df8a920ee9b6986e3ebfb417eca7d667fb780bc95d78e72ed871c2378b109b",
+      "font": "Arial",
+      "paragraph": "Set: OldSetOldSet end.",
+      "fields": [
+        {
+          "instruction": " SET AuditVar \"CurrentValue\" ",
+          "result": "OldSet",
+          "start": 5
+        },
+        {
+          "instruction": " REF \"AuditVar\" ",
+          "result": "OldSet",
+          "start": 11
+        }
+      ],
+      "bookmarks": [
+        {
+          "tag": "bookmarkStart",
+          "offset": 5,
+          "id": "0",
+          "name": "AuditVar"
+        },
+        {
+          "tag": "bookmarkEnd",
+          "offset": 11,
+          "id": "0"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-variable-text-arial-hidden",
+      "sha256": "d99b90d32bca9b9f66608f45b6359a1dc168f9d6eb2d6c20bc56b2156f31c40b",
+      "font": "Arial",
+      "paragraph": "Set:  end.",
+      "fields": [
+        {
+          "instruction": " SET AuditVar \"CurrentValue\" ",
+          "result": "",
+          "start": 5
+        }
+      ],
+      "bookmarks": [
+        {
+          "tag": "bookmarkStart",
+          "offset": 5,
+          "id": "0",
+          "name": "AuditVar"
+        },
+        {
+          "tag": "bookmarkEnd",
+          "offset": 5,
+          "id": "0"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-variable-text-arial-visible-get",
+      "sha256": "7c4fd0c6c68ebe47720f8ef548b04ed68f4f21aba0a988febda7a8d89ac271a0",
+      "font": "Arial",
+      "paragraph": "Set: OldSetOldSet end.",
+      "fields": [
+        {
+          "instruction": " SET AuditVar \"CurrentValue\" ",
+          "result": "OldSet",
+          "start": 5
+        },
+        {
+          "instruction": " REF \"AuditVar\" ",
+          "result": "OldSet",
+          "start": 11
+        }
+      ],
+      "bookmarks": [
+        {
+          "tag": "bookmarkStart",
+          "offset": 5,
+          "id": "0",
+          "name": "AuditVar"
+        },
+        {
+          "tag": "bookmarkEnd",
+          "offset": 11,
+          "id": "0"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-variable-text-arial-hidden-get",
+      "sha256": "917ce41785755cb94c6f0c4a543ba76300699a7f64f7733ac6e6a061e1c037f4",
+      "font": "Arial",
+      "paragraph": "Set:  end.",
+      "fields": [
+        {
+          "instruction": " SET AuditVar \"CurrentValue\" ",
+          "result": "",
+          "start": 5
+        }
+      ],
+      "bookmarks": [
+        {
+          "tag": "bookmarkStart",
+          "offset": 5,
+          "id": "0",
+          "name": "AuditVar"
+        },
+        {
+          "tag": "bookmarkEnd",
+          "offset": 5,
+          "id": "0"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-variable-text-times-plain",
+      "sha256": "7c529baec63a2aef8d81382f7fa46ea96d4e1483da60d8f1d3c8e0317917ad51",
+      "font": "Times New Roman",
+      "paragraph": "Set: Plain body end.",
+      "fields": [],
+      "bookmarks": []
+    },
+    {
+      "id": "odt-docx-variable-text-times-visible",
+      "sha256": "c0a68a6b6bd380dfcb9f03293cd21be96bfeb601a1417b34240910675bbc44f6",
+      "font": "Times New Roman",
+      "paragraph": "Set: OldSetOldSet end.",
+      "fields": [
+        {
+          "instruction": " SET AuditVar \"CurrentValue\" ",
+          "result": "OldSet",
+          "start": 5
+        },
+        {
+          "instruction": " REF \"AuditVar\" ",
+          "result": "OldSet",
+          "start": 11
+        }
+      ],
+      "bookmarks": [
+        {
+          "tag": "bookmarkStart",
+          "offset": 5,
+          "id": "0",
+          "name": "AuditVar"
+        },
+        {
+          "tag": "bookmarkEnd",
+          "offset": 11,
+          "id": "0"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-variable-text-times-hidden",
+      "sha256": "cfbeb89376dd7a38dd25dba8476fe297488374971241533ed25edf67c5011655",
+      "font": "Times New Roman",
+      "paragraph": "Set:  end.",
+      "fields": [
+        {
+          "instruction": " SET AuditVar \"CurrentValue\" ",
+          "result": "",
+          "start": 5
+        }
+      ],
+      "bookmarks": [
+        {
+          "tag": "bookmarkStart",
+          "offset": 5,
+          "id": "0",
+          "name": "AuditVar"
+        },
+        {
+          "tag": "bookmarkEnd",
+          "offset": 5,
+          "id": "0"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-variable-text-times-visible-get",
+      "sha256": "14119f785fca1b7ced7bc3018dbab9b0a2ffac4c3a1ecf66794fb92684463bd7",
+      "font": "Times New Roman",
+      "paragraph": "Set: OldSetOldSet end.",
+      "fields": [
+        {
+          "instruction": " SET AuditVar \"CurrentValue\" ",
+          "result": "OldSet",
+          "start": 5
+        },
+        {
+          "instruction": " REF \"AuditVar\" ",
+          "result": "OldSet",
+          "start": 11
+        }
+      ],
+      "bookmarks": [
+        {
+          "tag": "bookmarkStart",
+          "offset": 5,
+          "id": "0",
+          "name": "AuditVar"
+        },
+        {
+          "tag": "bookmarkEnd",
+          "offset": 11,
+          "id": "0"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-variable-text-times-hidden-get",
+      "sha256": "cad30b0e88de135271f5a83d98b07c352964e47b2df2d721f05c176d9f64866f",
+      "font": "Times New Roman",
+      "paragraph": "Set:  end.",
+      "fields": [
+        {
+          "instruction": " SET AuditVar \"CurrentValue\" ",
+          "result": "",
+          "start": 5
+        }
+      ],
+      "bookmarks": [
+        {
+          "tag": "bookmarkStart",
+          "offset": 5,
+          "id": "0",
+          "name": "AuditVar"
+        },
+        {
+          "tag": "bookmarkEnd",
+          "offset": 5,
+          "id": "0"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-variable-text-courier-plain",
+      "sha256": "5c8e8cb01cd6ac52fe47d63da659d2ab7bdfcaf3bde1551fb5090ae12509f229",
+      "font": "Courier New",
+      "paragraph": "Set: Plain body end.",
+      "fields": [],
+      "bookmarks": []
+    },
+    {
+      "id": "odt-docx-variable-text-courier-visible",
+      "sha256": "b2a5f0d0ae3c34cf97d970acbdcc7b53b11b56bb8b35d2d51bb7bfc8f32ddff9",
+      "font": "Courier New",
+      "paragraph": "Set: OldSetOldSet end.",
+      "fields": [
+        {
+          "instruction": " SET AuditVar \"CurrentValue\" ",
+          "result": "OldSet",
+          "start": 5
+        },
+        {
+          "instruction": " REF \"AuditVar\" ",
+          "result": "OldSet",
+          "start": 11
+        }
+      ],
+      "bookmarks": [
+        {
+          "tag": "bookmarkStart",
+          "offset": 5,
+          "id": "0",
+          "name": "AuditVar"
+        },
+        {
+          "tag": "bookmarkEnd",
+          "offset": 11,
+          "id": "0"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-variable-text-courier-hidden",
+      "sha256": "0cd01fc373124cdf83224302627e536417d95ea1930243606310a50062f1b0ef",
+      "font": "Courier New",
+      "paragraph": "Set:  end.",
+      "fields": [
+        {
+          "instruction": " SET AuditVar \"CurrentValue\" ",
+          "result": "",
+          "start": 5
+        }
+      ],
+      "bookmarks": [
+        {
+          "tag": "bookmarkStart",
+          "offset": 5,
+          "id": "0",
+          "name": "AuditVar"
+        },
+        {
+          "tag": "bookmarkEnd",
+          "offset": 5,
+          "id": "0"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-variable-text-courier-visible-get",
+      "sha256": "45bca44a34d0883e90df2261c8256bde29d2fb8c16ede3d853b31301d88fa92d",
+      "font": "Courier New",
+      "paragraph": "Set: OldSetOldSet end.",
+      "fields": [
+        {
+          "instruction": " SET AuditVar \"CurrentValue\" ",
+          "result": "OldSet",
+          "start": 5
+        },
+        {
+          "instruction": " REF \"AuditVar\" ",
+          "result": "OldSet",
+          "start": 11
+        }
+      ],
+      "bookmarks": [
+        {
+          "tag": "bookmarkStart",
+          "offset": 5,
+          "id": "0",
+          "name": "AuditVar"
+        },
+        {
+          "tag": "bookmarkEnd",
+          "offset": 11,
+          "id": "0"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-variable-text-courier-hidden-get",
+      "sha256": "c574fe1cc65e7e95019abf3314463eb863a8319e6c1f4cb89c8536fe80fc1aad",
+      "font": "Courier New",
+      "paragraph": "Set:  end.",
+      "fields": [
+        {
+          "instruction": " SET AuditVar \"CurrentValue\" ",
+          "result": "",
+          "start": 5
+        }
+      ],
+      "bookmarks": [
+        {
+          "tag": "bookmarkStart",
+          "offset": 5,
+          "id": "0",
+          "name": "AuditVar"
+        },
+        {
+          "tag": "bookmarkEnd",
+          "offset": 5,
+          "id": "0"
+        }
+      ]
+    },
+    {
+      "id": "odt-docx-variable-number-arial-plain",
+      "sha256": "01f6aa1d9b6d6cd4776eb4d92d3788b9a6e0a5df76ae3a163cd79e3cddcaab24",
+      "font": "Arial",
+      "paragraph": "Set: Plain body end.",
+      "fields": [],
+      "bookmarks": []
+    },
+    {
+      "id": "odt-docx-variable-number-arial-visible",
+      "sha256": "8f0f427ea78ea3178185c60cd39794017808c6477bbbccfaf904baffeb580957",
+      "font": "Arial",
+      "paragraph": "Set: 2.50 end.",
+      "fields": [],
+      "bookmarks": []
+    },
+    {
+      "id": "odt-docx-variable-number-arial-visible-get",
+      "sha256": "37d690d58575e951d73e5f74f137c86142a60a794b4f8e69f3478d72614d25b7",
+      "font": "Arial",
+      "paragraph": "Set: 2.50 end.",
+      "fields": [],
+      "bookmarks": []
+    },
+    {
+      "id": "odt-docx-variable-number-times-plain",
+      "sha256": "7c529baec63a2aef8d81382f7fa46ea96d4e1483da60d8f1d3c8e0317917ad51",
+      "font": "Times New Roman",
+      "paragraph": "Set: Plain body end.",
+      "fields": [],
+      "bookmarks": []
+    },
+    {
+      "id": "odt-docx-variable-number-times-visible",
+      "sha256": "46cc2d1682edb92a490fee2eff10743d1c2c2c07ea8906ada80cfca2a164a0d5",
+      "font": "Times New Roman",
+      "paragraph": "Set: 2.50 end.",
+      "fields": [],
+      "bookmarks": []
+    },
+    {
+      "id": "odt-docx-variable-number-times-visible-get",
+      "sha256": "e24aaa3efb3b5fa303501cc61ff364c3ae5d9248303f4017fb159a07c6b08cb0",
+      "font": "Times New Roman",
+      "paragraph": "Set: 2.50 end.",
+      "fields": [],
+      "bookmarks": []
+    },
+    {
+      "id": "odt-docx-variable-number-courier-plain",
+      "sha256": "5c8e8cb01cd6ac52fe47d63da659d2ab7bdfcaf3bde1551fb5090ae12509f229",
+      "font": "Courier New",
+      "paragraph": "Set: Plain body end.",
+      "fields": [],
+      "bookmarks": []
+    },
+    {
+      "id": "odt-docx-variable-number-courier-visible",
+      "sha256": "186ccef22d8a96c756608ed6cc0aceebbb9b569931685daec994c09a3ddf0e82",
+      "font": "Courier New",
+      "paragraph": "Set: 2.50 end.",
+      "fields": [],
+      "bookmarks": []
+    },
+    {
+      "id": "odt-docx-variable-number-courier-visible-get",
+      "sha256": "0d9dfe2fb98d104ecec2ea5e13d1ba365e9b5e3ec0c028bb2e85ecf6004ce29c",
+      "font": "Courier New",
+      "paragraph": "Set: 2.50 end.",
+      "fields": [],
+      "bookmarks": []
+    }
+  ]
+}

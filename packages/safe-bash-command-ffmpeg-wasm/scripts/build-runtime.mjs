@@ -91,6 +91,10 @@ await mkdir(join(assets, 'fonts'), { recursive: true });
 await writeFile(join(assets, 'fonts/fallback.otf'), defaultCaptionFont);
 await writeFile(join(assets, 'fonts.conf'), '<fontconfig><dir>/.media-runtime/fonts</dir><cachedir>/.media-runtime/cache</cachedir></fontconfig>\n');
 const directory = join(root, 'ffmpeg-8.0.1');
+// Compile the bounded portable GraphDef subset without a TensorFlow dependency.
+await copyFile(new URL('./derain.c', import.meta.url), join(directory, 'libavfilter/vf_derain.c'));
+run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
+  fileURLToPath(new URL('./derain.patch', import.meta.url))]);
 // An unused donor must not truncate the primary freezeframes input.
 run('patch', ['--batch', '--forward', '--directory', directory, '-p1', '-i',
   fileURLToPath(new URL('./freezeframes-eof.patch', import.meta.url))]);

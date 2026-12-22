@@ -1,0 +1,4 @@
+--- a/configure
++++ b/configure
+@@ -3948 +3948,0 @@
+-derain_filter_select="dnn"

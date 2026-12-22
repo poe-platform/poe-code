@@ -8,6 +8,14 @@ and Bun. Inputs and outputs use the shell's virtual filesystem and binary pipes.
 | `ffmpeg` | Audio/video conversion, filtering, H.264, MP3, Vorbis, Opus, PNG, WebP, text and subtitles |
 | `ffprobe` | Stream metadata, containers, JSON reports |
 
+Use `-vf derain=model=/model.pb:input=x:output=y` to apply a portable TensorFlow
+GraphDef from the virtual filesystem to RGB24 video. Float32 NHWC models with
+`Placeholder`, `Square`, and `Identity` nodes are supported, including named
+tensor chains. Models are limited to 64 KiB and 128 nodes; other operations,
+types, and incompatible shapes fail explicitly. Elementwise graphs compile to
+a 256-byte lookup without frame-sized intermediate tensors. Frame storage,
+model reads, output, and cancellation use the command's existing limits.
+
 ```ts
 import { ffmpegCommands, preloadFfmpegWasm } from "safe-bash-command-ffmpeg-wasm";
 

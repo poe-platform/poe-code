@@ -3599,14 +3599,14 @@ function* applyMagickMorphSteps(stack: readonly RgbaImage[], countRaw: number, s
             const w = Math.max(1, Math.round(a.width * (1 - t) + b.width * t));
             const h = Math.max(1, Math.round(a.height * (1 - t) + b.height * t));
             const virtualCanvas = magickResizeCanvas(a, w, h);
-            const source = a.region || a.writeMask ? yield* applyMagickResizeSteps(a, `${w}x${h}!`, kernels[0], false, false, false, settings) : a;
+            const source = a.region || a.writeMask || kernels[0] !== undefined || a.width !== w || a.height !== h
+                ? yield* applyMagickResizeSteps(a, `${w}x${h}!`, kernels[0], false, false, false, settings) : a;
             // Each input's channel traits and masks govern its resize before blending.
             const second = kernels[1] !== "nearest" && (kernels[1] !== undefined || b.width !== w || b.height !== h)
-                && (b.region || b.writeMask || secondChannels?.some(selected => !selected))
-                ? yield* resizeMaskedMagickImageSteps(b, w, h, kernels[1] ?? (b.hasAlpha || w * h > b.width * b.height ? "mitchell" : "lanczos3"), false, settings, secondChannels) : b;
-            // A prepared second input already contains the filtered working samples.
-            const frameKernels = [kernels[0], second === b ? kernels[1] : undefined] as const;
-            let frame = yield* applyMagickRasterSteps(source, morphPixelSteps(source, second, w, h, t, channels, !!(source.data16 || second.data16), frameKernels, settings), signal, { ...source, width: w, height: h }, [source, second]);
+                ? yield* resizeMaskedMagickImageSteps(b, w, h, kernels[1] ?? (b.hasAlpha || w * h > b.width * b.height ? "mitchell" : "lanczos3"), false, settings, secondChannels)
+                : kernels[1] === "nearest" ? yield* applyMagickResizeSteps(b, `${w}x${h}!`, kernels[1], false, false, false, settings) : b;
+            // Both inputs now hold ResizeImage's stored samples in its native axis order.
+            let frame = yield* applyMagickRasterSteps(source, morphPixelSteps(source, second, w, h, t, channels, !!(source.data16 || second.data16)), signal, { ...source, width: w, height: h }, [source, second]);
             if (source.readMask) frame.readMask = yield* resizeMagickReadMaskSteps(source, w, h, kernels[0] === "nearest");
             if (source.writeMask) frame = yield* applyMagickRasterSteps(frame, writeMaskPixelSteps(frame, source.writeMask, !!frame.data16, false, undefined, source.hasAlpha && source.alphaBlend !== false), signal, frame, [frame, source, source.writeMask]);
             if (source.region) frame = yield* applyMagickRasterSteps(frame, regionPixelSteps(frame, source.region, !!frame.data16), signal, frame, [frame, source]);
@@ -19291,12 +19291,12 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
                             await yieldTurn(signal);
                             const fraction = step / (count + 1), width = Math.max(1, Math.round(a.width * (1 - fraction) + b.width * fraction)), height = Math.max(1, Math.round(a.height * (1 - fraction) + b.height * fraction));
                             const virtualCanvas = magickResizeCanvas(a, width, height);
-                            const source = a.region || a.storedWriteMask ? await resizeStoredMagickImage(a, backend, magickResizeOptions(a, `${width}x${height}!`, kernels[0]), signal, false, false, false, settings.resizeFilter) : a;
+                            const source = a.region || a.storedWriteMask || kernels[0] !== undefined || a.width !== width || a.height !== height
+                                ? await resizeStoredMagickImage(a, backend, magickResizeOptions(a, `${width}x${height}!`, kernels[0]), signal, false, false, false, settings.resizeFilter) : a;
                             const second = kernels[1] !== "nearest" && (kernels[1] !== undefined || b.width !== width || b.height !== height)
-                                && (b.region || b.storedWriteMask || secondChannels?.some(selected => !selected))
-                                ? await resizeMaskedStoredMagickImage(b, backend, width, height, kernels[1] ?? (b.hasAlpha || width * height > b.width * b.height ? "mitchell" : "lanczos3"), signal, false, settings.resizeFilter, secondChannels) : b;
-                            const frameKernels = [kernels[0], second === b ? kernels[1] : undefined] as const;
-                            let frame = await transformStoredMagickRaster(source, backend, morphPixelSteps(source, second, width, height, fraction, channels, !!(source.storedData16 || second.storedData16), frameKernels, settings.resizeFilter), signal, { ...source, width, height }, [source, second]);
+                                ? await resizeMaskedStoredMagickImage(b, backend, width, height, kernels[1] ?? (b.hasAlpha || width * height > b.width * b.height ? "mitchell" : "lanczos3"), signal, false, settings.resizeFilter, secondChannels)
+                                : kernels[1] === "nearest" ? await resizeStoredMagickImage(b, backend, magickResizeOptions(b, `${width}x${height}!`, kernels[1]), signal, false, false, false, settings.resizeFilter) : b;
+                            let frame = await transformStoredMagickRaster(source, backend, morphPixelSteps(source, second, width, height, fraction, channels, !!(source.storedData16 || second.storedData16)), signal, { ...source, width, height }, [source, second]);
                             if (source.readMask) frame.readMask = await resizeStoredMagickReadMask(source, backend, width, height, signal, kernels[0] === "nearest");
                             if (source.storedWriteMask) frame = await transformStoredMagickRaster(frame, backend, writeMaskPixelSteps(frame, source.storedWriteMask, !!frame.storedData16, false, undefined, source.hasAlpha && source.alphaBlend !== false), signal, frame, [frame, source, source.storedWriteMask]);
                             if (source.region) frame = await transformStoredMagickRaster(frame, backend, regionPixelSteps(frame, source.region, !!frame.storedData16), signal, frame, [frame, source]);

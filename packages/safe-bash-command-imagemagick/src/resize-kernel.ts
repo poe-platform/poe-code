@@ -422,20 +422,20 @@ export function* resizePixelSteps(image: ResizeImage, width: number, height: num
         return;
     }
     const cmyk = image.space === "cmyk", stride = cmyk ? 5 : 4;
-    const inactiveAlpha = thumbnail && !image.hasAlpha && image.inactiveAlpha;
-    // Deactivation retains RGB blending; disassociation retains unclamped colors.
-    const samples = resizeSamples(inactiveAlpha ? { ...image, hasAlpha: image.alphaBlend === true } : image, width, height, thumbnail, scale, kernel, highDepth, settings, cmyk, preserveSamples || !!inactiveAlpha, axis, memoryBudget);
+    const inactiveAlpha = (thumbnail || axis !== undefined) && !image.hasAlpha && image.inactiveAlpha;
+    // Thumbnail deactivation retains RGB blending; ordinary resize copies inactive alpha.
+    const samples = resizeSamples(thumbnail && inactiveAlpha ? { ...image, hasAlpha: image.alphaBlend === true } : image, width, height, thumbnail, scale, kernel, highDepth, settings, cmyk, preserveSamples || !!inactiveAlpha, axis, memoryBudget);
     const range = highDepth ? 65535 : 255;
     try {
     let next = samples.next();
     while (!next.done) {
         const request = next.value;
         if (request?.kind !== "samples") { next = samples.next(yield request); continue; }
-        // Inactive alpha is copied unless discrete alpha still updates it.
-        // Disassociation leaves an undefined channel in the resized clone.
-        if (inactiveAlpha && !(image.alphaSeparate && image.alphaBlend)) {
+        // Thumbnail's discrete alpha still updates; disassociation leaves an
+        // undefined channel. Ordinary resize copies the stored inactive opacity.
+        if (inactiveAlpha && (!thumbnail || !(image.alphaSeparate && image.alphaBlend))) {
             for (let i = 0; i < request.data.length; i += stride) {
-                if (image.alphaSeparate) { request.data[i + 3] = 0; continue; }
+                if (thumbnail && image.alphaSeparate) { request.data[i + 3] = 0; continue; }
                 const pixel = request.position / 4 + i / stride;
                 const sx = axis === "vertical" ? pixel % width : resizeCopyIndex(pixel % width, image.width, width);
                 const sy = axis === "horizontal" ? Math.floor(pixel / width) : resizeCopyIndex(Math.floor(pixel / width), image.height, height);

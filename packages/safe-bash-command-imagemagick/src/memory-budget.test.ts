@@ -6,6 +6,7 @@ import { createMagickCommand, createMontageCommand, createCompositeCommand, crea
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAABAAAAAMCAIAAADkharWAAAAKklEQVR4nGO8LifJgA3o7xPBKs6EVRQPGA4aWNxFlmKV+MgQTR0bhoMGAD9wBHVBsGBTAAAAAElFTkSuQmCC", "base64");
 const cases = [
     { command: createMagickCommand(), args: ["in.png", "-resize", "32x24", "-flop", "out.png"], destination: "/out.png" },
+    { command: createMagickCommand(), args: ["in.png", "(", "in.png", "-sample", "12x12!", ")", "-morph", "2", "-delete", "0,1,3", "out.png"], destination: "/out.png" },
     { command: createMontageCommand(), args: ["in.png", "in.png", "-tile", "2x1", "-geometry", "+0+0", "out.png"], destination: "/out.png" },
     { command: createCompositeCommand(), args: ["in.png", "in.png", "out.png"], destination: "/out.png" },
     { command: createMogrifyCommand(), args: ["-negate", "in.png"], destination: "/in.png" },

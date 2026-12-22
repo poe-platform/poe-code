@@ -66,17 +66,53 @@ for (const smallBuffers of [false, true]) for (const option of ["--show-unicode"
   assert.deepEqual(await readFuseFile(fs, "/é😀.txt"), input);
 });
 
-for (const option of ["--unicode=escape", "-UN=e"]) test(`Unicode display ${option} does not rename members`, async () => {
+for (const option of ["--unicode=escape", "-UN=e"]) test(`Unicode display ${option} preserves local creation names and payload`, async () => {
   const fs = createMemoryFuseFileSystem();
-  await writeFuseFile(fs, "/é😀.txt", encoder.encode("hello"));
-  const result = await run(fs, [option, "archive.zip", "é😀.txt"]);
+  const input = encoder.encode("hello ordinary zip");
+  await writeFuseFile(fs, "/é😀.txt", input);
+  const result = await run(fs, [option, "-0", "archive.zip", "é😀.txt"]);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.ok(result.stdout.includes("#U00e9#L01f600.txt"), result.stdout);
-  const archive = await readZipArchive(await readFuseFile(fs, "/archive.zip"), limits, signal);
+  assert.equal(result.stderr, "");
+  assert.equal(result.stdout, "  adding: é😀.txt (stored 0%)\n");
+  const original = await readFuseFile(fs, "/archive.zip");
+  const archive = await readZipArchive(original, limits, signal);
   assert.equal(archive.entries[0]!.name, "é😀.txt");
+  assert.deepEqual(archive.entries[0]!.rawName, encoder.encode("é😀.txt"));
+  assert.deepEqual(await collectBytes(decodeZipEntry(archive.entries[0]!, limits, signal), { signal }), input);
   const listed = await run(fs, ["-sf", option, "archive.zip"]);
   assert.equal(listed.exitCode, 0, listed.stderr);
-  assert.ok(listed.stdout.includes("Total 1 entries (5 bytes)"));
+  assert.equal(listed.stdout, "Archive contains:\n  é😀.txt\nTotal 1 entries (18 bytes)\n");
+  assert.deepEqual(await readFuseFile(fs, "/archive.zip"), original);
+});
+
+// Recorded Info-ZIP 3.0 under C.UTF-8: escape only the selected Unicode name.
+test("Unicode escaping respects local and Unicode listing selection", async () => {
+  const { makeZipEntry, writeZipArchive, crc32 } = await import("safe-bash-zip-engine/zip-format");
+  const fs = createMemoryFuseFileSystem();
+  const input = encoder.encode("ordinary payload");
+  const entry = await makeZipEntry("é😀.txt", input, { modified: new Date("2024-01-02T00:00:00Z"), mode: 0o100644, directory: false, symlink: false }, limits, signal, 0);
+  entry.rawName = encoder.encode("local.txt"); entry.flags = 0;
+  const unicode = encoder.encode(entry.name), extra = new Uint8Array(9 + unicode.length);
+  const view = new DataView(extra.buffer); view.setUint16(0, 0x7075, true); view.setUint16(2, 5 + unicode.length, true); extra[4] = 1; view.setUint32(5, crc32(entry.rawName), true); extra.set(unicode, 9);
+  entry.localExtra = entry.centralExtra = extra;
+  const original = await writeZipArchive({ entries: [entry], comment: new Uint8Array() }, limits, signal);
+  await writeFuseFile(fs, "/archive.zip", original);
+  for (const [options, names] of [
+    [[], "  local.txt\n"],
+    [["--show-unicode"], "  local.txt\n     Escaped Unicode:  #U00e9#L01f600.txt\n"],
+    [["--show-just-unicode"], "  #U00e9#L01f600.txt\n"],
+    [["-sU"], "  #U00e9#L01f600.txt\n"],
+  ] as const) {
+    const result = await run(fs, ["-sf", ...options, "--unicode=escape", "archive.zip"]);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stderr, "");
+    assert.equal(result.stdout, `Archive contains:\n${names}Total 1 entries (16 bytes)\n`);
+    assert.deepEqual(await readFuseFile(fs, "/archive.zip"), original);
+  }
+  const archive = await readZipArchive(await readFuseFile(fs, "/archive.zip"), limits, signal);
+  assert.equal(archive.entries[0]!.name, "é😀.txt");
+  assert.deepEqual(archive.entries[0]!.rawName, encoder.encode("local.txt"));
+  assert.deepEqual(await collectBytes(decodeZipEntry(archive.entries[0]!, limits, signal), { signal }), input);
 });
 
 test("parent source paths work with junk-paths and retain archive traversal protection", async () => {

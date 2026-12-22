@@ -557,9 +557,8 @@ async function filterName(name: string, selection: Selection, includeCount: numb
 async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?: ZipLog, host?: ArchiveCommandsOptions["zipHost"]) {
   const context = scope.context;
   const limits = budget.limits;
-  const displayName = (name: string) => {
-    const value = zipPublicText(parsed.unicode === "e" ? zipUnicodeEscape(name) : name);
-    if (!parsed.showUnicode) return escapeText(value, "display");
+  const displayName = (name: string, unicode = false) => {
+    const value = zipPublicText(unicode && parsed.unicode === "e" ? zipUnicodeEscape(name) : name);
     let result = "";
     for (const character of value) result += character.codePointAt(0)! >= 160 ? character : escapeText(character, "display");
     return result;
@@ -1202,8 +1201,8 @@ async function prepare(scope: ZipScope, parsed: ZipOptions, budget: Budget, log?
       count++; size += entry.size;
       if (!parsed.quiet && parsed.showFiles) {
         const localName = entry.rawName ? zipSourceName(entry.rawName) : entry.name;
-        await budget.output(`  ${displayName(parsed.showUnicode === "su" ? localName : entry.name)}\n`);
-        if (parsed.showUnicode === "su" && (localName !== entry.name || (entry.flags ?? 0) & 0x800 && entry.name.split("").some(character => character.charCodeAt(0) >= 128))) await budget.output(`     Escaped Unicode:  ${displayName(entry.name)}\n`);
+        await budget.output(`  ${parsed.showUnicode === "sU" ? displayName(entry.name, true) : displayName(localName)}\n`);
+        if (parsed.showUnicode === "su" && (localName !== entry.name || (entry.flags ?? 0) & 0x800 && entry.name.split("").some(character => character.charCodeAt(0) >= 128))) await budget.output(`     Escaped Unicode:  ${displayName(entry.name, true)}\n`);
       }
     }
     await budget.output(`Total ${count} entries (${size} bytes)\n`);

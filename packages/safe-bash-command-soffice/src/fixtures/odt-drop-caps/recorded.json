@@ -1,0 +1,1314 @@
+[
+  {
+    "name": "arial-plain",
+    "lines": 1,
+    "length": null,
+    "distance": 0,
+    "cap": null,
+    "body": [
+      {
+        "text": "Amber begins this paragraph. B01 B02 B03 B04 B05 B06 B07 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          70.9000244140625
+        ]
+      },
+      {
+        "text": "B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          91.5999755859375
+        ]
+      },
+      {
+        "text": "B21 B22 B23 B24 B25 B26 B27 B28 B29 B30 B31 B32 B33 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          112.29998779296875
+        ]
+      },
+      {
+        "text": "B34 B35 B36 B37 B38 B39 B40 B41 B42 B43 B44 B45 B46 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          133
+        ]
+      },
+      {
+        "text": "B47 B48 B49 B50 B51 B52 B53 B54 B55 B56 B57 B58 B59 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          153.70001220703125
+        ]
+      },
+      {
+        "text": "B60",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          174.4000244140625
+        ]
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          195.0999755859375
+        ]
+      },
+      {
+        "text": "paragraph.",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          215.79998779296875
+        ]
+      }
+    ],
+    "capGlyphs": []
+  },
+  {
+    "name": "arial-one-line",
+    "lines": 1,
+    "length": "1",
+    "distance": 0,
+    "cap": null,
+    "body": [
+      {
+        "text": "Amber begins this paragraph. B01 B02 B03 B04 B05 B06 B07 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          70.9000244140625
+        ]
+      },
+      {
+        "text": "B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          91.5999755859375
+        ]
+      },
+      {
+        "text": "B21 B22 B23 B24 B25 B26 B27 B28 B29 B30 B31 B32 B33 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          112.29998779296875
+        ]
+      },
+      {
+        "text": "B34 B35 B36 B37 B38 B39 B40 B41 B42 B43 B44 B45 B46 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          133
+        ]
+      },
+      {
+        "text": "B47 B48 B49 B50 B51 B52 B53 B54 B55 B56 B57 B58 B59 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          153.70001220703125
+        ]
+      },
+      {
+        "text": "B60",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          174.4000244140625
+        ]
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          195.0999755859375
+        ]
+      },
+      {
+        "text": "paragraph.",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          215.79998779296875
+        ]
+      }
+    ],
+    "capGlyphs": []
+  },
+  {
+    "name": "arial-two-lines",
+    "lines": 2,
+    "length": "1",
+    "distance": 0,
+    "cap": {
+      "text": "A",
+      "size": 53.5,
+      "font": "LiberationSans",
+      "color": 2236962,
+      "origin": [
+        54.099998474121094,
+        91.5999755859375
+      ]
+    },
+    "body": [
+      {
+        "text": "mber begins this paragraph. B01 B02 B03 B04 B05 B06 ",
+        "size": 18,
+        "origin": [
+          89.75,
+          70.9000244140625
+        ]
+      },
+      {
+        "text": "B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 ",
+        "size": 18,
+        "origin": [
+          89.75,
+          91.5999755859375
+        ]
+      },
+      {
+        "text": "B19 B20 B21 B22 B23 B24 B25 B26 B27 B28 B29 B30 B31 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          112.29998779296875
+        ]
+      },
+      {
+        "text": "B32 B33 B34 B35 B36 B37 B38 B39 B40 B41 B42 B43 B44 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          133
+        ]
+      },
+      {
+        "text": "B45 B46 B47 B48 B49 B50 B51 B52 B53 B54 B55 B56 B57 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          153.70001220703125
+        ]
+      },
+      {
+        "text": "B58 B59 B60",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          174.4000244140625
+        ]
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          195.0999755859375
+        ]
+      },
+      {
+        "text": "paragraph.",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          215.79998779296875
+        ]
+      }
+    ],
+    "capGlyphs": [
+      {
+        "text": "A",
+        "x": 54.1
+      }
+    ]
+  },
+  {
+    "name": "arial-three-lines",
+    "lines": 3,
+    "length": "1",
+    "distance": 0,
+    "cap": {
+      "text": "A",
+      "size": 82.9000015258789,
+      "font": "LiberationSans",
+      "color": 2236962,
+      "origin": [
+        54.099998474121094,
+        112.29998779296875
+      ]
+    },
+    "body": [
+      {
+        "text": "mber begins this paragraph. B01 B02 B03 B04 B05 B06",
+        "size": 18,
+        "origin": [
+          109.4000015258789,
+          70.9000244140625
+        ]
+      },
+      {
+        "text": "B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 ",
+        "size": 18,
+        "origin": [
+          109.4000015258789,
+          91.5999755859375
+        ]
+      },
+      {
+        "text": "B19 B20 B21 B22 B23 B24 B25 B26 B27 B28 B29 B30 ",
+        "size": 18,
+        "origin": [
+          109.4000015258789,
+          112.29998779296875
+        ]
+      },
+      {
+        "text": "B31 B32 B33 B34 B35 B36 B37 B38 B39 B40 B41 B42 B43 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          133
+        ]
+      },
+      {
+        "text": "B44 B45 B46 B47 B48 B49 B50 B51 B52 B53 B54 B55 B56 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          153.70001220703125
+        ]
+      },
+      {
+        "text": "B57 B58 B59 B60",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          174.4000244140625
+        ]
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          195.0999755859375
+        ]
+      },
+      {
+        "text": "paragraph.",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          215.79998779296875
+        ]
+      }
+    ],
+    "capGlyphs": [
+      {
+        "text": "A",
+        "x": 54.1
+      }
+    ]
+  },
+  {
+    "name": "arial-distance6",
+    "lines": 3,
+    "length": "1",
+    "distance": 6,
+    "cap": {
+      "text": "A",
+      "size": 82.9000015258789,
+      "font": "LiberationSans",
+      "color": 2236962,
+      "origin": [
+        54.099998474121094,
+        112.29998779296875
+      ]
+    },
+    "body": [
+      {
+        "text": "mber begins this paragraph. B01 B02 B03 B04 B05 ",
+        "size": 18,
+        "origin": [
+          115.4000015258789,
+          70.9000244140625
+        ]
+      },
+      {
+        "text": "B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17",
+        "size": 18,
+        "origin": [
+          115.4000015258789,
+          91.5999755859375
+        ]
+      },
+      {
+        "text": "B18 B19 B20 B21 B22 B23 B24 B25 B26 B27 B28 B29",
+        "size": 18,
+        "origin": [
+          115.4000015258789,
+          112.29998779296875
+        ]
+      },
+      {
+        "text": "B30 B31 B32 B33 B34 B35 B36 B37 B38 B39 B40 B41 B42 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          133
+        ]
+      },
+      {
+        "text": "B43 B44 B45 B46 B47 B48 B49 B50 B51 B52 B53 B54 B55 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          153.70001220703125
+        ]
+      },
+      {
+        "text": "B56 B57 B58 B59 B60",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          174.4000244140625
+        ]
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          195.0999755859375
+        ]
+      },
+      {
+        "text": "paragraph.",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          215.79998779296875
+        ]
+      }
+    ],
+    "capGlyphs": [
+      {
+        "text": "A",
+        "x": 54.1
+      }
+    ]
+  },
+  {
+    "name": "arial-two-letters",
+    "lines": 3,
+    "length": "2",
+    "distance": 0,
+    "cap": {
+      "text": "Am",
+      "size": 82.9000015258789,
+      "font": "LiberationSans",
+      "color": 2236962,
+      "origin": [
+        54.099998474121094,
+        112.29998779296875
+      ]
+    },
+    "body": [
+      {
+        "text": "ber begins this paragraph. B01 B02 B03 B04 ",
+        "size": 18,
+        "origin": [
+          178.4499969482422,
+          70.9000244140625
+        ]
+      },
+      {
+        "text": "B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 ",
+        "size": 18,
+        "origin": [
+          178.4499969482422,
+          91.5999755859375
+        ]
+      },
+      {
+        "text": "B15 B16 B17 B18 B19 B20 B21 B22 B23 B24 ",
+        "size": 18,
+        "origin": [
+          178.4499969482422,
+          112.29998779296875
+        ]
+      },
+      {
+        "text": "B25 B26 B27 B28 B29 B30 B31 B32 B33 B34 B35 B36 B37 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          133
+        ]
+      },
+      {
+        "text": "B38 B39 B40 B41 B42 B43 B44 B45 B46 B47 B48 B49 B50 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          153.70001220703125
+        ]
+      },
+      {
+        "text": "B51 B52 B53 B54 B55 B56 B57 B58 B59 B60",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          174.4000244140625
+        ]
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          195.0999755859375
+        ]
+      },
+      {
+        "text": "paragraph.",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          215.79998779296875
+        ]
+      }
+    ],
+    "capGlyphs": [
+      {
+        "text": "A",
+        "x": 54.1
+      },
+      {
+        "text": "m",
+        "x": 109.3114
+      }
+    ]
+  },
+  {
+    "name": "arial-whole-word",
+    "lines": 3,
+    "length": "word",
+    "distance": 0,
+    "cap": {
+      "text": "Amber",
+      "size": 79.30000305175781,
+      "font": "LiberationSans",
+      "color": 2236962,
+      "origin": [
+        54.099998474121094,
+        111.5
+      ]
+    },
+    "body": [
+      {
+        "text": " begins this paragraph. B01 B02 ",
+        "size": 18,
+        "origin": [
+          287.6499938964844,
+          70.9000244140625
+        ]
+      },
+      {
+        "text": "B03 B04 B05 B06 B07 B08 B09 ",
+        "size": 18,
+        "origin": [
+          287.6499938964844,
+          91.5999755859375
+        ]
+      },
+      {
+        "text": "B10 B11 B12 B13 B14 B15 B16 ",
+        "size": 18,
+        "origin": [
+          287.6499938964844,
+          112.29998779296875
+        ]
+      },
+      {
+        "text": "B17 B18 B19 B20 B21 B22 B23 B24 B25 B26 B27 B28 B29 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          133
+        ]
+      },
+      {
+        "text": "B30 B31 B32 B33 B34 B35 B36 B37 B38 B39 B40 B41 B42 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          153.70001220703125
+        ]
+      },
+      {
+        "text": "B43 B44 B45 B46 B47 B48 B49 B50 B51 B52 B53 B54 B55 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          174.4000244140625
+        ]
+      },
+      {
+        "text": "B56 B57 B58 B59 B60",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          195.0999755859375
+        ]
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          215.79998779296875
+        ]
+      },
+      {
+        "text": "paragraph.",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          236.5
+        ]
+      }
+    ],
+    "capGlyphs": [
+      {
+        "text": "A",
+        "x": 54.1
+      },
+      {
+        "text": "m",
+        "x": 106.9138
+      },
+      {
+        "text": "b",
+        "x": 172.9707
+      },
+      {
+        "text": "e",
+        "x": 217.0615
+      },
+      {
+        "text": "r",
+        "x": 261.15229999999997
+      }
+    ]
+  },
+  {
+    "name": "arial-styled-letter",
+    "lines": 3,
+    "length": "1",
+    "distance": 0,
+    "cap": {
+      "text": "A",
+      "size": 86.30000305175781,
+      "font": "LiberationSerif-Bold",
+      "color": 26316,
+      "origin": [
+        54.099998474121094,
+        112.29998779296875
+      ]
+    },
+    "body": [
+      {
+        "text": "mber begins this paragraph. B01 B02 B03 B04 B05 ",
+        "size": 18,
+        "origin": [
+          116.4000015258789,
+          70.9000244140625
+        ]
+      },
+      {
+        "text": "B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17",
+        "size": 18,
+        "origin": [
+          116.4000015258789,
+          91.5999755859375
+        ]
+      },
+      {
+        "text": "B18 B19 B20 B21 B22 B23 B24 B25 B26 B27 B28 B29",
+        "size": 18,
+        "origin": [
+          116.4000015258789,
+          112.29998779296875
+        ]
+      },
+      {
+        "text": "B30 B31 B32 B33 B34 B35 B36 B37 B38 B39 B40 B41 B42 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          133
+        ]
+      },
+      {
+        "text": "B43 B44 B45 B46 B47 B48 B49 B50 B51 B52 B53 B54 B55 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          153.70001220703125
+        ]
+      },
+      {
+        "text": "B56 B57 B58 B59 B60",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          174.4000244140625
+        ]
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          195.0999755859375
+        ]
+      },
+      {
+        "text": "paragraph.",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          215.79998779296875
+        ]
+      }
+    ],
+    "capGlyphs": [
+      {
+        "text": "A",
+        "x": 54.1
+      }
+    ]
+  },
+  {
+    "name": "times-plain",
+    "lines": 1,
+    "length": null,
+    "distance": 0,
+    "cap": null,
+    "body": [
+      {
+        "text": "Amber begins this paragraph. B01 B02 B03 B04 B05 B06 B07 B08 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          70.79998779296875
+        ]
+      },
+      {
+        "text": "B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          91.5
+        ]
+      },
+      {
+        "text": "B23 B24 B25 B26 B27 B28 B29 B30 B31 B32 B33 B34 B35 B36 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          112.20001220703125
+        ]
+      },
+      {
+        "text": "B37 B38 B39 B40 B41 B42 B43 B44 B45 B46 B47 B48 B49 B50 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          132.9000244140625
+        ]
+      },
+      {
+        "text": "B51 B52 B53 B54 B55 B56 B57 B58 B59 B60",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          153.5999755859375
+        ]
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated paragraph.",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          174.29998779296875
+        ]
+      }
+    ],
+    "capGlyphs": []
+  },
+  {
+    "name": "times-one-line",
+    "lines": 1,
+    "length": "1",
+    "distance": 0,
+    "cap": null,
+    "body": [
+      {
+        "text": "Amber begins this paragraph. B01 B02 B03 B04 B05 B06 B07 B08 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          70.79998779296875
+        ]
+      },
+      {
+        "text": "B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 B21 B22 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          91.5
+        ]
+      },
+      {
+        "text": "B23 B24 B25 B26 B27 B28 B29 B30 B31 B32 B33 B34 B35 B36 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          112.20001220703125
+        ]
+      },
+      {
+        "text": "B37 B38 B39 B40 B41 B42 B43 B44 B45 B46 B47 B48 B49 B50 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          132.9000244140625
+        ]
+      },
+      {
+        "text": "B51 B52 B53 B54 B55 B56 B57 B58 B59 B60",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          153.5999755859375
+        ]
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated paragraph.",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          174.29998779296875
+        ]
+      }
+    ],
+    "capGlyphs": []
+  },
+  {
+    "name": "times-two-lines",
+    "lines": 2,
+    "length": "1",
+    "distance": 0,
+    "cap": {
+      "text": "A",
+      "size": 55.5,
+      "font": "LiberationSerif",
+      "color": 2236962,
+      "origin": [
+        54.099998474121094,
+        91.5
+      ]
+    },
+    "body": [
+      {
+        "text": "mber begins this paragraph. B01 B02 B03 B04 B05 B06 B07 ",
+        "size": 18,
+        "origin": [
+          94.1500015258789,
+          70.79998779296875
+        ]
+      },
+      {
+        "text": "B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 ",
+        "size": 18,
+        "origin": [
+          94.1500015258789,
+          91.5
+        ]
+      },
+      {
+        "text": "B21 B22 B23 B24 B25 B26 B27 B28 B29 B30 B31 B32 B33 B34 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          112.20001220703125
+        ]
+      },
+      {
+        "text": "B35 B36 B37 B38 B39 B40 B41 B42 B43 B44 B45 B46 B47 B48 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          132.9000244140625
+        ]
+      },
+      {
+        "text": "B49 B50 B51 B52 B53 B54 B55 B56 B57 B58 B59 B60",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          153.5999755859375
+        ]
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated paragraph.",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          174.29998779296875
+        ]
+      }
+    ],
+    "capGlyphs": [
+      {
+        "text": "A",
+        "x": 54.1
+      }
+    ]
+  },
+  {
+    "name": "times-three-lines",
+    "lines": 3,
+    "length": "1",
+    "distance": 0,
+    "cap": {
+      "text": "A",
+      "size": 86.19999694824219,
+      "font": "LiberationSerif",
+      "color": 2236962,
+      "origin": [
+        54.099998474121094,
+        112.20001220703125
+      ]
+    },
+    "body": [
+      {
+        "text": "mber begins this paragraph. B01 B02 B03 B04 B05 B06 B07",
+        "size": 18,
+        "origin": [
+          116.30000305175781,
+          70.79998779296875
+        ]
+      },
+      {
+        "text": "B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 ",
+        "size": 18,
+        "origin": [
+          116.30000305175781,
+          91.5
+        ]
+      },
+      {
+        "text": "B20 B21 B22 B23 B24 B25 B26 B27 B28 B29 B30 B31 ",
+        "size": 18,
+        "origin": [
+          116.30000305175781,
+          112.20001220703125
+        ]
+      },
+      {
+        "text": "B32 B33 B34 B35 B36 B37 B38 B39 B40 B41 B42 B43 B44 B45 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          132.9000244140625
+        ]
+      },
+      {
+        "text": "B46 B47 B48 B49 B50 B51 B52 B53 B54 B55 B56 B57 B58 B59 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          153.5999755859375
+        ]
+      },
+      {
+        "text": "B60",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          174.29998779296875
+        ]
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated paragraph.",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          195
+        ]
+      }
+    ],
+    "capGlyphs": [
+      {
+        "text": "A",
+        "x": 54.1
+      }
+    ]
+  },
+  {
+    "name": "times-distance6",
+    "lines": 3,
+    "length": "1",
+    "distance": 6,
+    "cap": {
+      "text": "A",
+      "size": 86.19999694824219,
+      "font": "LiberationSerif",
+      "color": 2236962,
+      "origin": [
+        54.099998474121094,
+        112.20001220703125
+      ]
+    },
+    "body": [
+      {
+        "text": "mber begins this paragraph. B01 B02 B03 B04 B05 B06 ",
+        "size": 18,
+        "origin": [
+          122.30000305175781,
+          70.79998779296875
+        ]
+      },
+      {
+        "text": "B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 ",
+        "size": 18,
+        "origin": [
+          122.30000305175781,
+          91.5
+        ]
+      },
+      {
+        "text": "B19 B20 B21 B22 B23 B24 B25 B26 B27 B28 B29 B30 ",
+        "size": 18,
+        "origin": [
+          122.30000305175781,
+          112.20001220703125
+        ]
+      },
+      {
+        "text": "B31 B32 B33 B34 B35 B36 B37 B38 B39 B40 B41 B42 B43 B44 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          132.9000244140625
+        ]
+      },
+      {
+        "text": "B45 B46 B47 B48 B49 B50 B51 B52 B53 B54 B55 B56 B57 B58 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          153.5999755859375
+        ]
+      },
+      {
+        "text": "B59 B60",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          174.29998779296875
+        ]
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated paragraph.",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          195
+        ]
+      }
+    ],
+    "capGlyphs": [
+      {
+        "text": "A",
+        "x": 54.1
+      }
+    ]
+  },
+  {
+    "name": "times-two-letters",
+    "lines": 3,
+    "length": "2",
+    "distance": 0,
+    "cap": {
+      "text": "Am",
+      "size": 86.19999694824219,
+      "font": "LiberationSerif",
+      "color": 2236962,
+      "origin": [
+        54.099998474121094,
+        112.20001220703125
+      ]
+    },
+    "body": [
+      {
+        "text": "ber begins this paragraph. B01 B02 B03 B04 B05 ",
+        "size": 18,
+        "origin": [
+          183.35000610351562,
+          70.79998779296875
+        ]
+      },
+      {
+        "text": "B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 ",
+        "size": 18,
+        "origin": [
+          183.35000610351562,
+          91.5
+        ]
+      },
+      {
+        "text": "B16 B17 B18 B19 B20 B21 B22 B23 B24 B25 ",
+        "size": 18,
+        "origin": [
+          183.35000610351562,
+          112.20001220703125
+        ]
+      },
+      {
+        "text": "B26 B27 B28 B29 B30 B31 B32 B33 B34 B35 B36 B37 B38 B39 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          132.9000244140625
+        ]
+      },
+      {
+        "text": "B40 B41 B42 B43 B44 B45 B46 B47 B48 B49 B50 B51 B52 B53 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          153.5999755859375
+        ]
+      },
+      {
+        "text": "B54 B55 B56 B57 B58 B59 B60",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          174.29998779296875
+        ]
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated paragraph.",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          195
+        ]
+      }
+    ],
+    "capGlyphs": [
+      {
+        "text": "A",
+        "x": 54.1
+      },
+      {
+        "text": "m",
+        "x": 116.3364
+      }
+    ]
+  },
+  {
+    "name": "times-whole-word",
+    "lines": 3,
+    "length": "word",
+    "distance": 0,
+    "cap": {
+      "text": "Amber",
+      "size": 82.69999694824219,
+      "font": "LiberationSerif",
+      "color": 2236962,
+      "origin": [
+        54.099998474121094,
+        111.3499755859375
+      ]
+    },
+    "body": [
+      {
+        "text": " begins this paragraph. B01 B02 B03 ",
+        "size": 18,
+        "origin": [
+          283.6000061035156,
+          70.79998779296875
+        ]
+      },
+      {
+        "text": "B04 B05 B06 B07 B08 B09 B10 B11",
+        "size": 18,
+        "origin": [
+          283.6000061035156,
+          91.5
+        ]
+      },
+      {
+        "text": "B12 B13 B14 B15 B16 B17 B18 B19",
+        "size": 18,
+        "origin": [
+          283.6000061035156,
+          112.20001220703125
+        ]
+      },
+      {
+        "text": "B20 B21 B22 B23 B24 B25 B26 B27 B28 B29 B30 B31 B32 B33 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          132.9000244140625
+        ]
+      },
+      {
+        "text": "B34 B35 B36 B37 B38 B39 B40 B41 B42 B43 B44 B45 B46 B47 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          153.5999755859375
+        ]
+      },
+      {
+        "text": "B48 B49 B50 B51 B52 B53 B54 B55 B56 B57 B58 B59 B60",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          174.29998779296875
+        ]
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated paragraph.",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          195
+        ]
+      }
+    ],
+    "capGlyphs": [
+      {
+        "text": "A",
+        "x": 54.1
+      },
+      {
+        "text": "m",
+        "x": 113.80940000000001
+      },
+      {
+        "text": "b",
+        "x": 178.06730000000002
+      },
+      {
+        "text": "e",
+        "x": 219.4173
+      },
+      {
+        "text": "r",
+        "x": 256.0534
+      }
+    ]
+  },
+  {
+    "name": "times-styled-letter",
+    "lines": 3,
+    "length": "1",
+    "distance": 0,
+    "cap": {
+      "text": "A",
+      "size": 86.19999694824219,
+      "font": "LiberationSerif-Bold",
+      "color": 26316,
+      "origin": [
+        54.099998474121094,
+        112.20001220703125
+      ]
+    },
+    "body": [
+      {
+        "text": "mber begins this paragraph. B01 B02 B03 B04 B05 B06 B07",
+        "size": 18,
+        "origin": [
+          116.30000305175781,
+          70.79998779296875
+        ]
+      },
+      {
+        "text": "B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 ",
+        "size": 18,
+        "origin": [
+          116.30000305175781,
+          91.5
+        ]
+      },
+      {
+        "text": "B20 B21 B22 B23 B24 B25 B26 B27 B28 B29 B30 B31 ",
+        "size": 18,
+        "origin": [
+          116.30000305175781,
+          112.20001220703125
+        ]
+      },
+      {
+        "text": "B32 B33 B34 B35 B36 B37 B38 B39 B40 B41 B42 B43 B44 B45 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          132.9000244140625
+        ]
+      },
+      {
+        "text": "B46 B47 B48 B49 B50 B51 B52 B53 B54 B55 B56 B57 B58 B59 ",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          153.5999755859375
+        ]
+      },
+      {
+        "text": "B60",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          174.29998779296875
+        ]
+      },
+      {
+        "text": "FOLLOWING paragraph remains after the decorated paragraph.",
+        "size": 18,
+        "origin": [
+          54.099998474121094,
+          195
+        ]
+      }
+    ],
+    "capGlyphs": [
+      {
+        "text": "A",
+        "x": 54.1
+      }
+    ]
+  }
+]

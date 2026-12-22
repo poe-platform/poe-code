@@ -27,6 +27,7 @@ import { retainOdtColors } from "./retained-odt-colors.js";
 import { retainOdtFamilies, odtFontFamily } from "./retained-odt-families.js";
 import { retainOdtTabs } from "./retained-odt-tabs.js";
 import { retainOdtParagraphProperties } from "./retained-odt-paragraph-properties.js";
+import {retainOdtDropCaps} from "./retained-odt-drop-caps.js";
 import { retainOdtNoteDefaults } from "./retained-odt-note-defaults.js";
 import { retainOdtSpacing } from "./retained-odt-spacing.js";
 import { retainOdtLists, type OdtListElement } from "./retained-odt-lists.js";
@@ -64,6 +65,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
   const backgrounds = await retainOdtColors(index, definitions, storage, signal, "background-color");
   const families = await retainOdtFamilies(index, definitions, storage, signal);
   const paragraphProperties = await retainOdtParagraphProperties(index, definitions, storage, signal);
+  const dropCaps = await retainOdtDropCaps(index, definitions, storage, signal, blocks, font, colors);
   let noteParagraphProperties: typeof paragraphProperties | undefined;
   const spacing = await retainOdtSpacing(index, definitions, storage, signal);
   const lists = await retainOdtLists(index, definitions, storage, signal);
@@ -1040,6 +1042,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         await bookmarkBlocks.set(BigInt(lastParagraph * 2 + 1), BigInt(span.bookmarks.size));
       }
       await blocks.paragraph(span, heading, span.styles, -span.trim, properties.alignment, {...properties.indent, ...(list?.indent ?? {firstLine: firstParagraph === lastParagraph ? properties.indent.firstLine : 0})}, stops);
+      if (!presentation && first === element.open + 1) await dropCaps(element, lastParagraph);
       if (blocks.ignoreTabsAndBlanksForLineCalculation && !presentation && !textFrame) {
         // An all-blank first line falls back to its paragraph font, not the span.
         const {size, bold, italic, face} = await font(element, "paragraph");

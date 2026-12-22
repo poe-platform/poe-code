@@ -513,7 +513,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     view.setFloat64(0, cap.lines); view.setFloat64(8, cap.length); view.setFloat64(16, cap.distance);
     await this.dropCaps.set(BigInt(index), BigInt(await this.storage.append(bytes)));
   }
-  async dropCap(snapshot: RetainedTextSnapshot, index: number) {
+  async dropCap(snapshot: RetainedTextSnapshot, index: number): Promise<import("./retained-blocks.js").RetainedDropCap | undefined> {
     const position = await this.dropCaps.get(BigInt(snapshot.firstBlock + index));
     if (position === undefined) return undefined;
     const bytes = await this.storage.read(Number(position), 24), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);

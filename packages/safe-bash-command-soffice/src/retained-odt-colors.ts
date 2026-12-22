@@ -3,7 +3,7 @@ import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js
 import { retainXmlText } from "./retained-xml-text.js";
 
 /** Resolve ODF text paint by token; style names and nesting stay in caller storage. */
-export async function retainOdtColors(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal, property: "color" | "background-color" | "text-underline-color" | "text-overline-color" = "color"): Promise<IntegerTable> {
+export async function retainOdtColors(content: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, signal: AbortSignal, property: "color" | "background-color" | "text-underline-color" | "text-overline-color" = "color") {
   const paragraphs = new SpanMap(storage, signal), spans = new SpanMap(storage, signal);
   const colors = new IntegerTable(storage), scopes = new IntegerTable(storage), resolved = new IntegerTable(storage);
   const offset = styles?.count ?? 0;
@@ -44,8 +44,8 @@ export async function retainOdtColors(content: OfficeXml, styles: OfficeXml | un
       }
     }
   }
-  const inherit = async (element: OfficeElement, family: SpanMap, fallback: bigint) => {
-    let name = await key(content, element, "style-name"), color = 0n, first: number | undefined;
+  const inherit = async (element: OfficeElement, source = content, family = spans, fallback = 0n) => {
+    let name = await key(source, element, "style-name"), color = 0n, first: number | undefined;
     for (let visited = 0; name; visited++) {
       signal.throwIfAborted();
       const span = await family.get(name);
@@ -65,7 +65,7 @@ export async function retainOdtColors(content: OfficeXml, styles: OfficeXml | un
     }
     if (first !== undefined) await resolved.set(BigInt(first), color);
     // A named character style replaces the default unvisited hyperlink style.
-    if (first === undefined && property === "color" && await content.name(element.name) === "a") return 0x000080n + 1n;
+    if (first === undefined && property === "color" && await source.name(element.name) === "a") return 0x000080n + 1n;
     return color || fallback;
   };
   let active = 0n, depth = 0;
@@ -80,12 +80,12 @@ export async function retainOdtColors(content: OfficeXml, styles: OfficeXml | un
       await scopes.set(BigInt(depth++), active);
       const element = {name: token.range, first, open: at, end: at, body: {start: 0, length: 0}};
       if (name === "p" || name === "h") {
-        active = await inherit(element, paragraphs, defaults);
+        active = await inherit(element, content, paragraphs, defaults);
         if (name === "h" && active) await colors.set(BigInt(first), active);
       }
-      else if (name === "span" || name === "a" && property === "color") active = await inherit(element, spans, active);
+      else if (name === "span" || name === "a" && property === "color") active = await inherit(element, content, spans, active);
     } else if (token.kind === "end-name" && depth) active = await scopes.get(BigInt(--depth)) ?? 0n;
     else if ((token.kind === "text" || token.kind === "cdata") && active) await colors.set(BigInt(at), active);
   }
-  return colors;
+  return Object.assign(colors, {characterStyle: inherit});
 }

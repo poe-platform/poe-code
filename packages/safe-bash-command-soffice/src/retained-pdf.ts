@@ -1,3 +1,4 @@
+import {dropCapCharacters, retainDropCap} from "./retained-drop-cap.js";
 import {docxHighlightBounds} from "./docx-highlight.js";
 import { docxJustifiedSpaces } from "./docx-justified-spaces.js";
 import { docxHardBlankGlyphs, docxTrackedGlyphs } from "./docx-tracked-glyphs.js";
@@ -1501,6 +1502,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const heading = await text.isHeading(snapshot, block), columns = stories?.columnGap !== undefined;
     const paragraphFont = await text.paragraphFont?.(snapshot, block);
     const bodyFit = !frame && endnoteSeparator === undefined;
+    const dropCap = bodyFit ? await text.dropCap?.(snapshot, block) : undefined;
+    let drop: Awaited<ReturnType<typeof retainDropCap>>, dropLine = 0, dropBytes = 0;
+    if (dropCap) for await (const part of dropCapCharacters(text, snapshot, block, dropCap, signal)) dropBytes += part.length;
     let rtfLigatures = bodyFit && text instanceof RetainedRtfText;
     if (rtfLigatures) {
       for await (const style of text.styles!(snapshot, block)) {
@@ -1511,7 +1515,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (bytes.some(byte => byte > 126 || byte < 32 && byte !== 10 && byte !== 13)) {rtfLigatures = false; break;}
       }
     }
-    const bidi = await docxBidiParagraph(() => text.streamBlock(snapshot, block), text.styles ? () => text.styles!(snapshot, block) : undefined, heading, signal, await text.direction?.(snapshot, block), {...paragraphFont, fontFamily: docxRunFont(paragraphFont?.sourceFontFamily)}, bodyFit && !!text.bodyTextOriginOffset)
+    const bidi = dropCap ? undefined : await docxBidiParagraph(() => text.streamBlock(snapshot, block), text.styles ? () => text.styles!(snapshot, block) : undefined, heading, signal, await text.direction?.(snapshot, block), {...paragraphFont, fontFamily: docxRunFont(paragraphFont?.sourceFontFamily)}, bodyFit && !!text.bodyTextOriginOffset)
       ?? (!frame && text instanceof RetainedOfficeBlocks && !!text.bodyTextOriginOffset && text.bodyGlyphOriginOffset === undefined || rtfLigatures
         ? await docxLigatureParagraph(range => text.streamBlock(snapshot, block, range), rtfLigatures ? () => (text as RetainedRtfText).styles(snapshot, block, true) : text.styles ? () => text.styles!(snapshot, block) : undefined, heading, signal, {...paragraphFont, fontFamily: docxRunFont(paragraphFont?.sourceFontFamily)}) : undefined);
     const outline = await text.outline?.(snapshot, block);
@@ -1656,10 +1660,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     };
     const inset = (side: "top" | "right" | "bottom" | "left") => (paragraphBox?.padding[side] ?? 0) + (paragraphBox?.borders[side]?.width ?? 0);
     let lineSpan: {left: number; right: number} | undefined;
-    const lineIndent = (first: boolean) => lineSpan?.left ?? inset("left") + (indent?.left ?? 0) + (first ? indent?.firstLine ?? 0 : 0);
-    const lineWidth = (first: boolean) => lineSpan ? lineSpan.right - lineSpan.left : contentWidth - lineIndent(first) - (indent?.right ?? 0) - inset("right");
+    const lineIndent = (first: boolean, line = dropLine) => lineSpan?.left ?? inset("left") + (indent?.left ?? 0) + (first ? indent?.firstLine ?? 0 : 0)
+      + (drop && line < dropCap!.lines ? drop.width : 0);
+    const lineWidth = (first: boolean, line = dropLine) => lineSpan ? lineSpan.right - lineSpan.left : contentWidth - lineIndent(first, line) - (indent?.right ?? 0) - inset("right");
     if (lineWidth(true) <= 0 || lineWidth(false) <= 0) throw new Error("Unsupported DOCX paragraph indent: no text width");
-    const lineMaximum = (first: boolean) => Math.max(1, Math.floor(columns || sized ? lineWidth(first) * unitScale : maximum * lineWidth(first) / contentWidth));
+    const lineMaximum = (first: boolean, line = dropLine) => Math.max(1, Math.floor(columns || sized ? lineWidth(first, line) * unitScale : maximum * lineWidth(first, line) / contentWidth));
     const space = columns ? docxColumnTextWidth(" ", heading) : 1, decoder = new TextDecoder("utf-8", { ignoreBOM: true });
     const size = heading ? 18 : 11;
     // The page cursor reserves the body-font inset, regardless of heading size.
@@ -1668,7 +1673,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const ascentOffset = !frame && !layout.baselineInset ? baselineInset - docxParagraphAscent(baselineInset, undefined, undefined, undefined, undefined, addExternalLeading) : 0;
     let textAscent = bidi?.textAscent ?? 0, textDescent = bidi?.textDescent ?? 0;
     if (!textAscent && text.styles) for await (const style of text.styles(snapshot, block)) {
-      if (style.presentationMarker) continue;
+      if (style.presentationMarker || dropCap && style.start + style.length <= dropBytes) continue;
       const surroundingSize = style.size ?? size;
       const a = docxParagraphAscent(surroundingSize, style.bold ?? heading, !!style.italic, style.fontFamily, undefined, addExternalLeading);
       textAscent = Math.max(textAscent, a);
@@ -1681,6 +1686,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const measurementStyles = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
     let measurementStyle = await measurementStyles?.next();
     let paragraphStyle = measurementStyle && !measurementStyle.done ? measurementStyle.value : undefined;
+    if (dropCap && text.styles) for await (const style of text.styles(snapshot, block)) {
+      if (style.start + style.length > dropBytes) {paragraphStyle = style; break;}
+    }
+    if (dropCap && !frame && !bidi) {
+      const natural = docxFontHeight(paragraphStyle?.size ?? size, paragraphStyle?.bold, paragraphStyle?.italic, paragraphStyle?.fontFamily, undefined, addExternalLeading);
+      drop = await retainDropCap(text, snapshot, block, dropCap,
+        docxLineAdvance(natural, spacingRule) * (dropCap.lines - 1) + textAscent, lineWidth(true), signal);
+    }
     const markerTab = paragraphStyle?.presentationMarker ? paragraphStyle.start + paragraphStyle.length - 1 : -1;
     if (paragraphStyle?.presentationMarker && text.styles) {
       for await (const style of text.styles(snapshot, block)) if (!style.presentationMarker) { paragraphStyle = style; break; }
@@ -1805,6 +1818,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const point = character.codePointAt(0)!;
         const bytes = point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
         while (measurementStyle && !measurementStyle.done && measurementStyle.value.start + measurementStyle.value.length <= position) measurementStyle = await measurementStyles!.next();
+        if (drop && position < drop.length) {position += bytes; start = gapPosition = position; continue;}
         const active = measurementStyle && !measurementStyle.done && measurementStyle.value.start <= position ? measurementStyle.value : undefined;
         if (leadingBlanks && (character !== " " || !active?.preserveSpace)) {
           // Writer keeps the consumed leading blank portion when the first word
@@ -2090,7 +2104,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         position += bytes;
       }
     };
-    for await (const bytes of text.streamBlock(snapshot, block)) { await scan(decoder.decode(bytes, { stream: true })); await yieldTurn(signal); }
+    for await (const bytes of text.streamBlock(snapshot, block)) { await scan(decoder.decode(bytes, {stream: true})); await yieldTurn(signal); }
     await scan(decoder.decode(), true); await finishWord(); await finishTab();
     // A suffix wider than the whole column may already have split into blank
     // tokens. Consume those with the final word instead of creating blank lines.
@@ -2156,7 +2170,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const nextSize = measuring && block + 1 < snapshot.count ? await text.pageSizeAt?.(snapshot, block + 1) : undefined;
     const nextNeeded = measuring && (!nextSize || sameDocxPageSize(nextSize, currentSize)) ? Number(await keeps.get(BigInt(block + 1))) / 1_000_000 : 0;
     const measuredLines = !!text.pageSize || !!text.pageSizeAt || !!spacingRule || !!frame || columns;
-    const measureLine = async (first: number, firstLine: boolean, minimum?: {ascent: number; descent: number; natural: number; blankHeight: number; hasImage: boolean}) => {
+    const measureLine = async (first: number, firstLine: boolean, minimum?: {ascent: number; descent: number; natural: number; blankHeight: number; hasImage: boolean}, lineIndex = dropLine) => {
       const leadingGap = retainLeadingGap && (first === 0 || await words.get(BigInt((first - 1) * 9 + 1)) === 0n);
       let end = first, paintAdjustment = 0, shrinkAllowance: number | undefined;
       let terminalLength: number | undefined;
@@ -2172,14 +2186,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const gap = Number(await words.get(BigInt(end * 9 + 5)));
           // AdjustCutPos accepts an overflowing blank without consulting WJ.
           // If the blank fits, retain the preceding ordinary legal boundary.
-          if ((!joined || units + (gap % 2 ? -(gap + 1) / 2 : gap / 2) > lineMaximum(firstLine))
-            && (!width || units + width <= lineMaximum(firstLine)))
+          if ((!joined || units + (gap % 2 ? -(gap + 1) / 2 : gap / 2) > lineMaximum(firstLine, lineIndex))
+            && (!width || units + width <= lineMaximum(firstLine, lineIndex)))
             boundary = {end, units: units + width, ascent, descent, natural, blankHeight, gaps, hasTab, hasImage, paintAdjustment, hyphen: width > 0};
         }
         const kind = await words.get(BigInt(end * 9 + 7));
         if (kind === 1n) {
           hasTab = true; paintAdjustment = 0;
-          units = (await tabPosition(end, lineIndent(firstLine) + units / unitScale) - lineIndent(firstLine)) * unitScale;
+          units = (await tabPosition(end, lineIndent(firstLine, lineIndex) + units / unitScale) - lineIndent(firstLine, lineIndex)) * unitScale;
           // Tabs reuse the natural-height slot for their measured line-relative position.
           await words.set(BigInt(end * 9 + 8), BigInt(Math.round(units)));
           // Writer excludes ordinary tabs from the paragraph's first visual
@@ -2206,13 +2220,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         // Writer fits the text separately from ExtraBlankWidth. Only suppress
         // the final blank suffix when it overflows; a fitting suffix still paints.
         if (end === count - 1 && terminalWord?.index === end
-          && (splitTerminalBlanks || units + (end > first || leadingGap ? space : 0) + next > lineMaximum(firstLine))) {
+          && (splitTerminalBlanks || units + (end > first || leadingGap ? space : 0) + next > lineMaximum(firstLine, lineIndex))) {
           next = Math.round(terminalWord.units);
           terminalLength = terminalWord.length;
         }
         let wholeCourierPortionFits = false;
-        if (bodyFit && !bidi && units + space + next > lineMaximum(firstLine)
-          && Math.round((units + space + next) / unitScale * 20) <= Math.round(lineWidth(firstLine) * 20)) {
+        if (bodyFit && !bidi && units + space + next > lineMaximum(firstLine, lineIndex)
+          && Math.round((units + space + next) / unitScale * 20) <= Math.round(lineWidth(firstLine, lineIndex) * 20)) {
           const start = Number(await words.get(BigInt(first * 9)));
           const last = Number(await words.get(BigInt(end * 9))) + Number(await words.get(BigInt(end * 9 + 1)));
           // Only a complete selected portion takes the GetTextSize shortcut.
@@ -2240,7 +2254,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               && await words.get(BigInt((end + 1) * 9 + 1)) === 0n
               && await words.get(BigInt((end + 1) * 9)) === BigInt(last));
         }
-        if (end > first && units + space + next > lineMaximum(firstLine) && !wholeCourierPortionFits) {
+        if (end > first && units + space + next > lineMaximum(firstLine, lineIndex) && !wholeCourierPortionFits) {
           if (shrinkAllowance === undefined) {
             shrinkAllowance = 0;
             if (shrinkLines && space > 0) {
@@ -2257,7 +2271,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (gapLength > 0) shrinkAllowance = Math.floor(spaces * (space / gapLength / 0.8 - space / gapLength) / unitScale * 20) / 20 * unitScale;
             }
           }
-          if (units + space + next > lineMaximum(firstLine) + shrinkAllowance) {
+          if (units + space + next > lineMaximum(firstLine, lineIndex) + shrinkAllowance) {
             if (boundary) ({end, units, ascent, descent, natural, blankHeight, gaps, hasTab, hasImage, paintAdjustment, hyphen} = boundary);
             break;
           }
@@ -2306,13 +2320,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           shapedTabs.set(Number(await words.get(BigInt(word * 9))), Number(await words.get(BigInt(word * 9 + 8))) / unitScale);
       }
       let shaped = bidi && end > first ? await bidi.line(Number(await words.get(BigInt(first * 9 + (leadingGap ? 6 : 0)))),
-        Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1))), lineWidth(firstLine), shapedTabs) : undefined;
+        Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1))), lineWidth(firstLine, lineIndex), shapedTabs) : undefined;
       // RTF's plain painter retains a fitting soft-wrap separator. Keep its
       // source glyph while leaving the line's fit and alignment width intact.
       if (rtfLigatures && shaped && !alignment && end < count && await words.get(BigInt(end * 9 + 1)) !== 0n && await words.get(BigInt(end * 9 + 5))) {
         const painted = await bidi!.line(Number(await words.get(BigInt(first * 9 + (leadingGap ? 6 : 0)))),
-          Number(await words.get(BigInt(end * 9))), lineWidth(firstLine), shapedTabs);
-        if (painted.width <= lineWidth(firstLine)) shaped = {...painted, width: shaped.width};
+          Number(await words.get(BigInt(end * 9))), lineWidth(firstLine, lineIndex), shapedTabs);
+        if (painted.width <= lineWidth(firstLine, lineIndex)) shaped = {...painted, width: shaped.width};
       }
       for (const glyph of shaped?.glyphs ?? []) if (glyph.style?.noteLabel && glyph.combineMetrics) {
         ascent = Math.max(ascent, glyph.combineMetrics.ascent + ascentOffset);
@@ -2329,7 +2343,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const alignmentWidth = paintWidth + alignmentAdjustment + (bodyPaint && alignment && end > first && await words.get(BigInt((end - 1) * 9 + 7)) !== 1n
         ? (terminalLength !== undefined && end === count ? terminalWord!.kern : Number(await paintAdjustments.get(BigInt((end - 1) * 3 + 2)) ?? 0n) / 20) : 0);
       let justificationWidth = paintWidth;
-      if ((endnoteSeparator !== undefined && alignment === "both" || bodyPaint && !odtBodyPaint && text.writerPageGeometry && paintWidth <= lineWidth(firstLine) && (alignment === "both" || alignment === "distribute")) && end > first) {
+      if ((endnoteSeparator !== undefined && alignment === "both" || bodyPaint && !odtBodyPaint && text.writerPageGeometry && paintWidth <= lineWidth(firstLine, lineIndex) && (alignment === "both" || alignment === "distribute")) && end > first) {
         if (endnoteSeparator !== undefined) gaps = 0;
         const start = Number(await words.get(BigInt(first * 9)));
         const last = Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1)));
@@ -2429,7 +2443,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // break. Writer tests the whole portion rounded to twips, so an exact
       // rounded fit still consumes the break on this line.
       const forced = bodyPaint && !hasImage && !hasTab && end === first + 1
-        && Math.round(units / unitScale * 20) / 20 > lineMaximum(firstLine) / unitScale;
+        && Math.round(units / unitScale * 20) / 20 > lineMaximum(firstLine, lineIndex) / unitScale;
       const next = !forced && end < count && await words.get(BigInt(end * 9 + 1)) === 0n ? end + 1 : end;
       return {end, next, fontMetrics, leadingGap, terminalLength: end === count ? terminalLength : undefined, hyphen, shaped, paintWidth, alignmentWidth, justificationWidth, ascent, descent, natural, leading, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset};
     };
@@ -2535,7 +2549,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const sameRow = wrappedRow && wrappedRow.index + 1 < wrappedRow.count;
       const currentSpan = lineSpan;
       if (wrappedRow) lineSpan = sameRow ? await readWrapSpan(wrappedRow.index + 1) : undefined;
-      const following: Awaited<ReturnType<typeof measureLine>> | undefined = end < count ? await measureLine(currentLine.next, false, sameRow ? wrappedRow!.metrics : undefined) : undefined;
+      const following: Awaited<ReturnType<typeof measureLine>> | undefined = end < count ? await measureLine(currentLine.next, false, sameRow ? wrappedRow!.metrics : undefined, dropLine + (sameRow ? 0 : 1)) : undefined;
       lineSpan = currentSpan;
       const leading = currentLine.leading;
       // Added leading between paragraphs uses the larger adjoining value.
@@ -2543,12 +2557,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const leadingChange = wrappedRow && wrappedRow.index > 0 ? 0 : firstLine
         ? spacingRule?.rule === "leading" && followsParagraph ? Math.max(0, spacingRule.line / 20 - precedingLeading) : 0
         : leading - previousLeading;
-      let protectedNeed = lineNeeded;
+      let protectedNeed = Math.max(lineNeeded, firstLine && drop ? (dropCap!.lines - 1) * advance + lineNeeded : 0);
       if (widowControl && !sameRow && following && (firstLine || following.end === count)) {
-        protectedNeed = Math.max(lineNeeded, advance + borderHeight + topInset + bottomInset + following.lineNeeded);
+        protectedNeed = Math.max(protectedNeed, advance + borderHeight + topInset + bottomInset + following.lineNeeded);
         // Three lines cannot split without leaving either a widow or an orphan.
         if (firstLine && following.end < count) {
-          const third = await measureLine(following.next, false);
+          const third = await measureLine(following.next, false, undefined, dropLine + 2);
           if (third.end === count) protectedNeed = Math.max(protectedNeed, advance + borderHeight + topInset + bottomInset + following.advance + following.borderHeight + following.topInset + following.bottomInset + third.lineNeeded);
         }
         if (protectedNeed > layout.top - bodyBottom()) protectedNeed = lineNeeded;
@@ -2565,6 +2579,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         previousLeading = leading;
         first = currentLine.next;
         firstLine = false;
+        dropLine++;
         currentLine = following;
         await yieldTurn(signal);
         continue;
@@ -2767,6 +2782,27 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           : (lineWidth(firstLine) - (shaped?.width ?? paintWidth)) / (alignment === "center" ? 2 : 1)
         : 0;
       const lineLeft = columnLeft() + (rtl ? (indent?.right ?? 0) + inset("left") : lineIndent(firstLine)) + alignmentOffset;
+      if (firstLine && drop && dropCap) {
+        let capX = columnLeft() + inset("left") + (indent?.left ?? 0) + (indent?.firstLine ?? 0) + bodyGlyphOriginOffset;
+        const capY = y - advance * (dropCap.lines - 1) + drop.descent;
+        let capStyle: {size: number; bold: boolean; italic: boolean; family: DocxFontFamily; color: string} | undefined;
+        let capOffsets: ReturnType<typeof docxTrackedGlyphs> | undefined;
+        if (pdf.tags) await pdf.append(await pdf.tags.begin(outline?.level ?? (heading ? 1 : 0)));
+        for await (const part of dropCapCharacters(text, snapshot, block, dropCap, signal)) {
+          const layoutSize = Math.floor(drop.factor * Math.round(part.size * 20) / 1000) / 20;
+          const capSize = Math.round(layoutSize * 10) / 10;
+          if (!capStyle || capStyle.size !== part.size || capStyle.bold !== part.bold || capStyle.italic !== part.italic || capStyle.family !== part.family || capStyle.color !== part.color) {
+            capOffsets = docxTrackedGlyphs(layoutSize, part.bold, part.italic, part.family, 0, undefined, undefined, capX, capSize);
+            capStyle = part;
+          }
+          const color = [0, 2, 4].map(i => parseInt(part.color.slice(i, i + 2), 16) / 255).join(" ");
+          await pdf.append(`q\n${color} rg\nBT\n1 0 0 1 ${capX + capOffsets!(part.character)} ${capY} Tm\n`);
+          await pdf.text(part.character, part.bold, capSize, part.italic, part.family, 0, undefined, true);
+          await pdf.append("ET\nQ\n");
+          capX += docxRunWidth(part.character, layoutSize, part.bold, part.italic, part.family, false, 0, true);
+        }
+        if (pdf.tags) await pdf.append(pdf.tags.end());
+      }
       if (pdf.tags && !hasInlineImages) await pdf.append(await pdf.tags.begin(outline?.level ?? (heading ? 1 : 0)));
       await pdf.append(`q\n${paint} rg\nBT\n/${heading ? "Heading" : "Body"} ${heading ? 18 : 11} Tf\n1 0 0 1 ${lineLeft + textOriginOffset} ${y} Tm\n`);
       const bodySelection = bodyFit && text instanceof RetainedOfficeBlocks && !!text.bodyTextOriginOffset
@@ -4323,6 +4359,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       } else {wrappedRow = undefined; lineSpan = undefined;}
       currentLine = following;
       firstLine = false;
+      if (!sameRow) dropLine++;
       await yieldTurn(signal);
       // A consumed boundary still starts a line, even at the end of the block.
     }

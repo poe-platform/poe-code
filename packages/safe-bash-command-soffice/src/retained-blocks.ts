@@ -25,6 +25,16 @@ export interface RetainedParagraphBox {
   padding: Partial<Record<"top" | "right" | "bottom" | "left", number>>;
 }
 
+export interface RetainedDropCap {
+  lines: number;
+  length: number | "word";
+  distance: number;
+  bold?: boolean | undefined;
+  italic?: boolean | undefined;
+  fontFamily?: DocxFontFamily | undefined;
+  color?: string | undefined;
+}
+
 export interface RetainedLineMarker {
   points: {x: number; y: number; move: boolean; controls?: [{x: number; y: number}, {x: number; y: number}]}[];
   inset: number;
@@ -79,6 +89,7 @@ export interface RetainedTextBlocks {
   keepNext?(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;
   textFrame?(snapshot: RetainedTextSnapshot, index: number): Promise<{x: number; y: number; width: number; height: number; first: boolean; rotation: number; verticalAlign?: string | undefined} | undefined>;
   paragraphBox?(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedParagraphBox | undefined>;
+  dropCap?(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedDropCap | undefined>;
   paragraphFill?(snapshot: RetainedTextSnapshot, index: number): Promise<string | undefined>;
   endnoteSeparator?(snapshot: RetainedTextSnapshot, index: number): Promise<number | undefined>;
   paragraphSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<{before: number | undefined; after: number | undefined; context?: {style: bigint; enabled: boolean} | undefined}>;

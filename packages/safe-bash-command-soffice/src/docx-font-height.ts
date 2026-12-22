@@ -291,6 +291,16 @@ export function docxFontInkAscent(text: string, size: number, italic: boolean, f
   return top * size / font.unitsPerEm;
 }
 
+/** Writer fits the glyph ink rectangle, extended to the baseline for counted
+ * characters. Whole-word caps keep their actual ink descent instead. */
+export function docxDropCapBounds(character: string, size: number, bold: boolean, italic: boolean, family: DocxFontFamily, keepBaseline: boolean) {
+  const {font} = metrics(bold, italic, family), box = font.glyphForCodePoint(character.codePointAt(0)!).bbox;
+  const scale = size * 20 / font.unitsPerEm;
+  const ascent = Math.ceil(box.maxY * scale), descent = -Math.floor(box.minY * scale);
+  return {ascent: ascent + (keepBaseline && ascent > 0 ? Math.trunc(docxParagraphAscent(size, bold, italic, family) * 20 / 60) : 0),
+    descent: keepBaseline && ascent > 0 ? 0 : descent};
+}
+
 /** StarMath's text rectangle includes ink borders and inclusive device bounds. */
 export function docxMathTextBounds(text: string, size: number, italic: boolean) {
   const {font} = metrics(false, italic, "Times-Roman");

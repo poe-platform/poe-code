@@ -2847,7 +2847,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       let pending: {block: OfficeElement; lines: number; length: number; distance: number} | undefined;
       for await (const block of xml.elements(0, xml.count, ["p", "tbl"], !!documentBlocks || plainText)) {
         let cap: {lines: number; length: number; distance: number} | undefined;
-        if (documentBlocks?.preserveTextCase && !pdf && await xml.name(block.name) === "p") {
+        if (documentBlocks && (documentBlocks.preserveTextCase || pdf) && await xml.name(block.name) === "p") {
           for await (const properties of xml.elements(block.open + 1, block.end, ["pPr"], true))
             for await (const frame of xml.elements(properties.open + 1, properties.end, ["framePr"], true)) {
               const kind = await fieldValue(await xml.attribute(frame, "dropCap"));
@@ -2859,10 +2859,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               let length = 0;
               for await (const run of xml.elements(block.open + 1, block.end, ["t"], true)) {
                 const decoder = new TextDecoder();
-                for await (const bytes of read(await runText(xml, run))) length += decoder.decode(bytes, {stream: true}).length;
-                length += decoder.decode().length;
+                for await (const bytes of read(await runText(xml, run))) length += [...decoder.decode(bytes, {stream: true})].length;
+                length += [...decoder.decode()].length;
               }
-              if (length) cap = {lines, length, distance};
+              if (length) cap = {lines, length, distance: distance / 20};
             }
         }
         if (pending && (cap || await xml.name(block.name) !== "p" || !currentSection.done && block.first > currentSection.value.end)) {

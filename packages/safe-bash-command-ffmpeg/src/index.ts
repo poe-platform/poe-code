@@ -15828,6 +15828,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                     writeFuseFile(context.fs, resolvePath(context.cwd, file), data, { signal: context.signal }));
                 }, context.signal) : name === "limitdiff" ? await limitdiff(main, reference, argument, budget, context.signal,
                   selected[2] ? await ensureDecodedFrames(selected[2].track, selected[2].doc.timescale, budget, context.signal) : undefined)
+                  : name === "bm3d" ? await bm3d(main, argument, budget, context.signal, reference)
                   : name === "colormap" ? await colormap(main, reference,
                     await ensureDecodedFrames(selected[2]!.track, selected[2]!.doc.timescale, budget, context.signal),
                     argument, budget, context.signal)

@@ -1,4 +1,4 @@
-/* BM3D basic estimate, adapted from FFmpeg's vf_bm3d.c.
+/* BM3D basic and final estimates, adapted from FFmpeg's vf_bm3d.c.
  * Copyright (c) 2015-2016 mawen1250
  * Copyright (c) 2018 Paul B Mahol
  *
@@ -26,7 +26,7 @@ import { bm3dDct } from "./bm3d-dct.js";
 import { parseFilterExpression } from "./filter-expression.js";
 
 export async function bm3d(
-  frames: MediaVideoFrame[], argument: string, budget: MediaBudgetTracker, signal?: AbortSignal
+  frames: MediaVideoFrame[], argument: string, budget: MediaBudgetTracker, signal?: AbortSignal, reference?: MediaVideoFrame[]
 ): Promise<MediaVideoFrame[]> {
   const options = { sigma: 1, block: 16, bstep: 4, group: 1, range: 9, mstep: 1, thmse: 0, hdthr: 2.7, estim: 0, ref: 0, planes: 7 };
   const keys = Object.keys(options) as (keyof typeof options)[];
@@ -46,7 +46,11 @@ export async function bm3d(
     }
     options[key] = integer ? value : Math.fround(value);
   }
-  if (options.estim !== 0 || options.ref !== 0) throw new Error("bm3d: only basic estimation without a reference stream is supported");
+  const final = options.estim === 1;
+  if (Boolean(options.ref || final) !== (reference !== undefined)) {
+    throw new Error("bm3d: reference and final estimation require two video inputs");
+  }
+  if (reference && reference.length !== frames.length) throw new Error("bm3d: inputs must have matching frame counts");
   const { block, group, planes } = options;
   if (block % 2 || (group > 1 && group % 2)) throw new Error("bm3d: block and grouped transforms require even sizes");
   const step = Math.min(block, options.bstep), mstep = Math.min(options.mstep, options.range);
@@ -62,7 +66,7 @@ export async function bm3d(
   const transformBytes = [block, group].reduce((bytes, length) =>
     bytes + length * 16 + (Math.floor(length / 4) + 1 + Math.floor(2.5 * length)) * 4, 0);
   const scratch = active ? (2 * size + (group > 1 ? area * group : 0) + area * (group + 1) + 2 * Math.max(block, group)) * 4 +
-    (area + group * group + group) * 8 + group * 2 * 4 + transformBytes : 0;
+    (area + group * group + group) * 8 + group * 2 * 4 + transformBytes + (final ? 2 * area * group * 4 : 0) : 0;
   let outputBytes = 0;
   signal?.throwIfAborted(); budget.checkCpu();
   try {
@@ -70,6 +74,8 @@ export async function bm3d(
     const num = new Float32Array(active ? size : 0), den = new Float32Array(active ? size : 0);
     const groupBuffers = new Float32Array(active && group > 1 ? area * group : 0);
     const buffer = new Float32Array(active ? area * group : 0), temp = new Float32Array(active ? area : 0);
+    const referenceBuffer = new Float32Array(active && final ? area * group : 0);
+    const referenceGroups = new Float32Array(referenceBuffer.length);
     const vector = new Float32Array(active ? Math.max(block, group) : 0), transformed = new Float32Array(vector.length);
     const cosBlock = new Float64Array(active ? area : 0), cosGroup = new Float64Array(active ? group * group : 0);
     const positions = new Int32Array(active ? group * 2 : 0), scores = new Float64Array(active ? group : 0);
@@ -100,7 +106,7 @@ export async function bm3d(
         transformed[k] = inverse ? sum / length : 2 * sum;
       }
     }
-    function* filter(source: Uint8Array, destination: Uint8Array, offset: number) {
+    function* filter(source: Uint8Array, guide: Uint8Array, destination: Uint8Array, offset: number) {
       num.fill(0); den.fill(0);
       const right = width - block, bottom = height - block;
       const searchRange = Math.floor(options.range / mstep) * mstep;
@@ -124,7 +130,7 @@ export async function bm3d(
               if (sx === x && sy === y) continue;
               let distance = 0;
               for (let by = 0; by < block; by++) for (let bx = 0; bx < block; bx++) {
-                const delta = source[offset + (y + by) * width + x + bx]! - source[offset + (sy + by) * width + sx + bx]!;
+                const delta = guide[offset + (y + by) * width + x + bx]! - guide[offset + (sy + by) * width + sx + bx]!;
                 distance += delta * delta;
                 if (++work % 4096 === 0) yield;
               }
@@ -139,33 +145,49 @@ export async function bm3d(
               count = Math.min(group, count + 1);
             }
           }
-          buffer.fill(0);
-          for (let k = 0; k < count; k++) {
-            for (let by = 0; by < block; by++) {
-              for (let bx = 0; bx < block; bx++) vector[bx] = source[offset + (positions[2 * k + 1]! + by) * width + positions[2 * k]! + bx]!;
-              yield* transform(block, cosBlock, false);
-              for (let bx = 0; bx < block; bx++) temp[bx * block + by] = transformed[bx]!;
-            }
-            for (let bx = 0; bx < block; bx++) {
-              vector.set(temp.subarray(bx * block, (bx + 1) * block));
-              yield* transform(block, cosBlock, false);
-              buffer.set(transformed.subarray(0, block), k * area + bx * block);
+          for (let pass = 0; pass < (final ? 2 : 1); pass++) {
+            const input = pass ? guide : source, coefficients = pass ? referenceBuffer : buffer;
+            for (let k = 0; k < count; k++) {
+              for (let by = 0; by < block; by++) {
+                for (let bx = 0; bx < block; bx++) vector[bx] = input[offset + (positions[2 * k + 1]! + by) * width + positions[2 * k]! + bx]!;
+                yield* transform(block, cosBlock, false);
+                for (let bx = 0; bx < block; bx++) temp[bx * block + by] = transformed[bx]!;
+              }
+              for (let bx = 0; bx < block; bx++) {
+                vector.set(temp.subarray(bx * block, (bx + 1) * block));
+                yield* transform(block, cosBlock, false);
+                coefficients.set(transformed.subarray(0, block), k * area + bx * block);
+              }
             }
           }
-          let retained = 0;
+          let retained = 0, wienerNorm = 0;
+          const sigmaSquared = Math.fround(options.sigma * options.sigma);
           for (let bx = 0; bx < block; bx++) for (let by = 0; by < block; by++) {
             const groupOffset = (bx * block + by) * group;
+            if (final) {
+              for (let k = 0; k < group; k++) vector[k] = k < count ? referenceBuffer[k * area + bx * block + by]! : referenceGroups[groupOffset + k]!;
+              if (group > 1) { yield* transform(group, cosGroup, false); vector.set(transformed.subarray(0, group)); }
+              // FFmpeg retains unmatched reference coefficients in the forward transform domain.
+              referenceGroups.set(vector.subarray(0, group), groupOffset);
+            }
             for (let k = 0; k < group; k++) vector[k] = k < count ? buffer[k * area + bx * block + by]! : groupBuffers[groupOffset + k]!;
             if (group > 1) { yield* transform(group, cosGroup, false); vector.set(transformed.subarray(0, group)); }
             for (let k = 0; k < count; k++) {
-              if (Math.abs(vector[k]!) > thresholds[Number(bx === 0) + Number(by === 0) + Number(k === 0)]!) retained++;
+              if (final) {
+                const coefficient = referenceGroups[groupOffset + k]!;
+                const squared = Math.fround(coefficient * coefficient);
+                let weight = Math.fround(squared / Math.fround(squared + sigmaSquared));
+                if (Number.isNaN(weight)) weight = 1;
+                vector[k] = Math.fround(vector[k]! * weight);
+                wienerNorm = Math.fround(wienerNorm + Math.fround(weight * weight));
+              } else if (Math.abs(vector[k]!) > thresholds[Number(bx === 0) + Number(by === 0) + Number(k === 0)]!) retained++;
               else vector[k] = 0;
             }
             if (group > 1) { yield* transform(group, cosGroup, true); vector.set(transformed.subarray(0, group)); }
             if (group > 1) groupBuffers.set(vector.subarray(0, group), groupOffset);
             for (let k = 0; k < count; k++) buffer[k * area + bx * block + by] = vector[k]!;
           }
-          const weight = Math.fround(retained < 1 ? 1 : 1 / retained);
+          const weight = Math.fround(final ? 1 / Math.max(wienerNorm, Math.fround(1e-15)) : retained < 1 ? 1 : 1 / retained);
           for (let k = 0; k < count; k++) {
             for (let bx = 0; bx < block; bx++) {
               vector.set(buffer.subarray(k * area + bx * block, k * area + (bx + 1) * block));
@@ -176,7 +198,7 @@ export async function bm3d(
               vector.set(temp.subarray(by * block, (by + 1) * block));
               yield* transform(block, cosBlock, true);
               for (let bx = 0; bx < block; bx++) {
-                // Native basic estimation aggregates all matched patches at the reference position.
+                // Native estimation aggregates all matched patches at the reference position.
                 const index = (y + by) * width + x + bx;
                 num[index] = Math.fround(num[index]! + Math.fround(transformed[bx]! * weight));
                 den[index] = den[index]! + weight;
@@ -199,13 +221,20 @@ export async function bm3d(
       }
     }
     const output: MediaVideoFrame[] = [];
-    for (const frame of frames) {
+    for (const [index, frame] of frames.entries()) {
       await yieldTurn(signal); budget.checkCpu(); signal?.throwIfAborted();
-      const native = frame.native;
-      if (frame.width !== width || frame.height !== height || !native || native.rgba !== frame.data ||
-        native.width !== width || native.height !== height || native.format !== (gray ? 8 : 5) || native.pixels.length !== size * planeCount) {
-        throw new Error("bm3d: requires matching retained 8-bit gray or YUV444P frames");
+      const guide = reference?.[index] ?? frame;
+      if (guide.ptsSeconds !== frame.ptsSeconds || guide.durationSeconds !== frame.durationSeconds) {
+        throw new Error("bm3d: inputs must have matching timestamps and frame durations");
       }
+      for (const input of [frame, guide]) {
+        const native = input.native;
+        if (input.width !== width || input.height !== height || !native || native.rgba !== input.data ||
+          native.width !== width || native.height !== height || native.format !== (gray ? 8 : 5) || native.pixels.length !== size * planeCount) {
+          throw new Error("bm3d: requires matching retained 8-bit gray or YUV444P frames");
+        }
+      }
+      const native = frame.native!;
       if (!active) { output.push(frame); continue; }
       outputBytes += size * (planeCount + 4);
       budget.allocateMemory(size * (planeCount + 4));
@@ -216,7 +245,7 @@ export async function bm3d(
       }
       for (let plane = 0; plane < planeCount; plane++) {
         if (!(planes & (1 << plane))) continue;
-        for (const ignored of filter(native.pixels, pixels, plane * size)) {
+        for (const ignored of filter(native.pixels, guide.native!.pixels, pixels, plane * size)) {
           await yieldTurn(signal); budget.checkCpu(); signal?.throwIfAborted();
         }
       }

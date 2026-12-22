@@ -9,7 +9,7 @@ import { executeWithVolume, observeFiles } from "./test-filesystem.test.js";
 const wav = encodeWav({ sampleRate: 8000, channels: [Float64Array.from([0, 1, -1, 2, -2, 3, -3, 4], value => value / 32768)] });
 
 async function run(args: string[], sync = false, options: FfmpegCommandsOptions = {}) {
-  const volume = Volume.fromJSON({ "/-version": Buffer.from(wav), "/--help": Buffer.from(wav), "/out.wav": "KEEP", "/-frames": Buffer.from([0]) });
+  const volume = Volume.fromJSON({ "/-version": Buffer.from(wav), "/-dispositions": Buffer.from(wav), "/--help": Buffer.from(wav), "/out.wav": "KEEP", "/-frames": Buffer.from([0]) });
   const reads: string[] = [];
   const writes: string[] = [];
   let stdout = "";
@@ -58,7 +58,7 @@ for (const sync of [false, true]) {
     assert.deepEqual(result.writes, []);
   });
 
-  for (const filename of ["-version", "--help"]) {
+  for (const filename of ["-version", "--help", "-dispositions"]) {
     it(`converts the literal ${filename} WAV (${sync ? "sync" : "async"})`, async () => {
       const result = await run(["-y", "-i", filename, "-c:a", "copy", "out.wav"], sync);
       assert.equal(result.exitCode, 0, result.stderr);
@@ -69,6 +69,20 @@ for (const sync of [false, true]) {
       assert.deepEqual(parseWav(result.volume.readFileSync("/out.wav") as Buffer).tracks[0]!.decodedAudio, parseWav(wav).tracks[0]!.decodedAudio);
     });
   }
+
+  it(`lists dispositions without media (${sync ? "sync" : "async"})`, async () => {
+    const result = await run(["-hide_banner", "-dispositions"], sync);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, [
+      "default", "dub", "original", "comment", "lyrics", "karaoke", "forced",
+      "hearing_impaired", "visual_impaired", "clean_effects", "attached_pic", "timed_thumbnails",
+      "non_diegetic", "captions", "descriptions", "metadata", "dependent", "still_image", "multilayer", ""
+    ].join("\n"));
+    assert.equal(result.stderr, "");
+    if (sync) assert.equal(result.syncResult, result.stdout);
+    assert.deepEqual(result.reads, []);
+    assert.deepEqual(result.writes, []);
+  });
 
   for (const flag of ["-version", "-h", "-formats", "-filters"]) {
     it(`retains standalone ${flag} (${sync ? "sync" : "async"})`, async () => {
@@ -144,4 +158,19 @@ it("honors cancellation before reading a flag-named input", async () => {
     create() { assert.fail("unexpected output mutation"); }
   })), error => error === reason);
   assert.equal(volume.readFileSync("/out.wav", "utf8"), "KEEP");
+});
+
+it("checks disposition output limits before publishing", async () => {
+  const report = await run(["-dispositions"]);
+  assert.equal(report.exitCode, 0, report.stderr);
+  const maxOutputBytes = new TextEncoder().encode(report.stdout).length;
+  const exact = await run(["-dispositions"], false, { limits: { maxOutputBytes } });
+  assert.equal(exact.exitCode, 0, exact.stderr);
+  assert.equal(exact.stdout, report.stdout);
+  const limited = await run(["-dispositions"], false, { limits: { maxOutputBytes: maxOutputBytes - 1 } });
+  assert.equal(limited.exitCode, 1);
+  assert.equal(limited.stdout, "");
+  assert.ok(limited.stderr.includes("Resource limit exceeded for maxOutputBytes"), limited.stderr);
+  assert.deepEqual(limited.reads, []);
+  assert.deepEqual(limited.writes, []);
 });

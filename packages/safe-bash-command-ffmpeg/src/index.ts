@@ -262,7 +262,7 @@ import { createFfprobeCommand } from "safe-bash-command-ffprobe";
 export { createFfprobeCommand } from "safe-bash-command-ffprobe";
 export { evalSyncFfprobe } from "safe-bash-command-ffprobe/media";
 import { isStdin, rethrowRuntimeError, createInputReader, loadManifestResources, resolvePath,
-  formatIntrospectionOutput, audioGraphFilterNames, parseConcatManifest, parseHlsDuration,
+  formatIntrospectionOutput, streamDispositionNames, audioGraphFilterNames, parseConcatManifest, parseHlsDuration,
   type MediaCommandsOptions as FfmpegCommandsOptions } from "safe-bash-command-ffprobe/media";
 export type { MediaCommandsOptions as FfmpegCommandsOptions } from "safe-bash-command-ffprobe/media";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -9638,10 +9638,7 @@ function applyStreamDispositions(tracks: readonly MediaTrack[], dispositions: re
         const remove = token.startsWith("-");
         const flag = remove ? token.slice(1) : token;
         const name = flag === "1" ? "default" : flag;
-        if (!["0", "default", "dub", "original", "comment", "lyrics", "karaoke", "forced",
-          "hearing_impaired", "visual_impaired", "clean_effects", "attached_pic", "timed_thumbnails",
-          "non_diegetic", "captions", "descriptions", "metadata", "dependent", "still_image", "multilayer"
-        ].includes(name)) throw new Error(`Unsupported disposition: ${value}`);
+        if (name !== "0" && !streamDispositionNames.includes(name)) throw new Error(`Unsupported disposition: ${value}`);
         return { name, remove };
       });
       if (!operations.length) throw new Error(`Unsupported disposition: ${value}`);
@@ -10963,6 +10960,7 @@ export function evalSyncFfmpeg(
         arg === "-formats" ||
         arg === "-devices" ||
         arg === "-colors" ||
+        arg === "-dispositions" ||
         arg === "-layouts" ||
         arg === "-demuxers" ||
         arg === "-muxers" ||
@@ -12493,6 +12491,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             arg === "-formats" ||
             arg === "-devices" ||
             arg === "-colors" ||
+            arg === "-dispositions" ||
             arg === "-layouts" ||
             arg === "-demuxers" ||
             arg === "-muxers" ||

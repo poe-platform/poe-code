@@ -5,10 +5,10 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-co
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
 import fixtures from "./fixtures/ffmpeg-palettegen-single.json" with { type: "json" };
 
-// Recorded FFmpeg 7.0.2 output: three palettes, each containing only the current
-// frame colors, RGB-sorted and padded, with BGRA 56341200 at entry 255.
+// Recorded FFmpeg 7.0.2 output: single mode resets statistics for each frame;
+// full mode emits one aggregate palette, including max_colors=8 quantization.
 for (const fixture of fixtures) {
-  test(`bundled palettegen resets statistics for each frame: ${fixture.name}`, async t => {
+  test(`bundled palettegen preserves frame statistics: ${fixture.name}`, async t => {
     const fs = createMemoryFuseFileSystem();
     t.after(() => fs.destroy());
     const input = inflateSync(Buffer.from(fixture.input, "base64"));
@@ -25,7 +25,7 @@ for (const fixture of fixtures) {
     });
     assert.equal(result.exitCode, 0, stderr);
     const output = Buffer.from(await readFuseFile(fs, "/out"));
-    assert.equal(output.length, 3 * 16 * 16 * 4);
+    assert.equal(output.length, fixture.palettes * 16 * 16 * 4);
     assert.deepEqual(output, expected);
     assert.deepEqual(Buffer.from(await readFuseFile(fs, "/in")), input);
     assert.equal(reserved, 0);

@@ -124,7 +124,18 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       if (run.color) await append(`\\cf${await colors.get(BigInt(parseInt(run.color, 16)))} `);
       if (run.autoKerning !== undefined) await append(`\\kerning${Number(run.autoKerning)} `);
       if (run.pageField === "PAGE") await append("{\\field{\\*\\fldinst PAGE}{\\fldrslt ");
+      if (run.bibliographyIdentifier) {
+        await append('{\\field{\\*\\fldinst CITATION "');
+        const identifier = run.bibliographyIdentifier, decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+        for (let offset = 0; offset < identifier.size; offset += 16384) {
+          await yieldTurn(signal);
+          await escaped(decoder.decode(await storage.read(identifier.position + offset, Math.min(16384, identifier.size - offset)), {stream: true}));
+        }
+        await escaped(decoder.decode());
+        await append('"}{\\fldrslt ');
+      }
       await text(end);
+      if (run.bibliographyIdentifier) await append("}}");
       if (run.pageField === "PAGE") await append("}}");
       await append("}");
       if (run.pageField === "NUMPAGES") await append("}}");
@@ -229,10 +240,27 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
       }
     } else if (!await document.image(snapshot, block) && !await document.pageBreak(snapshot, block)) {
       await palette(document.styles(snapshot, block));
+      await palette([await document.paragraphFont(snapshot, block)]);
     }
   }
   for (const story of [header, footer]) if (story) await palette(story.filter(part => "text" in part || "field" in part));
   await append("}\n");
+  // Writer inserts bibliography fields using their paragraph style, discarding
+  // direct result formatting. Retain that inheritance context for citation paragraphs.
+  const citationParagraphs = new IntegerTable(storage);
+  let hasCitationStyles = false;
+  for (let block = 0; block < snapshot.count; block++) {
+    if (await document.table(snapshot, block) || await document.image(snapshot, block) || await document.pageBreak(snapshot, block)) continue;
+    for await (const run of document.styles(snapshot, block)) {
+      if (!run.bibliographyIdentifier) continue;
+      const font = await document.paragraphFont(snapshot, block);
+      if (!hasCitationStyles) { await append("{\\stylesheet"); hasCitationStyles = true; }
+      await append(`{\\s${block + 1}\\f${Math.max(0, bodyFonts.findIndex(entry => entry.family === odtFontFamily(font.sourceFontFamily ?? "Times New Roman")))}\\fs${Math.round((font.size ?? 12) * 2)}\\b${Number(font.bold)}\\i${Number(font.italic)}\\cf${font.color ? await colors.get(BigInt(parseInt(font.color, 16))) ?? 0 : 0} CitationParagraph${block + 1};}`);
+      await citationParagraphs.set(BigInt(block), BigInt(block + 1));
+      break;
+    }
+  }
+  if (hasCitationStyles) await append("}\n");
   const page = document.pageSize;
   await append(`\\sectd\\pgwsxn${Math.round(page.width * 20)}\\pghsxn${Math.round(page.height * 20)}${page.orientation === "landscape" ? "\\lndscpsxn" : ""}`);
   const headerMinHeight = header?.length ? document.stories?.headerMinHeight : undefined;
@@ -328,6 +356,8 @@ export async function retainOdtRtf(storage: PagedStorage, source: SofficeSnapsho
     const list = await document.odtList(snapshot, block);
     const font = list?.bullet || list?.numbering ? undefined : await document.paragraphFont(snapshot, block);
     await append(`{\\pard\\plain\\f${Math.max(0, bodyFonts.findIndex(entry => entry.family === odtFontFamily(font?.sourceFontFamily ?? "Times New Roman")))}\\fs${Math.round((font?.size ?? 12) * 2)}\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : alignment === "both" ? "qj" : alignment === "distribute" ? "qd" : "ql"} `);
+    const citationStyle = await citationParagraphs.get(BigInt(block));
+    if (citationStyle !== undefined) await append(`\\s${citationStyle} `);
     if (font?.rtfBold) await append("\\b1 ");
     if (font?.rtfItalic) await append("\\i1 ");
     const line = await document.lineSpacing(snapshot, block);

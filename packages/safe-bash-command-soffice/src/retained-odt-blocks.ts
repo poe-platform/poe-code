@@ -602,7 +602,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
       const pageCount = token.kind === "start-name" && await index.name(token.range) === "page-count";
       let pageField = false, pageFieldFormat = 0, fieldEnd = at;
-      let bibliography: SofficeSnapshot | undefined;
+      let bibliography: SofficeSnapshot | undefined, bibliographyIdentifier: SofficeSnapshot | undefined;
       if ((bibliographyNumbers || !presentation && !bibliographyNumbered) && token.kind === "start-name" && await index.name(token.range) === "bibliography-mark") {
         for await (const mark of index.elements(at, end, ["bibliography-mark"], true)) {
           const number = await bibliographyNumbers?.get(BigInt(mark.first));
@@ -628,7 +628,18 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
               bibliography = {position, size};
             }
           }
-          if (bibliography) fieldEnd = mark.end;
+          if (bibliography) {
+            fieldEnd = mark.end;
+            const identifier = await index.attribute(mark, "identifier");
+            if (identifier) {
+              const retained = {position: storage.allocate(0), size: 0};
+              for await (const bytes of xml.value(identifier, true)) {
+                signal.throwIfAborted();
+                await storage.append(bytes); retained.size += bytes.length;
+              }
+              bibliographyIdentifier = retained;
+            }
+          }
           break;
         }
       }
@@ -926,7 +937,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         const underlineColor = runUnderline ? await underlineColors.get(BigInt(at)) : undefined;
         const overlineColor = overline ? await overlineColors.get(BigInt(at)) : undefined;
         // Plain body runs need a scoped i0 when the RTF paragraph mark is italic.
-        const formatted = portionStart !== undefined && run.size || combine !== undefined || rotation !== undefined || emphasis !== undefined || overline !== undefined || overlineWords !== undefined || autoKerning !== undefined || smallCaps || horizontalScale !== undefined || characterSpacing !== undefined || runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || blocks.authoredOdtTabStops && paragraphFont.rtfItalic && !cell && !textFrame && !list && !endnotesStarted || runUnderline || runStrike || outline || shadow || relief !== undefined || color || (background && background <= 0x1000000n) || family || uri;
+        const formatted = bibliographyIdentifier || portionStart !== undefined && run.size || combine !== undefined || rotation !== undefined || emphasis !== undefined || overline !== undefined || overlineWords !== undefined || autoKerning !== undefined || smallCaps || horizontalScale !== undefined || characterSpacing !== undefined || runPosition !== undefined || pageField || pageCount || counted || size !== undefined || bold !== undefined || italic || blocks.authoredOdtTabStops && paragraphFont.rtfItalic && !cell && !textFrame && !list && !endnotesStarted || runUnderline || runStrike || outline || shadow || relief !== undefined || color || (background && background <= 0x1000000n) || family || uri;
         if (formatted || blocks.authoredOdtTabStops && italic === false) {
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
           view.setFloat64(0, length); view.setFloat64(8, run.size); view.setFloat64(16, Number(bold ?? heading)); view.setFloat64(24, Number(italic ?? false)); view.setFloat64(72, size ?? (counted || bold !== undefined ? (heading ? 18 : bodyFontSize) : 0));
@@ -990,12 +1001,13 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
             && ["arial", "helvetica", "liberation sans", "times new roman"].includes(new TextDecoder().decode(await storage.read(face.position, face.size)).toLowerCase())) {
             view.setFloat64(96, face.position); view.setFloat64(104, face.size);
           }
-          if (blocks.authoredOdtTabStops && autoKerning === undefined || portionStart !== undefined && run.size || runStrike === "/" || runStrike === "X" || rotation === 270 && !lineBreak || overline === "dotted" || overline === "dash" || overline === "long-dash" || overline === "dot-dash" || overline === "dot-dot-dash" || overline === "wave" || overline === "double-wave" || overlineColor && overlineColor <= 0x1000000n) {
+          if (bibliographyIdentifier || blocks.authoredOdtTabStops && autoKerning === undefined || portionStart !== undefined && run.size || runStrike === "/" || runStrike === "X" || rotation === 270 && !lineBreak || overline === "dotted" || overline === "dash" || overline === "long-dash" || overline === "dot-dash" || overline === "dot-dot-dash" || overline === "wave" || overline === "double-wave" || overlineColor && overlineColor <= 0x1000000n) {
             const payload = new TextEncoder().encode(JSON.stringify({
               // RTF distinguishes omitted kerning from an authored false value.
               autoKerningAbsent: blocks.authoredOdtTabStops && autoKerning === undefined ? true : undefined,
               strike: runStrike === "/" || runStrike === "X" ? runStrike : undefined,
               portionStart: run.size ? portionStart : undefined,
+              bibliographyIdentifier,
               rotation: rotation === 270 && !lineBreak ? 270 : undefined,
               overline: overline === "dotted" || overline === "dash" || overline === "long-dash" || overline === "dot-dash" || overline === "dot-dot-dash" || overline === "wave" || overline === "double-wave" ? overline : undefined,
               overlineColor: overlineColor && overlineColor <= 0x1000000n ? (Number(overlineColor) - 1).toString(16).padStart(6, "0") : undefined,
@@ -1604,7 +1616,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         if (lineSpacing?.rule === "leading" || blocks.authoredOdtTabStops) {
           const resolved = await font(element, "paragraph", undefined, index, blocks.authoredOdtTabStops);
           // Keep resolved face bits for leading; the spare bits own RTF marks.
-          const bits = BigInt(Math.round((resolved.size ?? bodyFontSize) * 2)) << 5n | (resolved.bold ? 2n : 0n) | (resolved.italic ? 4n : 0n) | (blocks.authoredOdtTabStops && resolved.rtfBold ? 8n : 0n) | (blocks.authoredOdtTabStops && resolved.rtfItalic ? 16n : 0n);
+          const bits = (await colors.get(BigInt(element.first)) ?? 0n) << 17n | BigInt(Math.round((resolved.size ?? bodyFontSize) * 2)) << 5n | (resolved.bold ? 2n : 0n) | (resolved.italic ? 4n : 0n) | (blocks.authoredOdtTabStops && resolved.rtfBold ? 8n : 0n) | (blocks.authoredOdtTabStops && resolved.rtfItalic ? 16n : 0n);
           await blocks.setParagraphFont(firstParagraph, lastParagraph + 1, bits, resolved.face ?? {position: 0, size: 0});
         }
       }

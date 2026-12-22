@@ -73,7 +73,7 @@ export async function retainOdtColors(content: OfficeXml, styles: OfficeXml | un
     const token = await content.token(at);
     if (token.kind === "start-name") {
       const first = at, name = await content.name(token.range);
-      if ((name === "chapter" || name === "s" || name === "sequence" || name === "sequence-ref" || name === "bookmark-ref" || name === "reference-ref" || name === "variable-get" || name === "user-field-get" || name === "text-input" || name === "drop-down" || name === "placeholder" || name === "paragraph-count" || name === "tab" || name === "page-number" || name === "line-break" || name === "title" || name === "description" || name === "subject" || name === "keywords" || name === "initial-creator" || name === "creator" || name === "word-count" || name === "character-count" || name === "editing-cycles" || name === "editing-duration" || name === "time" || name === "date" || name === "creation-date" || name === "modification-date" || name === "print-date" || name === "user-defined") && active) await colors.set(BigInt(at), active);
+      if ((name === "chapter" || name === "bibliography-mark" || name === "s" || name === "sequence" || name === "sequence-ref" || name === "bookmark-ref" || name === "reference-ref" || name === "variable-get" || name === "user-field-get" || name === "text-input" || name === "drop-down" || name === "placeholder" || name === "paragraph-count" || name === "tab" || name === "page-number" || name === "line-break" || name === "title" || name === "description" || name === "subject" || name === "keywords" || name === "initial-creator" || name === "creator" || name === "word-count" || name === "character-count" || name === "editing-cycles" || name === "editing-duration" || name === "time" || name === "date" || name === "creation-date" || name === "modification-date" || name === "print-date" || name === "user-defined") && active) await colors.set(BigInt(at), active);
       while (++at < content.count && (await content.token(at)).kind !== "start-end") { /* Opening attributes. */ }
       if (at === content.count) break;
       if ((await content.token(at)).empty) continue;
@@ -81,7 +81,7 @@ export async function retainOdtColors(content: OfficeXml, styles: OfficeXml | un
       const element = {name: token.range, first, open: at, end: at, body: {start: 0, length: 0}};
       if (name === "p" || name === "h") {
         active = await inherit(element, content, paragraphs, defaults);
-        if (name === "h" && active) await colors.set(BigInt(first), active);
+        if (active) await colors.set(BigInt(first), active);
       }
       else if (name === "span" || name === "a" && property === "color") active = await inherit(element, content, spans, active);
     } else if (token.kind === "end-name" && depth) active = await scopes.get(BigInt(--depth)) ?? 0n;

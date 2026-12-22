@@ -3991,6 +3991,24 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       await finishJoinedUnderline();
       await finishPatternUnderline();
       if (end >= count) { await emitBookmarks(Infinity); await emitComments(Infinity); }
+      // Only the source-owned break continues this selection to the text frame.
+      // A following equal URI across an unlinked gap is a different selection.
+      if (link && end < count && bodyFit && text instanceof RetainedOfficeBlocks && !!text.bodyTextOriginOffset
+        && text.bodyGlyphOriginOffset === undefined && !rtl && !hasTab && !hasInlineImages
+        && (!shaped || (!("images" in shaped) || !shaped.images.length && !shaped.equations.length)
+          && !shaped.glyphs.some(glyph => glyph.rotation || (glyph.style?.horizontalScale ?? 100) !== 100))) {
+        const breakOffset = Number(await words.get(BigInt(end * 9 + (manualBreak ? 0 : 6))));
+        // Shaping coalesces font portions across URI boundaries. Read the
+        // original bounded style stream instead of the shaping font cache.
+        if (shaped) while (style && !style.done && style.value.start + style.value.length <= breakOffset) {
+          signal.throwIfAborted();
+          precedingStyle = style.value; style = followingStyle; followingStyle = await styles!.next();
+        }
+        const owner = [precedingStyle, style && !style.done ? style.value : undefined, followingStyle && !followingStyle.done ? followingStyle.value : undefined]
+          .find(active => active && active.start <= breakOffset && active.start + active.length > breakOffset);
+        if (owner?.uri?.position === link.uri.position && owner.uri.size === link.uri.size)
+          link.right = Math.round((columnLeft() + contentWidth) * 20) / 20 + 0.057;
+      }
       await finishLink();
       if (first === end) await pdf.append("() Tj\n");
       await pdf.append("ET\nQ\n");

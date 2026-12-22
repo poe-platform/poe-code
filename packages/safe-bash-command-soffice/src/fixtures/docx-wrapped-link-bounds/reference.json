@@ -1,0 +1,1311 @@
+[
+  {
+    "id": "link-wrapped-linked",
+    "continued": [
+      0,
+      1
+    ],
+    "right": 540.057,
+    "baseline": {
+      "command": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              110.752,
+              705.114,
+              505.504,
+              720.51
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              72.1,
+              691.314,
+              516.196,
+              706.71
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              72.1,
+              677.514,
+              245.476,
+              692.91
+            ]
+          }
+        ]
+      ],
+      "sync": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              110.752,
+              705.114,
+              505.513984,
+              720.51
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              72.1,
+              691.314,
+              516.205984,
+              706.71
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              72.1,
+              677.514,
+              245.478016,
+              692.91
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "id": "link-wrapped-linked-Calibri",
+    "continued": [
+      0,
+      1
+    ],
+    "right": 540.057,
+    "baseline": {
+      "command": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              106.939844,
+              705.122,
+              516.978906,
+              720.53
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              72.1,
+              690.472,
+              528.000391,
+              705.88
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              72.1,
+              675.822,
+              141.441906,
+              691.23
+            ]
+          }
+        ]
+      ],
+      "sync": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              106.912,
+              705.122,
+              519.340891,
+              720.53
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              72.1,
+              690.472,
+              530.356891,
+              705.88
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              72.1,
+              675.822,
+              141.492578,
+              691.23
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "id": "link-wrapped-linked-absent",
+    "continued": [
+      0
+    ],
+    "right": 540.057,
+    "baseline": {
+      "command": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              104.036523,
+              706.341,
+              521.945215,
+              720.465
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              72.1,
+              692.891,
+              513.744414,
+              707.015
+            ]
+          }
+        ]
+      ],
+      "sync": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              104.022,
+              706.341,
+              524.134816,
+              720.465
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              72.1,
+              692.891,
+              514.06582,
+              707.015
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "id": "arial-soft-continuation",
+    "continued": [
+      0,
+      1,
+      2
+    ],
+    "right": 324.057,
+    "baseline": {
+      "command": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              74.752,
+              345.964,
+              321.472,
+              361.36
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              332.164,
+              282.82,
+              347.56
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              318.364,
+              282.82,
+              333.76
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              304.564,
+              209.476,
+              319.96
+            ]
+          }
+        ]
+      ],
+      "sync": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              74.752,
+              345.964,
+              321.481984,
+              361.36
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              332.164,
+              282.829984,
+              347.56
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              318.364,
+              282.829984,
+              333.76
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              304.564,
+              209.478016,
+              319.96
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "id": "arial-hard-continuation",
+    "continued": [
+      0
+    ],
+    "right": 324.057,
+    "baseline": {
+      "command": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              74.752,
+              345.964,
+              116.056,
+              361.36
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              332.164,
+              76.756,
+              347.56
+            ]
+          }
+        ]
+      ],
+      "sync": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              74.752,
+              345.964,
+              116.057828,
+              361.36
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              332.164,
+              76.757828,
+              347.56
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "id": "arial-page-continuation",
+    "continued": [],
+    "right": 324.057,
+    "baseline": {
+      "command": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              74.693,
+              347.05,
+              124.107,
+              360.85
+            ]
+          }
+        ],
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              35.993,
+              347.05,
+              84.757,
+              360.85
+            ]
+          }
+        ]
+      ],
+      "sync": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              74.693,
+              347.05,
+              124.107,
+              360.85
+            ]
+          }
+        ],
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              35.993,
+              347.05,
+              84.757,
+              360.85
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "id": "arial-uri-change-hard",
+    "continued": [
+      0
+    ],
+    "right": 324.057,
+    "baseline": {
+      "command": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              345.964,
+              76.732,
+              361.36
+            ]
+          },
+          {
+            "uri": "https://example.org/next",
+            "rect": [
+              36.1,
+              332.164,
+              96.112,
+              347.56
+            ]
+          }
+        ]
+      ],
+      "sync": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              345.964,
+              76.732,
+              361.36
+            ]
+          },
+          {
+            "uri": "https://example.org/next",
+            "rect": [
+              36.1,
+              332.164,
+              96.112,
+              347.56
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "id": "arial-same-uri-gap",
+    "continued": [],
+    "right": 324.057,
+    "baseline": {
+      "command": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              345.964,
+              76.732,
+              361.36
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              59.44,
+              332.164,
+              119.452,
+              347.56
+            ]
+          }
+        ]
+      ],
+      "sync": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              345.964,
+              76.732,
+              361.36
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              59.44,
+              332.164,
+              119.452,
+              347.56
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "id": "arial-uri-change-soft",
+    "continued": [
+      0,
+      1,
+      3
+    ],
+    "right": 324.057,
+    "baseline": {
+      "command": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              74.752,
+              345.964,
+              321.472,
+              361.36
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              332.164,
+              282.82,
+              347.56
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              318.364,
+              55.408,
+              333.76
+            ]
+          },
+          {
+            "uri": "https://example.org/next",
+            "rect": [
+              55.408,
+              318.364,
+              302.128,
+              333.76
+            ]
+          },
+          {
+            "uri": "https://example.org/next",
+            "rect": [
+              36.1,
+              304.564,
+              321.508,
+              319.96
+            ]
+          }
+        ]
+      ],
+      "sync": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              74.752,
+              345.964,
+              321.481984,
+              361.36
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              332.164,
+              282.829984,
+              347.56
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              318.364,
+              55.417984,
+              333.76
+            ]
+          },
+          {
+            "uri": "https://example.org/next",
+            "rect": [
+              55.408,
+              318.364,
+              302.137984,
+              333.76
+            ]
+          },
+          {
+            "uri": "https://example.org/next",
+            "rect": [
+              36.1,
+              304.564,
+              321.509828,
+              319.96
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "id": "arial-unlinked-tail",
+    "continued": [
+      0
+    ],
+    "right": 324.057,
+    "baseline": {
+      "command": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              74.752,
+              345.964,
+              321.472,
+              361.36
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              332.164,
+              209.476,
+              347.56
+            ]
+          }
+        ]
+      ],
+      "sync": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              74.752,
+              345.964,
+              321.481984,
+              361.36
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              332.164,
+              209.478016,
+              347.56
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "id": "arial-right-indent",
+    "continued": [
+      0,
+      1,
+      2
+    ],
+    "right": 324.057,
+    "baseline": {
+      "command": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              74.752,
+              345.964,
+              272.128,
+              361.36
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              332.164,
+              282.82,
+              347.56
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              318.364,
+              282.82,
+              333.76
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              304.564,
+              258.82,
+              319.96
+            ]
+          }
+        ]
+      ],
+      "sync": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              74.752,
+              345.964,
+              272.137984,
+              361.36
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              332.164,
+              282.829984,
+              347.56
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              318.364,
+              282.829984,
+              333.76
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              304.564,
+              258.822016,
+              319.96
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "id": "calibri-soft-continuation",
+    "continued": [
+      0,
+      1,
+      2
+    ],
+    "right": 324.057,
+    "baseline": {
+      "command": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              70.939844,
+              345.972,
+              297.533594,
+              361.38
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              331.322,
+              308.555078,
+              346.73
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              316.672,
+              308.555078,
+              332.08
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              302.022,
+              105.441906,
+              317.43
+            ]
+          }
+        ]
+      ],
+      "sync": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              70.912,
+              345.972,
+              300.040891,
+              361.38
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              331.322,
+              311.044891,
+              346.73
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              316.672,
+              311.044891,
+              332.08
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              302.022,
+              105.492578,
+              317.43
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "id": "calibri-hard-continuation",
+    "continued": [
+      0
+    ],
+    "right": 324.057,
+    "baseline": {
+      "command": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              70.912,
+              345.972,
+              110.278703,
+              361.38
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              331.322,
+              73.642703,
+              346.73
+            ]
+          }
+        ]
+      ],
+      "sync": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              70.939844,
+              345.972,
+              110.318547,
+              361.38
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              331.322,
+              73.676172,
+              346.73
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "id": "calibri-page-continuation",
+    "continued": [],
+    "right": 324.057,
+    "baseline": {
+      "command": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              70.843,
+              346.2,
+              116.107,
+              360.85
+            ]
+          }
+        ],
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              35.993,
+              346.2,
+              79.407,
+              360.85
+            ]
+          }
+        ]
+      ],
+      "sync": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              70.843,
+              346.2,
+              116.107,
+              360.85
+            ]
+          }
+        ],
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              35.993,
+              346.2,
+              79.407,
+              360.85
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "id": "calibri-uri-change-hard",
+    "continued": [
+      0
+    ],
+    "right": 324.057,
+    "baseline": {
+      "command": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              345.972,
+              74.963078,
+              361.38
+            ]
+          },
+          {
+            "uri": "https://example.org/next",
+            "rect": [
+              36.1,
+              331.322,
+              90.623078,
+              346.73
+            ]
+          }
+        ]
+      ],
+      "sync": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              345.972,
+              74.963078,
+              361.38
+            ]
+          },
+          {
+            "uri": "https://example.org/next",
+            "rect": [
+              36.1,
+              331.322,
+              90.656641,
+              346.73
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "id": "calibri-same-uri-gap",
+    "continued": [],
+    "right": 324.057,
+    "baseline": {
+      "command": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              345.972,
+              74.963078,
+              361.38
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              56.284,
+              331.322,
+              110.807078,
+              346.73
+            ]
+          }
+        ]
+      ],
+      "sync": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              345.972,
+              74.963078,
+              361.38
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              56.291406,
+              331.322,
+              110.848047,
+              346.73
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "id": "calibri-uri-change-soft",
+    "continued": [
+      0,
+      1,
+      3
+    ],
+    "right": 324.057,
+    "baseline": {
+      "command": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              70.939844,
+              345.972,
+              297.533594,
+              361.38
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              331.322,
+              262.69375,
+              346.73
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              316.672,
+              55.011531,
+              332.08
+            ]
+          },
+          {
+            "uri": "https://example.org/next",
+            "rect": [
+              55,
+              316.672,
+              281.420688,
+              332.08
+            ]
+          },
+          {
+            "uri": "https://example.org/next",
+            "rect": [
+              36.1,
+              302.022,
+              299.982813,
+              317.43
+            ]
+          }
+        ]
+      ],
+      "sync": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              70.912,
+              345.972,
+              300.040891,
+              361.38
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              331.322,
+              265.228891,
+              346.73
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              316.672,
+              55.011531,
+              332.08
+            ]
+          },
+          {
+            "uri": "https://example.org/next",
+            "rect": [
+              55.008203,
+              316.672,
+              281.601953,
+              332.08
+            ]
+          },
+          {
+            "uri": "https://example.org/next",
+            "rect": [
+              36.1,
+              302.022,
+              299.792688,
+              317.43
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "id": "calibri-unlinked-tail",
+    "continued": [
+      0
+    ],
+    "right": 324.057,
+    "baseline": {
+      "command": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              70.900375,
+              345.972,
+              300.009906,
+              361.38
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              331.322,
+              197.073719,
+              346.73
+            ]
+          }
+        ]
+      ],
+      "sync": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              70.912,
+              345.972,
+              300.040891,
+              361.38
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              331.322,
+              197.073906,
+              346.73
+            ]
+          }
+        ]
+      ]
+    }
+  },
+  {
+    "id": "calibri-right-indent",
+    "continued": [
+      0,
+      1,
+      2
+    ],
+    "right": 324.057,
+    "baseline": {
+      "command": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              70.939844,
+              345.972,
+              297.533594,
+              361.38
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              331.322,
+              262.69375,
+              346.73
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              316.672,
+              262.69375,
+              332.08
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              302.022,
+              197.073906,
+              317.43
+            ]
+          }
+        ]
+      ],
+      "sync": [
+        [
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              70.912,
+              345.972,
+              297.332688,
+              361.38
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              331.322,
+              265.228891,
+              346.73
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              316.672,
+              265.228891,
+              332.08
+            ]
+          },
+          {
+            "uri": "https://example.org/help?a=1&b=2",
+            "rect": [
+              36.1,
+              302.022,
+              197.215234,
+              317.43
+            ]
+          }
+        ]
+      ]
+    }
+  }
+]

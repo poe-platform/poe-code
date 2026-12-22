@@ -1247,7 +1247,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           // paragraph is retained by the empty-paragraph fallback below.
           if (outputFormat !== "txt" || kind !== "pageBreak") blocks.push({kind});
         }
-        else if (run.localName === "br" || run.localName === "cr") text += "\n";
+        else if (run.localName === "br" || run.localName === "cr") {
+          // The break itself belongs to the hyperlink selection, independently
+          // of the URI on either neighboring visible run.
+          if (pdf && uri) styles.push({start: text.length, end: text.length + 1, bold: false, italic: false, uri});
+          text += "\n";
+        }
         else if (run.localName === "drawing" || run.localName === "pict") {
           const previousImage = !text && blocks.length > firstBlock ? blocks.at(-1) : undefined;
           const blip = [...pptxElements(run, "blip")][0];
@@ -2495,7 +2500,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const balanceFirst = balanceLines.length;
       const preceding = blocks[blockIndex - 1];
       const balanceBefore = Math.max(0, (spacing.before ?? 0) - (!addParaTableSpacing && preceding?.pageSize?.sectionIndex === sectionIndex ? paragraphSpacing(blockIndex - 1).after ?? (preceding.kind === "heading" ? 4 : 5) : 0));
-      let offset = 0, styleIndex = 0, measuredHeight = 0, measuredNeed = 0;
+      let offset = 0, styleIndex = 0, continuationStyleIndex = 0, measuredHeight = 0, measuredNeed = 0;
       const addExternalLeading = !odtFonts || block.addExternalLeading !== false;
       const measureLine = (line: string, lineIndex: number, offset: number, lastLine: boolean) => {
         const start = text.indexOf(line.split(" ")[0] ?? "", Math.max(offset, hardBreakStyles.get(lineIndex - 1)?.end ?? 0));
@@ -2698,6 +2703,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if ((block.pageSize || spacingRule) && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX line: taller than the text column");
         return {start, end, shaped, equations, ascent, descent, natural, fontHeight, gaps, spacingWidth, wordSpacing, alignmentWidth, extraAbove, leading, advance, border, borderHeight, baselineOffset, lineNeeded};
       };
+      const bodyContinuation = bodyFit && !!bodyTextOriginOffset && !rtf && !odtFonts && block.direction !== "rtl"
+        && styles.every(style => !style.image && !style.math && !style.rotation && (style.horizontalScale ?? 100) === 100);
       for (let lineIndex = 0; ; lineIndex++) {
         const next = flowingColumns ? wrapped.next() : {value: lines[lineIndex], done: lineIndex === lines.length};
         if (next.done) break;
@@ -2709,6 +2716,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const bodySelection = bodyFit && !!bodyTextOriginOffset && !rtf && !odtFonts
           && block.direction !== "rtl" && lineIndex === 0 && lastLine && !hasTab
           && styles.every(style => !style.image && !style.math && !style.rotation && (style.horizontalScale ?? 100) === 100);
+        // CalcFrameRects extends a selected line break to the text frame,
+        // independently of the paragraph's right indent and painted glyphs.
+        let continuationUri: string | undefined;
+        if (bodyContinuation && !lastLine && !hasTab) {
+          const breakOffset = hardBreakStyles.get(lineIndex)?.start ?? end;
+          while (styles[continuationStyleIndex] && styles[continuationStyleIndex]!.end <= breakOffset) continuationStyleIndex++;
+          const owner = styles[continuationStyleIndex];
+          continuationUri = owner && owner.start <= breakOffset ? owner.uri : undefined;
+        }
         if (hardBreakStyles.has(lineIndex - 1)) offset = start;
         const leadingChange = lineIndex === 0 ? 0 : leading - previousLeading;
         // Measure at most two following lines: pairs may split 2+2, but a
@@ -2854,7 +2870,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           }
           for (const segment of "segments" in shaped ? shaped.segments() : [{line: shaped, left: 0, end: byteOffsets[end]!}]) {
             drawDocxBidiLine(doc, page, segment.line, lineLeft + segment.left, y, size, textOriginOffset, bodyFit && !!bodyTextOriginOffset, bodySelection && segment.line.glyphs.every(glyph => !glyph.cluster && glyph.paintIndex === undefined)
-              ? {bottom: Math.round((y - descent) * 20) / 20, top: Math.round((y + ascent) * 20) / 20} : undefined);
+              ? {bottom: Math.round((y - descent) * 20) / 20, top: Math.round((y + ascent) * 20) / 20} : undefined,
+              continuationUri && segment.end >= byteOffsets[end]! ? {uri: continuationUri, right: Math.round((left() + contentWidth()) * 20) / 20 + 0.057} : undefined);
             for (const object of segment.line.equations) paintMath(object.math, lineLeft + segment.left + object.x);
             while (comments[commentIndex] && byteOffsets[comments[commentIndex]!.offset]! <= segment.end) {
               const offset = comments[commentIndex]!.offset;
@@ -3935,6 +3952,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           finishStrike();
           finishJoinedUnderline();
           finishPatternUnderline();
+          if (link && link.uri === continuationUri) link.right = Math.round((left() + contentWidth()) * 20) / 20 + 0.057;
           finishLink();
         }
         tags?.add(page, blockIndex, block.outline?.level ?? (heading ? 1 : 0), contentStart);

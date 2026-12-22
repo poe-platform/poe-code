@@ -238,6 +238,8 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
               paragraph += `<w:pPr><w:ind w:left="${Math.round((part.leftIndent ?? 0) * 20)}" w:right="${Math.round((part.rightIndent ?? 0) * 20)}" w:${firstLine < 0 ? "hanging" : "firstLine"}="${Math.abs(firstLine)}"/><w:jc w:val="${part.alignment}"/>${line ? `<w:spacing w:line="${line.line}" w:lineRule="${line.rule}"/>` : ""}${mark}</w:pPr>`;
             } else if ("text" in part && part.paragraphEnd) {
               body += `<w:p>${paragraph}</w:p>`; paragraph = "";
+            } else if ("image" in part) {
+              paragraph += await options.docx!.image(part.image, part.width, part.height, kind);
             } else if ("text" in part || "field" in part) {
               const family = part.fontFamily === "Times-Roman" ? "Times New Roman" : part.fontFamily === "Helvetica" ? "Arial" : part.fontFamily === "Courier" ? "Courier New" : part.fontFamily;
               const font = family ? `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/>` : "";

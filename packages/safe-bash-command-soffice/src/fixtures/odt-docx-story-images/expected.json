@@ -1,0 +1,548 @@
+[
+  {
+    "name": "header-arial-plain",
+    "story": "header",
+    "pictures": [],
+    "body": [
+      "Body marker",
+      "Next paragraph"
+    ],
+    "order": [
+      {
+        "text": "Before After"
+      }
+    ]
+  },
+  {
+    "name": "header-arial-png",
+    "story": "header",
+    "pictures": [
+      {
+        "path": "Pictures/picture.png",
+        "sha256": "195dfc822b3e5ee9dcd7c3b32c55b5bd7d0b50ec2a6dd82b78e69714dc599ea3",
+        "widthPoints": 72,
+        "heightPoints": 36
+      }
+    ],
+    "body": [
+      "Body marker",
+      "Next paragraph"
+    ],
+    "order": [
+      {
+        "text": "Before "
+      },
+      {
+        "image": 0
+      },
+      {
+        "text": " After"
+      }
+    ]
+  },
+  {
+    "name": "header-arial-jpeg",
+    "story": "header",
+    "pictures": [
+      {
+        "path": "Pictures/picture.jpeg",
+        "sha256": "483c50c0c285dad4818e2b91c6a4faf4707cf9e0a5823c234b1b8eeea3d44ac4",
+        "widthPoints": 72,
+        "heightPoints": 36
+      }
+    ],
+    "body": [
+      "Body marker",
+      "Next paragraph"
+    ],
+    "order": [
+      {
+        "text": "Before "
+      },
+      {
+        "image": 0
+      },
+      {
+        "text": " After"
+      }
+    ]
+  },
+  {
+    "name": "footer-arial-plain",
+    "story": "footer",
+    "pictures": [],
+    "body": [
+      "Body marker",
+      "Next paragraph"
+    ],
+    "order": [
+      {
+        "text": "Before After"
+      }
+    ]
+  },
+  {
+    "name": "footer-arial-png",
+    "story": "footer",
+    "pictures": [
+      {
+        "path": "Pictures/picture.png",
+        "sha256": "195dfc822b3e5ee9dcd7c3b32c55b5bd7d0b50ec2a6dd82b78e69714dc599ea3",
+        "widthPoints": 72,
+        "heightPoints": 36
+      }
+    ],
+    "body": [
+      "Body marker",
+      "Next paragraph"
+    ],
+    "order": [
+      {
+        "text": "Before "
+      },
+      {
+        "image": 0
+      },
+      {
+        "text": " After"
+      }
+    ]
+  },
+  {
+    "name": "footer-arial-jpeg",
+    "story": "footer",
+    "pictures": [
+      {
+        "path": "Pictures/picture.jpeg",
+        "sha256": "483c50c0c285dad4818e2b91c6a4faf4707cf9e0a5823c234b1b8eeea3d44ac4",
+        "widthPoints": 72,
+        "heightPoints": 36
+      }
+    ],
+    "body": [
+      "Body marker",
+      "Next paragraph"
+    ],
+    "order": [
+      {
+        "text": "Before "
+      },
+      {
+        "image": 0
+      },
+      {
+        "text": " After"
+      }
+    ]
+  },
+  {
+    "name": "header-times-plain",
+    "story": "header",
+    "pictures": [],
+    "body": [
+      "Body marker",
+      "Next paragraph"
+    ],
+    "order": [
+      {
+        "text": "Before After"
+      }
+    ]
+  },
+  {
+    "name": "header-times-png",
+    "story": "header",
+    "pictures": [
+      {
+        "path": "Pictures/picture.png",
+        "sha256": "195dfc822b3e5ee9dcd7c3b32c55b5bd7d0b50ec2a6dd82b78e69714dc599ea3",
+        "widthPoints": 72,
+        "heightPoints": 36
+      }
+    ],
+    "body": [
+      "Body marker",
+      "Next paragraph"
+    ],
+    "order": [
+      {
+        "text": "Before "
+      },
+      {
+        "image": 0
+      },
+      {
+        "text": " After"
+      }
+    ]
+  },
+  {
+    "name": "header-times-jpeg",
+    "story": "header",
+    "pictures": [
+      {
+        "path": "Pictures/picture.jpeg",
+        "sha256": "483c50c0c285dad4818e2b91c6a4faf4707cf9e0a5823c234b1b8eeea3d44ac4",
+        "widthPoints": 72,
+        "heightPoints": 36
+      }
+    ],
+    "body": [
+      "Body marker",
+      "Next paragraph"
+    ],
+    "order": [
+      {
+        "text": "Before "
+      },
+      {
+        "image": 0
+      },
+      {
+        "text": " After"
+      }
+    ]
+  },
+  {
+    "name": "footer-times-plain",
+    "story": "footer",
+    "pictures": [],
+    "body": [
+      "Body marker",
+      "Next paragraph"
+    ],
+    "order": [
+      {
+        "text": "Before After"
+      }
+    ]
+  },
+  {
+    "name": "footer-times-png",
+    "story": "footer",
+    "pictures": [
+      {
+        "path": "Pictures/picture.png",
+        "sha256": "195dfc822b3e5ee9dcd7c3b32c55b5bd7d0b50ec2a6dd82b78e69714dc599ea3",
+        "widthPoints": 72,
+        "heightPoints": 36
+      }
+    ],
+    "body": [
+      "Body marker",
+      "Next paragraph"
+    ],
+    "order": [
+      {
+        "text": "Before "
+      },
+      {
+        "image": 0
+      },
+      {
+        "text": " After"
+      }
+    ]
+  },
+  {
+    "name": "footer-times-jpeg",
+    "story": "footer",
+    "pictures": [
+      {
+        "path": "Pictures/picture.jpeg",
+        "sha256": "483c50c0c285dad4818e2b91c6a4faf4707cf9e0a5823c234b1b8eeea3d44ac4",
+        "widthPoints": 72,
+        "heightPoints": 36
+      }
+    ],
+    "body": [
+      "Body marker",
+      "Next paragraph"
+    ],
+    "order": [
+      {
+        "text": "Before "
+      },
+      {
+        "image": 0
+      },
+      {
+        "text": " After"
+      }
+    ]
+  },
+  {
+    "name": "header-courier-plain",
+    "story": "header",
+    "pictures": [],
+    "body": [
+      "Body marker",
+      "Next paragraph"
+    ],
+    "order": [
+      {
+        "text": "Before After"
+      }
+    ]
+  },
+  {
+    "name": "header-courier-png",
+    "story": "header",
+    "pictures": [
+      {
+        "path": "Pictures/picture.png",
+        "sha256": "195dfc822b3e5ee9dcd7c3b32c55b5bd7d0b50ec2a6dd82b78e69714dc599ea3",
+        "widthPoints": 72,
+        "heightPoints": 36
+      }
+    ],
+    "body": [
+      "Body marker",
+      "Next paragraph"
+    ],
+    "order": [
+      {
+        "text": "Before "
+      },
+      {
+        "image": 0
+      },
+      {
+        "text": " After"
+      }
+    ]
+  },
+  {
+    "name": "header-courier-jpeg",
+    "story": "header",
+    "pictures": [
+      {
+        "path": "Pictures/picture.jpeg",
+        "sha256": "483c50c0c285dad4818e2b91c6a4faf4707cf9e0a5823c234b1b8eeea3d44ac4",
+        "widthPoints": 72,
+        "heightPoints": 36
+      }
+    ],
+    "body": [
+      "Body marker",
+      "Next paragraph"
+    ],
+    "order": [
+      {
+        "text": "Before "
+      },
+      {
+        "image": 0
+      },
+      {
+        "text": " After"
+      }
+    ]
+  },
+  {
+    "name": "footer-courier-plain",
+    "story": "footer",
+    "pictures": [],
+    "body": [
+      "Body marker",
+      "Next paragraph"
+    ],
+    "order": [
+      {
+        "text": "Before After"
+      }
+    ]
+  },
+  {
+    "name": "footer-courier-png",
+    "story": "footer",
+    "pictures": [
+      {
+        "path": "Pictures/picture.png",
+        "sha256": "195dfc822b3e5ee9dcd7c3b32c55b5bd7d0b50ec2a6dd82b78e69714dc599ea3",
+        "widthPoints": 72,
+        "heightPoints": 36
+      }
+    ],
+    "body": [
+      "Body marker",
+      "Next paragraph"
+    ],
+    "order": [
+      {
+        "text": "Before "
+      },
+      {
+        "image": 0
+      },
+      {
+        "text": " After"
+      }
+    ]
+  },
+  {
+    "name": "footer-courier-jpeg",
+    "story": "footer",
+    "pictures": [
+      {
+        "path": "Pictures/picture.jpeg",
+        "sha256": "483c50c0c285dad4818e2b91c6a4faf4707cf9e0a5823c234b1b8eeea3d44ac4",
+        "widthPoints": 72,
+        "heightPoints": 36
+      }
+    ],
+    "body": [
+      "Body marker",
+      "Next paragraph"
+    ],
+    "order": [
+      {
+        "text": "Before "
+      },
+      {
+        "image": 0
+      },
+      {
+        "text": " After"
+      }
+    ]
+  },
+  {
+    "name": "body-arial-png",
+    "story": "body",
+    "pictures": [
+      {
+        "path": "Pictures/picture.png",
+        "sha256": "195dfc822b3e5ee9dcd7c3b32c55b5bd7d0b50ec2a6dd82b78e69714dc599ea3",
+        "widthPoints": 72,
+        "heightPoints": 36
+      }
+    ],
+    "body": [
+      "Before  After",
+      "Body marker"
+    ],
+    "order": [
+      {
+        "text": "Before "
+      },
+      {
+        "image": 0
+      },
+      {
+        "text": " After"
+      },
+      {
+        "text": "Body marker"
+      }
+    ]
+  },
+  {
+    "name": "body-arial-jpeg",
+    "story": "body",
+    "pictures": [
+      {
+        "path": "Pictures/picture.jpeg",
+        "sha256": "483c50c0c285dad4818e2b91c6a4faf4707cf9e0a5823c234b1b8eeea3d44ac4",
+        "widthPoints": 72,
+        "heightPoints": 36
+      }
+    ],
+    "body": [
+      "Before  After",
+      "Body marker"
+    ],
+    "order": [
+      {
+        "text": "Before "
+      },
+      {
+        "image": 0
+      },
+      {
+        "text": " After"
+      },
+      {
+        "text": "Body marker"
+      }
+    ]
+  },
+  {
+    "name": "header-arial-two-images",
+    "story": "header",
+    "pictures": [
+      {
+        "path": "Pictures/picture.png",
+        "sha256": "195dfc822b3e5ee9dcd7c3b32c55b5bd7d0b50ec2a6dd82b78e69714dc599ea3",
+        "widthPoints": 72,
+        "heightPoints": 36
+      },
+      {
+        "path": "Pictures/picture.jpeg",
+        "sha256": "483c50c0c285dad4818e2b91c6a4faf4707cf9e0a5823c234b1b8eeea3d44ac4",
+        "widthPoints": 36,
+        "heightPoints": 18
+      }
+    ],
+    "body": [
+      "Body marker",
+      "Next paragraph"
+    ],
+    "order": [
+      {
+        "text": "Before "
+      },
+      {
+        "image": 0
+      },
+      {
+        "text": " Middle "
+      },
+      {
+        "image": 1
+      },
+      {
+        "text": " After"
+      }
+    ]
+  },
+  {
+    "name": "footer-arial-two-images",
+    "story": "footer",
+    "pictures": [
+      {
+        "path": "Pictures/picture.png",
+        "sha256": "195dfc822b3e5ee9dcd7c3b32c55b5bd7d0b50ec2a6dd82b78e69714dc599ea3",
+        "widthPoints": 72,
+        "heightPoints": 36
+      },
+      {
+        "path": "Pictures/picture.jpeg",
+        "sha256": "483c50c0c285dad4818e2b91c6a4faf4707cf9e0a5823c234b1b8eeea3d44ac4",
+        "widthPoints": 36,
+        "heightPoints": 18
+      }
+    ],
+    "body": [
+      "Body marker",
+      "Next paragraph"
+    ],
+    "order": [
+      {
+        "text": "Before "
+      },
+      {
+        "image": 0
+      },
+      {
+        "text": " Middle "
+      },
+      {
+        "image": 1
+      },
+      {
+        "text": " After"
+      }
+    ]
+  }
+]

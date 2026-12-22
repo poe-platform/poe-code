@@ -11,7 +11,7 @@ const fixture = readFileSync(new URL("./fixtures/mp4-ast/opus-delay.webm", impor
 for (const sync of [false, true]) {
   it(`${sync ? "sync" : "async"} WebM copy preserves Opus decoder timing and A/V alignment`, async () => {
     const volume = Volume.fromJSON({ "/in.webm": fixture });
-    const args = ["-y", "-v", "error", "-i", "/in.webm", ...(sync ? [] : ["-map", "0"]), "-c", "copy", "/out.webm"];
+    const args = ["-y", "-v", "error", "-copyts", "-i", "/in.webm", ...(sync ? [] : ["-map", "0"]), "-c", "copy", "/out.webm"];
     if (sync) {
       assert.equal(evalSyncFfmpeg(args, undefined,
         path => volume.existsSync(path) ? volume.readFileSync(path) as Buffer : undefined,

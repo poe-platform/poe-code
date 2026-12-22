@@ -18,7 +18,7 @@ for (const sync of [false, true]) for (const initial of [0, 1536]) {
       const bytes = serializeMkv(source);
       const volume = Volume.fromJSON({ "/in.mkv": Buffer.from(bytes) });
       const filter = typeof gain === "number" ? `null,opus_metadata=gain=${gain},null` : gain;
-      const args = ["-y", "-i", "/in.mkv", "-c:a", "copy", ...(filter ? ["-bsf:a", filter] : []), "/out.mkv"];
+      const args = ["-y", "-copyts", "-i", "/in.mkv", "-c:a", "copy", ...(filter ? ["-bsf:a", filter] : []), "/out.mkv"];
       if (sync) {
         assert.equal(evalSyncFfmpeg(args, undefined,
           path => volume.readFileSync(path) as Buffer,

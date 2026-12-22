@@ -377,6 +377,29 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
   let remainingNotes = 0, pendingFootnotes: FootnoteLine[] = [];
   let noteSeparatorHeight = 0;
   for (const kind of ["footnote", "endnote"] as const) {
+    if (outputFormat === "txt") {
+      let count = 0;
+      const used = new Map<string, string>();
+      resolveNotes.set(`${kind}Reference`, reference => {
+        if (["1", "true", "on"].includes(attribute(reference, "customMarkFollows") ?? "")) return "";
+        const id = attribute(reference, "id") ?? "", previous = used.get(id);
+        if (previous !== undefined) return previous;
+        let start = 1, format = kind === "endnote" ? "lowerRoman" : "decimal";
+        for (const owner of [settingsRoot, sections[sectionIndex]]) {
+          const properties = owner?.children.find(child => child.localName === `${kind}Pr`);
+          for (const setting of properties?.children ?? []) {
+            if (setting.localName !== "numStart" && setting.localName !== "numFmt") continue;
+            const value = attribute(setting, "val");
+            validateNoteSetting(setting.localName, value, kind);
+            if (setting.localName === "numStart") start = Number(value);
+            else if (owner !== settingsRoot || value !== "none") format = value!;
+          }
+        }
+        const label = formatNoteCounter(start + count++, format);
+        used.set(id, label);
+        return label;
+      });
+    }
     const references = pdf ? [...pptxElements(root, `${kind}Reference`)] : [];
     if (!references.length) continue;
     const defaultNoteFont = styleFonts(root, root);
@@ -690,6 +713,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
             let fontFamilyCs: string | undefined, boldCs: boolean | undefined, italicCs: boolean | undefined, sizeCs: number | undefined;
             const visit = (part: XmlElement, bold = false, italic = false, size: number | undefined = undefined, fontFamily?: DocxFontFamily, highlight: boolean | string = false, verticalAlign?: string, position?: number, characterSpacing?: number, horizontalScale?: number, outline = false, color?: string, emphasis?: number, shadow = false, emboss = false, imprint = false, strike: boolean | "double" = false, border?: DocxRunBorder, smallCaps = false, caps = false, turkishCase = false, underline = 0, underlineColor?: string, autoKerning = false): void => {
               if (part.localName === "pPr" || part.localName === "rPr" || outputFormat === "txt" && part.localName === "rt") return;
+              if (outputFormat === "txt" && resolveNotes.has(part.localName)) { text += resolveNotes.get(part.localName)!(part); return; }
               if (pdf && (part.localName === "commentRangeEnd" || part.localName === "commentReference")) {
                 const id = attribute(part, "id") ?? "", comment = comments.get(id);
                 if (comment && (part.localName === "commentRangeEnd" || !commentEnds.has(id)))
@@ -1230,6 +1254,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, outputFormat: "pdf" | "doc" | "tx
           word97Notes.delete(run);
           text += "\x02";
         }
+        else if (outputFormat === "txt" && resolveNotes.has(run.localName)) text += resolveNotes.get(run.localName)!(run);
         else if (pdf && resolveNotes.has(run.localName)) {
           let customMark: DocxNoteLabel | undefined;
           if (["1", "true", "on"].includes(attribute(run, "customMarkFollows") ?? "")) {

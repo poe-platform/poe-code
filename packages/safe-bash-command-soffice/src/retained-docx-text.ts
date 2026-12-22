@@ -110,7 +110,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   const codec = createZipCodec(), limits = resolveOfficeResources({ archiveLimits: { chunkSize: 16384 } }).archiveLimits;
   await codec.readZipArchive({ size: source.size, read: (offset, maximum) => storage.read(source.position + offset, Math.min(16384, maximum, source.size - offset)) }, limits, signal, {
     storage, async onEntry(entry) {
-      const selected = entry.name === "[Content_Types].xml" || entry.name === "word/numbering.xml" || !!documentBlocks || markup?.format === "html" && (entry.name.startsWith("word/theme/") || entry.name.startsWith("word/media/")) || entry.name === "word/document.xml" || entry.name === "word/_rels/document.xml.rels" || entry.name === "word/styles.xml";
+      const selected = entry.name === "[Content_Types].xml" || entry.name === "word/numbering.xml" || entry.name === "word/settings.xml" || !!documentBlocks || markup?.format === "html" && (entry.name.startsWith("word/theme/") || entry.name.startsWith("word/media/")) || entry.name === "word/document.xml" || entry.name === "word/_rels/document.xml.rels" || entry.name === "word/styles.xml";
       const position = storage.allocate(0); let size = 0;
       for await (const bytes of codec.decodeZipEntry(entry, limits, signal)) if (selected) { await storage.append(bytes); size += bytes.length; }
       const span = { position, size };
@@ -1117,7 +1117,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       else if (name === "noBreakHyphen") span = await literal("\u2011");
       else if (name === "softHyphen") span = await literal("\u00ad");
       else if (resolveNotes.has(name)) {
-        if (["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "customMarkFollows")))) {
+        if (!plainText && ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "customMarkFollows")))) {
           while (owner && !owner.done && owner.value.end < run.first) owner = await owners.next();
           const current = owner && !owner.done && owner.value.first < run.first ? owner.value : undefined;
           customMark = {text: ""};
@@ -1756,7 +1756,47 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       };
       await evaluate(parts);
     };
-    if (!documentBlocks && !markup && separator === "\n") {
+    if (plainText) {
+      for (const kind of ["footnote", "endnote"] as const) {
+        if ((await xml.elements(0, xml.count, [`${kind}Reference`], true).next()).done) continue;
+        let start = 1, format = kind === "endnote" ? "lowerRoman" : "decimal", count = 0;
+        const readNumbering = async (owner: OfficeXml, first: number, end: number) => {
+          for await (const properties of owner.elements(first, end, [`${kind}Pr`], true)) {
+            for await (const setting of owner.elements(properties.open + 1, properties.end, ["numStart", "numFmt"], true)) {
+              const name = await owner.name(setting.name), range = await owner.attribute(setting, "val");
+              let value: string | undefined;
+              if (range && range.length <= 256) {
+                const span = await retain(owner.xml.value(range, true));
+                value = new TextDecoder().decode(await storage.read(span.position, span.size));
+              }
+              validateNoteSetting(name, value, kind);
+              if (name === "numStart") start = Number(value);
+              else if (owner === xml || value !== "none") format = value!;
+            }
+          }
+        };
+        const settings = await names.get(await literal("word/settings.xml"));
+        if (settings) { const owner = await open(settings); try { await readNumbering(owner, 0, owner.count); } finally { await owner.xml.close(); } }
+        const defaultStart = start, defaultFormat = format;
+        const sections = xml.elements(0, xml.count, ["sectPr"]);
+        let section = await sections.next(), numberedSection = -1;
+        const used = new SpanMap(storage, signal);
+        resolveNotes.set(`${kind}Reference`, async reference => {
+          // The following authored text already contains a custom mark.
+          if (["1", "true", "on"].includes(await fieldValue(await xml.attribute(reference, "customMarkFollows")))) return literal("");
+          const key = await literal(await fieldValue(await xml.attribute(reference, "id"))), previous = await used.get(key);
+          if (previous) return previous;
+          while (!section.done && section.value.end < reference.first) section = await sections.next();
+          if (!section.done && numberedSection !== section.value.first) {
+            start = defaultStart; format = defaultFormat;
+            await readNumbering(xml, section.value.open + 1, section.value.end);
+            numberedSection = section.value.first;
+          }
+          const label = await literal(formatNoteCounter(start + count++, format));
+          await used.set(key, label);
+          return label;
+        });
+      }
       const fields = new DocxBodyFields();
       for await (const run of xml.elements(0, xml.count, ["fldSimple", "fldChar", "instrText"], true)) {
         const name = await xml.name(run.name);

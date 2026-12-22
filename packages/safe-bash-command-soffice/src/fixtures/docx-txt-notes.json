@@ -1,0 +1,114 @@
+[
+  {
+    "kind": "footnote",
+    "name": "plain",
+    "fixture": "docx-ruby-notes/ruby-next-footnote-plain.docx",
+    "inputSHA256": "3734103957618096ed8b6d4bad4425c262138da662031168803b266927bef49c",
+    "outputSHA256": "a247e449adac5184b6883858beba45580305260fb5c6c29623f88f787b2c4831",
+    "text": "\ufeffBefore 1after.\nSecond body paragraph.\n"
+  },
+  {
+    "kind": "footnote",
+    "name": "center",
+    "fixture": "docx-ruby-notes/ruby-next-footnote-center.docx",
+    "inputSHA256": "45bf666773dc4f7b7eec50cafc6185992b43807c704c960d94ac268f8e055aed",
+    "outputSHA256": "a247e449adac5184b6883858beba45580305260fb5c6c29623f88f787b2c4831",
+    "text": "\ufeffBefore 1after.\nSecond body paragraph.\n"
+  },
+  {
+    "kind": "footnote",
+    "name": "left",
+    "fixture": "docx-ruby-notes/ruby-next-footnote-left.docx",
+    "inputSHA256": "2fcc26715803565e7f1402175aa52365fffb69d72996900626241fb37dad42cc",
+    "outputSHA256": "a247e449adac5184b6883858beba45580305260fb5c6c29623f88f787b2c4831",
+    "text": "\ufeffBefore 1after.\nSecond body paragraph.\n"
+  },
+  {
+    "kind": "footnote",
+    "name": "right",
+    "fixture": "docx-ruby-notes/ruby-next-footnote-right.docx",
+    "inputSHA256": "ac80d51931cf97ef4f6e16525e4cb7520d69a4be6300f0c9d5998e5a13520fb4",
+    "outputSHA256": "a247e449adac5184b6883858beba45580305260fb5c6c29623f88f787b2c4831",
+    "text": "\ufeffBefore 1after.\nSecond body paragraph.\n"
+  },
+  {
+    "kind": "footnote",
+    "name": "distributeSpace",
+    "fixture": "docx-ruby-notes/ruby-next-footnote-distributeSpace.docx",
+    "inputSHA256": "4aa8186b63a4e824eb6041d760bddf4a1740b04a0f3710ab284570a3fd2f834e",
+    "outputSHA256": "a247e449adac5184b6883858beba45580305260fb5c6c29623f88f787b2c4831",
+    "text": "\ufeffBefore 1after.\nSecond body paragraph.\n"
+  },
+  {
+    "kind": "footnote",
+    "name": "pair",
+    "fixture": "docx-rtf-footnotes/pair.docx",
+    "inputSHA256": "c4370a8567caf984207a00ec39efa8597f548fcf3428e56aa590db9850c2e746",
+    "outputSHA256": "79313c2eb7bf3ce1a1c3d3216c3c1f6214e2d6a8a7a386f39aad39086195418b",
+    "text": "\ufeffBefore 1after.\nSecond body paragraph.\nSecond reference 2.\n"
+  },
+  {
+    "kind": "footnote",
+    "name": "custom",
+    "fixture": "docx-rtf-footnotes/custom.docx",
+    "inputSHA256": "02f2ffe9ce621bf4aa0a62f5c2035e67a8d77b0902f5a417acc3a3e24d737d84",
+    "outputSHA256": "81e38e14c6b71125a722a22274d7932d3a115d6e163f29a69dd215b179421501",
+    "text": "\ufeffBefore *after.\nSecond body paragraph.\n"
+  },
+  {
+    "kind": "endnote",
+    "name": "plain",
+    "fixture": "docx-ruby-notes/ruby-next-endnote-plain.docx",
+    "inputSHA256": "c30cce555a5d310a06c5e2147d32e703ff9dea81434e542122d5327df0351029",
+    "outputSHA256": "48cd1dfcabe76db893335240922e407b8323b7827d9851ac00d70390fa91ebc5",
+    "text": "\ufeffBefore iafter.\nSecond body paragraph.\n"
+  },
+  {
+    "kind": "endnote",
+    "name": "center",
+    "fixture": "docx-ruby-notes/ruby-next-endnote-center.docx",
+    "inputSHA256": "1f81fd9a466f41dd1d55a83ee44e1cd411ca98e92fb1ad946c1f195818388381",
+    "outputSHA256": "48cd1dfcabe76db893335240922e407b8323b7827d9851ac00d70390fa91ebc5",
+    "text": "\ufeffBefore iafter.\nSecond body paragraph.\n"
+  },
+  {
+    "kind": "endnote",
+    "name": "left",
+    "fixture": "docx-ruby-notes/ruby-next-endnote-left.docx",
+    "inputSHA256": "c1c03c50423f83ed426494a0d7b9985efdc0ddf831f9c1a50e3f7d048650bd0f",
+    "outputSHA256": "48cd1dfcabe76db893335240922e407b8323b7827d9851ac00d70390fa91ebc5",
+    "text": "\ufeffBefore iafter.\nSecond body paragraph.\n"
+  },
+  {
+    "kind": "endnote",
+    "name": "right",
+    "fixture": "docx-ruby-notes/ruby-next-endnote-right.docx",
+    "inputSHA256": "c00e9c184951a6ca19639acdbe5dde8cb369ad13b29f749b809b0c916c0f69b5",
+    "outputSHA256": "48cd1dfcabe76db893335240922e407b8323b7827d9851ac00d70390fa91ebc5",
+    "text": "\ufeffBefore iafter.\nSecond body paragraph.\n"
+  },
+  {
+    "kind": "endnote",
+    "name": "distributeSpace",
+    "fixture": "docx-ruby-notes/ruby-next-endnote-distributeSpace.docx",
+    "inputSHA256": "4672c8aa9c360374bbea410ea1b926fd3cf3a968e4a15693ca910ca3c32d9e32",
+    "outputSHA256": "48cd1dfcabe76db893335240922e407b8323b7827d9851ac00d70390fa91ebc5",
+    "text": "\ufeffBefore iafter.\nSecond body paragraph.\n"
+  },
+  {
+    "kind": "endnote",
+    "name": "pair",
+    "fixture": "docx-rtf-endnotes/pair.docx",
+    "inputSHA256": "f3bcac90937aa63b484dec308b5108ade3e665f9ff7f3ade5a9b8e8e8ada561e",
+    "outputSHA256": "0b6f754cfa59c4de81d8578fff22571ca47f7c74b8303057865fff861c6e2f92",
+    "text": "\ufeffBefore iafter.\nSecond body paragraph.\nSecond reference ii.\n"
+  },
+  {
+    "kind": "endnote",
+    "name": "custom",
+    "fixture": "docx-rtf-endnotes/custom.docx",
+    "inputSHA256": "3a915aa2568c18def99e983463fce1e0204ef4e4134e9bee6f1c6e5f4f21ae5d",
+    "outputSHA256": "81e38e14c6b71125a722a22274d7932d3a115d6e163f29a69dd215b179421501",
+    "text": "\ufeffBefore *after.\nSecond body paragraph.\n"
+  }
+]

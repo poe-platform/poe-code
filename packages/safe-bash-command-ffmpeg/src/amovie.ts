@@ -1,5 +1,6 @@
 import type { MediaBudgetTracker, MediaTrack, createMediaAstRegistry } from "@poe-code/mp4-ast";
 import { yieldTurn } from "safe-bash-contracts/yield";
+import { seekAmovieWav } from "./amovie-seek.js";
 
 export async function openAmovie(
   argument: string,
@@ -25,12 +26,17 @@ export async function openAmovie(
   let sampleRate: number | undefined;
   let loop = 1;
   let discontinuity = 0;
+  let seek = 0;
   let streamIndex: number | undefined;
   for (const [index, item] of options.entries()) {
     const equals = item.indexOf("=");
     const key = equals < 0 ? ["filename", "format_name"][index] : item.slice(0, equals);
     const value = equals < 0 ? item : item.slice(equals + 1);
     if (key === "filename") filename = value;
+    else if (key === "seek_point" || key === "sp") {
+      seek = Number(value);
+      if (!value.trim() || !Number.isFinite(seek) || seek < 0) throw new Error("amovie: invalid seek_point");
+    }
     else if (key === "dec_threads") {
       const threads = Number(value);
       if (!value.trim() || !Number.isInteger(threads) || threads < 0 || threads > 2147483647) {
@@ -74,14 +80,16 @@ export async function openAmovie(
   const bytes = await read(filename);
   const plugin = format ? registry.findByFormatName(format) : registry.detect(bytes, filename);
   if (!plugin?.canDemux) throw new Error("amovie: unsupported input format");
-  const document = plugin.parse(bytes, { filename, sampleRate, decodeAudio: true, budget });
-  const track = streamIndex === undefined ? document.tracks.find(track => track.type === "audio")
+  if (seek > 0 && plugin.id !== "wav") throw new Error("amovie: seeking requires PCM WAV audio");
+  const document = plugin.parse(bytes, { filename, sampleRate, decodeAudio: seek === 0, budget });
+  let track = streamIndex === undefined ? document.tracks.find(track => track.type === "audio")
     : document.tracks[streamIndex];
   if (!track || track.type !== "audio") throw new Error("amovie: no audio stream");
   budget.checkStreams(document.tracks.length);
   budget.checkDuration(document.durationSeconds);
   budget.checkSamples(track.samples.length);
-  for (const packet of track.samples) {
+  if (seek > 0) track = await seekAmovieWav(track, seek, registry, budget, signal);
+  else for (const packet of track.samples) {
     await yieldTurn(signal);
     signal?.throwIfAborted();
     budget.recordFrame(0, 0);

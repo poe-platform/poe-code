@@ -5203,17 +5203,22 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
   for (const [blockIndex, b] of blocks.entries()) {
     let leadingSpaces = 0;
     if (authoredFonts && b.kind === "paragraph") while (b.text?.[leadingSpaces] === " ") leadingSpaces++;
-    const escapeText = (value: string, start: number) => {
+    const escapeText = (value: string, start: number, citation = false) => {
+      if (citation) return escapeHtmlText(value).replaceAll(" ", "<code> </code>").replaceAll("\t", "<code>\t</code>").replaceAll("\n", "<br>");
       const leading = Math.min(value.length, Math.max(0, leadingSpaces - start));
       return (leading ? `<code>${value.slice(0, leading)}</code>` : "") + escapeHtmlText(value.slice(leading)).replaceAll("\n", (rtf || authoredFonts && b.kind !== "table") ? "<br>" : "\n").replaceAll("\t", authoredFonts && b.kind !== "table" ? "<code>\t</code>" : "\t");
     };
     const styledText = (value: string, styles: DocBlock["styles"]) => {
       let text = "", offset = 0, uri: string | undefined;
+      let citation: number | undefined;
       for (const [styleIndex, style] of (styles ?? []).entries()) {
         if (!style.image && !style.uri && !style.fontFamily && !style.size && !style.color && !style.highlight && !style.bold && !style.italic && style.underline !== 1 && style.strike !== true && style.verticalAlign !== "superscript" && style.verticalAlign !== "subscript") continue;
         if (uri && (style.start > offset || style.uri !== uri)) { text += "</a>"; uri = undefined; }
+        const field = authoredFonts && style.documentField?.name === "bibliography-mark" ? style.documentField : undefined;
+        if (citation !== undefined && (style.start > offset || field?.id !== citation)) { text += "</a>"; citation = undefined; }
         text += escapeText(value.slice(offset, style.start), offset);
-        if (style.uri && !uri) { uri = style.uri; text += `<a href="${escapeHtmlText(uri)}">`; }
+        if (field && citation === undefined) { citation = field.id; text += `<a href="rtf-citation:${blockIndex}:${styleIndex}">`; }
+        if (!field && style.uri && !uri) { uri = style.uri; text += `<a href="${escapeHtmlText(uri)}">`; }
         if (style.image) {
           const {bytes, width, height} = style.image;
           if (authoredFonts && b.kind === "paragraph" && bytes[0] === 137) text += `<img src="rtf-image:${blockIndex}:${styleIndex}`;
@@ -5227,11 +5232,12 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
         }
         const css = [style.color ? `color:#${escapeHtmlText(style.color.toLowerCase())}` : "", style.highlight ? `background-color:#${typeof style.highlight === "string" ? escapeHtmlText(style.highlight) : "FFFF00"}` : "", style.size ? `font-size:${style.size}pt` : "", style.fontFamily ? `font-family:&quot;${escapeHtmlText(style.fontFamily)}&quot;` : ""].filter(Boolean).join(";");
         text += (css ? `<span${authoredFonts && style.sourceFontFamily ? ` data-rtf-font-family="${escapeHtmlText(style.sourceFontFamily)}"` : ""}${authoredFonts && style.size !== undefined ? ` data-rtf-font-size="${style.size}pt"` : ""}${authoredFonts ? ` data-rtf-color="${style.color ? `#${escapeHtmlText(style.color)}` : "auto"}"` : ""}${authoredFonts && style.autoKerning !== undefined ? ` data-rtf-auto-kerning="${style.autoKerning}"` : ""}${authoredFonts && b.kind !== "table" && (style.underline === 2 || style.underline === 3 || style.underline === 4) ? ` data-rtf-underline="${style.underline}"` : ""}${authoredFonts && b.kind !== "table" && style.strike === "double" ? ' data-rtf-strike="double"' : ""} style="${css}">` : "") + (style.verticalAlign === "superscript" ? "<sup>" : style.verticalAlign === "subscript" ? "<sub>" : "") + (style.bold ? "<b>" : "") + (style.italic ? "<i>" : "") + (style.underline === 1 ? "<u>" : "") + (style.strike === true ? "<s>" : "") +
-          escapeText(value.slice(style.start, style.end), style.start) +
+          escapeText(value.slice(style.start, style.end), style.start, !!field) +
           (style.strike === true ? "</s>" : "") + (style.underline === 1 ? "</u>" : "") + (style.italic ? "</i>" : "") + (style.bold ? "</b>" : "") + (style.verticalAlign === "superscript" ? "</sup>" : style.verticalAlign === "subscript" ? "</sub>" : "") + (css ? "</span>" : "");
         offset = style.end;
       }
       if (uri) text += "</a>";
+      if (citation !== undefined) text += "</a>";
       text += escapeText(value.slice(offset), offset);
       return text;
     };
@@ -6013,7 +6019,6 @@ export async function runSofficeCli(
       !input.toLowerCase().endsWith(".xls") && ["txt", "pdf", "docx", "html", "rtf", "odt"].includes(parsed.convertSpec?.split(":")[0]?.toLowerCase() ?? "") &&
         isBinaryWordInput(files.get(input) ?? files.get(resolvePath(cwd, input)) ?? new Uint8Array()) ||
       input.toLowerCase().endsWith(".odt") && ["docx", "pdf", "txt"].includes(parsed.convertSpec?.split(":")[0]?.toLowerCase() ?? "") ||
-      input.toLowerCase().endsWith(".rtf") && parsed.convertSpec?.split(":")[0]?.toLowerCase() === "odt" ||
       input.toLowerCase().endsWith(".pptx") && parsed.convertSpec?.split(":")[0]?.toLowerCase() === "pdf") &&
       !(parsed.convertSpec?.startsWith("csv:") && starCalcCsvOptions(parsed.convertSpec.split(":").slice(2).join(":")).sheet !== 0) &&
       (parsed.convertSpec || parsed.inputs.every(isWordPackage))) {

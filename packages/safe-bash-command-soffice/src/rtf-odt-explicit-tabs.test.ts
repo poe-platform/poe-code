@@ -96,7 +96,7 @@ it(`advances retained authored-tab/group metadata in ${mode}: ${control.id}`, as
     const expected = control.expected.find(c => c.mode === mode)!;
     assert.equal(text, expected.text);
     const styles = []; for await (const style of retained.styles(snapshot, 0)) styles.push(style);
-    assert.deepEqual(styles, expected.styles.map(style => ({sourceFontFamily: undefined, pageField: undefined, rtfNoLigatures: undefined, color: undefined, ...style})));
+    assert.deepEqual(styles, expected.styles.map(style => ({sourceFontFamily: undefined, pageField: undefined, rtfNoLigatures: undefined, color: undefined, documentField: undefined, ...style})));
     assert.deepEqual(new Uint8Array(await storage.read(at, input.length)), input);
   } finally {await storage.close(); await fs.destroy();}
 });

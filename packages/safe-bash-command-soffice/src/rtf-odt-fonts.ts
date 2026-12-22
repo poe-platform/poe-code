@@ -179,6 +179,20 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
       if (element.name === "text:line-break") return styled("\n", serialize(element));
       if (element.name === "text:tab") return styled("\t", serialize(element));
       const content = element.content.map(child => child.kind === "element" ? render(child) : child.kind === "text" ? styled(child.text) : "").join("");
+      // Keep a citation's styled cache together while transporting it through HTML.
+      const href = element.name === "text:a" && element.attributes.find(attribute => attribute.name === "xlink:href")?.value;
+      if (href && href.startsWith("rtf-citation:")) {
+        const [, blockIndex, styleIndex] = href.split(":"), block = blocks[Number(blockIndex)];
+        const style = block?.styles?.[Number(styleIndex)], field = style?.documentField;
+        if (href !== `rtf-citation:${Number(blockIndex)}:${Number(styleIndex)}` || field?.name !== "bibliography-mark") throw new Error("Invalid RTF ODT citation");
+        let end = style!.end;
+        for (let index = Number(styleIndex) + 1; index < block!.styles!.length; index++) {
+          const next = block!.styles![index]!;
+          if (next.start !== end || next.documentField?.id !== field.id) break;
+          end = next.end;
+        }
+        return `<text:bibliography-mark text:identifier="${escape(field.identifier ?? "")}" text:bibliography-type="article" text:title="${escape(block!.text!.slice(style!.start, end))}">${content}</text:bibliography-mark>`;
+      }
       // The HTML bridge uses Code to carry body tabs and leading spaces through normalization.
       if (element.name === "text:span" && element.attributes.some(attribute => attribute.name === "text:style-name" && attribute.value === "Source_20_Text") && element.content.length && element.content.every(child => child.kind === "element" && (child.name === "text:tab" || child.name === "text:s" && !child.attributes.length && !child.content.length))) return content;
       return tag(element, content);

@@ -78,23 +78,20 @@ it("keeps escaped split caches and repeated citation identities separate", async
   });
 });
 
-for (const cancel of [false, true]) it(`keeps RTF citation output atomic on ${cancel ? "cancellation" : "write failure"}`, async t => {
-  const {PagedStorage} = await import("@poe-code/safe-fs/storage");
+for (const cancel of [false, true]) it(`keeps RTF citation output atomic on ${cancel ? "cancellation" : "write failure"}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error("citation write failed");
   const input = new Uint8Array(readFileSync(new URL("./fixtures/rtf-docx-citation/docx-book.rtf", import.meta.url)));
   const saved = new TextEncoder().encode("previous ODT"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
-  const write = PagedStorage.prototype.write;
-  t.mock.method(PagedStorage.prototype, "write", async function(this: InstanceType<typeof PagedStorage>, position: number, bytes: Uint8Array) {
-    assert.ok(bytes.length <= 16384);
-    if (decode(bytes).includes("<text:bibliography-mark")) {
-      reached = true;
-      if (cancel) controller.abort(failure);
-      else throw failure;
-    }
-    return write.call(this, position, bytes);
-  });
   const tracked = {...fs,
+    async open(...args: Parameters<typeof fs.open>) {
+      if (args[1]?.access === "write") {
+        reached = true;
+        if (cancel) controller.abort(failure);
+        else throw failure;
+      }
+      return fs.open(...args);
+    },
     async createAnonymous(...args: Parameters<NonNullable<typeof fs.createAnonymous>>) {const entry = await fs.createAnonymous!(...args); scratch.add(entry.fh); return entry;},
     async release(...args: Parameters<typeof fs.release>) {scratch.delete(args[1]); return fs.release(...args);}
   };
@@ -103,11 +100,8 @@ for (const cancel of [false, true]) it(`keeps RTF citation output atomic on ${ca
     await writeFuseFile(fs, "/source.odt", saved);
     const pending = runSofficeFileCli(["--convert-to", "odt", "/source.rtf"], {filesystem: tracked, signal: controller.signal,
       stdout: {async write() {}}, stderr: {async write(bytes) {diagnostic += decode(bytes);}}});
-    if (cancel) await assert.rejects(pending, error => error === failure);
-    else {
-      assert.equal((await pending).exitCode, 1);
-      assert.ok(diagnostic.includes(failure.message), diagnostic);
-    }
+    await assert.rejects(pending, error => error === failure);
+    assert.equal(diagnostic, "");
     assert.ok(reached);
     assert.deepEqual(await readFuseFile(fs, "/source.rtf"), input);
     assert.deepEqual(await readFuseFile(fs, "/source.odt"), saved);

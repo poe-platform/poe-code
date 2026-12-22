@@ -28,7 +28,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
   const explicitFilter = colon < 0 ? "" : convertSpec.slice(colon + 1, nextColon < 0 ? undefined : nextColon);
   if (["xls", "fods", "pptx", "odp", "doc"].includes(format) || explicitFilter === "Text (encoded)" ||
       inputs.some(input => input.toLowerCase().endsWith(".fods") ||
-        format === "odt" && !isWordPackage(input) && ![".doc", ".rtf"].some(extension => input.toLowerCase().endsWith(extension)) || format === "ods" && !input.toLowerCase().endsWith(".xlsx"))) return undefined;
+        format === "odt" && !isWordPackage(input) && !input.toLowerCase().endsWith(".doc") || format === "ods" && !input.toLowerCase().endsWith(".xlsx"))) return undefined;
   const structured = [".xls", ".pdf", ".docx", ".dotx", ".docm", ".odt", ".ods", ".odp", ".xlsx", ".pptx", ".html", ".htm", ".csv"];
   const pptxConversion = (input: string) => input.toLowerCase().endsWith(".pptx");
   const plainTableConversion = (input: string) => ![...structured, ".rtf"].some(extension => input.toLowerCase().endsWith(extension)) && ["csv", "xlsx"].includes(format);
@@ -92,24 +92,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         }
         continue;
       }
-      const rtfOdt = input.toLowerCase().endsWith(".rtf") && format === "odt";
-      const wordPackage = isWordPackage(input) || binaryWord && format !== "txt" || rtfOdt;
-      if (rtfOdt) {
-        try {
-          const rtf = richText ??= new (await import("./retained-rtf.js")).RetainedRtfText(storage, signal);
-          const snapshot = await rtf.retain(source.position, source.size);
-          const archive = await retainTextDocx(storage, rtf, snapshot, signal);
-          const position = storage.allocate(archive.size);
-          let written = 0;
-          for await (const bytes of archive.read()) {
-            signal.throwIfAborted(); await storage.write(position + written, bytes); written += bytes.length;
-          }
-          source = {position, size: archive.size};
-        } catch (error) {
-          signal.throwIfAborted(); stderr = `Error: conversion failed: ${error instanceof Error ? error.message : String(error)}\n`;
-          messages.length = 0; break;
-        }
-      }
+      const wordPackage = isWordPackage(input) || binaryWord && format !== "txt";
       if (binaryWord) {
         try { source = await (await import("./retained-word97.js")).retainWord97Text(storage, source, context, format !== "txt"); output = source; }
         catch (error) {

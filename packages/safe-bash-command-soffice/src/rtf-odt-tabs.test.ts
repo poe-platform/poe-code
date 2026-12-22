@@ -143,3 +143,20 @@ it("retains exact saved/direct ODT reference pixels including styled TAB", () =>
   for (const sample of recorded.records) {assert.equal(sample.directSavedPixelsEqual, true); assert.deepEqual(sample.directRasters, sample.savedRasters);}
   assert.equal(recorded.records.find(c => c.name === "odt-tab-style-only-tab")!.directSavedPixelsEqual, true);
 });
+
+it("preserves native tabs and custom spacing alongside editable citations", async () => {
+  const input = encode(String.raw`{\rtf1\deftab1080\tab BEFORE\tab\tab {\field{\*\fldinst CITATION book}{\fldrslt A{\b B} C}}\tab\par\pard SECOND\tab}`);
+  const files = new Map([["/input.rtf", input]]);
+  assert.equal((await runSofficeCli(["--convert-to", "odt", "/input.rtf"], files)).exitCode, 0);
+  const parts = readZipArchiveEntries(files.get("/input.odt")!);
+  const actual = inspectXml(new TextDecoder().decode(parts.get("content.xml")), new TextDecoder().decode(parts.get("styles.xml")));
+  assert.deepEqual(actual.paragraphs.map(p => p.characters.map(c => c.text).join("")), ["\tBEFORE\t\tAB C\t", "SECOND\t"]);
+  assert.equal(actual.nodes.filter(n => n.name === "text:tab").length, 5);
+  const fields = actual.nodes.filter(n => n.name === "text:bibliography-mark");
+  assert.equal(fields.length, 1);
+  assert.equal(attr(fields[0], "text:identifier"), "CITATION book");
+  assert.equal(attr(fields[0], "text:title"), "AB C");
+  const defaults = [...elements(actual.stylesRoot)].filter(n => n.name === "style:default-style" && attr(n, "style:family") === "paragraph");
+  assert.equal(attr(defaults[0]?.children[0], "style:tab-stop-distance"), "0.75in");
+  assert.deepEqual(files.get("/input.rtf"), input);
+});

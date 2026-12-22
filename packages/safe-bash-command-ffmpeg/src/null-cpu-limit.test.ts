@@ -27,7 +27,7 @@ for (const [stage, elapsed] of [["read", 0], ["read", 1], ["read", 2], ["parse",
     // Advance the clock after the command has read the input.
     t.mock.method(Date, "now", () => now);
     const result = await executeWithVolume(createFfmpegCommand({
-      asts, limits: { maxCpuMs: 1 }, onMetrics: stats => metrics.push(stats)
+      asts, limits: { maxCpuMs: 1 }, onMetrics: stats => { metrics.push(stats); }
     }), {
       command: "ffmpeg", cwd: "/", env: {}, signal: new AbortController().signal,
       args: ["-v", "error", "-y", "-i", "/in", "-map", "0:a", "-c:a", "libopus", "-f", "null", "/out"],

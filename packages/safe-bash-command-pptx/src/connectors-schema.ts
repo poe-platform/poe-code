@@ -17,9 +17,12 @@ const length = {
     unit: { enum: ["emu", "in", "cm", "mm", "pt"] }
   }
 };
+const marker = { enum: ["none", "triangle", "stealth", "diamond", "oval", "arrow"] };
 const values = {
   name: { type: "string" },
   kind: { enum: [1, 2, 3, "STRAIGHT", "ELBOW", "CURVE"] },
+  beginMarker: marker,
+  endMarker: marker,
   beginX: length,
   beginY: length,
   endX: length,
@@ -65,6 +68,8 @@ const recordProperties = {
   ...shapeRecord.properties,
   kind: { enum: [1, 2, 3, null] },
   geometryPreset: { type: ["string", "null"] },
+  beginMarker: values.beginMarker,
+  endMarker: values.endMarker,
   beginX: { type: "integer" },
   beginY: { type: "integer" },
   endX: { type: "integer" },
@@ -81,7 +86,7 @@ export const connectorSchemas: typeof shapeSchemas = Object.fromEntries(
     schema.options.$defs = textGetSchema.result.$defs;
     const properties = base.options.properties;
     schema.description =
-      "Straight, elbow and curved connector endpoints use parent coordinates. Targets support rect/ellipse/roundRect sites 0..3; grouped connectors require same-parent targets. Null detaches an endpoint. Nonzero-rotated coordinate edits reject; arbitrary routing/guide geometry is preserve-only.";
+      "Straight, elbow and curved connector endpoints use parent coordinates. beginMarker maps to headEnd; endMarker maps to tailEnd. Omitted markers are preserved; none clears a marker. Targets support rect/ellipse/roundRect sites 0..3; grouped connectors require same-parent targets. Null detaches an endpoint. Nonzero-rotated coordinate edits reject; arbitrary routing/guide geometry is preserve-only.";
     schema.options.properties = Object.fromEntries(
       [
         "json",

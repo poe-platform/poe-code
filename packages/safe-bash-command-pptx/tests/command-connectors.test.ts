@@ -272,3 +272,81 @@ it("requires explicit target deletion policy and detaches surviving connectors",
   const connectors = await f.run(["connectors", "list", "/deck.pptx"]);
   expect(connectors.value.data.records[0].beginTarget).toBeNull();
 });
+
+it("discovers, creates, reads and edits directed endpoint markers", async () => {
+  const f = await fixture();
+  for (const action of ["add", "set", "list", "get"]) {
+    const schema = (await f.run(["schema", "connectors", action])).value.data.operations[
+      `connectors.${action}`
+    ];
+    const properties = ["add", "set"].includes(action)
+      ? schema.options.properties
+      : schema.result.properties.data.oneOf[1].properties.records.items.properties;
+    expect(properties.beginMarker.enum).toContain("none");
+    expect(properties.endMarker.enum).toContain("triangle");
+  }
+  const add = await f.run([
+    "connectors",
+    "add",
+    "/deck.pptx",
+    "--slide",
+    "1",
+    "--kind",
+    "STRAIGHT",
+    "--begin-x",
+    "2in",
+    "--begin-y",
+    "2in",
+    "--end-x",
+    "1in",
+    "--end-y",
+    "1in",
+    "--begin-marker",
+    "oval",
+    "--end-marker",
+    "triangle",
+    "--in-place"
+  ]);
+  expect(add.code, JSON.stringify(add.value)).toBe(0);
+  const record = (await f.run(["connectors", "list", "/deck.pptx"])).value.data.records[0];
+  expect(record).toMatchObject({
+    beginMarker: "oval",
+    endMarker: "triangle",
+    flipHorizontal: true,
+    flipVertical: true
+  });
+  const changed = await f.run([
+    "connectors",
+    "set",
+    "/deck.pptx",
+    "--select",
+    record.token,
+    "--end-marker",
+    "none",
+    "--in-place"
+  ]);
+  expect(changed.code, JSON.stringify(changed.value)).toBe(0);
+  const get = await f.run(["connectors", "get", "/deck.pptx", "--slide", "1"]);
+  expect(get.value.data.records[0]).toMatchObject({ beginMarker: "oval", endMarker: "none" });
+  const schema = (await f.run(["schema", "connectors", "get"])).value.data.operations[
+    "connectors.get"
+  ].result;
+  expect(compileJsonSchema(schema).validate(get.value).ok).toBe(true);
+  const reads = f.reads();
+  for (const marker of ["bad", "null", "TRIANGLE"]) {
+    expect(
+      (
+        await f.run([
+          "connectors",
+          "set",
+          "/deck.pptx",
+          "--all",
+          "--end-marker",
+          marker,
+          "--in-place"
+        ])
+      ).code
+    ).toBe(2);
+  }
+  expect(f.reads()).toBe(reads);
+});

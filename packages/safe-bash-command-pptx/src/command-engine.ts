@@ -812,6 +812,8 @@ const scalarOptions = [
   "--end-y",
   "--begin-target",
   "--end-target",
+  "--begin-marker",
+  "--end-marker",
   "--site",
   "--detach-policy",
   "--flip-horizontal",
@@ -1326,6 +1328,8 @@ function parse(
         "--end-y",
         "--begin-target",
         "--end-target",
+        "--begin-marker",
+        "--end-marker",
         "--site",
         "--detach-policy",
         "--name",
@@ -1342,6 +1346,8 @@ function parse(
         "--begin-y": "beginY",
         "--end-x": "endX",
         "--end-y": "endY",
+        "--begin-marker": "beginMarker",
+        "--end-marker": "endMarker",
         "--begin-target": "beginTarget",
         "--end-target": "endTarget",
         "--detach-policy": "detachPolicy",
@@ -4366,6 +4372,8 @@ async function executeRequest(
                 "Attach: --begin-target LOCATION_JSON --end-target LOCATION_JSON --site N (zero-based).\n" +
                 "Set target null to detach one endpoint; --detach-policy detach detaches both, remove removes the connector.\n" +
                 "Lengths use explicit emu/in/cm/mm/pt in parent coordinates. --name TEXT sets the name.\n" +
+                "Markers: --begin-marker TYPE (headEnd), --end-marker TYPE (tailEnd).\n" +
+                "Types: none|triangle|stealth|diamond|oval|arrow. Omitted markers are preserved.\n" +
                 "Line: --line-color RGB|solid|null --line-width LENGTH|null. Solid preserves existing solid color.\n" +
                 "Output: --output PATH | --in-place | --dry-run; --force --json --limit NAME=VALUE.\n" +
                 "Targets: rect/ellipse/roundRect sites 0..3. Grouped connectors require same-parent targets.\n" +

@@ -5,7 +5,7 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-co
 import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
 import fixtures from "./fixtures/ffmpeg-streamselect.json" with { type: "json" };
 
-// Recorded FFmpeg 7.0.2 output for ordered constant gray frames at 4 fps.
+// Recorded FFmpeg 7.0.2 output for gray and three-input YUV444P streams at 4 fps.
 for (const fixture of [...fixtures, {
   ...fixtures[0]!,
   name: "streamselect/reversed-inputs",
@@ -34,7 +34,7 @@ for (const fixture of [...fixtures, {
     const output = Buffer.from(await readFuseFile(fs, "/out"));
     const expected = inflateSync(Buffer.from(fixture.expected, "base64"));
     assert.equal(output.length, expected.length);
-    assert.equal(Buffer.compare(output, expected), 0, "native gray bytes in frame order");
+    assert.equal(Buffer.compare(output, expected), 0, "native plane bytes in frame order");
     for (const [name, input] of Object.entries(fixture.files)) {
       assert.deepEqual(Buffer.from(await readFuseFile(fs, `/${name}`)), inflateSync(Buffer.from(input, "base64")));
     }

@@ -95,7 +95,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       if (Number.isInteger(requestedQuality) && requestedQuality >= 1 && requestedQuality <= 100) imageQuality = requestedQuality;
       const option = options.ExportNotes;
       const value = option && typeof option === "object" ? option.value : option;
-      exportNotes = value !== false && value !== "false";
+      // Empty FilterData uses the configured false default; nonempty data defaults to true.
+      exportNotes = Object.keys(options).length > 0 && value !== false && value !== "false";
       const reduce = options.ReduceImageResolution?.value ?? options.ReduceImageResolution;
       const resolution = Number(options.MaxImageResolution?.value ?? options.MaxImageResolution ?? 300);
       if ((reduce === true || reduce === "true") && Number.isFinite(resolution) && resolution > 0) maxImageResolution = resolution;

@@ -348,6 +348,14 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         for (; index < args.length; index++) {
           const arg = args[index] === "--null" ? "-n" : args[index]!;
           if (effects.has(arg) || [":", "newfile", "restart"].includes(arg)) break;
+          if (arg === "--version") {
+            await writeBytes(
+              context.stdout,
+              new TextEncoder().encode("sox: SoX 14.4.2-compatible subset (Safe Bash)\n"),
+              context.signal
+            );
+            return { exitCode: 0 };
+          }
           if (arg === "--clobber" || arg === "--no-clobber") {
             noClobber = arg === "--no-clobber";
             continue;

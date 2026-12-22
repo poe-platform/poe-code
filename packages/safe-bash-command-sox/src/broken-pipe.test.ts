@@ -14,6 +14,7 @@ for (const args of [
   ["-t", "wav", "-", "-"],
   ["--help"],
   ["--version"],
+  ["-D", "--version"],
   ["--i", "-r", "in.wav", "in.wav"],
   ["--i", "-V0", "-r", "in.wav", "in.wav"]
 ]) describe(args.join(" "), () => {

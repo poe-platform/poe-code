@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { before, test } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
-import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
+import { createFfmpegCommand, preloadFfmpegWasm } from "./index.js";
+
+before(() => preloadFfmpegWasm(new URL("../dist/runtime/", import.meta.url)));
 
 // FFmpeg 7.0.2: two 32x32 gray frames per input at 4 fps, zero linear
 // magnitude and phase, produce exactly 2048 silent PCM16 samples at 8000 Hz.
 // This recording qualifies silence only; native references stay outside CI.
-test("bundled spectrumsynth converts paired gray spectra to recorded silent PCM", async t => {
+test("spectrumsynth converts paired gray spectra to recorded silent PCM", async t => {
   const fs = createMemoryFuseFileSystem();
   t.after(() => fs.destroy());
   const input = new Uint8Array(32 * 32 * 2);

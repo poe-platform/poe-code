@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { it } from "node:test";
+import { before, it } from "node:test";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
-import { createFfmpegCommand } from "../src/commands/ffmpeg/index.js";
+import { createFfmpegCommand, preloadFfmpegWasm } from "./index.js";
+
+before(() => preloadFfmpegWasm(new URL("../dist/runtime/", import.meta.url)));
 
 for (const format of ["rgba", "yuv444p", "yuv420p"]) {
-  it(`bundled freezeframes preserves ${format} samples and timestamps when the donor is unused`, async () => {
+  it(`freezeframes preserves ${format} samples and timestamps when the donor is unused`, async () => {
     const frameSize = format === "rgba" ? 192 : format === "yuv444p" ? 144 : 72;
     const frames = Array.from({ length: 4 }, (_, frame) => Buffer.from(
       Array.from({ length: frameSize }, (_, sample) => (3 + frame * 29 + sample * 17) % 256)));

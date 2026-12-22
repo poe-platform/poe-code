@@ -703,7 +703,7 @@ fn hybrid_rsvg_convert_reports_renderer_errors_without_replacing_output() {
         write_fuse_file(
             &fixture_fs,
             fixture_path.as_bytes(),
-            b"<svg width=\"2\" height=\"1\"><image/></svg>",
+            b"not an SVG",
             &Default::default(),
         )
         .await
@@ -732,11 +732,7 @@ fn hybrid_rsvg_convert_reports_renderer_errors_without_replacing_output() {
     .unwrap();
     let result = shell.exec("rsvg-convert input.svg -o output.png").unwrap();
     assert_ne!(result.exit_code, 0);
-    assert!(
-        result.stderr.contains("Unsupported SVG element image"),
-        "{}",
-        result.stderr
-    );
+    assert!(result.stderr.contains("Invalid XML"), "{}", result.stderr);
     assert_eq!(
         run_fuse_future(read_fuse_file(
             &fs.fuse(),

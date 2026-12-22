@@ -1,0 +1,94 @@
+[
+  {
+    "size": "16x8",
+    "rule": 30,
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "cellauto=size=16x8:random_seed=42:random_fill_ratio=0.5:rate=2:start_full=1:rule=30",
+      "-frames:v",
+      "4",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "framecrc",
+      "/out"
+    ],
+    "expected": "#tb 0: 1/2\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 16x8\n#sar 0: 1/1\n0,          0,          0,        1,      384, 0x4487bf40\n0,          1,          1,        1,      384, 0x5eeebf40\n0,          2,          2,        1,      384, 0x87d0c837\n0,          3,          3,        1,      384, 0xc667c53a\n"
+  },
+  {
+    "size": "16x8",
+    "rule": 110,
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "cellauto=size=16x8:random_seed=42:random_fill_ratio=0.5:rate=2:start_full=1:rule=110",
+      "-frames:v",
+      "4",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "framecrc",
+      "/out"
+    ],
+    "expected": "#tb 0: 1/2\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 16x8\n#sar 0: 1/1\n0,          0,          0,        1,      384, 0xc691c837\n0,          1,          1,        1,      384, 0xbb2cc53a\n0,          2,          2,        1,      384, 0xa2dfcb34\n0,          3,          3,        1,      384, 0x8824ce31\n"
+  },
+  {
+    "size": "24x12",
+    "rule": 30,
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "cellauto=size=24x12:random_seed=42:random_fill_ratio=0.5:rate=2:start_full=1:rule=30",
+      "-frames:v",
+      "4",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "framecrc",
+      "/out"
+    ],
+    "expected": "#tb 0: 1/2\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 24x12\n#sar 0: 1/1\n0,          0,          0,        1,      864, 0xbbe7b15c\n0,          1,          1,        1,      864, 0x2cf5a865\n0,          2,          2,        1,      864, 0x30eea568\n0,          3,          3,        1,      864, 0x99c09c71\n"
+  },
+  {
+    "size": "24x12",
+    "rule": 110,
+    "args": [
+      "-v",
+      "error",
+      "-f",
+      "lavfi",
+      "-i",
+      "cellauto=size=24x12:random_seed=42:random_fill_ratio=0.5:rate=2:start_full=1:rule=110",
+      "-frames:v",
+      "4",
+      "-fps_mode",
+      "passthrough",
+      "-pix_fmt",
+      "rgb24",
+      "-bitexact",
+      "-f",
+      "framecrc",
+      "/out"
+    ],
+    "expected": "#tb 0: 1/2\n#media_type 0: video\n#codec_id 0: rawvideo\n#dimensions 0: 24x12\n#sar 0: 1/1\n0,          0,          0,        1,      864, 0x6474b756\n0,          1,          1,        1,      864, 0xf789c04d\n0,          2,          2,        1,      864, 0xbd3fcf3e\n0,          3,          3,        1,      864, 0x1759c647\n"
+  }
+]

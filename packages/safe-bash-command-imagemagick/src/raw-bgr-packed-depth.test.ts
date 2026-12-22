@@ -2,7 +2,7 @@ import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-co
 import { expect, it, onTestFinished } from "vitest";
 
 import { runMagickCli, runMagickCliSync } from "./index.js";
-import fixture from "./raw-bgr-packed-depth-cases.json";
+import fixture from "./raw-bgr-packed-depth-cases.json" with { type: "json" };
 
 for (const mode of ["sync", "buffered", "retained"] as const) {
     for (const coder of ["bgr", "bgro"]) {

@@ -9258,6 +9258,49 @@ async function applyVideoFilterChain(
         }
         return { ...f, data: nextData };
       }, signal);
+    } else if (name === "cue") {
+      let cue = 0, preroll = 0;
+      for (const [index, option] of (argStr ? positional : []).entries()) {
+        const separator = option.indexOf("=");
+        const key = separator < 0 ? ["cue", "preroll", "buffer"][index] : option.slice(0, separator);
+        const value = separator < 0 ? option : option.slice(separator + 1);
+        if (key === "cue") {
+          cue = Number(value);
+          if (!value || !Number.isInteger(cue) || cue < 0 || cue >= 2 ** 63) throw new Error("cue: invalid timestamp");
+        } else if (key === "preroll" || key === "buffer") {
+          const duration = parseHlsDuration(value);
+          if (!value || !Number.isFinite(duration) || duration < 0) throw new Error(`cue: invalid ${key}`);
+          if (key === "preroll") preroll = duration;
+          // The input is already materialized under the media memory limit.
+          // No additional queue is needed for the requested buffer interval.
+        } else throw new Error(`cue: unsupported option ${key}`);
+      }
+      const firstPts = current[0]?.ptsSeconds ?? 0;
+      for (const frame of current) {
+        signal?.throwIfAborted();
+        budget.checkCpu();
+        if (++work % 1024 === 0) await yieldTurn(signal);
+        if (Math.round((frame.ptsSeconds - firstPts) * 1e6) < Math.round(preroll * 1e6)) continue;
+        const deadline = cue / 1000;
+        while (Date.now() < deadline) {
+          await new Promise<void>((resolve, reject) => {
+            const abort = () => {
+              clearTimeout(timer);
+              signal?.removeEventListener("abort", abort);
+              reject(signal?.reason);
+            };
+            const timer = setTimeout(() => {
+              signal?.removeEventListener("abort", abort);
+              resolve();
+            }, Math.min(1000, deadline - Date.now()));
+            signal?.addEventListener("abort", abort, { once: true });
+            if (signal?.aborted) abort();
+          });
+          signal?.throwIfAborted();
+          budget.checkCpu();
+        }
+        break;
+      }
     } else if (name === "latency") {
       if (argStr) throw new Error("latency: options are not supported");
       // Unbuffered delivery has no latency measurements: retain frames and clocks

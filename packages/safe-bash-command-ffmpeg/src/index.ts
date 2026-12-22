@@ -12104,6 +12104,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       let reservedBytes = 0;
       let imageSequenceBytes = 0;
       let parentFailure: { reason: unknown } | undefined;
+      let maxAlloc: number | undefined;
       const budget = new class extends MediaBudgetTracker {
         override checkCpu(): void {
           if (parentFailure) throw parentFailure.reason;
@@ -12113,6 +12114,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
         }
         override allocateMemory(bytes: number): void {
           if (parentFailure) throw parentFailure.reason;
+          if (maxAlloc !== undefined && bytes > maxAlloc) throw new Error(`-max_alloc exceeded: ${bytes} > ${maxAlloc}`);
           super.allocateMemory(bytes);
           if (!context.memoryBudget) return;
           const required = this.getStats().currentMemoryBytes;
@@ -12657,6 +12659,13 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             }
           } else if (arg === "-threads" || arg === "-filter_threads" || arg === "-filter_complex_threads") {
             i++;
+          } else if (arg === "-max_alloc") {
+            const value = args[++i];
+            maxAlloc = value?.trim() ? Number(value) : NaN;
+            if (!Number.isSafeInteger(maxAlloc) || maxAlloc < 0) {
+              await writeBytes(context.stderr, encodeUtf8("ffmpeg: -max_alloc requires a nonnegative safe integer\n"), context.signal);
+              return { exitCode: 1 };
+            }
           } else if (arg === "-adrift_threshold") {
             // FFmpeg 7 consumes this deprecated option without interpreting its value.
             if (args[++i] === undefined) {

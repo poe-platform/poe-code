@@ -1,4 +1,5 @@
 import { applyBitexact } from "./bitexact.js";
+import { parseMaxAlloc } from "./options.js";
 import { parseStreamOrdinal } from "./stream-ordinal.js";
 import { parseEntrySelections } from "./sections.js";
 import { parseProbeLogOptions } from "./loglevel.js";
@@ -53,6 +54,7 @@ export function parseArguments(args: readonly string[]) {
       return v;
     };
     if (arg === "-v" || arg === "-loglevel" || arg === "-o") value();
+    else if (arg === "-max_alloc") parseMaxAlloc(value());
     else if (arg === "-output_format" || arg === "-of" || arg === "-print_format") writer = value();
     else if (arg === "-find_stream_info" || arg === "-nofind_stream_info") findStreamInfo = arg === "-find_stream_info";
     else if (arg === "-print_filename") printFilename = value();

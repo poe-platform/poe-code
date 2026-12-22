@@ -1,5 +1,12 @@
 import type { MediaResourceLimits } from "@poe-code/mp4-ast";
 
+export function parseMaxAlloc(value: string): number {
+  const bytes = value.trim() ? Number(value) : NaN;
+  if (!Number.isSafeInteger(bytes) || bytes < 0)
+    throw new Error("-max_alloc requires a nonnegative safe integer");
+  return bytes;
+}
+
 /** Normalize registration limits without evaluating the media engines. */
 export function resolveFfprobeLimits(options: MediaResourceLimits | undefined) {
   const limits = { ...options };

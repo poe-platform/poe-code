@@ -163,6 +163,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+`-max_alloc 16777216` caps each accounted media allocation at 16 MiB without increasing the configured total memory budget. Values must be nonnegative safe integers in bytes; the last occurrence wins. Accounting follows the portable engine's reservations, not native FFmpeg allocator internals.
+
 `paletteuse=dither=none:debug_kdtree=/stats` applies a 256-entry palette from the second video input and writes its Graphviz color tree to the virtual file `/stats`. The graph contains one node per distinct opaque color, with integer Oklab labels and RGB fill colors. Graph generation shares the command's memory, output and CPU limits.
 
 `palettegen=reserve_transparent=1` collects opaque RGB colors across the input into one 16×16 palette. Colors are sorted by RGB value, and unused entries repeat the final color. The last entry is transparent lime by default; use `reserve_transparent=0` to keep all 256 entries opaque. Use `max_colors=4` (2–256, at least 3 when reserving transparency) to reduce colors with weighted Oklab quantization. `stats_mode=full` counts every input pixel; `stats_mode=diff` counts the first frame and then the previous color at changed pixels. Both emit one palette at the end. Per-frame `stats_mode=single` is not supported.

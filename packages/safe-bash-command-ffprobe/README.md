@@ -37,6 +37,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+`-max_alloc 16777216` caps each accounted media allocation at 16 MiB without increasing the configured total memory budget. Values must be nonnegative safe integers in bytes; the last occurrence wins. Accounting follows the portable engine's reservations, not native FFmpeg allocator internals.
+
 `-layouts` lists portable individual audio channels and standard channel decompositions, without opening media or reading stdin.
 
 `-sections` prints the section hierarchy, flags, and section names accepted by `-show_entries`, without opening an input file or reading stdin.

@@ -65,13 +65,11 @@ function* sunPixels(header: ReturnType<typeof readSunHeader>): Generator<{ posit
 
 export function decodeSunImage(bytes: Uint8Array, options?: SharpInputOptions): RgbaImage {
   options?.signal?.throwIfAborted();
-  options?.signal?.throwIfAborted();
   const header = readSunHeader(bytes), { metadata } = header;
   checkLimitInputPixels(metadata.width, metadata.height, options);
   const data = new Uint8Array(metadata.width * metadata.height * 4), steps = sunPixels(header);
   let next = steps.next(), offset = 0;
   while (!next.done) {
-    options?.signal?.throwIfAborted();
     options?.signal?.throwIfAborted();
     if (next.value instanceof Uint8Array) { data.set(next.value, offset); offset += next.value.length; next = steps.next(); }
     else next = steps.next(bytes.subarray(next.value.position, next.value.position + next.value.length));

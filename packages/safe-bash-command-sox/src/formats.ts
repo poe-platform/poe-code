@@ -139,7 +139,9 @@ export function readFormat(
         (entry): entry is [string, string] => typeof entry[1] === "string"
       )
     ),
-    bits: encoding && !["mu-law", "a-law"].includes(encoding) ? description.bitsPerSample : 16,
+    bits: codec === "flac" || (encoding && !["mu-law", "a-law"].includes(encoding))
+      ? description.bitsPerSample
+      : 16,
     floating: encoding === "floating-point"
   };
   releaseDecode();

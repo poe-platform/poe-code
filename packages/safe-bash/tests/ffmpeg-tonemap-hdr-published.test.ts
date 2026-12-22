@@ -38,7 +38,7 @@ for (const fixture of reference.cases) {
 
 const gamma = reference.cases.find(fixture => fixture.name === "16x12 gamma")!;
 
-for (const fixture of reference.cases.filter(fixture => ["16x12 gamma", "16x12 reinhard"].includes(fixture.name))) {
+for (const fixture of reference.cases.filter(fixture => ["16x12 gamma", "16x12 reinhard", "16x12 hable"].includes(fixture.name))) {
   test(`bundled ${fixture.name} tone mapping retains two 16x12 frames at 2 fps`, async t => {
     const fs = createMemoryFuseFileSystem();
     t.after(() => fs.destroy());

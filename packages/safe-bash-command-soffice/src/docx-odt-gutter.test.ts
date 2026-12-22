@@ -147,14 +147,15 @@ it(`preserves the three-line height boundary with a ${gutter}pt top gutter (${de
   assert.equal(result.exitCode, 0, result.stderr);
   inspect(files.get("/source.odt")!, input, gutter, "top");
 });
-for (const delta of [-1, 0, 1]) it(`keeps the minimum top-gutter body-height boundary atomic (${delta} twips)`, async () => {
+for (const delta of [-1, 0, 1]) it(`keeps the physical top-gutter body-height boundary atomic (${delta} twips)`, async () => {
   const parts = readZipArchiveEntries(await source(20, false, "top"));
-  parts.set("word/document.xml", encode(decode(parts.get("word/document.xml")).replace('w:h="15840"', `w:h="${201 * 20 + delta}"`)));
+  // Two 72pt margins and the 20pt gutter leave no physical body at 164pt.
+  parts.set("word/document.xml", encode(decode(parts.get("word/document.xml")).replace('w:h="15840"', `w:h="${164 * 20 + delta}"`)));
   const input = createStoredZipArchive(Object.fromEntries(parts)), original = input.slice(), saved = encode("existing ODT");
   const files = new Map([["/source.docx", input], ["/source.odt", saved]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
-  assert.equal(result.exitCode, delta < 0 ? 1 : 0, result.stderr);
-  if (delta < 0) {
+  assert.equal(result.exitCode, delta <= 0 ? 1 : 0, result.stderr);
+  if (delta <= 0) {
     assert.ok(result.stderr.includes("leaves no usable body area"), result.stderr);
     assert.deepEqual(files.get("/source.odt"), saved);
   } else inspect(files.get("/source.odt")!, input, 20, "top");

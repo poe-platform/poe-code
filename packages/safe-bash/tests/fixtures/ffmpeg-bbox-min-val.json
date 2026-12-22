@@ -1,0 +1,30 @@
+[
+  {
+    "size": 24,
+    "input": "eJzt1LENwFAIxNAV/kAZLkNlwHRpoIsREviVVyLkczBXwO/PZ8deeU/ELUlNwJTFUPJ71vnJe+k9Cd3/K2kvMGUxlPyedn7wXntPQPf/StoLTNkJoeT3vPNz9+J7/tf9v5L2egEPVRhW",
+    "reports": [
+      {
+        "minVal": 16,
+        "metadata": "frame:0    pts:0       pts_time:0\nlavfi.bbox.x1=3\nlavfi.bbox.x2=20\nlavfi.bbox.y1=3\nlavfi.bbox.y2=20\nlavfi.bbox.w=18\nlavfi.bbox.h=18\nframe:1    pts:1       pts_time:0.25\nlavfi.bbox.x1=4\nlavfi.bbox.x2=20\nlavfi.bbox.y1=3\nlavfi.bbox.y2=20\nlavfi.bbox.w=17\nlavfi.bbox.h=18\nframe:2    pts:2       pts_time:0.5\nlavfi.bbox.x1=5\nlavfi.bbox.x2=20\nlavfi.bbox.y1=3\nlavfi.bbox.y2=20\nlavfi.bbox.w=16\nlavfi.bbox.h=18\nframe:3    pts:3       pts_time:0.75\nlavfi.bbox.x1=6\nlavfi.bbox.x2=20\nlavfi.bbox.y1=3\nlavfi.bbox.y2=20\nlavfi.bbox.w=15\nlavfi.bbox.h=18\n"
+      },
+      {
+        "minVal": 100,
+        "metadata": "frame:0    pts:0       pts_time:0\nlavfi.bbox.x1=7\nlavfi.bbox.x2=16\nlavfi.bbox.y1=7\nlavfi.bbox.y2=16\nlavfi.bbox.w=10\nlavfi.bbox.h=10\nframe:1    pts:1       pts_time:0.25\nlavfi.bbox.x1=7\nlavfi.bbox.x2=16\nlavfi.bbox.y1=7\nlavfi.bbox.y2=16\nlavfi.bbox.w=10\nlavfi.bbox.h=10\nframe:2    pts:2       pts_time:0.5\nlavfi.bbox.x1=7\nlavfi.bbox.x2=16\nlavfi.bbox.y1=7\nlavfi.bbox.y2=16\nlavfi.bbox.w=10\nlavfi.bbox.h=10\nframe:3    pts:3       pts_time:0.75\nlavfi.bbox.x1=7\nlavfi.bbox.x2=16\nlavfi.bbox.y1=7\nlavfi.bbox.y2=16\nlavfi.bbox.w=10\nlavfi.bbox.h=10\n"
+      }
+    ]
+  },
+  {
+    "size": 32,
+    "input": "eJzt1rENw0AMBMEWviAXp6JUoAswnm9A4DHQTLopQdxa7T5buX7/0PX/+9P7e9JbXQDA6wQmxn7g5Hq173T91Lvvs+ydpv8PAJAXmBj7gZPr5b7T9UOfvd9G0/8HAMgLTIy1HTi5Xu87Xa/78P32mf4/AEDeF+aGFqw=",
+    "reports": [
+      {
+        "minVal": 16,
+        "metadata": "frame:0    pts:0       pts_time:0\nlavfi.bbox.x1=3\nlavfi.bbox.x2=28\nlavfi.bbox.y1=3\nlavfi.bbox.y2=28\nlavfi.bbox.w=26\nlavfi.bbox.h=26\nframe:1    pts:1       pts_time:0.25\nlavfi.bbox.x1=4\nlavfi.bbox.x2=28\nlavfi.bbox.y1=3\nlavfi.bbox.y2=28\nlavfi.bbox.w=25\nlavfi.bbox.h=26\nframe:2    pts:2       pts_time:0.5\nlavfi.bbox.x1=5\nlavfi.bbox.x2=28\nlavfi.bbox.y1=3\nlavfi.bbox.y2=28\nlavfi.bbox.w=24\nlavfi.bbox.h=26\nframe:3    pts:3       pts_time:0.75\nlavfi.bbox.x1=6\nlavfi.bbox.x2=28\nlavfi.bbox.y1=3\nlavfi.bbox.y2=28\nlavfi.bbox.w=23\nlavfi.bbox.h=26\n"
+      },
+      {
+        "minVal": 100,
+        "metadata": "frame:0    pts:0       pts_time:0\nlavfi.bbox.x1=7\nlavfi.bbox.x2=24\nlavfi.bbox.y1=7\nlavfi.bbox.y2=24\nlavfi.bbox.w=18\nlavfi.bbox.h=18\nframe:1    pts:1       pts_time:0.25\nlavfi.bbox.x1=7\nlavfi.bbox.x2=24\nlavfi.bbox.y1=7\nlavfi.bbox.y2=24\nlavfi.bbox.w=18\nlavfi.bbox.h=18\nframe:2    pts:2       pts_time:0.5\nlavfi.bbox.x1=7\nlavfi.bbox.x2=24\nlavfi.bbox.y1=7\nlavfi.bbox.y2=24\nlavfi.bbox.w=18\nlavfi.bbox.h=18\nframe:3    pts:3       pts_time:0.75\nlavfi.bbox.x1=7\nlavfi.bbox.x2=24\nlavfi.bbox.y1=7\nlavfi.bbox.y2=24\nlavfi.bbox.w=18\nlavfi.bbox.h=18\n"
+      }
+    ]
+  }
+]

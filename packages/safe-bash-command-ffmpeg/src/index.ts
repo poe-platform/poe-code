@@ -9840,26 +9840,27 @@ function pcmSampleFormat(codec: string | undefined): string | undefined {
   return undefined;
 }
 
-function validateRawAudioOutput(
+function validateAudioOutput(
   doc: MediaDocument, plugin: MediaAstPlugin | undefined, codec: string | undefined, sampleFormat: string | undefined
 ): void {
   if (!plugin) return;
   const required = `pcm_${plugin.id}`;
-  if (!plugin.supportedAudioCodecs.includes(required)) return;
-  if (doc.tracks.length !== 1) {
+  const raw = plugin.supportedAudioCodecs.includes(required);
+  if (raw && doc.tracks.length !== 1) {
     throw new Error(`${plugin.id} muxer supports exactly one stream`);
   }
   for (const track of doc.tracks) {
     if (track.type !== "audio") continue;
     const codecs = codec === "copy" ? track.codecDescriptions.map(description => description.codecName) : [codec ?? required];
-    if (codecs.some(codec => codec !== required)) {
+    if (raw && codecs.some(codec => codec !== required)) {
       throw new Error(`${plugin.id} muxer supports only codec ${required} for type audio`);
     }
-    const encoderFormat = pcmSampleFormat(required);
+    const encoder = codec ?? (raw ? required : ["wav", "w64"].includes(plugin.id) ? "pcm_s16le" : undefined);
+    const encoderFormat = pcmSampleFormat(encoder);
     const channels = track.decodedAudio?.channelData.length ?? track.codecDescriptions[0]?.channels;
     if (codec !== "copy" && sampleFormat !== undefined && encoderFormat !== undefined &&
         sampleFormat !== encoderFormat && !(channels === 1 && sampleFormat === `${encoderFormat}p`)) {
-      throw new Error(`Specified sample format ${sampleFormat} is not supported by the ${required} encoder`);
+      throw new Error(`Specified sample format ${sampleFormat} is not supported by the ${encoder} encoder`);
     }
   }
 }
@@ -11853,7 +11854,7 @@ export function evalSyncFfmpeg(
     }
     validateAudioTag(workingDoc, outPlugin.id, audioCodec, audioTag);
     workingDoc = applyVideoTag(workingDoc, outPlugin.id, videoCodec, videoTag);
-    validateRawAudioOutput(workingDoc, outPlugin, audioCodec, sampleFormat);
+    validateAudioOutput(workingDoc, outPlugin, audioCodec, sampleFormat);
     validateStreamCopy(workingDoc, outPlugin.id, { video: videoCodec, audio: audioCodec, subtitle: subtitleCodec });
     validateSubtitleEncoder(subtitleCodec, workingDoc, outPlugin.id);
     if (outPlugin.id === "mp4" || outPlugin.id === "mov") {
@@ -24323,7 +24324,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                   }
                   const doc = { ...workingDoc, tracks: selectTeeTracks(workingDoc.tracks, slave.select) };
                   if (!doc.tracks.length) throw new Error("Tee destination does not contain any stream");
-                  validateRawAudioOutput(doc, plugin, audioCodec, sampleFormat);
+                  validateAudioOutput(doc, plugin, audioCodec, sampleFormat);
                   validateStreamCopy(doc, plugin.id, { video: videoCodec, audio: audioCodec, subtitle: subtitleCodec });
                   validateSubtitleEncoder(subtitleCodec, doc, plugin.id);
                   const bytes = serializeLimitedWav(doc, plugin, {
@@ -24370,7 +24371,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               if (segmentHeaderFilename !== undefined && segmentPlugin.id !== "wav") {
                 throw new Error("segment_header_filename requires WAV segment output");
               }
-              validateRawAudioOutput(workingDoc, segmentPlugin, audioCodec, sampleFormat);
+              validateAudioOutput(workingDoc, segmentPlugin, audioCodec, sampleFormat);
               validateStreamCopy(workingDoc, segmentPlugin.id, { audio: audioCodec, video: videoCodec });
               if (!writeHeaderTrailer && !audioSegment) {
                 throw new Error("write_header_trailer 0 requires WAV or raw audio segments");
@@ -25192,7 +25193,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
               if (outPlugin?.id === "wav" && workingDoc.tracks.length !== 1) {
                 throw new Error("WAVE files have exactly one stream");
               }
-              if (!checksumOutput) validateRawAudioOutput(workingDoc, outPlugin, audioCodec, sampleFormat);
+              if (!checksumOutput) validateAudioOutput(workingDoc, outPlugin, audioCodec, sampleFormat);
             } catch (error) {
               if (!isStdout(outputTarget) && outputTarget !== "/dev/null" && !outputTarget.startsWith("md5:")) {
                 await writeFuseFile(context.fs, resolvePath(context.cwd, outputTarget), new Uint8Array(0), { signal: context.signal });

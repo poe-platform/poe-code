@@ -55,9 +55,9 @@ for (const input of ["file", "stream", "sync"]) {
   }
 }
 
-for (const input of ["file", "stream"]) {
-  for (const failure of ["cancel", "maxCpuMs", "maxOutputBytes"] as const) {
-    it(`retains ${failure} for ${input} PCM with a matched sample format`, async () => {
+for (const input of ["file", "stream"]) for (const format of ["s16le", "wav"]) {
+  for (const failure of ["cancel", "maxCpuMs", "maxMemoryBytes", "maxOutputBytes"] as const) {
+    it(`retains ${failure} for ${input} ${format} with a matched sample format`, async () => {
       const volume = Volume.fromJSON({ "/in.raw": pcm, "/out.raw": "KEEP" });
       const controller = new AbortController();
       const reason = new Error("cancel PCM output");
@@ -65,12 +65,12 @@ for (const input of ["file", "stream"]) {
       let stderr = "";
       const stdout: Uint8Array[] = [];
       const execution = executeWithVolume(createFfmpegCommand({
-        limits: failure === "maxCpuMs" ? { maxCpuMs: -1 } : failure === "maxOutputBytes" ? { maxOutputBytes: 1 } : {}
+        limits: failure === "cancel" ? {} : { [failure]: failure === "maxCpuMs" ? -1 : 1 }
       }), {
         command: "ffmpeg", cwd: "/", env: {}, signal: controller.signal,
         args: ["-y", "-v", "error", "-f", "s16le", "-ar", "8000", "-ac", "1",
           "-i", input === "stream" ? "pipe:0" : "/in.raw", "-sample_fmt:a:0", "s16",
-          "-f", "s16le", input === "stream" ? "pipe:1" : "/out.raw"],
+          "-f", format, input === "stream" ? "pipe:1" : "/out.raw"],
         stdin: (async function* () { yield pcm; })(),
         stdout: { async write(bytes) { stdout.push(bytes); } },
         stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } }

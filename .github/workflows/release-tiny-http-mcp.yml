@@ -6,9 +6,14 @@ on:
       - main
     paths:
       - packages/tiny-http-mcp-server/**
+      - .github/workflows/release-tiny-http-mcp.yml
+  pull_request:
+    paths:
+      - packages/tiny-http-mcp-server/**
+      - .github/workflows/release-tiny-http-mcp.yml
 concurrency:
   queue: single
-  group: release-tiny-http-mcp
+  group: release-tiny-http-mcp-${{ github.event_name == 'pull_request' && github.ref || 'publish' }}
   cancel-in-progress: false
 permissions:
   contents: read
@@ -26,6 +31,9 @@ jobs:
           node-version-file: .nvmrc
       - name: Upgrade npm for trusted publishing
         run: npm install --global npm@^11.5.1
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
       - name: Authenticate GitHub package reads
         run: |-
           npm config set @poe-platform:registry https://npm.pkg.github.com --location=user
@@ -36,14 +44,52 @@ jobs:
         run: npm clean-install
       - name: Build package and workspace dependencies
         run: npx turbo build --filter=tiny-http-mcp-server --filter=@poe-code/package-lint
+      - name: Lint and test package
+        run: |-
+          npx --no-install eslint packages/tiny-http-mcp-server/src packages/tiny-http-mcp-server/scripts
+          npm run test:unit --workspace=tiny-http-mcp-server
       - name: Auto-bump patch version from npm
         working-directory: packages/tiny-http-mcp-server
         run: |
           REMOTE=$(npm view tiny-http-mcp-server version 2>/dev/null || echo "0.0.0")
           npm version --no-git-tag-version "$REMOTE" --allow-same-version
           npm version --no-git-tag-version patch
-      - name: Publish
-        working-directory: packages/tiny-http-mcp-server
-        run: npm publish --provenance --access public
+      - name: Pack and verify public installation
+        id: package
+        run: |-
+          mkdir -p out
+          npm pack ./packages/tiny-http-mcp-server --pack-destination out --json > out/http-pack.json
+          TARBALL=$(node -p '"out/" + JSON.parse(require("node:fs").readFileSync("out/http-pack.json"))[0].filename')
+          echo "tarball=$TARBALL" >> "$GITHUB_OUTPUT"
+          node packages/tiny-http-mcp-server/scripts/check-package.mjs "$TARBALL"
+      - name: Publish checked tarball
+        if: github.event_name != 'pull_request'
+        run: npm publish "./${{ steps.package.outputs.tarball }}" --ignore-scripts --registry=https://registry.npmjs.org --provenance --access public
+      - name: Verify downloaded public package
+        if: github.event_name != 'pull_request'
+        run: |-
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { createHash } from 'node:crypto';
+          import { readFileSync, writeFileSync } from 'node:fs';
+          import { setTimeout } from 'node:timers/promises';
+          const { version } = JSON.parse(readFileSync('packages/tiny-http-mcp-server/package.json', 'utf8'));
+          let receipt;
+          for (let attempt = 0; attempt < 60; attempt++) {
+            const response = await fetch('https://registry.npmjs.org/tiny-http-mcp-server/' + version);
+            if (response.ok) { receipt = await response.json(); break; }
+            assert.equal(response.status, 404);
+            await setTimeout(5000);
+          }
+          assert.equal(receipt?.version, version);
+          const response = await fetch(receipt.dist.tarball);
+          assert.ok(response.ok);
+          const bytes = Buffer.from(await response.arrayBuffer());
+          const integrity = data => 'sha512-' + createHash('sha512').update(data).digest('base64');
+          assert.equal(integrity(bytes), receipt.dist.integrity);
+          assert.equal(integrity(bytes), integrity(readFileSync('${{ steps.package.outputs.tarball }}')));
+          writeFileSync('out/published-http.tgz', bytes);
+          NODE
+          node packages/tiny-http-mcp-server/scripts/check-package.mjs out/published-http.tgz
     env:
       GH_PACKAGES_TOKEN: ${{ github.token }}

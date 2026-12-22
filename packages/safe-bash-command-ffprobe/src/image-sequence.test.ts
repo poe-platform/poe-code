@@ -36,7 +36,7 @@ async function run(names: string[], target: string, extra: string[] = [], maxInp
   }
   let output = "", diagnostic = "";
   const result = await createFfprobeCommand({ limits: { maxInputBytes } }).execute({
-    command: "ffprobe", ...createCommandArguments(["-v", "error", "-of", "json", ...extra, "-show_packets", "-show_entries", "packet=pts,pts_time:packet_tags", target]),
+    command: "ffprobe", ...createCommandArguments(["-v", "error", "-of", "json", "-show_packets", "-show_entries", "packet=pts,pts_time:packet_tags", ...extra, target]),
     cwd: "/", env: {}, fs, signal: new AbortController().signal,
     stdin: { async *[Symbol.asyncIterator]() {} },
     stdout: { async write(chunk) { output += new TextDecoder().decode(chunk); } },

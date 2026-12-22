@@ -10815,8 +10815,9 @@ function parseMpegtsFlags(value: string, current: number): number {
     const start = position;
     while (position < value.length && value[position] !== "+" && value[position] !== "-") position++;
     const flag = value.slice(start, position);
-    const bits = flag === "pat_pmt_at_frames" ? 16 : flag === "initial_discontinuity" ? 32 : flag === "latm" ? 8 : flag === "system_b" ? 4 : flag === "omit_rai" ? 64 : Number(flag);
-    if (!flag || !Number.isInteger(bits) || bits < 0 || bits > 124 || (bits & ~124) !== 0) {
+    // The initial PAT/PMT already fulfill the one-shot resend_headers request.
+    const bits = flag === "resend_headers" ? 1 : flag === "pat_pmt_at_frames" ? 16 : flag === "initial_discontinuity" ? 32 : flag === "latm" ? 8 : flag === "system_b" ? 4 : flag === "omit_rai" ? 64 : Number(flag);
+    if (!flag || !Number.isInteger(bits) || bits < 0 || bits > 125 || (bits & ~125) !== 0) {
       throw new Error(`Unsupported -mpegts_flags value: ${flag}`);
     }
     enabled = remove ? enabled & ~bits : enabled | bits;

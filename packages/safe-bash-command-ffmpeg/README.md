@@ -12,6 +12,7 @@ flowchart LR
 
 | Task                      | Use                                                     |
 | ------------------------- | ------------------------------------------------------- |
+| Request initial MPEG-TS headers | `-c copy -mpegts_flags resend_headers -f mpegts /output.ts` accepts the one-shot header request; the initial PAT and PMT are already emitted, so output bytes stay unchanged. |
 | Set the MPEG-TS original network | `-mpegts_original_network_id 513` sets the SDT network ID (1–65535; default: 65281) while preserving transport and service IDs. |
 | Disable input acceleration | `-hwaccel none -i /input` uses the ordinary software path without device lookup. Other accelerator values are unsupported; caller resource limits still apply. |
 | Record frames before video encoding | `-stats_enc_pre /stats.txt` writes the output index, stream index, frame number, and timestamp in seconds to a virtual file, one LF-terminated row per frame. It applies to the next output, excludes stream copy, and shares the command's output, memory, and CPU limits. |

@@ -1,6 +1,6 @@
 import { createNodeCommand } from "safe-bash-command-node";
 import { createCommandArguments, writeText, type CommandContext } from "safe-bash-contracts";
-import { UsageError, type GraphvizLimits } from "safe-bash-graphviz-engine";
+import { UsageError, type GraphvizLimits } from "safe-bash-graphviz-engine/common";
 import runtime from "#svgo-runtime";
 
 export async function optimize(

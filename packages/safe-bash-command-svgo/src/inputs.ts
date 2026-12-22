@@ -10,7 +10,7 @@ import {
   type CommandContext
 } from "safe-bash-contracts";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { UsageError } from "safe-bash-graphviz-engine";
+import { UsageError } from "safe-bash-graphviz-engine/common";
 import { Pattern } from "safe-bash-regex-engine";
 import { Budget } from "safe-bash-regex-engine/text/budget";
 import type { SvgoLimits } from "./index.js";

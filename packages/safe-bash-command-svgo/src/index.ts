@@ -24,7 +24,7 @@ import {
   UsageError,
   type GraphvizLimits,
   type GraphvizCommandsOptions
-} from "safe-bash-graphviz-engine";
+} from "safe-bash-graphviz-engine/common";
 export interface SvgoLimits extends GraphvizLimits {
   readonly maxEntries: number;
 }

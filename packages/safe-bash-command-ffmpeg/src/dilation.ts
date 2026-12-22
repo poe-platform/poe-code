@@ -34,7 +34,7 @@ export async function dilation(
     const source = frame.native;
     const native = source?.rgba === frame.data && source.width === frame.width && source.height === frame.height ? source : undefined;
     const gray = native ? [8, 29, 30].includes(native.format) : pixelFormat === "gray" || pixelFormat === "gray8";
-    if (native ? ![0, 4, 5, 8, 12, 13, 14, 29, 30, 49, 62, 68].includes(native.format) : !gray) {
+    if (native ? ![0, 4, 5, 8, 12, 13, 14, 29, 30, 33, 49, 62, 68].includes(native.format) : !gray) {
       throw new Error("dilation: requires grayscale or retained planar YUV input");
     }
     if (enable !== undefined) {
@@ -45,11 +45,12 @@ export async function dilation(
         continue;
       }
     }
-    if (!options.coordinates || thresholds.slice(0, gray ? 1 : 3).every(value => value === 0)) { output.push(frame); continue; }
+    const planes = gray ? 1 : native?.format === 33 ? 4 : 3;
+    if (!options.coordinates || thresholds.slice(0, planes).every(value => value === 0)) { output.push(frame); continue; }
     const sampleBytes = native && [29, 30, 49, 62, 68].includes(native.format) ? 2 : 1;
     const littleEndian = native?.format !== 29;
-    const hsub = native && [0, 4, 12, 13, 62].includes(native.format) ? 2 : 1;
-    const vsub = native && [0, 12, 62].includes(native.format) ? 2 : 1;
+    const hsub = native && [0, 4, 12, 13, 33, 62].includes(native.format) ? 2 : 1;
+    const vsub = native && [0, 12, 33, 62].includes(native.format) ? 2 : 1;
     const input = native?.pixels ?? frame.data;
     budget.allocateMemory(input.length + (native ? frame.data.length : 0));
     const pixels = new Uint8Array(input.length);
@@ -58,9 +59,9 @@ export async function dilation(
       pixels.set(input.subarray(start, start + 65536), start);
     }
     let offset = 0;
-    for (let plane = 0; plane < (gray ? 1 : 3); plane++) {
-      const width = Math.ceil(frame.width / (plane ? hsub : 1));
-      const height = Math.ceil(frame.height / (plane ? vsub : 1));
+    for (let plane = 0; plane < planes; plane++) {
+      const width = Math.ceil(frame.width / (plane === 1 || plane === 2 ? hsub : 1));
+      const height = Math.ceil(frame.height / (plane === 1 || plane === 2 ? vsub : 1));
       const start = offset;
       offset += width * height * sampleBytes;
       if (!thresholds[plane]) continue;

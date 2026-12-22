@@ -97,3 +97,36 @@ it("allows cancellation between tiny frames with no gradient work", async () => 
     clearTimeout(timer);
   }
 });
+
+it("bounds cumulative diagnostics across frames and the final summary", async () => {
+  for (const maxOutputBytes of [40, 80]) {
+    const budget = new MediaBudgetTracker({ maxOutputBytes });
+    let written = 0;
+    await assert.rejects(collect(blockdetect([frame(1, 1), frame(1, 1)], "", "gray", budget,
+      { logLevel: 40, async write(text) { written += text.length; } })), { limitName: "maxOutputBytes" });
+    assert.ok(written <= maxOutputBytes);
+  }
+});
+
+it("releases rejected scratch and metadata allocations", async () => {
+  for (const maxMemoryBytes of [1023, 1024 + 255]) {
+    const budget = new MediaBudgetTracker({ maxMemoryBytes });
+    await assert.rejects(collect(blockdetect([frame()], "", "gray", budget, quiet)), { limitName: "maxMemoryBytes" });
+    assert.equal(budget.getStats().currentMemoryBytes, 0);
+  }
+});
+
+it("bounds and cooperatively cancels selected chroma plane work", async () => {
+  const input = frame(512, 512);
+  input.native.format = 5;
+  input.native.pixels = new Uint8Array(512 * 512 * 3);
+  const limited = new MediaBudgetTracker({ maxMemoryBytes: 4095 });
+  await assert.rejects(collect(blockdetect([input], "6:6:2", "yuv444p", limited, quiet)), { limitName: "maxMemoryBytes" });
+  assert.equal(limited.getStats().currentMemoryBytes, 0);
+  const controller = new AbortController();
+  const reason = new Error("stop chroma period search");
+  const budget = new MediaBudgetTracker();
+  budget.checkCpu = () => { setTimeout(() => controller.abort(reason), 0); };
+  await assert.rejects(collect(blockdetect([input], "6:6:2", "yuv444p", budget, quiet, controller.signal)), error => error === reason);
+  assert.equal(budget.getStats().currentMemoryBytes, 0);
+});

@@ -28,6 +28,7 @@ export async function* blockdetect(
   let columns: Float32Array | undefined, rows: Float32Array | undefined;
   let width = 0, height = 0, allocated = 0, count = 0, total = 0, work = 0;
   let failed = false;
+  let diagnosticBytes = 0;
   try {
     for await (const frame of frames) {
       if (count % 1024 === 0) await yieldTurn(signal);
@@ -35,15 +36,15 @@ export async function* blockdetect(
       budget.checkCpu();
       const source = frame.native;
       const native = source?.rgba === frame.data && source.width === frame.width && source.height === frame.height &&
-        source.format === 8 ? source : undefined;
+        (source.format === 8 || source.format === 5) ? source : undefined;
       if (!native && pixelFormat !== "gray" && pixelFormat !== "gray8") {
-        throw new Error("blockdetect: requires 8-bit grayscale input");
+        throw new Error("blockdetect: requires 8-bit grayscale or retained YUV444P input");
       }
       if (!columns) {
         ({ width, height } = frame);
         const bytes = (width + height) * Float32Array.BYTES_PER_ELEMENT;
-        budget.allocateMemory(bytes);
         allocated = bytes;
+        budget.allocateMemory(bytes);
         columns = new Float32Array(width);
         rows = new Float32Array(height);
       } else if (width !== frame.width || height !== frame.height) {
@@ -51,10 +52,14 @@ export async function* blockdetect(
       }
       const pixels = native?.pixels ?? frame.data;
       const stride = native ? 1 : 4;
-      let score = 0;
-      if (options.planes & 1) {
+      let score = 0, planeCount = 0;
+      for (let plane = 0; plane < (native?.format === 5 ? 3 : 1); plane++) {
+        if (!(options.planes & (1 << plane))) continue;
+        planeCount++;
+        let planeScore = 0;
+        const offset = plane * width * height;
         // Only the accumulated first row/column is needed, not a full gradient plane.
-        // Like FFmpeg, retain those totals across frames and round each operation to float32.
+        // Like FFmpeg, retain those totals across planes and frames and round each operation to float32.
         for (const horizontal of [true, false]) {
           const totals = horizontal ? columns : rows!;
           const length = horizontal ? width : height;
@@ -63,11 +68,11 @@ export async function* blockdetect(
           const crossStep = (horizontal ? width : 1) * stride;
           for (let cross = 1; cross < crossLength; cross++) for (let i = 3; i < length - 4; i++) {
             if (work++ % 4096 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
-            const p = cross * crossStep + i * step;
+            const p = offset + cross * crossStep + i * step;
             let neighbors = 0;
-            for (let offset = 1; offset <= 3; offset++) {
-              neighbors += Math.abs(pixels[p + offset * step]! - pixels[p + (offset + 1) * step]!);
-              neighbors += Math.abs(pixels[p - (offset - 1) * step]! - pixels[p - offset * step]!);
+            for (let distance = 1; distance <= 3; distance++) {
+              neighbors += Math.abs(pixels[p + distance * step]! - pixels[p + (distance + 1) * step]!);
+              neighbors += Math.abs(pixels[p - (distance - 1) * step]! - pixels[p - distance * step]!);
             }
             const gradient = Math.fround(Math.abs(pixels[p]! - pixels[p + step]!) / Math.max(1, neighbors));
             totals[i] = totals[i]! + gradient;
@@ -86,17 +91,22 @@ export async function* blockdetect(
             }
             if (blocks && nonblocks) {
               const value = Math.fround(Math.fround(block / blocks) / Math.fround(nonblock / nonblocks));
-              score = score > value ? score : value;
+              planeScore = planeScore > value ? planeScore : value;
             }
           }
         }
+        score = Math.fround(score + planeScore);
       }
-      budget.allocateMemory(256 + Object.keys(frame.filterMetadata ?? {}).length * 16);
+      if (planeCount) score = Math.fround(score / planeCount);
+      const metadataBytes = 256 + Object.keys(frame.filterMetadata ?? {}).length * 16;
+      try { budget.allocateMemory(metadataBytes); }
+      catch (error) { budget.releaseMemory(metadataBytes); throw error; }
       count++;
       total += score;
       if (diagnostics.logLevel >= 40) {
         const report = `[blockdetect] block: ${Number.isNaN(score) ? "-nan" : score.toFixed(7)}\n`;
-        budget.checkOutputBytes(report.length);
+        diagnosticBytes += report.length;
+        budget.checkOutputBytes(diagnosticBytes);
         await diagnostics.write(report);
       }
       yield { ...frame, filterMetadata: { ...frame.filterMetadata,
@@ -111,7 +121,8 @@ export async function* blockdetect(
     if (!failed && !signal?.aborted && count && diagnostics.logLevel >= 32) {
       const mean = total / count;
       const report = `[blockdetect] block mean: ${Number.isNaN(mean) ? "-nan" : mean.toFixed(7)}\n`;
-      budget.checkOutputBytes(report.length);
+      diagnosticBytes += report.length;
+      budget.checkOutputBytes(diagnosticBytes);
       await diagnostics.write(report);
     }
   }

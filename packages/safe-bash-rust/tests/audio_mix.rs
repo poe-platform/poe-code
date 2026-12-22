@@ -222,6 +222,134 @@ fn arithmetic_input_count_matches_recorded_mix_and_preserves_limits() {
     }
 }
 
+fn duration_fixture() -> Shell {
+    let (shell, _) = Shell::with_memory_fs();
+    for (name, frames, sample) in [("0", 1003, 8192i16), ("1", 3100, 16384)] {
+        let data = sample.to_le_bytes().repeat(frames);
+        let mut wav = b"RIFF".to_vec();
+        wav.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+        wav.extend_from_slice(
+            b"WAVEfmt \x10\0\0\0\x01\0\x01\0\x40\x1f\0\0\x80\x3e\0\0\x02\0\x10\0data",
+        );
+        wav.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        wav.extend_from_slice(&data);
+        run_fuse_future(write_fuse_file(
+            shell.fs().as_ref(),
+            format!("/{name}.wav").as_bytes(),
+            &wav,
+            &Default::default(),
+        ))
+        .unwrap();
+    }
+    run_fuse_future(write_fuse_file(
+        shell.fs().as_ref(),
+        b"/out",
+        b"keep",
+        &Default::default(),
+    ))
+    .unwrap();
+    shell
+}
+
+#[test]
+fn numeric_durations_match_named_selectors_and_recorded_samples() {
+    let mut shell = duration_fixture();
+    // FFmpeg 7.0.2 recorded 1,003 f32le samples of 0.375 for duration=1/2
+    // with the short input first, also matching the TypeScript implementation.
+    let recorded = [0x00, 0x00, 0xc0, 0x3e].repeat(1003);
+    for (first, second) in [(0, 1), (1, 0)] {
+        for (numeric, named) in [("1", "shortest"), ("2", "first"), ("0", "longest")] {
+            let frames = if named == "shortest" || named == "first" && first == 0 {
+                1003
+            } else {
+                3100
+            };
+            let mut outputs = Vec::new();
+            for duration in [named, numeric] {
+                let result = shell.exec(&format!(
+                    "ffmpeg -y -i /{first}.wav -i /{second}.wav -filter_complex '[0:a][1:a]amix=inputs=2:duration={duration}' -f f32le /out"
+                )).unwrap();
+                assert_eq!(
+                    result.exit_code, 0,
+                    "{first}/{second} {duration}: {}",
+                    result.stderr
+                );
+                assert!(!result.used_typescript_bridge);
+                let actual = run_fuse_future(read_fuse_file(
+                    shell.fs().as_ref(),
+                    b"/out",
+                    &Default::default(),
+                ))
+                .unwrap();
+                assert_eq!(actual.len(), frames * 4, "{first}/{second} {duration}");
+                assert_eq!(&actual[..recorded.len()], recorded);
+                outputs.push(actual);
+            }
+            assert_eq!(outputs[0], outputs[1], "{first}/{second} {numeric}/{named}");
+        }
+    }
+}
+
+#[test]
+fn invalid_durations_preserve_destination() {
+    let mut shell = duration_fixture();
+    for duration in ["-1", "3", "1.5", "NaN", "bad"] {
+        let result = shell.exec(&format!(
+            "ffmpeg -y -i /0.wav -i /1.wav -filter_complex '[0:a][1:a]amix=inputs=2:duration={duration}' -f f32le /out"
+        )).unwrap();
+        assert_ne!(result.exit_code, 0);
+        assert!(
+            result.stderr.contains("Unsupported audio graph option"),
+            "{}",
+            result.stderr
+        );
+        assert!(!result.used_typescript_bridge);
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                shell.fs().as_ref(),
+                b"/out",
+                &Default::default()
+            ))
+            .unwrap(),
+            b"keep"
+        );
+    }
+}
+
+#[test]
+fn numeric_durations_respect_limits_before_replacing_destination() {
+    for duration in ["0", "1", "2"] {
+        for limits in [
+            ShellLimits {
+                max_input_bytes: 16,
+                ..Default::default()
+            },
+            ShellLimits {
+                max_memory_bytes: 16 * 1024,
+                ..Default::default()
+            },
+        ] {
+            let mut shell = duration_fixture();
+            shell.set_limits(limits);
+            let result = shell.exec(&format!(
+                "ffmpeg -y -i /0.wav -i /1.wav -filter_complex '[0:a][1:a]amix=inputs=2:duration={duration}' -f f32le /out"
+            )).unwrap();
+            assert_ne!(result.exit_code, 0);
+            assert!(result.stderr.contains("limit"), "{}", result.stderr);
+            assert!(!result.used_typescript_bridge);
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    shell.fs().as_ref(),
+                    b"/out",
+                    &Default::default()
+                ))
+                .unwrap(),
+                b"keep"
+            );
+        }
+    }
+}
+
 #[test]
 fn normalized_mix_matches_reference_for_unequal_and_equal_inputs() {
     let Value::Array(cases) = json::parse(

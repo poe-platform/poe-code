@@ -89,8 +89,13 @@ impl<'a> Graph<'a> {
                         .filter(|n| n.is_finite() && *n >= 0. && *n <= i32::MAX as f32)
                         .ok_or("Invalid amix dropout transition")?;
                 }
-                "duration" if !merge && matches!(value, "longest" | "shortest" | "first") => {
-                    duration = value
+                "duration" if !merge => {
+                    duration = match value {
+                        "longest" | "0" => "longest",
+                        "shortest" | "1" => "shortest",
+                        "first" | "2" => "first",
+                        _ => return Err(format!("Unsupported audio graph option '{option}'")),
+                    }
                 }
                 _ => return Err(format!("Unsupported audio graph option '{option}'")),
             }

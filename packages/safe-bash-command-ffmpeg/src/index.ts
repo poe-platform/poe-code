@@ -1,3 +1,4 @@
+import { openAmovie } from "./amovie.js";
 import { parseMovie } from "./movie.js";
 import { excludeColors } from "./noformat-colors.js";
 import { applyFramePermissions } from "./perms.js";
@@ -2299,7 +2300,7 @@ const audioGraphTimeBases = new WeakMap<MediaTrack, number>();
 const ebur128VideoOutputs = new WeakMap<MediaTrack, MediaTrack>();
 
 // Resolve audio graph inputs and transitions before the PCM filter evaluator runs.
-async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: string[], outputMaps: Set<string>, mappedLabels: Set<string>, filterAudio: (track: MediaTrack, expression: string, index?: number, downstreamFilter?: string) => Promise<MediaTrack>, graphCommands: { time: number; target: string; action: string; expression: string }[], budget: MediaBudgetTracker, segmentSources: Map<string, Promise<MediaTrack>>, signal?: AbortSignal, outputSampleFormat?: string, simple = false) {
+async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: string[], outputMaps: Set<string>, mappedLabels: Set<string>, filterAudio: (track: MediaTrack, expression: string, index?: number, downstreamFilter?: string) => Promise<MediaTrack>, graphCommands: { time: number; target: string; action: string; expression: string }[], budget: MediaBudgetTracker, segmentSources: Map<string, Promise<MediaTrack>>, signal?: AbortSignal, outputSampleFormat?: string, simple = false, sourceAudio?: (argument: string) => Promise<MediaTrack>) {
   const nodes = new Map<string, { inputs: string[]; expression: string; asplit?: boolean; segment?: boolean; concatOutput?: number; streamselectOutput?: number; eburOutput?: number }>();
   const meters = new Map<string[], Promise<MediaTrack>>();
   let hasVideo = false;
@@ -2357,7 +2358,7 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
     const filters = parseFilterChain(expression);
     for (const filter of filters) {
       const name = filter.split("=", 1)[0]!.split("@", 1)[0]!;
-      if (name !== "arls" && name !== "aap" && name !== "adrc" && name !== "tiltshelf" && name !== "biquad" && name !== "allpass" && name !== "asidedata" && name !== "firequalizer" && name !== "afir" && !audioGraphFilterNames.has(name)) unsupportedFilter ??= name;
+      if (name !== "amovie" && name !== "arls" && name !== "aap" && name !== "adrc" && name !== "tiltshelf" && name !== "biquad" && name !== "allpass" && name !== "asidedata" && name !== "firequalizer" && name !== "afir" && !audioGraphFilterNames.has(name)) unsupportedFilter ??= name;
     }
     const last = filters.at(-1)!;
     const split = last === "channelsplit" || last.startsWith("channelsplit=") || last.startsWith("channelsplit@") ? parseChannelSplit(last) : undefined;
@@ -2420,7 +2421,7 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
     const filter = parseFilterChain(expression)[0]!;
     const first = filter.split("=", 1)[0]?.split("@", 1)[0];
     const concat = parseConcatOptions(filter);
-    const inputCount = first === "amerge" ? parseAmergeInputs(filter)
+    const inputCount = first === "amovie" ? 0 : first === "amerge" ? parseAmergeInputs(filter)
       : first === "astreamselect" ? parseAstreamselectOptions(filter, budget).count : (first === "arls" || first === "aap" || first === "afir" || first === "acrossfade" || first === "amultiply" || first === "anlmf" || first === "anlms") ? 2 : concat ? concat.n * concat.a : 1;
     if (first === "amerge" && inputs.length > inputCount) {
       throw new Error(`amerge requires ${inputCount} inputs (inputs=${inputCount})`);
@@ -2460,6 +2461,17 @@ async function resolveAudioGraph(graph: string, docs: MediaDocument[], maps: str
     const node = nodes.get(label);
     if (node) {
       visiting.add(label);
+      const sourceFilters = parseFilterChain(node.expression);
+      const sourceFilter = sourceFilters[0]!;
+      if (sourceFilter.split("=", 1)[0]!.split("@", 1)[0] === "amovie") {
+        if (node.inputs.length || !sourceAudio) throw new Error("amovie: invalid source connection");
+        let pending = segmentSources.get(`${graph}\0${label}`);
+        if (!pending) {
+          pending = sourceAudio(sourceFilter.includes("=") ? sourceFilter.slice(sourceFilter.indexOf("=") + 1) : "");
+          segmentSources.set(`${graph}\0${label}`, pending);
+        }
+        return { track: await pending, expression: serializeFilterChain(sourceFilters.slice(1)) };
+      }
       if (node.eburOutput !== undefined) {
         if (node.inputs.length !== 1) throw new Error("ebur128 requires one audio input");
         let pending = meters.get(node.inputs);
@@ -11791,6 +11803,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       let filterComplex: string | undefined;
       const mappedAudioLabels = new Set<string>();
       const audioSegmentSources = new Map<string, Promise<MediaTrack>>();
+      let openedAudioSources = 0;
       const audioOutputMaps = new Set<string>();
       const initializers: (() => Promise<{ exitCode: number } | void>)[] = [];
       const outputs: (() => Promise<{ exitCode: number }>)[] = [];
@@ -16208,7 +16221,11 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 if (audioGraph) {
                   if (features.audioTranscode === false) throw new Error("Audio transcoding is disabled by consumer feature configuration");
                   if (afFilters.length) throw new Error("Cannot combine simple and complex audio filters");
-                  const { outputs, sinks, invalidData } = await resolveAudioGraph(filterComplex, loadedDocs, maps, audioOutputMaps, mappedAudioLabels, filterAudio, graphCommands, budget, audioSegmentSources, context.signal, outputAudioFormat);
+                  const { outputs, sinks, invalidData } = await resolveAudioGraph(filterComplex, loadedDocs, maps, audioOutputMaps, mappedAudioLabels, filterAudio, graphCommands, budget, audioSegmentSources, context.signal, outputAudioFormat, false,
+                    argument => {
+                      budget.checkConcatInputs(inputs.length + ++openedAudioSources);
+                      return openAmovie(argument, registry, filename => readInput(resolvePath(context.cwd, filename)), budget, context.signal);
+                    });
                   filterInvalidData ||= invalidData;
                   for (const output of [...outputs, ...sinks]) {
                     if (output.track.type !== "video") continue;

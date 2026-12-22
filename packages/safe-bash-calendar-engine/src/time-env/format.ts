@@ -155,7 +155,12 @@ export function formatDate(format: string | undefined, instant: bigint, zone: Ti
         const year = padding === "" ? String(fields.year) : number(fields.year, Math.max(0, yearWidth - sign.length), padding ?? "0");
         append(`${sign}${year}-${number(fields.month)}-${number(fields.day)}`); continue;
       }
-      case "g": value = String(Math.abs(isoYear % 100)); defaultWidth = 2; break;
+      case "g": {
+        // GNU takes tm_year's signed remainder before adjusting the ISO year.
+        const year = ((fields.year - 1900) % 100 + isoYear - fields.year) % 100;
+        value = String(year < 0 ? isoYear < 0 ? -year : year + 100 : year);
+        defaultWidth = 2; break;
+      }
       case "G": value = String(isoYear); defaultWidth = 4; break;
       case "H": case "k": value = String(fields.hour); defaultWidth = 2; if (code === "k") defaultPadding = " "; break;
       case "I": case "l": value = String(hour12); defaultWidth = 2; if (code === "l") defaultPadding = " "; break;

@@ -1,6 +1,7 @@
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { MediaBudgetTracker } from "@poe-code/mp4-ast";
 import { parseFilterExpression } from "./filter-expression.js";
+import { radix2TransformSteps } from "./audio-fft.js";
 
 // Scheduled updates must retain both WSOLA fragments and the partially filled
 // output frame: a command can arrive between loading and emitting a fragment.
@@ -44,6 +45,7 @@ export async function filterScheduledTempo(
   let originOutput = 0;
   let nextCommand = 0;
   let work = 0;
+  let scratch: Float64Array | undefined;
   let state: "load" | "align" | "reload" | "overlap" = "load";
   const pushFrame = () => {
     if (emitted > frameStart) {
@@ -75,14 +77,64 @@ export async function filterScheduledTempo(
     const end = Math.max(0, Math.min(window - drift, window - window / 16));
     let correction = -drift;
     let best = -Infinity;
+    let bestWeight = 0;
+    let roundoff = 0;
+    const first = Math.max(0, -current.input);
+    // Direct work is capped; short tails need neither transforms nor scratch.
+    const direct = (end - start) * Math.max(0, Math.min(current.count, previousCorrelation.count - start) - first) <= 4096;
+    let correlations: Float64Array | undefined;
+    if (!direct) {
+      const size = window * 2;
+      if (!scratch) {
+        budget.allocateMemory(size * 4 * 8);
+        scratch = new Float64Array(size * 4);
+      }
+      scratch.fill(0);
+      const ar = scratch.subarray(0, size), ai = scratch.subarray(size, 2 * size);
+      const br = scratch.subarray(2 * size, 3 * size), bi = scratch.subarray(3 * size);
+      let previousEnergy = 0, currentEnergy = 0;
+      for (let j = 0; j < window; j++) {
+        ar[j] = j < previousCorrelation.count ? mono[previousCorrelation.input + j] ?? 0 : 0;
+        br[j] = j >= first && j < current.count ? mono[current.input + j]! : 0;
+        previousEnergy += ar[j]! * ar[j]!;
+        currentEnergy += br[j]! * br[j]!;
+        if (++work % 16384 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+      }
+      roundoff = 8 * Number.EPSILON * Math.log2(size) * Math.sqrt(previousEnergy * currentEnergy);
+      for (const [real, imaginary] of [[ar, ai], [br, bi]] as const) {
+        for (const ignored of radix2TransformSteps(real, imaginary)) {
+          await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
+        }
+      }
+      // Zero-padding makes inverse(FFT(previous) * conj(FFT(current)))
+      // the linear correlation at each nonnegative lag, with no wraparound.
+      for (let j = 0; j < size; j++) {
+        const real = ar[j]! * br[j]! + ai[j]! * bi[j]!;
+        ai[j] = ai[j]! * br[j]! - ar[j]! * bi[j]!;
+        ar[j] = real;
+        if (++work % 16384 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+      }
+      for (const ignored of radix2TransformSteps(ar, ai, true)) {
+        await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
+      }
+      correlations = ar;
+      await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
+    }
     for (let lag = start; lag < end; lag++) {
-      let correlation = 0;
-      for (let j = Math.max(0, -current.input); j < Math.min(current.count, previousCorrelation.count - lag); j++) {
+      let correlation = correlations ? correlations[lag]! / (window * 2) : 0;
+      for (let j = first; !correlations && j < Math.min(current.count, previousCorrelation.count - lag); j++) {
         correlation += (mono[previousCorrelation.input + j + lag] ?? 0) * mono[current.input + j]!;
         if (++work % 16384 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
       }
-      const metric = correlation * (drift + lag) * (lag - start) * (end - lag);
-      if (metric > best) { best = metric; correction = lag - hop; }
+      // Preserve the first lag on ties, including zero overlap in sparse audio;
+      // otherwise FFT roundoff can turn an equal score into a different alignment.
+      if (Math.abs(correlation) <= roundoff) correlation = 0;
+      const weight = (drift + lag) * (lag - start) * (end - lag);
+      const metric = correlation * weight;
+      if (metric > best + roundoff * (Math.abs(weight) + bestWeight)) {
+        best = metric; bestWeight = Math.abs(weight); correction = lag - hop;
+      }
+      if (++work % 16384 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
     }
     if (correction) { current.input -= correction; current.count = 0; }
     return correction;
@@ -110,65 +162,69 @@ export async function filterScheduledTempo(
     }
     emitted = stop;
   };
-  input: for (const frame of frames) {
-    // The upstream filter has processed this entire frame, even while part of it is buffered.
-    inputEnd = frame.end;
-    while (nextCommand < commands.length && commands[nextCommand]!.sample <= frame.start) {
-      const command = commands[nextCommand++]!;
-      try {
-        const value = parseFilterExpression(command.expression, "atempo", { min: 0.5, max: 100, default: 1 });
-        if (value < 0.5 || value > 100) continue;
-        tempo = value;
-        originInput = previous.input + hop;
-        originOutput = previous.output + hop;
-      } catch { /* Native keeps the last valid tempo after a rejected command. */ }
-    }
-    const frameSize = Math.max(1, Math.round((frame.end - frame.start) / tempo));
-    while (consumed < frame.end) {
-      if (destinationEnd === emitted) destinationEnd = emitted + frameSize;
-      while (true) {
-        if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
-        if (state === "load") {
-          if (!load(frame.end)) break;
-          if (!fragments) { advance(); continue; }
-          state = "align";
-        }
-        if (state === "align") state = await align() ? "reload" : "overlap";
-        if (state === "reload") {
-          if (!load(frame.end)) break;
-          state = "overlap";
-        }
-        const end = Math.min(previous.output + previous.count, current.output + current.count);
-        emit(end, true);
-        if (emitted < end) break;
-        advance();
+  try {
+    input: for (const frame of frames) {
+      // The upstream filter has processed this entire frame, even while part of it is buffered.
+      inputEnd = frame.end;
+      while (nextCommand < commands.length && commands[nextCommand]!.sample <= frame.start) {
+        const command = commands[nextCommand++]!;
+        try {
+          const value = parseFilterExpression(command.expression, "atempo", { min: 0.5, max: 100, default: 1 });
+          if (value < 0.5 || value > 100) continue;
+          tempo = value;
+          originInput = previous.input + hop;
+          originOutput = previous.output + hop;
+        } catch { /* Native keeps the last valid tempo after a rejected command. */ }
       }
-      if (destinationEnd === emitted) {
-        pushFrame();
-        if (outputFrames.length === frameLimit) break input;
+      const frameSize = Math.max(1, Math.round((frame.end - frame.start) / tempo));
+      while (consumed < frame.end) {
+        if (destinationEnd === emitted) destinationEnd = emitted + frameSize;
+        while (true) {
+          if (++work % 1024 === 0) { await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu(); }
+          if (state === "load") {
+            if (!load(frame.end)) break;
+            if (!fragments) { advance(); continue; }
+            state = "align";
+          }
+          if (state === "align") state = await align() ? "reload" : "overlap";
+          if (state === "reload") {
+            if (!load(frame.end)) break;
+            state = "overlap";
+          }
+          const end = Math.min(previous.output + previous.count, current.output + current.count);
+          emit(end, true);
+          if (emitted < end) break;
+          advance();
+        }
+        if (destinationEnd === emitted) {
+          pushFrame();
+          if (outputFrames.length === frameLimit) break input;
+        }
       }
     }
-  }
-  // At EOF a partially loaded fragment is aligned again before the final
-  // overlap. Once it reaches the input tail, copy its remaining samples.
-  while (fragments && outputFrames.length !== frameLimit) {
-    await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
-    if (consumed === current.input + current.count && emitted === current.output + current.count) break;
-    if (destinationEnd === emitted) destinationEnd = emitted + window * 3;
-    if (current.input + current.count < consumed) {
-      load(consumed, true);
-      if (await align()) load(consumed, true);
+    // At EOF a partially loaded fragment is aligned again before the final
+    // overlap. Once it reaches the input tail, copy its remaining samples.
+    while (fragments && outputFrames.length !== frameLimit) {
+      await yieldTurn(signal); signal?.throwIfAborted(); budget.checkCpu();
+      if (consumed === current.input + current.count && emitted === current.output + current.count) break;
+      if (destinationEnd === emitted) destinationEnd = emitted + window * 3;
+      if (current.input + current.count < consumed) {
+        load(consumed, true);
+        if (await align()) load(consumed, true);
+      }
+      const overlapEnd = current.output + Math.min(hop, current.count);
+      if (emitted < overlapEnd) {
+        emit(Math.min(previous.output + previous.count, current.output + current.count), true);
+        if (emitted < overlapEnd) { pushFrame(); continue; }
+      }
+      if (current.input + current.count < consumed) { advance(); pushFrame(); continue; }
+      emit(current.output + current.count, false);
+      pushFrame();
+      if (emitted === current.output + current.count) break;
     }
-    const overlapEnd = current.output + Math.min(hop, current.count);
-    if (emitted < overlapEnd) {
-      emit(Math.min(previous.output + previous.count, current.output + current.count), true);
-      if (emitted < overlapEnd) { pushFrame(); continue; }
-    }
-    if (current.input + current.count < consumed) { advance(); pushFrame(); continue; }
-    emit(current.output + current.count, false);
     pushFrame();
-    if (emitted === current.output + current.count) break;
+    return { channels: output.map(channel => SampleArray.from(channel)), frames: outputFrames };
+  } finally {
+    if (scratch) budget.releaseMemory(scratch.byteLength);
   }
-  pushFrame();
-  return { channels: output.map(channel => SampleArray.from(channel)), frames: outputFrames };
 }

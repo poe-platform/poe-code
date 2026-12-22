@@ -6,7 +6,6 @@ export function transform(
   inverse = false, workspace?: Float32Array | Float64Array
 ): void {
   const n = real.length;
-  const singlePrecision = real instanceof Float32Array;
   if ((n & (n - 1)) !== 0) {
     const padded = 2 ** Math.ceil(Math.log2(2 * n - 1));
     if (!workspace || workspace.length < 4 * padded) throw new Error("FFT workspace is too small");
@@ -37,7 +36,19 @@ export function transform(
     }
     return;
   }
+  for (const ignored of radix2TransformSteps(real, imaginary, inverse)) { /* Synchronous callers consume all steps. */ }
+}
+
+// Power-of-two transforms yield after bounded chunks so asynchronous filters
+// can enforce CPU budgets and cancellation even with unusually large windows.
+export function* radix2TransformSteps(
+  real: Float32Array | Float64Array, imaginary: Float32Array | Float64Array, inverse = false
+): Generator<void> {
+  const n = real.length;
+  const singlePrecision = real instanceof Float32Array;
+  let work = 0;
   for (let i = 1, j = 0; i < n; i++) {
+    if (++work % 16384 === 0) yield;
     let bit = n >> 1;
     for (; j & bit; bit >>= 1) j ^= bit;
     j ^= bit;
@@ -53,6 +64,7 @@ export function transform(
       let wr = k === size / 4 ? 0 : Math.cos(angle), wi = Math.sin(angle);
       if (singlePrecision) { wr = Math.fround(wr); wi = Math.fround(wi); }
       for (let a = k; a < n; a += size) {
+        if (++work % 16384 === 0) yield;
         const b = a + size / 2;
         const r = singlePrecision
           ? Math.fround(Math.fround(real[b]! * wr) - Math.fround(imaginary[b]! * wi))

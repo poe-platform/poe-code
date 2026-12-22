@@ -1,0 +1,929 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 WASM, saved DOCX; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "file": "odt-picture-frame-shadow-jpeg-baseline.odt",
+      "sha256": "0acd147b1367ba2c5bd245119ebc9d60958c6f8712a1727fff865a4f74495c86",
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectLst": null
+    },
+    {
+      "file": "odt-picture-frame-shadow-jpeg-ne3.odt",
+      "sha256": "88e07d916b62c181f12db2281a25a198895bde128d7f8146ab8a9a43006c743f",
+      "extent": {
+        "cx": "876300",
+        "cy": "419100"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "38100",
+        "r": "38100",
+        "b": "0"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectLst": {
+        "tag": "effectLst",
+        "attrs": {},
+        "children": [
+          {
+            "tag": "outerShdw",
+            "attrs": {
+              "dist": "53340",
+              "dir": "18900000"
+            },
+            "children": [
+              {
+                "tag": "srgbClr",
+                "attrs": {
+                  "val": "303030"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-frame-shadow-jpeg-none.odt",
+      "sha256": "de375049bf0e38a17d70c2165a72bb3e700f27bbd5e910a3c1f2336a5b6cdcf3",
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectLst": null
+    },
+    {
+      "file": "odt-picture-frame-shadow-jpeg-nw3.odt",
+      "sha256": "8d08e94078ef72bb78e1ac6bd5f4adec7a817096c878e7ed7220b830c683b864",
+      "extent": {
+        "cx": "876300",
+        "cy": "419100"
+      },
+      "effectExtent": {
+        "l": "38100",
+        "t": "38100",
+        "r": "0",
+        "b": "0"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectLst": {
+        "tag": "effectLst",
+        "attrs": {},
+        "children": [
+          {
+            "tag": "outerShdw",
+            "attrs": {
+              "dist": "53340",
+              "dir": "13500000"
+            },
+            "children": [
+              {
+                "tag": "srgbClr",
+                "attrs": {
+                  "val": "303030"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-frame-shadow-jpeg-opacity0.odt",
+      "sha256": "3500c4115cffea8e30df012e39182cb261eff06613e5f7682e3f97837c15a02f",
+      "extent": {
+        "cx": "838200",
+        "cy": "381000"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "76200",
+        "b": "76200"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectLst": {
+        "tag": "effectLst",
+        "attrs": {},
+        "children": [
+          {
+            "tag": "outerShdw",
+            "attrs": {
+              "dist": "107315",
+              "dir": "2700000"
+            },
+            "children": [
+              {
+                "tag": "srgbClr",
+                "attrs": {
+                  "val": "C02040"
+                },
+                "children": [
+                  {
+                    "tag": "alpha",
+                    "attrs": {
+                      "val": "0"
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-frame-shadow-jpeg-opacity100.odt",
+      "sha256": "3312b25827276cf36af2368dada938ac588d16d1f34ef232c241a855ab1dfdc8",
+      "extent": {
+        "cx": "838200",
+        "cy": "381000"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "76200",
+        "b": "76200"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectLst": {
+        "tag": "effectLst",
+        "attrs": {},
+        "children": [
+          {
+            "tag": "outerShdw",
+            "attrs": {
+              "dist": "107315",
+              "dir": "2700000"
+            },
+            "children": [
+              {
+                "tag": "srgbClr",
+                "attrs": {
+                  "val": "C02040"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-frame-shadow-jpeg-opacity25.odt",
+      "sha256": "8833a08d26005d02b89b850e6e64f5cbecc28eb215de81a8b5752c362127139a",
+      "extent": {
+        "cx": "838200",
+        "cy": "381000"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "76200",
+        "b": "76200"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectLst": {
+        "tag": "effectLst",
+        "attrs": {},
+        "children": [
+          {
+            "tag": "outerShdw",
+            "attrs": {
+              "dist": "107315",
+              "dir": "2700000"
+            },
+            "children": [
+              {
+                "tag": "srgbClr",
+                "attrs": {
+                  "val": "C02040"
+                },
+                "children": [
+                  {
+                    "tag": "alpha",
+                    "attrs": {
+                      "val": "25000"
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-frame-shadow-jpeg-opacity50.odt",
+      "sha256": "dab189cdefcd9767d2c01b95981aeabd1f80a42831c698bdbfa03bdb044d4f09",
+      "extent": {
+        "cx": "838200",
+        "cy": "381000"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "76200",
+        "b": "76200"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectLst": {
+        "tag": "effectLst",
+        "attrs": {},
+        "children": [
+          {
+            "tag": "outerShdw",
+            "attrs": {
+              "dist": "107315",
+              "dir": "2700000"
+            },
+            "children": [
+              {
+                "tag": "srgbClr",
+                "attrs": {
+                  "val": "C02040"
+                },
+                "children": [
+                  {
+                    "tag": "alpha",
+                    "attrs": {
+                      "val": "49000"
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-frame-shadow-jpeg-se3.odt",
+      "sha256": "cb3628880ee571bc6944521558d71709b6ea5a49bb5f28c0cf84d96b820edfa6",
+      "extent": {
+        "cx": "876300",
+        "cy": "419100"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "38100",
+        "b": "38100"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectLst": {
+        "tag": "effectLst",
+        "attrs": {},
+        "children": [
+          {
+            "tag": "outerShdw",
+            "attrs": {
+              "dist": "53340",
+              "dir": "2700000"
+            },
+            "children": [
+              {
+                "tag": "srgbClr",
+                "attrs": {
+                  "val": "303030"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-frame-shadow-jpeg-se6.odt",
+      "sha256": "598f57d1fffa318d415ac681973bdd84bdb600fbfa459c1740ba728b9dfd8124",
+      "extent": {
+        "cx": "838200",
+        "cy": "381000"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "76200",
+        "b": "76200"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectLst": {
+        "tag": "effectLst",
+        "attrs": {},
+        "children": [
+          {
+            "tag": "outerShdw",
+            "attrs": {
+              "dist": "107315",
+              "dir": "2700000"
+            },
+            "children": [
+              {
+                "tag": "srgbClr",
+                "attrs": {
+                  "val": "303030"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-frame-shadow-jpeg-sw3.odt",
+      "sha256": "085d6528f505bd0f85492af17fbeee44b2f1a18aa2e57bf34ae696f2e1c8f893",
+      "extent": {
+        "cx": "876300",
+        "cy": "419100"
+      },
+      "effectExtent": {
+        "l": "38100",
+        "t": "0",
+        "r": "0",
+        "b": "38100"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectLst": {
+        "tag": "effectLst",
+        "attrs": {},
+        "children": [
+          {
+            "tag": "outerShdw",
+            "attrs": {
+              "dist": "53340",
+              "dir": "8100000"
+            },
+            "children": [
+              {
+                "tag": "srgbClr",
+                "attrs": {
+                  "val": "303030"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-frame-shadow-jpeg-unequal.odt",
+      "sha256": "915c13c01e900fa36bf7945bef4132da5865cb19ea37fc3ed0810361ca5f29e0",
+      "extent": {
+        "cx": "857250",
+        "cy": "400050"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "57150",
+        "b": "57150"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectLst": {
+        "tag": "effectLst",
+        "attrs": {},
+        "children": [
+          {
+            "tag": "outerShdw",
+            "attrs": {
+              "dist": "80645",
+              "dir": "2700000"
+            },
+            "children": [
+              {
+                "tag": "srgbClr",
+                "attrs": {
+                  "val": "C02040"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-frame-shadow-png-baseline.odt",
+      "sha256": "c30bc686dd90a54e27870f8cc1d997dd37547014192156f081fbf2909ce20326",
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectLst": null
+    },
+    {
+      "file": "odt-picture-frame-shadow-png-ne3.odt",
+      "sha256": "4af3b6277a9d34d341a125bf14eaaa51258c95065feefb3e3dd91e8b10eaccda",
+      "extent": {
+        "cx": "876300",
+        "cy": "419100"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "38100",
+        "r": "38100",
+        "b": "0"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectLst": {
+        "tag": "effectLst",
+        "attrs": {},
+        "children": [
+          {
+            "tag": "outerShdw",
+            "attrs": {
+              "dist": "53340",
+              "dir": "18900000"
+            },
+            "children": [
+              {
+                "tag": "srgbClr",
+                "attrs": {
+                  "val": "303030"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-frame-shadow-png-none.odt",
+      "sha256": "6a346a7d89a7c93104496936378f8ed3b63c95d9c8f9e1e804606aac1268dfaf",
+      "extent": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "0",
+        "b": "0"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectLst": null
+    },
+    {
+      "file": "odt-picture-frame-shadow-png-nw3.odt",
+      "sha256": "3f7e87b22c1bb63287dd3413e8c78bcace881c1bfe9b2461850616eadf82c0a4",
+      "extent": {
+        "cx": "876300",
+        "cy": "419100"
+      },
+      "effectExtent": {
+        "l": "38100",
+        "t": "38100",
+        "r": "0",
+        "b": "0"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectLst": {
+        "tag": "effectLst",
+        "attrs": {},
+        "children": [
+          {
+            "tag": "outerShdw",
+            "attrs": {
+              "dist": "53340",
+              "dir": "13500000"
+            },
+            "children": [
+              {
+                "tag": "srgbClr",
+                "attrs": {
+                  "val": "303030"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-frame-shadow-png-opacity0.odt",
+      "sha256": "b50df12ebf025b834b13c96b25437e08c38b66d74a9b95d68de98dfdcfa5096c",
+      "extent": {
+        "cx": "838200",
+        "cy": "381000"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "76200",
+        "b": "76200"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectLst": {
+        "tag": "effectLst",
+        "attrs": {},
+        "children": [
+          {
+            "tag": "outerShdw",
+            "attrs": {
+              "dist": "107315",
+              "dir": "2700000"
+            },
+            "children": [
+              {
+                "tag": "srgbClr",
+                "attrs": {
+                  "val": "C02040"
+                },
+                "children": [
+                  {
+                    "tag": "alpha",
+                    "attrs": {
+                      "val": "0"
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-frame-shadow-png-opacity100.odt",
+      "sha256": "842d002385eef8ade9e7227d50c62b49e624224d712449f7b0c3ce0541da9dc1",
+      "extent": {
+        "cx": "838200",
+        "cy": "381000"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "76200",
+        "b": "76200"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectLst": {
+        "tag": "effectLst",
+        "attrs": {},
+        "children": [
+          {
+            "tag": "outerShdw",
+            "attrs": {
+              "dist": "107315",
+              "dir": "2700000"
+            },
+            "children": [
+              {
+                "tag": "srgbClr",
+                "attrs": {
+                  "val": "C02040"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-frame-shadow-png-opacity25.odt",
+      "sha256": "e639a2f581a808ee1a0e89f6ad87b62c227be7afce50dc00e60e349f75a461e1",
+      "extent": {
+        "cx": "838200",
+        "cy": "381000"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "76200",
+        "b": "76200"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectLst": {
+        "tag": "effectLst",
+        "attrs": {},
+        "children": [
+          {
+            "tag": "outerShdw",
+            "attrs": {
+              "dist": "107315",
+              "dir": "2700000"
+            },
+            "children": [
+              {
+                "tag": "srgbClr",
+                "attrs": {
+                  "val": "C02040"
+                },
+                "children": [
+                  {
+                    "tag": "alpha",
+                    "attrs": {
+                      "val": "25000"
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-frame-shadow-png-opacity50.odt",
+      "sha256": "ec222e11ddbd0e99f55fda648bfc05a5be2d9a89192e3537e4d18c053312d364",
+      "extent": {
+        "cx": "838200",
+        "cy": "381000"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "76200",
+        "b": "76200"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectLst": {
+        "tag": "effectLst",
+        "attrs": {},
+        "children": [
+          {
+            "tag": "outerShdw",
+            "attrs": {
+              "dist": "107315",
+              "dir": "2700000"
+            },
+            "children": [
+              {
+                "tag": "srgbClr",
+                "attrs": {
+                  "val": "C02040"
+                },
+                "children": [
+                  {
+                    "tag": "alpha",
+                    "attrs": {
+                      "val": "49000"
+                    },
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-frame-shadow-png-se3.odt",
+      "sha256": "e974467a0067c90e3297a34d1fd6d323dc283bc07136276ff411287986da2f4b",
+      "extent": {
+        "cx": "876300",
+        "cy": "419100"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "38100",
+        "b": "38100"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectLst": {
+        "tag": "effectLst",
+        "attrs": {},
+        "children": [
+          {
+            "tag": "outerShdw",
+            "attrs": {
+              "dist": "53340",
+              "dir": "2700000"
+            },
+            "children": [
+              {
+                "tag": "srgbClr",
+                "attrs": {
+                  "val": "303030"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-frame-shadow-png-se6.odt",
+      "sha256": "cd2f4e6d46a4646ee4ebc48eca79ee5f1823c1674e793e8d983c9cdd92154c21",
+      "extent": {
+        "cx": "838200",
+        "cy": "381000"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "76200",
+        "b": "76200"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectLst": {
+        "tag": "effectLst",
+        "attrs": {},
+        "children": [
+          {
+            "tag": "outerShdw",
+            "attrs": {
+              "dist": "107315",
+              "dir": "2700000"
+            },
+            "children": [
+              {
+                "tag": "srgbClr",
+                "attrs": {
+                  "val": "303030"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-frame-shadow-png-sw3.odt",
+      "sha256": "145de3c4fddd564c6eccdba5547544066161d5f25cd6644082ad40be53874091",
+      "extent": {
+        "cx": "876300",
+        "cy": "419100"
+      },
+      "effectExtent": {
+        "l": "38100",
+        "t": "0",
+        "r": "0",
+        "b": "38100"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectLst": {
+        "tag": "effectLst",
+        "attrs": {},
+        "children": [
+          {
+            "tag": "outerShdw",
+            "attrs": {
+              "dist": "53340",
+              "dir": "8100000"
+            },
+            "children": [
+              {
+                "tag": "srgbClr",
+                "attrs": {
+                  "val": "303030"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "file": "odt-picture-frame-shadow-png-unequal.odt",
+      "sha256": "d018f7c92c8411778907b63d58a9e6ad4e3148c5b09ea98a70bbfabc269fc69d",
+      "extent": {
+        "cx": "857250",
+        "cy": "400050"
+      },
+      "effectExtent": {
+        "l": "0",
+        "t": "0",
+        "r": "57150",
+        "b": "57150"
+      },
+      "ext": {
+        "cx": "914400",
+        "cy": "457200"
+      },
+      "effectLst": {
+        "tag": "effectLst",
+        "attrs": {},
+        "children": [
+          {
+            "tag": "outerShdw",
+            "attrs": {
+              "dist": "80645",
+              "dir": "2700000"
+            },
+            "children": [
+              {
+                "tag": "srgbClr",
+                "attrs": {
+                  "val": "C02040"
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

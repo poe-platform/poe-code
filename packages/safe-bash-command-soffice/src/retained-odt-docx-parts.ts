@@ -187,9 +187,10 @@ export class OdtDocxParts {
     }
     const stylePosition = await this.imageStyles?.get(BigInt(start));
     let flipHorizontal = false;
+    let shadow: {width: number; direction: number; color: string; alpha: number} | undefined;
     const margins = [0, 0, 0, 0];
     if (stylePosition !== undefined) {
-      const bytes = await this.storage.read(Number(stylePosition), 72), view = new DataView(bytes.buffer, bytes.byteOffset, 72);
+      const bytes = await this.storage.read(Number(stylePosition), 104), view = new DataView(bytes.buffer, bytes.byteOffset, 104);
       flipHorizontal = view.getFloat64(0) === 1;
       for (let index = 0; index < 4; index++) {
         margins[index] = view.getFloat64((index + 1) * 8);
@@ -201,6 +202,7 @@ export class OdtDocxParts {
         }
       }
       if (crop?.every(value => value === 0)) crop = undefined;
+      if (view.getFloat64(80)) shadow = {width: view.getFloat64(72), direction: view.getFloat64(80), color: view.getFloat64(88).toString(16).padStart(6, "0").toUpperCase(), alpha: view.getFloat64(96)};
     }
     let rotation = 0;
     const transform = attributes.get("draw:transform");
@@ -215,10 +217,10 @@ export class OdtDocxParts {
     const key = new TextEncoder().encode(String(start));
     const span = await this.imageProperties?.outlines.get({position: await this.storage.append(key), size: key.length});
     const outline = span ? JSON.parse(new TextDecoder().decode(await this.storage.read(span.position, span.size))) as {width: number; color: string} : undefined;
-    return this.image(resource, placement.width, placement.height, undefined, attributes.get("draw:name"), title ? title + (description ? "\n" + description : "") : description, flipHorizontal, crop, rotation ? {rotation, margins} : undefined, await this.imageProperties?.monochrome.get(BigInt(start)) === 1n, await this.imageProperties?.grayscale.get(BigInt(start)) === 1n, await this.imageProperties?.watermark.get(BigInt(start)) === 1n, outline);
+    return this.image(resource, placement.width, placement.height, undefined, attributes.get("draw:name"), title ? title + (description ? "\n" + description : "") : description, flipHorizontal, crop, rotation ? {rotation, margins} : undefined, await this.imageProperties?.monochrome.get(BigInt(start)) === 1n, await this.imageProperties?.grayscale.get(BigInt(start)) === 1n, await this.imageProperties?.watermark.get(BigInt(start)) === 1n, outline, shadow);
   }
 
-  async image(resource: SofficeSnapshot, width: number, height: number, story?: "header" | "footer", sourceName?: string, description?: string, flipHorizontal = false, crop?: number[], transform?: {rotation: number; margins: number[]}, monochrome = false, grayscale = false, watermark = false, outline?: {width: number; color: string}): Promise<string> {
+  async image(resource: SofficeSnapshot, width: number, height: number, story?: "header" | "footer", sourceName?: string, description?: string, flipHorizontal = false, crop?: number[], transform?: {rotation: number; margins: number[]}, monochrome = false, grayscale = false, watermark = false, outline?: {width: number; color: string}, shadow?: {width: number; direction: number; color: string; alpha: number}): Promise<string> {
     const header = await this.storage.read(resource.position, Math.min(8, resource.size));
     const png = header.length === 8 && [137, 80, 78, 71, 13, 10, 26, 10].every((value, index) => header[index] === value);
     if (!png && !(header[0] === 255 && header[1] === 216 && header[2] === 255)) throw new Error("Unsupported ODT image format");
@@ -257,6 +259,15 @@ export class OdtDocxParts {
       effectExtent = `<wp:effectExtent l="${effects[0]}" t="${effects[1]}" r="${effects[2]}" b="${effects[3]}"/>`;
     }
     const id = ++this.count, cx = Math.round(width * 12700), cy = Math.round(height * 12700);
+    let extentX = cx, extentY = cy, shadowEffect = "";
+    if (shadow) {
+      const reserve = shadow.width * 635;
+      extentX -= reserve; extentY -= reserve;
+      const left = shadow.direction === 13500000 || shadow.direction === 8100000;
+      const top = shadow.direction === 13500000 || shadow.direction === 18900000;
+      effectExtent = `<wp:effectExtent l="${left ? reserve : 0}" t="${top ? reserve : 0}" r="${left ? 0 : reserve}" b="${top ? 0 : reserve}"/>`;
+      shadowEffect = `<a:effectLst><a:outerShdw dist="${Math.trunc(Math.SQRT2 * shadow.width) * 635}" dir="${shadow.direction}"><a:srgbClr val="${shadow.color}">${shadow.alpha === 100000 ? "" : `<a:alpha val="${shadow.alpha}"/>`}</a:srgbClr></a:outerShdw></a:effectLst>`;
+    }
     const name = escapeHtmlText(sourceName ?? `Image ${id}`);
     for (const [field, value] of [resource.position, resource.size, Number(png)].entries()) await this.records.set(BigInt(id * 3 + field), BigInt(value));
     if (story) {
@@ -265,7 +276,7 @@ export class OdtDocxParts {
       this.storyImages.set(story, images);
     }
     const alternative = description ? ` descr="${escapeHtmlText(description).replaceAll("\n", "&#10;").replaceAll("\r", "&#13;").replaceAll("\t", "&#9;")}"` : "";
-    return `<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/>${effectExtent}<wp:docPr id="${id}" name="${name}"${alternative}/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}"${alternative}/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="image${id}"${watermark ? '><a:lum bright="70000" contrast="-70000"/></a:blip>' : grayscale ? "><a:grayscl/></a:blip>" : monochrome ? '><a:biLevel thresh="50000"/></a:blip>' : watermark ? '><a:lum bright="70000" contrast="-70000"/></a:blip>' : "/>"}${sourceRect}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm${flipHorizontal ? ' flipH="1"' : ""}${transform ? ` rot="${transform.rotation * 6000}"` : ""}><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${outline ? `<a:ln w="${Math.round(outline.width * 12700)}"><a:solidFill><a:srgbClr val="${outline.color.toUpperCase()}"/></a:solidFill></a:ln>` : ""}</pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+    return `<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${extentX}" cy="${extentY}"/>${effectExtent}<wp:docPr id="${id}" name="${name}"${alternative}/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${id}" name="${name}"${alternative}/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="image${id}"${watermark ? '><a:lum bright="70000" contrast="-70000"/></a:blip>' : grayscale ? "><a:grayscl/></a:blip>" : monochrome ? '><a:biLevel thresh="50000"/></a:blip>' : watermark ? '><a:lum bright="70000" contrast="-70000"/></a:blip>' : "/>"}${sourceRect}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm${flipHorizontal ? ' flipH="1"' : ""}${transform ? ` rot="${transform.rotation * 6000}"` : ""}><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${outline ? `<a:ln w="${Math.round(outline.width * 12700)}"><a:solidFill><a:srgbClr val="${outline.color.toUpperCase()}"/></a:solidFill></a:ln>` : ""}${shadowEffect}</pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
   }
 
   async *parts(): AsyncGenerator<{ name: string; source: AsyncIterable<Uint8Array> }> {

@@ -44,5 +44,5 @@ export function encodeMp3(audio: MediaAudioData, writeXing = true, quality?: num
     data,
     skipSamples: index === 0 ? delay : 0,
     discardPadding: index === packets.length - 1 ? packets.length * frameSize - audio.channelData[0]!.length - delay : 0
-  })), writeXing);
+  })), writeXing, bitrate ?? (quality === undefined ? undefined : 0), budget);
 }

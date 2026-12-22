@@ -1799,19 +1799,31 @@ export function mp3Ast(): MediaAstPlugin {
         const genre = Number(tags.genre ?? NaN);
         trailer[127] = Number.isInteger(genre) && genre >= 0 && genre <= 255 ? genre : 255;
       }
-      if (options.audioCodec === "copy") {
-        if (codec !== "mp3") throw new Error(`Cannot copy ${codec} to MP3`);
-        const bytes = concatBytes([header, writeMp3Frames(track.samples, options.writeXing), trailer]);
+      const retained = budget.getStats().currentMemoryBytes;
+      try {
+        budget.allocateMemory(header.length + trailer.length);
+        let payload: Uint8Array;
+        if (options.audioCodec === "copy") {
+          if (codec !== "mp3") throw new Error(`Cannot copy ${codec} to MP3`);
+          payload = writeMp3Frames(track.samples, options.writeXing, options.audioBitrate, budget);
+        } else {
+          const audio = track.decodedAudio ?? (codec === "mp3" ? decodeMp3Track(track)
+            : codec === "aac" ? decodeAacTrack(doc, track)
+              : codec === "vorbis" ? decodeVorbisTrack(track) : undefined);
+          if (!audio) throw new Error(`Cannot decode ${codec} for MP3 encoding`);
+          payload = encodeMp3(audio, options.writeXing, options.audioQuality, budget, options.audioBitrate);
+        }
+        const size = header.length + payload.length + trailer.length;
+        budget.checkOutputBytes(size);
+        budget.allocateMemory(size);
+        const bytes = concatBytes([header, payload, trailer]);
+        budget.releaseMemory(size);
         budget.checkCpu();
         return bytes;
+      } catch (error) {
+        budget.releaseMemory(budget.getStats().currentMemoryBytes - retained);
+        throw error;
       }
-      const audio = track.decodedAudio ?? (codec === "mp3" ? decodeMp3Track(track)
-        : codec === "aac" ? decodeAacTrack(doc, track)
-          : codec === "vorbis" ? decodeVorbisTrack(track) : undefined);
-      if (!audio) throw new Error(`Cannot decode ${codec} for MP3 encoding`);
-      const bytes = concatBytes([header, encodeMp3(audio, options.writeXing, options.audioQuality, budget, options.audioBitrate), trailer]);
-      budget.checkCpu();
-      return bytes;
     },
     probe(bytes, options = {}) {
       const budget = options.budget ?? new MediaBudgetTracker(options.limits);

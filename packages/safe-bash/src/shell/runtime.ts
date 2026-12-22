@@ -10695,8 +10695,11 @@ export class Runtime {
         if (!isShellIdentifier(target)) throw new UsageError(`'${target}': not a valid identifier`);
         const suppliedName = target;
         target = this.referenceName(state, target);
-        if (state.readonlyVariables?.has(target)) {
-          await writeDiagnostic(context.stderr, `printf: ${target}: readonly variable\n`);
+        const resolved = variableTarget(target)!;
+        if (state.readonlyVariables?.has(resolved.name)) {
+          const binding = arrayStore(state)?.get(resolved.name);
+          if (resolved.subscript !== undefined && !binding?.associative) await this.arrayIndex(binding, { decimal: resolved.subscript, source: resolved.subscript }, state, context, requireArrays(state).owner, true, binding?.maximum ?? (state.variables[resolved.name] === undefined ? -1 : 0));
+          await writeDiagnostic(context.stderr, `printf: ${resolved.name}: readonly variable\n`);
           return;
         }
         if (protectedReadArrays.has(target)) return;
@@ -10728,15 +10731,17 @@ export class Runtime {
       let previous = assignments.get(name);
       const restoreTemporary = suppliedName !== name && previous && !previous.superseded;
       try {
-      const binding = arrayStore(state)?.get(name);
+      const resolved = variableTarget(name)!;
+      const binding = arrayStore(state)?.get(resolved.name);
       if (!binding?.associative && (index?.source === "@" || index?.source === "*")) {
         await this.diagnostic(context, `${destination}[${index.source}]: bad array subscript`);
         return 1;
       }
-      if (state.readonlyVariables?.has(name)) {
+      if (state.readonlyVariables?.has(resolved.name)) {
         // Bash evaluates indexed destinations even when the write is refused.
-        if (index && !binding?.associative) await this.arrayIndex(binding, index, state, context, requireArrays(state).owner, true, binding?.maximum ?? (state.variables[name] === undefined ? -1 : 0));
-        await writeDiagnostic(context.stderr, `printf: ${name}: readonly variable\n`);
+        const readonlyIndex = index ?? (resolved.subscript === undefined ? undefined : { decimal: resolved.subscript, source: resolved.subscript });
+        if (readonlyIndex && !binding?.associative) await this.arrayIndex(binding, readonlyIndex, state, context, requireArrays(state).owner, true, binding?.maximum ?? (state.variables[resolved.name] === undefined ? -1 : 0));
+        await writeDiagnostic(context.stderr, `printf: ${resolved.name}: readonly variable\n`);
         return 1;
       }
       // Shell-maintained arrays reject -v writes silently, unlike %n writes.

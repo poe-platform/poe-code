@@ -1,4 +1,5 @@
 import { openAmovie } from "./amovie.js";
+import { StageBenchmark } from "./benchmark-all.js";
 import { paceAudioInput } from "./input-pacing.js";
 import { parseMovie, repairMovieTimestamps } from "./movie.js";
 import { excludeColors } from "./noformat-colors.js";
@@ -12225,6 +12226,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
       let overwrite: boolean | undefined;
       let logLevel = 32;
       let logSeverity = false;
+      let benchmarkAll = false;
+      let stageBenchmark: StageBenchmark | undefined;
       let exitOnError = false;
       let autoConversionFilters = true;
       let maxErrorRate = Math.fround(2 / 3);
@@ -12555,6 +12558,8 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             overwrite = arg === "-y";
           } else if (arg === "-progress") {
             progressTarget = args[++i];
+          } else if (arg === "-benchmark_all" || arg === "-nobenchmark_all") {
+            benchmarkAll = arg === "-benchmark_all";
           } else if (arg === "-timelimit") {
             const value = args[++i];
             const seconds = Number(value);
@@ -15004,7 +15009,11 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 for (const [specifier, value] of input?.colorRanges ?? []) {
                   if (["", "v", "v:0", "0"].includes(specifier)) colorRange = value;
                 }
-                const doc = parseRawVideo(rawBytes, input?.videoSize, input?.pixelFormat, fpsHint ?? 25, budget, videoCodec !== "copy", decodeFrames, colorRange);
+                const benchmark = benchmarkAll && logLevel >= 32
+                  ? stageBenchmark ??= new StageBenchmark(budget, context) : undefined;
+                const doc = parseRawVideo(rawBytes, input?.videoSize, input?.pixelFormat, fpsHint ?? 25, budget, videoCodec !== "copy", decodeFrames, colorRange,
+                  benchmark ? () => benchmark.start(`decode_video ${input ? inputs.indexOf(input) : 0}:0`) : undefined);
+                await benchmark?.flush();
                 // Retain only the readonly source; each output owns its filter state.
                 // Its decoded pixels remain charged to this execution's memory budget.
                 if (rawInput) rawInput[rawMode] = doc;
@@ -25249,8 +25258,12 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
                 if (features.videoTranscode === false) throw new Error("Video transcoding is disabled by consumer feature configuration");
                 track = { ...track, decodedVideoFrames: await ensureDecodedFrames(track, workingDoc.timescale, budget, context.signal, maxVideoFrames) };
               }
+              const benchmark = benchmarkAll && logLevel >= 32
+                ? stageBenchmark ??= new StageBenchmark(budget, context) : undefined;
               const bytes = await serializeRawVideo(track, videoCodec, rawPixelFormat, budget, context.signal,
-                autoscale && (videoAutoscale.get(track.id) ?? true));
+                autoscale && (videoAutoscale.get(track.id) ?? true), true,
+                benchmark ? () => benchmark.start(`encode_video ${progressOutputIndex}.0`) : undefined);
+              await benchmark?.flush();
               if (firstOutput) progressSize = bytes.byteLength;
               context.signal?.throwIfAborted();
               await writeMediaOutput(context, outputTarget, bytes, budget);

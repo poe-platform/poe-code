@@ -20,7 +20,7 @@ const gray10Dither = [
   [56, 8, 52, 4, 59, 11, 55, 7]
 ];
 
-export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixelFormat: string | undefined, fps: number, budget: MediaBudgetTracker, decode = true, decodeFrames = Infinity, colorRange?: number): MediaDocument {
+export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixelFormat: string | undefined, fps: number, budget: MediaBudgetTracker, decode = true, decodeFrames = Infinity, colorRange?: number, benchmark?: () => () => void): MediaDocument {
   const dimensions = size?.split("x").map(Number) ?? [];
   const [width = 0, height = 0] = dimensions;
   if (dimensions.length !== 2 || !Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0) {
@@ -68,6 +68,7 @@ export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixel
       duration: 1, isKeyframe: true, sampleDescriptionIndex: 1 });
     // Stream copy retains the final short packet; decoding only emits complete frames.
     if (!decode || index >= decodeFrames || data.length !== frameBytes) continue;
+    const finishBenchmark = benchmark?.();
     budget.recordFrame(width, height);
     budget.allocateMemory(width * height * 4);
     if (semiplanar) {
@@ -190,6 +191,7 @@ export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixel
     frames.push(frame);
     if (packed422) packedVideoPackets.set(frame.native!, { pixels: samples[index]!.data, format: pixelFormat! });
     if (pixelFormat === "gbrp" || gray) rawVideoPackets.set(frame, { pixels: data, format: gray ? "gray" : "gbrp" });
+    finishBenchmark?.();
   }
   return {
     containerFormat: "rawvideo", timescale, duration: count, durationSeconds: count / timescale,
@@ -203,10 +205,11 @@ export function parseRawVideo(bytes: Uint8Array, size: string | undefined, pixel
   };
 }
 
-export async function serializeRawVideo(track: MediaTrack, codec: string | undefined, pixelFormat: string | undefined, budget: MediaBudgetTracker, signal?: AbortSignal, autoscale = true, output = true): Promise<Uint8Array> {
+export async function serializeRawVideo(track: MediaTrack, codec: string | undefined, pixelFormat: string | undefined, budget: MediaBudgetTracker, signal?: AbortSignal, autoscale = true, output = true, benchmark?: () => () => void): Promise<Uint8Array> {
   if (codec !== undefined && codec !== "copy" && codec !== "rawvideo") throw new Error(`Unsupported rawvideo encoder '${codec}'`);
   const chunks: Uint8Array[] = [];
   let size = 0, reserved = 0;
+  let finishBenchmark: (() => void) | undefined;
   const checkSize = (bytes: number) => {
     if (output) budget.checkOutputBytes(bytes);
     else if (bytes > reserved) {
@@ -220,6 +223,8 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
     checkSize(size);
     budget.checkCpu();
     chunks.push(bytes);
+    finishBenchmark?.();
+    finishBenchmark = undefined;
   };
   if (codec === "copy") {
     for (const [index, sample] of track.samples.entries()) {
@@ -243,6 +248,7 @@ export async function serializeRawVideo(track: MediaTrack, codec: string | undef
         }
         frame = { ...frame, width: first.width, height: first.height, data };
       }
+      finishBenchmark = benchmark?.();
       if (format === "yuvj444p" || format === "yuvj422p") {
         const planeSize = frame.width * frame.height;
         const hsub = format === "yuvj422p" ? 2 : 1;

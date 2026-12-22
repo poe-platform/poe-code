@@ -6852,6 +6852,9 @@ async function applyVideoFilterChain(
       if (named.alpha !== undefined && !["0", "1", "true", "false", "yes", "no", "on", "off"].includes(named.alpha.toLowerCase())) {
         throw new Error(`${name}: invalid alpha boolean`);
       }
+      if (named.wrap_unicode !== undefined) {
+        parseFilterBoolean(named.wrap_unicode, "subtitles: invalid wrap_unicode boolean");
+      }
       const filename = named.filename ?? named.f;
       if (!filename) throw new Error(`${name}: filename is required`);
       const originalSize = named.original_size?.split("x").map(Number);
@@ -24975,6 +24978,7 @@ export function createFfmpegCommand(options: FfmpegCommandsOptions = {}): Comman
             if (msg === "untile: input dimensions must be multiples of the layout") return { exitCode: 234 };
             if (msg === "tile: unknown option enable") return { exitCode: 176 };
             if (msg.startsWith("tile: unknown option ")) return { exitCode: 8 };
+            if (msg === "subtitles: invalid wrap_unicode boolean") return { exitCode: 234 };
             if (msg.startsWith("tile:")) return { exitCode: err instanceof RangeError ? 222 : 234 };
             if (msg.startsWith("crop: generic option")) return { exitCode: err instanceof RangeError ? 222 : 234 };
             if (msg === "crop: timeline is unsupported") return { exitCode: 176 };

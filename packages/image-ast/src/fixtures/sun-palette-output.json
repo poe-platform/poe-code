@@ -1,0 +1,26 @@
+{
+  "case": {
+    "name": "write/palette/8/retained",
+    "mode": "retained",
+    "args": [
+      "/in.pam",
+      "-type",
+      "Palette",
+      "/out.sun"
+    ],
+    "files": {
+      "/in.pam": "50370a574944544820380a48454947485420320a444550544820330a4d415856414c203235350a5455504c54595045205247420a454e444844520af0111ef0111ef0111e2dbc802dbc802dbc803c2dd33c2dd3f0111e2dbc803c2dd303807ff0111e2dbc803c2dd303807f"
+    }
+  },
+  "native": [
+    0,
+    "59a66a950000000800000002000000080000001000000001000000010000000cf0033c2d11802dbc1e7fd38000000003030302020003020100030201",
+    ""
+  ],
+  "expectedRGBA": "f0111efff0111efff0111eff2dbc80ff2dbc80ff2dbc80ff3c2dd3ff3c2dd3fff0111eff2dbc80ff3c2dd3ff03807ffff0111eff2dbc80ff3c2dd3ff03807fff",
+  "ffmpegRead": [
+    0,
+    "f0111efff0111efff0111eff2dbc80ff2dbc80ff2dbc80ff3c2dd3ff3c2dd3fff0111eff2dbc80ff3c2dd3ff03807ffff0111eff2dbc80ff3c2dd3ff03807fff",
+    ""
+  ]
+}

@@ -42,7 +42,7 @@ Lossy WebP accepts `partitionLimit` (0–100, default 0) to reduce 4×4 predicti
 
 WPG level-1 inputs support 1-, 2-, 4-, and 8-bit indexed bitmaps and 24-bit RGB, including repeated rows and page selection with `{ page }`. Metadata reads skip palettes and pixels. Encrypted, level-2, and rotated bitmaps are unsupported.
 PCX inputs support 1-bit monochrome, four 1-bit indexed planes with a 16-color header palette, and 8-bit RGB or RGBA planes. PCX output preserves page offsets without resizing the raster, clamps negative offsets to zero, and rejects bounds beyond the format's 16-bit coordinates. DCX inputs support multiple PCX pages; select a page with `{ page }`. Metadata inspection reads only the directory and selected page header.
-Sun raster output preserves alpha as 32-bit ARGB, including RGB under transparent pixels; images without alpha use packed monochrome or 24-bit RGB with aligned rows.
+Sun raster output preserves alpha as 32-bit ARGB, including RGB under transparent pixels; images without alpha use packed monochrome, 8-bit indexed color for palette images, or 24-bit RGB with aligned rows.
 VIPS inputs support uncoded unsigned 8-bit and 16-bit grayscale, grayscale/alpha, sRGB, and RGBA samples in either byte order. Retained decoding reads bounded chunks and reserves decoded storage before reading pixels.
 Sun raster inputs support uncompressed 8-bit indexed color with a component palette, 24-bit BGR or RGB, and 32-bit ARGB. Indexed inputs retain palette metadata; retained decoding reads bounded chunks and skips word-alignment padding.
 

@@ -436,7 +436,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           if (option === "--help-format") {
             const name = separator < 0 ? args[++index] : arg.slice(separator + 1);
             if (!name) throw new Error("Missing --help-format name");
-            if (name !== "wav") throw new Error("Format help is available only for wav");
+            if (name.toLowerCase() !== "wav") throw new Error("Format help is available only for wav");
             const bytes = new TextEncoder().encode(
               "Format: wav\nDescription: Microsoft WAV (RIFF WAVE)\nReads: yes\nWrites: yes\nSupported PCM encodings:\n  8-bit unsigned integer PCM\n  16-, 24-, 32-bit signed integer PCM\n  32-, 64-bit floating-point PCM\n"
             );

@@ -23,10 +23,15 @@ async function fixture(args: string[]) {
   return { fs, samples, bytes, stdout, stderr, accessInput, context };
 }
 
-// SoX 14.4.2 sox.c format help describes read/write support without opening audio.
+// Recorded SoX 14.4.2 controls resolve wav and WAV to the same format help
+// with either argument spelling. Keep this implementation's supported PCM subset.
 it.each([
   ["--help-format", "wav"],
   ["--help-format=wav"],
+  ["--help-format", "WAV"],
+  ["--help-format=WAV"],
+  ["--help-format", "WaV"],
+  ["--help-format=WaV"],
   ["--help-format", "wav", "in.wav", "out.wav"],
   ["-q", "--help-format", "wav"],
   ["in.wav", "--help-format", "wav", "out.wav"]
@@ -44,7 +49,8 @@ it.each([
 it.each([
   { args: ["--help-format"], error: "Missing --help-format name" },
   { args: ["--help-format="], error: "Missing --help-format name" },
-  { args: ["--help-format", "unknown"], error: "Format help is available only for wav" }
+  { args: ["--help-format", "unknown"], error: "Format help is available only for wav" },
+  { args: ["--help-format=UNKNOWN"], error: "Format help is available only for wav" }
 ])("diagnoses unsupported or missing format names ($args)", async ({ args, error }) => {
   const { stdout, stderr, accessInput, context } = await fixture(args);
   expect(await createSoxCommand().execute(context)).toEqual({ exitCode: 1 });
@@ -54,7 +60,7 @@ it.each([
 });
 
 it("bounds help output before writing", async () => {
-  const { stdout, stderr, accessInput, context } = await fixture(["--help-format", "wav"]);
+  const { stdout, stderr, accessInput, context } = await fixture(["--help-format", "WAV"]);
   expect(await createSoxCommand({ limits: { maxOutputBytes: 1 } }).execute(context)).toEqual({ exitCode: 1 });
   expect(Buffer.concat(stderr.mock.calls.map(([chunk]) => chunk)).toString()).toContain("Output byte limit exceeded");
   expect(stdout).not.toHaveBeenCalled();
@@ -62,7 +68,7 @@ it("bounds help output before writing", async () => {
 });
 
 it("cancels blocked format help without waiting for stdout", async () => {
-  const { stdout, stderr, accessInput, context } = await fixture(["--help-format", "wav"]);
+  const { stdout, stderr, accessInput, context } = await fixture(["--help-format=WaV"]);
   const controller = new AbortController();
   const reason = new Error("stop format help");
   let release!: () => void;

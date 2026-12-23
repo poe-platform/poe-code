@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { createExiftoolCommand, editJpeg, inspectJpeg } from "./index.js";
+import { createExiftoolCommand, editJpeg, inspectJpeg, type ExiftoolCommandOptions } from "./index.js";
+import { evalSyncExiftool } from "./command.js";
 import { editTiff, inspectTiff } from "./tiff.js";
 import recording from "./fixtures/focal-length-write.json" with { type: "json" };
 
@@ -27,7 +28,7 @@ for (const recorded of recording.cases) {
       const output = await readFuseFile(fs, "/image.jpg");
       if (recorded.unchanged) {
         assert.deepEqual(output, input);
-        assert.equal(await fs.exists("/image.jpg_original"), false);
+        await assert.rejects(readFuseFile(fs, "/image.jpg_original"), { code: "ENOENT" });
       } else assert.deepEqual(await readFuseFile(fs, "/image.jpg_original"), input);
       const tags = new Map(inspectJpeg(output, options).tags.map(tag => [tag.name, tag.value]));
       for (const [name, value] of Object.entries(recorded.tags)) assert.equal(tags.get(name), String(value), name);
@@ -62,7 +63,49 @@ test("FocalLength units stay disabled in numeric CLI modes and shifts", async ()
         command: "exiftool", args: [...args, "image.jpg"], fs, cwd: "/", env: {}, signal: options.signal,
         stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
       });
-      assert.equal(result.exitCode, 1);
+      assert.equal(result.exitCode, args[0] === "-FocalLength+=2 mm" ? 1 : 0);
+      assert.deepEqual(await readFuseFile(fs, "/image.jpg"), input);
+      await assert.rejects(readFuseFile(fs, "/image.jpg_original"), { code: "ENOENT" });
+    } finally { await fs.destroy(); }
+  }
+});
+
+test("invalid numeric FocalLength writes preserve other assignments and quiet levels", async () => {
+  const recorded = recording.cases.find(entry => entry.unchanged)!;
+  for (const quiet of [0, 1, 2]) {
+    const fs = createMemoryFuseFileSystem();
+    try {
+      await writeFuseFile(fs, "/image.jpg", input);
+      let stdout = "", stderr = "";
+      const args = [...Array<string>(quiet).fill("-q"), recorded.args[0]!, "-Artist=Updated", "image.jpg"];
+      const result = await createExiftoolCommand().execute({
+        command: "exiftool", args, fs, cwd: "/", env: {}, signal: options.signal,
+        stdin: (async function* () {})(),
+        stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+        stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+      });
+      assert.equal(result.exitCode, 0);
+      assert.equal(stdout, quiet ? "" : "    1 image files updated\n");
+      assert.equal(stderr, quiet < 2 ? recorded.stderr : "");
+      const tags = new Map(inspectJpeg(await readFuseFile(fs, "/image.jpg"), options).tags.map(tag => [tag.name, tag.value]));
+      assert.equal(tags.get("Artist"), "Updated");
+      assert.equal(tags.get("FocalLength"), "50");
+      assert.deepEqual(await readFuseFile(fs, "/image.jpg_original"), input);
+      assert.equal(evalSyncExiftool(undefined, args, () => input, () => assert.fail("sync fallback must precede writes")), undefined);
+    } finally { await fs.destroy(); }
+  }
+});
+
+test("invalid numeric FocalLength writes retain command budgets", async () => {
+  for (const limit of ["maxInputBytes", "maxRetainedBytes", "maxOutputBytes", "maxWork"] as const) {
+    const fs = createMemoryFuseFileSystem();
+    try {
+      await writeFuseFile(fs, "/image.jpg", input);
+      const commandOptions: ExiftoolCommandOptions = { limits: { [limit]: 1 } };
+      await assert.rejects(async () => createExiftoolCommand(commandOptions).execute({
+        command: "exiftool", args: ["-FocalLength#=35 mm", "image.jpg"], fs, cwd: "/", env: {}, signal: options.signal,
+        stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} },
+      }), /budget exceeded/);
       assert.deepEqual(await readFuseFile(fs, "/image.jpg"), input);
       await assert.rejects(readFuseFile(fs, "/image.jpg_original"), { code: "ENOENT" });
     } finally { await fs.destroy(); }

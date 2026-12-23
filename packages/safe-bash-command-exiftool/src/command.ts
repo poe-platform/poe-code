@@ -107,8 +107,9 @@ const jpegPrintConversions: Readonly<Record<string, Readonly<Record<string, stri
   },
   ResolutionUnit: { "1": "None", "2": "inches", "3": "cm" }
 };
-function convertWriteAssignments(invocation: Invocation, resources: Resources): string[] {
+function convertWriteAssignments(invocation: Invocation, resources: Resources): { warnings: string[]; invalidNumeric: boolean } {
   const warnings: string[] = [];
+  let invalidNumeric = false;
   for (let index = 0; index < invocation.assignments.length; index++) {
     const assignment = invocation.assignments[index]!;
     let value = assignment.value;
@@ -116,7 +117,6 @@ function convertWriteAssignments(invocation: Invocation, resources: Resources): 
     if (invocation.escape) value = unescapeValue(value, invocation.escape, resources);
     if (value !== assignment.value || invocation.numeric) invocation.assignments[index] = { ...assignment, value, numeric: invocation.numeric || assignment.numeric === true };
   }
-  if (invocation.numeric) return warnings;
   resources.admit("work", invocation.assignments.length * 1024);
   resources.admit("retained", invocation.assignments.length * 1024);
   let accepted = 0;
@@ -124,6 +124,14 @@ function convertWriteAssignments(invocation: Invocation, resources: Resources): 
   for (const assignment of invocation.assignments) {
     for (const source of invocation.sources) if (source.after === originalIndex) source.after = accepted;
     originalIndex++;
+    if (assignment.name === "FocalLength" && assignment.numeric && assignment.operation === "set" && assignment.value !== "") {
+      resources.admit("work", assignment.value.length);
+      if (!isNumericShift(assignment.value)) {
+        warnings.push("Not a floating point number for ExifIFD:FocalLength");
+        invalidNumeric = true;
+        continue;
+      }
+    }
     const conversions = jpegPrintConversions[assignment.name];
     if (!conversions || assignment.numeric || assignment.value === "" || assignment.operation !== "set") {
       invocation.assignments[accepted++] = assignment;
@@ -135,12 +143,12 @@ function convertWriteAssignments(invocation: Invocation, resources: Resources): 
     const converted = Object.entries(conversions).find(([, label]) => label.toLowerCase() === value);
     if (converted) invocation.assignments[accepted++] = { ...assignment, value: converted[0] };
     else {
-      warnings.push(assignment.name);
+      warnings.push("Can't convert IFD0:" + assignment.name + " (not in PrintConv)");
     }
   }
   for (const source of invocation.sources) if (source.after === originalIndex) source.after = accepted;
   invocation.assignments.length = accepted;
-  return warnings;
+  return { warnings, invalidNumeric };
 }
 function printConverted(tags: readonly MetadataTag[], invocation: Invocation, resources: Resources): readonly MetadataTag[] {
   if ((invocation.numeric || invocation.binary) && !invocation.escape && invocation.separator === undefined) return tags;
@@ -348,9 +356,9 @@ Limits:
         filterExtensions(invocation, resources);
         sortFiles(invocation, resources);
         latinOutput = invocation.latin && !invocation.json && !invocation.xml;
-        const warnings = convertWriteAssignments(invocation, resources);
-        if (invocation.quiet < 2) for (const name of warnings) await output("Warning: Can't convert IFD0:" + name + " (not in PrintConv)\n", true);
-        if (warnings.length && !invocation.assignments.length && !invocation.sources.length) {
+        const { warnings, invalidNumeric } = convertWriteAssignments(invocation, resources);
+        if (invocation.quiet < 2) for (const warning of warnings) await output("Warning: " + warning + "\n", true);
+        if (warnings.length && !invalidNumeric && !invocation.assignments.length && !invocation.sources.length) {
           if (!invocation.quiet) await output("Nothing to do.\n", true);
           return await finish(1);
         }
@@ -405,7 +413,7 @@ Limits:
         };
         const imports = new Map<string, ReturnType<typeof importRecords>>();
         const importing = invocation.sources.some(source => source.format !== "copy");
-        const writing = invocation.assignments.length > 0 || invocation.sources.length > 0 || invocation.destination !== undefined;
+        const writing = invalidNumeric || invocation.assignments.length > 0 || invocation.sources.length > 0 || invocation.destination !== undefined;
         const binaryOutput = writing && (invocation.files.includes("-") || invocation.destination === "-");
         let errors = 0, updated = 0, created = 0, copied = 0, directories = 0, unchanged = 0, read = 0;
         for (const file of invocation.files) {
@@ -680,7 +688,7 @@ export function evalSyncExiftool(
       }
       return output;
     }
-    if (convertWriteAssignments(invocation, resources).length) return undefined;
+    if (convertWriteAssignments(invocation, resources).warnings.length) return undefined;
     const writing = invocation.assignments.length > 0 || invocation.sources.length > 0;
     // This shortcut returns Unicode strings; Latin1 requires the byte-capable path.
     if ((invocation.latin && !invocation.json && !invocation.xml) || invocation.binary) {

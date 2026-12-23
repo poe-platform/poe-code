@@ -7,6 +7,7 @@ const rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const dc = "http://purl.org/dc/elements/1.1/";
 const xmp = "http://ns.adobe.com/xap/1.0/";
 const pdf = "http://ns.adobe.com/pdf/1.3/";
+const iptcCore = "http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/";
 export const xmpWriteTags: Readonly<Record<string, readonly [string, string, string?]>> = {
   Title: [dc, "title", "Alt"], Description: [dc, "description", "Alt"],
   Creator: [dc, "creator", "Seq"], Subject: [dc, "subject", "Bag"],
@@ -57,12 +58,14 @@ function readXmp(root: XmlElement, resources: Resources): MetadataTag[] {
     ["http://ns.adobe.com/xap/1.0/rights/", new Map(["Marked", "WebStatement", "UsageTerms"].map(name => [name, name]))],
     ["http://ns.adobe.com/tiff/1.0/", new Map(Object.values(exifTags).map(name => [name, name]))],
     ["http://ns.adobe.com/exif/1.0/", new Map([...Object.values(exifTags), ...Object.values(gpsTags)].map(name => [name, name]))],
+    [iptcCore, new Map([["CreatorContactInfo.CiAdrCity", "CreatorCity"], ["CreatorContactInfo.CiAdrCtry", "CreatorCountry"]])],
   ]);
   const groups: Readonly<Record<string, string>> = {
     "http://ns.adobe.com/pdf/1.3/": "XMP-pdf", "http://ns.adobe.com/xap/1.0/": "XMP-xmp",
     "http://purl.org/dc/elements/1.1/": "XMP-dc", "http://ns.adobe.com/photoshop/1.0/": "XMP-photoshop",
     "http://ns.adobe.com/xap/1.0/rights/": "XMP-xmpRights", "http://ns.adobe.com/tiff/1.0/": "XMP-tiff",
     "http://ns.adobe.com/exif/1.0/": "XMP-exif",
+    [iptcCore]: "XMP-iptcCore",
   };
   const admitProperty = (namespace: string, name: string, value: string, listValues?: readonly string[], language?: string): void => {
     const baseTag = properties.get(namespace)?.get(name);
@@ -85,6 +88,19 @@ function readXmp(root: XmlElement, resources: Resources): MetadataTag[] {
         if (description.namespace !== rdf || description.localName !== "Description") continue;
         for (const attribute of description.attributes) admitProperty(attribute.namespace, attribute.localName, attribute.value);
         for (const property of description.children) {
+          if (property.namespace === iptcCore && property.localName === "CreatorContactInfo") {
+            const nested = property.children[0];
+            const contact = nested?.namespace === rdf && nested.localName === "Description" ? nested : property;
+            for (const attribute of contact.attributes) {
+              resources.admit("work", 1);
+              if (attribute.namespace === iptcCore) admitProperty(iptcCore, "CreatorContactInfo." + attribute.localName, attribute.value);
+            }
+            for (const field of contact.children) {
+              resources.admit("work", 1);
+              if (field.namespace === iptcCore && !field.children.length) admitProperty(iptcCore, "CreatorContactInfo." + field.localName, field.text);
+            }
+            continue;
+          }
           if (!property.children.length) {
             admitProperty(property.namespace, property.localName, property.text);
           } else {

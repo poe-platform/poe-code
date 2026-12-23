@@ -7215,8 +7215,8 @@ export function runSofficeCliSync(
           const attribute = (name: string) => element.attributes.find(attr => attr.localName === name)?.value;
           if (element.localName === "instrText") { fields.addInstruction(element.text); continue; }
           const field = element.localName === "fldSimple" ? docxBodyField(attribute("instr") ?? "") : fields.marker(attribute("fldCharType"));
-          const name = fields.document?.name === "word-count" ? "NUMWORDS" : field;
-          if (name === "NUMWORDS" || name === "NUMPAGES" || name === "PAGE" && parsed.convertSpec.split(":")[1] === "Text (encoded)") return {exitCode: 1, stdout: "", stderr: `Error: DOCX ${name} text conversion requires the asynchronous runSofficeCli API\n`};
+          const name = fields.document?.name === "word-count" ? "NUMWORDS" : fields.document?.name === "character-count" ? "NUMCHARS" : field;
+          if (name === "NUMWORDS" || name === "NUMCHARS" || name === "NUMPAGES" || name === "PAGE" && parsed.convertSpec.split(":")[1] === "Text (encoded)") return {exitCode: 1, stdout: "", stderr: `Error: DOCX ${name} text conversion requires the asynchronous runSofficeCli API\n`};
         }
       } catch { /* The normal conversion reports invalid input. */ }
     }

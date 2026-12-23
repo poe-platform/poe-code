@@ -120,11 +120,11 @@ it("keeps unknown, unsupported and oversized fields opaque", async () => {
   assert.deepEqual(paragraphs, ["77".repeat(instructions.length * 2)]);
 });
 
-it("leaves NUMCHARS caches unchanged in the separate PDF, RTF and TXT routes", async () => {
+it("leaves NUMCHARS caches unchanged in the separate PDF and RTF routes", async () => {
   const {PdfDocument} = await import("@poe-code/pdf-ast");
   const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-numchars/complex.docx", import.meta.url)));
   const files = new Map<string, Uint8Array>([["/input.docx", input]]);
-  for (const format of ["pdf", "rtf", "txt"]) {
+  for (const format of ["pdf", "rtf"]) {
     const result = await runSofficeCli(["--convert-to", format, "/input.docx"], files);
     assert.equal(result.exitCode, 0, result.stderr);
     const output = files.get(`/input.${format}`)!;

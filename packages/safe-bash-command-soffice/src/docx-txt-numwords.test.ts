@@ -69,7 +69,7 @@ function document(body: string) {
 for (const complex of [false, true]) it(`expands independent NUMWORDS once and preserves literal and page fields (${complex})`, async () => {
   const body = run("Before ") + field(" numwords ", run("stale ") + run("77"), complex)
     + field("NUMWORDS", "", complex) + run(" After|")
-    + ["NUMCHARS", "UNKNOWN", "NUMWORDS EXTRA", "NUMWORDS \\* ROMAN", "NUMWORDS".padEnd(257)]
+    + ["NUMCHARS EXTRA", "UNKNOWN", "NUMWORDS EXTRA", "NUMWORDS \\* ROMAN", "NUMWORDS".padEnd(257)]
       .map(instruction => field(instruction, run("77|"), complex)).join("")
     + field("NUMWORDS".padEnd(256), run("77"), complex) + run("|")
     + field("PAGE", run("77"), complex) + run("|") + field("NUMPAGES", run("77"), complex);

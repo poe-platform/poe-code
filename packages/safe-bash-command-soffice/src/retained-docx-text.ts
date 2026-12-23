@@ -841,7 +841,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             simpleDocument = previous;
             continue;
           }
-          const userVariable = documentBlocks?.preserveTextCase || pdf || plainText ? docxPropertyInstruction(instruction, "DOCVARIABLE") : undefined;
+          const userVariable = documentBlocks || pdf || plainText ? docxPropertyInstruction(instruction, "DOCVARIABLE") : undefined;
           if (userVariable !== undefined && (!resolvedUserVariables || await resolvedUserVariables.get(await literal(userVariable.toLowerCase())))) {
             const previous = simpleDocument;
             simpleDocument = {name: "user-field-get", id: run.first, fixed: false, variable: userVariable};
@@ -1144,7 +1144,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (type === "separate" && plainText && fields.autoNumber()) fields.suppress = true;
         if (type === "separate" && plainText && fields.dropdown !== undefined) fields.suppress = true;
-        if (type === "separate" && (documentBlocks?.preserveTextCase || pdf || plainText) && fields.userVariable &&
+        if (type === "separate" && (documentBlocks || pdf || plainText) && fields.userVariable &&
           (!resolvedUserVariables || await resolvedUserVariables.get(await literal(fields.userVariable.variable.toLowerCase())))) fields.document = fields.userVariable;
         if (type === "separate" && fields.customProperty && documentBlocks) {
           const {property, id, fixed} = fields.customProperty;
@@ -1163,7 +1163,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           customPdfStyles = undefined;
         }
-        if (type === "end" && (previous?.fixed || previous?.name === "word-count" || previous?.name === "character-count" || previous?.name === "bibliography-mark" || previous?.name === "conditional-text" || previous?.name === "database-display" || previous?.name === "style-ref" || previous?.name === "text-input" || previous?.name === "variable-input" || previous?.name === "sequence" || previous?.name === "user-defined" || previous?.name === "table-formula" || previous?.name === "variable-set" || previous?.name === "variable-get" || previous?.name === "user-field-get" || previous?.name === "bookmark-ref" || previous?.name === "bookmark-page") && !fields.document && (documentBlocks?.preserveTextCase || (previous.name === "bookmark-ref" || previous.name === "bookmark-page") && !pdf || previous.name === "character-count" && retainCharacterCount)) fieldEnd = previous;
+        if (type === "end" && (previous?.fixed || previous?.name === "word-count" || previous?.name === "character-count" || previous?.name === "bibliography-mark" || previous?.name === "conditional-text" || previous?.name === "database-display" || previous?.name === "style-ref" || previous?.name === "text-input" || previous?.name === "variable-input" || previous?.name === "sequence" || previous?.name === "user-defined" || previous?.name === "table-formula" || previous?.name === "variable-set" || previous?.name === "variable-get" || previous?.name === "user-field-get" || previous?.name === "bookmark-ref" || previous?.name === "bookmark-page") && !fields.document && (documentBlocks?.preserveTextCase || (previous.name === "bookmark-ref" || previous.name === "bookmark-page" || previous.name === "user-field-get") && !pdf || previous.name === "character-count" && retainCharacterCount)) fieldEnd = previous;
         if (type === "end" && plainText && previous?.name === "user-field-get" && !fields.document) fieldEnd = previous;
         if (type === "end" && pdf && (previous?.name === "bookmark-page" || previous?.name === "bookmark-ref" || previous?.name === "character-count" || previous?.name === "word-count" || previous?.name === "variable-get" || previous?.name === "user-field-get" || previous?.name === "variable-set" || previous?.name === "variable-input") && !fields.document) fieldEnd = previous;
         if (type === "end" && (previous?.name === "section-pages" || previous?.name === "style-ref" || previous?.name === "form-text" || previous?.name === "section" || previous?.name === "noteref" || previous?.name === "text-input") && !fields.document && documentBlocks) { fieldEnd = previous; formText = true; }

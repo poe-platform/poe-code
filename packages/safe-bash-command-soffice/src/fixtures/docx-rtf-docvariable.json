@@ -1,0 +1,50 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "cases": [
+    {
+      "id": "body-complex-case-variant",
+      "outputSHA256": "f588aa23bf124decf210443404e5bde90847a0d0a4abb799befa9544a2e001ea",
+      "fields": [
+        "{\\field\\fldlock{\\*\\fldinst  DOCVARIABLE projectlabel }{\\fldrslt Approved plan}}"
+      ],
+      "declarations": [
+        "{\\*\\docvar {projectlabel}{Approved plan}}",
+        "{\\*\\docvar {UnusedLabel}{Keep this value}}"
+      ]
+    },
+    {
+      "id": "body-complex-matched",
+      "outputSHA256": "d6f3f1b1fdf14aa6f678fd3e234bae8b850fb3fd39d1f30d62b7b93bd2129676",
+      "fields": [
+        "{\\field\\fldlock{\\*\\fldinst  DOCVARIABLE ProjectLabel }{\\fldrslt Approved plan}}"
+      ],
+      "declarations": [
+        "{\\*\\docvar {ProjectLabel}{Approved plan}}",
+        "{\\*\\docvar {UnusedLabel}{Keep this value}}"
+      ]
+    },
+    {
+      "id": "body-simple-matched",
+      "outputSHA256": "d6f3f1b1fdf14aa6f678fd3e234bae8b850fb3fd39d1f30d62b7b93bd2129676",
+      "fields": [
+        "{\\field\\fldlock{\\*\\fldinst  DOCVARIABLE ProjectLabel }{\\fldrslt Approved plan}}"
+      ],
+      "declarations": [
+        "{\\*\\docvar {ProjectLabel}{Approved plan}}",
+        "{\\*\\docvar {UnusedLabel}{Keep this value}}"
+      ]
+    },
+    {
+      "id": "body-simple-missing",
+      "outputSHA256": "78b0d95ad00a51d0b5d200863020fbb81842ce3791cd69546ff75889da1626d3",
+      "fields": [
+        "{\\field\\fldlock{\\*\\fldinst  DOCVARIABLE Missing }{\\fldrslt Old variable}}"
+      ],
+      "declarations": [
+        "{\\*\\docvar {Missing}{Old variable}}",
+        "{\\*\\docvar {ProjectLabel}{Approved plan}}",
+        "{\\*\\docvar {UnusedLabel}{Keep this value}}"
+      ]
+    }
+  ]
+}

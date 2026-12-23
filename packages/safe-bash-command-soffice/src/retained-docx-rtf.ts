@@ -13,6 +13,7 @@ import { docxCustomProperties } from "./retained-docx-custom-properties.js";
 import { retainDocxText } from "./retained-docx-text.js";
 import { RetainedSpans } from "./retained-spans.js";
 import { SpanMap } from "./retained-office-xml.js";
+import { retainLower } from "./retained-lower.js";
 import type { RetainedTextBlocks } from "./retained-blocks.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
@@ -26,7 +27,21 @@ function sequenceInstruction(name: string, numberFormat: string | undefined): st
 export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, maxOutputBytes: number): Promise<SofficeSnapshot> {
   const { signal } = context, document = new RetainedOfficeBlocks(storage, signal);
   await retainDocxText(storage, source, context, "\n", undefined, document);
-  const snapshot = document.snapshot(), output = new RetainedSpans(storage, signal), encoder = new TextEncoder();
+  const snapshot = document.snapshot(), encoder = new TextEncoder();
+  let output = new RetainedSpans(storage, signal);
+  const variables = document.docxVariables ?? {values: new IntegerTable(storage), count: 0};
+  const variableValues = new SpanMap(storage, signal), variableNames = new SpanMap(storage, signal);
+  async function* read(span: SofficeSnapshot) {
+    for (let offset = 0; offset < span.size; offset += 16384) {
+      await yieldTurn(signal);
+      yield new Uint8Array(await storage.read(span.position + offset, Math.min(16384, span.size - offset)));
+    }
+  }
+  for (let index = 0; index < variables.count; index++) {
+    const name = {position: Number(await variables.values.get(BigInt(index * 4))), size: Number(await variables.values.get(BigInt(index * 4 + 1)))};
+    const value = {position: Number(await variables.values.get(BigInt(index * 4 + 2))), size: Number(await variables.values.get(BigInt(index * 4 + 3)))};
+    await variableValues.set(await retainLower(storage, read(name), signal), value);
+  }
   // DOCX defaults to 11pt (10pt with an empty rPrDefault); RTF plain resets to 12pt.
   const defaultSize = document.defaultFont?.size ?? 11;
   const fonts = new SpanMap(storage, signal), names = new IntegerTable(storage);
@@ -134,25 +149,24 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     }
     if (started) await append("}");
   }
-  if (document.docxVariables) {
-    const {values, count} = document.docxVariables;
+  const header = await output.finish();
+  output = new RetainedSpans(storage, signal);
+  const declarations = async () => {
+    const {values, count} = variables;
     for (let index = 0; index < count; index++) {
       await yieldTurn(signal);
       await append("{\\*\\docvar ");
       for (const field of [0, 2]) {
-        const position = Number(await values.get(BigInt(index * 4 + field)));
-        const size = Number(await values.get(BigInt(index * 4 + field + 1)));
+        let span = {position: Number(await values.get(BigInt(index * 4 + field))), size: Number(await values.get(BigInt(index * 4 + field + 1)))};
+        if (field === 0) span = await variableNames.get(await retainLower(storage, read(span), signal)) ?? span;
         const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
         await append("{");
-        for (let offset = 0; offset < size; offset += 16384) {
-          await yieldTurn(signal);
-          await append(escape(decoder.decode(await storage.read(position + offset, Math.min(16384, size - offset)), {stream: true})));
-        }
+        for await (const bytes of read(span)) await append(escape(decoder.decode(bytes, {stream: true})));
         await append(escape(decoder.decode()) + "}");
       }
       await append("}");
     }
-  }
+  };
   // RGB keys and palette indices live in paged storage, including explicit black.
   const colors = new IntegerTable(storage);
   let colorCount = 0;
@@ -313,6 +327,23 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     let bookmark = await bookmarkIterator?.next();
     let uri: SofficeSnapshot | undefined;
     let field: number | undefined;
+    let userField: {key: SofficeSnapshot; name: SofficeSnapshot; cache?: RetainedSpans} | undefined;
+    const variableField = async (id: number, variable: string, properties: string) => {
+      field = id;
+      const bytes = encoder.encode(variable), name = {position: await storage.append(bytes), size: bytes.length};
+      const key = await retainLower(storage, read(name), signal), original = await variableNames.get(key) ?? name;
+      await variableNames.set(key, original);
+      const value = await variableValues.get(key);
+      userField = {key, name: original, ...(!value ? {cache: new RetainedSpans(storage, signal)} : {})};
+      const target = new TextDecoder("utf-8", {ignoreBOM: true}).decode(await storage.read(original.position, original.size));
+      await append(`{\\field\\fldlock{\\*\\fldinst ${escape(`DOCVARIABLE "${target.replaceAll('"', '\\"')}"`)}}{\\fldrslt `);
+      if (value) {
+        await append(`{${properties} `);
+        const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+        for await (const bytes of read(value)) await append(escape(decoder.decode(bytes, {stream: true})));
+        await append(escape(decoder.decode()) + "}");
+      }
+    };
     let formResult: RetainedSpans | undefined;
     let ruby: {id: number; alignment: DocxRuby["alignment"]; annotation: RetainedSpans; font: string; size: number; started: boolean} | undefined;
     const finishRuby = async () => {
@@ -331,12 +362,31 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
       formResult = new RetainedSpans(storage, signal);
     };
     const text = async (value: string) => {
+      if (userField) {
+        if (!userField.cache) return;
+        const bytes = encoder.encode(value);
+        for (let offset = 0; offset < bytes.length; offset += 16384) {
+          signal.throwIfAborted();
+          const part = bytes.subarray(offset, offset + 16384);
+          await userField.cache.add({position: await storage.append(part), size: part.length});
+        }
+      }
       const escaped = escape(value);
       if (ruby && !ruby.started) {await append(escaped, ruby.annotation); return;}
       if (formResult) await append(escaped);
       await append(escaped, formResult);
     };
     const closeField = async () => {
+      if (userField?.cache) {
+        const value = await userField.cache.finish();
+        await variableValues.set(userField.key, value);
+        for (const [offset, span] of [[0, userField.name], [2, value]] as const) {
+          await variables.values.set(BigInt(variables.count * 4 + offset), BigInt(span.position));
+          await variables.values.set(BigInt(variables.count * 4 + offset + 1), BigInt(span.size));
+        }
+        variables.count++;
+      }
+      userField = undefined;
       if (formResult) {
         await append("}}}}{\\fldrslt ");
         // Result bytes were charged when buffered, so attach them only once.
@@ -416,6 +466,8 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
           await append(`{\\field{\\*\\fldinst ${escape(`${next.value.documentField.name === "bookmark-page" ? "PAGEREF" : "REF"} ${next.value.documentField.target} \\h`)}}{\\fldrslt `);
         }
         // Empty results retain a field boundary without placeholder text.
+        if (next.value.start === position && next.value.length === 0 && next.value.documentField?.name === "user-field-get" && field === undefined)
+          await variableField(next.value.documentField.id, next.value.documentField.variable, await runProperties(next.value));
         if (next.value.start === position && next.value.length === 0 && (next.value.documentField?.name === "noteref" || next.value.documentField?.name === "section" || next.value.documentField?.name === "section-pages" || next.value.documentField?.name === "form-text" || next.value.documentField?.name === "text-input") && field === undefined) {
           field = next.value.documentField.id;
           if (next.value.documentField.name === "text-input") await inputField(next.value.documentField.description);
@@ -456,6 +508,8 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         if (run && position >= run.start && !closing) {
           await text(decoder.decode());
           const properties = await runProperties(run);
+          if (run.documentField?.name === "user-field-get" && field === undefined)
+            await variableField(run.documentField.id, run.documentField.variable, properties);
           if (ruby && !ruby.started) {
             // Writer puts the base style on the field, with annotation text in
             // the EQ instruction. Keep the two ranges separate in paged storage.
@@ -755,5 +809,12 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     }
   }
   await append("}\n");
+  const body = await output.finish();
+  output = new RetainedSpans(storage, signal);
+  await output.add(header);
+  // Field caches can synthesize missing declarations; emit the complete table
+  // in the header after streaming the body, without retaining it in memory.
+  await declarations();
+  await output.add(body);
   return output.finish();
 }

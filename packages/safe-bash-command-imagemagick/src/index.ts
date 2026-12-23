@@ -9800,6 +9800,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
                 };
             }
             const listType = category.toLowerCase();
+            if (listType === "class") {
+                return { exitCode: 0, stdout: "DirectClass\nPseudoClass\n", stderr: "" };
+            }
             if (listType === "alpha") {
                 return {
                     exitCode: 0,

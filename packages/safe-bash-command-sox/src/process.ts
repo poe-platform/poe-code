@@ -552,15 +552,35 @@ export function processAudio(
       } else if (effect === "dcshift") {
         const values = effectArgs();
         const shift = numeric(values[0], "dcshift");
-        if (values.length !== 1) throw new Error("dcshift accepts one shift; limiter gain is unsupported");
+        if (values.length > 2) throw new Error("dcshift accepts a shift and optional limiter gain");
+        const limiter = values.length === 2 ? numeric(values[1], "dcshift limiter gain") : undefined;
+        const maximum = 2 ** 31 - 1;
+        const threshold = maximum * (1 - (Math.abs(shift) - (limiter ?? 0)));
+        let limited = 0;
         // The effect traversal is charged above before allocating these channels.
         pcm = {
           ...pcm,
           channels: pcm.channels.map((channel) => memory.allocate(channel.byteLength, () => channel.map((sample, frame) => {
             if (frame % 4096 === 0) charge(0);
-            return sample + shift;
+            if (limiter === undefined) return sample + shift;
+            if (shift === 0) return sample;
+            // SoX's limiter uses int32 units (including its unscaled peak
+            // correction), then truncates before the next effect.
+            let value = sample * 2 ** 31;
+            if (value > threshold && shift > 0) {
+              value = (value - threshold) * limiter / (maximum - threshold) + threshold + shift;
+              limited++;
+            } else if (value < -threshold && shift < 0) {
+              value = (value + threshold) * limiter / (maximum - threshold) - threshold + shift;
+              limited++;
+            } else value += shift * maximum;
+            return Math.trunc(value) / 2 ** 31;
           })))
         };
+        if (limited) {
+          memory.reserve(512);
+          stderr += `sox WARN dcshift: DCSHIFT limited ${limited} values (${Math.trunc(limited * 100 / (frames() * pcm.channels.length))} percent).\n`;
+        }
       } else if (effect === "overdrive") {
         const values = effectArgs();
         const gainDb = numeric(values[0] ?? "20", "overdrive gain");

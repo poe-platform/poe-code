@@ -51,7 +51,7 @@ it.each([
   });
 });
 
-it.each([["trim", "0", "4s"], ["dcshift", "0"]])(
+it.each([["trim", "0", "4s"], ["dcshift", "0"], ["dcshift", "0", "-1"]])(
   "preserves identity samples: %j", async (...args) => {
     const result = await run(args);
     expect(result.exitCode, result.stderr).toBe(0);
@@ -71,7 +71,18 @@ it("clips shifted samples and reports clipping", async () => {
   });
 });
 
-it.each([[], ["NaN"], ["Infinity"], ["-Infinity"], [".125", ".05"]])(
+it("limits negative peaks using SoX's signed PCM32 arithmetic", async () => {
+  const result = await run(["dcshift", "-.75", "0"]);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(result.stderr).toBe("sox WARN dcshift: DCSHIFT limited 2 values (50 percent).\n");
+  expect(decodePcm(result.bytes)).toEqual({
+    sampleRate: 8000,
+    channels: [Float64Array.from([-1073741823, -536870911, -536870912, -536870912], sample => sample / 2 ** 31)]
+  });
+});
+
+it.each([[], ["NaN"], ["Infinity"], ["-Infinity"],
+  [".125", "NaN"], [".125", "Infinity"], [".125", "-Infinity"], [".125", ".05", ".1"]])(
   "rejects missing, nonfinite, or unsupported arguments: %j", async (...args) => {
     const result = await run(["trim", "0", "4s", "dcshift", ...args]);
     expect(result.exitCode).toBe(1);
@@ -82,10 +93,12 @@ it.each([[], ["NaN"], ["Infinity"], ["-Infinity"], [".125", ".05"]])(
 
 it.each([
   { limits: { maxSamples: 3 }, error: "sample limit" },
-  { limits: { maxWorkSamples: 23 }, error: "work limit" }
-])("rejects $error before allocating shifted channels", async ({ limits, error }) => {
+  { limits: { maxWorkSamples: 23 }, error: "work limit" },
+  { limits: { maxSamples: 3 }, error: "sample limit", limiter: [".05"] },
+  { limits: { maxWorkSamples: 23 }, error: "work limit", limiter: [".05"] }
+])("rejects $error before allocating shifted channels", async ({ limits, error, limiter = [] }) => {
   const map = vi.spyOn(Float64Array.prototype, "map");
-  const result = await run(["trim", "0", "4s", "dcshift", ".125"], limits);
+  const result = await run(["trim", "0", "4s", "dcshift", ".125", ...limiter], limits);
   expect(result.exitCode).toBe(1);
   expect(result.stderr).toContain(error);
   expect(map).not.toHaveBeenCalled();

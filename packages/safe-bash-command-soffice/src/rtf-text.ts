@@ -1,5 +1,5 @@
 import {rtfLanguages} from "./rtf-languages.js";
-import {formatDocxCounter} from "./retained-docx-numbering.js";
+import {formatCounter, formatDocxCounter} from "./retained-docx-numbering.js";
 import type {RtfList, RtfListLevel} from "./rtf-lists.js";
 import {formatNoteCounter} from "./docx-footnotes.js";
 import type {DocxRuby} from "./docx-ruby.js";
@@ -194,15 +194,16 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       const words = docxFieldWords(citationInstruction), next = words.indexOf("\\n", 2);
       if (next >= 0) words.splice(next, 1);
       const normalized = words.join(" ");
-      const counter = next < 0 && (words.includes("\\r") || words.includes("\\c")) ? docxSequenceFormulaInstruction(normalized) : undefined;
-      const formula = counter?.numberFormat === undefined ? counter?.formula : undefined;
-      const name = formula === undefined ? docxSequenceInstruction(normalized) : counter!.sequence;
-      if (name) {
-        sequenceField = {name: "sequence", id: field, fixed: false, sequence: name, ...(formula === undefined ? {} : {formula})};
+      const counter = docxSequenceFormulaInstruction(normalized);
+      const formula = counter?.formula, name = counter?.sequence ?? docxSequenceInstruction(normalized);
+      const increment = formula === undefined || formula === `${name}+1`;
+      if (name && (next < 0 || increment)) {
+        sequenceField = {name: "sequence", id: field, fixed: false, sequence: name, ...counter};
         if (pdf) {
-          const value = (yield {kind: "sequence", name, ...(formula === name ? {repeat: true} : formula === undefined ? {} : {restart: Number(formula)})}) ?? 1;
+          const value = (yield {kind: "sequence", name, ...(formula === name ? {repeat: true} : increment ? {} : {restart: Number(formula)})}) ?? 1;
           if (!Number.isSafeInteger(value)) throw new Error("Unsupported RTF sequence value");
-          sequenceValue = String(value);
+          const format = sequenceField.numberFormat;
+          sequenceValue = format ? value <= 0 ? "" : formatCounter(value, format === "I" ? "upperRoman" : format === "i" ? "lowerRoman" : format === "A" ? "upperLetter" : "lowerLetter") : String(value);
         }
       }
     }

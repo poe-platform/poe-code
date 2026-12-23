@@ -1,0 +1,277 @@
+[
+  {
+    "name": "docx-roman",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ROMAN}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs22\\kerning1 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ROMAN}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs22\\kerning1 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ROMAN}{\\fldrslt 99}}: caption.\\par}",
+    "inputSHA256": "4a644c43c991e27a0d70a5b46528c9ef79db0cef7712eeb851ecfb07b19599ae",
+    "paragraphs": [
+      "Figure 99: caption.",
+      "Figure 99: caption.",
+      "Figure 99: caption."
+    ],
+    "instructions": [
+      " SEQ Figure \\* ROMAN ",
+      " SEQ Figure \\* ROMAN ",
+      " SEQ Figure \\* ROMAN "
+    ],
+    "sequences": [],
+    "pdfText": "Figure I: caption.\nFigure II: caption.\nFigure III: caption.\n",
+    "counterGlyphs": [
+      {
+        "text": "I",
+        "x": 102.3,
+        "y": 709.3
+      },
+      {
+        "text": "I",
+        "x": 102.3,
+        "y": 695.85
+      },
+      {
+        "text": "I",
+        "x": 105.06099999999999,
+        "y": 695.85
+      },
+      {
+        "text": "I",
+        "x": 102.3,
+        "y": 682.4
+      },
+      {
+        "text": "I",
+        "x": 105.06099999999999,
+        "y": 682.4
+      },
+      {
+        "text": "I",
+        "x": 107.82199999999999,
+        "y": 682.4
+      }
+    ]
+  },
+  {
+    "name": "docx-alphabetic",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* alphabetic}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs22\\kerning1 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* alphabetic}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs22\\kerning1 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* alphabetic}{\\fldrslt 99}}: caption.\\par}",
+    "inputSHA256": "6a5aaea0e942f6a706aebe719f97ddf538cce152e599bd01c749cca4648844f1",
+    "paragraphs": [
+      "Figure 99: caption.",
+      "Figure 99: caption.",
+      "Figure 99: caption."
+    ],
+    "instructions": [
+      " SEQ Figure \\* alphabetic ",
+      " SEQ Figure \\* alphabetic ",
+      " SEQ Figure \\* alphabetic "
+    ],
+    "sequences": [],
+    "pdfText": "Figure a: caption.\nFigure b: caption.\nFigure c: caption.\n",
+    "counterGlyphs": [
+      {
+        "text": "a",
+        "x": 102.3,
+        "y": 709.3
+      },
+      {
+        "text": "b",
+        "x": 102.3,
+        "y": 695.85
+      },
+      {
+        "text": "c",
+        "x": 102.3,
+        "y": 682.4
+      }
+    ]
+  },
+  {
+    "name": "docx-explicit-arabic",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs22\\kerning1 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs22\\kerning1 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par}",
+    "inputSHA256": "58d61bd90527117d137ee434730226319eb7d9758fabfc06c116a2a2d52ffe32",
+    "paragraphs": [
+      "Figure 99: caption.",
+      "Figure 99: caption.",
+      "Figure 99: caption."
+    ],
+    "instructions": [
+      " SEQ Figure \\* ARABIC ",
+      " SEQ Figure \\* ARABIC ",
+      " SEQ Figure \\* ARABIC "
+    ],
+    "sequences": [],
+    "pdfText": "Figure 1: caption.\nFigure 2: caption.\nFigure 3: caption.\n",
+    "counterGlyphs": []
+  },
+  {
+    "name": "docx-plain",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Figure 1: caption.\\par\\pard\\plain\\f0\\fs22\\kerning1 Figure 2: caption.\\par\\pard\\plain\\f0\\fs22\\kerning1 Figure 3: caption.\\par}",
+    "inputSHA256": "dc8ac495386186e8f0e4e0f9a6eb3eaf61cbabc1adf919dda7d716ebdb34036b",
+    "paragraphs": [
+      "Figure 1: caption.",
+      "Figure 2: caption.",
+      "Figure 3: caption."
+    ],
+    "instructions": [],
+    "sequences": [],
+    "pdfText": "Figure 1: caption.\nFigure 2: caption.\nFigure 3: caption.\n",
+    "counterGlyphs": []
+  },
+  {
+    "name": "odt-roman",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ROMAN}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs24\\kerning0 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ROMAN}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs24\\kerning0 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ROMAN}{\\fldrslt 99}}: caption.\\par}",
+    "inputSHA256": "27f0834b9272843e300edebba00cd6ddf80936929e00eeed5511f3bbcce8bc92",
+    "paragraphs": [
+      "Figure 99: caption.",
+      "Figure 99: caption.",
+      "Figure 99: caption."
+    ],
+    "instructions": [],
+    "sequences": [
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "I",
+        "cache": "99"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "I",
+        "cache": "99"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "I",
+        "cache": "99"
+      }
+    ],
+    "pdfText": "Figure I: caption.\nFigure II: caption.\nFigure III: caption.\n",
+    "counterGlyphs": [
+      {
+        "text": "I",
+        "x": 91.15,
+        "y": 724.1
+      },
+      {
+        "text": "I",
+        "x": 91.15,
+        "y": 710.3
+      },
+      {
+        "text": "I",
+        "x": 95.146,
+        "y": 710.3
+      },
+      {
+        "text": "I",
+        "x": 91.15,
+        "y": 696.5
+      },
+      {
+        "text": "I",
+        "x": 95.146,
+        "y": 696.5
+      },
+      {
+        "text": "I",
+        "x": 99.142,
+        "y": 696.5
+      }
+    ]
+  },
+  {
+    "name": "odt-alphabetic",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* alphabetic}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs24\\kerning0 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* alphabetic}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs24\\kerning0 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* alphabetic}{\\fldrslt 99}}: caption.\\par}",
+    "inputSHA256": "4d13f96a5cd3c48245b88292616bd9b53cf5cd8e05ec0eca2285c8ac3b3889de",
+    "paragraphs": [
+      "Figure 99: caption.",
+      "Figure 99: caption.",
+      "Figure 99: caption."
+    ],
+    "instructions": [],
+    "sequences": [
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "a",
+        "cache": "99"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "a",
+        "cache": "99"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "a",
+        "cache": "99"
+      }
+    ],
+    "pdfText": "Figure a: caption.\nFigure b: caption.\nFigure c: caption.\n",
+    "counterGlyphs": [
+      {
+        "text": "a",
+        "x": 91.15,
+        "y": 724.1
+      },
+      {
+        "text": "b",
+        "x": 91.15,
+        "y": 710.3
+      },
+      {
+        "text": "c",
+        "x": 91.15,
+        "y": 696.5
+      }
+    ]
+  },
+  {
+    "name": "odt-explicit-arabic",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs24\\kerning0 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par\\pard\\plain\\f0\\fs24\\kerning0 Figure {\\field{\\*\\fldinst SEQ Figure \\\\* ARABIC}{\\fldrslt 99}}: caption.\\par}",
+    "inputSHA256": "cd600073f988d8d9b85b6eb25f13ca21ab2de97fe155e9cdb80fe07b03ef7119",
+    "paragraphs": [
+      "Figure 99: caption.",
+      "Figure 99: caption.",
+      "Figure 99: caption."
+    ],
+    "instructions": [],
+    "sequences": [
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "99"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "99"
+      },
+      {
+        "name": "Figure",
+        "formula": "ooow:Figure+1",
+        "format": "1",
+        "cache": "99"
+      }
+    ],
+    "pdfText": "Figure 1: caption.\nFigure 2: caption.\nFigure 3: caption.\n",
+    "counterGlyphs": []
+  },
+  {
+    "name": "odt-plain",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Figure 1: caption.\\par\\pard\\plain\\f0\\fs24\\kerning0 Figure 2: caption.\\par\\pard\\plain\\f0\\fs24\\kerning0 Figure 3: caption.\\par}",
+    "inputSHA256": "91fd3c1ed548e0b501908a8b78802d45d7d112435871b7d4a30e97f6544afeb5",
+    "paragraphs": [
+      "Figure 1: caption.",
+      "Figure 2: caption.",
+      "Figure 3: caption."
+    ],
+    "instructions": [],
+    "sequences": [],
+    "pdfText": "Figure 1: caption.\nFigure 2: caption.\nFigure 3: caption.\n",
+    "counterGlyphs": []
+  }
+]

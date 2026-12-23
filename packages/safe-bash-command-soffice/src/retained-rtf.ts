@@ -183,7 +183,7 @@ export class RetainedRtfText {
       }
       if (runDropdown) await this.dropdownRuns.set(BigInt(this.runCount), BigInt(runDropdown));
       if (runSequence) {
-        const bytes = encoder.encode(runSequence.sequence), position = storage.allocate(bytes.length);
+        const bytes = encoder.encode(JSON.stringify(runSequence)), position = storage.allocate(bytes.length);
         await storage.write(position, bytes);
         const row = BigInt(this.runCount * 3);
         await this.sequenceRuns.set(row, BigInt(runSequence.id));
@@ -920,8 +920,7 @@ export class RetainedRtfText {
       const reference: {id: number; target: string} | undefined = referenceSize ? JSON.parse(new TextDecoder().decode(await this.storage.read(Number(await this.referenceRuns.get(BigInt(run * 3))), referenceSize))) : undefined;
       const referenceUri = Number(await this.referenceRuns.get(BigInt(run * 3 + 2)) ?? 0n);
       const sequenceId = Number(await this.sequenceRuns.get(BigInt(run * 3)) ?? 0n);
-      const documentField: DocxDocumentField | undefined = sequenceId ? {name: "sequence", id: sequenceId, fixed: false,
-        sequence: new TextDecoder().decode(await this.storage.read(Number(await this.sequenceRuns.get(BigInt(run * 3 + 1))), Number(await this.sequenceRuns.get(BigInt(run * 3 + 2)))))} : reference ? {name: "bookmark-page", fixed: false, ...reference} : field > 2 ? (field % 3 ? {name: "form-checkbox" as const, id: Math.floor(field / 3), fixed: false, checked: field % 3 === 2} : {name: "form-text" as const, id: field / 3, fixed: false}) : documentFieldId ? JSON.parse(new TextDecoder().decode(await this.storage.read(Number(await this.documentFields.get(BigInt(documentFieldId * 2))), Number(await this.documentFields.get(BigInt(documentFieldId * 2 + 1)))))) : undefined;
+      const documentField: DocxDocumentField | undefined = sequenceId ? JSON.parse(new TextDecoder().decode(await this.storage.read(Number(await this.sequenceRuns.get(BigInt(run * 3 + 1))), Number(await this.sequenceRuns.get(BigInt(run * 3 + 2)))))) : reference ? {name: "bookmark-page", fixed: false, ...reference} : field > 2 ? (field % 3 ? {name: "form-checkbox" as const, id: Math.floor(field / 3), fixed: false, checked: field % 3 === 2} : {name: "form-text" as const, id: field / 3, fixed: false}) : documentFieldId ? JSON.parse(new TextDecoder().decode(await this.storage.read(Number(await this.documentFields.get(BigInt(documentFieldId * 2))), Number(await this.documentFields.get(BigInt(documentFieldId * 2 + 1)))))) : undefined;
       const uriId = Number(await this.runs.get(at + 11n));
       const uriSize = uriId ? Number(await this.uris.get(BigInt(uriId * 2 + 1))) : 0;
       const imageAt = BigInt(run * 5), imageSize = Number(await this.inlineImages.get(imageAt + 1n));

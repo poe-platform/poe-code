@@ -89,7 +89,7 @@ for (const route of ["sync", "file"] as const) it(`retains empty, adjacent and s
   assert.deepEqual(pdfText(await convert(input, "pdf", route)), ["1213END"]);
 });
 for (const route of ["sync", "file"] as const) it(`leaves unsupported sequence instructions opaque (${route})`, async () => {
-  const input = encode(String.raw`{\rtf1 ${field("Figure", "77", String.raw`\\r 7.5`)} ${field("Figure", "88", String.raw`\\c 7`)} ${field("Figure", "IX", String.raw`\\* ROMAN`)} ${field('"Figure"', "66")} ${field("x".repeat(257), "55")} ${field("Figure", "99")}}`);
+  const input = encode(String.raw`{\rtf1 ${field("Figure", "77", String.raw`\\r 7.5`)} ${field("Figure", "88", String.raw`\\c 7`)} ${field("Figure", "IX", String.raw`\\* Roman`)} ${field('"Figure"', "66")} ${field("x".repeat(257), "55")} ${field("Figure", "99")}}`);
   const output = await convert(input, "docx", route);
   assert.deepEqual(inspect(output, "docx").names, ["Figure"]);
   assert.deepEqual(inspect(output, "docx").paragraphs, ["77 88 IX 66 55 99"]);

@@ -35,11 +35,20 @@ function inspect(output: Uint8Array) {
     const name = attr(node, "style-name");
     if (name) assert.ok([...content, ...styles].some(style => attr(style, "name") === name), name);
   }
-  return content.filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(span => {
-    const style = content.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
-    const properties = style.children.find(node => node.localName === "text-properties")!;
-    return {text: text(span), rotation: attr(properties, "text-rotation-angle"), properties};
-  });
+  const allStyles = [...content, ...styles].filter(node => node.localName === "style");
+  function rotation(style: XmlElement | undefined): string | undefined {
+    if (!style) return undefined;
+    const properties = style.children.find(node => node.localName === "text-properties");
+    return (properties && attr(properties, "text-rotation-angle")) ?? rotation(allStyles.find(node => attr(node, "name") === attr(style, "parent-style-name")));
+  }
+  function* runs(node: XmlElement, inherited?: string): Generator<{text: string; rotation: string | undefined; properties: XmlElement}> {
+    const style = allStyles.find(candidate => attr(candidate, "name") === attr(node, "style-name"));
+    const resolved = rotation(style) ?? inherited;
+    if (node.localName === "span" && !node.children.some(child => child.localName === "span")) {
+      yield {text: text(node), rotation: resolved, properties: style!.children.find(child => child.localName === "text-properties")!};
+    } else for (const child of node.children) yield* runs(child, resolved);
+  }
+  return [...runs(content.find(node => node.localName === "body")!)];
 }
 
 // Recorded LibreOffice WASM 2.7.2 properties for vert=1 and explicit vert=0.

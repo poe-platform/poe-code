@@ -79,7 +79,13 @@ it(`inherits omitted rotation and preserves explicit resets and source order (${
     + run(" Compressed", inherited ? styled + '<w:eastAsianLayout w:vertCompress="0"/>' : flat);
   const actual = await convert(fixture(story, content(true), definitions), route);
   const direct = await convert(fixture(story, content(false), definitions), route);
-  assert.deepEqual(geometry(actual), geometry(direct));
+  assert.deepEqual(actual.glyphs.map(g => [g.unicode, g.fontSize, g.matrix.slice(0, 4)]), direct.glyphs.map(g => [g.unicode, g.fontSize, g.matrix.slice(0, 4)]));
+  // Named and direct runs can split differently; PDF origins round to twips.
+  for (const [index, glyph] of actual.glyphs.entries()) {
+    const expected = direct.glyphs[index]!;
+    for (const axis of [4, 5]) assert.ok(Math.abs(glyph.matrix[axis]! - expected.matrix[axis]!) < 0.05);
+    assert.ok(Math.abs(glyph.baselineY - expected.baselineY) < 0.05);
+  }
   assert.ok(actual.glyphs.map(g => g.unicode).join("").endsWith("Before Ab12 after Reset Omitted Id Combine Brackets Compressed"));
   assert.equal(actual.glyphs.filter(g => g.matrix[0] === 0 && g.matrix[1] === 1).map(g => g.unicode).join(""), "Ab12 Omitted Id Combine Brackets");
 });

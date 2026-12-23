@@ -458,7 +458,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
       for (let edge = 0; edge < 4; edge++) yield {kind: "group-write", index: depth * groupSize + 36 + edge, value: paragraphBorderWidths[edge]!};
       for (let edge = 0; edge < 4; edge++) yield {kind: "group-write", index: depth * groupSize + 40 + edge, value: paragraphBorderSpaces[edge]!};
       for (let edge = 0; edge < 4; edge++) yield {kind: "group-write", index: depth * groupSize + 44 + edge, value: paragraphBorderColors[edge]!};
-      yield {kind: "group-write", index: depth * groupSize + 35, value: paragraphBorders | (borderEdge << 8)};
+      yield {kind: "group-write", index: depth * groupSize + 35, value: paragraphBorders | (borderEdge << 12)};
       yield {kind: "group-write", index: depth * groupSize + 31, value: paragraphFill};
       yield { kind: "group-write", index: depth * groupSize, value: hidden ? 1 : 0 };
       yield { kind: "group-write", index: depth * groupSize + 1, value: (runHidden === undefined ? 0 : runHidden ? 1024 : 512) | (italicCs ? 16777216 : 0) | (boldCs ? 8388608 : 0) | (complexRun ? 4194304 : 0) | (outline === undefined ? 0 : outline ? 256 : 128) | (bold ? 1 : 0) | (autoKerning ? 2 : 0) | (imprint === true ? 4096 : imprint === false ? 8192 : 0) | (smallCaps === undefined ? 0 : smallCaps ? 64 : 32) | (caps === undefined ? 0 : caps ? 24 : 8) | (shadow === true ? 1048576 : shadow === false ? 2097152 : 0) };
@@ -650,7 +650,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         paragraphBorderColors = [];
         for (let edge = 0; edge < 4; edge++) paragraphBorderColors.push((yield {kind: "group-read", index: depth * groupSize + 44 + edge}) ?? 0);
         const borderState = (yield {kind: "group-read", index: depth * groupSize + 35}) ?? 0;
-        paragraphBorders = borderState & 255; borderEdge = borderState >> 8;
+        paragraphBorders = borderState & 4095; borderEdge = borderState >> 12;
         for (let edge = 0; edge < 4; edge++) paragraphBorderWidths[edge] = (yield {kind: "group-read", index: depth * groupSize + 36 + edge}) ?? 8;
         for (let edge = 0; edge < 4; edge++) paragraphBorderSpaces[edge] = (yield {kind: "group-read", index: depth * groupSize + 40 + edge}) ?? 0;
         paragraphFill = (yield {kind: "group-read", index: depth * groupSize + 31}) ?? 0;
@@ -1059,10 +1059,11 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
             // Writer stores border-to-text distance in whole points, independently of width.
             paragraphBorderSpaces[Math.log2(borderEdge)] = Math.trunc(parameter / 20);
           }
-          // Low four bits select edges; the next four mark double-line borders.
-          else if (word === "brdrs") paragraphBorders = (paragraphBorders | borderEdge) & ~(borderEdge << 4);
-          else if (word === "brdrdb") paragraphBorders |= borderEdge | (borderEdge << 4);
-          else if (word === "brdrnone" || word === "brdrnil") paragraphBorders &= ~(borderEdge | (borderEdge << 4));
+          // Four bits each select edges, double lines, and dotted lines.
+          else if (word === "brdrs") paragraphBorders = (paragraphBorders | borderEdge) & ~((borderEdge << 4) | (borderEdge << 8));
+          else if (word === "brdrdb") paragraphBorders = (paragraphBorders | borderEdge | (borderEdge << 4)) & ~(borderEdge << 8);
+          else if (word === "brdrdot") paragraphBorders = (paragraphBorders | borderEdge | (borderEdge << 8)) & ~(borderEdge << 4);
+          else if (word === "brdrnone" || word === "brdrnil") paragraphBorders &= ~(borderEdge | (borderEdge << 4) | (borderEdge << 8));
           else if (word === "pard") { paragraphBorderWidths.fill(8); paragraphBorderSpaces.fill(0); paragraphBorderColors = [0, 0, 0, 0]; paragraphBorders = borderEdge = 0; paragraphFill = 0; legacySelected = 0; listSelection = listLevel = 0; yield {kind: "tab-control", control: word}; outlineLevel = 0; keepLines = keepNext = widowControl = false; lineSpace = 0; lineMultiple = false; direction = "ltr"; alignment = undefined; before = after = leftIndent = firstLineIndent = rightIndent = 0; }
           else if (word === "qj") alignment = "both";
           else if (word === "ql") alignment = "left";

@@ -7,7 +7,7 @@ export function rtfParagraphBox(edges: number, widths: readonly number[], spaces
   for (const [index, edge] of (["top", "bottom", "left", "right"] as const).entries())
     if (edges & (1 << index)) {
       const double = !!(edges & (1 << (index + 4)));
-      borders[edge] = {width: (widths[index] ?? 8) / 8 * (double ? 3 : 1), color: (colors[index] ?? 0).toString(16).padStart(6, "0").toUpperCase(), style: double ? "double" : "single"};
+      borders[edge] = {width: (widths[index] ?? 8) / 8 * (double ? 3 : 1), color: (colors[index] ?? 0).toString(16).padStart(6, "0").toUpperCase(), style: double ? "double" : edges & (1 << (index + 8)) ? "dotted" : "single"};
       if (spaces[index]) padding[edge] = spaces[index]!;
     }
   return {borders, padding};

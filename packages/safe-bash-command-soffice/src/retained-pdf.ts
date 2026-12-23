@@ -1708,11 +1708,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const border = paragraphBox!.borders[edge]!;
       const color = [0, 2, 4].map(offset => parseInt(border.color.slice(offset, offset + 2), 16) / 255).join(" ");
       // Writer uses fixed point lengths, with bottom/left starting at the far end.
-      const dashed = border.style === "dashed";
+      const dashed = border.style === "dashed" || border.style === "dotted";
       if (dashed && (edge === "bottom" || edge === "left")) {
         [fromX, toX] = [toX, fromX]; [fromY, toY] = [toY, fromY];
       }
-      await pdf.append(`q\n${dashed ? "[8 2.5] 0 d\n" : ""}${color} RG\n${border.width} w\n${fromX} ${fromY} m\n${toX} ${toY} l\nS\nQ\n`);
+      await pdf.append(`q\n${border.style === "dotted" ? "[0.5 1] 0 d\n0 J\n" : dashed ? "[8 2.5] 0 d\n" : ""}${color} RG\n${border.width} w\n${fromX} ${fromY} m\n${toX} ${toY} l\nS\nQ\n`);
     };
     const inset = (side: "top" | "right" | "bottom" | "left") => (paragraphBox?.padding[side] ?? 0) + (paragraphBox?.borders[side]?.width ?? 0);
     let lineSpan: {left: number; right: number} | undefined;
@@ -2794,7 +2794,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               {x1: fromX, y1: fromY, x2: toX, y2: toY}, firstLine, end === count, height)) {
               await pdf.append(`q\n${color} RG\n${line.strokeWidth} w\n${line.x1} ${line.y1} m\n${line.x2} ${line.y2} l\nS\nQ\n`);
             }
-          } else if (border.style === "dashed" && (edge === "left" || edge === "right")) {
+          } else if ((border.style === "dashed" || border.style === "dotted") && (edge === "left" || edge === "right")) {
             const top = dashedSides.get(edge)?.top ?? fromY;
             if (following) dashedSides.set(edge, {x: fromX, top, bottom: toY});
             else await paintParagraphBorder(edge, fromX, top, toX, toY);

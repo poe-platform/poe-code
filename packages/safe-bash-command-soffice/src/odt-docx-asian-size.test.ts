@@ -10,7 +10,7 @@ const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
 const attr = (node: XmlElement | undefined, name: string) => node?.attributes.find(attribute => attribute.localName === name)?.value;
 function* elements(node: XmlElement): Generator<XmlElement> {yield node; for (const child of node.children) yield* elements(child);}
-function inspect(output: Uint8Array, expected: [string, number][]) {
+function inspect(output: Uint8Array, expected: [string, number][], complexSize?: string) {
   const parts = readZipArchiveEntries(output);
   for (const [name, bytes] of parts) if (name.endsWith(".xml") || name.endsWith(".rels")) parseXml(decode(bytes));
   const runs = [...elements(parseXml(decode(parts.get("word/document.xml"))))].filter(node => node.localName === "r");
@@ -18,7 +18,7 @@ function inspect(output: Uint8Array, expected: [string, number][]) {
   for (const run of runs) {
     const properties = run.children.find(node => node.localName === "rPr");
     const text = [...elements(run)].filter(node => node.localName === "t").map(node => node.text).join("");
-    assert.equal(properties?.children.find(node => node.localName === "szCs"), undefined);
+    assert.equal(attr(properties?.children.find(node => node.localName === "szCs"), "val"), complexSize);
     actual.push(...Array.from(text, character => [character, Number(attr(properties?.children.find(node => node.localName === "sz"), "val"))] as [string, number]));
   }
   assert.deepEqual(actual, expected.flatMap(([text, size]) => Array.from(text, character => [character, size])));
@@ -56,7 +56,7 @@ async function convert(input: Uint8Array, failure?: "output limit" | "cancellati
 const {cases} = JSON.parse(await readFile(new URL("./odt-docx-asian-size-cases.json", import.meta.url), "utf8")) as {cases: {name: string; runs: [string, number][]}[]};
 for (const entry of cases) it(`preserves recorded independent East Asian sizes: ${entry.name}`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-docx-asian-size/${entry.name}.odt`, import.meta.url)));
-  inspect(await convert(input), entry.runs);
+  inspect(await convert(input), entry.runs, "24");
 });
 const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
 function document(body: string, automatic: string, named = "") {
@@ -70,7 +70,7 @@ it("inherits sizes independently and restores nested spans and paragraphs", asyn
   const input = document('<text:p>甲A</text:p><text:p text:style-name="Child">乙B<text:span text:style-name="Asian">丙C<text:span text:style-name="Western">丁D</text:span>戊E</text:span>己F<text:span text:style-name="Asian"/>庚G</text:p><text:p>辛H</text:p>',
     style("Child", "paragraph", "", "Parent") + style("Asian", "text", 'style:font-size-asian="12pt"') + style("Western", "text", 'fo:font-size="20pt"'),
     '<style:default-style style:family="paragraph"><style:text-properties fo:font-size="10pt" style:font-size-asian="16pt" style:font-size-complex="30pt"/></style:default-style>' + style("Parent", "paragraph", 'style:font-size-asian="24pt"'));
-  inspect(await convert(input), [["甲", 32], ["A", 20], ["乙", 48], ["B", 20], ["丙", 24], ["C", 20], ["丁", 24], ["D", 40], ["戊", 24], ["E", 20], ["己", 48], ["F", 20], ["庚", 48], ["G", 20], ["辛", 32], ["H", 20]]);
+  inspect(await convert(input), [["甲", 32], ["A", 20], ["乙", 48], ["B", 20], ["丙", 24], ["C", 20], ["丁", 24], ["D", 40], ["戊", 24], ["E", 20], ["己", 48], ["F", 20], ["庚", 48], ["G", 20], ["辛", 32], ["H", 20]], "60");
 });
 it("keeps CJK at its own default when only Western size is authored", async () => {
   inspect(await convert(document('<text:p text:style-name="P">中文AB</text:p>', style("P", "paragraph", 'fo:font-size="24pt"'))), [["中文", 24], ["AB", 48]]);

@@ -1793,6 +1793,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
     const displacement = Number(numeric & 255n) - 101;
     // Writer defaults ordinary Western text to 12pt, independently of family.
     const size = asianSize ?? (Number(format >> 23n) || (numeric || ordinaryParagraph ? 24 : 0));
+    const complexSize = await runs?.complexSizes.get(BigInt(offset));
     const halfPoints = numeric ? Math.max(1, Math.round(size * Number(numeric >> 8n) / 100)) : size;
     if (inRuby) rubySize ??= halfPoints || 24;
     const italic = asianItalic ?? (format & 2n ? true : format & 4n ? false : undefined);
@@ -1816,6 +1817,7 @@ async function extract(xml: RetainedXml, storage: PagedStorage, signal: AbortSig
       (scale ? `<w:w w:val="${scale}"/>` : "") +
       (background ? `<w:shd w:val="clear" w:fill="${background === 0x1000001n ? "auto" : (background - 1n).toString(16).padStart(6, "0").toUpperCase()}"/>` : "") +
       (halfPoints ? `<w:sz w:val="${halfPoints}"/>` : "") +
+      (complexSize ? `<w:szCs w:val="${complexSize}"/>` : "") +
       (numeric ? `<w:position w:val="${Math.sign(displacement) * Math.round(size * Math.abs(displacement) / 100)}"/>` : "") +
       ((format & 3072n) === 3072n ? '<w:dstrike/>' : format & 1024n ? '<w:strike/>' : format & 2048n ? '<w:strike w:val="0"/><w:dstrike w:val="0"/>' : "") +
       (underline === 17 ? `<w:u w:val="wavyDouble"${underlinePaint}/>` : underline === 16 ? `<w:u w:val="wavyHeavy"${underlinePaint}/>` : underline === 4 ? `<w:u w:val="wave"${underlinePaint}/>` : underline === 9 || underline === 13 ? `<w:u w:val="dashLongHeavy"${underlinePaint}/>` : underline === 14 ? `<w:u w:val="dashDotDotHeavy"${underlinePaint}/>` : underline === 8 ? `<w:u w:val="dotDotDash"${underlinePaint}/>` : underline === 15 ? `<w:u w:val="dashDotHeavy"${underlinePaint}/>` : underline === 7 ? `<w:u w:val="dotDash"${underlinePaint}/>` : underline === 11 ? `<w:u w:val="dashedHeavy"${underlinePaint}/>` : underline === 6 ? `<w:u w:val="dash"${underlinePaint}/>` : underline === 10 ? `<w:u w:val="thick"${underlinePaint}/>` : underline === 12 ? `<w:u w:val="dottedHeavy"${underlinePaint}/>` : underline === 5 ? `<w:u w:val="dotted"${underlinePaint}/>` : underline === 2 ? `<w:u w:val="double"${underlinePaint}/>` : underline === 1 ? `<w:u w:val="single"${underlinePaint}/>` : underline === 0 ? '<w:u w:val="none"/>' : "") +

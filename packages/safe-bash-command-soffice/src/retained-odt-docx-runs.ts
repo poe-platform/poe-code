@@ -7,7 +7,7 @@ import { OfficeXml } from "./retained-office-xml.js";
 import { retainOdtColors } from "./retained-odt-colors.js";
 import { retainOdtFonts } from "./retained-odt-fonts.js";
 
-export interface OdtDocxRuns { readonly locales: IntegerTable; readonly rubies: IntegerTable | undefined; readonly positions: IntegerTable; readonly scales: IntegerTable; readonly spacing: IntegerTable; readonly fonts: IntegerTable; readonly asianFonts: IntegerTable; readonly colors: IntegerTable; readonly backgrounds: IntegerTable; readonly underlineColors: IntegerTable; readonly complexFamilies: IntegerTable; readonly families: IntegerTable; readonly asianFamilies: IntegerTable }
+export interface OdtDocxRuns { readonly locales: IntegerTable; readonly rubies: IntegerTable | undefined; readonly positions: IntegerTable; readonly scales: IntegerTable; readonly spacing: IntegerTable; readonly fonts: IntegerTable; readonly complexSizes: IntegerTable; readonly asianFonts: IntegerTable; readonly colors: IntegerTable; readonly backgrounds: IntegerTable; readonly underlineColors: IntegerTable; readonly complexFamilies: IntegerTable; readonly families: IntegerTable; readonly asianFamilies: IntegerTable }
 
 /** Resolve run properties once; scope stacks and text offsets stay in caller storage. */
 export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | undefined, storage: PagedStorage, signal: AbortSignal): Promise<OdtDocxRuns | undefined> {
@@ -23,10 +23,10 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
   const locales = new IntegerTable(storage);
   let westernLanguage: SofficeSnapshot | undefined, westernCountry: SofficeSnapshot | undefined, asianLanguage: SofficeSnapshot | undefined, asianCountry: SofficeSnapshot | undefined, complexLanguage: SofficeSnapshot | undefined, complexCountry: SofficeSnapshot | undefined;
   let complexFace: SofficeSnapshot | undefined, face: SofficeSnapshot | undefined, headingFace: SofficeSnapshot | undefined, asianFace: SofficeSnapshot | undefined;
-  const asianFonts = new IntegerTable(storage), formats = new IntegerTable(storage), scopes = new IntegerTable(storage);
+  const complexSizes = new IntegerTable(storage), asianFonts = new IntegerTable(storage), formats = new IntegerTable(storage), scopes = new IntegerTable(storage);
   // Numeric records: low byte is offset + 101; next byte is proportional size.
   // Asian record: bold bits 0–1, italic bits 2–3 (1 on, 2 explicit off), then half-point size.
-  let asianFormat = 0n, numeric = 0n, scale = 0n, characterSpacing = 0n, format = 0n, depth = 0, hasRuns = false;
+  let complexSize = 0n, asianFormat = 0n, numeric = 0n, scale = 0n, characterSpacing = 0n, format = 0n, depth = 0, hasRuns = false;
   // Low bits: bold, italic, explicit upright; alignment: 8 super, 16 baseline, 24 sub.
   // Underline bits 5–9 retain the resolved pattern + 1 (0 absent, 1 explicit none).
   // Strike bits 10–11: 1 single, 2 explicit none, 3 double.
@@ -70,6 +70,7 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
       if (scale) { await scales.set(BigInt(token.range.start), scale); hasRuns = true; }
       if (numeric) { await positions.set(BigInt(token.range.start), numeric); hasRuns = true; }
       if (asianFormat) { await asianFonts.set(BigInt(token.range.start), asianFormat); hasRuns = true; }
+      if (complexSize) { await complexSizes.set(BigInt(token.range.start), complexSize); hasRuns = true; }
       if (format) { await formats.set(BigInt(token.range.start), format); hasRuns = true; }
     }
     if (token.kind === "start-name") {
@@ -78,32 +79,33 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
       if (at === content.count) break;
       const empty = (await content.token(at)).empty;
       if (!empty) {
-        await scopes.set(BigInt(depth * 23 + 21), BigInt(complexFace?.position ?? 0));
-        await scopes.set(BigInt(depth * 23 + 22), BigInt(complexFace?.size ?? 0));
-        await scopes.set(BigInt(depth * 23 + 17), BigInt(complexLanguage?.position ?? 0));
-        await scopes.set(BigInt(depth * 23 + 18), BigInt(complexLanguage?.size ?? 0));
-        await scopes.set(BigInt(depth * 23 + 19), BigInt(complexCountry?.position ?? 0));
-        await scopes.set(BigInt(depth * 23 + 20), BigInt(complexCountry?.size ?? 0));
-        await scopes.set(BigInt(depth * 23 + 13), BigInt(asianLanguage?.position ?? 0));
-        await scopes.set(BigInt(depth * 23 + 14), BigInt(asianLanguage?.size ?? 0));
-        await scopes.set(BigInt(depth * 23 + 15), BigInt(asianCountry?.position ?? 0));
-        await scopes.set(BigInt(depth * 23 + 16), BigInt(asianCountry?.size ?? 0));
-        await scopes.set(BigInt(depth * 23 + 9), BigInt(westernLanguage?.position ?? 0));
-        await scopes.set(BigInt(depth * 23 + 10), BigInt(westernLanguage?.size ?? 0));
-        await scopes.set(BigInt(depth * 23 + 11), BigInt(westernCountry?.position ?? 0));
-        await scopes.set(BigInt(depth * 23 + 12), BigInt(westernCountry?.size ?? 0));
-        await scopes.set(BigInt(depth * 23), format);
-        await scopes.set(BigInt(depth * 23 + 1), BigInt(face?.position ?? 0));
-        await scopes.set(BigInt(depth * 23 + 2), BigInt(face?.size ?? 0));
-        await scopes.set(BigInt(depth * 23 + 3), numeric);
-        await scopes.set(BigInt(depth * 23 + 4), scale);
-        await scopes.set(BigInt(depth * 23 + 5), characterSpacing);
-        await scopes.set(BigInt(depth * 23 + 6), BigInt(asianFace?.position ?? 0));
-        await scopes.set(BigInt(depth * 23 + 7), BigInt(asianFace?.size ?? 0));
-        await scopes.set(BigInt(depth++ * 23 + 8), asianFormat);
+        await scopes.set(BigInt(depth * 24 + 23), complexSize);
+        await scopes.set(BigInt(depth * 24 + 21), BigInt(complexFace?.position ?? 0));
+        await scopes.set(BigInt(depth * 24 + 22), BigInt(complexFace?.size ?? 0));
+        await scopes.set(BigInt(depth * 24 + 17), BigInt(complexLanguage?.position ?? 0));
+        await scopes.set(BigInt(depth * 24 + 18), BigInt(complexLanguage?.size ?? 0));
+        await scopes.set(BigInt(depth * 24 + 19), BigInt(complexCountry?.position ?? 0));
+        await scopes.set(BigInt(depth * 24 + 20), BigInt(complexCountry?.size ?? 0));
+        await scopes.set(BigInt(depth * 24 + 13), BigInt(asianLanguage?.position ?? 0));
+        await scopes.set(BigInt(depth * 24 + 14), BigInt(asianLanguage?.size ?? 0));
+        await scopes.set(BigInt(depth * 24 + 15), BigInt(asianCountry?.position ?? 0));
+        await scopes.set(BigInt(depth * 24 + 16), BigInt(asianCountry?.size ?? 0));
+        await scopes.set(BigInt(depth * 24 + 9), BigInt(westernLanguage?.position ?? 0));
+        await scopes.set(BigInt(depth * 24 + 10), BigInt(westernLanguage?.size ?? 0));
+        await scopes.set(BigInt(depth * 24 + 11), BigInt(westernCountry?.position ?? 0));
+        await scopes.set(BigInt(depth * 24 + 12), BigInt(westernCountry?.size ?? 0));
+        await scopes.set(BigInt(depth * 24), format);
+        await scopes.set(BigInt(depth * 24 + 1), BigInt(face?.position ?? 0));
+        await scopes.set(BigInt(depth * 24 + 2), BigInt(face?.size ?? 0));
+        await scopes.set(BigInt(depth * 24 + 3), numeric);
+        await scopes.set(BigInt(depth * 24 + 4), scale);
+        await scopes.set(BigInt(depth * 24 + 5), characterSpacing);
+        await scopes.set(BigInt(depth * 24 + 6), BigInt(asianFace?.position ?? 0));
+        await scopes.set(BigInt(depth * 24 + 7), BigInt(asianFace?.size ?? 0));
+        await scopes.set(BigInt(depth++ * 24 + 8), asianFormat);
       }
       const previousLanguage = westernLanguage, previousCountry = westernCountry, previousAsianLanguage = asianLanguage, previousAsianCountry = asianCountry, previousComplexLanguage = complexLanguage, previousComplexCountry = complexCountry;
-      const previousAsianFormat = asianFormat, previousFormat = format, previousFace = face, previousComplexFace = complexFace, previousAsianFace = asianFace, previousNumeric = numeric, previousScale = scale, previousSpacing = characterSpacing;
+      const previousComplexSize = complexSize, previousAsianFormat = asianFormat, previousFormat = format, previousFace = face, previousComplexFace = complexFace, previousAsianFace = asianFace, previousNumeric = numeric, previousScale = scale, previousSpacing = characterSpacing;
       if (name === "p" || name === "h" || name === "span" || name === "a" || name === "ruby-text") {
         const element = {name: token.range, first, open: at, end: at, body: {start: 0, length: 0}};
         const heading = name === "h" ? await odtDocxHeading(content, element) : undefined;
@@ -112,12 +114,13 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
           headingFace = {position: await storage.append(bytes), size: bytes.length};
         }
         const underline = (format >> 5n) & 31n;
-        const resolved = await font(element, (name === "span" || name === "a" || name === "ruby-text") ? "text" : "paragraph", (name === "span" || name === "a" || name === "ruby-text") ? {westernLanguage, westernCountry, asianLanguage, asianCountry, complexLanguage, complexCountry, asianSize: asianFormat >> 4n ? Number(asianFormat >> 4n) / 2 : undefined, asianBold: asianFormat & 1n ? true : asianFormat & 2n ? false : undefined, asianItalic: asianFormat & 4n ? true : asianFormat & 8n ? false : undefined, face, asianFace, complexFace, autoKerning: Boolean(format & 65536n), relief: (format & 6291456n) === 6291456n ? "engraved" : format & 2097152n ? "embossed" : format & 4194304n ? "none" : undefined, shadow: format & 524288n ? true : format & 1048576n ? false : undefined, outline: format & 131072n ? true : format & 262144n ? false : undefined, characterSpacing: characterSpacing ? Number(characterSpacing - 2147483649n) : undefined, horizontalScale: scale ? Number(scale) : undefined, textTransform: (format & 49152n) === 49152n ? "capitalize" : format & 16384n ? "uppercase" : format & 32768n ? "none" : undefined, smallCaps: format & 4096n ? true : format & 8192n ? false : undefined, strike: (format & 3072n) === 3072n ? "double" : format & 1024n ? true : format & 2048n ? false : undefined, underline: name === "a" ? true : underline > 1n ? Number(underline - 1n) : underline === 1n ? false : undefined, bold: Boolean(format & 1n), size: name === "ruby-text" ? (Number(format >> 23n) || 24) / 4 : format >> 23n ? Number(format >> 23n) / 2 : undefined, textPosition: numeric ? {offset: Number(numeric & 255n) - 101, scale: Number(numeric >> 8n)} : (format & 24n) === 24n ? {offset: -101, scale: 58} : format & 8n ? {offset: 101, scale: 58} : format & 16n ? {offset: 0, scale: 100} : undefined, italic: format & 2n ? true : format & 4n ? false : undefined} : heading ? {...heading, face: headingFace} : undefined);
+        const resolved = await font(element, (name === "span" || name === "a" || name === "ruby-text") ? "text" : "paragraph", (name === "span" || name === "a" || name === "ruby-text") ? {westernLanguage, westernCountry, asianLanguage, asianCountry, complexLanguage, complexCountry, complexSize: complexSize ? Number(complexSize) / 2 : undefined, asianSize: asianFormat >> 4n ? Number(asianFormat >> 4n) / 2 : undefined, asianBold: asianFormat & 1n ? true : asianFormat & 2n ? false : undefined, asianItalic: asianFormat & 4n ? true : asianFormat & 8n ? false : undefined, face, asianFace, complexFace, autoKerning: Boolean(format & 65536n), relief: (format & 6291456n) === 6291456n ? "engraved" : format & 2097152n ? "embossed" : format & 4194304n ? "none" : undefined, shadow: format & 524288n ? true : format & 1048576n ? false : undefined, outline: format & 131072n ? true : format & 262144n ? false : undefined, characterSpacing: characterSpacing ? Number(characterSpacing - 2147483649n) : undefined, horizontalScale: scale ? Number(scale) : undefined, textTransform: (format & 49152n) === 49152n ? "capitalize" : format & 16384n ? "uppercase" : format & 32768n ? "none" : undefined, smallCaps: format & 4096n ? true : format & 8192n ? false : undefined, strike: (format & 3072n) === 3072n ? "double" : format & 1024n ? true : format & 2048n ? false : undefined, underline: name === "a" ? true : underline > 1n ? Number(underline - 1n) : underline === 1n ? false : undefined, bold: Boolean(format & 1n), size: name === "ruby-text" ? (Number(format >> 23n) || 24) / 4 : format >> 23n ? Number(format >> 23n) / 2 : undefined, textPosition: numeric ? {offset: Number(numeric & 255n) - 101, scale: Number(numeric >> 8n)} : (format & 24n) === 24n ? {offset: -101, scale: 58} : format & 8n ? {offset: 101, scale: 58} : format & 16n ? {offset: 0, scale: 100} : undefined, italic: format & 2n ? true : format & 4n ? false : undefined} : heading ? {...heading, face: headingFace} : undefined);
         westernLanguage = resolved.westernLanguage; westernCountry = resolved.westernCountry;
         asianLanguage = resolved.asianLanguage; asianCountry = resolved.asianCountry;
         complexLanguage = resolved.complexLanguage; complexCountry = resolved.complexCountry;
         face = resolved.face;
         complexFace = resolved.complexFace;
+        complexSize = resolved.complexSize === undefined ? 0n : BigInt(Math.max(1, Math.round(resolved.complexSize * 2)));
         asianFormat = (resolved.asianSize === undefined ? 0n : BigInt(Math.max(1, Math.round(resolved.asianSize * 2))) << 4n) | (resolved.asianBold === undefined ? 0n : resolved.asianBold ? 1n : 2n) | (resolved.asianItalic === undefined ? 0n : resolved.asianItalic ? 4n : 8n);
         asianFace = resolved.asianFace;
         // IntegerTable is unsigned; reserve zero for absent signed 32-bit twips.
@@ -160,35 +163,37 @@ export async function retainOdtDocxRuns(xml: RetainedXml, styles: RetainedXml | 
           if (characterSpacing) { await spacing.set(BigInt(token.range.start), characterSpacing); hasRuns = true; }
           if (scale) { await scales.set(BigInt(token.range.start), scale); hasRuns = true; }
           if (numeric) { await positions.set(BigInt(token.range.start), numeric); hasRuns = true; }
+          if (complexSize) { await complexSizes.set(BigInt(token.range.start), complexSize); hasRuns = true; }
           if (format) { await formats.set(BigInt(token.range.start), format); hasRuns = true; }
         }
       }
-      if (empty) { westernLanguage = previousLanguage; westernCountry = previousCountry; asianLanguage = previousAsianLanguage; asianCountry = previousAsianCountry; complexLanguage = previousComplexLanguage; complexCountry = previousComplexCountry; asianFormat = previousAsianFormat; format = previousFormat; face = previousFace; complexFace = previousComplexFace; asianFace = previousAsianFace; numeric = previousNumeric; scale = previousScale; characterSpacing = previousSpacing; }
+      if (empty) { complexSize = previousComplexSize; westernLanguage = previousLanguage; westernCountry = previousCountry; asianLanguage = previousAsianLanguage; asianCountry = previousAsianCountry; complexLanguage = previousComplexLanguage; complexCountry = previousComplexCountry; asianFormat = previousAsianFormat; format = previousFormat; face = previousFace; complexFace = previousComplexFace; asianFace = previousAsianFace; numeric = previousNumeric; scale = previousScale; characterSpacing = previousSpacing; }
     } else if (token.kind === "end-name" && depth) {
-      format = await scopes.get(BigInt(--depth * 23)) ?? 0n;
-      const complexFaceSize = Number(await scopes.get(BigInt(depth * 23 + 22)) ?? 0n);
-      complexFace = complexFaceSize ? {position: Number(await scopes.get(BigInt(depth * 23 + 21))), size: complexFaceSize} : undefined;
-      const complexLanguageSize = Number(await scopes.get(BigInt(depth * 23 + 18)) ?? 0n);
-      complexLanguage = complexLanguageSize ? {position: Number(await scopes.get(BigInt(depth * 23 + 17))), size: complexLanguageSize} : undefined;
-      const complexCountrySize = Number(await scopes.get(BigInt(depth * 23 + 20)) ?? 0n);
-      complexCountry = complexCountrySize ? {position: Number(await scopes.get(BigInt(depth * 23 + 19))), size: complexCountrySize} : undefined;
-      const asianLanguageSize = Number(await scopes.get(BigInt(depth * 23 + 14)) ?? 0n);
-      asianLanguage = asianLanguageSize ? {position: Number(await scopes.get(BigInt(depth * 23 + 13))), size: asianLanguageSize} : undefined;
-      const asianCountrySize = Number(await scopes.get(BigInt(depth * 23 + 16)) ?? 0n);
-      asianCountry = asianCountrySize ? {position: Number(await scopes.get(BigInt(depth * 23 + 15))), size: asianCountrySize} : undefined;
-      const languageSize = Number(await scopes.get(BigInt(depth * 23 + 10)) ?? 0n);
-      westernLanguage = languageSize ? {position: Number(await scopes.get(BigInt(depth * 23 + 9))), size: languageSize} : undefined;
-      const countrySize = Number(await scopes.get(BigInt(depth * 23 + 12)) ?? 0n);
-      westernCountry = countrySize ? {position: Number(await scopes.get(BigInt(depth * 23 + 11))), size: countrySize} : undefined;
-      asianFormat = await scopes.get(BigInt(depth * 23 + 8)) ?? 0n;
-      characterSpacing = await scopes.get(BigInt(depth * 23 + 5)) ?? 0n;
-      scale = await scopes.get(BigInt(depth * 23 + 4)) ?? 0n;
-      numeric = await scopes.get(BigInt(depth * 23 + 3)) ?? 0n;
-      const size = Number(await scopes.get(BigInt(depth * 23 + 2)) ?? 0n);
-      face = size ? {position: Number(await scopes.get(BigInt(depth * 23 + 1))), size} : undefined;
-      const asianFaceSize = Number(await scopes.get(BigInt(depth * 23 + 7)) ?? 0n);
-      asianFace = asianFaceSize ? {position: Number(await scopes.get(BigInt(depth * 23 + 6))), size: asianFaceSize} : undefined;
+      format = await scopes.get(BigInt(--depth * 24)) ?? 0n;
+      complexSize = await scopes.get(BigInt(depth * 24 + 23)) ?? 0n;
+      const complexFaceSize = Number(await scopes.get(BigInt(depth * 24 + 22)) ?? 0n);
+      complexFace = complexFaceSize ? {position: Number(await scopes.get(BigInt(depth * 24 + 21))), size: complexFaceSize} : undefined;
+      const complexLanguageSize = Number(await scopes.get(BigInt(depth * 24 + 18)) ?? 0n);
+      complexLanguage = complexLanguageSize ? {position: Number(await scopes.get(BigInt(depth * 24 + 17))), size: complexLanguageSize} : undefined;
+      const complexCountrySize = Number(await scopes.get(BigInt(depth * 24 + 20)) ?? 0n);
+      complexCountry = complexCountrySize ? {position: Number(await scopes.get(BigInt(depth * 24 + 19))), size: complexCountrySize} : undefined;
+      const asianLanguageSize = Number(await scopes.get(BigInt(depth * 24 + 14)) ?? 0n);
+      asianLanguage = asianLanguageSize ? {position: Number(await scopes.get(BigInt(depth * 24 + 13))), size: asianLanguageSize} : undefined;
+      const asianCountrySize = Number(await scopes.get(BigInt(depth * 24 + 16)) ?? 0n);
+      asianCountry = asianCountrySize ? {position: Number(await scopes.get(BigInt(depth * 24 + 15))), size: asianCountrySize} : undefined;
+      const languageSize = Number(await scopes.get(BigInt(depth * 24 + 10)) ?? 0n);
+      westernLanguage = languageSize ? {position: Number(await scopes.get(BigInt(depth * 24 + 9))), size: languageSize} : undefined;
+      const countrySize = Number(await scopes.get(BigInt(depth * 24 + 12)) ?? 0n);
+      westernCountry = countrySize ? {position: Number(await scopes.get(BigInt(depth * 24 + 11))), size: countrySize} : undefined;
+      asianFormat = await scopes.get(BigInt(depth * 24 + 8)) ?? 0n;
+      characterSpacing = await scopes.get(BigInt(depth * 24 + 5)) ?? 0n;
+      scale = await scopes.get(BigInt(depth * 24 + 4)) ?? 0n;
+      numeric = await scopes.get(BigInt(depth * 24 + 3)) ?? 0n;
+      const size = Number(await scopes.get(BigInt(depth * 24 + 2)) ?? 0n);
+      face = size ? {position: Number(await scopes.get(BigInt(depth * 24 + 1))), size} : undefined;
+      const asianFaceSize = Number(await scopes.get(BigInt(depth * 24 + 7)) ?? 0n);
+      asianFace = asianFaceSize ? {position: Number(await scopes.get(BigInt(depth * 24 + 6))), size: asianFaceSize} : undefined;
     }
   }
-  return hasRuns || rubies ? {locales, rubies, positions, scales, spacing, fonts: formats, asianFonts, colors, backgrounds, underlineColors, families, asianFamilies, complexFamilies} : undefined;
+  return hasRuns || rubies ? {locales, rubies, positions, scales, spacing, fonts: formats, complexSizes, asianFonts, colors, backgrounds, underlineColors, families, asianFamilies, complexFamilies} : undefined;
 }

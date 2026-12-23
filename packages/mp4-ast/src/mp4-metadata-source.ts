@@ -111,6 +111,7 @@ export async function probeMp4MetadataSource(source: MediaProbeSource, durationS
   const ids = await mp4ChapterTrackIds(source, moov, work);
   async function* chapters(): AsyncGenerator<MediaProbeSourceChapter> {
     work.signal?.throwIfAborted();
+    let trackChapterCount = 0;
     if (ids.size) for await (const trak of scanMp4Boxes(source, { ...moov!.children, ...work })) {
       if (trak.type !== 'trak') continue;
       const tkhd = await first(trak, 'tkhd');
@@ -148,31 +149,33 @@ export async function probeMp4MetadataSource(source: MediaProbeSource, durationS
           }
         }
       }
-      let id = 0;
       for await (const sample of samples()) {
         if (sample.size < 2) continue;
         const length = new BinaryReader(await read(sample.offset, 2)).readU16BE();
         if (length > sample.size - 2) continue;
         const start = sample.dts / timescale, end = (sample.dts + sample.duration) / timescale;
-        yield { id: id++, time_base: '1/1000', start: Math.round(start * 1000), start_time: start.toFixed(6),
+        yield { id: trackChapterCount++, time_base: '1/1000', start: Math.round(start * 1000), start_time: start.toFixed(6),
           end: Math.round(end * 1000), end_time: end.toFixed(6), tags: { title: decodeUtf8(await read(sample.offset + 2, length)) } };
       }
-      if (id) return;
+      if (trackChapterCount) break;
     }
     if (!chpl || chpl.payloadSize < 9) return;
     const end = chpl.payloadOffset + chpl.payloadSize;
     let at = chpl.payloadOffset + 9, count = (await read(chpl.payloadOffset + 8, 1))[0]!;
     if (!count && end - at >= 4) { count = new BinaryReader(await read(at, 4)).readU32BE(); at += 4; }
     let previous: { id: number; start: number; title: string } | undefined;
-    const row = (chapter: NonNullable<typeof previous>, finish: number): MediaProbeSourceChapter => ({ id: chapter.id, time_base: '1/1000', start: Math.round(chapter.start * 1000), start_time: chapter.start.toFixed(6), end: Math.round(finish * 1000), end_time: finish.toFixed(6), tags: { title: chapter.title } });
+    const row = (chapter: NonNullable<typeof previous>, finish: number): MediaProbeSourceChapter => ({ id: chapter.id, time_base: '1/10000000', start: chapter.start, start_time: (chapter.start / 10000000).toFixed(6), end: finish, end_time: (finish / 10000000).toFixed(6), tags: { title: chapter.title } });
     for (let id = 0; id < count && end - at >= 9; id++) {
       const prefix = new BinaryReader(await read(at, 9)); at += 9;
-      const start = prefix.readU64BE() / 10000000, length = Math.min(prefix.readU8(), end - at);
+      const start = prefix.readU64BE(), length = Math.min(prefix.readU8(), end - at);
+      // QuickTime chapters replace Nero rows by ID, not by title or timestamp.
+      if (id < trackChapterCount) { at += length; continue; }
       const title = decodeUtf8(await read(at, length)); at += length;
       if (previous) yield row(previous, start);
       previous = { id, start, title };
     }
-    if (previous) yield row(previous, Math.max(previous.start, durationSeconds));
+    work.signal?.throwIfAborted();
+    if (previous) yield row(previous, Math.max(previous.start, Math.round(durationSeconds * 10000000)));
   }
   return { ...(coverArt ? { coverArt } : {}), tags, chapters: { [Symbol.asyncIterator]: chapters } };
 }

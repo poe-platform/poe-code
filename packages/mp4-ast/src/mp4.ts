@@ -298,8 +298,8 @@ function parseMetadataTags(moov: Mp4Box, exportXmp: boolean | undefined): Mp4Met
 
 
 function parseMp4Chapters(moovBox: Mp4Box, durationSeconds: number, tracks: readonly MediaTrack[], chapterSamples: ReadonlyMap<number, readonly MediaSample[]>): Mp4Chapter[] {
+  const chapters: Mp4Chapter[] = [];
   for (const track of tracks) {
-    const chapters: Mp4Chapter[] = [];
     for (const sample of chapterSamples.get(track.id) ?? []) {
       // Chapter titles are length-prefixed text, followed by optional styling boxes.
       const packet = sample.data;
@@ -310,11 +310,11 @@ function parseMp4Chapters(moovBox: Mp4Box, durationSeconds: number, tracks: read
         endTimeSeconds: (sample.dts + sample.duration) / track.timescale,
         title: decodeUtf8(packet.subarray(2, 2 + length)) });
     }
-    if (chapters.length) return chapters;
+    if (chapters.length) break;
   }
   const udta = findBox(moovBox.children, "udta");
   const chpl = findBox(udta?.children, "chpl");
-  if (!chpl || chpl.payload.byteLength < 9) return [];
+  if (!chpl || chpl.payload.byteLength < 9) return chapters;
   const r = new BinaryReader(chpl.payload);
   r.skip(4); // version + flags
   r.skip(4); // reserved
@@ -322,23 +322,22 @@ function parseMp4Chapters(moovBox: Mp4Box, durationSeconds: number, tracks: read
   if (count === 0 && r.remaining >= 4) {
     count = r.readU32BE();
   }
-  const rawList: { id: number; startTimeSeconds: number; title: string }[] = [];
+  const trackChapterCount = chapters.length;
   for (let i = 0; i < count && r.remaining >= 9; i++) {
     const start100ns = r.readU64BE();
-    const titleLen = r.readU8();
-    const title = decodeUtf8(r.readSlice(Math.min(titleLen, r.remaining)));
-    rawList.push({
+    const titleBytes = r.readSlice(Math.min(r.readU8(), r.remaining));
+    if (i < trackChapterCount) continue;
+    const startTimeSeconds = start100ns / 10_000_000;
+    if (i > trackChapterCount) chapters[chapters.length - 1] = { ...chapters[chapters.length - 1]!, endTimeSeconds: startTimeSeconds };
+    chapters.push({
       id: i,
-      startTimeSeconds: start100ns / 10_000_000,
-      title
+      timescale: 10_000_000,
+      startTimeSeconds,
+      endTimeSeconds: Math.max(startTimeSeconds, durationSeconds),
+      title: decodeUtf8(titleBytes)
     });
   }
-  return rawList.map((item, idx) => ({
-    id: item.id,
-    startTimeSeconds: item.startTimeSeconds,
-    endTimeSeconds: rawList[idx + 1]?.startTimeSeconds ?? Math.max(item.startTimeSeconds, durationSeconds),
-    title: item.title
-  }));
+  return chapters;
 }
 
 export function parseMp4(bytes: Uint8Array, options: ParseMediaOptions = {}): Mp4Document {

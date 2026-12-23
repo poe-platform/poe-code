@@ -66,7 +66,8 @@
     "safe-bash-command-unrtf": "npm:@poe-platform/safe-bash-command-unrtf@0.0.15",
     "esbuild": "0.28.1",
     "miniflare": "4.20260708.1",
-    "@types/css-tree": "https://registry.npmjs.org/@types/css-tree/-/css-tree-3.2.0.tgz"
+    "@types/css-tree": "https://registry.npmjs.org/@types/css-tree/-/css-tree-3.2.0.tgz",
+    "@e965/xlsx": "https://registry.npmjs.org/@e965/xlsx/-/xlsx-0.20.3.tgz"
   },
   "sideEffects": false,
   "poeCode": {

@@ -9875,39 +9875,47 @@ function limitCopyPackets(
     end = Math.min(end, (last.pts + last.duration) / track.timescale + offsets[index]!);
   }
   if (end === Infinity) return document;
-  return {
-    ...document,
-    ...(shortest ? { durationSeconds: end, duration: Math.round(end * document.timescale) } : {}),
-    tracks: document.tracks.map((track, index) => {
-      if (codecs[track.type] !== "copy") {
-        if (!shortest) return track;
-        let trackEnd = end;
-        if (track.type === "audio" && track.decodedAudio) {
-          // Audio encoders receive complete frames. Drop a frame crossing the
-          // shortest stream's end instead of manufacturing a partial packet.
-          trackEnd = 0;
-          for (const sample of track.samples) {
-            budget.checkCpu();
-            const packetEnd = (sample.pts + sample.duration) / track.timescale + offsets[index]!;
-            if (packetEnd <= end + 1e-9) trackEnd = Math.max(trackEnd, packetEnd);
-          }
+  const tracks = document.tracks.map((track, index) => {
+    if (codecs[track.type] !== "copy") {
+      if (!shortest) return track;
+      let trackEnd = end;
+      if (track.type === "audio" && track.decodedAudio) {
+        // Audio encoders receive complete frames. Drop a frame crossing the
+        // shortest stream's end instead of manufacturing a partial packet.
+        trackEnd = 0;
+        for (const sample of track.samples) {
+          budget.checkCpu();
+          const packetEnd = (sample.pts + sample.duration) / track.timescale + offsets[index]!;
+          if (packetEnd <= end + 1e-9) trackEnd = Math.max(trackEnd, packetEnd);
         }
-        return sliceMp4({ ...document, tracks: [track] }, { startSeconds: 0, endSeconds: trackEnd }).tracks[0]!;
       }
-      const samples = track.samples.slice(0, limits[index]).filter(sample =>
-        (sample.pts + sample.duration) / track.timescale + offsets[index]! <= end + 1e-9);
-      if (samples.length === track.samples.length) return track;
-      const last = samples.at(-1);
-      const duration = last ? last.dts + last.duration : 0;
-      let remaining = Math.max(0, Math.round(((last ? (last.pts + last.duration) / track.timescale : 0) + offsets[index]!) * document.timescale));
-      const editList = track.editList?.map(edit => {
-        const segmentDuration = Math.min(edit.segmentDuration, remaining);
-        remaining -= segmentDuration;
-        return { ...edit, segmentDuration };
-      });
-      return { ...track, samples, duration, editList, decodedAudio: undefined, decodedVideoFrames: undefined };
-    })
-  };
+      return sliceMp4({ ...document, tracks: [track] }, { startSeconds: 0, endSeconds: trackEnd }).tracks[0]!;
+    }
+    const samples = track.samples.slice(0, limits[index]).filter(sample =>
+      (sample.pts + sample.duration) / track.timescale + offsets[index]! <= end + 1e-9);
+    if (samples.length === track.samples.length) return track;
+    const last = samples.at(-1);
+    const duration = last ? last.dts + last.duration : 0;
+    let remaining = Math.max(0, Math.round(((last ? (last.pts + last.duration) / track.timescale : 0) + offsets[index]!) * document.timescale));
+    const editList = track.editList?.map(edit => {
+      const segmentDuration = Math.min(edit.segmentDuration, remaining);
+      remaining -= segmentDuration;
+      return { ...edit, segmentDuration };
+    });
+    return { ...track, samples, duration, editList, decodedAudio: undefined, decodedVideoFrames: undefined };
+  });
+  // Muxers use the document duration as a floor. Retain every mapped stream's
+  // endpoint, rather than the original input duration or just the capped track.
+  const durationSeconds = shortest ? end : tracks.reduce((duration, track) => {
+    if (track.editList?.length) return Math.max(duration,
+      track.editList.reduce((total, edit) => total + edit.segmentDuration, 0) / document.timescale);
+    if (codecs[track.type] !== "copy") return Math.max(duration, track.duration / track.timescale);
+    return track.samples.reduce((duration, sample) => {
+      budget.checkCpu();
+      return Math.max(duration, (sample.pts + sample.duration) / track.timescale);
+    }, duration);
+  }, 0);
+  return { ...document, tracks, durationSeconds, duration: Math.round(durationSeconds * document.timescale) };
 }
 
 const audioConversionDisabled = "The filters do not have a common format and automatic conversion is disabled.";

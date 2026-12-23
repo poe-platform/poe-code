@@ -1,0 +1,758 @@
+[
+  {
+    "file": "odt-hanging-tabs-first-36-label1-stopdefault.odt",
+    "sha256": "c9abe4a8952105035267afdc6a5d6293e4a5c83682254ef75a9c8c23df663a37",
+    "lines": [
+      {
+        "text": "A1",
+        "x": [
+          54.1,
+          90.1
+        ]
+      },
+      {
+        "text": "B2",
+        "x": [
+          54.1,
+          102.1
+        ]
+      },
+      {
+        "text": "C3",
+        "x": [
+          54.1,
+          90.1
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-hanging-tabs-first-36-label1-stop18.odt",
+    "sha256": "c84b8ad28283fc5d3ecd204b8614723632cdf7cd2c43c6c7652aa699dae2301a",
+    "lines": [
+      {
+        "text": "A1",
+        "x": [
+          54.1,
+          72.1
+        ]
+      },
+      {
+        "text": "B2",
+        "x": [
+          54.1,
+          72.1
+        ]
+      },
+      {
+        "text": "C3",
+        "x": [
+          54.1,
+          72.1
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-hanging-tabs-first-36-label1-stop36.odt",
+    "sha256": "ebea4f11fa00b5af0b08461723d56e3f7973b926e8746aacfe65a6e791973bb4",
+    "lines": [
+      {
+        "text": "A1",
+        "x": [
+          54.1,
+          90.1
+        ]
+      },
+      {
+        "text": "B2",
+        "x": [
+          54.1,
+          90.1
+        ]
+      },
+      {
+        "text": "C3",
+        "x": [
+          54.1,
+          90.1
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-hanging-tabs-first-36-label1-stop240.odt",
+    "sha256": "fe975c5e4c6120a455713f4fd6a192d01f19ac36bbacf170b2da7f63a2a28858",
+    "lines": [
+      {
+        "text": "A1",
+        "x": [
+          54.1,
+          90.1
+        ]
+      },
+      {
+        "text": "B2",
+        "x": [
+          54.1,
+          294.1
+        ]
+      },
+      {
+        "text": "C3",
+        "x": [
+          54.1,
+          90.1
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-hanging-tabs-first-36-label4-stopdefault.odt",
+    "sha256": "7f87bc2ff0a69043fee7072d1840b292e773d9fd1b849ea21155bc55b272c85f",
+    "lines": [
+      {
+        "text": "AAAA1",
+        "x": [
+          54.1,
+          64.9,
+          75.7,
+          86.5,
+          102.1
+        ]
+      },
+      {
+        "text": "BBBB2",
+        "x": [
+          54.1,
+          64.9,
+          75.7,
+          86.5,
+          102.1
+        ]
+      },
+      {
+        "text": "CCCC3",
+        "x": [
+          54.1,
+          64.9,
+          75.7,
+          86.5,
+          102.1
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-hanging-tabs-first-36-label4-stop18.odt",
+    "sha256": "663a8a19e3bb1e79c2b4dfee5d9b501602ac89f50cd377abc8503af1ba2cf146",
+    "lines": [
+      {
+        "text": "AAAA1",
+        "x": [
+          54.1,
+          64.9,
+          75.7,
+          86.5,
+          102.1
+        ]
+      },
+      {
+        "text": "BBBB2",
+        "x": [
+          54.1,
+          64.9,
+          75.7,
+          86.5,
+          102.1
+        ]
+      },
+      {
+        "text": "CCCC3",
+        "x": [
+          54.1,
+          64.9,
+          75.7,
+          86.5,
+          102.1
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-hanging-tabs-first-36-label4-stop36.odt",
+    "sha256": "db036eb2dde1e0165e1bee30a4c0ce885c03cfde9495e4ca0d56d58c85ecf9c0",
+    "lines": [
+      {
+        "text": "AAAA1",
+        "x": [
+          54.1,
+          64.9,
+          75.7,
+          86.5,
+          102.1
+        ]
+      },
+      {
+        "text": "BBBB2",
+        "x": [
+          54.1,
+          64.9,
+          75.7,
+          86.5,
+          102.1
+        ]
+      },
+      {
+        "text": "CCCC3",
+        "x": [
+          54.1,
+          64.9,
+          75.7,
+          86.5,
+          102.1
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-hanging-tabs-first-36-label4-stop240.odt",
+    "sha256": "2d02c1052bab2e61501846ad2fe4057553fe07b295967d5cb2481fdd57f4ee39",
+    "lines": [
+      {
+        "text": "AAAA1",
+        "x": [
+          54.1,
+          64.9,
+          75.7,
+          86.5,
+          294.1
+        ]
+      },
+      {
+        "text": "BBBB2",
+        "x": [
+          54.1,
+          64.9,
+          75.7,
+          86.5,
+          294.1
+        ]
+      },
+      {
+        "text": "CCCC3",
+        "x": [
+          54.1,
+          64.9,
+          75.7,
+          86.5,
+          294.1
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-hanging-tabs-first-18-label1-stopdefault.odt",
+    "sha256": "7ebbd95a75c4b3db90c58110f6baf7ef8df617af3b0369241b022b78c2870376",
+    "lines": [
+      {
+        "text": "A1",
+        "x": [
+          72.1,
+          90.1
+        ]
+      },
+      {
+        "text": "B2",
+        "x": [
+          54.1,
+          102.1
+        ]
+      },
+      {
+        "text": "C3",
+        "x": [
+          72.1,
+          90.1
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-hanging-tabs-first-18-label1-stop18.odt",
+    "sha256": "8328ef8528a76794e5edcd15fb7912506c2fdebced467603c1179965c146ae11",
+    "lines": [
+      {
+        "text": "A1",
+        "x": [
+          72.1,
+          90.1
+        ]
+      },
+      {
+        "text": "B2",
+        "x": [
+          54.1,
+          72.1
+        ]
+      },
+      {
+        "text": "C3",
+        "x": [
+          72.1,
+          90.1
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-hanging-tabs-first-18-label1-stop36.odt",
+    "sha256": "c30e60f96ec8afabb8a6fca4df77e7a6a03595f38e88ab6787bcdff87cea9053",
+    "lines": [
+      {
+        "text": "A1",
+        "x": [
+          72.1,
+          90.1
+        ]
+      },
+      {
+        "text": "B2",
+        "x": [
+          54.1,
+          90.1
+        ]
+      },
+      {
+        "text": "C3",
+        "x": [
+          72.1,
+          90.1
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-hanging-tabs-first-18-label1-stop240.odt",
+    "sha256": "04c19072dba95f3295e85b71b5640f6cc2cb11bf34cc58172fb80908a706ff25",
+    "lines": [
+      {
+        "text": "A1",
+        "x": [
+          72.1,
+          90.1
+        ]
+      },
+      {
+        "text": "B2",
+        "x": [
+          54.1,
+          294.1
+        ]
+      },
+      {
+        "text": "C3",
+        "x": [
+          72.1,
+          90.1
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-hanging-tabs-first-18-label4-stopdefault.odt",
+    "sha256": "a38e190e1a9f0653e372b8a4fef42290d6d6edff71c0aa967de02bf2b5876a56",
+    "lines": [
+      {
+        "text": "AAAA1",
+        "x": [
+          72.1,
+          82.9,
+          93.7,
+          104.5,
+          150.1
+        ]
+      },
+      {
+        "text": "BBBB2",
+        "x": [
+          54.1,
+          64.9,
+          75.7,
+          86.5,
+          102.1
+        ]
+      },
+      {
+        "text": "CCCC3",
+        "x": [
+          72.1,
+          82.9,
+          93.7,
+          104.5,
+          150.1
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-hanging-tabs-first-18-label4-stop18.odt",
+    "sha256": "5e0d417d6473c222958cc3d8045b53024c1b39041492b3c1bc4b39be645137a6",
+    "lines": [
+      {
+        "text": "AAAA1",
+        "x": [
+          72.1,
+          82.9,
+          93.7,
+          104.5,
+          150.1
+        ]
+      },
+      {
+        "text": "BBBB2",
+        "x": [
+          54.1,
+          64.9,
+          75.7,
+          86.5,
+          102.1
+        ]
+      },
+      {
+        "text": "CCCC3",
+        "x": [
+          72.1,
+          82.9,
+          93.7,
+          104.5,
+          150.1
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-hanging-tabs-first-18-label4-stop36.odt",
+    "sha256": "5bc059141ecc6368bbd81da52efe24247dabac7df9422d359f8d58d66c49b4ed",
+    "lines": [
+      {
+        "text": "AAAA1",
+        "x": [
+          72.1,
+          82.9,
+          93.7,
+          104.5,
+          150.1
+        ]
+      },
+      {
+        "text": "BBBB2",
+        "x": [
+          54.1,
+          64.9,
+          75.7,
+          86.5,
+          102.1
+        ]
+      },
+      {
+        "text": "CCCC3",
+        "x": [
+          72.1,
+          82.9,
+          93.7,
+          104.5,
+          150.1
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-hanging-tabs-first-18-label4-stop240.odt",
+    "sha256": "d64354a9abaed41fe2f8b8eaf4301a964e8811266b5cd8debf377032a00c1333",
+    "lines": [
+      {
+        "text": "AAAA1",
+        "x": [
+          72.1,
+          82.9,
+          93.7,
+          104.5,
+          294.1
+        ]
+      },
+      {
+        "text": "BBBB2",
+        "x": [
+          54.1,
+          64.9,
+          75.7,
+          86.5,
+          294.1
+        ]
+      },
+      {
+        "text": "CCCC3",
+        "x": [
+          72.1,
+          82.9,
+          93.7,
+          104.5,
+          294.1
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-hanging-tabs-first0-label1-stopdefault.odt",
+    "sha256": "a80363e1eebbae8855b117d802fc6ce7d87cc3d5d6ff91900638962c4cdfe93c",
+    "lines": [
+      {
+        "text": "A1",
+        "x": [
+          90.1,
+          102.1
+        ]
+      },
+      {
+        "text": "B2",
+        "x": [
+          54.1,
+          102.1
+        ]
+      },
+      {
+        "text": "C3",
+        "x": [
+          90.1,
+          102.1
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-hanging-tabs-first0-label1-stop18.odt",
+    "sha256": "f0a7e71d5f8d13e1e666018cd098662974cdcde27457a0f64e243658aa5ee7f8",
+    "lines": [
+      {
+        "text": "A1",
+        "x": [
+          90.1,
+          102.1
+        ]
+      },
+      {
+        "text": "B2",
+        "x": [
+          54.1,
+          72.1
+        ]
+      },
+      {
+        "text": "C3",
+        "x": [
+          90.1,
+          102.1
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-hanging-tabs-first0-label1-stop36.odt",
+    "sha256": "675032d692e173a154e917aea43e4123a7978a50638c24a9ba3c3f4d4c515584",
+    "lines": [
+      {
+        "text": "A1",
+        "x": [
+          90.1,
+          102.1
+        ]
+      },
+      {
+        "text": "B2",
+        "x": [
+          54.1,
+          90.1
+        ]
+      },
+      {
+        "text": "C3",
+        "x": [
+          90.1,
+          102.1
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-hanging-tabs-first0-label1-stop240.odt",
+    "sha256": "227d0955335f440663fa7d43b0f376582d6643ecde49e04bd923112c91dd454b",
+    "lines": [
+      {
+        "text": "A1",
+        "x": [
+          90.1,
+          294.1
+        ]
+      },
+      {
+        "text": "B2",
+        "x": [
+          54.1,
+          294.1
+        ]
+      },
+      {
+        "text": "C3",
+        "x": [
+          90.1,
+          294.1
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-hanging-tabs-first0-label4-stopdefault.odt",
+    "sha256": "abd007f564f2236a2b1a184d69e5d5ee10c66e6daf512ec3a2b7b55dae85b133",
+    "lines": [
+      {
+        "text": "AAAA1",
+        "x": [
+          90.1,
+          100.9,
+          111.7,
+          122.5,
+          150.1
+        ]
+      },
+      {
+        "text": "BBBB2",
+        "x": [
+          54.1,
+          64.9,
+          75.7,
+          86.5,
+          102.1
+        ]
+      },
+      {
+        "text": "CCCC3",
+        "x": [
+          90.1,
+          100.9,
+          111.7,
+          122.5,
+          150.1
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-hanging-tabs-first0-label4-stop18.odt",
+    "sha256": "3bda9dc09c39a8aa9906f6b5efd0dc70c6440abd3e83d1c4ad0681e44a62eab7",
+    "lines": [
+      {
+        "text": "AAAA1",
+        "x": [
+          90.1,
+          100.9,
+          111.7,
+          122.5,
+          150.1
+        ]
+      },
+      {
+        "text": "BBBB2",
+        "x": [
+          54.1,
+          64.9,
+          75.7,
+          86.5,
+          102.1
+        ]
+      },
+      {
+        "text": "CCCC3",
+        "x": [
+          90.1,
+          100.9,
+          111.7,
+          122.5,
+          150.1
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-hanging-tabs-first0-label4-stop36.odt",
+    "sha256": "306a256d1377a75a8a2e872791ee662c072b2b551418b169f0fde34c07e95aa0",
+    "lines": [
+      {
+        "text": "AAAA1",
+        "x": [
+          90.1,
+          100.9,
+          111.7,
+          122.5,
+          150.1
+        ]
+      },
+      {
+        "text": "BBBB2",
+        "x": [
+          54.1,
+          64.9,
+          75.7,
+          86.5,
+          102.1
+        ]
+      },
+      {
+        "text": "CCCC3",
+        "x": [
+          90.1,
+          100.9,
+          111.7,
+          122.5,
+          150.1
+        ]
+      }
+    ]
+  },
+  {
+    "file": "odt-hanging-tabs-first0-label4-stop240.odt",
+    "sha256": "81bb558bae94966b807d8ff51b202f708b745749a2497abd6098c4490b608ee1",
+    "lines": [
+      {
+        "text": "AAAA1",
+        "x": [
+          90.1,
+          100.9,
+          111.7,
+          122.5,
+          294.1
+        ]
+      },
+      {
+        "text": "BBBB2",
+        "x": [
+          54.1,
+          64.9,
+          75.7,
+          86.5,
+          294.1
+        ]
+      },
+      {
+        "text": "CCCC3",
+        "x": [
+          90.1,
+          100.9,
+          111.7,
+          122.5,
+          294.1
+        ]
+      }
+    ]
+  }
+]

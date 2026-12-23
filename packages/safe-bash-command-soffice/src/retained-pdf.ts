@@ -1709,6 +1709,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
     const maximum = columns || sized ? Math.floor(contentWidth * unitScale) : Math.max(1, Math.floor(contentWidth * (heading ? 48 : 84) / 504));
     const indent = await text.indent?.(snapshot, block);
+    // Writer exposes the paragraph edge as an implicit left stop inside an
+    // ordinary hanging indent. Nearer authored stops still win; list tabs
+    // have separate compatibility rules. Keep the stop local to PDF layout.
+    if (odtBodyPaint && !frame && indent && indent.firstLine < 0 && text instanceof RetainedOfficeBlocks
+      && !await text.odtList(snapshot, block) && !tabStops.some(stop => stop.position === indent.left))
+      tabStops.push({position: indent.left, alignment: "left"});
     const rtl = await text.direction?.(snapshot, block) === "rtl";
     // Apply the PDF device's glyph origin separately from layout and decoration.
     const bodyTextOriginOffset = (!frame || !!frame.word) && !rtl ? text.bodyTextOriginOffset ?? 0 : 0;

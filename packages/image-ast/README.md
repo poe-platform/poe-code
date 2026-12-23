@@ -50,6 +50,8 @@ RLA inputs support 8-bit RGB with an optional 8-bit matte channel, including par
 VIPS inputs support uncoded unsigned 8-bit and 16-bit grayscale, grayscale/alpha, sRGB, and RGBA samples in either byte order. Retained decoding reads bounded chunks and reserves decoded storage before reading pixels.
 XCF input reads GIMP v0 files with one visible, full-opacity RGB or RGBA layer covering the canvas, using planar RLE tiles. Partial alpha and colors under transparent pixels are preserved. Masks, multiple layers, indexed colors, newer precision variants, and other compression modes are unsupported.
 
+DJVU input reads a single page with an INFO header and a full-size JPEG background (BGjp), detected by signature or selected with `{ format: "djvu" }`. Wavelet backgrounds, foreground layers, rotated pages, external references, and multipage documents are unsupported.
+
 Scitex CT inputs accept `{ format: "sct" }` for 8-bit RGB or grayscale, with row-planar channels and even-byte padding. Retained decoding reads bounded chunks; CMYK and other Scitex record types are unsupported.
 SGI inputs support uncompressed 8-bit and 16-bit channel planes and 8-bit RLE. Grayscale, grayscale/alpha, RGB, and RGBA retain sample precision and bottom-up row order; retained decoding bounds transfers and reserves decoded storage before reading pixels.
 XWD inputs support packed 1-bit StaticGray ZPixmap images without a palette, 8-bit StaticColor and PseudoColor indexes with 16-bit palette colors, and 24-bit and 32-bit TrueColor pixels. Monochrome decoding honors bit order, bitmap-unit byte order, row padding, and channel masks; zero masks produce black, matching ImageMagick. Palette lookup uses pixel IDs and preserves channel precision through buffered and retained decoding.

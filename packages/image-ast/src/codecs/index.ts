@@ -1,3 +1,4 @@
+import { isDjvuBytes, readDjvuHeader, decodeDjvuImage } from "./djvu-input.js";
 import { isRlaBytes, readRlaHeader, decodeRlaImage } from "./rla-input.js";
 import { isDcmBytes, readDcmHeader, decodeDcmImage } from "./dcm-input.js";
 import { isXcfBytes, readXcfHeader, decodeXcfImage } from "./xcf-input.js";
@@ -118,6 +119,7 @@ import {
 
 export function detectImageFormat(bytes: Uint8Array): ImageFormat {
   if (isDcmBytes(bytes)) return "dcm";
+  if (isDjvuBytes(bytes)) return "djvu";
   if (isXcfBytes(bytes)) return "xcf";
   if (isSf3Bytes(bytes)) return "sf3";
   if (isMatBytes(bytes)) return "mat";
@@ -302,6 +304,7 @@ export function readImageMetadata(
     case "rgf": meta = readRgfHeader(bytes); break;
     case "mat": meta = readMatEntry(bytes, options).metadata; break;
     case "avs": meta = readAvsEntry(bytes, options).metadata; break;
+    case "djvu": meta = readDjvuHeader(bytes, options).metadata; break;
     case "xcf": meta = readXcfHeader(bytes, options).metadata; break;
     case "sct": meta = readSctHeader(bytes, bytes.length, options); break;
     case "cut": meta = readCutHeader(bytes, bytes.length, options); break;
@@ -583,6 +586,7 @@ export function decodeImage(
     case "rgf": decoded = decodeRgfImage(bytes, options); break;
     case "mat": decoded = decodeMatImage(bytes, options); break;
     case "avs": decoded = decodeAvsImage(bytes, options); break;
+    case "djvu": decoded = decodeDjvuImage(bytes, options); break;
     case "xcf": decoded = decodeXcfImage(bytes, options); break;
     case "sct": decoded = decodeSctImage(bytes, options); break;
     case "cut": decoded = decodeCutImage(bytes, options); break;

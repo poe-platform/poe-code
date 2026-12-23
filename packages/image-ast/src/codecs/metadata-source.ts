@@ -1,3 +1,4 @@
+import { isDjvuBytes, readDjvuFromSource } from "./djvu-input.js";
 import { isRlaBytes, readRlaHeader } from "./rla-input.js";
 import { isDcmBytes, readDcmFromSource } from "./dcm-input.js";
 import { isXcfBytes, readXcfFromSource } from "./xcf-input.js";
@@ -79,6 +80,7 @@ export async function readImageMetadataFromSource(source:ImageByteSource,signal:
  if(!Number.isSafeInteger(source.size)||source.size<0)throw new RangeError("Invalid image source size");
  if(options?.text || options?.create)return readImageMetadata(undefined,options);
  if(options?.raw)return {...readImageMetadata(new Uint8Array(),options),size:source.size};
+ if(options?.format === "djvu")return (await readDjvuFromSource(source,signal,options)).metadata;
  if(options?.format === "xcf")return (await readXcfFromSource(source,signal,options)).metadata;
  if(options?.format === "jbig") {
   const header=await source.read(0,Math.min(20,source.size),{signal});signal.throwIfAborted();
@@ -130,6 +132,7 @@ export async function readImageMetadataFromSource(source:ImageByteSource,signal:
  if(options?.format === "dcm" || isDcmBytes(prefix))metadata=(await readDcmFromSource(source,signal,options)).metadata;
  else if(options?.format === "rla" || isRlaBytes(prefix))metadata=readRlaHeader(await source.read(0,Math.min(740,source.size),{signal}),source.size).metadata;
  else if(options?.format === "sf3" || isSf3Bytes(prefix))metadata=readSf3Metadata(prefix,source.size);
+ else if(isDjvuBytes(prefix))metadata=(await readDjvuFromSource(source,signal,options)).metadata;
  else if(isXcfBytes(prefix))metadata=(await readXcfFromSource(source,signal,options)).metadata;
  else if(isMatBytes(prefix))metadata=(await readMatFromSource(source,signal,options)).metadata;
  else if(isSunBytes(prefix))metadata=(await readSunFromSource(source,signal,options)).metadata;

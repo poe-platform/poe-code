@@ -228,9 +228,18 @@ test("indexed read failure cannot be hidden by quiet matching or message suppres
 
 for (const [pattern, caseSensitive] of [["needle", false], ["Needle", true], ["ǅ", false], ["ℂ", true]] as const) test(`indexed smart case uses matcher Unicode uppercase semantics: ${pattern}`, async () => {
   const fs = await fixture();
+  await mkdirFusePath(fs, "/empty");
+  let selectedCase: boolean | undefined;
   const view = { ...fs, async searchCandidates(_ino: unknown, query: { caseSensitive: boolean }) {
-    assert.equal(query.caseSensitive, caseSensitive); return { paths: [], complete: true };
+    selectedCase = query.caseSensitive; return { paths: [], complete: true };
   } };
-  try { const result = await run(view, ["--indexed", "--no-ignore", "-F", "-S", pattern, "/tree"]); assert.equal(result.exitCode, 1); }
+  try {
+    const flags = ["--no-ignore", "-F", "-S", pattern, "/empty"];
+    const expected = await run(fs, flags);
+    const result = await run(view, ["--indexed", ...flags]);
+    assert.equal(selectedCase, caseSensitive);
+    // Providers with narrower Unicode support keep their normal diagnostic.
+    assert.deepEqual(result, expected);
+  }
   finally { await fs.destroy(); }
 });

@@ -15783,6 +15783,13 @@ function* evaluatePipelineTokensSteps(tokens: readonly string[], files: Map<stri
                     subResult[index] = { ...subResult[index]!, illuminant: state.illuminant ?? "d65" };
                 }
             }
+            if (state.respectParentheses && state.chromaticity !== undefined) {
+                for (let index = 0; index < subResult.length; index++) {
+                    yield;
+                    const image = subResult[index]!;
+                    subResult[index] = { ...image, chromaticity: { ...image.chromaticity, ...state.chromaticity } };
+                }
+            }
             stack.push(...subResult);
             i = j;
             continue;
@@ -19461,6 +19468,10 @@ async function tryConvertFilesResult(argv: readonly string[], input: ConvertFile
             if (state.respectParentheses && scopedIlluminant !== state.illuminant) {
                 const illuminant = state.illuminant ?? "d65";
                 steps.push(async image => image ? { ...image, illuminant } : image);
+            }
+            if (state.respectParentheses && state.chromaticity !== undefined) {
+                const chromaticity = state.chromaticity;
+                steps.push(async image => image ? { ...image, chromaticity: { ...image.chromaticity, ...chromaticity } } : image);
             }
             if (precision !== undefined) state.precision = precision;
             const channels = state.channels;

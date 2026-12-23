@@ -1,3 +1,4 @@
+import { readRicohRmeta } from "./jpeg-rmeta.js";
 import { inspectIcc } from "./icc.js";
 import { inspectXmp } from "./xmp.js";
 import { iptcTags, kodakMetaTags, stimTags } from "./jpeg-tags.js";

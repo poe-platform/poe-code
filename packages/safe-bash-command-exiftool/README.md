@@ -46,6 +46,8 @@ flowchart LR
 
 Photo Mechanic JPEG trailers expose `Rotation` as 0, 90, 180 or 270 degrees; `-n` and `-Rotation#` return the stored code (0–3). Use `-G1` for the `PhotoMechanic` group. EXIF `Orientation` remains independent.
 
+Ricoh JPEG APP5 records expose `Condition` from the RMETA directory. Use `-n` or `-Condition#` for the stored numeric value and `-G1` for the `RMETA` group.
+
 JPEG SPIFF headers expose `SPIFFVersion` and `ProfileID`. Use `-n -ProfileID` for the numeric profile code. SPIFF 1.2 `XResolution`, `YResolution`, and `ResolutionUnit` take precedence over JFIF and EXIF; use `-a -G1` to see all copies and `-n` for numeric units.
 
 Read JPEG Print Image Matching versions with `-PrintIMVersion`. JSON keeps the four-character string, including leading zeroes, with or without `-n`; `-G1` identifies its `PrintIM` group. Use `-b -PrintIM` to extract the original block.

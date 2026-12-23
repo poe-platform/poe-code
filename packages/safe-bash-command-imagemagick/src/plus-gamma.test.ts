@@ -20,10 +20,10 @@ import { createMagickCommand, runConvertCliSync, runMogrifyCliSync, runIdentifyC
         const output = files.get("/out.png")!;
         expect([...decodeImage(output).data]).toEqual(pixels);
         expect(decodeImage(output)).toMatchObject({ gamma });
-        // Reading the written PNG must carry its gamma into a second operation.
+        // Reading the written PNG carries its quantized 0.45455 gamma into the next operation.
         const again = new Map([["/out.png", output]]);
         expect(runConvertCliSync(["/out.png", "+gamma", "0.5", "/again.png"], again).exitCode).toBe(0);
-        expect(decodeImage(again.get("/again.png")!)).toMatchObject({ gamma: gamma === 0.45455 ? 0.22727 : 0.45455 });
+        expect(decodeImage(again.get("/again.png")!)).toMatchObject({ gamma: gamma === 0.45455 ? 0.22728 : 0.45455 });
     });
 
 it("accepts +gamma through the command adapter and mogrify", async () => {

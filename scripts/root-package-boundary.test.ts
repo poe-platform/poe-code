@@ -34,9 +34,11 @@ it('ships published-package forwarders without independent workspace runtime cop
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const retained = [
     'dist/index.js',
-    'packages/superintendent/dist/mcp.js',
+    'dist/bin/poe-superintendent-mcp.js',
+    'dist/superintendent-mcp.js',
   ];
   const duplicates = [
+    'packages/superintendent/dist/mcp.js',
     'packages/memory/dist/index.js',
     'packages/poe-agent/dist/index.js',
     'packages/toolcraft/dist/runtime.js',

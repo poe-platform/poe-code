@@ -176,8 +176,16 @@ async function getProviderEntryPoints(root) {
   };
 }
 
-const mainEntryPoints = ["index", "cli-entry", "cli/poe-agent-main", "remote-execution", "remote-execution-server"]
-  .map(entry => path.join(rootDir, `src/${entry}.ts`));
+const { entryPoints: providerEntryPoints, sourceNames: providerSourceNames } = await getProviderEntryPoints(rootDir);
+const mainEntryPoints = {
+  ...Object.fromEntries([
+    "index", "cli-entry", "cli/poe-agent-main", "remote-execution", "remote-execution-server",
+    "agent", "credentials", "config", "config-testing", "skills"
+  ].map(entry => [entry, path.join(rootDir, `src/${entry}.ts`)])),
+  memory: path.join(rootDir, "packages/memory/src/index.ts"),
+  "superintendent-mcp": path.join(rootDir, "packages/superintendent/src/mcp.ts"),
+  ...Object.fromEntries(providerEntryPoints.map(entry => ["providers/" + path.basename(entry, ".ts"), entry]))
+};
 const mainBuild = await esbuild.build({
   entryPoints: mainEntryPoints,
   bundle: true,
@@ -197,133 +205,38 @@ const mainBuild = await esbuild.build({
 
 await publishBundleOutputs(mainBuild, {
   outdir: path.join(rootDir, "dist"),
-  entryPoints: mainEntryPoints,
+  entryPoints: Object.values(mainEntryPoints),
   workingDirectory: rootDir
 });
 consumerBuilds.push(mainBuild);
-for (const platform of ["node", "browser"]) {
-  consumerBuilds.push(
-    await esbuild.build({
-      entryPoints: [path.join(rootDir, "src/agent.ts")],
-      bundle: true,
-      platform,
-      target: platform === "node" ? "node18" : "es2022",
-      conditions: platform === "browser" ? ["workerd", "browser"] : ["node"],
-      format: "esm",
-      outfile: path.join(rootDir, "dist", platform === "node" ? "agent.js" : "agent.browser.js"),
-      ...consumerBuildOptions,
-      ...(platform === "browser" ? {
-        alias: portableConsumerGraph.alias
-      } : {}),
-      sourcemap: true,
-      plugins: [...consumerBuildOptions.plugins, stripShebangPlugin],
-      loader: { ".md": "text", ".mustache": "text", ".log": "text", ".wasm": "copy" }
-    })
-  );
-}
-
-consumerBuilds.push(
-  await esbuild.build({
-    entryPoints: [path.join(rootDir, "src/credentials.ts")],
-    bundle: true,
-    platform: "node",
-    target: "node18",
-    format: "esm",
-    outfile: path.join(rootDir, "dist/credentials.js"),
-    ...consumerBuildOptions,
-    sourcemap: true,
-    plugins: [...consumerBuildOptions.plugins, stripShebangPlugin]
-  })
-);
-
-for (const entryPoint of ["config", "config-testing"]) {
-  consumerBuilds.push(
-    await esbuild.build({
-      entryPoints: [path.join(rootDir, `src/${entryPoint}.ts`)],
-      bundle: true,
-      platform: "node",
-      target: "node18",
-      format: "esm",
-      outfile: path.join(rootDir, `dist/${entryPoint}.js`),
-      ...consumerBuildOptions,
-      sourcemap: true,
-      plugins: [...consumerBuildOptions.plugins, stripShebangPlugin]
-    })
-  );
-}
-
-consumerBuilds.push(
-  await esbuild.build({
-    entryPoints: [path.join(rootDir, "src/skills.ts")],
-    bundle: true,
-    platform: "node",
-    target: "node18",
-    format: "esm",
-    outfile: path.join(rootDir, "dist/skills.js"),
-    ...consumerBuildOptions,
-    sourcemap: true,
-    plugins: [...consumerBuildOptions.plugins, stripShebangPlugin],
-    loader: { ".md": "text", ".mustache": "text", ".log": "text" }
-  })
-);
-
-const { entryPoints: providerEntryPoints, sourceNames: providerSourceNames } = await getProviderEntryPoints(rootDir);
-if (providerEntryPoints.length > 0) {
-  consumerBuilds.push(
-    await esbuild.build({
-      entryPoints: providerEntryPoints,
-      bundle: true,
-      platform: "node",
-      target: "node18",
-      format: "esm",
-      outdir: path.join(rootDir, "dist", "providers"),
-      entryNames: "[name]",
-      ...consumerBuildOptions,
-      banner: undefined,
-      sourcemap: true,
-      plugins: [...consumerBuildOptions.plugins, stripShebangPlugin],
-      loader: { ".md": "text", ".mustache": "text", ".log": "text" }
-    })
-  );
-}
-
-// Publish host and Worker memory bundles without overwriting the workspace's
-// condition-aware TypeScript output.
-for (const platform of ["node", "browser"]) {
-  consumerBuilds.push(
-    await esbuild.build({
-      entryPoints: [path.join(rootDir, "packages/memory/src/index.ts")],
-      bundle: true,
-      platform,
-      target: platform === "node" ? "node18" : "es2022",
-      conditions: platform === "browser" ? ["workerd", "browser"] : ["node"],
-      format: "esm",
-      outfile: path.join(rootDir, "dist", platform === "node" ? "memory.js" : "memory.browser.js"),
-      ...consumerBuildOptions,
-      ...(platform === "browser" ? { alias: portableConsumerGraph.alias } : {}),
-      sourcemap: true,
-      plugins: [...consumerBuildOptions.plugins, stripShebangPlugin]
-    })
-  );
-}
-
-// The superintendent MCP entry is shipped as a root bin, so inline its
-// private workspace dependencies instead of requiring them from the install.
-consumerBuilds.push(
-  await esbuild.build({
-    entryPoints: [path.join(rootDir, "packages/superintendent/src/mcp.ts")],
-    bundle: true,
-    platform: "node",
-    target: "node18",
-    format: "esm",
-    outfile: path.join(rootDir, "packages/superintendent/dist/mcp.js"),
-    ...consumerBuildOptions,
-    sourcemap: true,
-    plugins: [...consumerBuildOptions.plugins, stripShebangPlugin],
-    loader: { ".md": "text", ".mustache": "text", ".log": "text" },
-    banner: { js: "#!/usr/bin/env node" }
-  })
-);
+// Browser entry points share portable code without bringing Node modules into Workers.
+const browserEntryPoints = {
+  "agent.browser": path.join(rootDir, "src/agent.ts"),
+  "memory.browser": path.join(rootDir, "packages/memory/src/index.ts")
+};
+const browserBuild = await esbuild.build({
+  entryPoints: browserEntryPoints,
+  bundle: true,
+  platform: "browser",
+  target: "es2022",
+  conditions: ["workerd", "browser"],
+  format: "esm",
+  outdir: path.join(rootDir, "dist"),
+  chunkNames: "browser/[name]-[hash]",
+  splitting: true,
+  write: false,
+  ...consumerBuildOptions,
+  alias: portableConsumerGraph.alias,
+  sourcemap: true,
+  plugins: [...consumerBuildOptions.plugins, stripShebangPlugin],
+  loader: { ".md": "text", ".mustache": "text", ".log": "text", ".wasm": "copy" }
+});
+await publishBundleOutputs(browserBuild, {
+  outdir: path.join(rootDir, "dist"),
+  entryPoints: Object.values(browserEntryPoints),
+  workingDirectory: rootDir
+});
+consumerBuilds.push(browserBuild);
 
 for (const [filename, contents] of forwarders) {
   if (filename.endsWith(".d.ts")) continue;

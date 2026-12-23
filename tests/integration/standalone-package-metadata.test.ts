@@ -191,8 +191,8 @@ describe("standalone package publish metadata", () => {
   it("publishes the superintendent MCP server bin with the root package", () => {
     const rootPackage = readPackageJson("package.json");
 
-    expect(rootPackage.bin?.["poe-superintendent-mcp"]).toBe("packages/superintendent/dist/mcp.js");
-    expect(rootPackage.files).toContain("packages/superintendent/dist/mcp.js");
+    expect(rootPackage.bin?.["poe-superintendent-mcp"]).toBe("dist/bin/poe-superintendent-mcp.js");
+    expect(rootPackage.files).not.toContain("packages/superintendent/dist/mcp.js");
   });
 
   it("publishes only the supported bins", () => {

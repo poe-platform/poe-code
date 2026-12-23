@@ -32,6 +32,11 @@ beforeEach(() => {
         const canonical = directory + "/node_modules/@poe-platform/safe-fs";
         volume.mkdirSync(canonical, { recursive: true });
         volume.writeFileSync(canonical + "/package.json", JSON.stringify({ name: "@poe-platform/safe-fs" }));
+        const installed = directory + "/node_modules/poe-code";
+        volume.mkdirSync(installed, { recursive: true });
+        volume.writeFileSync(installed + "/package.json", JSON.stringify({ name: "poe-code",
+          bin: { "poe-superintendent-mcp": "dist/dist/bin/poe-superintendent-mcp.js" }
+        }));
       }
     },
     mkdtempSync: vi.fn().mockReturnValueOnce("/smoke-owned/pack").mockReturnValueOnce("/smoke-owned/sdk"),
@@ -361,7 +366,7 @@ describe("packed smoke build selection", () => {
     expect(spawnSync).toHaveBeenCalledWith("/smoke-owned/sdk/bun/node_modules/.bin/poe-code", ["--version"], expect.any(Object));
   });
 
-  it.each(["sdk-smoke.mjs", "credentials-smoke.mjs", "config-smoke.mjs", "node_modules/typescript/bin/tsc6", "root-fuse-consumer.mjs"])(
+  it.each(["sdk-smoke.mjs", "credentials-smoke.mjs", "config-smoke.mjs", "node_modules/typescript/bin/tsc6", "root-fuse-consumer.mjs", "packed-superintendent-mcp.mjs"])(
     "rejects an installed consumer when %s fails", async target => {
       spawnSync.mockImplementation((_binary: string, args: string[]) => ({
         status: args.some(argument => argument.endsWith(target)) ? 1 : 0, stdout: "", stderr: ""

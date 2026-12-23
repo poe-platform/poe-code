@@ -11,14 +11,18 @@ const binDir = path.join(distDir, "bin");
 
 await mkdir(binDir, { recursive: true });
 
-// Generate standalone poe-agent binary wrapper
-const poeAgentPath = path.join(binDir, "poe-agent.js");
-await assertSafeOutputDirectory(rootDir, poeAgentPath);
-const poeAgentContent = [
-  "#!/usr/bin/env node",
-  versionGateSnippet("poe-agent"),
-  'import("../cli/poe-agent-main.js").then(function (m) { m.poeAgentMain(); }).catch(function (err) { console.error(err); process.exit(1); })',
-  ""
-].join("\n");
-await writeFile(poeAgentPath, poeAgentContent, { encoding: "utf8" });
-await chmod(poeAgentPath, 0o755);
+for (const [name, entry, method] of [
+  ["poe-agent", "../cli/poe-agent-main.js", "poeAgentMain"],
+  ["poe-superintendent-mcp", "../superintendent-mcp.js", "main"]
+]) {
+  const filename = path.join(binDir, name + ".js");
+  await assertSafeOutputDirectory(rootDir, filename);
+  const contents = [
+    "#!/usr/bin/env node",
+    versionGateSnippet(name),
+    `import(${JSON.stringify(entry)}).then(function (m) { m.${method}(); }).catch(function (err) { console.error(err); process.exit(1); })`,
+    ""
+  ].join("\n");
+  await writeFile(filename, contents, { encoding: "utf8" });
+  await chmod(filename, 0o755);
+}

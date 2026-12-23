@@ -298,6 +298,10 @@ function runConfigImportSmoke(sdkProjectDir: string): boolean {
 async function runFuseConsumerSmoke(sdkProjectDir: string, installer: string): Promise<boolean> {
   await verifyInstalledDependencySources(fs, sdkProjectDir, installer, "poe-code");
   await verifyInstalledRuntimeTree(fs, path.join(sdkProjectDir, "node_modules"));
+  const rootPackagePath = path.join(sdkProjectDir, "node_modules/poe-code");
+  const rootPackage = JSON.parse(readFileSync(path.join(rootPackagePath, "package.json"), "utf8"));
+  writeFileSync(path.join(sdkProjectDir, "packed-superintendent-mcp.mjs"),
+    readFileSync(new URL("./fixtures/packed-superintendent-mcp.mjs", import.meta.url)));
   writeFileSync(path.join(sdkProjectDir, "packed-root-smoke.mjs"),
     readFileSync(new URL("./fixtures/packed-root-smoke.mjs", import.meta.url)));
   writeFileSync(path.join(sdkProjectDir, "root-fuse-consumer.mts"),
@@ -349,7 +353,9 @@ ${["poe-code/safe-fs", "poe-code/safe-fs/core", "@poe-platform/safe-fs", "@poe-p
     ["FUSE consumer Node runtime", process.execPath, ["--permission", "--allow-fs-read=" + sdkProjectDir, path.join(sdkProjectDir, "root-fuse-consumer.mjs")]],
     ["FUSE consumer Bun runtime", "bun", [path.join(sdkProjectDir, "root-fuse-consumer.mjs")]],
     ["Packed search Node runtime", process.execPath, ["--permission", "--allow-fs-read=" + sdkProjectDir, path.join(sdkProjectDir, "packed-root-smoke.mjs")]],
-    ["Packed search Bun runtime", "bun", [path.join(sdkProjectDir, "packed-root-smoke.mjs")]]
+    ["Packed search Bun runtime", "bun", [path.join(sdkProjectDir, "packed-root-smoke.mjs")]],
+    ["Packed superintendent MCP binary", process.execPath, [path.join(sdkProjectDir, "packed-superintendent-mcp.mjs"),
+      path.join(rootPackagePath, rootPackage.bin["poe-superintendent-mcp"])]]
   ] as const) {
     const result = spawnSync(binary, args, {
       cwd: sdkProjectDir, encoding: "utf8", timeout: 30_000

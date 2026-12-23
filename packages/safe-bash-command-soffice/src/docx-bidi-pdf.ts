@@ -18,17 +18,17 @@ import type {DocBlock} from "./html.js";
 
 /** Keep each shaped line in a form, as in the retained writer, so extraction
  * follows authored text rather than guessing columns from individual glyphs. */
-export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDecorations?: PdfContentNode[]; width: number; images: {image: NonNullable<NonNullable<DocBlock["styles"]>[number]["image"]>; x: number}[]; glyphs: DocxShapedGlyph<NonNullable<DocBlock["styles"]>[number]>[]; borders: DocxShapedBorder[]; tabs?: Parameters<typeof docxBidiTabPaths>[0]}, x: number, y: number, size: number, textOriginOffset = 0, bodyBidiOrigin = false, selectionBounds?: {bottom: number; top: number}, continuation?: {uri: string; right: number}, selection?: (annotation: {uri: string; rect: [number, number, number, number]}) => void): void {
+export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDecorations?: PdfContentNode[]; width: number; images: {image: NonNullable<NonNullable<DocBlock["styles"]>[number]["image"]>; x: number}[]; glyphs: DocxShapedGlyph<NonNullable<DocBlock["styles"]>[number]>[]; borders: DocxShapedBorder[]; tabs?: Parameters<typeof docxBidiTabPaths>[0]}, x: number, y: number, size: number, textOriginOffset = 0, bodyBidiOrigin = false, selectionBounds?: {bottom: number; top: number}, continuation?: {uri: string; right: number}, selection?: (annotation: {uri: string; rect: [number, number, number, number]}) => void, endnotePaint = false): void {
   const fonts = new Map<ParsedTrueTypeFont, {name: string; glyphs: Map<number, string>}>();
   const content: PdfContentNode[] = [...docxBidiBorderPaths(line.borders, x, y), ...docxBidiTabPaths(line.tabs ?? [], x, y)];
   let reliefStart = 0, reliefStyle: (typeof line.glyphs)[number]["style"];
   const glyphs = bodyBidiOrigin || line.glyphs.some(glyph => glyph.notePaintOffset !== undefined) ? [...line.glyphs].sort((a, b) => (a.paintIndex ?? a.index) - (b.paintIndex ?? b.index)) : line.glyphs;
   // This renderer also receives ordinary LTR body text solely for kerning.
   // Qualify the whole line so bidi, marks and fallback fonts retain their path.
-  const simpleGlyphs = bodyBidiOrigin && glyphs.every(glyph => glyph.unicode.length === 1
+  const simpleGlyphs = (bodyBidiOrigin || endnotePaint) && glyphs.every(glyph => glyph.unicode.length === 1
     && (glyph.unicode >= " " && glyph.unicode <= "~" || glyph.unicode === "\u00a0"
       || docxTypographicSpaces.has(glyph.unicode) && glyph.style?.fontFamily === "Courier" && glyph.id === glyph.font.getGlyphId(32)) && !glyph.bidiOriginOffset && !glyph.cluster);
-  const latinGlyphs = simpleGlyphs && glyphs.every(glyph => !docxTypographicSpaces.has(glyph.unicode));
+  const latinGlyphs = bodyBidiOrigin && simpleGlyphs && glyphs.every(glyph => !docxTypographicSpaces.has(glyph.unicode));
   const latinBody = latinGlyphs && glyphs.every(glyph => glyph.unicode !== "\u00a0");
   const first = glyphs[0], underlineStyle = first?.style;
   const hardBlankUnderline = latinGlyphs && !latinBody
@@ -68,7 +68,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDe
     const style = glyph.style, color = style?.color, scale = (style?.horizontalScale ?? 100) / 100;
     const rise = glyph.baselineRise ?? style?.baselineRise ?? docxScript(style?.size ?? size, style?.verticalAlign, style?.bold, style?.italic, style?.fontFamily, style?.emphasis).baselineRise;
     const left = x + glyph.x, bottom = y + glyph.y + rise;
-    const quantizedKerning = simpleGlyphs && style?.autoKerning && !style.characterSpacing && !style.spaceExpansion && !style.verticalAlign
+    const quantizedKerning = simpleGlyphs && style?.autoKerning && (!endnotePaint || !style.noteLabel) && !style.characterSpacing && !style.spaceExpansion && !style.verticalAlign
       && !style.smallCaps && !glyph.rotation && !glyph.skew && scale === 1 && !glyph.y
       && (style.fontFamily === "Arial" || style.fontFamily === "Times New Roman" || style.fontFamily === "Courier" || style.fontFamily === "Carlito");
     const paintOffset = glyph.rotation ? 0 : textOriginOffset + (glyph.notePaintOffset ?? (bodyBidiOrigin
@@ -101,8 +101,8 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {storyDe
       if (!trackedGlyphs || hardBlank) {
         // Hard blanks, named styles, family, size and color complete in twips.
         // Accumulate each completed width; rounding raw glyph.x loses prior
-        // portions. Decoration-only selections keep their existing pair origin.
-        origin = hardBlank || portionBoundary ? origin + Math.round((glyph.x - portionStart) * 20) / 20 : glyph.x;
+        // portions. Endnotes and decoration-only selections retain their layout origin.
+        origin = !endnotePaint && (hardBlank || portionBoundary) ? origin + Math.round((glyph.x - portionStart) * 20) / 20 : glyph.x;
         portionStart = glyph.x;
         trackedGlyphs = docxTrackedGlyphs(glyph.size, !!style.bold, !!style.italic, style.fontFamily, 0);
         painted = beforeSpace;

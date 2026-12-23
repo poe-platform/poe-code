@@ -3075,6 +3075,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       let layoutLoss = 0, commentLayoutLoss = 0, spacingLoss = 0, afterTab = false;
       let odtDecorationLoss = 0, odtFontLoss = 0;
       let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined;
+      let endnotePaintLoss = 0;
       let justifiedSpaces: ReturnType<typeof docxJustifiedSpaces> | undefined;
       let x = lineLeft, link: {uri: {position: number; size: number; source?: number | undefined}; left: number; right: number; bottom: number; top: number} | undefined;
       let portionLeft = x, scriptWordLayout = 0, commentPortionStart = 0;
@@ -3737,11 +3738,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const fractionalBodyHeight = text.roundBodyFontHeight && preciseTracking && !active?.verticalAlign && !active?.characterSpacing
               && active?.escapementSize === undefined && Math.round((active?.size ?? size) * 10) / 10 !== (active?.size ?? size);
             const quantizedTracking = preciseTracking && active && (fractionalBodyHeight || active?.characterSpacing || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman" || active?.fontFamily === "Carlito" || active?.fontFamily === "Caladea" || active?.fontFamily === "NotoSerif" || active?.fontFamily === "Courier" || active?.fontFamily === "DejaVu Sans" || active?.fontFamily === "Noto Sans") && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
-            const quantizedKerning = preciseTracking && (!!bodyTextOriginOffset || text instanceof RetainedRtfText) && active?.autoKerning && !active.characterSpacing && !active.spaceExpansion
+            const quantizedKerning = (preciseTracking && (!!bodyTextOriginOffset || text instanceof RetainedRtfText)
+              || endnotePaint && !!bodyTextOriginOffset && text.bodyGlyphOriginOffset === undefined && !wordSpacing && !active?.rotation && !active?.noteLabel) && active?.autoKerning && !active.characterSpacing && !active.spaceExpansion
               && !active.verticalAlign && !active.smallCaps && (active.horizontalScale ?? 100) === 100
               && (active.fontFamily === "Arial" || active.fontFamily === "Times New Roman" || active.fontFamily === "Courier" || active.fontFamily === "Carlito");
             const rtfKerning = quantizedKerning && text instanceof RetainedRtfText;
-            if (!(quantizedTracking || quantizedKerning) || !sameDocxRunProperties(paintedStyle, active)) trackedGlyphs = undefined;
+            if (!(quantizedTracking || quantizedKerning) || !sameDocxRunProperties(paintedStyle, active)) { trackedGlyphs = undefined; endnotePaintLoss = 0; }
             // SpaceDistribution adjusts the cumulative glyph array inside each portion;
             // endnotes use the same grid as body text, with their own fit budget.
             const gridSpaces = wordSpacing > 0 && (endnoteLayout || (bodyFit || endnotePaint) && active?.fontFamily === "Courier" || roundBodySpaces && (odtBodyPaint ? alignment === "both" && currentLine.end < count : text.writerPageGeometry && bodyPaint) && (paintFamily === "Arial" || paintFamily === "Times New Roman")) && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
@@ -4015,6 +4017,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if ((typeof active?.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) && tracking < 0 && sameDocxRunProperties(previousPaintedStyle, active)) runLeft += tracking;
               if (tracking || quantizedTracking || quantizedKerning) {
                 // Ordinary gaps share the surrounding portion's cumulative glyph rounding.
+                if (!trackedGlyphs) endnotePaintLoss = 0;
                 if (quantizedTracking || quantizedKerning) trackedGlyphs ??= docxTrackedGlyphs(paintSize, active.bold ?? heading, !!active.italic, fractionalBodyHeight ? paintFamily : active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize : undefined, blankMappings, quantizedTracking && !active.characterSpacing && !active.verticalAlign ? x : undefined, fractionalBodyHeight ? deviceSize : undefined);
                 let previous = previousPaintedStyle, pairKerning = quantizedKerning ? kern : 0;
                 const drawSpaces = async (value: string) => {
@@ -4028,7 +4031,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     if (active?.highlight) await highlight((!frame && active.verticalAlign ? docxFitWidth(character, layoutSize, active.bold ?? heading, !!active.italic, active.fontFamily) : (preciseLayout || endnoteLayout ? docxFitWidth(character, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : docxRunWidth(character, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, false, 0, bodyPaint))) * scale + before + Math.max(0, tracking) + trackingLoss, active, paintSize, rise);
                     const expansion = -Math.trunc(-(active?.spaceExpansion ?? 0) / paintSize * 1000 + 0.5) * paintSize / 1000;
                     x += before + expansion;
-                    const paintOffset = trackedGlyphs ? trackedGlyphs(character, pairKerning) : 0;
+                    const paintOffset = trackedGlyphs ? trackedGlyphs(character, pairKerning) + endnotePaintLoss : 0;
+                    if (endnotePaint && quantizedKerning) endnotePaintLoss += docxRunWidth(character, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, false, 0, true)
+                      - docxRunWidth(character, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily);
                     pairKerning = 0;
                     if (!rtfKerning || tracking || paintOffset) {
                       adjusted = true;
@@ -4347,11 +4352,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       // Ordinary Latin pairs share the untracked glyph layout grid.
                       // Keep fallback glyphs and their following origin on the existing path.
                       if (quantizedKerning) {
+                        if (!trackedGlyphs) endnotePaintLoss = 0;
                         if (character.length === 1 && character >= " " && character <= "~")
                           trackedGlyphs ??= docxTrackedGlyphs(part.size, active.bold ?? heading, !!active.italic, active.fontFamily, 0, undefined, blankMappings);
                         else trackedGlyphs = undefined;
                       }
-                      const paintOffset = trackedGlyphs ? trackedGlyphs(character, quantizedKerning ? kern : 0) : 0;
+                      const paintOffset = trackedGlyphs ? trackedGlyphs(character, quantizedKerning ? kern : 0) + endnotePaintLoss : 0;
+                      // Endnotes retain their existing layout/decorations cursor. Only
+                      // glyph paint follows the integer PDF widths used by the tracker.
+                      if (endnotePaint && quantizedKerning) endnotePaintLoss += docxRunWidth(character, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, false, 0, true)
+                        - docxRunWidth(character, part.size, active.bold ?? heading, !!active.italic, active.fontFamily);
                       layoutLoss += Math.max(0, layoutTracking) - Math.max(0, tracking)
                         + (tracking < 0 && paintedCharacter && sameDocxRunProperties(previousStyle, active)
                           ? docxPortionTracking(paintedCharacter, character, layoutTracking) - docxPortionTracking(paintedCharacter, character, tracking) : 0);

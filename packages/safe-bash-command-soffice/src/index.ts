@@ -3301,7 +3301,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (block.textAlignment) segment.line.glyphs = segment.line.glyphs.map(glyph => ({...glyph, baselineRise: textRise(glyph.style) + (glyph.baselineRise ?? glyph.style?.baselineRise ?? docxScript(glyph.style?.size ?? size, glyph.style?.verticalAlign, glyph.style?.bold, glyph.style?.italic, glyph.style?.fontFamily, glyph.style?.emphasis).baselineRise)}));
             drawDocxBidiLine(doc, page, segment.line, lineLeft + segment.left, y, size, glyphOriginOffset, bodyFit && !!bodyTextOriginOffset, bodySelection && segment.line.glyphs.every(glyph => !glyph.cluster && glyph.paintIndex === undefined)
               ? {bottom: Math.round((y - descent) * 20) / 20, top: Math.round((y + ascent) * 20) / 20} : undefined,
-              continuationUri && segment.end >= byteOffsets[end]! ? {uri: continuationUri, right: Math.round((left() + contentWidth()) * 20) / 20 + 0.057} : undefined, bodySelection || rtf ? addBodyLink : undefined);
+              continuationUri && segment.end >= byteOffsets[end]! ? {uri: continuationUri, right: Math.round((left() + contentWidth()) * 20) / 20 + 0.057} : undefined, bodySelection || rtf ? addBodyLink : undefined, block.endnoteSeparator !== undefined && !wordSpacing && !odtFonts && !rtf);
             for (const tab of segment.line.tabs) {
               const active = tab.style, x = segment.left + tab.x, next = x + tab.advance;
               const leader = docxTabLeader(tabStops ?? [], lineIndent(lineIndex === 0) + x, lineIndent(lineIndex === 0) + next,

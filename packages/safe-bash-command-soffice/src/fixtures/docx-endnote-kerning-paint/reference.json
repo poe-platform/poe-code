@@ -1,0 +1,794 @@
+[
+  {
+    "name": "note-kern-fonts-endnote-Arial-11-kern0-Note",
+    "sha256": "dc45050d9234b466022f4355317654c49f55cb6a98356e33dbc510fbbe2f6b83",
+    "text": "Note",
+    "font": "LiberationSans",
+    "size": 11,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 577.5,
+    "x": [
+      0,
+      7.942,
+      14.058,
+      17.104999999999997
+    ]
+  },
+  {
+    "name": "note-kern-fonts-endnote-Arial-11-kern0-AVATARToWA",
+    "sha256": "a0d2f27eaaec503f483a4a24446c3ee64506951d22492b2cbc421ea9eac73703",
+    "text": "AVATARToWA",
+    "font": "LiberationSans",
+    "size": 11,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 577.5,
+    "x": [
+      0,
+      7.3260000000000005,
+      14.651999999999994,
+      21.977999999999987,
+      28.68799999999998,
+      36.013999999999974,
+      43.95599999999997,
+      50.66599999999996,
+      56.78199999999996,
+      67.15499999999997
+    ]
+  },
+  {
+    "name": "note-kern-fonts-endnote-Arial-11-kern1-Note",
+    "sha256": "0917ec7413d0653a835c5c822ce9add623d2542313dba58638ff50cf06349447",
+    "text": "Note",
+    "font": "LiberationSans",
+    "size": 11,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 577.5,
+    "x": [
+      0,
+      7.942,
+      14.058,
+      17.104999999999997
+    ]
+  },
+  {
+    "name": "note-kern-fonts-endnote-Arial-11-kern1-AVATARToWA",
+    "sha256": "5db787942b26ef37471a5a9a355db2f27b2e425588ca5af15992d6817b753822",
+    "text": "AVATARToWA",
+    "font": "LiberationSans",
+    "size": 11,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 577.5,
+    "x": [
+      0,
+      6.5120000000000005,
+      13.035000000000004,
+      19.547000000000004,
+      25.454,
+      32.779999999999994,
+      40.53499999999999,
+      46.03499999999999,
+      52.15099999999999,
+      62.12799999999999
+    ]
+  },
+  {
+    "name": "note-kern-fonts-endnote-Arial-12.5-kern0-Note",
+    "sha256": "f22d51f07c909d6f364d010afb610119120bb1c5ba1f75ce9d0a9882ca0c1ae6",
+    "text": "Note",
+    "font": "LiberationSans",
+    "size": 12.5,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 576.1,
+    "x": [
+      0,
+      9.024999999999999,
+      15.975000000000001,
+      19.437500000000007
+    ]
+  },
+  {
+    "name": "note-kern-fonts-endnote-Arial-12.5-kern0-AVATARToWA",
+    "sha256": "0ee50e5e0cd4c2678082e8f7330cfaf0ae26cd10eb30b73c4d7eec17bae6d938",
+    "text": "AVATARToWA",
+    "font": "LiberationSans",
+    "size": 12.5,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 576.1,
+    "x": [
+      0,
+      8.324999999999996,
+      16.65,
+      24.975,
+      32.6,
+      40.925000000000004,
+      49.95000000000001,
+      57.57500000000001,
+      64.525,
+      76.3125
+    ]
+  },
+  {
+    "name": "note-kern-fonts-endnote-Arial-12.5-kern1-Note",
+    "sha256": "c1b146753bf3ee2f03a8044880605e51ec244bedb58e882b01cf3dc7ddb7a0a6",
+    "text": "Note",
+    "font": "LiberationSans",
+    "size": 12.5,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 576.1,
+    "x": [
+      0,
+      9.024999999999999,
+      15.975000000000001,
+      19.437500000000007
+    ]
+  },
+  {
+    "name": "note-kern-fonts-endnote-Arial-12.5-kern1-AVATARToWA",
+    "sha256": "ba1040583578cea7f0bb9f1b83d316408907607f390b9293b1b39e90d2dc0111",
+    "text": "AVATARToWA",
+    "font": "LiberationSans",
+    "size": 12.5,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 576.1,
+    "x": [
+      0,
+      7.412500000000001,
+      14.82500000000001,
+      22.23750000000002,
+      28.950000000000024,
+      37.27500000000003,
+      46.07500000000004,
+      52.32500000000004,
+      59.27500000000004,
+      70.61250000000004
+    ]
+  },
+  {
+    "name": "note-kern-fonts-endnote-TimesNewRoman-11-kern0-Note",
+    "sha256": "f78606fd454f4f97b53ea2e8ccade193dd7597df88d7384a1e49ba3d4b855ab8",
+    "text": "Note",
+    "font": "LiberationSerif",
+    "size": 11,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 577.55,
+    "x": [
+      0,
+      7.942,
+      13.442,
+      16.488999999999997
+    ]
+  },
+  {
+    "name": "note-kern-fonts-endnote-TimesNewRoman-11-kern0-AVATARToWA",
+    "sha256": "eeadf4ff6c61bb23212ded9ab5456021e41896cb8b0dfa1a408d6410699b455d",
+    "text": "AVATARToWA",
+    "font": "LiberationSerif",
+    "size": 11,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 577.55,
+    "x": [
+      0,
+      7.942,
+      15.883999999999993,
+      23.826,
+      30.535999999999994,
+      38.47799999999999,
+      45.80399999999998,
+      52.513999999999974,
+      58.013999999999974,
+      68.38699999999997
+    ]
+  },
+  {
+    "name": "note-kern-fonts-endnote-TimesNewRoman-11-kern1-Note",
+    "sha256": "555af7a71f52ba38ba93b77ee941e35c9f66cd6596f47a4d1585c358ed698172",
+    "text": "Note",
+    "font": "LiberationSerif",
+    "size": 11,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 577.55,
+    "x": [
+      0,
+      7.942,
+      13.442,
+      16.488999999999997
+    ]
+  },
+  {
+    "name": "note-kern-fonts-endnote-TimesNewRoman-11-kern1-AVATARToWA",
+    "sha256": "56ca8435e2d71527e2058b67124e8219ac90ade08167c74f9dc005fc33f9fa76",
+    "text": "AVATARToWA",
+    "font": "LiberationSerif",
+    "size": 11,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 577.55,
+    "x": [
+      0,
+      6.523000000000003,
+      13.046000000000014,
+      19.767000000000003,
+      25.607999999999997,
+      33.54999999999999,
+      40.22699999999998,
+      46.177999999999976,
+      51.677999999999976,
+      60.84099999999999
+    ]
+  },
+  {
+    "name": "note-kern-fonts-endnote-TimesNewRoman-12.5-kern0-Note",
+    "sha256": "1370174e0f86dfe61cce3366ce1bcf820f1f50a1026c2ef17af846086d06ca23",
+    "text": "Note",
+    "font": "LiberationSerif",
+    "size": 12.5,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 576.1,
+    "x": [
+      0,
+      9.024999999999999,
+      15.274999999999999,
+      18.737500000000004
+    ]
+  },
+  {
+    "name": "note-kern-fonts-endnote-TimesNewRoman-12.5-kern0-AVATARToWA",
+    "sha256": "61a065c865a31da20c7c9af237e6610c68c4d978060e20ee815ec037c7e39a60",
+    "text": "AVATARToWA",
+    "font": "LiberationSerif",
+    "size": 12.5,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 576.1,
+    "x": [
+      0,
+      9.024999999999999,
+      18.050000000000004,
+      27.07500000000001,
+      34.70000000000001,
+      43.725000000000016,
+      52.05000000000002,
+      59.67500000000002,
+      65.92500000000001,
+      77.7125
+    ]
+  },
+  {
+    "name": "note-kern-fonts-endnote-TimesNewRoman-12.5-kern1-Note",
+    "sha256": "c97c123bb49260276a3cd485a43c6d4deb5a4517b4c751448cb2c04c259464e1",
+    "text": "Note",
+    "font": "LiberationSerif",
+    "size": 12.5,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 576.1,
+    "x": [
+      0,
+      9.024999999999999,
+      15.274999999999999,
+      18.737500000000004
+    ]
+  },
+  {
+    "name": "note-kern-fonts-endnote-TimesNewRoman-12.5-kern1-AVATARToWA",
+    "sha256": "79358c7be8041bffdb56bc0d0ce601ae986bd665ffdbeca3672481d33d63db04",
+    "text": "AVATARToWA",
+    "font": "LiberationSerif",
+    "size": 12.5,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 576.1,
+    "x": [
+      0,
+      7.412500000000001,
+      14.82500000000001,
+      22.462500000000013,
+      29.100000000000016,
+      38.12500000000002,
+      45.71250000000003,
+      52.47500000000003,
+      58.72500000000003,
+      69.13750000000002
+    ]
+  },
+  {
+    "name": "note-kern-fonts-endnote-CourierNew-11-kern0-Note",
+    "sha256": "c5cc23727ee6f71ab92a93a7ea81a3726fed90f0fcaf78ae81955fa016d225e6",
+    "text": "Note",
+    "font": "LiberationMono",
+    "size": 11,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 578.45,
+    "x": [
+      0,
+      6.600000000000001,
+      13.199999999999996,
+      19.79999999999999
+    ]
+  },
+  {
+    "name": "note-kern-fonts-endnote-CourierNew-11-kern0-AVATARToWA",
+    "sha256": "c7132ef622800c31abb94e5b565f9268960d393d9a27fa3e3deb80675aedd227",
+    "text": "AVATARToWA",
+    "font": "LiberationMono",
+    "size": 11,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 578.45,
+    "x": [
+      0,
+      6.600000000000001,
+      13.199999999999996,
+      19.79999999999999,
+      26.399999999999984,
+      32.99999999999998,
+      39.59999999999997,
+      46.19999999999997,
+      52.79999999999996,
+      59.399999999999956
+    ]
+  },
+  {
+    "name": "note-kern-fonts-endnote-CourierNew-11-kern1-Note",
+    "sha256": "4e16c7bd34c672cfe338a56d9c43296b0601d27c82a33e46de2e2e697d904de9",
+    "text": "Note",
+    "font": "LiberationMono",
+    "size": 11,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 578.45,
+    "x": [
+      0,
+      6.600000000000001,
+      13.199999999999996,
+      19.79999999999999
+    ]
+  },
+  {
+    "name": "note-kern-fonts-endnote-CourierNew-11-kern1-AVATARToWA",
+    "sha256": "e931bbfb8fb3a7ae36fb451de4b7f0a28c8fbf804b941ab38a7a61d97a46f52f",
+    "text": "AVATARToWA",
+    "font": "LiberationMono",
+    "size": 11,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 578.45,
+    "x": [
+      0,
+      6.600000000000001,
+      13.199999999999996,
+      19.79999999999999,
+      26.399999999999984,
+      32.99999999999998,
+      39.59999999999997,
+      46.19999999999997,
+      52.79999999999996,
+      59.399999999999956
+    ]
+  },
+  {
+    "name": "note-kern-fonts-endnote-CourierNew-12.5-kern0-Note",
+    "sha256": "cf84aca78f0e06170435efdaaccaac367450039df24337e28c7f3e81e5197c17",
+    "text": "Note",
+    "font": "LiberationMono",
+    "size": 12.5,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 577.4,
+    "x": [
+      0,
+      7.500000000000007,
+      15.000000000000007,
+      22.500000000000007
+    ]
+  },
+  {
+    "name": "note-kern-fonts-endnote-CourierNew-12.5-kern0-AVATARToWA",
+    "sha256": "67be5d970ff842f8200a8079e5d6dcc3ac6be19b3971caba8a7a34feb5d93db0",
+    "text": "AVATARToWA",
+    "font": "LiberationMono",
+    "size": 12.5,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 577.4,
+    "x": [
+      0,
+      7.500000000000007,
+      15.000000000000007,
+      22.500000000000007,
+      30.000000000000007,
+      37.50000000000001,
+      45.00000000000001,
+      52.50000000000001,
+      60.00000000000001,
+      67.5
+    ]
+  },
+  {
+    "name": "note-kern-fonts-endnote-CourierNew-12.5-kern1-Note",
+    "sha256": "97eb7a9043ac20041322c7c8a9c1a4578e009fb5f3d0cef617d43b7edcbf60a9",
+    "text": "Note",
+    "font": "LiberationMono",
+    "size": 12.5,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 577.4,
+    "x": [
+      0,
+      7.500000000000007,
+      15.000000000000007,
+      22.500000000000007
+    ]
+  },
+  {
+    "name": "note-kern-fonts-endnote-CourierNew-12.5-kern1-AVATARToWA",
+    "sha256": "58c8d8e69bffadf8168d524753900088a89a26c0ea95741714c5684a1ebcf81c",
+    "text": "AVATARToWA",
+    "font": "LiberationMono",
+    "size": 12.5,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 577.4,
+    "x": [
+      0,
+      7.500000000000007,
+      15.000000000000007,
+      22.500000000000007,
+      30.000000000000007,
+      37.50000000000001,
+      45.00000000000001,
+      52.50000000000001,
+      60.00000000000001,
+      67.5
+    ]
+  },
+  {
+    "name": "note-kern-paint-endnote-empty-styles-kernNone-Note",
+    "sha256": "c2e0f9b1140de1d7a0590b1a3f477dc0e07b4ac1d036748c8f880af5a0121bab",
+    "text": "Note",
+    "font": "LiberationSans",
+    "size": 11,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 575.2,
+    "x": [
+      0,
+      7.942,
+      14.058,
+      17.104999999999997
+    ]
+  },
+  {
+    "name": "note-kern-paint-endnote-empty-styles-kernNone-AVATARToWA",
+    "sha256": "e336fb8446fdaa39b78bcf06319ff9ba1fcbf9904a512f1873daec0434381fcb",
+    "text": "AVATARToWA",
+    "font": "LiberationSans",
+    "size": 11,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 575.2,
+    "x": [
+      0,
+      6.5120000000000005,
+      13.035000000000004,
+      19.547000000000004,
+      25.454,
+      32.779999999999994,
+      40.535000000000004,
+      46.035000000000004,
+      52.151,
+      62.12800000000001
+    ]
+  },
+  {
+    "name": "note-kern-paint-endnote-empty-styles-kern0-Note",
+    "sha256": "e0c3b36b92a16e9ff1d98b362184fcc27f697fe39641ec7c6964b278cc6a1eff",
+    "text": "Note",
+    "font": "LiberationSans",
+    "size": 11,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 575.2,
+    "x": [
+      0,
+      7.942,
+      14.058,
+      17.104999999999997
+    ]
+  },
+  {
+    "name": "note-kern-paint-endnote-empty-styles-kern0-AVATARToWA",
+    "sha256": "4eed520b58aec71e21fad38af1fb543d458c909ce13a111222c6f57450fc5ca2",
+    "text": "AVATARToWA",
+    "font": "LiberationSans",
+    "size": 11,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 575.2,
+    "x": [
+      0,
+      7.3260000000000005,
+      14.651999999999994,
+      21.977999999999987,
+      28.68799999999998,
+      36.013999999999974,
+      43.95599999999998,
+      50.665999999999976,
+      56.781999999999975,
+      67.15499999999997
+    ]
+  },
+  {
+    "name": "note-kern-paint-endnote-empty-styles-kern1-Note",
+    "sha256": "95b76a0de11257d05451dae299fde553aeed3260b18b99c8e69d749d3973eea8",
+    "text": "Note",
+    "font": "LiberationSans",
+    "size": 11,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 575.2,
+    "x": [
+      0,
+      7.942,
+      14.058,
+      17.104999999999997
+    ]
+  },
+  {
+    "name": "note-kern-paint-endnote-empty-styles-kern1-AVATARToWA",
+    "sha256": "af65e4059c32d4532dde46886be9b836c4bfa5db4650a03a135d53004ff6cef7",
+    "text": "AVATARToWA",
+    "font": "LiberationSans",
+    "size": 11,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 575.2,
+    "x": [
+      0,
+      6.5120000000000005,
+      13.035000000000004,
+      19.547000000000004,
+      25.454,
+      32.779999999999994,
+      40.535000000000004,
+      46.035000000000004,
+      52.151,
+      62.12800000000001
+    ]
+  },
+  {
+    "name": "note-kern-paint-endnote-empty-rprdefault-kernNone-Note",
+    "sha256": "79d3c76275014034dcac98647a30b01e4116fb47980c0e62ed95dd10e05a7abd",
+    "text": "Note",
+    "font": "LiberationSans",
+    "size": 11,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 577.5,
+    "x": [
+      0,
+      7.942,
+      14.058,
+      17.104999999999997
+    ]
+  },
+  {
+    "name": "note-kern-paint-endnote-empty-rprdefault-kernNone-AVATARToWA",
+    "sha256": "a20409f3482b4336d4287ba1e63b9ed4a0cc047c55a2aefbb577d7ddbff3760d",
+    "text": "AVATARToWA",
+    "font": "LiberationSans",
+    "size": 11,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 577.5,
+    "x": [
+      0,
+      7.3260000000000005,
+      14.651999999999994,
+      21.977999999999987,
+      28.68799999999998,
+      36.013999999999974,
+      43.95599999999997,
+      50.66599999999996,
+      56.78199999999996,
+      67.15499999999997
+    ]
+  },
+  {
+    "name": "note-kern-paint-endnote-empty-rprdefault-kern0-Note",
+    "sha256": "d3c73cc296626694dc33a02d783662454c8e655c021587ebeefb7434910b96b5",
+    "text": "Note",
+    "font": "LiberationSans",
+    "size": 11,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 577.5,
+    "x": [
+      0,
+      7.942,
+      14.058,
+      17.104999999999997
+    ]
+  },
+  {
+    "name": "note-kern-paint-endnote-empty-rprdefault-kern0-AVATARToWA",
+    "sha256": "6ce8b2a0d421f02080ec132cdd16b5e716ceeb007ac1cf1d330c4732d2ffdced",
+    "text": "AVATARToWA",
+    "font": "LiberationSans",
+    "size": 11,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 577.5,
+    "x": [
+      0,
+      7.3260000000000005,
+      14.651999999999994,
+      21.977999999999987,
+      28.68799999999998,
+      36.013999999999974,
+      43.95599999999997,
+      50.66599999999996,
+      56.78199999999996,
+      67.15499999999997
+    ]
+  },
+  {
+    "name": "note-kern-paint-endnote-empty-rprdefault-kern1-Note",
+    "sha256": "c56d7807c549912f2eb96422c16f5b2bacf5167276eff00f6e2f2cf6db6771ae",
+    "text": "Note",
+    "font": "LiberationSans",
+    "size": 11,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 577.5,
+    "x": [
+      0,
+      7.942,
+      14.058,
+      17.104999999999997
+    ]
+  },
+  {
+    "name": "note-kern-paint-endnote-empty-rprdefault-kern1-AVATARToWA",
+    "sha256": "42b65421cb0fffc51e549c037ae82978e6778178df97ced2bfb2d53dc89b68b3",
+    "text": "AVATARToWA",
+    "font": "LiberationSans",
+    "size": 11,
+    "color": [
+      52,
+      102,
+      163
+    ],
+    "y": 577.5,
+    "x": [
+      0,
+      6.5120000000000005,
+      13.035000000000004,
+      19.547000000000004,
+      25.454,
+      32.779999999999994,
+      40.53499999999999,
+      46.03499999999999,
+      52.15099999999999,
+      62.12799999999999
+    ]
+  }
+]

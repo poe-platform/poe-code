@@ -42,6 +42,8 @@ flowchart LR
 
 JPEG SPIFF headers expose `SPIFFVersion` and `ProfileID`. Use `-n -ProfileID` for the numeric profile code. SPIFF 1.2 `XResolution`, `YResolution`, and `ResolutionUnit` take precedence over JFIF and EXIF; use `-a -G1` to see all copies and `-n` for numeric units.
 
+Read JPEG Print Image Matching versions with `-PrintIMVersion`. JSON keeps the four-character string, including leading zeroes, with or without `-n`; `-G1` identifies its `PrintIM` group. Use `-b -PrintIM` to extract the original block.
+
 ## Use it in Safe Bash
 
 With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.

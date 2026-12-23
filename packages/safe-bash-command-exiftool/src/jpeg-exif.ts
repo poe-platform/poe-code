@@ -172,6 +172,14 @@ export function inspectExif(bytes: Uint8Array, resources: Resources, add: AddJpe
         while (value.endsWith("\0")) value = value.slice(0, -1);
       } else if (name === "MakerNote" || (type === 7 && !["FileSource", "SceneType", "ComponentsConfiguration"].includes(name))) {
         add(name, `(Binary data ${length} bytes, use -b option to extract)`, group, base + start, { id, raw, binary: true });
+        // PrintIM.pm validates the header and entry count before reading the version.
+        // Some cameras store the count in the opposite order to the enclosing TIFF.
+        if (name === "PrintIM" && length >= 16 && raw[0] === 80 && raw[1] === 114 && raw[2] === 105 && raw[3] === 110
+          && raw[4] === 116 && raw[5] === 73 && raw[6] === 77
+          && (16 + view.getUint16(start + 14, little) * 6 <= length
+            || 16 + view.getUint16(start + 14, !little) * 6 <= length)) {
+          add("PrintIMVersion", String.fromCharCode(raw[8]!, raw[9]!, raw[10]!, raw[11]!), "PrintIM", base + start + 8);
+        }
         if (name === "MakerNote") {
           const signature = new TextDecoder().decode(raw.subarray(0, 10));
           let maker: Directory | undefined;

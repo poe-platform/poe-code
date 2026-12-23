@@ -94,6 +94,7 @@ export const iccTags: Readonly<Record<string, string>> = {
 
 };
 export const jpegMetadataTags = [
+  "PrintIMVersion",
   "GlobalAngle", "GlobalAltitude",
   "SPIFFVersion", "ProfileID",
   "DisplayedUnitsX", "DisplayedUnitsY",

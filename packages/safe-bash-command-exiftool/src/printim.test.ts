@@ -44,7 +44,7 @@ test("PrintIM SDK extraction retains output limits", async () => {
       stdout: { async write(bytes) { chunks.push(bytes.slice()); } }, stderr: { async write() {} },
     });
     if (maxOutputBytes === 21) {
-      await assert.rejects(execution, /output budget exceeded/);
+      await assert.rejects(async () => await execution, /output budget exceeded/);
       assert.equal(chunks.length, 0);
     } else {
       assert.equal((await execution).exitCode, 0);

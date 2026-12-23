@@ -51,6 +51,8 @@ export function editScalar(current: string | undefined, assignment: { name: stri
     const date = current.slice(0, 10).split(":").map(Number);
     const clock = current.slice(11, 19).split(":").map(Number);
     if (date.length !== 3 || clock.length !== 3 || [...date, ...clock].some(n => !Number.isInteger(n))) throw new Error("Invalid date value for " + name);
+    // A negative hours:minutes offset adjusts only a timezone, if one exists.
+    if (value.trimStart().startsWith("-") && words.length === 1 && time.length === 2 && current.length === 19) return current;
     const shifted = new Date(0);
     shifted.setUTCFullYear(date[0]! + direction * (days.at(-3) ?? 0), date[1]! - 1 + direction * (days.at(-2) ?? 0), date[2]! + direction * (days.at(-1) ?? 0));
     shifted.setUTCHours(clock[0]! + direction * (time[0] ?? 0), clock[1]! + direction * (time[1] ?? 0), clock[2]! + direction * (time[2] ?? 0), 0);

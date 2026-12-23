@@ -68,12 +68,12 @@ it.each([
 });
 
 it.each([
-  [], ["1"], ["-10"], ["NaN"], ["Infinity"], ["-Infinity"],
+  ["-51"], ["16"], ["NaN"], ["Infinity"], ["-Infinity"],
   ["0", "NaN"], ["0", "Infinity"], ["0", "49"], ["0", "76"],
   ["0", "65", "NaN"], ["0", "65", "Infinity"], ["0", "65", "126"],
   ["0", "65", "2048"], ["0", "65", "1023", "extra"]
 ])(
-  "rejects invalid or unsupported loudness parameters: %j", async (...args) => {
+  "rejects invalid loudness parameters: %j", async (...args) => {
     const result = await run(["loudness", ...args]);
     expect(result.exitCode).toBe(1);
     expect(encodeWav).not.toHaveBeenCalled();

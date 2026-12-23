@@ -69,7 +69,7 @@ export function hilbertAudio(
   }, check, charge, signal, memory);
 }
 
-function convolve(
+export function convolve(
   pcm: PcmAudio,
   count: number,
   coefficient: (tap: number) => number,

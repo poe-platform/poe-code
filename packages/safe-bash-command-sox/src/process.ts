@@ -24,6 +24,7 @@ import { effects, numeric, seconds } from "./parameters.js";
 import { earwaxAudio } from "./earwax.js";
 import { filterAudio } from "./filter.js";
 import { firAudio, hilbertAudio } from "./fir.js";
+import { loudnessAudio } from "./loudness.js";
 import { vadAudio } from "./vad.js";
 import { trimAudio, padAudio, remixMatrix } from "./selection.js";
 import {
@@ -365,14 +366,8 @@ export function processAudio(
         outputBytes += bytes.length;
         profiles.push({ name: values[0] ?? "-", bytes });
       } else if (effect === "loudness") {
-        const values = effectArgs();
-        const gain = numeric(values[0] ?? "-10", "loudness gain");
-        const reference = numeric(values[1] ?? "65", "loudness reference");
-        const taps = numeric(values[2] ?? "1023", "loudness filter size");
-        if (values.length > 3 || gain < -50 || gain > 15 || reference < 50 || reference > 75 || taps < 127 || taps > 2047)
-          throw new Error("Invalid loudness parameters");
-        if (gain !== 0) throw new Error("loudness supports only gain 0");
-        // SoX 14.4.2 returns SOX_EFF_NULL before allocating any filter state.
+        checkWavOutput(frames() * pcm.channels.length, pcm.channels.length, 0);
+        pcm = loudnessAudio(pcm, effectArgs(), bound, charge, options.signal, memory);
       } else if (effect === "splice") {
         const values = effectArgs();
         if (values.length) precision = 32;

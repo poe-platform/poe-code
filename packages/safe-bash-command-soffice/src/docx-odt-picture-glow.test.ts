@@ -51,7 +51,7 @@ function inspect(output: Uint8Array, input: Uint8Array, test: Case) {
   for (const name of ["glow-radius", "glow-color", "glow-transparency"])
     assert.equal(properties.attributes.find(attribute => attribute.localName === name)?.name, glow ? `loext:${name}` : undefined);
   assert.equal(attr(graphic, "parent-style-name"), test.rotation ? undefined : "Graphics");
-  assert.equal(attr(properties, "run-through"), glow ? "foreground" : undefined);
+  assert.equal(attr(properties, "run-through"), test.rotation ? "foreground" : undefined);
   assert.equal(attr(properties, "vertical-pos"), "top"); assert.equal(attr(properties, "vertical-rel"), "baseline");
   assert.equal(attr(properties, "softedge-radius"), undefined);
   assert.deepEqual(["left", "top", "right", "bottom"].map(side => attr(properties, `margin-${side}`)), test.rotation === 30 ? ["4.85pt", "0pt", "4.9pt", "0pt"] : ["9.05pt", "0pt", "9.05pt", "0pt"]);

@@ -2785,7 +2785,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               if (token.kind !== "start-name") continue;
               const name = await noteXml.name(token.range);
               if (name === "rPr") runPropertiesEnd = (await noteXml.elements(index, note.end, ["rPr"], true).next()).value!.end;
-              for await (const element of noteXml.elements(index, note.end, [name], true, name !== "t" && name !== "tabs" && name !== "hyperlink")) {
+              for await (const element of noteXml.elements(index, note.end, [name], true, name !== "t" && name !== "tabs" && name !== "hyperlink" && name !== "drawing")) {
                 const setting = await value(noteXml, element, name === "br" ? "type" : "val");
                 if (name === "hyperlink") {
                   const id = await noteXml.attribute(element, "id");
@@ -2797,6 +2797,54 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 }
                 if (name === "bookmarkStart" || name === "bookmarkEnd") {
                   await noteRanges.endpoint(noteXml, element, length, noteMarks, noteStarts);
+                  index = element.end; break;
+                }
+                if (name === "drawing" && kind === "footnote" && !pdf && documentBlocks.preserveTextCase) {
+                  let inline = 0, blips = 0, width = 432, height = 226.8, id: string | undefined;
+                  const margins = {left: docxDefaultInlineDistance, right: docxDefaultInlineDistance};
+                  for await (const item of noteXml.elements(element.open + 1, element.end, ["inline", "anchor", "blip", "extent", "xfrm", "srcRect", "fillRect", "tile"], true, true)) {
+                    const name = await noteXml.name(item.name);
+                    if (name === "inline") {
+                      inline++;
+                      if (await noteXml.attribute(item, "distL")) margins.left = 0;
+                      if (await noteXml.attribute(item, "distR")) margins.right = 0;
+                    }
+                    if (name === "blip") {
+                      blips++; id = await value(noteXml, item, "embed");
+                      const blip = (await noteXml.elements(item.first, element.end, ["blip"], true).next()).value!;
+                      for (let child = blip.open + 1; child < blip.end; child++)
+                        if ((await noteXml.token(child)).kind === "start-name") throw new Error("Unsupported DOCX footnote image effect");
+                    }
+                    if (name === "extent") {
+                      width = docxImageDimension(await value(noteXml, item, "cx"), 432);
+                      height = docxImageDimension(await value(noteXml, item, "cy"), 226.8);
+                    }
+                    const attributes: Record<string, string | undefined> = {};
+                    for (const key of name === "xfrm" ? ["rot", "flipH", "flipV"] : ["l", "t", "r", "b"])
+                      attributes[key] = await value(noteXml, item, key);
+                    validateDocxStoryImageElement(name, key => attributes[key]);
+                  }
+                  if (inline !== 1 || blips !== 1) throw new Error("Unsupported DOCX footnote image: expected one inline picture");
+                  if (!id || !relPart) throw new Error("Missing DOCX footnote image relationship");
+                  const imageRels = await open(relPart);
+                  let target: string | undefined;
+                  try {
+                    for await (const rel of imageRels.elements(0, imageRels.count, ["Relationship"], true)) {
+                      if (await value(imageRels, rel, "Id") !== id) continue;
+                      if (target) throw new Error("Invalid duplicate DOCX footnote image relationship");
+                      target = docxStoryTarget("image", await value(imageRels, rel, "Type"), await value(imageRels, rel, "Target"), await value(imageRels, rel, "TargetMode"), path);
+                    }
+                  } finally { await imageRels.xml.close(); }
+                  const media = target ? await names.get(await literal(target)) : undefined;
+                  if (!media) throw new Error("Missing referenced DOCX footnote image");
+                  // Use the same retained image run as body pictures. Its marker keeps
+                  // the authored position, including paragraphs containing only a picture.
+                  const image = await literal(JSON.stringify({...media, width, height, margins}));
+                  const span = await literal("\ufffc"), bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
+                  view.setFloat64(0, length); view.setFloat64(8, span.size);
+                  view.setFloat64(48, image.position); view.setFloat64(56, image.size); bytes[88] = 3;
+                  await styles.add({position: await storage.append(bytes), size: bytes.length});
+                  await content.add(span); length += span.size;
                   index = element.end; break;
                 }
                 if (name !== "vanish" || !documentBlocks.preserveHiddenText) validateNoteElement(name, kind, setting);
@@ -3035,6 +3083,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const shiftedBookmarks = await shiftedMarks.finish();
             await endnoteBookmarks.set(key, shiftedBookmarks);
             await endnoteReferences.set(await literal(String(markerSpan.position)), await literal(JSON.stringify({id: markerSpan.position, text: content, styles, paragraphs, bookmarks: shiftedBookmarks})));
+            return markerSpan;
+          }
+          if (!pdf && documentBlocks.preserveTextCase) {
+            // Editable ODT keeps authored paragraphs and inline objects; PDF line
+            // measurement cannot represent pictures and is unnecessary here.
+            segmentNotes.push({height: 0, runs: [], content: {text: note, styles: (await noteStyles.get(key))!, paragraphs: (await noteParagraphs.get(key))!, bookmarks: (await noteBookmarks.get(key))!}});
             return markerSpan;
           }
           const noteStart = segmentNotes.length;

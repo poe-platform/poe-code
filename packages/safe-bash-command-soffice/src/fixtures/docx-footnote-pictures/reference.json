@@ -1,0 +1,63 @@
+{
+  "footnote-inline": {
+    "paragraphs": [
+      " Note before [IMAGE] Note after"
+    ],
+    "citation": "1",
+    "frames": [
+      {
+        "width": "0.6665in",
+        "height": "0.3335in",
+        "sha256": "95aa65b7207e646860f53a0096dacdbcc37c7d0d972dfefafcf619cdc69ab218"
+      }
+    ]
+  },
+  "footnote-paragraph": {
+    "paragraphs": [
+      " Note before ",
+      "[IMAGE]",
+      " Note after"
+    ],
+    "citation": "1",
+    "frames": [
+      {
+        "width": "0.6665in",
+        "height": "0.3335in",
+        "sha256": "95aa65b7207e646860f53a0096dacdbcc37c7d0d972dfefafcf619cdc69ab218"
+      }
+    ]
+  },
+  "footnote-image-only": {
+    "paragraphs": [
+      "[IMAGE]"
+    ],
+    "citation": "1",
+    "frames": [
+      {
+        "width": "0.6665in",
+        "height": "0.3335in",
+        "sha256": "95aa65b7207e646860f53a0096dacdbcc37c7d0d972dfefafcf619cdc69ab218"
+      }
+    ]
+  },
+  "footnote-plain": {
+    "paragraphs": [
+      " Note before Plain control Note after"
+    ],
+    "citation": "1",
+    "frames": []
+  },
+  "body-inline": {
+    "paragraphs": [
+      "Body before [IMAGE] Body after"
+    ],
+    "citation": null,
+    "frames": [
+      {
+        "width": "0.6665in",
+        "height": "0.3335in",
+        "sha256": "95aa65b7207e646860f53a0096dacdbcc37c7d0d972dfefafcf619cdc69ab218"
+      }
+    ]
+  }
+}

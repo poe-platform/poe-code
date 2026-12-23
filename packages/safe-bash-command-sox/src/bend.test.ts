@@ -37,10 +37,11 @@ async function run(args: string[], limits: Partial<SoxLimits> = {}) {
 
 // SoX 14.4.2 bend.c:start returns SOX_EFF_NULL when there are no bends.
 // Exact powers of two survive PCM16 input and PCM32 output without tolerance.
-// This identity does not establish nonidentity bend's waveform/alignment parity.
 it.each([
   ["trim", "0", "4s", "bend"],
   ["bend"],
+  ["bend", "0,100,0"],
+  ["bend", "0,100,0", "0,-100,0"],
   ["bend", "trim", "0", "4s"],
   ["trim", "0", "4s"]
 ])("preserves bend/trim identity: %j", async (...args) => {
@@ -51,6 +52,13 @@ it.each([
     sampleRate: 8000, channels: [Float64Array.of(.25, .5, -.25, -.5)]
   });
   expect(new DataView(result.bytes.buffer, result.bytes.byteOffset).getUint16(34, true)).toBe(32);
+});
+
+it("retains native startup silence and warns when the input cannot finish the bend", async () => {
+  const result = await run(["bend", "0,100,.2"]);
+  expect(result.exitCode).toBe(0);
+  expect(result.stderr).toBe("sox WARN bend: Input audio too short; bends not applied: 1\n");
+  expect(decodePcm(result.bytes)).toEqual({ sampleRate: 8000, channels: [new Float64Array(4)] });
 });
 
 it.each([
@@ -65,11 +73,12 @@ it.each([
   if (limits.maxOutputBytes === undefined) expect(decodePcm).not.toHaveBeenCalled();
 });
 
-it.each([["NaN"], ["Infinity"], ["-Infinity"], ["0,100,1"], ["-f", "25"], ["-o", "16"]])(
+it.each([["NaN"], ["Infinity"], ["-Infinity"], ["0,0,1"], ["1,100,=0"], ["0,Infinity,1"],
+  ["0,1e9,1"], ["0,-1e9,1"], ["-f", "25"], ["-o", "16"]])(
   "rejects invalid or unsupported bend parameters: %j", async (...args) => {
     const result = await run(["bend", ...args]);
     expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain("bend supports only the no-argument identity");
+    expect(result.stderr.toLowerCase()).toContain("bend");
     expect(encodeWav).not.toHaveBeenCalled();
   }
 );

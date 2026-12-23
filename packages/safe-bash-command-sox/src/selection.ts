@@ -2,7 +2,7 @@ import { AudioMemory } from "./memory.js";
 import type { PcmAudio } from "@poe-code/audio-ast";
 import { numeric, seconds } from "./parameters.js";
 
-function position(text: string, rate: number, previous: number, length: number): number {
+export function position(text: string, rate: number, previous: number, length: number): number {
   const prefix = text[0];
   const samples = Math.round(
     seconds("=+-".includes(prefix ?? "") ? text.slice(1) : text, rate) * rate

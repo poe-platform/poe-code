@@ -1,4 +1,5 @@
 import { AudioMemory } from "./memory.js";
+import { bendAudio } from "./bend.js";
 import { spectrogram } from "./spectrogram.js";
 import { chorusAudio } from "./chorus.js";
 import { sincAudio } from "./sinc.js";
@@ -379,8 +380,8 @@ export function processAudio(
         checkWavOutput(frames() * pcm.channels.length, pcm.channels.length, 0);
         pcm = earwaxAudio(pcm, bound, charge, options.signal, memory);
       } else if (effect === "bend") {
-        if (effectArgs().length) throw new Error("bend supports only the no-argument identity");
-        // SoX 14.4.2 bend.c returns SOX_EFF_NULL when there are no bends.
+        const unapplied = bendAudio(pcm, effectArgs(), check, charge, memory);
+        if (unapplied) stderr += `sox WARN bend: Input audio too short; bends not applied: ${unapplied}\n`;
       } else if (effect === "stretch") {
         const values = effectArgs();
         const factor = numeric(values[0] ?? "1", "stretch factor");

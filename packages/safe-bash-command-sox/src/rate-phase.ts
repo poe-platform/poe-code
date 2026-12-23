@@ -1,6 +1,6 @@
 import { AudioMemory } from "./memory.js";
 // In-place radix-2 complex transform. Inverse transforms include normalization.
-function transform(real: Float64Array, imaginary: Float64Array, inverse: boolean): void {
+export function transform(real: Float64Array, imaginary: Float64Array, inverse: boolean): void {
   const length = real.length;
   for (let i = 1, j = 0; i < length; i++) {
     let bit = length / 2;

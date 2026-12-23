@@ -569,12 +569,13 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
         const sourceStyles = cell ? block?.cellStyles?.[Number(row)]?.[Number(column)] : block?.styles;
         const value = cell ? block?.rows?.[Number(row)]?.[Number(column)] : block?.text;
         const style = sourceStyles?.[Number(styleIndex)], field = style?.documentField;
-        if (prefix !== "rtf-citation" || citation !== `rtf-citation:${Number(blockIndex)}:${Number(styleIndex)}${cell ? `:${Number(row)}:${Number(column)}` : ""}` || block?.kind !== (cell ? "table" : "paragraph") || value === undefined || field?.name !== "bibliography-mark") throw new Error("Unsupported RTF ODT citation carrier");
+        if (prefix !== "rtf-citation" || citation !== `rtf-citation:${Number(blockIndex)}:${Number(styleIndex)}${cell ? `:${Number(row)}:${Number(column)}` : ""}` || block?.kind !== (cell ? "table" : "paragraph") || value === undefined || (field?.name !== "bibliography-mark" && field?.name !== "bookmark-page")) throw new Error("Unsupported RTF ODT citation carrier");
         let end = style!.end;
         for (let at = Number(styleIndex) + 1; at < sourceStyles!.length && sourceStyles![at]!.documentField === field && sourceStyles![at]!.start === end; at++) end = sourceStyles![at]!.end;
         const cache = value.slice(style!.start, end);
         if (offset - first !== cache.length || text.slice(first, offset) !== cache) throw new Error("RTF ODT citation cache mismatch");
         if (firstRun !== index || runs[firstRun]?.end !== offset) throw new Error("RTF ODT citation boundary mismatch");
+        if (field.name === "bookmark-page") return `<text:bookmark-ref text:reference-format="page" text:ref-name="${escape(field.target)}">${content}</text:bookmark-ref>`;
         bibliography = true; offset = first; index = firstRun;
         return styled(cache, `<text:bibliography-mark text:identifier="${escape(field.identifier).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;")}" text:bibliography-type="article" text:title="${escape(cache).replaceAll("\n", "&#10;").replaceAll("\t", "&#9;")}">${content}</text:bibliography-mark>`, spaceProperties);
       }

@@ -78,6 +78,7 @@ export interface RetainedTextBlocks {
   readonly documentKeywords?: {position: number; size: number} | undefined;
   readonly documentSubject?: {position: number; size: number} | undefined;
   readonly documentAuthor?: {position: number; size: number} | undefined;
+  recordBookmarkPage?(name: {position: number; size: number}, page: number): Promise<void>;
   bookmarks?(snapshot: RetainedTextSnapshot, index: number): AsyncIterable<{offset: number; name: {position: number; size: number}}>;
   bookmarkRanges?(snapshot: RetainedTextSnapshot, index: number): AsyncIterable<import("./retained-docx-bookmarks.js").RetainedBookmark>;
   comments?(snapshot: RetainedTextSnapshot, index: number): AsyncIterable<import("./retained-docx-comments.js").RetainedComment>;

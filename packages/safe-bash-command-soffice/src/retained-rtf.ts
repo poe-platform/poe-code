@@ -1,3 +1,4 @@
+import {SpanMap} from "./retained-office-xml.js";
 import {RetainedDocxBookmarks} from "./retained-docx-bookmarks.js";
 import {rtfLanguages} from "./rtf-languages.js";
 import {docxDisplayUppercase} from "./docx-small-caps.js";
@@ -27,6 +28,10 @@ import type { RetainedTable, RetainedTextSnapshot } from "./retained-blocks.js";
 
 /** One shared bounded metadata cache covers every input in an invocation. */
 export class RetainedRtfText {
+  referencePages: SpanMap | undefined;
+  hasPageReferences = false;
+  pageReferencesChanged = false;
+  private readonly referenceRuns: IntegerTable;
   readonly bodyGlyphOriginOffset = 0.1;
   defaultTabStop?: number;
   private readonly tabDefinitions: IntegerTable;
@@ -79,6 +84,7 @@ export class RetainedRtfText {
     this.pdfNotes = new IntegerTable(storage);
     this.endnoteBlocks = new IntegerTable(storage);
     this.commentRecords = new RetainedDocxComments(storage, signal);
+    this.referenceRuns = new IntegerTable(storage);
     this.bookmarkRecords = new RetainedDocxBookmarks(storage, signal);
     this.spacing = new IntegerTable(storage);
     this.lineSpacings = new IntegerTable(storage);
@@ -103,8 +109,9 @@ export class RetainedRtfText {
     this.lists = new IntegerTable(storage);
     this.groups = new IntegerTable(storage); this.pages = new IntegerTable(storage); this.blocks = new IntegerTable(storage); this.runs = new IntegerTable(storage);
   }
-  async retain(position: number, size: number, pdf = false, html = false, docx = false, txt = false): Promise<RetainedTextSnapshot> {
+  async retain(position: number, size: number, pdf = false, html = false, docx = false, txt = false, referencePages?: SpanMap): Promise<RetainedTextSnapshot> {
     const { storage, signal, groups, pages, blocks, runs } = this;
+    this.referencePages = referencePages; this.hasPageReferences = false; this.pageReferencesChanged = false;
     if (pdf || docx) this.defaultTabStop = 36;
     else delete this.defaultTabStop;
     const margins = {...this.stories.margins};
@@ -150,12 +157,22 @@ export class RetainedRtfText {
     let runImprint: boolean | undefined;
     let runFontPosition = 0, runFontSize = 0, runFontPositionCs = 0, runFontSizeCs = 0;
     let runCaps: boolean | undefined;
+    let runReference: {id: number; target: string} | undefined;
     let runShadow: boolean | undefined;
     let runFormField = 0;
     let runRuby: DocxRuby | undefined;
     let runField: "PAGE" | "NUMPAGES" | undefined;
     const finishRun = async (empty = false) => {
       if (runStart === length && !empty) return;
+      if (runReference) {
+        const bytes = encoder.encode(JSON.stringify(runReference));
+        await this.referenceRuns.set(BigInt(this.runCount * 3), BigInt(await storage.append(bytes)));
+        await this.referenceRuns.set(BigInt(this.runCount * 3 + 1), BigInt(bytes.length));
+        if (pdf) {
+          const uri = encoder.encode(`#${runReference.target}`);
+          await this.referenceRuns.set(BigInt(this.runCount * 3 + 2), BigInt(await storage.append(uri)));
+        }
+      }
       if (runDropdown) await this.dropdownRuns.set(BigInt(this.runCount), BigInt(runDropdown));
       if (runCitation) await this.citationRuns.set(BigInt(this.runCount), BigInt(runCitation));
       if (runRuby) {
@@ -281,7 +298,12 @@ export class RetainedRtfText {
       }
       if (++work % 16384 === 0) await yieldTurn(signal);
       const step = next.value;
-      if (step.kind === "bookmark-text") {
+      if (step.kind === "page-reference") {
+        this.hasPageReferences = true;
+        this.referencePages ??= new SpanMap(storage, signal);
+        const bytes = encoder.encode(step.target), key = {position: await storage.append(bytes), size: bytes.length};
+        next = steps.next((await this.referencePages.get(key))?.position ?? (referencePages ? 0 : undefined));
+      } else if (step.kind === "bookmark-text") {
         const bytes = encoder.encode(step.value);
         await bookmarkNames.add({position: await storage.append(bytes), size: bytes.length});
         next = steps.next();
@@ -611,8 +633,8 @@ export class RetainedRtfText {
             const expandedSpace = pdf && !!step.expandedSpace && docxFontFamilies[font] !== "Courier";
             // Multiples of three retain text fields; offsets one/two retain unchecked/checked fields.
             const formField = step.formField ? step.formField.id * 3 + (step.formField.name === "form-checkbox" ? step.formField.checked ? 2 : 1 : 0) : 0;
-            if (runSizeCs !== step.sizeCs || runFontPositionCs !== fontPositionCs || runFontSizeCs !== fontSizeCs || runHorizontalScale !== step.horizontalScale || runCharacterSpacing !== step.characterSpacing || runShadow !== step.shadow || runLanguageCsId !== step.languageCsId || runLanguageAsian !== step.languageAsianId || runLanguage !== step.languageId || runPosition !== (step.position ?? 0) || runOutline !== step.outline || runSmallCaps !== step.smallCaps || runRuby?.id !== step.ruby?.id || runRuby?.annotation !== step.ruby?.annotation || runDropdown !== (pdf ? 0 : dropdown) || runFormField !== formField || runScript !== script || runCitation !== citation || runFontPosition !== fontPosition || runFontSize !== fontSize || runExpandedSpace !== expandedSpace || runCaps !== step.caps || runAutoKerning !== step.autoKerning || runUri !== uri || step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runItalicCs !== step.italicCs || runBoldCs !== step.boldCs || runBold !== step.bold || runItalic !== step.italic || runImprint !== step.imprint || runStrike !== step.strike || runUnderline !== step.underline || runColor !== color || runHighlight !== step.highlight) {
-              await finishRun(); runSizeCs = step.sizeCs; runFontPositionCs = fontPositionCs; runFontSizeCs = fontSizeCs; runHorizontalScale = step.horizontalScale; runCharacterSpacing = step.characterSpacing; runShadow = step.shadow; runLanguageCsId = step.languageCsId; runLanguageAsian = step.languageAsianId; runLanguage = step.languageId; runPosition = step.position ?? 0; runOutline = step.outline; runCaps = step.caps; runSmallCaps = step.smallCaps; runRuby = step.ruby; runDropdown = pdf ? 0 : dropdown; runFormField = formField; runScript = script; runCitation = citation; runFontPosition = fontPosition; runFontSize = fontSize; runExpandedSpace = expandedSpace; runAutoKerning = step.autoKerning; runUri = uri; runField = step.pageField; runSize = size; runRise = baselineRise; runItalicCs = step.italicCs; runBoldCs = step.boldCs; runBold = step.bold; runItalic = step.italic; runImprint = step.imprint; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = color; runHighlight = step.highlight;
+            if (runReference?.id !== step.pageReference?.id || runSizeCs !== step.sizeCs || runFontPositionCs !== fontPositionCs || runFontSizeCs !== fontSizeCs || runHorizontalScale !== step.horizontalScale || runCharacterSpacing !== step.characterSpacing || runShadow !== step.shadow || runLanguageCsId !== step.languageCsId || runLanguageAsian !== step.languageAsianId || runLanguage !== step.languageId || runPosition !== (step.position ?? 0) || runOutline !== step.outline || runSmallCaps !== step.smallCaps || runRuby?.id !== step.ruby?.id || runRuby?.annotation !== step.ruby?.annotation || runDropdown !== (pdf ? 0 : dropdown) || runFormField !== formField || runScript !== script || runCitation !== citation || runFontPosition !== fontPosition || runFontSize !== fontSize || runExpandedSpace !== expandedSpace || runCaps !== step.caps || runAutoKerning !== step.autoKerning || runUri !== uri || step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runItalicCs !== step.italicCs || runBoldCs !== step.boldCs || runBold !== step.bold || runItalic !== step.italic || runImprint !== step.imprint || runStrike !== step.strike || runUnderline !== step.underline || runColor !== color || runHighlight !== step.highlight) {
+              await finishRun(); runSizeCs = step.sizeCs; runFontPositionCs = fontPositionCs; runFontSizeCs = fontSizeCs; runHorizontalScale = step.horizontalScale; runCharacterSpacing = step.characterSpacing; runShadow = step.shadow; runLanguageCsId = step.languageCsId; runReference = step.pageReference; runLanguageAsian = step.languageAsianId; runLanguage = step.languageId; runPosition = step.position ?? 0; runOutline = step.outline; runCaps = step.caps; runSmallCaps = step.smallCaps; runRuby = step.ruby; runDropdown = pdf ? 0 : dropdown; runFormField = formField; runScript = script; runCitation = citation; runFontPosition = fontPosition; runFontSize = fontSize; runExpandedSpace = expandedSpace; runAutoKerning = step.autoKerning; runUri = uri; runField = step.pageField; runSize = size; runRise = baselineRise; runItalicCs = step.italicCs; runBoldCs = step.boldCs; runBold = step.bold; runItalic = step.italic; runImprint = step.imprint; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = color; runHighlight = step.highlight;
             }
             if (pdf && dropdown) {
               const row = BigInt(dropdown * 5);
@@ -703,6 +725,16 @@ export class RetainedRtfText {
       json += decoder.decode(await this.storage.read(position + offset, Math.min(4096, size - offset)), {stream: true});
     }
     return JSON.parse(json + decoder.decode());
+  }
+  async recordBookmarkPage(name: {position: number; size: number}, page: number): Promise<void> {
+    if (!this.referencePages) return;
+    if ((await this.referencePages.get(name))?.position !== page) {
+      await this.referencePages.set(name, {position: page, size: 0});
+      this.pageReferencesChanged = true;
+    }
+  }
+  async *bookmarks(snapshot: RetainedTextSnapshot, index: number) {
+    for await (const mark of this.bookmarkRecords.read(snapshot.firstBlock + index)) if (mark.kind !== "bookmark-end") yield mark;
   }
   bookmarkRanges(snapshot: RetainedTextSnapshot, index: number) {
     return this.bookmarkRecords.read(snapshot.firstBlock + index);
@@ -839,7 +871,10 @@ export class RetainedRtfText {
         size: Number(await this.runs.get(at + 2n)) / 20, baseSize: Number(await this.rubyRuns.get(BigInt(run * 4 + 3))) / 2} : undefined;
       const citationId = Number(await this.citationRuns.get(BigInt(run)) ?? 0n);
       const field = Number(await this.runs.get(at + 10n));
-      const documentField = field > 2 ? (field % 3 ? {name: "form-checkbox" as const, id: Math.floor(field / 3), fixed: false, checked: field % 3 === 2} : {name: "form-text" as const, id: field / 3, fixed: false}) : citationId ? {name: "bibliography-mark" as const, id: citationId, fixed: false,
+      const referenceSize = Number(await this.referenceRuns.get(BigInt(run * 3 + 1)) ?? 0n);
+      const reference: {id: number; target: string} | undefined = referenceSize ? JSON.parse(new TextDecoder().decode(await this.storage.read(Number(await this.referenceRuns.get(BigInt(run * 3))), referenceSize))) : undefined;
+      const referenceUri = Number(await this.referenceRuns.get(BigInt(run * 3 + 2)) ?? 0n);
+      const documentField = reference ? {name: "bookmark-page" as const, fixed: false, ...reference} : field > 2 ? (field % 3 ? {name: "form-checkbox" as const, id: Math.floor(field / 3), fixed: false, checked: field % 3 === 2} : {name: "form-text" as const, id: field / 3, fixed: false}) : citationId ? {name: "bibliography-mark" as const, id: citationId, fixed: false,
         identifier: new TextDecoder().decode(await this.storage.read(Number(await this.citations.get(BigInt(citationId * 2))), Number(await this.citations.get(BigInt(citationId * 2 + 1)))))} : undefined;
       const uriId = Number(await this.runs.get(at + 11n));
       const uriSize = uriId ? Number(await this.uris.get(BigInt(uriId * 2 + 1))) : 0;
@@ -855,7 +890,7 @@ export class RetainedRtfText {
       if (to > from || field > 2 || start === end) yield {...(noteId ? {noteId, noteKind} : {}), ...documentField?.name === "form-checkbox" && to > from ? {checkbox: documentField.checked} : {}, ...(ruby ? {ruby} : {}), ...(dropdown ? {dropdown} : {}), documentField, sourceFontFamily, fontFamilyCs, sizeCs: Number(await this.runs.get(at + 20n)) / 2, italicCs: !!(flags & 8388608n), boldCs: !!(flags & 4194304n), pageField: field === 2 ? "PAGE" as const : field === 1 ? "NUMPAGES" as const : undefined, start: from - start, length: to - from,
         ...(imageSize ? {image: {crop, position: Number(await this.inlineImages.get(imageAt)), size: imageSize,
           width: Number(await this.inlineImages.get(imageAt + 2n)) / 20, height: Number(await this.inlineImages.get(imageAt + 3n)) / 20}} : {}),
-        ...(uriSize ? {uri: {position: Number(await this.uris.get(BigInt(uriId * 2))), size: uriSize}} : {}),
+        ...(reference && referenceUri ? {uri: {position: referenceUri, size: new TextEncoder().encode(`#${reference.target}`).length}} : uriSize ? {uri: {position: Number(await this.uris.get(BigInt(uriId * 2))), size: uriSize}} : {}),
         horizontalScale: Number(await this.runs.get(at + 16n)) || undefined,
         characterSpacing,
         shadow: flags & 1048576n ? true : flags & 2097152n ? false : undefined,

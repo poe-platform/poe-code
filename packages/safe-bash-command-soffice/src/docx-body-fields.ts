@@ -5,6 +5,7 @@ export interface DocxConditionalInstruction {
 }
 
 export type DocxDocumentField = {id: number; fixed: boolean} & (
+  {name: "bookmark-page"; target: string} |
   {name: "form-checkbox"; checked?: boolean} |
   {name: "form-dropdown"; entries: import("./retained-input.js").SofficeSnapshot; selected: number; form: Partial<Record<"name" | "Help" | "Hint", import("./retained-input.js").SofficeSnapshot>>} |
   {name: "title" | "keywords" | "subject" | "editing-cycles" | "description" | "initial-creator" | "creator"} |

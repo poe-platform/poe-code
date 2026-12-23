@@ -1797,7 +1797,7 @@ function parsePptxSlides(zipBytes: Uint8Array, pdf = false) {
   return slides;
 }
 
-function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, writerPageGeometry = false, odtFonts = false, rtf = false, tagged = false, skipEmptyPages = true, exportNotes = true, twipSpacing = false, bodyTextOriginOffset = 0, addParaTableSpacing = false, renumberFootnotes}: {rtf?: boolean; odtFonts?: boolean; writerPageGeometry?: boolean; addParaTableSpacing?: boolean; bodyTextOriginOffset?: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined; tagged?: boolean; skipEmptyPages?: boolean; exportNotes?: boolean; twipSpacing?: boolean} = {}, storyPageCount = 1, footnotePass = 0): Generator<undefined, Uint8Array> {
+function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, writerPageGeometry = false, odtFonts = false, rtf = false, tagged = false, skipEmptyPages = true, exportNotes = true, twipSpacing = false, bodyTextOriginOffset = 0, addParaTableSpacing = false, renumberFootnotes, referencePages}: {referencePages?: Map<string, number> | undefined; rtf?: boolean; odtFonts?: boolean; writerPageGeometry?: boolean; addParaTableSpacing?: boolean; bodyTextOriginOffset?: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined; tagged?: boolean; skipEmptyPages?: boolean; exportNotes?: boolean; twipSpacing?: boolean} = {}, storyPageCount = 1, footnotePass = 0): Generator<undefined, Uint8Array> {
   const doc = PdfDocument.create();
   const paragraphSpacing = (index: number) => {
     const block = blocks[index], context = block?.spacingContext;
@@ -1828,6 +1828,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     if (!font) { font = createTrueTypeFontHandle(embedded); embeddedFonts.set(embedded, font); }
     return font;
   };
+  const referenceDestinations = new Map<string, {page: PdfPage; x: number; y: number}>();
+  const referenceLinks: {page: PdfPage; target: string; rect: [number, number, number, number]}[] = [];
   const hasPageFields = blocks.some(block => block.styles?.some(style => style.pageField) || block.cellStyles?.some(row => row.some(styles => styles.some(style => style.pageField))));
   const outline = new PdfOutline(doc.cos);
   const tags = tagged ? new PdfParagraphTags() : undefined;
@@ -2974,10 +2976,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           && nativeLink.end > (hardBreakStyles.get(lineIndex)?.end ?? end) ? nativeLink.source : undefined;
         if (interiorSource === undefined) finishJoinedLink();
         const addBodyLink = (annotation: {uri: string; rect: [number, number, number, number]}) => {
-          // The buffered renderer has no named destinations; unresolved local
-          // links must not become external URI actions.
-          if (annotation.uri.startsWith("#")) return;
           const {uri, rect} = annotation;
+          if (uri.startsWith("#")) {referenceLinks.push({page, target: uri.slice(1), rect}); return;}
           const full = interiorSource !== undefined && rect[0] === Math.round(left() * 20) / 20 - 0.007
             && rect[2] === Math.round((left() + contentWidth()) * 20) / 20 + 0.057;
           if (joinedLink && (!full || joinedLink.source !== interiorSource || joinedLink.page !== page || joinedLink.uri !== uri
@@ -3067,6 +3067,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             : (lineWidth(lineIndex === 0) - (shaped?.width ?? lineWidths[lineIndex]!)) / (alignment === "center" ? 2 : 1)
           : 0;
         const lineLeft = left() + (block.direction === "rtl" ? block.indent?.right ?? 0 : lineIndent(lineIndex === 0)) + alignmentOffset;
+        for (const mark of block.bookmarks ?? []) if (mark.start && mark.offset >= start && (mark.offset < end || lastLine && mark.offset === end) && !referenceDestinations.has(mark.name)) {
+          const prefix = text.slice(start, mark.offset), style = styles.find(style => style.start <= mark.offset && style.end > mark.offset);
+          const x = lineLeft + (shaped ? shaped.anchor(byteOffsets[mark.offset]!) : docxRunWidth(prefix, style?.size ?? size, style?.bold ?? heading, !!style?.italic, style?.fontFamily, !!style?.autoKerning));
+          referenceDestinations.set(mark.name, {page, x, y: y + ascent});
+          referencePages?.set(mark.name, doc.pageCount + pageNumberOffset);
+        }
         const contentStart = tags ? page.getContentAst().length : 0;
         let layoutLoss = 0, commentLayoutLoss = 0, odtFontLoss = 0;
         const emitComments = (offset: number, x: number) => {
@@ -3201,7 +3207,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             for (const checkbox of segment.line.checkboxes) paintCheckbox(lineLeft + segment.left + checkbox.x, checkbox.checked, checkbox.size, checkbox.style.bold ?? heading, !!checkbox.style.italic, checkbox.style.fontFamily);
             drawDocxBidiLine(doc, page, segment.line, lineLeft + segment.left, y, size, glyphOriginOffset, bodyFit && !!bodyTextOriginOffset, bodySelection && segment.line.glyphs.every(glyph => !glyph.cluster && glyph.paintIndex === undefined)
               ? {bottom: Math.round((y - descent) * 20) / 20, top: Math.round((y + ascent) * 20) / 20} : undefined,
-              continuationUri && segment.end >= byteOffsets[end]! ? {uri: continuationUri, right: Math.round((left() + contentWidth()) * 20) / 20 + 0.057} : undefined, bodySelection ? addBodyLink : undefined);
+              continuationUri && segment.end >= byteOffsets[end]! ? {uri: continuationUri, right: Math.round((left() + contentWidth()) * 20) / 20 + 0.057} : undefined, bodySelection || rtf ? addBodyLink : undefined);
             for (const tab of segment.line.tabs) {
               const active = tab.style, x = segment.left + tab.x, next = x + tab.advance;
               const leader = docxTabLeader(tabStops ?? [], lineIndent(lineIndex === 0) + x, lineIndent(lineIndex === 0) + next,
@@ -5065,11 +5071,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     if (footnotePass >= 16) throw new Error("DOCX footnote numbering did not converge");
     yield;
     return yield* renderBlocksToPdf(renumberFootnotes(footnoteNumbers), title,
-      {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, rtf, tagged, skipEmptyPages, exportNotes, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes}, doc.pageCount, footnotePass + 1);
+      {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, rtf, tagged, skipEmptyPages, exportNotes, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes, referencePages}, doc.pageCount, footnotePass + 1);
   }
   // Re-measure fields with enough digits for the complete page span, including numbering restarts.
   if (hasPageFields && doc.pageCount > storyPageCount)
-    return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, rtf, tagged, skipEmptyPages, exportNotes, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes}, doc.pageCount, footnotePass);
+    return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, rtf, tagged, skipEmptyPages, exportNotes, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes, referencePages}, doc.pageCount, footnotePass);
   // A larger final count can wrap a story; repeat pagination only if its bounds grow.
   for (let index = 0; stories && index < doc.pageCount; index++) {
     if (!sectionPages[index]) continue;
@@ -5078,7 +5084,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     const before = docxStoryLayout(page.width, page.height, stories, index + 1, storyPageCount, number, pageMargins[index], sectionPages[index], pageNumberFormat);
     const after = docxStoryLayout(page.width, page.height, stories, index + 1, doc.pageCount, number, pageMargins[index], sectionPages[index], pageNumberFormat);
     if (after.top < before.top || after.bottom > before.bottom)
-      return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, rtf, tagged, skipEmptyPages, exportNotes, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes}, doc.pageCount, footnotePass);
+      return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, odtFonts, rtf, tagged, skipEmptyPages, exportNotes, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes, referencePages}, doc.pageCount, footnotePass);
   }
   for (const [index, block] of blocks.entries()) {
     if (++work % 32 === 0) yield undefined;
@@ -5291,6 +5297,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     if (geometry.offset) page.setContentAst([{kind: "graphics-group", ops: [
       {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, 0, geometry.offset].map(value => cosNumber(value))}, ...page.getContentAst()
     ]}]);
+  }
+  for (const link of referenceLinks) {
+    const destination = referenceDestinations.get(link.target);
+    if (!destination) continue;
+    const annotations = doc.cos.resolveArray(dictGet(link.page.pageDict, "Annots")) ?? cosArray([]);
+    annotations.items.push(doc.cos.allocateObject(cosDict({Type: cosName("Annot"), Subtype: cosName("Link"),
+      Rect: cosArray(link.rect.map(value => cosNumber(value))), Border: cosArray([0, 0, 0].map(value => cosNumber(value))),
+      Dest: cosArray([destination.page.ref, cosName("XYZ"), cosNumber(destination.x), cosNumber(destination.y), cosNumber(0)])})));
+    dictSet(link.page.pageDict, "Annots", annotations);
   }
   return doc.save();
 }
@@ -5518,7 +5533,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
           offset = style.end;
           continue;
         }
-        const field = authoredFonts && (style.documentField?.name === "bibliography-mark" || style.documentField?.name === "form-text") ? style.documentField : undefined;
+        const field = authoredFonts && (style.documentField?.name === "bookmark-page" || style.documentField?.name === "bibliography-mark" || style.documentField?.name === "form-text") ? style.documentField : undefined;
         if (!field && !style.image && !style.uri && !style.fontFamily && !style.size && !style.color && !style.highlight && !style.bold && !style.italic && style.underline !== 1 && style.strike !== true && style.verticalAlign !== "superscript" && style.verticalAlign !== "subscript") continue;
         if (uri && (style.start > offset || (field ? field.name === "form-text" ? citation?.name !== field.name || citation.id !== field.id : field !== citation : citation || style.uri !== uri))) { text += endLink; uri = undefined; citation = undefined; }
         text += escapeText(value.slice(offset, style.start), offset);
@@ -5673,7 +5688,8 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false, plainText = false, ht
   return blocks.length > 0 ? blocks : [{ kind: "paragraph", text: stripTags(xml) }];
 }
 
-function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editable?: "docx" | "odt", txt = false): {blocks: DocBlock[]; stories: DocxStories[]; notesXml: Record<"footnote" | "endnote", string>; footnotesHtml: string; comments: RtfDocxComments} {
+function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editable?: "docx" | "odt", txt = false, referencePages?: ReadonlyMap<string, number>): {pageReferences: boolean; blocks: DocBlock[]; stories: DocxStories[]; notesXml: Record<"footnote" | "endnote", string>; footnotesHtml: string; comments: RtfDocxComments} {
+  let pageReferences = false;
   const comments = new RtfDocxComments();
   const notesXml = {footnote: "", endnote: ""};
   let noteKind: "footnote" | "endnote" = "footnote", footnotesHtml = "";
@@ -5808,7 +5824,8 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
     if (step.kind === "text" && !story) { list = step.list;
       if (list) for (const level of list.levels) if (level.font !== undefined) level.sourceFontFamily = fontNames.get(level.font);
       outlineLevel = step.outlineLevel; keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl; lineSpacing = step.lineSpacing; direction = step.direction; alignment = step.alignment; spaceBefore = step.before / 20; spaceAfter = step.after / 20; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent; }
-    if (step.kind === "read") next = steps.next(rtfBytes[step.position]);
+    if (step.kind === "page-reference") {pageReferences = true; next = steps.next(referencePages ? referencePages.get(step.target) ?? 0 : undefined);}
+    else if (step.kind === "read") next = steps.next(rtfBytes[step.position]);
     else if (step.kind === "list-read") next = steps.next(listState.get(step.index));
     else if (step.kind === "group-read") next = steps.next(groups[step.index]);
     else if (step.kind === "color-read") next = steps.next(colors.get(step.index));
@@ -5959,7 +5976,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         const spaceExpansion = pdf && step.expandedSpace && fontFamily !== "Courier" ? size / 6 : 0;
         const highlight = editable !== undefined && step.highlight ? (step.highlight - 1).toString(16).padStart(6, "0") : false;
         const language = rtfLanguages[step.languageId], languageAsian = rtfLanguages[step.languageAsianId];
-        const previous = styles.at(-1), uri = uris.get(step.uri), documentField = step.formField ?? citations.get(step.uri);
+        const previous = styles.at(-1), uri = pdf && step.pageReference ? `#${step.pageReference.target}` : uris.get(step.uri), documentField: DocxDocumentField | undefined = step.pageReference ? {name: "bookmark-page", fixed: false, ...step.pageReference} : step.formField ?? citations.get(step.uri);
         if (pdf && step.listLabel && list?.levels[list.level]?.alignment)
           labelOffset = Math.round(docxRunWidth(step.value.endsWith("\t") ? step.value.slice(0, -1) : step.value, size, step.bold, step.italic, fontFamily, step.autoKerning) * (list.levels[list.level]!.alignment === 1 ? 10 : 20));
         const rtfNoLigatures = pdf && !inRow ? !!step.characterSpacing : undefined;
@@ -5981,7 +5998,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   if (blocks[0] && pageNumberStart !== undefined) blocks[0].pageNumberStart = pageNumberStart;
   if (blocks[0] && defaultTabStop !== undefined && blocks.some(block => block.kind === "paragraph" || block.kind === "image" || block.kind === "pageBreak")) blocks[0].defaultTabStop = defaultTabStop;
   for (const kind of ["footnote", "endnote"] as const) if (notesXml[kind]) notesXml[kind] = docxNotesPrefix(kind) + notesXml[kind] + `</w:${kind}s>`;
-  return {blocks, stories: [stories], notesXml, footnotesHtml, comments};
+  return {pageReferences, blocks, stories: [stories], notesXml, footnotesHtml, comments};
 }
 
 function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?: DocxStories, notesXml?: Record<"footnote" | "endnote", string>, comments?: RtfDocxComments): Uint8Array {
@@ -6038,7 +6055,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
     } else {
       const text = b.text ?? "";
       let runs = "", runOpening = '<w:r><w:t xml:space="preserve">';
-      if (rtf && b.styles?.some(style => style.languageAsian || style.languageCs || style.language || style.sizeCs !== undefined || style.fontFamilyCs || style.horizontalScale !== undefined || style.characterSpacing !== undefined || style.imprint !== undefined || style.shadow !== undefined || style.position || style.outline !== undefined || style.noteId || style.ruby || style.legacyDropdown || style.image || style.uri || style.pageField || style.highlight || (style.documentField?.name === "bibliography-mark" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox") || style.bold || style.italic || style.sourceFontFamily && style.sourceFontFamily !== "Calibri" || style.size !== undefined && style.size !== 11 || style.color || style.smallCaps !== undefined || style.caps !== undefined || style.autoKerning === false || style.underline === 1 || style.underline === 2 || style.underline === 3 || style.underline === 4 || style.strike === true || style.strike === "double" || style.verticalAlign)) {
+      if (rtf && b.styles?.some(style => style.languageAsian || style.languageCs || style.language || style.sizeCs !== undefined || style.fontFamilyCs || style.horizontalScale !== undefined || style.characterSpacing !== undefined || style.imprint !== undefined || style.shadow !== undefined || style.position || style.outline !== undefined || style.noteId || style.ruby || style.legacyDropdown || style.image || style.uri || style.pageField || style.highlight || (style.documentField?.name === "bookmark-page" || style.documentField?.name === "bibliography-mark" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox") || style.bold || style.italic || style.sourceFontFamily && style.sourceFontFamily !== "Calibri" || style.size !== undefined && style.size !== 11 || style.color || style.smallCaps !== undefined || style.caps !== undefined || style.autoKerning === false || style.underline === 1 || style.underline === 2 || style.underline === 3 || style.underline === 4 || style.strike === true || style.strike === "double" || style.verticalAlign)) {
         let languageAsian: string | undefined, language: string | undefined, languageCs: string | undefined;
         let pageField: "PAGE" | "NUMPAGES" | false | undefined;
         let uri: string | undefined;
@@ -6070,7 +6087,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
             runs += `</w:ddList></w:ffData></w:fldChar></w:r><w:r><w:instrText xml:space="preserve"> FORMDROPDOWN </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t xml:space="preserve">${esc(choices[selection]!)}</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`;
             continue;
           }
-          const field = (style.documentField?.name === "bibliography-mark" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox") ? style.documentField : undefined;
+          const field = (style.documentField?.name === "bookmark-page" || style.documentField?.name === "bibliography-mark" || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox") ? style.documentField : undefined;
           const font = style.sourceFontFamily === "Calibri" ? undefined : style.sourceFontFamily;
           const fontCs = style.fontFamilyCs;
           const fontSize = !style.position && !style.ruby && style.size === 11 ? undefined : style.size;
@@ -6083,7 +6100,7 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
             runs += docxRubyMarkup(ruby, ruby?.id === style.ruby?.id ? style.ruby : undefined);
             if (documentField?.id !== field?.id || documentField?.name !== field?.name) {
               if (documentField !== undefined) runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
-              if (field) runs += `<w:r><w:fldChar w:fldCharType="begin">${field.name === "form-text" ? "<w:ffData><w:enabled/><w:textInput/></w:ffData>" : field.name === "form-checkbox" ? `<w:ffData><w:enabled/><w:checkBox><w:sizeAuto/>${field.checked ? "<w:checked/>" : ""}</w:checkBox></w:ffData>` : ""}</w:fldChar></w:r><w:r><w:instrText xml:space="preserve">${field.name === "form-text" ? "FORMTEXT" : field.name === "form-checkbox" ? "FORMCHECKBOX" : esc(field.identifier)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`;
+              if (field) runs += `<w:r><w:fldChar w:fldCharType="begin">${field.name === "form-text" ? "<w:ffData><w:enabled/><w:textInput/></w:ffData>" : field.name === "form-checkbox" ? `<w:ffData><w:enabled/><w:checkBox><w:sizeAuto/>${field.checked ? "<w:checked/>" : ""}</w:checkBox></w:ffData>` : ""}</w:fldChar></w:r><w:r><w:instrText xml:space="preserve">${field.name === "form-text" ? "FORMTEXT" : field.name === "form-checkbox" ? "FORMCHECKBOX" : field.name === "bookmark-page" ? esc(` PAGEREF ${field.target.includes(" ") ? `"${field.target}"` : field.target} \\h `) : esc(field.identifier)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`;
               documentField = field;
             }
             if (uri !== style.uri) {
@@ -6408,7 +6425,19 @@ function* runSofficeSteps(
       } else if ((lowerIn.endsWith(".csv") && targetExt === "pdf" && singlePageSheets(filterOpts)) || (lowerIn.endsWith(".xls") && targetExt === "pdf") || (lowerIn.endsWith(".ods") && (targetExt === "csv" || targetExt === "xlsx" || targetExt === "pdf" || targetExt === "html")) || (lowerIn.endsWith(".xlsx") && (targetExt === "xlsx" || targetExt === "ods" || targetExt === "pdf"))) {
         outBytes = (yield () => convertSpreadsheet(inputBytes!, lowerIn, targetExt, filterOpts, signal))!;
       } else if (isWordPackage(lowerIn) || [".odt", ".ods", ".odp", ".rtf"].some(ext => lowerIn.endsWith(ext))) {
-        const docx = isWordPackage(lowerIn) ? parseDocxBlocks(inputBytes, targetExt === "pdf" || targetExt === "doc" || targetExt === "txt" || targetExt === "html" ? targetExt : undefined) : lowerIn.endsWith(".rtf") ? parseRtfBlocks(inputBytes, targetExt === "pdf", targetExt === "html", targetExt === "docx" || targetExt === "odt" ? targetExt : undefined, targetExt === "txt") : undefined;
+        let docx = isWordPackage(lowerIn) ? parseDocxBlocks(inputBytes, targetExt === "pdf" || targetExt === "doc" || targetExt === "txt" || targetExt === "html" ? targetExt : undefined) : lowerIn.endsWith(".rtf") ? parseRtfBlocks(inputBytes, targetExt === "pdf", targetExt === "html", targetExt === "docx" || targetExt === "odt" ? targetExt : undefined, targetExt === "txt") : undefined;
+        if (docx && "pageReferences" in docx && docx.pageReferences) {
+          const referencePages = new Map<string, number>();
+          let layout = parseRtfBlocks(inputBytes, true);
+          for (let pass = 0; pass < 16; pass++) {
+            const before = new Map(referencePages);
+            yield* renderBlocksToPdf(layout.blocks, stem, {...layout, rtf: true, referencePages});
+            if (pass && referencePages.size === before.size && [...referencePages].every(([name, page]) => before.get(name) === page)) break;
+            if (pass === 15) throw new Error("RTF page references did not converge");
+            layout = parseRtfBlocks(inputBytes, true, false, undefined, false, referencePages);
+          }
+          docx = targetExt === "pdf" ? layout : parseRtfBlocks(inputBytes, false, targetExt === "html", targetExt === "docx" || targetExt === "odt" ? targetExt : undefined, targetExt === "txt", referencePages);
+        }
         const blocks = docx?.blocks ?? parseOdtBlocks(inputBytes, targetExt === "pdf" && [".odt", ".odp"].some(ext => lowerIn.endsWith(ext)), targetExt === "txt", targetExt === "html");
         if (targetExt === "pdf") {
           let skipEmptyPages = true, exportNotes = true;

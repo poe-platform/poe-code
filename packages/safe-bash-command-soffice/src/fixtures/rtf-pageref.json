@@ -1,0 +1,170 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "docx-pageref-current",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Reference: {\\field{\\*\\fldinst PAGEREF Target}{\\fldrslt 1}}.\\par\\pard\\plain\\f0\\fs22\\kerning1 Middle paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Before {\\*\\bkmkstart Target}Final wording{\\*\\bkmkend Target} after.\\par}",
+      "sha256": "f5f57b59e7d430e094758ed105a9d0522035cf09f5a1e97057641b7496976303",
+      "paragraphs": [
+        "Reference: 1.",
+        "Middle paragraph.",
+        "Before Final wording after."
+      ],
+      "instructions": [
+        " PAGEREF Target \\h "
+      ],
+      "references": []
+    },
+    {
+      "name": "docx-pageref-stale",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Reference: {\\field{\\*\\fldinst PAGEREF Target}{\\fldrslt 99}}.\\par\\pard\\plain\\f0\\fs22\\kerning1 Middle paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Before {\\*\\bkmkstart Target}Final wording{\\*\\bkmkend Target} after.\\par}",
+      "sha256": "d9aed1839fdcd72da4338a363fa73bb9a790c97c106adccb3d11757cdd4f7bd9",
+      "paragraphs": [
+        "Reference: 1.",
+        "Middle paragraph.",
+        "Before Final wording after."
+      ],
+      "instructions": [
+        " PAGEREF Target \\h "
+      ],
+      "references": []
+    },
+    {
+      "name": "docx-pageref-link",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Reference: {\\field{\\*\\fldinst PAGEREF Target \\\\h}{\\fldrslt 99}}.\\par\\pard\\plain\\f0\\fs22\\kerning1 Middle paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Before {\\*\\bkmkstart Target}Final wording{\\*\\bkmkend Target} after.\\par}",
+      "sha256": "3431de8ff45d168230f6e3249675e632131fa0d7f04bb904b04e306584140b1d",
+      "paragraphs": [
+        "Reference: 1.",
+        "Middle paragraph.",
+        "Before Final wording after."
+      ],
+      "instructions": [
+        " PAGEREF Target \\h "
+      ],
+      "references": []
+    },
+    {
+      "name": "docx-pageref-locked",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Reference: {\\field\\fldlock{\\*\\fldinst PAGEREF Target}{\\fldrslt 99}}.\\par\\pard\\plain\\f0\\fs22\\kerning1 Middle paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Before {\\*\\bkmkstart Target}Final wording{\\*\\bkmkend Target} after.\\par}",
+      "sha256": "2bce14897ed74a64b819cab5ffc82d8ffaa9cf1b8e39ee0c20f5f6d53e348362",
+      "paragraphs": [
+        "Reference: 1.",
+        "Middle paragraph.",
+        "Before Final wording after."
+      ],
+      "instructions": [
+        " PAGEREF Target \\h "
+      ],
+      "references": []
+    },
+    {
+      "name": "docx-pageref-page2",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Reference: {\\field{\\*\\fldinst PAGEREF Target}{\\fldrslt 99}}.\\par\\pard\\plain\\f0\\fs22\\kerning1 Middle paragraph.\\par\\page\\pard\\plain\\f0\\fs22\\kerning1 Before {\\*\\bkmkstart Target}Final wording{\\*\\bkmkend Target} after.\\par}",
+      "sha256": "1eeca2645e5cbf031b35a1b499aa8aa08941ad3aa5d591f46af3619515d8d893",
+      "paragraphs": [
+        "Reference: 2.",
+        "Middle paragraph.",
+        "Before Final wording after."
+      ],
+      "instructions": [
+        " PAGEREF Target \\h "
+      ],
+      "references": []
+    },
+    {
+      "name": "odt-pageref-current",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Reference: {\\field{\\*\\fldinst PAGEREF Target}{\\fldrslt 1}}.\\par\\pard\\plain\\f0\\fs24\\kerning0 Middle paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Before {\\*\\bkmkstart Target}Final wording{\\*\\bkmkend Target} after.\\par}",
+      "sha256": "bf8554bfb12f21b3e473382a2baebbc0634b0b69c416c2e68706dc56d6792ca2",
+      "paragraphs": [
+        "Reference: 1.",
+        "Middle paragraph.",
+        "Before Final wording after."
+      ],
+      "instructions": [],
+      "references": [
+        {
+          "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}reference-format": "page",
+          "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}ref-name": "Target"
+        }
+      ]
+    },
+    {
+      "name": "odt-pageref-stale",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Reference: {\\field{\\*\\fldinst PAGEREF Target}{\\fldrslt 99}}.\\par\\pard\\plain\\f0\\fs24\\kerning0 Middle paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Before {\\*\\bkmkstart Target}Final wording{\\*\\bkmkend Target} after.\\par}",
+      "sha256": "af6b3b4d55915fadadb7c94b58cd684c99cba0dff6fe281ca48a327d60d4a12f",
+      "paragraphs": [
+        "Reference: 1.",
+        "Middle paragraph.",
+        "Before Final wording after."
+      ],
+      "instructions": [],
+      "references": [
+        {
+          "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}reference-format": "page",
+          "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}ref-name": "Target"
+        }
+      ]
+    },
+    {
+      "name": "odt-pageref-link",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Reference: {\\field{\\*\\fldinst PAGEREF Target \\\\h}{\\fldrslt 99}}.\\par\\pard\\plain\\f0\\fs24\\kerning0 Middle paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Before {\\*\\bkmkstart Target}Final wording{\\*\\bkmkend Target} after.\\par}",
+      "sha256": "d0627df381849c758a086c69f177024e7aac9005ba386108effbb64209b6f503",
+      "paragraphs": [
+        "Reference: 1.",
+        "Middle paragraph.",
+        "Before Final wording after."
+      ],
+      "instructions": [],
+      "references": [
+        {
+          "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}reference-format": "page",
+          "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}ref-name": "Target"
+        }
+      ]
+    },
+    {
+      "name": "odt-pageref-locked",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Reference: {\\field\\fldlock{\\*\\fldinst PAGEREF Target}{\\fldrslt 99}}.\\par\\pard\\plain\\f0\\fs24\\kerning0 Middle paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Before {\\*\\bkmkstart Target}Final wording{\\*\\bkmkend Target} after.\\par}",
+      "sha256": "78601769a25ab984b405c4426a3fe27d0595d90d21ccc1890c6d661f202443a0",
+      "paragraphs": [
+        "Reference: 1.",
+        "Middle paragraph.",
+        "Before Final wording after."
+      ],
+      "instructions": [],
+      "references": [
+        {
+          "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}reference-format": "page",
+          "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}ref-name": "Target"
+        }
+      ]
+    },
+    {
+      "name": "odt-pageref-page2",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Reference: {\\field{\\*\\fldinst PAGEREF Target}{\\fldrslt 99}}.\\par\\pard\\plain\\f0\\fs24\\kerning0 Middle paragraph.\\par\\page\\pard\\plain\\f0\\fs24\\kerning0 Before {\\*\\bkmkstart Target}Final wording{\\*\\bkmkend Target} after.\\par}",
+      "sha256": "84964245383119c247a899f1faba599e2deafecc4aaff9fd8b7e0697fc529ddd",
+      "paragraphs": [
+        "Reference: 2.",
+        "Middle paragraph.",
+        "Before Final wording after."
+      ],
+      "instructions": [],
+      "references": [
+        {
+          "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}reference-format": "page",
+          "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}ref-name": "Target"
+        }
+      ]
+    }
+  ]
+}

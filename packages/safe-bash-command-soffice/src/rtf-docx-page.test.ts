@@ -76,7 +76,7 @@ for (const route of ["sync", "command"] as const) it(`keeps adjacent fields, emp
 });
 
 for (const route of ["sync", "command"] as const) it(`leaves other fields, unsupported formats and oversized instructions opaque (${route})`, async () => {
-  const input = encode(String.raw`{\rtf1 {\field{\*\fldinst NUMWORDS}{\fldrslt 99}} {\field{\*\fldinst PAGE \\* roman}{\fldrslt ix}} {\field{\*\fldinst PAGE ${"x".repeat(256)}}{\fldrslt 77}} {\field{\*\fldinst PAGEREF bookmark}{\fldrslt 88}}}`);
+  const input = encode(String.raw`{\rtf1 {\field{\*\fldinst NUMWORDS}{\fldrslt 99}} {\field{\*\fldinst PAGE \\* roman}{\fldrslt ix}} {\field{\*\fldinst PAGE ${"x".repeat(256)}}{\fldrslt 77}} {\field{\*\fldinst PAGEREF bookmark \\* roman}{\fldrslt 88}}}`);
   assert.deepEqual(inspect(await convert(input, route)), {fields: [], paragraphs: ["99 ix 77 88"]});
 });
 

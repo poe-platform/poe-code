@@ -40,7 +40,7 @@ for (const mode of ["sync", "async", "command", "file"] as const) {
     ["logical page start", String.raw`{\rtf1\pgnstart5 Page: ${field}\page Page: ${field}}`, ["Page: 5", "Page: 6"]],
     ["section page start", String.raw`{\rtf1\pgnrestart\pgnstarts7 Page: ${field}\page Page: ${field}}`, ["Page: 7", "Page: 8"]],
     ["empty cached result and adjacent fields", String.raw`{\rtf1{\field{\*\fldinst PAGE}{\fldrslt }}${field}99}`, ["1199"]],
-    ["scoped field instruction", String.raw`{\rtf1{\*\unknown ${field}}{\field{\fldinst PAGE}{\fldrslt 99}}{\field{\*\fldinst PAGEREF bookmark}{\fldrslt 99}}}`, ["199"]]
+    ["scoped field instruction", String.raw`{\rtf1{\*\unknown ${field}}{\field{\fldinst PAGE}{\fldrslt 99}}{\field{\*\fldinst PAGEREF bookmark \\* roman}{\fldrslt 99}}}`, ["199"]]
   ] as const) it(`evaluates RTF PAGE fields: ${name} (${mode})`, async () => {
     const pdf = await convert(source);
     assert.equal(pdf.pageCount, expected.length);

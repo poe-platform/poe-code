@@ -2976,6 +2976,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const left = frameTransform ? frameTransform[0]! * x + frameTransform[2]! * lineTop + frameTransform[4]! : x;
           const top = frameTransform ? frameTransform[1]! * x + frameTransform[3]! * lineTop + frameTransform[5]! : lineTop;
           await pdf.bookmark(bookmark.value.name, left, top);
+          await text.recordBookmarkPage?.(bookmark.value.name, pageNumber);
           bookmark = await bookmarks!.next();
         }
       };

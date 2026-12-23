@@ -223,6 +223,17 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
           if (!retained) {
             retained = rtf ? await rtf.retain(source.position, source.size, format === "pdf", format === "html", format === "docx", format === "txt")
               : await text.retain(source.position, source.size, writerText, input.toLowerCase().endsWith(".md"));
+            if (rtf?.hasPageReferences) {
+              const pages = rtf.referencePages;
+              let layout = await rtf.retain(source.position, source.size, true, false, false, false, pages);
+              for (let pass = 0; pass < 16; pass++) {
+                await (await import("./retained-pdf.js")).retainTextPdf(storage, rtf, layout, stem, context);
+                if (!rtf.pageReferencesChanged) break;
+                if (pass === 15) throw new Error("RTF page references did not converge");
+                layout = await rtf.retain(source.position, source.size, true, false, false, false, pages);
+              }
+              retained = format === "pdf" ? layout : await rtf.retain(source.position, source.size, false, format === "html", format === "docx", format === "txt", pages);
+            }
             parsed.set(source, retained);
           }
         } catch (error) {

@@ -6,10 +6,10 @@ import type { CommandContext } from "safe-bash-contracts";
 import { createUnzipCommand, type UnzipCommandsOptions } from "./index.js";
 import reference from "./fixtures/zipinfo.json" with { type: "json" };
 
-async function run(args: string[], options: UnzipCommandsOptions = {}) {
+async function run(args: string[], options: UnzipCommandsOptions = {}, archive = Buffer.from(reference.archive, "base64")) {
   const fs = createMemoryFuseFileSystem();
   await mkdirFusePath(fs, "/work");
-  await writeFuseFile(fs, "/work/sample.zip", Buffer.from(reference.archive, "base64"));
+  await writeFuseFile(fs, "/work/sample.zip", archive);
   let stdout = "", stderr = "";
   const context: CommandContext = {
     command: "unzip", args, fs, cwd: "/work", env: {}, signal: new AbortController().signal,
@@ -63,4 +63,19 @@ test("unzip help and build information work without an archive", async () => {
   assert.equal(listing.exitCode, 0, listing.stderr);
   assert.match(listing.stdout, /Length {3}Method/);
   assert.match(listing.stdout, /363a3020/);
+});
+
+import directories from "./fixtures/zipinfo-eocd.json" with { type: "json" };
+
+for (const fixture of directories.cases) test(`ZipInfo verbose archive header matches Info-ZIP: ${fixture.name}`, async () => {
+  const archive = Buffer.from(fixture.archive, "base64");
+  const result = await run(["-Zv", "sample.zip"], {}, archive);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  assert.equal(result.stdout.split("Central directory entry #1:")[0], fixture.header);
+  assert.ok(result.stdout.includes("Central directory entry #2:"));
+  const limited = await run(["-Zv", "sample.zip"], { limits: { maxTextBytes: Buffer.byteLength(fixture.header) - 1 } }, archive);
+  assert.equal(limited.exitCode, 2);
+  assert.match(limited.stderr, /text output limit exceeded/);
+  assert.ok(Buffer.byteLength(limited.stdout) <= Buffer.byteLength(fixture.header) - 1);
 });

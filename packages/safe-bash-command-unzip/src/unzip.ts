@@ -10,7 +10,7 @@ import { writeFileOutput } from "safe-bash-contracts/filesystem-output";
 import { createOutputOperation,type OutputOperation } from "safe-bash-contracts/output";
 import { byteLength,encodeBytes } from "safe-bash-io-engine/byte-encoding";
 import { Budget,checkPath,display,fail,invocationLimits,settings,text,vfsPath,type ArchiveCommandsOptions } from "safe-bash-io-engine/commands/archive/internal";
-import { zipinfoEntry } from "./unzip/zipinfo.js";
+import { zipinfoDirectory, zipinfoEntry } from "./unzip/zipinfo.js";
 import { Answers,parseArguments,unzipUsage } from "./unzip/arguments.js";
 import { Selection } from "safe-bash-zip-engine/unzip/arguments";
 import { decodeZipEntry,readZipArchive,readZipIndexedArchive,type ZipIndexedArchive,type ZipEntry } from "safe-bash-zip-engine/zip-format";
@@ -197,8 +197,17 @@ export function createUnzipCommand(options: ArchiveCommandsOptions = {}): Comman
           }
           if (parsed.zipinfo) {
             if (parsed.zipinfoHeader) await budget.output(`Archive:  ${filtered(archive)}\n`);
-            if (parsed.zipinfoComment) await comment(zip.comment, budget);
-            if (parsed.zipinfoHeader) await budget.output(`Zip file size: ${archiveInput.source.size} bytes, number of entries: ${zip.entries.length}\n`);
+            if (parsed.zipinfoFormat === "v") {
+              if (zip.comment.length) {
+                await budget.output(`The zipfile comment is ${zip.comment.length} bytes long and contains the following text:\n======================== zipfile comment begins ==========================\n`);
+                await comment(zip.comment, budget);
+                await budget.output("========================= zipfile comment ends ===========================\n");
+              } else await budget.output("There is no zipfile comment.\n");
+              await budget.output(zipinfoDirectory(zip.endRecord!, archiveInput.source.size, zip.entries.length));
+            } else {
+              if (parsed.zipinfoComment) await comment(zip.comment, budget);
+              if (parsed.zipinfoHeader) await budget.output(`Zip file size: ${archiveInput.source.size} bytes, number of entries: ${zip.entries.length}\n`);
+            }
             let selected = 0, total = 0, compressed = 0, index = 0;
             for await (const entry of zip.entries) {
               index++;

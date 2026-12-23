@@ -1,4 +1,4 @@
-import type { ZipEntry } from "safe-bash-zip-engine/zip-format";
+import type { ZipEndRecord, ZipEntry } from "safe-bash-zip-engine/zip-format";
 import type { ZipInfoFormat } from "./arguments.js";
 
 const hosts = [
@@ -29,6 +29,28 @@ function attributes(entry: ZipEntry): string {
     value += special ? shift === 0 ? bits & 1 ? "t" : "T" : bits & 1 ? "s" : "S" : bits & 1 ? "x" : "-";
   }
   return value;
+}
+
+export function zipinfoDirectory(end: ZipEndRecord, size: number, entries: number): string {
+  const hex = (value: number) => `(${value.toString(16).toUpperCase().padStart(16, "0")}h)`;
+  const coordinate = (value: number) => `${String(value).padStart(12)} ${hex(value)}`;
+  return "\nEnd-of-central-directory record:\n-------------------------------\n\n"
+    + `  Zip archive file size:              ${coordinate(size)}\n`
+    + `  Actual end-cent-dir record offset:  ${coordinate(end.offset)}\n`
+    + `  Expected end-cent-dir record offset:${coordinate(end.expectedOffset)}\n`
+    + "  (based on the length of the central directory and its expected offset)\n\n"
+    + (end.disk === 0
+      ? "  This zipfile constitutes the sole disk of a single-part archive; its\n"
+        + `  central directory contains ${entries} entries.\n`
+        + `  The central directory is ${end.centralSize} ${hex(end.centralSize)} bytes long,\n`
+        + "  and its (expected) offset in bytes from the beginning of the zipfile\n"
+        + `  is ${end.centralOffset} ${hex(end.centralOffset)}.\n\n`
+      : `  This zipfile constitutes disk ${end.disk + 1} of a multi-part archive.  The central\n`
+        + `  directory starts on disk ${end.centralDisk + 1} at an offset within that archive part\n`
+        + `  of ${end.centralOffset} ${hex(end.centralOffset)} bytes.  The entire\n`
+        + `  central directory is ${end.centralSize} ${hex(end.centralSize)} bytes long.\n`
+        + `  ${end.diskEntries} of the archive entries are contained within this zipfile volume,\n`
+        + `  out of a total of ${entries} entries.\n\n`);
 }
 
 export function zipinfoEntry(entry: ZipEntry, name: string, format: ZipInfoFormat, decimalTime: boolean, index: number): string {

@@ -1025,7 +1025,7 @@ export function processAudio(
     const payloadBytes = pcm.channels[0]!.length * pcm.channels.length * bits / 8;
     // WAV serialization retains a PCM payload, metadata chunks, and the final file.
     const releaseEncoding = memory.reserve(wav ? wavSize! * 3 : 0);
-    if (output.reverseNibbles || output.reverseBits) charge(payloadBytes);
+    if (bits === 8 && (output.reverseNibbles || output.reverseBits)) charge(payloadBytes);
     const bytes =
       !wav
         ? writeFormat(pcm, output, tags, bits, floating, memory,
@@ -1040,7 +1040,7 @@ export function processAudio(
           });
     releaseEncoding();
     if (wav && output.endian === "be") wavToRifx(bytes, bits / 8);
-    if (output.reverseNibbles || output.reverseBits) {
+    if (bits === 8 && (output.reverseNibbles || output.reverseBits)) {
       // encodeWav places its data payload after the admitted header and before padding.
       const dataOffset = wavHeaderBytes + (extensible ? 36 : 0);
       for (let offset = dataOffset; offset < dataOffset + payloadBytes; offset++) {

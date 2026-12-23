@@ -77,14 +77,14 @@ it("uses the final channel count for headers and output admission", () => {
   expect(parseAudio(stereo).nodes.map(node => node.type)).toEqual(["fmt ", "data"]);
 });
 
-it("preserves INFO and odd PCM padding when reversing sample nibbles", () => {
+it("preserves INFO, PCM24 samples, and odd padding with -N", () => {
   const input = encodeWav({ sampleRate: 8000, channels: [Float64Array.of(.25)] }, { bitsPerSample: 24, tags: { title: "é🎵" } });
   const plain = processAudio([input], [], {}, { maxSamples: 10 }).outputs[0]!;
   const reversed = processAudio([input], [], { reverseNibbles: true }, { maxSamples: 10, maxOutputBytes: plain.length }).outputs[0]!;
   const ast = parseAudio(reversed);
   expect(ast.tags).toEqual({ title: "é🎵" });
   expect(ast.nodes.find(node => node.type === "fact")!.fields).toEqual({ samples: 1 });
-  expect(ast.nodes.find(node => node.type === "data")!.data).toEqual(Uint8Array.of(0, 0, 2));
+  expect(ast.nodes.find(node => node.type === "data")!.data).toEqual(Uint8Array.of(0, 0, 32));
   expect(reversed.at(-1)).toBe(0);
   expect(reversed.subarray(0, -4)).toEqual(plain.subarray(0, -4));
 });

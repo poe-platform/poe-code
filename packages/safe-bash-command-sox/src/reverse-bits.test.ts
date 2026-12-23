@@ -19,7 +19,7 @@ async function fixture() {
   return { fs, input, stdout, stderr, context };
 }
 
-// SoX 14.4.2 sox.c / formats_i.c / raw.c: -X reverses the bits in each sample byte.
+// SoX 14.4.2 sox.c / formats_i.c / raw.c: -X reverses the bits in each PCM8 sample byte.
 it("reverses PCM8 bits without changing WAV headers, padding, or the input", async () => {
   const { fs, input, context, stdout, stderr } = await fixture();
   const command = createSoxCommand();
@@ -40,14 +40,14 @@ it("reverses PCM8 bits without changing WAV headers, padding, or the input", asy
   expect(Buffer.concat(stdout).toString()).toContain("Usage: sox");
 });
 
-it("preserves metadata and reverses bits in every byte of PCM16 stereo", async () => {
+it("preserves metadata and PCM16 stereo bytes with -X", async () => {
   const { fs, context } = await fixture();
   const input = encodeWav({ sampleRate: 8, channels: [Float64Array.of(0x1234 / 32768), Float64Array.of(-0x1234 / 32768)] }, { bitsPerSample: 16, tags: { title: "Keep metadata" } });
   await writeFuseFile(fs, "/in.wav", input);
   expect(await createSoxCommand().execute({ ...context, args: ["in.wav", "-X", "out.wav"] })).toEqual({ exitCode: 0 });
   const output = await readFuseFile(fs, "/out.wav");
   expect(parseAudio(output).tags).toEqual({ title: "Keep metadata" });
-  expect([...parseAudio(output).nodes.find(node => node.type === "data")!.data]).toEqual([0x2c, 0x48, 0x33, 0xb7]);
+  expect([...parseAudio(output).nodes.find(node => node.type === "data")!.data]).toEqual([0x34, 0x12, 0xcc, 0xed]);
   expect(output.subarray(0, -4)).toEqual(input.subarray(0, -4));
 });
 

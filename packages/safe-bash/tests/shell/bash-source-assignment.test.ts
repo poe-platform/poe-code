@@ -5,6 +5,26 @@ import { basicCommands } from "../../src/commands/basic.js";
 import { setup } from "./helpers.js";
 
 for (const middleware of [false, true]) {
+  // Recorded with Bash 5.2, LC_ALL=C, sourcing the same input through /dev/stdin.
+  for (const local of [false, true]) {
+    test(`BASH_SOURCE declaration retains active frames, local=${local}, middleware=${middleware}`, async t => {
+      const { shell } = setup({ cwd: "/", env: { LC_ALL: "C" } });
+      for (const command of basicCommands()) shell.register(command);
+      t.after(() => shell.dispose());
+      if (middleware) shell.use((_context, next) => next());
+      const inspect = 'echo "$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}"';
+      const declaration = `declare -a BASH_SOURCE; ${inspect}; ${inspect}`;
+      const result = await shell.exec(`source /dev/stdin; ${inspect}`, {
+        stdin: local ? `declare -a BASH_SOURCE; f() { ${declaration}; }; f; ${inspect}` : declaration,
+      });
+      assert.equal(result.stdout, local
+        ? "1:</dev/stdin>:</dev/stdin /dev/stdin>:2:0 1\n0:</dev/stdin>:</dev/stdin /dev/stdin>:2:0 1\n0:</dev/stdin>:</dev/stdin>:1:0\n0:<>:<>:0:\n"
+        : "0:</dev/stdin>:</dev/stdin>:1:0\n0:</dev/stdin>:</dev/stdin>:1:0\n0:<>:<>:0:\n");
+      assert.equal(result.stderr, local ? "/dev/stdin: line 1: declare: BASH_SOURCE: variable may not be assigned value\n" : "");
+      assert.equal(result.exitCode, 0);
+    });
+  }
+
   for (const [assignment, status] of [
     ["BASH_SOURCE[0]=libB/run", 0],
     ['read "BASH_SOURCE[0]" <<<libB/run', 1],

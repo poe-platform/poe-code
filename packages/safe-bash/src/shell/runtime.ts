@@ -11669,6 +11669,11 @@ export class Runtime {
           ? parseIndexedDeclaration(arg, this.budget.parsing, byteLocale(state.variables), state.depth, state.extensions?.syntax, !!state.extglob) : undefined;
         if (!match && !indexed) { await this.diagnostic(context, `${command}: \`${arg}': not a valid identifier`); status = 1; continue; }
         const name = indexed?.name ?? match![1]!;
+        if (localDeclaration && name === "BASH_SOURCE") {
+          await this.diagnostic(context, `${command}: ${name}: variable may not be assigned value`);
+          status = 1;
+          continue;
+        }
         const valueOffset = indexed ? indexed.valueOffset : match![2] === undefined ? undefined : name.length + (arg[name.length] === "+" ? 2 : 1);
         const assignedText = valueOffset === undefined ? undefined : arg.slice(valueOffset);
         const builtinFrame = (command === "export" || command === "readonly") && assignedText !== undefined
@@ -11847,7 +11852,8 @@ export class Runtime {
               // Indexed global declarations promote the global, then write the visible local.
               const assignElement = assignedText !== undefined && !(globalFrame && indexed);
               // Reasserting the type or attributes does not change existing elements.
-              if (saved || !current || assignElement) {
+              // BASH_SOURCE remains owned by call frames; an empty declaration must not hide it.
+              if (saved || !current && targetName !== "BASH_SOURCE" || assignElement) {
                 shadow = (!saved || inheritLocal) && current
                   ? assignElement && associative ? await current.copy(this.signal) : current.retain()
                   : IndexedBinding.create(store.owner, associative);

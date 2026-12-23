@@ -1,10 +1,10 @@
 import type {RetainedParagraphBox} from "./retained-blocks.js";
 
-export function rtfParagraphBox(edges: number): RetainedParagraphBox | undefined {
+export function rtfParagraphBox(edges: number, widths: readonly number[]): RetainedParagraphBox | undefined {
   if (!edges) return undefined;
   const borders: RetainedParagraphBox["borders"] = {};
   for (const [index, edge] of (["top", "bottom", "left", "right"] as const).entries())
-    if (edges & (1 << index)) borders[edge] = {width: 1, color: "000000", style: "single"};
+    if (edges & (1 << index)) borders[edge] = {width: (widths[index] ?? 8) / 8, color: "000000", style: "single"};
   return {borders, padding: {}};
 }
 

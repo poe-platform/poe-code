@@ -15,7 +15,7 @@ export function spectrogram(
   memory = new AudioMemory()
 ): { name: string; bytes: Uint8Array } {
   let width = 0, height = 513, raw = false, light = false, name = "spectrogram.png";
-  let density: number | undefined;
+  let density: number | undefined, duration: number | undefined;
   let start = 0;
   let windowKind: typeof spectrogramWindows[number] = "Hann";
   for (let index = 0; index < args.length; index++) {
@@ -34,6 +34,11 @@ export function spectrogram(
       const matches = value ? spectrogramWindows.filter(name => name.toLowerCase().startsWith(value)) : [];
       if (matches.length !== 1) throw new Error("Invalid spectrogram -w window");
       windowKind = matches[0]!;
+    } else if (option === "-d") {
+      const value = seconds(args[++index], pcm.sampleRate);
+      const frames = Math.round(value * pcm.sampleRate);
+      if (value < 0 || !Number.isSafeInteger(frames)) throw new Error("Invalid spectrogram -d");
+      duration = frames / pcm.sampleRate;
     } else if (option === "-X") {
       density = numeric(args[++index], "spectrogram -X");
       if (density < 1 || density > 5000) throw new Error("Invalid spectrogram -X");
@@ -46,13 +51,16 @@ export function spectrogram(
       else height = value;
     } else throw new Error(`Unsupported spectrogram option ${option}`);
   }
+  if (width && density !== undefined && duration !== undefined)
+    throw new Error("Only two of spectrogram -x, -X, -d may be given");
   if (!raw) throw new Error("spectrogram supports only raw mode (-r)");
   if (pcm.channels.length !== 1) throw new Error("spectrogram supports only mono audio");
   if (!pcm.channels[0]!.length) throw new Error("spectrogram requires nonempty audio");
   // Analyze a view so the effect chain retains the complete audio allocation.
   const samples = pcm.channels[0]!.subarray(start);
+  const span = duration || samples.length / pcm.sampleRate;
   if (!width) width = density === undefined ? 800 :
-    Math.max(1, Math.min(200000, Math.round(density * samples.length / pcm.sampleRate)));
+    Math.max(1, Math.min(200000, Math.round(density * span)));
   const size = 2 * (height - 1), radix2 = (size & (size - 1)) === 0;
   // Even a one-column image needs the header, full palette and one DEFLATE block.
   if (maxBytes < 69 + 255 * 3 + 2 * height + 11) throw new Error("Output byte limit exceeded");
@@ -70,7 +78,7 @@ export function spectrogram(
     const windowDensity = fillSpectrogramWindow(window, windowKind, size, 0, charge, signal);
     // Fit an integral number of overlapping transforms for the selected window
     // into each pixel, with the same nearest-step drain rounding as SoX.
-    const pixelSamples = Math.max(1, Math.floor(pcm.sampleRate / (density ?? Math.min(5000, width * pcm.sampleRate / samples.length))));
+    const pixelSamples = Math.max(1, Math.floor(pcm.sampleRate / (density ?? Math.min(5000, width / span))));
     const step = Math.max(1, Math.round(pixelSamples / Math.ceil(pixelSamples / Math.max(1, Math.round(windowDensity)))));
     const blockSteps = Math.round(pixelSamples / step);
     const padding = Math.floor((size - step) / 2);

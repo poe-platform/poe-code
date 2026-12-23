@@ -12,6 +12,9 @@ export interface ExiftoolInvocationOptions {
   readonly sourceFile?: string;
   /** Compare selected metadata with this virtual file (-diff). */
   readonly diff?: string;
+  /** Additional VFS files, selected through File1:Tag / File2:Tag; accepts %f.jpg. */
+  readonly file1?: string;
+  readonly file2?: string;
   /** Process only these extensions, ignoring case and a leading dot (-ext). */
   readonly extensions?: readonly string[];
   /** Skip these extensions (--ext); "*" matches all and "." matches no extension. */
@@ -65,7 +68,7 @@ export interface ExiftoolInvocationOptions {
   readonly numeric?: boolean;
   readonly tagIds?: "decimal" | "hex";
   readonly quoteScalars?: boolean;
-  readonly groupFamily?: 1 | 4;
+  readonly groupFamily?: 1 | 4 | 8;
   readonly template?: string;
   readonly overwrite?: "backup" | "replace" | "in-place";
   readonly destination?: string;
@@ -81,7 +84,7 @@ export interface ExiftoolInvocationOptions {
  */
 export function createExiftoolArguments(options: ExiftoolInvocationOptions, engine: EngineOptions): CommandArguments {
   const resources = new Resources(engine);
-  const supported = ["progress", "diff", "verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile"];
+  const supported = ["progress", "diff", "verbose", "sourceFile", "htmlDump", "language", "tagCopies", "importFile", "separator", "dateFormat", "api", "extensions", "excludedExtensions", "preserve", "echo", "fast", "fileOrder", "listFormats", "sort", "quiet", "composite", "listItem", "latin", "long", "escape", "csvDelimiter", "files", "tags", "excludedTags", "assignments", "format", "style", "duplicates", "missing", "numeric", "tagIds", "quoteScalars", "groupFamily", "overwrite", "destination", "template", "filenameCharset", "tagsFromFile", "file1", "file2"];
   resources.admit("retained", 256);
   for (const key in options) {
     if (!Object.hasOwn(options, key)) continue;
@@ -124,6 +127,8 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
     append("-fast2");
   }
   if (options.sourceFile !== undefined) { append("-srcfile"); append(options.sourceFile); }
+  if (options.file1 !== undefined) { append("-file1"); append(options.file1); }
+  if (options.file2 !== undefined) { append("-file2"); append(options.file2); }
   for (const message of options.echo ?? []) {
     if (message.number !== 1 && message.number !== 2 && message.number !== 3 && message.number !== 4) throw new TypeError("Unsupported ExifTool echo number");
     append("-echo", String(message.number)); append(message.text);
@@ -182,7 +187,7 @@ export function createExiftoolArguments(options: ExiftoolInvocationOptions, engi
   if (options.numeric) append("-n");
   if (options.quoteScalars) { append("-api"); append("StructFormat=JSONQ"); }
   if (options.groupFamily !== undefined) {
-    if (options.groupFamily !== 4 && options.groupFamily !== 1) throw new TypeError("Unsupported ExifTool group family");
+    if (options.groupFamily !== 4 && options.groupFamily !== 1 && options.groupFamily !== 8) throw new TypeError("Unsupported ExifTool group family");
     append("-G", String(options.groupFamily));
   }
   if (options.overwrite !== undefined && options.overwrite !== "backup") {

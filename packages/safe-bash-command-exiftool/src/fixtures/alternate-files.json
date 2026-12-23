@@ -1,0 +1,195 @@
+{
+  "reference": "ExifTool 13.59",
+  "files": {
+    "image.jpg": "ffd8ffe000104a46494600010200000100010000ffe1010e4578696600004d4d002a000000080006011a00050000000100000056011b0005000000010000005e012800030000000100010000013b00020000000d0000006602130003000000010001000087690004000000010000007400000000000000010000000100000001000000014120262042203c426c75653e00000008829a000500000001000000da829d000500000001000000e28827000300000001006400009000000700000004303233329003000200000014000000ea910100070000000401020300920a000500000001000000fea001000300000001ffff000000000000000000010000007d0000000e00000005323032343a30313a33312032333a33303a3030000000003200000001fffe000f4c61766336312e332e31303000ffdb0043000804040404040505050505050606060606060606060606060607070708080807070706060707080808080909090808080809090a0a0a0c0c0b0b0e0e0e111114ffc4004c0001010000000000000000000000000000000701010100000000000000000000000000000507100100000000000000000000000000000000110100000000000000000000000000000000ffc00011080008000803012200021100031100ffda000c03010002110311003f008e00bf8b7fffd9",
+    "other.jpg": "ffd8ffe000104a46494600010200000100010000ffe101124578696600004d4d002a000000080006011a00050000000100000056011b0005000000010000005e012800030000000100010000013b0002000000060000006602130003000000010001000087690004000000010000006c0000000000000001000000010000000100000001477265656e000009829a000500000001000000de829d000500000001000000e6882700030000000100c800009000000700000004303233329003000200000014000000ee910100070000000401020300920a00050000000100000102a001000300000001ffff0000a4340002000000044142430000000000000000010000007d0000000e00000005323032343a30313a33312032333a33303a3030000000003200000001fffe000f4c61766336312e332e31303000ffdb0043000804040404040505050505050606060606060606060606060607070708080807070706060707080808080909090808080809090a0a0a0c0c0b0b0e0e0e111114ffc4004c0001010000000000000000000000000000000701010100000000000000000000000000000507100100000000000000000000000000000000110100000000000000000000000000000000ffc00011080008000803012200021100031100ffda000c03010002110311003f008e00bf8b7fffd9"
+  },
+  "cases": [
+    {
+      "name": "alt",
+      "args": [
+        "-file1",
+        "other.jpg",
+        "-G8",
+        "-a",
+        "-File1:Artist",
+        "-ISO",
+        "-Artist",
+        "image.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[File1]         Artist                          : Green\n[]              ISO                             : 100\n[]              Artist                          : A & B <Blue>\n",
+      "stderr": ""
+    },
+    {
+      "name": "alt2",
+      "args": [
+        "-ISO",
+        "-Artist",
+        "-file2",
+        "%f.jpg",
+        "-File2:ISO",
+        "-G8",
+        "-a",
+        "image.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[]              ISO                             : 100\n[]              Artist                          : A & B <Blue>\n[File2]         ISO                             : 100\n",
+      "stderr": ""
+    },
+    {
+      "name": "both",
+      "args": [
+        "-file1",
+        "other.jpg",
+        "-file2",
+        "%f.jpg",
+        "-G8",
+        "-a",
+        "-ISO",
+        "-File1:ISO",
+        "-File2:ISO",
+        "-Artist",
+        "-File1:Artist",
+        "image.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[]              ISO                             : 100\n[File1]         ISO                             : 200\n[File2]         ISO                             : 100\n[]              Artist                          : A & B <Blue>\n[File1]         Artist                          : Green\n",
+      "stderr": ""
+    },
+    {
+      "name": "all-primary",
+      "args": [
+        "-file1",
+        "other.jpg",
+        "-G8",
+        "-a",
+        "-all:Artist",
+        "image.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[]              Artist                          : A & B <Blue>\n",
+      "stderr": ""
+    },
+    {
+      "name": "excluded",
+      "args": [
+        "-file1",
+        "other.jpg",
+        "-G8",
+        "-a",
+        "-Artist",
+        "-File1:Artist",
+        "-x",
+        "Artist",
+        "image.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "missing-alternate",
+      "args": [
+        "-file1",
+        "missing\u6c34.jpg",
+        "-G8",
+        "-a",
+        "-ISO",
+        "-File1:ISO",
+        "image.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[]              ISO                             : 100\n",
+      "stderr": ""
+    },
+    {
+      "name": "force-present",
+      "args": [
+        "-file1",
+        "other.jpg",
+        "-G8",
+        "-f",
+        "-File1:Artist",
+        "image.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[File1]         Artist                          : Green\n",
+      "stderr": ""
+    },
+    {
+      "name": "force-missing",
+      "args": [
+        "-file1",
+        "other.jpg",
+        "-G8",
+        "-f",
+        "-File1:MissingTag",
+        "image.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[]              Missing Tag                     : -\n",
+      "stderr": ""
+    },
+    {
+      "name": "-s",
+      "args": [
+        "-file1",
+        "other.jpg",
+        "-G8",
+        "-s",
+        "-ISO",
+        "-File1:Artist",
+        "image.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[]              ISO                             : 100\n[File1]         Artist                          : Green\n",
+      "stderr": ""
+    },
+    {
+      "name": "-S",
+      "args": [
+        "-file1",
+        "other.jpg",
+        "-G8",
+        "-S",
+        "-ISO",
+        "-File1:Artist",
+        "image.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[] ISO: 100\n[File1] Artist: Green\n",
+      "stderr": ""
+    },
+    {
+      "name": "-s3",
+      "args": [
+        "-file1",
+        "other.jpg",
+        "-G8",
+        "-s3",
+        "-ISO",
+        "-File1:Artist",
+        "image.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": " 100\nFile1 Green\n",
+      "stderr": ""
+    },
+    {
+      "name": "-l",
+      "args": [
+        "-file1",
+        "other.jpg",
+        "-G8",
+        "-l",
+        "-ISO",
+        "-File1:Artist",
+        "image.jpg"
+      ],
+      "exitCode": 0,
+      "stdout": "[] ISO\n      100\n[File1] Artist\n      Green\n",
+      "stderr": ""
+    }
+  ]
+}

@@ -8,6 +8,14 @@ import { exiftoolRegistry, stringMetadataTags } from "./registry.js";
 
 export const xmlHeader = "<?xml version='1.0' encoding='UTF-8'?>\n<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>\n";
 
+export function textTagGroup(tag: Pick<MetadataTag, "group" | "fileGroup">, invocation: Invocation): string {
+  if (invocation.groupFamily !== 1 && invocation.groupFamily !== 8) return "";
+  const group = invocation.groupFamily === 8 ? tag.fileGroup ?? "" : tag.group;
+  if (invocation.groupFamily === 8 && invocation.style === "values") return group + " ";
+  const compact = invocation.style === "long" || invocation.groupFamily === 8 && invocation.style === "compact";
+  return ("[" + group + "]").padEnd(compact ? 0 : 16) + (compact ? " " : "");
+}
+
 /** Sort selected references before print conversion so raw JSON values stay aligned. */
 export function sortTags(tags: MetadataTag[], invocation: Invocation, resources: Resources): void {
   const grouped = invocation.groupFamily === 1 && invocation.tags.length === 0;

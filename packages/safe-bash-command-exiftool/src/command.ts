@@ -37,7 +37,7 @@ import { expandArgfiles } from "./argfiles.js";
 import { virtualPath, outputPath } from "./paths.js";
 import { sortFiles } from "./file-order.js";
 import { filterExtensions } from "./extension-filter.js";
-import { encodeJsonTagValue, renderPresentation, sortTags, textTagId, textTagLabel, xmlHeader } from "./presentation.js";
+import { encodeJsonTagValue, renderPresentation, sortTags, textTagGroup, textTagId, textTagLabel, xmlHeader } from "./presentation.js";
 
 export interface ExiftoolCommandOptions { readonly replace?: boolean; readonly limits?: Partial<ResourceLimits> }
 function selected(tags: readonly MetadataTag[], names: readonly string[], excluded: ReadonlySet<string>, duplicates: boolean, resources: Resources, listItem?: number, valueConvTags: readonly number[] = []): MetadataTag[] {
@@ -55,7 +55,8 @@ function selected(tags: readonly MetadataTag[], names: readonly string[], exclud
   resources.admit("work", exclusions.reduce((sum, name) => sum + name.length + 1, 0) * tags.length * requested.length);
   for (const [index, name] of requested.entries()) {
     const first = values.length;
-    const matching = tags.filter(tag => matchesTag(name, tag, resources) && !exclusions.some(exclusion => matchesTag(exclusion, tag, resources)));
+    // Alternate tags require their explicit FileN selector, even with -a.
+    const matching = tags.filter(tag => (!tag.fileGroup || name.slice(0, 6).toLowerCase() === tag.fileGroup.toLowerCase() + ":") && matchesTag(name, tag, resources) && !exclusions.some(exclusion => matchesTag(exclusion, tag, resources)));
     resources.admit("work", matching.length);
     resources.admit("retained", matching.length * 128);
     const groups = new Map<string, MetadataTag[]>();
@@ -573,6 +574,21 @@ Limits:
             } else tags = inspectMetadata(bytes, file, resources, invocation.composite, invocation.fast === 2);
             if (invocation.htmlDump !== undefined) dump = renderHtmlDump(bytes, file, invocation.htmlDump, resources);
             tags = [...systemTags(file, bytes.length, tags, invocation, resources), ...tags];
+            for (const source of invocation.alternateFiles) {
+              const alternateFile = outputPath(source.file, file, 0, resources).path;
+              if (alternateFile === "-") throw new Error("Alternate sources require an explicit VFS file");
+              let alternate;
+              try { alternate = await acquire(alternateFile); }
+              catch (error) {
+                if (error instanceof FsError && error.code === "ENOENT") continue;
+                throw error;
+              }
+              const metadata = inspectMetadata(alternate.bytes, alternateFile, resources, invocation.composite, invocation.fast === 2);
+              const system = systemTags(alternateFile, alternate.bytes.length, metadata, invocation, resources);
+              resources.admit("work", metadata.length + system.length);
+              resources.admit("retained", (metadata.length + system.length) * 544 + tags.length * 8);
+              tags = [...tags, ...[...system, ...metadata].map(tag => ({ ...tag, fileGroup: source.group }))];
+            }
           } catch (error) {
             if (budgetFailure) throw budgetFailure.reason;
             if (resources.memoryFailure) throw resources.memoryFailure.reason;
@@ -603,6 +619,13 @@ Limits:
             for (const tag of chosen) {
               resources.admit("work", tag.name.length + 1);
               present.add(tag.name);
+            }
+            if (invocation.alternateFiles.length) {
+              resources.admit("work", invocation.tags.length * chosen.length * 16);
+              resources.admit("retained", invocation.tags.length * 64);
+              for (const name of invocation.tags) {
+                if (name.includes(":") && chosen.some(tag => matchesTag(name, tag, resources))) present.add(name);
+              }
             }
             resources.admit("work", invocation.tags.reduce((sum, name) => sum + name.length + 1, 0));
           }
@@ -654,12 +677,12 @@ Limits:
               else {
                 resources.admit("work", (tag.name.length + tag.value.length) * 4);
                 const value = invocation.escapeC ? escapeValue(tag.value, "c", resources) : printable(tag.value, scalarOptions);
-                const group = invocation.groupFamily === 1 ? ("[" + tag.group + "]").padEnd(invocation.style === "long" ? 0 : 16) + (invocation.style === "long" ? " " : "") : "";
+                const group = textTagGroup(tag, invocation);
                 await output(group + textTagId(tag, invocation, resources) + textTagLabel(tag.name, invocation, resources, tag.group) + value + "\n");
               }
             }
             if (invocation.missing && !invocation.binary) for (const name of invocation.tags) {
-              if (!present.has(name) && !invocation.excludedTags.has(name.toLowerCase())) await output(textTagLabel(name, invocation, resources) + "-\n");
+              if (!present.has(name) && !invocation.excludedTags.has(name.toLowerCase())) await output((invocation.groupFamily === 8 ? textTagGroup({ group: "" }, invocation) : "") + textTagLabel(invocation.groupFamily === 8 ? name.slice(name.lastIndexOf(":") + 1) : name, invocation, resources) + "-\n");
             }
             if (!invocation.binary) textRead++;
           }
@@ -721,6 +744,8 @@ export function evalSyncExiftool(
     const syncSignal = new AbortController().signal;
     const resources = new Resources({ signal: syncSignal });
     const invocation = parseArguments([...opArgs], resources.limits);
+    // Alternate acquisition needs the bounded VFS path and its diagnostics.
+    if (invocation.alternateFiles.length) return undefined;
     // Echo needs ordered stdout/stderr writes and the final command status.
     if (invocation.echo.length || invocation.diff !== undefined) return undefined;
     const copySource = invocation.sources[0];
@@ -883,12 +908,12 @@ export function evalSyncExiftool(
         if (!invocation.quiet && (invocation.files.length > 1 || invocation.progress)) emit("======== " + file + (invocation.progress ? " [" + (fileIndex + 1) + "/" + invocation.files.length + "]" : "") + "\n");
         for (const tag of chosen) {
           const value = invocation.escapeC ? escapeValue(tag.value, "c", resources) : printable(tag.value, scalarOptions);
-          const group = invocation.groupFamily === 1 ? ("[" + tag.group + "]").padEnd(invocation.style === "long" ? 0 : 16) + (invocation.style === "long" ? " " : "") : "";
+          const group = textTagGroup(tag, invocation);
           emit(group + textTagId(tag, invocation, resources) + textTagLabel(tag.name, invocation, resources, tag.group) + value + "\n");
         }
         if (invocation.missing) {
           for (const name of invocation.tags) {
-            if (!present.has(name) && !invocation.excludedTags.has(name.toLowerCase())) emit(textTagLabel(name, invocation, resources) + "-\n");
+            if (!present.has(name) && !invocation.excludedTags.has(name.toLowerCase())) emit((invocation.groupFamily === 8 ? textTagGroup({ group: "" }, invocation) : "") + textTagLabel(invocation.groupFamily === 8 ? name.slice(name.lastIndexOf(":") + 1) : name, invocation, resources) + "-\n");
           }
         }
         textRead++;

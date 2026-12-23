@@ -9,6 +9,7 @@ import { exiftoolRegistry } from "./registry.js";
 import { editScalar, isNumericShift } from "./shifts.js";
 
 export interface MetadataTag {
+  readonly fileGroup?: "File1" | "File2";
   /** This selected occurrence bypasses print conversion (-Tag#). */
   readonly numeric?: boolean;
   readonly id?: number;

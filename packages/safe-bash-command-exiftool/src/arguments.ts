@@ -17,6 +17,7 @@ export interface Invocation {
   readonly files: string[]; readonly tags: string[]; readonly assignments: (TagAssignment & { readonly numeric?: boolean })[];
   separator?: string;
   sourceFile?: string;
+  readonly alternateFiles: { group: "File1" | "File2"; file: string }[];
   listJoin?: string;
   dateFormat?: string;
   language?: "en" | "fr";
@@ -39,14 +40,14 @@ export interface Invocation {
   escape: "html" | "xml" | undefined; escapeC: boolean;
   destination: string | undefined;
   readonly sources: MetadataSource[];
-  groupFamily: 1 | 4 | undefined;
+  groupFamily: 1 | 4 | 8 | undefined;
   argFormat: boolean; html: boolean; php: boolean; xml: boolean; tab: boolean; tabular: boolean; template: string | undefined;
 }
 export function parseArguments(args: readonly string[], limits: ResourceLimits, echo: EchoMessage[] = []): Invocation {
   if (args.length > (limits.maxArguments ?? Infinity)) throw new RangeError("ExifTool argument count exceeded");
   let extent = 0;
   for (const arg of args) { extent += arg.length * 2; if (extent > limits.maxDecodedBytes) throw new RangeError("ExifTool argument decoded budget exceeded"); }
-  const result: Invocation = { echo, extensionFilters: [], quiet: 0, files: [], tags: [], assignments: [], composite: true, numeric: false, valueConvTags: [], excludedTags: new Set(), latin: false, long: false, json: false, csv: false, csvDelimiter: ",", quoteScalars: false, duplicates: false,
+  const result: Invocation = { echo, alternateFiles: [], extensionFilters: [], quiet: 0, files: [], tags: [], assignments: [], composite: true, numeric: false, valueConvTags: [], excludedTags: new Set(), latin: false, long: false, json: false, csv: false, csvDelimiter: ",", quoteScalars: false, duplicates: false,
     binary: false, missing: false, escape: undefined, escapeC: false, style: "description", overwrite: "backup", destination: undefined, sources: [], groupFamily: undefined, argFormat: false, html: false, php: false, xml: false, tab: false, tabular: false, template: undefined };
   let shortLevel = 0;
   let literal = false;
@@ -57,6 +58,14 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     const value = (): string => { if (++index >= args.length) throw new Error("Missing argument for " + arg); return args[index]!; };
     if (literal || !arg.startsWith("-") || arg === "-") { result.files.push(arg); continue; }
     if (arg === "--") { literal = true; continue; }
+    if (option === "-file1" || option === "-file2") {
+      const group = option === "-file1" ? "File1" : "File2";
+      const file = value();
+      if (!file || file === "-") throw new Error(arg + " requires an explicit VFS file");
+      if (result.alternateFiles.some(source => source.group === group)) throw new Error("Repeated " + arg + " options are not yet supported");
+      result.alternateFiles.push({ group, file });
+      continue;
+    }
     if (option === "-srcfile") {
       if (result.sourceFile !== undefined) throw new Error("Repeated -srcfile options are not yet supported");
       result.sourceFile = value();
@@ -146,6 +155,7 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     }
     if (arg === "-h" || option === "-htmlformat") { result.html = true; continue; }
     if (arg === "-G1") { result.groupFamily = 1; continue; }
+    if (arg === "-G8") { result.groupFamily = 8; continue; }
     if (arg === "-X" || option === "-xmlformat") { result.xml = true; continue; }
     if (arg === "-x" || option === "-exclude") {
       const name = value();
@@ -224,13 +234,14 @@ export function parseArguments(args: readonly string[], limits: ResourceLimits, 
     if (result.files.length + 1 > (limits.maxFiles ?? Infinity)) throw new RangeError("ExifTool file count exceeded");
     result.duplicates = true;
   }
+  if ((result.alternateFiles.length || result.groupFamily === 8) && (writing || result.json || result.php || result.csv || result.binary || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined || result.verbose)) throw new Error("Alternate files and -G8 currently require plain text extraction");
   if (result.verbose && (writing || result.json || result.csv || result.binary || result.xml || result.html || result.argFormat || result.tab || result.tabular || result.template !== undefined)) throw new Error("Verbose output currently requires JPEG text extraction");
   if (result.sourceFile !== undefined && writing) throw new Error("-srcfile currently requires extraction");
   if (result.listFormats && writing) throw new Error("Listing formats cannot be combined with metadata writes");
   if (!result.files.length && !result.listFormats) throw new Error("No file specified");
   if (result.fileOrder && result.files.includes("-")) throw new Error("ExifTool file ordering requires explicit files");
   if (result.files.filter(file => file === "-").length > 1) throw new Error("Repeated stdin operands are not supported");
-  if (result.files.length > (limits.maxFiles ?? Infinity)) throw new RangeError("ExifTool file count exceeded");
+  if (result.files.length * (result.alternateFiles.length + 1) > (limits.maxFiles ?? Infinity)) throw new RangeError("ExifTool file count exceeded");
   if (result.long && !result.listFormats && (writing || result.csv || result.binary || result.html || result.argFormat || result.xml || result.tab || result.tabular || result.template !== undefined)) throw new Error("Long output requires plain text or JSON extraction");
   if (result.long && shortLevel < 2) result.style = shortLevel ? "description" : "long";
   if (result.json && result.binary) throw new Error("JSON binary policy not yet supported");

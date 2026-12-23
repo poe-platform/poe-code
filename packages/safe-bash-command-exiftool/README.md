@@ -19,6 +19,7 @@ flowchart LR
 | Choose a CSV separator | `exiftool -csv -csvDelim ";" -Title /image.png` |
 | Read descriptions and raw values | `exiftool -j -l -Orientation /image.jpg` |
 | Read JSON metadata  | `exiftool -j /image.png`                 |
+| Compare primary and alternate tags | `exiftool -file1 other.jpg -G8 -a -File1:Artist -Artist image.jpg` |
 | Inspect JPEG bytes and EXIF labels | `exiftool -htmlDump100 -ISO -Artist /image.jpg` |
 | Read a PHP array | `exiftool -php -ISO -Artist /image.jpg` |
 | Read tab-separated labels and values | `exiftool -t -s -Title /image.png` |
@@ -42,6 +43,8 @@ console.log(result.exitCode, result.stdout);
 `-htmlDump` renders a JPEG HTML byte dump followed by the selected metadata table. Addresses are relative to the TIFF header, or file offset zero when EXIF is absent. Append a decimal offset, such as `-htmlDump100`, to choose the address origin. SDK callers use `htmlDump: true` or `htmlDump: 100`. The dump includes hexadecimal bytes, printable characters and EXIF directory labels; extraction preserves the original files and shares the normal resource limits.
 
 Read an alternate virtual file with `-srcfile other.jpg -ISO -Artist image.jpg`, or use `-srcfile %f.jpg` to expand each operand's base filename. Only the selected source is read; extraction preserves both files. SDK callers use `sourceFile: "other.jpg"` or `sourceFile: "%f.jpg"`. This profile supports one source format for extraction; repeated sources, stdin sources and writes with `-srcfile` are rejected.
+
+Read primary and alternate metadata together with `-file1 other.jpg` or `-file2 %f.jpg`. Select alternate tags explicitly with `-File1:Artist` or `-File2:ISO`; unqualified tags still select the primary file. `-G8` labels them `[]`, `[File1]`, and `[File2]`. SDK callers use `file1`, `file2`, and `groupFamily: 8`. This profile supports plain text extraction and one filename format per numbered source. Missing alternate files contribute no tags. All reads share the input, file-count, work and memory limits, and extraction preserves the input files.
 
 Select tags by name, group, or wildcard: `-EXIF:Artist`, `-XMP:all`, and `-GPS*`. `-x XMP:Title` excludes a matching group/tag; `-j -G1` qualifies JSON keys such as `IFD0:Artist`. GPS extraction remains available through `-GPSLatitude` and related tags.
 

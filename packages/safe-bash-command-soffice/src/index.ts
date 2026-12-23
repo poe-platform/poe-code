@@ -5904,7 +5904,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
           else tabs.stops.splice(at, tabs.stops[at]!.position === position ? 1 : 0, stop);
           tabs.alignment = "left"; tabs.leader = undefined;
         }
-      } else if ((step.kind === "text" || step.kind === "tab-content" || step.kind === "page-break" || step.kind === "picture") && !story) {
+      } else if ((step.kind === "text" || step.kind === "tab-content" || step.kind === "page-break" || step.kind === "column-break" || step.kind === "picture") && !story) {
         // First content fixes this paragraph; later definitions remain scoped for the next one.
         if (!inRow || step.kind !== "text" || !step.paragraphEnd) paragraphStyle ??= tabs.style;
         if (!inRow && step.kind !== "picture" && paragraphTabs === undefined) { paragraphTabs = tabs.stops; tabs.shared = true; }
@@ -6078,9 +6078,9 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         table.columnWidths = widths; table.rows!.push(row); table.cellStyles!.push(rowStyles); inRow = false;
         if (editable !== "odt") table.cellParagraphs!.push(row.map((text, column) => [{left: 0, top: 0, text, styles: rowStyles[column]!, margins: [0, 0]}]));
       }
-      else if (step.kind === "page-break") {
+      else if (step.kind === "page-break" || step.kind === "column-break") {
         const currentTabs = paragraphTabs, currentStyle = paragraphStyle;
-        table = undefined; paragraph(); blocks.push({kind: "pageBreak", pageSize});
+        table = undefined; paragraph(); blocks.push({kind: step.kind === "column-break" ? "columnBreak" : "pageBreak", pageSize});
         paragraphTabs = currentTabs; paragraphStyle = currentStyle;
       }
       else if (step.kind === "picture") {
@@ -6183,8 +6183,8 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
       }
       return result + body(value.slice(start), offset + start);
     };
-    if (rtf && b.kind === "pageBreak") {
-      bodyParts.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
+    if (rtf && (b.kind === "pageBreak" || b.kind === "columnBreak")) {
+      bodyParts.push(`<w:p><w:r><w:br w:type="${b.kind === "columnBreak" ? "column" : "page"}"/></w:r></w:p>`);
       continue;
     }
     if (b.kind === "table" && b.rows) {
@@ -6320,8 +6320,8 @@ function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?:
         if (documentField !== undefined) runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
         if (trackedChange) runs += `</w:${trackedChange.kind === "deletion" ? "del" : "ins"}>`;
       } else runs = `<w:r><w:t${b.bookmarks?.length ? ' xml:space="preserve"' : ""}>${markedText(text, 0, runOpening)}</w:${textTag}></w:r>`;
-      if (rtf && blocks[block + 1]?.kind === "pageBreak") {
-        runs += '<w:r><w:br w:type="page"/></w:r>';
+      if (rtf && (blocks[block + 1]?.kind === "pageBreak" || blocks[block + 1]?.kind === "columnBreak")) {
+        runs += `<w:r><w:br w:type="${blocks[block + 1]!.kind === "columnBreak" ? "column" : "page"}"/></w:r>`;
         block++;
       }
       // RTF alignment is physical; Word serializes left/right relative to bidi.

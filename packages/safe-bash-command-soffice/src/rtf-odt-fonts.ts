@@ -114,19 +114,19 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   const listStyles = new Map<number, string>();
   const sectionPages = new Map<string, NonNullable<DocBlock["pageSize"]>>(), sectionParagraphs = new Map<XmlElement, string>();
   const columnSections = new Map<XmlElement, NonNullable<DocBlock["pageSize"]>>(), sectionColumnStyles = new Map<NonNullable<DocBlock["pageSize"]>, string>();
-  const pageBreaks = new Set<XmlElement>(), bodyParts: (XmlElement | boolean)[] = [];
-  let blankPageStyle: string | undefined;
-  if (blocks.some(block => block.kind === "pageBreak" || block.kind === "pageBreakBefore" || block.list || block.outline || block.bookmarks?.length || block.paragraphStyle || (block.pageSize?.columnCount ?? 1) > 1)) {
-    let index = 0, pendingBreak = false, pendingSection: string | undefined;
+  const breaks = new Map<XmlElement, "page" | "column">(), bodyParts: (XmlElement | false | "page" | "column")[] = [];
+  const blankBreakStyles = new Map<"page" | "column", string>();
+  if (blocks.some(block => block.kind === "pageBreak" || block.kind === "columnBreak" || block.kind === "pageBreakBefore" || block.list || block.outline || block.bookmarks?.length || block.paragraphStyle || (block.pageSize?.columnCount ?? 1) > 1)) {
+    let index = 0, pendingBreak: false | "page" | "column" = false, pendingSection: string | undefined;
     for (const [blockIndex, block] of blocks.entries()) {
       signal.throwIfAborted();
       if (block.kind === "pageBreakBefore" && block.pageSize) {
         pendingSection = `RtfSection${sectionPages.size + 1}`;
         sectionPages.set(pendingSection, block.pageSize);
         if (block.pageSize.sectionType === "oddPage" || block.pageSize.sectionType === "evenPage") pendingSection += "First";
-      } else if (block.kind === "pageBreak") {
+      } else if (block.kind === "pageBreak" || block.kind === "columnBreak") {
         if (!bodyParts.length || pendingBreak) bodyParts.push(pendingBreak);
-        pendingBreak = true;
+        pendingBreak = block.kind === "columnBreak" ? "column" : "page";
       } else if (block.kind === "paragraph" || block.kind === "heading" || block.kind === "table") {
         if (block.kind === "paragraph" && !block.text && !block.styles?.length && blocks[blockIndex - 1]?.kind === "pageBreak") bodyParts.push(pendingBreak);
         else {
@@ -140,7 +140,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
           while (paragraph.name === "text:section" && paragraph.children.length === 1) paragraph = paragraph.children[0]!;
           if (pendingSection) {sectionParagraphs.set(paragraph, pendingSection); pendingSection = undefined;}
           if (block.paragraphStyle) namedParagraphs.set(paragraph, block.paragraphStyle);
-          if (pendingBreak) pageBreaks.add(paragraph);
+          if (pendingBreak) breaks.set(paragraph, pendingBreak);
           if (block.outline) outlineLevels.set(paragraph, block.outline.level);
           if (block.bookmarks?.length) bookmarkParagraphs.set(paragraph, block.bookmarks);
           if (block.list) {
@@ -171,13 +171,14 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
         pendingBreak = false;
       }
     }
-    if (pendingBreak) bodyParts.push(true);
+    if (pendingBreak) bodyParts.push(pendingBreak);
     if (index !== body.children.length) throw new Error("RTF ODT page-break paragraph mismatch");
-    if (bodyParts.includes(true)) {
-      let serial = 0;
-      do {blankPageStyle = `RtfPageBreak${++serial}`;} while (names.has(blankPageStyle));
-      names.add(blankPageStyle);
-      paragraphFormats.set('<style:paragraph-properties fo:break-before="page"/>', {name: blankPageStyle, properties: '<style:paragraph-properties fo:break-before="page"/>', parent: undefined});
+    for (const kind of ["page", "column"] as const) if (bodyParts.includes(kind)) {
+      let serial = 0, name: string;
+      do {name = `RtfPageBreak${++serial}`;} while (names.has(name));
+      names.add(name); blankBreakStyles.set(kind, name);
+      const properties = `<style:paragraph-properties fo:break-before="${kind}"/>`;
+      paragraphFormats.set(properties, {name, properties, parent: undefined});
     }
   }
   let paragraph = 0, bibliography = false, dropdowns = false, checkbox = false, formText = false, doubleUnderline: string | undefined, wordUnderline: string | undefined, waveUnderline: string | undefined, doubleStrike: string | undefined;
@@ -265,7 +266,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
       const double = border?.style === "double";
       const component = double ? Math.round(Math.round(border.width / 3 * 2540 / 72) * 10000 / 2540) / 10000 : 0;
       return `${box.padding[edge] ? ` fo:padding-${edge}="${box.padding[edge]}pt"` : ""}${double ? ` style:border-line-width-${edge}="${component}in ${component}in ${component}in"` : ""} fo:border-${edge}="${border ? `${!double && border.width === 1 ? 0.99 : border.width}pt ${border.style === "single" ? "solid" : border.style} #${border.color.toLowerCase()}` : "none"}"`;
-    }).join("")}` : ""}${source.paragraphFill ? ` fo:background-color="${escape(source.paragraphFill)}"` : ""}${source.direction === "rtl" ? ' style:writing-mode="rl-tb"' : ""}${source.keepNext === "true" ? ' fo:keep-with-next="always"' : ""}${source.keepLines === "true" ? ' fo:keep-together="always"' : ""}${source.widows !== undefined ? ` fo:widows="${escape(source.widows)}" fo:orphans="${escape(source.widows)}"` : ""}${pageBreaks.has(node) ? ' fo:break-before="page"' : ""}${source.minimumLineHeight ? ` style:line-height-at-least="${escape(source.minimumLineHeight)}"` : ""}${source.lineHeight ? ` fo:line-height="${escape(source.lineHeight)}"` : ""}${source.spaceBefore ? ` fo:margin-top="${escape(source.spaceBefore)}"` : ""}${source.spaceAfter ? ` fo:margin-bottom="${escape(source.spaceAfter)}"` : ""}${source.alignment ? ` fo:text-align="${source.alignment === "both" ? "justify" : escape(source.alignment)}"` : ""}${source.leftIndent ? ` fo:margin-left="${escape(source.leftIndent)}"` : ""}${source.firstLineIndent ? ` fo:text-indent="${escape(source.firstLineIndent)}"` : ""}${source.rightIndent ? ` fo:margin-right="${escape(source.rightIndent)}"` : ""}`;
+    }).join("")}` : ""}${source.paragraphFill ? ` fo:background-color="${escape(source.paragraphFill)}"` : ""}${source.direction === "rtl" ? ' style:writing-mode="rl-tb"' : ""}${source.keepNext === "true" ? ' fo:keep-with-next="always"' : ""}${source.keepLines === "true" ? ' fo:keep-together="always"' : ""}${source.widows !== undefined ? ` fo:widows="${escape(source.widows)}" fo:orphans="${escape(source.widows)}"` : ""}${breaks.has(node) ? ` fo:break-before="${breaks.get(node)}"` : ""}${source.minimumLineHeight ? ` style:line-height-at-least="${escape(source.minimumLineHeight)}"` : ""}${source.lineHeight ? ` fo:line-height="${escape(source.lineHeight)}"` : ""}${source.spaceBefore ? ` fo:margin-top="${escape(source.spaceBefore)}"` : ""}${source.spaceAfter ? ` fo:margin-bottom="${escape(source.spaceAfter)}"` : ""}${source.alignment ? ` fo:text-align="${source.alignment === "both" ? "justify" : escape(source.alignment)}"` : ""}${source.leftIndent ? ` fo:margin-left="${escape(source.leftIndent)}"` : ""}${source.firstLineIndent ? ` fo:text-indent="${escape(source.firstLineIndent)}"` : ""}${source.rightIndent ? ` fo:margin-right="${escape(source.rightIndent)}"` : ""}`;
     const tabs = source.tabStops?.split(";").map(stop => {
       const [position, alignment, leader] = stop.split(",");
       return `<style:tab-stop style:position="${Math.round(Math.round(Number(position) * 2540 / 72) * 10000 / 2540) / 10000}in"${alignment === "decimal" ? ' style:type="char" style:char="."' : alignment === "left" ? "" : ` style:type="${escape(alignment!)}"`}${leader === "dot" ? ' style:leader-style="dotted" style:leader-text="."' : leader === "underscore" ? ' style:leader-style="solid" style:leader-text="_"' : leader === "hyphen" ? ' style:leader-style="solid" style:leader-text="-"' : leader === "middleDot" ? ' style:leader-style="solid" style:leader-text="·"' : ""}/>`;
@@ -688,7 +689,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
     let section: DocBlock["pageSize"], columnSection = false, columnSerial = 0;
     for (const part of bodyParts) {
       signal.throwIfAborted();
-      const nextSection = typeof part === "boolean" ? section : columnSections.get(part);
+      const nextSection = typeof part !== "object" ? section : columnSections.get(part);
       if (section !== nextSection) {
         while (depth > 0) {content += "</text:list-item></text:list>"; depth--;}
         active = 0;
@@ -697,7 +698,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
         columnSection = (section?.columnCount ?? 1) > 1;
         if (columnSection) content += `<text:section text:name="RtfColumns${++columnSerial}" text:style-name="${sectionColumnStyles.get(section!)}">`;
       }
-      const list = typeof part === "boolean" ? undefined : paragraphLists.get(part);
+      const list = typeof part !== "object" ? undefined : paragraphLists.get(part);
       const targetDepth = list?.id === active ? list.level + 1 : 0;
       while (depth > targetDepth) {content += "</text:list-item></text:list>"; depth--;}
       if (list) {
@@ -710,7 +711,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
         }
       }
       active = list?.id ?? 0;
-      content += typeof part === "boolean" ? part ? `<text:p text:style-name="${blankPageStyle}"/>` : "<text:p/>" : serialize(part);
+      content += typeof part !== "object" ? part ? `<text:p text:style-name="${blankBreakStyles.get(part)}"/>` : "<text:p/>" : serialize(part);
     }
     while (depth--) content += "</text:list-item></text:list>";
     if (columnSection) content += "</text:section>";

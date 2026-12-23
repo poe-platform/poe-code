@@ -318,7 +318,7 @@ export class RetainedRtfText {
     const styleProperties = new IntegerTable(storage);
     let selectedStyle = 0, paragraphStyle: number | undefined;
     let tabDepth = 0, tabHead = 0, tabAlignment = 0, tabLeader = 0, paragraphTabHead: number | undefined;
-    const paragraph = async (pageBreak: boolean | "before" = false, paragraphMarkHidden = false) => {
+    const paragraph = async (pageBreak: boolean | "before" | "column" = false, paragraphMarkHidden = false) => {
       if (pageBreak) start = end = length;
       if (start === undefined) return;
       await finishRun();
@@ -397,7 +397,7 @@ export class RetainedRtfText {
       const row = BigInt((inRow ? this.cellCount++ : this.count++) * 6);
       await target.set(row, BigInt(start)); await target.set(row + 1n, BigInt(end));
       await target.set(row + 2n, BigInt(firstRun)); await target.set(row + 3n, BigInt(this.runCount));
-      await target.set(row + 4n, pageBreak === "before" ? 3n : pageBreak ? 1n : 0n);
+      await target.set(row + 4n, pageBreak === "column" ? 4n : pageBreak === "before" ? 3n : pageBreak ? 1n : 0n);
       await target.set(row + 5n, (alignment === "left" ? 4n : alignment === "both" ? 3n : alignment === "right" ? 2n : alignment === "center" ? 1n : 0n) | (direction === "rtl" ? 8n : 0n));
       labelOffset = 0;
       firstRun = this.runCount; start = undefined;
@@ -748,9 +748,9 @@ export class RetainedRtfText {
         }
         next = steps.next();
       }
-      else if (step.kind === "page-break") {
+      else if (step.kind === "page-break" || step.kind === "column-break") {
         const currentTabs = paragraphTabHead ?? tabHead;
-        tableBlock = undefined; await paragraph(); await paragraph(true);
+        tableBlock = undefined; await paragraph(); await paragraph(step.kind === "column-break" ? "column" : true);
         paragraphTabHead = currentTabs; next = steps.next();
       }
       else if (step.kind === "picture") {
@@ -1000,9 +1000,9 @@ export class RetainedRtfText {
     const start = index === 0 ? await this.margins.get(BigInt(snapshot.firstBlock * 7 + 6)) : undefined;
     return start === undefined ? undefined : Number(start);
   }
-  async pageBreak(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | "before" | undefined> {
+  async pageBreak(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | "before" | "column" | undefined> {
     const kind = await this.blocks.get(BigInt((snapshot.firstBlock + index) * 6 + 4));
-    return kind === 1n ? "always" : kind === 3n ? "before" : undefined;
+    return kind === 1n ? "always" : kind === 3n ? "before" : kind === 4n ? "column" : undefined;
   }
   async keepNext(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {
     return await this.keptNext.get(BigInt(snapshot.firstBlock + index)) === 1n;

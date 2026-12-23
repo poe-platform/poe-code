@@ -66,8 +66,8 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
       if (count !== undefined && Number.isInteger(Number(count)) && Number(count) >= 0) widow = Number(count) > 0 ? 2n : 1n;
       const before = await small(owner, properties, "break-before"), after = await small(owner, properties, "break-after");
       // Both attributes specify one inherited break property; auto masks either
-      // direction from a parent. Cache none (0), before (1), or after (2).
-      if (before !== undefined || after !== undefined) pageBreak = before === "page" ? 1n : after === "page" ? 2n : 0n;
+      // direction from a parent. Cache none (0), page before (1), page after (2), or column before (3).
+      if (before !== undefined || after !== undefined) pageBreak = before === "page" ? 1n : before === "column" ? 3n : after === "page" ? 2n : 0n;
     }
     return {background, alignment, lastAlignment, pageBreak, keepNext, together, widow, left, right, firstLine, box};
   };
@@ -184,6 +184,6 @@ export async function retainOdtParagraphProperties(content: OfficeXml, styles: O
       view.setFloat64(0, left); view.setFloat64(8, firstLine); view.setFloat64(16, right);
       await indents.set(BigInt(first), BigInt(await storage.append(bytes)));
     }
-    return {box, background: background ? (background - 1n).toString(16).padStart(6, "0") : undefined, indent: {left, firstLine, right}, alignment: value === 1n ? "center" as const : value === 2n ? "right" as const : value === 3n ? lastAlignment === 1n ? "distribute" as const : "both" as const : undefined, breakBefore: pageBreak === 1n || !!masterBreak, sectionType: masterBreak === 2n ? "oddPage" as const : masterBreak === 3n ? "evenPage" as const : undefined, breakAfter: pageBreak === 2n, keepNext: keepNext === 0n ? undefined : keepNext === 2n, keepLines: together === 0n ? undefined : together === 2n, widowControl: widow === 0n ? undefined : widow === 2n};
+    return {box, background: background ? (background - 1n).toString(16).padStart(6, "0") : undefined, indent: {left, firstLine, right}, alignment: value === 1n ? "center" as const : value === 2n ? "right" as const : value === 3n ? lastAlignment === 1n ? "distribute" as const : "both" as const : undefined, breakBefore: pageBreak === 1n || !!masterBreak, columnBreakBefore: pageBreak === 3n && !masterBreak, sectionType: masterBreak === 2n ? "oddPage" as const : masterBreak === 3n ? "evenPage" as const : undefined, breakAfter: pageBreak === 2n, keepNext: keepNext === 0n ? undefined : keepNext === 2n, keepLines: together === 0n ? undefined : together === 2n, widowControl: widow === 0n ? undefined : widow === 2n};
   };
 }

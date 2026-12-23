@@ -1,0 +1,373 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 (WASM), wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "docx-break-two",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\cols2\\pard\\plain\\f0\\fs22\\kerning1 Before\\column After\\par}",
+      "inputSHA256": "366acba2a54ec9e2da183247d106abcbdc6ea4b4b2983aa675d3ebfc9dc5e9d5",
+      "pages": [
+        {
+          "text": "Before\nAfter\n",
+          "starts": [
+            {
+              "text": "Before",
+              "origin": [
+                72.0999984741211,
+                82.70001220703125
+              ]
+            },
+            {
+              "text": "After",
+              "origin": [
+                324.1000061035156,
+                82.70001220703125
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-break-two-closed",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\cols2\\pard\\plain\\f0\\fs22\\kerning1 Before\\par\\column \\pard\\plain\\f0\\fs22\\kerning1After\\par}",
+      "inputSHA256": "43ec00b819e82e623fe41e75a675e8baba4f85b2729d592e2c0b643ceba8848f",
+      "pages": [
+        {
+          "text": "Before\nAfter\n",
+          "starts": [
+            {
+              "text": "Before",
+              "origin": [
+                72.0999984741211,
+                82.70001220703125
+              ]
+            },
+            {
+              "text": "After",
+              "origin": [
+                324.1000061035156,
+                82.70001220703125
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-break-one",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1 Before\\column After\\par}",
+      "inputSHA256": "a01a7c0fea67e18931a5f050209434805c2a245dda185f42b583bae51c02ce1a",
+      "pages": [
+        {
+          "text": "Before\n",
+          "starts": [
+            {
+              "text": "Before",
+              "origin": [
+                72.0999984741211,
+                82.70001220703125
+              ]
+            }
+          ]
+        },
+        {
+          "text": "After\n",
+          "starts": [
+            {
+              "text": "After",
+              "origin": [
+                72.0999984741211,
+                82.70001220703125
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-break-one-closed",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\pard\\plain\\f0\\fs22\\kerning1 Before\\par\\column \\pard\\plain\\f0\\fs22\\kerning1After\\par}",
+      "inputSHA256": "bcbee2cd10e7de295369931c33d31a870f0fe5dd0fa16b5564ee5f3793265026",
+      "pages": [
+        {
+          "text": "Before\n",
+          "starts": [
+            {
+              "text": "Before",
+              "origin": [
+                72.0999984741211,
+                82.70001220703125
+              ]
+            }
+          ]
+        },
+        {
+          "text": "After\n",
+          "starts": [
+            {
+              "text": "After",
+              "origin": [
+                72.0999984741211,
+                82.70001220703125
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-break-two",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\cols2\\pard\\plain\\f0\\fs24\\kerning0 Before\\column After\\par}",
+      "inputSHA256": "70b3d70a0aec95e29df84317372d7ed30ab41a999d2552a9c5cb67e011b79484",
+      "pages": [
+        {
+          "text": "Before\nAfter\n",
+          "starts": [
+            {
+              "text": "Before",
+              "origin": [
+                56.79999923706055,
+                67.9000244140625
+              ]
+            },
+            {
+              "text": "After",
+              "origin": [
+                324.1000061035156,
+                67.9000244140625
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-break-two-closed",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\cols2\\pard\\plain\\f0\\fs24\\kerning0 Before\\par\\column \\pard\\plain\\f0\\fs24\\kerning0After\\par}",
+      "inputSHA256": "a54b070328f672a547bc92476a8f03435c3dbcbf6b4f9644d67db9a12452099d",
+      "pages": [
+        {
+          "text": "Before\nAfter\n",
+          "starts": [
+            {
+              "text": "Before",
+              "origin": [
+                56.79999923706055,
+                67.9000244140625
+              ]
+            },
+            {
+              "text": "After",
+              "origin": [
+                324.1000061035156,
+                67.9000244140625
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-break-one",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0 Before\\column After\\par}",
+      "inputSHA256": "ab52783f155e12118d77a0237ff72ab04c95d65a57b3c1f41d74777bd7ef9047",
+      "pages": [
+        {
+          "text": "Before\n",
+          "starts": [
+            {
+              "text": "Before",
+              "origin": [
+                56.79999923706055,
+                67.9000244140625
+              ]
+            }
+          ]
+        },
+        {
+          "text": "After\n",
+          "starts": [
+            {
+              "text": "After",
+              "origin": [
+                56.79999923706055,
+                67.9000244140625
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "odt-break-one-closed",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\sectd\\pard\\plain\\f0\\fs24\\kerning0 Before\\par\\column \\pard\\plain\\f0\\fs24\\kerning0After\\par}",
+      "inputSHA256": "5c14b8fd5d96017550cd380e057901872e0712d5e593747aa6ecd68178e35bec",
+      "pages": [
+        {
+          "text": "Before\n",
+          "starts": [
+            {
+              "text": "Before",
+              "origin": [
+                56.79999923706055,
+                67.9000244140625
+              ]
+            }
+          ]
+        },
+        {
+          "text": "After\n",
+          "starts": [
+            {
+              "text": "After",
+              "origin": [
+                56.79999923706055,
+                67.9000244140625
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-break-three-closed",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\cols3\\pard\\plain\\f0\\fs22\\kerning1 Before\\par\\column Middle\\par\\column After\\par}",
+      "inputSHA256": "ed3f4e9c6147dc78de9df924fb783ae03a678d912b0eb33cf316949be61247a9",
+      "pages": [
+        {
+          "text": "Before\nMiddle\nAfter\n",
+          "starts": [
+            {
+              "text": "Before",
+              "origin": [
+                72.0999984741211,
+                82.70001220703125
+              ]
+            },
+            {
+              "text": "Middle",
+              "origin": [
+                240.10000610351562,
+                82.70001220703125
+              ]
+            },
+            {
+              "text": "After",
+              "origin": [
+                408.1000061035156,
+                82.70001220703125
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-break-overflow-closed",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\cols2\\pard\\plain\\f0\\fs22\\kerning1 Before\\par\\column Middle\\par\\column After\\par}",
+      "inputSHA256": "9590a8462753eee0ae81db6db9e23037c1dadf2a3b9437f3b675894f6d496edb",
+      "pages": [
+        {
+          "text": "Before\nMiddle\n",
+          "starts": [
+            {
+              "text": "Before",
+              "origin": [
+                72.0999984741211,
+                82.70001220703125
+              ]
+            },
+            {
+              "text": "Middle",
+              "origin": [
+                324.1000061035156,
+                82.70001220703125
+              ]
+            }
+          ]
+        },
+        {
+          "text": "After\n",
+          "starts": [
+            {
+              "text": "After",
+              "origin": [
+                72.0999984741211,
+                82.70001220703125
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "referenceQuirks": [
+    {
+      "name": "docx-break-three-repeat",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\cols3\\pard\\plain\\f0\\fs22\\kerning1 Before\\column Middle\\column After\\par}",
+      "inputSHA256": "8888243a036d96adc4a34faf4137737f4abad6f8f92dd63503016422ba001da3",
+      "pages": [
+        {
+          "text": "Before\nMiddle\nAfter\n",
+          "starts": [
+            {
+              "text": "Before",
+              "origin": [
+                72.0999984741211,
+                82.70001220703125
+              ]
+            },
+            {
+              "text": "Middle",
+              "origin": [
+                72.0999984741211,
+                96.1500244140625
+              ]
+            },
+            {
+              "text": "After",
+              "origin": [
+                72.0999984741211,
+                109.5999755859375
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "docx-break-overflow-repeat",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\sectd\\cols2\\pard\\plain\\f0\\fs22\\kerning1 Before\\column Middle\\column After\\par}",
+      "inputSHA256": "11acd07048a42f65ae0b644607deca89c7f2d1599e61f2f64086d8373eec1af1",
+      "pages": [
+        {
+          "text": "Before\nMiddle\nAfter\n",
+          "starts": [
+            {
+              "text": "Before",
+              "origin": [
+                72.0999984741211,
+                82.70001220703125
+              ]
+            },
+            {
+              "text": "Middle",
+              "origin": [
+                72.0999984741211,
+                96.1500244140625
+              ]
+            },
+            {
+              "text": "After",
+              "origin": [
+                72.0999984741211,
+                109.5999755859375
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "referenceQuirkNote": "Repeated inline COLUMN without PAR loses column definitions in this reference build. These controls document the oracle quirk, not expected column layout."
+}

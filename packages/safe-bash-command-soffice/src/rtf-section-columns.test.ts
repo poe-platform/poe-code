@@ -9,6 +9,7 @@ import {createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeCl
 import recorded from "./fixtures/rtf-section-columns.json" with {type: "json"};
 import spacing from "./fixtures/rtf-column-spacing.json" with {type: "json"};
 import widths from "./fixtures/rtf-column-widths.json" with {type: "json"};
+import breaks from "./fixtures/rtf-column-breaks.json" with {type: "json"};
 
 const encode = (text: string) => new TextEncoder().encode(text);
 function* elements(node: XmlElement): Generator<XmlElement> {yield node; for (const child of node.children) yield* elements(child);}
@@ -159,7 +160,7 @@ it(`rejects unusable gaps and bounds explicit metadata (${route})`, async () => 
 });
 
 // Recorded WASM pages exercise both implementations without running an oracle in CI.
-for (const route of ["command", "sync"] as const) for (const sample of [...recorded.cases, ...spacing.cases.filter(sample => !widths.cases.some(width => width.name === sample.name)), ...widths.cases])
+for (const route of ["command", "sync"] as const) for (const sample of [...recorded.cases, ...spacing.cases.filter(sample => !widths.cases.some(width => width.name === sample.name)), ...widths.cases, ...breaks.cases])
 it(`flows recorded RTF section columns: ${sample.name} (${route})`, async () => {
   const input = encode(sample.rtf);
   assert.equal(createHash("sha256").update(input).digest("hex"), sample.inputSHA256);
@@ -227,7 +228,7 @@ it(`rejects unusable column counts before allocating frames (${route})`, async (
 for (const format of ["docx", "odt", "pdf"]) for (const mode of ["output limit", "cancel", "publish"] as const)
 it(`cleans up column conversion and preserves the destination on ${mode} (${format})`, async () => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode), handles = new Set<unknown>();
-  const input = encode(widths.cases.find(c => c.name === "docx-unequal")!.rtf.replace("\\cols2", "\\cols2\\linebetcol")), saved = encode("previous output");
+  const input = encode(breaks.cases.find(c => c.name === "docx-break-two")!.rtf.replace("\\cols2", "\\cols2\\linebetcol")), saved = encode("previous output");
   const fs = {...backing,
     async open(...args: Parameters<typeof backing.open>) {
       if (args[1]?.access === "write" && mode === "publish") throw failure;
@@ -268,4 +269,72 @@ it("keeps section columns independent across files in one conversion", async () 
       }
     }
   } finally {await fs.destroy();}
+});
+
+for (const route of ["command", "async"] as const) for (const sample of breaks.cases) for (const format of ["docx", "odt"])
+it(`exports explicit column breaks: ${sample.name} (${route}, ${format})`, async () => {
+  const output = await convert(encode(sample.rtf), route, format);
+  const nodes = [...elements(parseXml(new TextDecoder().decode(readZipArchiveEntries(output).get(format === "docx" ? "word/document.xml" : "content.xml"))))];
+  const kind = sample.name.includes("break-one") ? "page" : "column";
+  const expected = sample.rtf.split("\\column").length - 1;
+  if (format === "docx") assert.deepEqual(nodes.filter(node => node.name === "w:br").map(node => attr(node, "w:type")), Array.from({length: expected}, () => kind));
+  else {
+    const paragraphs = nodes.filter(node => node.name === "text:p");
+    const actual = paragraphs.flatMap(paragraph => {
+      const style = nodes.find(node => node.name === "style:style" && attr(node, "style:name") === attr(paragraph, "text:style-name"));
+      const properties = style?.children.find(node => node.name === "style:paragraph-properties");
+      const value = properties && attr(properties, "fo:break-before");
+      return value ? [value] : [];
+    });
+    assert.deepEqual(actual, Array.from({length: expected}, () => kind));
+  }
+  assert.deepEqual(columns(output, format), kind === "page" ? format === "odt" ? [] : [1] : [sample.name.includes("three") ? 3 : 2]);
+});
+for (const format of ["docx", "odt"]) for (const name of ["docx-break-two", "docx-break-three-closed", "docx-break-overflow-closed", "docx-break-one-closed"])
+it(`reopens explicit breaks from ${format}: ${name}`, async () => {
+  const sample = breaks.cases.find(sample => sample.name === name)!;
+  const editable = await convert(encode(sample.rtf), "command", format);
+  const pdf = PdfDocument.load(await convert(editable, "command", "pdf", format));
+  assert.equal(pdf.pageCount, sample.pages.length);
+  for (const [index, expected] of sample.pages.entries()) {
+    const page = pdf.getPage(index), glyphs = page.evaluateDisplayList().glyphs;
+    const text = glyphs.map(glyph => glyph.unicode).join("");
+    assert.equal(compact(text), compact(expected.text));
+    for (const start of expected.starts) {
+      const glyph = glyphs[text.indexOf(start.text)]; assert.ok(glyph, start.text);
+      assert.ok(Math.abs(glyph.matrix[4] - start.origin[0]!) < 0.12, `${start.text}: x=${glyph.matrix[4]}`);
+      assert.ok(Math.abs(page.height - glyph.baselineY - start.origin[1]!) < 0.12, `${start.text}: y=${page.height - glyph.baselineY}`);
+    }
+  }
+});
+for (const route of ["file", "async"] as const)
+it(`exposes explicit column breaks through ${route}`, async () => {
+  const sample = breaks.cases.find(sample => sample.name === "docx-break-overflow-closed")!;
+  const pdf = PdfDocument.load(await convert(encode(sample.rtf), route, "pdf"));
+  assert.equal(pdf.pageCount, 2);
+  assert.equal(pdf.getPage(1).evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join(""), "After");
+});
+
+for (const route of ["command", "sync"] as const)
+it(`keeps column breaks distinct from pages and restores section defaults (${route})`, async () => {
+  const source = String.raw`{\rtf1\sectd\cols2\plain\pard Before{\*\unknown\column}\column After\par\sect\sectd Single\column Next\par}`;
+  const output = await convert(encode(source), route, "docx");
+  const nodes = [...elements(parseXml(new TextDecoder().decode(readZipArchiveEntries(output).get("word/document.xml"))))];
+  assert.deepEqual(nodes.filter(node => node.name === "w:br").map(node => attr(node, "w:type")), ["column", "page"]);
+  assert.deepEqual(columns(output, "docx"), [2, 1]);
+  const sample = breaks.cases.find(sample => sample.name === "docx-break-two")!;
+  const pdf = PdfDocument.load(await convert(encode(sample.rtf.replace("\\column", "\\page")), route, "pdf"));
+  assert.equal(pdf.pageCount, 2);
+  const glyphs = pdf.getPage(1).evaluateDisplayList().glyphs;
+  assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "After");
+  assert.ok(Math.abs(glyphs[0]!.matrix[4] - 72.1) < 0.12);
+});
+for (const route of ["command", "sync"] as const)
+it(`preserves run formatting across an inline column break (${route})`, async () => {
+  const source = String.raw`{\rtf1\sectd\cols2\b Before\column After\b0 Plain\par}`;
+  const output = await convert(encode(source), route, "docx");
+  const nodes = [...elements(parseXml(new TextDecoder().decode(readZipArchiveEntries(output).get("word/document.xml")), {retainContent: true}))];
+  const runs = nodes.filter(node => node.name === "w:r" && node.children.some(child => child.name === "w:t"));
+  assert.deepEqual(runs.map(run => run.children.find(node => node.name === "w:t")!.text), ["Before", "After", "Plain"]);
+  assert.deepEqual(runs.map(run => [...elements(run)].some(node => node.name === "w:b")), [true, true, false]);
 });

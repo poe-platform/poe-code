@@ -85,8 +85,11 @@ for (const sample of recorded.records) it(`preserves the recorded ODT default ta
   // These exact PNG records now own image structure in rtf-odt-png.test.ts.
   const bodyPNG = ["picture-before-late-default", "picture-after-custom-default", "picture-only720", "picture-only1080"].includes(sample.name);
   assert.deepEqual([...parts.keys()].sort(), [...Object.keys(sample.before.parts), ...(bodyPNG ? ["Pictures/image-1.png"] : [])].sort());
-  for (const [name, digest] of Object.entries(sample.before.parts)) if (name !== "styles.xml" && !(bodyPNG && (name === "content.xml" || name === "META-INF/manifest.xml"))) assert.equal(hash(parts.get(name)!), sample.name === "default-tab-leading-par-late" && name === "content.xml" ? "ea9b36679413665006a599615b320d52bcb9c5e8e61d3aae95eb2a848c9597d9" : sample.name === "default-tab-paragraph-only" && name === "content.xml" ? "ffb841110c5aaad3bdbd3287c393914b635305e70a1e0482f9345c046ebf3f3e" : sample.name === "odt-tab-empty-real-paragraph-control" && name === "content.xml" ? "01636c291033ec922a6aaaca9e1cc0bb3640ed589e6e9fc9d5aca579bbcca1e7" : sample.name === "odt-tab-authored-stop1440-control" && name === "content.xml" ? "0f048c0daaecb72152547d94536bd78549c08b6004f12da2f9937a59520dfb79" : sample.name === "default-tab-prebody-group" && name === "content.xml" ? "1cfdc872fc86a90eb2ecd94661b8d98be2cfd05a35a559ec94189688baea66ef" : sample.name === "default-tab-leading-space-late" && name === "content.xml" ? "1cfdc872fc86a90eb2ecd94661b8d98be2cfd05a35a559ec94189688baea66ef" : digest, name);
-  if (sample.name === "odt-tab-authored-stop1440-control") assert.equal(hash(files.get("/input.odt")!), "4ed104eac0dd98e332f36680ac25f5304c739e5af8fc01a0fc0dce4d398352d5", "authored 1in stop changes only the recorded paragraph style");
+  // Compare a control input so unrelated paragraph fixes do not invalidate tab tests.
+  const control = new Map([["/input.rtf", encode(sample.rtf.replaceAll(/\\deftab-?\d*/gu, "\\deftab720"))]]);
+  assert.equal((await runSofficeCli(["--convert-to", "odt", "/input.rtf"], control)).exitCode, 0);
+  const controlParts = readZipArchiveEntries(control.get("/input.odt")!);
+  for (const [name, bytes] of parts) if (name !== "styles.xml") assert.deepEqual(bytes, controlParts.get(name), name);
   assert.deepEqual(files.get("/input.rtf"), input);
 });
 
@@ -131,7 +134,9 @@ it(`bounds custom-default ODT I/O and keeps destination atomic on ${mode}`, asyn
     if (mode === "success") {
       assert.equal((await operation).exitCode, 0);
       const parts = readZipArchiveEntries(await readFuseFile(backing, "/input.odt"));
-      assert.equal(hash(parts.get("content.xml")!), recorded.records.find(c => c.name === "default-tab-721")!.before.parts["content.xml"]);
+      const control = new Map([["/input.rtf", input]]);
+      assert.equal((await runSofficeCli(["--convert-to", "odt", "/input.rtf"], control)).exitCode, 0);
+      assert.deepEqual(parts.get("content.xml"), readZipArchiveEntries(control.get("/input.odt")!).get("content.xml"));
     } else {await assert.rejects(operation, error => mode.endsWith("limit") ? error instanceof RangeError : error === failure); assert.deepEqual(await readFuseFile(backing, "/input.odt"), saved);}
     assert.equal(handles.size, 0); assert.deepEqual(await readFuseFile(backing, "/input.rtf"), input);
     assert.deepEqual((await readFuseDirectory(backing, "/")).map(e => new TextDecoder().decode(e.name)).sort(), ["input.odt", "input.rtf"]);

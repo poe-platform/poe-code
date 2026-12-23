@@ -57,9 +57,10 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
     let hasSections = false;
     for (let block = 0; block < snapshot.count; block++) {
       signal.throwIfAborted();
-      if (await text.pageBreak?.(snapshot, block) === "before") {hasSections = true; continue;}
-      if (await text.pageBreak?.(snapshot, block) === "always") {
-        yield encoder.encode('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
+      const pageBreak = await text.pageBreak?.(snapshot, block);
+      if (pageBreak === "before") {hasSections = true; continue;}
+      if (pageBreak === "always" || pageBreak === "column") {
+        yield encoder.encode(`<w:p><w:r><w:br w:type="${pageBreak === "column" ? "column" : "page"}"/></w:r></w:p>`);
         continue;
       }
       const heading = await text.isHeading(snapshot, block), table = await text.table?.(snapshot, block);
@@ -318,9 +319,10 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       }
       yield encoder.encode((bold !== undefined || !hasStyle ? escape(decoder.decode()) + `</w:${textTag}></w:r>` : "") + docxRubyMarkup(ruby, undefined) + (pageField ? "</w:fldSimple>" : "") + (uri ? "</w:hyperlink>" : "") + (documentField !== undefined ? '<w:r><w:fldChar w:fldCharType="end"/></w:r>' : ""));
       if (revisionId !== undefined) yield encoder.encode(`</w:${revisionTag}>`);
-      // A page marker ends the preceding paragraph; consecutive markers own blank pages.
-      if (block + 1 < snapshot.count && await text.pageBreak?.(snapshot, block + 1) === "always") {
-        yield encoder.encode('<w:r><w:br w:type="page"/></w:r>');
+      // A break ends the preceding paragraph; consecutive markers own blank frames.
+      const nextBreak = block + 1 < snapshot.count ? await text.pageBreak?.(snapshot, block + 1) : undefined;
+      if (nextBreak === "always" || nextBreak === "column") {
+        yield encoder.encode(`<w:r><w:br w:type="${nextBreak === "column" ? "column" : "page"}"/></w:r>`);
         block++;
       }
       yield encoder.encode("</w:p>");

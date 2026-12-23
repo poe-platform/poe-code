@@ -57,7 +57,7 @@ export type RtfTextStep =
   | { readonly kind: "picture"; readonly format: "png" | "jpeg"; readonly position: number; readonly length: number; readonly binary: boolean; readonly width: number; readonly height: number; readonly scaleX: number; readonly scaleY: number; readonly crop: readonly [number, number, number, number] }
   | { readonly kind: "section-end" }
   | { readonly kind: "section-start"; readonly type: "oddPage" | "evenPage" | undefined }
-  | { readonly kind: "page-break" }
+  | { readonly kind: "page-break" | "column-break" }
   | { readonly kind: "page-number-start"; readonly value: number }
   | { readonly kind: "default-tab-stop"; readonly value: number }
   | { readonly kind: "page-size"; readonly value: { width: number; height: number; orientation: "portrait" | "landscape"; columnCount: number; columnSeparator: boolean; columnGap: number; columnGaps: readonly number[]; columnWidths: readonly number[] } }
@@ -1230,13 +1230,13 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           else if (word === "shad") shadow = !hasParameter || parameter !== 0;
           else if (word === "v") runHidden = !hasParameter || parameter !== 0;
           else if (word === "plain") { characterStyle = undefined; characterBoldReset = inheritedCharacterBold = false; boldReset = true; characterBorder = 0; if (borderEdge === 16) borderEdge = 0; runHidden = undefined; if (languageCsId) languageCsId = 1081; languageId = defaultLanguage; languageAsianId = defaultLanguageAsian; languageRun = 0; boldCs = italicCs = false; fontCs = -1; complexRun = false; outline = undefined; caps = undefined; shadow = undefined; smallCaps = undefined; autoKerning = true; characterSpacing = undefined; horizontalScale = undefined; bold = false; italic = false; strikeState = 0; imprint = undefined; underline = 0; script = 0; textPosition = 0; fontSize = fontSizeCs = 24; font = defaultFont; color = highlight = shading = 0; }
-          else if (word === "page" && !resultDepth) {
+          else if ((word === "page" || word === "column") && !resultDepth) {
             if (!storyDepth && defaultTabStop !== undefined) {
               yield {kind: "default-tab-stop", value: defaultTabStop};
               defaultTabStop = undefined;
             }
             if (pending) { yield pending; pending = undefined; }
-            yield { kind: "page-break" };
+            yield { kind: word === "column" && columnCount > 1 ? "column-break" : "page-break" };
           }
           else if (word === "sect" && !storyDepth && !noteDepth && !resultDepth) {
             // A section closes its body paragraph, but an existing PAR already did so.

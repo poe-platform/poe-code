@@ -46,6 +46,15 @@ it("keeps direct WAV concatenation working", async () => {
   expect(decodePcm(await readFuseFile(fs, "/out.wav")).channels).toEqual([Float64Array.of(0.25, 0.5)]);
 });
 
+it("converts PLS inputs with whitespace and signed indices", async () => {
+  const { fs, context, a, b, stderr, budget } = await fixture("list.pls\n");
+  const list = "[playlist]\nFile 1=a.wav\nFile+2=b.wav\nFile\t3=a.wav\nFile4 =missing.wav\n";
+  await writeFuseFile(fs, "/list.pls", new TextEncoder().encode(list));
+  expect(await createSoxCommand().execute(context), Buffer.concat(stderr).toString()).toEqual({ exitCode: 0 });
+  expect(decodePcm(await readFuseFile(fs, "/out.wav")).channels).toEqual([Float64Array.of(0.25, 0.5, 0.25)]);
+  expect(budget).toHaveBeenLastCalledWith(9 + list.length + 2 * a.length + b.length);
+});
+
 it("resolves nested lists from their directories, skips comments, preserves order and input volume", async () => {
   const { fs, context, stderr } = await fixture();
   await mkdirFusePath(fs, "/lists");

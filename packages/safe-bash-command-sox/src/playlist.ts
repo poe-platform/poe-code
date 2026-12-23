@@ -21,11 +21,15 @@ export function* playlistFiles(text: string, file: string, type: "m3u" | "pls"):
     while (last > 0 && " \t\f".includes(raw[last - 1]!)) last--;
     let name = raw.slice(0, last);
     if (type === "pls") {
-      const equals = name.indexOf("=");
-      const number = name.slice(4, equals);
-      if (equals < 5 || name.slice(0, 4).toLowerCase() !== "file" ||
-          [...number].some((digit) => digit < "0" || digit > "9")) continue;
-      name = name.slice(equals + 1);
+      if (name.slice(0, 4).toLowerCase() !== "file") continue;
+      // Match SoX's sscanf("%*u=%c"): skip C whitespace, then an optional sign.
+      let index = 4;
+      while (index < name.length && " \t\v\f".includes(name[index]!)) index++;
+      if (name[index] === "+" || name[index] === "-") index++;
+      const digits = index;
+      while (index < name.length && name[index]! >= "0" && name[index]! <= "9") index++;
+      if (index === digits || name[index] !== "=") continue;
+      name = name.slice(index + 1);
     }
     if (name) yield name.startsWith("/") || name.includes("://") ? name : directory + name;
   }

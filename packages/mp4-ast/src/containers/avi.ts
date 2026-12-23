@@ -397,8 +397,8 @@ export function parseAvi(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
         const g711 = codecName === "pcm_mulaw" || codecName === "pcm_alaw";
         const ima = codecName === "adpcm_ima_wav";
         const blockAlign = info.blockAlign ?? 0;
-      const pcmFrameBytes = info.formatTag === 1 || info.formatTag === 3
-        ? blockAlign || channels * Math.ceil((info.bitsPerSample ?? 16) / 8) : 0;
+        const pcmFrameBytes = info.formatTag === 1 || info.formatTag === 3
+          ? blockAlign || channels * Math.ceil((info.bitsPerSample ?? 16) / 8) : 0;
         const blockFrames = ima ? imaBlockFrames(blockAlign, channels) : 0;
         let audioDuration = 0;
         const nonEmptyAudio = rawSamples.filter((s) => s.data.byteLength > 0);
@@ -417,7 +417,7 @@ export function parseAvi(bytes: Uint8Array, options: ParseMediaOptions = {}): Me
           const tail = ima ? Math.floor((payload.byteLength % blockAlign) / (channels * 4)) * channels * 4 : 0;
           const duration = ima
             ? Math.floor(payload.byteLength / blockAlign) * blockFrames + (tail ? imaBlockFrames(tail, channels) : 0)
-          : pcmFrameBytes ? Math.floor(payload.byteLength / pcmFrameBytes)
+            : pcmFrameBytes ? Math.floor(payload.byteLength / pcmFrameBytes)
               : g711 ? payload.byteLength / channels : 1024;
           audioDuration += duration;
           return {

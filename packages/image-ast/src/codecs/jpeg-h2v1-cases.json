@@ -1,0 +1,130 @@
+[
+  {
+    "width": 17,
+    "height": 11,
+    "quality": 75,
+    "sampling": "4:4:4",
+    "dct": "default",
+    "sha256": "8f895fb89296755362e3ac24900c8c31cbe50ad9b41e7175bdfc0b7941257777"
+  },
+  {
+    "width": 17,
+    "height": 11,
+    "quality": 75,
+    "sampling": "4:2:2",
+    "dct": "default",
+    "sha256": "f6ca50bc2d84f3e128bb9c0cf36dcd97fa9c1e56de44f0cb02dbe494f9ed8a00"
+  },
+  {
+    "width": 17,
+    "height": 11,
+    "quality": 90,
+    "sampling": "4:4:4",
+    "dct": "default",
+    "sha256": "bc35e932c81f08153f34dcc311df49d2170743ab7ea54d45c967fe35d569a57e"
+  },
+  {
+    "width": 17,
+    "height": 11,
+    "quality": 90,
+    "sampling": "4:2:2",
+    "dct": "default",
+    "sha256": "d538dbd6dfbbafca084b600e8165ed25a34aa2d26c6d0a6c59bbb2fef85ec8e8"
+  },
+  {
+    "width": 17,
+    "height": 11,
+    "quality": 91,
+    "sampling": "4:4:4",
+    "dct": "integer",
+    "sha256": "8d627b8406487ae181193c346542c0d9afb0f2a6368c9f74d9c5b972cb8220a2"
+  },
+  {
+    "width": 17,
+    "height": 11,
+    "quality": 91,
+    "sampling": "4:4:4",
+    "dct": "ifast",
+    "sha256": "6e9a26cd98483b506bfdccbb18f6d7947dd5abfd708bf05f5bf23e17333bdc43"
+  },
+  {
+    "width": 17,
+    "height": 11,
+    "quality": 91,
+    "sampling": "4:2:2",
+    "dct": "integer",
+    "sha256": "9ec7bcdfe4265e62ee7790048bf02604813b01bf161f89284dc7862266b0e990"
+  },
+  {
+    "width": 17,
+    "height": 11,
+    "quality": 91,
+    "sampling": "4:2:2",
+    "dct": "ifast",
+    "sha256": "2159bc35b49996cd440f27679cbf5a10e73c5fedf962f0ce4767139d35841a8e"
+  },
+  {
+    "width": 11,
+    "height": 17,
+    "quality": 75,
+    "sampling": "4:4:4",
+    "dct": "default",
+    "sha256": "578d61f787c17ac9f74bfdba2a70f04720e10516f849b28cd5ff90d161aa8a70"
+  },
+  {
+    "width": 11,
+    "height": 17,
+    "quality": 75,
+    "sampling": "4:2:2",
+    "dct": "default",
+    "sha256": "a400e9ed39de4358f8620579d825a4374a547e5f2e40cbe397a83c5d4f583ac5"
+  },
+  {
+    "width": 11,
+    "height": 17,
+    "quality": 90,
+    "sampling": "4:4:4",
+    "dct": "default",
+    "sha256": "37ddb14dd3a39dd4336411bc76a597a42e292de42ce7bfb58fdd4c8343393293"
+  },
+  {
+    "width": 11,
+    "height": 17,
+    "quality": 90,
+    "sampling": "4:2:2",
+    "dct": "default",
+    "sha256": "fe0f24289a2d6bcb60a690ed792200f5fe861ab01a2a5958e282d17b5b43f619"
+  },
+  {
+    "width": 11,
+    "height": 17,
+    "quality": 91,
+    "sampling": "4:4:4",
+    "dct": "integer",
+    "sha256": "14a07839a8868572bbc2267e030d133bbda4f562c988a5c757bd0c12968108a7"
+  },
+  {
+    "width": 11,
+    "height": 17,
+    "quality": 91,
+    "sampling": "4:4:4",
+    "dct": "ifast",
+    "sha256": "33d2e4c6c39ccf099b1457f805ba1ab900bad4a4f71018d773945f82df3f650f"
+  },
+  {
+    "width": 11,
+    "height": 17,
+    "quality": 91,
+    "sampling": "4:2:2",
+    "dct": "integer",
+    "sha256": "747be2afda32f7298b0a219c36eded2371040616170b741d0d465a006cc36d52"
+  },
+  {
+    "width": 11,
+    "height": 17,
+    "quality": 91,
+    "sampling": "4:2:2",
+    "dct": "ifast",
+    "sha256": "16270770dcdb31341b7e692ca4d7a866bbd37eef426dc725f0bb5e65704eef1a"
+  }
+]

@@ -9864,6 +9864,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
                     stderr: ""
                 };
             }
+            if (listType === "fillrule") {
+                return { exitCode: 0, stdout: "Evenodd\nNonZero\n", stderr: "" };
+            }
             if (listType === "gravity") {
                 return {
                     exitCode: 0,

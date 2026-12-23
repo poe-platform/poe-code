@@ -1,0 +1,372 @@
+[
+  {
+    "args": [
+      "/in.ppm"
+    ],
+    "images": [
+      {
+        "geometry": {
+          "width": 3,
+          "height": 2,
+          "x": 0,
+          "y": 0
+        },
+        "colorspace": "sRGB",
+        "depth": 8,
+        "pixels": 6,
+        "channelStatistics": {
+          "red": {
+            "min": 0,
+            "max": 150,
+            "mean": 75,
+            "median": 60,
+            "standardDeviation": 56.1249,
+            "kurtosis": -1.79762,
+            "skewness": 0,
+            "entropy": 1
+          },
+          "green": {
+            "min": 10,
+            "max": 160,
+            "mean": 85,
+            "median": 70,
+            "standardDeviation": 56.1249,
+            "kurtosis": -1.79762,
+            "skewness": 0,
+            "entropy": 1
+          },
+          "blue": {
+            "min": 20,
+            "max": 170,
+            "mean": 95,
+            "median": 80,
+            "standardDeviation": 56.1249,
+            "kurtosis": -1.79762,
+            "skewness": 0,
+            "entropy": 1
+          }
+        },
+        "imageStatistics": {
+          "Overall": {
+            "min": 0,
+            "max": 170,
+            "mean": 85,
+            "median": 70,
+            "standardDeviation": 56.1249,
+            "kurtosis": -1.79762,
+            "skewness": 0,
+            "entropy": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "args": [
+      "/in.ppm",
+      "-colorspace",
+      "Gray"
+    ],
+    "images": [
+      {
+        "geometry": {
+          "width": 3,
+          "height": 2,
+          "x": 0,
+          "y": 0
+        },
+        "colorspace": "Gray",
+        "depth": 16,
+        "pixels": 6,
+        "channelStatistics": {
+          "gray": {
+            "min": 8.5953,
+            "max": 158.595,
+            "mean": 83.5953,
+            "median": 68.5953,
+            "standardDeviation": 56.1249,
+            "kurtosis": -1.79762,
+            "skewness": 0,
+            "entropy": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "args": [
+      "-size",
+      "3x1",
+      "xc:#8844ff80"
+    ],
+    "images": [
+      {
+        "geometry": {
+          "width": 3,
+          "height": 1,
+          "x": 0,
+          "y": 0
+        },
+        "colorspace": "sRGB",
+        "depth": 8,
+        "pixels": 3,
+        "channelStatistics": {
+          "alpha": {
+            "min": 32896,
+            "max": 32896,
+            "mean": 32896,
+            "median": 32896,
+            "standardDeviation": 0,
+            "kurtosis": 0,
+            "skewness": 0,
+            "entropy": 0
+          },
+          "red": {
+            "min": 34952,
+            "max": 34952,
+            "mean": 34952,
+            "median": 34952,
+            "standardDeviation": 0,
+            "kurtosis": 0,
+            "skewness": 0,
+            "entropy": 0
+          },
+          "green": {
+            "min": 17476,
+            "max": 17476,
+            "mean": 17476,
+            "median": 17476,
+            "standardDeviation": 0,
+            "kurtosis": 0,
+            "skewness": 0,
+            "entropy": 0
+          },
+          "blue": {
+            "min": 65535,
+            "max": 65535,
+            "mean": 65535,
+            "median": 65535,
+            "standardDeviation": 0,
+            "kurtosis": 0,
+            "skewness": 0,
+            "entropy": 0
+          }
+        },
+        "imageStatistics": {
+          "Overall": {
+            "min": 17476,
+            "max": 65535,
+            "mean": 37714.8,
+            "median": 37714.8,
+            "standardDeviation": 0,
+            "kurtosis": 0,
+            "skewness": 0,
+            "entropy": 0
+          }
+        }
+      }
+    ]
+  },
+  {
+    "args": [
+      "-size",
+      "3x2",
+      "xc:red"
+    ],
+    "images": [
+      {
+        "geometry": {
+          "width": 3,
+          "height": 2,
+          "x": 0,
+          "y": 0
+        },
+        "colorspace": "sRGB",
+        "depth": 1,
+        "pixels": 6,
+        "channelStatistics": {
+          "red": {
+            "min": 65535,
+            "max": 65535,
+            "mean": 65535,
+            "median": 65535,
+            "standardDeviation": 0,
+            "kurtosis": 0,
+            "skewness": 0,
+            "entropy": 0
+          },
+          "green": {
+            "min": 0,
+            "max": 0,
+            "mean": 0,
+            "median": 0,
+            "standardDeviation": 0,
+            "kurtosis": 0,
+            "skewness": 0,
+            "entropy": 0
+          },
+          "blue": {
+            "min": 0,
+            "max": 0,
+            "mean": 0,
+            "median": 0,
+            "standardDeviation": 0,
+            "kurtosis": 0,
+            "skewness": 0,
+            "entropy": 0
+          }
+        },
+        "imageStatistics": {
+          "Overall": {
+            "min": 0,
+            "max": 65535,
+            "mean": 21845,
+            "median": 21845,
+            "standardDeviation": 0,
+            "kurtosis": 0,
+            "skewness": 0,
+            "entropy": 0
+          }
+        }
+      }
+    ]
+  },
+  {
+    "args": [
+      "/in.ppm",
+      "-crop",
+      "2x1+1+1"
+    ],
+    "images": [
+      {
+        "geometry": {
+          "width": 2,
+          "height": 1,
+          "x": 0,
+          "y": 0
+        },
+        "colorspace": "sRGB",
+        "depth": 8,
+        "pixels": 2,
+        "channelStatistics": {
+          "red": {
+            "min": 120,
+            "max": 150,
+            "mean": 135,
+            "median": 120,
+            "standardDeviation": 21.2132,
+            "kurtosis": -2.75,
+            "skewness": 0,
+            "entropy": 1
+          },
+          "green": {
+            "min": 130,
+            "max": 160,
+            "mean": 145,
+            "median": 130,
+            "standardDeviation": 21.2132,
+            "kurtosis": -2.75,
+            "skewness": 0,
+            "entropy": 1
+          },
+          "blue": {
+            "min": 140,
+            "max": 170,
+            "mean": 155,
+            "median": 140,
+            "standardDeviation": 21.2132,
+            "kurtosis": -2.75,
+            "skewness": 0,
+            "entropy": 1
+          }
+        },
+        "imageStatistics": {
+          "Overall": {
+            "min": 120,
+            "max": 170,
+            "mean": 145,
+            "median": 130,
+            "standardDeviation": 21.2132,
+            "kurtosis": -2.75,
+            "skewness": 0,
+            "entropy": 1
+          }
+        }
+      }
+    ]
+  },
+  {
+    "args": [
+      "/in.ppm",
+      "-colorspace",
+      "CMYK"
+    ],
+    "images": [
+      {
+        "geometry": {
+          "width": 3,
+          "height": 2,
+          "x": 0,
+          "y": 0
+        },
+        "colorspace": "CMYK",
+        "depth": 16,
+        "pixels": 6,
+        "channelStatistics": {
+          "cyan": {
+            "min": 30,
+            "max": 255,
+            "mean": 88.9237,
+            "median": 46.3636,
+            "standardDeviation": 85.3524,
+            "kurtosis": -0.537634,
+            "skewness": 1.10984,
+            "entropy": 1
+          },
+          "magenta": {
+            "min": 15,
+            "max": 127.5,
+            "mean": 44.4619,
+            "median": 23.1818,
+            "standardDeviation": 42.6762,
+            "kurtosis": -0.537634,
+            "skewness": 1.10984,
+            "entropy": 1
+          },
+          "yellow": {
+            "min": 0,
+            "max": 0,
+            "mean": 0,
+            "median": 0,
+            "standardDeviation": 0,
+            "kurtosis": 0,
+            "skewness": 0,
+            "entropy": 0
+          },
+          "black": {
+            "min": 85,
+            "max": 235,
+            "mean": 160,
+            "median": 145,
+            "standardDeviation": 56.1249,
+            "kurtosis": -1.79762,
+            "skewness": 0,
+            "entropy": 1
+          }
+        },
+        "imageStatistics": {
+          "Overall": {
+            "min": 0,
+            "max": 255,
+            "mean": 73.3464,
+            "median": 53.6364,
+            "standardDeviation": 46.0384,
+            "kurtosis": -0.718222,
+            "skewness": 0.55492,
+            "entropy": 0.75
+          }
+        }
+      }
+    ]
+  }
+]

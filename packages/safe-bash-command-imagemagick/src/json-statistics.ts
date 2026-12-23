@@ -10,12 +10,13 @@ export function* jsonStatisticsSteps<Step = never, Resume = void>(
     depth: number,
     precision = 6,
     load?: (position: number, length: number) => Generator<Step, Chunk, Resume>
-): Generator<Step | undefined, Record<string, Record<string, number>>, Resume> {
+): Generator<Step | undefined, Record<string, Record<string, Record<string, number>>>, Resume> {
     const channels: [string, number][] = image.space === "cmyk" ? [["cyan", 0], ["magenta", 1], ["yellow", 2], ["black", 8]]
         : image.space === "b-w" || image.space === "grey16" ? [["gray", 0]] : [["red", 0], ["green", 1], ["blue", 2]];
     if (image.hasAlpha) channels.unshift(["alpha", 3]);
     const count = image.width * image.height, scale = depth <= 16 ? (2 ** depth - 1) / 65535 : 1;
     const results: Record<string, Record<string, number>> = {};
+    const overall: Record<string, number> = { min: Infinity, max: -Infinity, mean: 0, median: 0, standardDeviation: 0, kurtosis: 0, skewness: 0, entropy: 0 };
     const quantum = new Float32Array(1), bits = new Uint32Array(quantum.buffer);
     // Two radix passes find the exact float median without retaining the raster.
     const histogram = new Float64Array(65536), medianBins = new Float64Array(65536);
@@ -84,7 +85,15 @@ export function* jsonStatisticsSteps<Step = never, Resume = void>(
             skewness: deviation ? third / count / deviation ** 3 : 0,
             entropy: distinct > 1 ? entropy / Math.log2(distinct) : 0
         };
-        results[name] = Object.fromEntries(Object.entries(metrics).map(([key, value]) => [key, Number(formatSignificantMetric(value, precision))]));
+        // Aggregate unrounded channel metrics; native Overall is not a pooled distribution.
+        for (const [key, value] of Object.entries(metrics)) {
+            overall[key] = key === "min" ? Math.min(overall[key]!, value)
+                : key === "max" ? Math.max(overall[key]!, value) : overall[key]! + value / channels.length;
+        }
+        results[name] = metrics;
     }
-    return results;
+    for (const metrics of [...Object.values(results), overall]) for (const key of Object.keys(metrics)) {
+        metrics[key] = Number(formatSignificantMetric(metrics[key]!, precision));
+    }
+    return { ...(results.gray ? {} : { imageStatistics: { Overall: overall } }), channelStatistics: results };
 }

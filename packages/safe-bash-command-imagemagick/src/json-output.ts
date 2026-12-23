@@ -20,7 +20,7 @@ export function imageDescriptionOutput(spec: string): ImageDescriptionOutput | u
     return undefined;
 }
 
-export function imageDescription(image: DescriptionImage, properties: Record<string, string>, channelStatistics: Record<string, Record<string, number>>, depth?: number, format: ImageDescriptionOutput["format"] = "json"): string {
+export function imageDescription(image: DescriptionImage, properties: Record<string, string>, statistics: Record<string, Record<string, Record<string, number>>>, depth?: number, format: ImageDescriptionOutput["format"] = "json"): string {
     const source = image[magickInput];
     const filePath = source?.filePath ?? "";
     const inputFormat = source?.inputFormat ?? image.format.toUpperCase();
@@ -46,7 +46,7 @@ export function imageDescription(image: DescriptionImage, properties: Record<str
             type: properties.type,
             depth: Number(properties["bit-depth"]),
             pixels: image.width * image.height,
-            channelStatistics,
+            ...statistics,
             baseDepth: depth ?? image.bitsPerSample ?? (image.depth === "ushort" ? 16 : 8),
             pageGeometry: image.virtualCanvas ?? { width: image.width, height: image.height, x: 0, y: 0 },
             ...(image.properties ? { properties: image.properties } : {})

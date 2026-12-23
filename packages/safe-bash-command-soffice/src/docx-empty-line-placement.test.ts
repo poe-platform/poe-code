@@ -16,7 +16,7 @@ for (const route of ["command", "sync"] as const) for (const expected of referen
 it(`uses inherited or authored empty-break metrics (${expected.id}, ${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-empty-line-placement/${expected.input}`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), expected.inputSHA256);
-  const authoredBreak = expected.id.startsWith("unlinked-empty-break-");
+  const authoredSpacing = ["linked-empty-double-spacing", "linked-empty-exact-30pt", "leading-double", "leading-exact30", "linked-atleast30", "leading-atleast30", "two-interior-double", "two-interior-exact30"].includes(expected.id);
   const original = input.slice(), inputPath = "/" + expected.inputName;
   const outputPath = "/output/" + expected.inputName.slice(0, -5) + ".pdf";
   const fs = createMemoryFuseFileSystem(), files = new Map([[inputPath, input]]);
@@ -58,10 +58,10 @@ it(`uses inherited or authored empty-break metrics (${expected.id}, ${route})`, 
       assert.equal(links.length, wanted.links.length);
       for (const [index, link] of links.entries()) {
         assert.equal(link.uri, wanted.links[index]!.uri);
-        for (const edge of authoredBreak ? [0, 1, 2, 3] : [0, 2]) assert.ok(Math.abs(link.rect[edge]! - wanted.links[index]!.rect[edge]!) < 0.001);
+        for (const edge of [0, 1, 2, 3]) assert.ok(Math.abs(link.rect[edge]! - wanted.links[index]!.rect[edge]!) < 0.001);
       }
     }
-    if (route === "command" || expected.id === "unlinked-empty-break-12pt") assert.equal(createHash("sha256").update(output).digest("hex"), before.sha256,
+    if (!authoredSpacing && (route === "command" || expected.id === "unlinked-empty-break-12pt")) assert.equal(createHash("sha256").update(output).digest("hex"), before.sha256,
       "qualified complete PDF preserves annotation rectangles, tag objects and all paint operators");
   } finally {await fs.destroy();}
 });

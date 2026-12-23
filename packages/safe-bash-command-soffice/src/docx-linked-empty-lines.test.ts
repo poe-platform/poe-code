@@ -11,16 +11,17 @@ import reference from "./fixtures/docx-linked-empty-lines/reference.json" with {
 
 // Actual Matbee 2.7.2 / LibreOffice WASM 24.8.8 selection rectangles.
 // Recorded paint includes the qualified command empty-break metrics.
-// Explicit-spacing selection residuals remain below.
 for (const route of ["command", "sync"] as const) for (const expected of reference)
-it(`selects only source-owned empty DOCX lines (${expected.id}, ${route})`, async () => {
+for (const tagged of ["linked-empty-double-spacing", "linked-empty-exact-30pt", "linked-atleast30"].includes(expected.id) ? [false, true] : [false])
+it(`selects source-owned DOCX line boxes (${expected.id}, ${route}, tagged ${tagged})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-linked-empty-lines/${expected.input}`, import.meta.url)));
   assert.equal(createHash("sha256").update(input).digest("hex"), expected.inputSHA256);
   const original = input.slice(), fs = createMemoryFuseFileSystem(), files = new Map([["/input.docx", input]]);
   try {
     await mkdirFusePath(fs, "/output");
     await writeFuseFile(fs, "/input.docx", input);
-    const args = ["--headless", "--convert-to", expected.format, "--outdir", "/output", "/input.docx"];
+    const format = tagged ? 'pdf:writer_pdf_Export:{"UseTaggedPDF":{"type":"boolean","value":true}}' : expected.format;
+    const args = ["--headless", "--convert-to", format, "--outdir", "/output", "/input.docx"];
     let stderr = "";
     const result = route === "sync" ? runSofficeCliSync(args, files) : await createSofficeCommand().execute({
       command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
@@ -31,15 +32,15 @@ it(`selects only source-owned empty DOCX lines (${expected.id}, ${route})`, asyn
     const output = route === "sync" ? files.get("/output/input.pdf")! : await readFuseFile(fs, "/output/input.pdf");
     const pdf = PdfDocument.load(output), independent = await PDFDocument.load(output);
     assert.equal(pdf.pageCount, expected.pages.length);
-    assert.equal(independent.catalog.has(PDFName.of("StructTreeRoot")), expected.format !== "pdf");
-    if (expected.format !== "pdf") assert.equal(independent.catalog.lookup(PDFName.of("MarkInfo"), PDFDict)
+    assert.equal(independent.catalog.has(PDFName.of("StructTreeRoot")), format !== "pdf");
+    if (format !== "pdf") assert.equal(independent.catalog.lookup(PDFName.of("MarkInfo"), PDFDict)
       .lookup(PDFName.of("Marked"), PDFBool).asBoolean(), true);
     for (let page = 0; page < pdf.pageCount; page++) {
       const current = pdf.getPage(page), display = current.evaluateDisplayList(), baseline = expected.pages[page]!;
       const before = baseline.before[route];
       // Authored break metrics now give leading empty lines the command placement.
       const placed = route === "sync" && ["leading-empty-owned", "leading-double"].includes(expected.id) ? baseline.before.command : before;
-      assert.equal(createHash("sha256").update(current.getRawContentStream()).digest("hex"), before.contentSHA256,
+      if (!tagged) assert.equal(createHash("sha256").update(current.getRawContentStream()).digest("hex"), before.contentSHA256,
         "recorded content operators include qualified empty-break placement");
       assert.equal(display.glyphs.length, placed.glyphs.length);
       for (const [index, glyph] of display.glyphs.entries()) {
@@ -55,28 +56,8 @@ it(`selects only source-owned empty DOCX lines (${expected.id}, ${route})`, asyn
       for (const [index, link] of links.entries()) {
         const wanted = baseline.links[index]!;
         assert.equal(link.uri, wanted.uri);
-        for (const edge of [0, 2]) assert.ok(Math.abs(link.rect[edge]! - wanted.rect[edge]!) < 0.001,
-          `page ${page}, annotation ${index}, horizontal edge ${edge}`);
-      }
-      // Separate native ranges remain separate even when their URI is equal.
-      // Existing visible bands may be contained by a legitimate interior union.
-      for (const previous of placed.links) assert.ok(links.some(link => link.uri === previous.uri
-        && link.rect[0] <= previous.rect[0]! + 0.001 && link.rect[1] <= previous.rect[1]! + 0.001
-        && link.rect[2] >= previous.rect[2]! - 0.001 && link.rect[3] >= previous.rect[3]! - 0.001));
-      if (["linked-empty-double-spacing", "linked-empty-exact-30pt", "linked-atleast30", "two-interior-double", "two-interior-exact30"].includes(expected.id)) {
-        // The new empty band uses the authored line box. Existing visible
-        // selection bands still differ from the full recorded reference.
-        assert.deepEqual([links[0], links[2]], before.links);
-        for (const edge of [1, 3]) assert.ok(Math.abs(links[1]!.rect[edge]! - baseline.links[1]!.rect[edge]!) < 0.001,
-          `empty annotation vertical edge ${edge}`);
-      } else if (["leading-double", "leading-exact30", "leading-atleast30"].includes(expected.id)) {
-        assert.deepEqual(links[1], placed.links[0]);
-        assert.ok(Math.abs(links[0]!.rect[3] - baseline.links[0]!.rect[3]!) < 0.001);
-        assert.ok(Math.abs(links[0]!.rect[1] - baseline.links[0]!.rect[1]!) < 0.001,
-          "first empty selection uses its natural or fixed-height line box");
-      } else for (const [index, link] of links.entries()) for (const edge of [1, 3]) {
-        assert.ok(Math.abs(link.rect[edge]! - baseline.links[index]!.rect[edge]!) < 0.001,
-          `page ${page}, annotation ${index}, vertical edge ${edge}`);
+        for (const edge of [0, 1, 2, 3]) assert.ok(Math.abs(link.rect[edge]! - wanted.rect[edge]!) < 0.001,
+          `page ${page}, annotation ${index}, edge ${edge}`);
       }
     }
   } finally {await fs.destroy();}

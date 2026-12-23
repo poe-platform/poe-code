@@ -3211,6 +3211,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if (interiorSource === undefined) finishJoinedLink();
         const addBodyLink = (annotation: {uri: string; rect: [number, number, number, number]}) => {
           const {uri, rect} = annotation;
+          if (bodySelection && spacingRule) {
+            // Authored spacing selects the logical line box, including leading
+            // above subsequent lines but not above the first auto-spaced line.
+            const top = y + ascent + baselineOffset + (lineIndex ? leading : 0);
+            rect[1] = Math.round((top - advance + (lineIndex ? 0 : leading)) * 20) / 20;
+            rect[3] = Math.round(top * 20) / 20;
+          }
           if (uri.startsWith("#")) {referenceLinks.push({page, target: uri.slice(1), rect}); return;}
           const full = interiorSource !== undefined && rect[0] === Math.round(left() * 20) / 20 - 0.007
             && rect[2] === Math.round((left() + contentWidth()) * 20) / 20 + 0.057;

@@ -3242,14 +3242,17 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       let selectionUri: number | undefined, selectionLoss = 0;
       const finishLink = async () => {
         if (link) {
-          if (bodySelection && !shaped) {
-            // The first empty selection excludes proportional leading;
-            // subsequent boxes include it above the painted baseline.
-            const top = y + ascent + (emptyLinkUri ? baselineOffset + (firstLine ? 0 : leading) : 0);
-            link.bottom = Math.round((emptyLinkUri ? top - advance + (firstLine ? leading : 0) : y - descent) * 20) / 20;
+          if (bodySelection && (!shaped || spacingRule)) {
+            // Authored spacing selects the logical line box. The first auto
+            // line excludes leading; subsequent lines include it above paint.
+            const lineBox = emptyLinkUri || spacingRule;
+            const top = y + ascent + (lineBox ? baselineOffset + (firstLine ? 0 : leading) : 0);
+            link.bottom = Math.round((lineBox ? top - advance + (firstLine ? leading : 0) : y - descent) * 20) / 20;
             link.top = Math.round(top * 20) / 20;
-            link.left = Math.round(link.left * 20) / 20 - 0.007;
-            link.right = Math.round(link.right * 20) / 20 + 0.057;
+            if (!shaped) {
+              link.left = Math.round(link.left * 20) / 20 - 0.007;
+              link.right = Math.round(link.right * 20) / 20 + 0.057;
+            }
           }
           const corners = [[link.left, link.bottom], [link.right, link.bottom], [link.right, link.top], [link.left, link.top]]
             .map(([x, y]) => frameTransform ? [frameTransform[0]! * x! + frameTransform[2]! * y! + frameTransform[4]!,

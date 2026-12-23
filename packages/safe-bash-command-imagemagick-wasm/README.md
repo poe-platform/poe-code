@@ -21,6 +21,8 @@ shell.use(imagemagickCommands({ limits: { memoryBytes: 256 * 1024 * 1024 } }));
 Includes PNG, JPEG, WebP, TIFF, HEIF/AVIF, GIF, BMP, SVG, OpenEXR, portable pixel formats,
 color management, FreeType, FFTW 3.3.10, and a fallback font. Fourier transforms
 (`-fft`, `+fft`, `-ift`, `+ift`) run inside the module without host libraries.
+DJVU reads local single-page INFO/BGjp files with a full-size JPEG background.
+Wavelet backgrounds, foreground layers, rotated pages, external references, and multipage DJVU documents are unsupported.
 HEIC encoding uses 8-bit output.
 Use `-define heic:chroma=444` for full HEIC/AVIF color resolution, or
 `-define heic:chroma=420` for subsampled color.

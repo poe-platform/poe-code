@@ -1,0 +1,184 @@
+--- a/coders/djvu.c
++++ b/coders/djvu.c
+@@ -915,6 +915,112 @@
+ 
+   return(GetFirstImageInList(images));
+ }
++#else
++/* A local single-page JPEG background needs no DjVu wavelet/JB2 delegate. */
++static Image *ReadDJVUImage(const ImageInfo *image_info,
++  ExceptionInfo *exception)
++{
++  Image *image,*decoded;
++  ImageInfo *read_info;
++  MemoryInfo *memory;
++  unsigned char header[16],info[10],*pixels;
++  MagickOffsetType end,position=0;
++  size_t width=0,height=0,density=300,length=0;
++
++  image=AcquireImage(image_info,exception);
++  if (image == (Image *) NULL)
++    return((Image *) NULL);
++  if (OpenBlob(image_info,image,ReadBinaryBlobMode,exception) == MagickFalse)
++    ThrowReaderException(FileOpenError,"UnableToOpenFile");
++  if (ReadBlob(image,16,header) != 16 || IsDJVU(header,16) == MagickFalse ||
++      memcmp(header+12,"DJVU",4) != 0 || image_info->scene != 0)
++    ThrowReaderException(CorruptImageError,"ImproperImageHeader");
++  end=12+(MagickOffsetType) (((unsigned long) header[8] << 24) |
++    ((unsigned long) header[9] << 16) | ((unsigned long) header[10] << 8) | header[11]);
++  if (end < 16 || (MagickSizeType) end > GetBlobSize(image))
++    ThrowReaderException(CorruptImageError,"UnexpectedEndOfFile");
++  while (TellBlob(image) < end)
++  {
++    size_t count;
++    MagickOffsetType next;
++    if (end-TellBlob(image) < 8 || ReadBlob(image,4,header) != 4)
++      ThrowReaderException(CorruptImageError,"UnexpectedEndOfFile");
++    count=ReadBlobMSBLong(image);
++    if ((MagickSizeType) count > (MagickSizeType) (end-TellBlob(image)))
++      ThrowReaderException(CorruptImageError,"UnexpectedEndOfFile");
++    next=TellBlob(image)+(MagickOffsetType) count;
++    if (width == 0 && memcmp(header,"INFO",4) != 0)
++      ThrowReaderException(CorruptImageError,"ImproperImageHeader");
++    if (memcmp(header,"INFO",4) == 0)
++    {
++      if (width != 0 || count != 10 || ReadBlob(image,10,info) != 10)
++        ThrowReaderException(CorruptImageError,"ImproperImageHeader");
++      width=((size_t) info[0] << 8) | info[1];
++      height=((size_t) info[2] << 8) | info[3];
++      density=((size_t) info[7] << 8) | info[6];
++      if (width == 0 || height == 0 || info[4] > 26 || info[5] != 0 || info[9] != 1)
++        ThrowReaderException(CorruptImageError,"ImproperImageHeader");
++      if (density < 25 || density > 6000)
++        density=300;
++    }
++    else if (memcmp(header,"BGjp",4) == 0)
++    {
++      if (position != 0 || count == 0)
++        ThrowReaderException(CorruptImageError,"ImproperImageHeader");
++      position=TellBlob(image);
++      length=count;
++    }
++    else if (memcmp(header,"ANTa",4) != 0 && memcmp(header,"ANTz",4) != 0 &&
++             memcmp(header,"TXTa",4) != 0 && memcmp(header,"TXTz",4) != 0)
++      ThrowReaderException(CoderError,"DataEncodingSchemeIsNotSupported");
++    if (next < end && (count & 1) != 0)
++      next++;
++    if (SeekBlob(image,next,SEEK_SET) != next)
++      ThrowReaderException(CorruptImageError,"UnexpectedEndOfFile");
++  }
++  if (position == 0 || SeekBlob(image,position,SEEK_SET) != position)
++    ThrowReaderException(CorruptImageError,"ImproperImageHeader");
++  memory=AcquireVirtualMemory(length,sizeof(*pixels));
++  if (memory == (MemoryInfo *) NULL)
++    ThrowReaderException(ResourceLimitError,"MemoryAllocationFailed");
++  pixels=(unsigned char *) GetVirtualMemoryBlob(memory);
++  if (ReadBlob(image,length,pixels) != (ssize_t) length)
++  {
++    memory=RelinquishVirtualMemory(memory);
++    ThrowReaderException(CorruptImageError,"UnexpectedEndOfFile");
++  }
++  read_info=CloneImageInfo(image_info);
++  (void) CopyMagickString(read_info->magick,"JPEG",MagickPathExtent);
++  read_info->ping=MagickTrue;
++  decoded=BlobToImage(read_info,pixels,length,exception);
++  if (decoded != (Image *) NULL &&
++      (decoded->columns != width || decoded->rows != height))
++  {
++    decoded=DestroyImageList(decoded);
++    read_info=DestroyImageInfo(read_info);
++    memory=RelinquishVirtualMemory(memory);
++    ThrowReaderException(CoderError,"DataEncodingSchemeIsNotSupported");
++  }
++  if (decoded != (Image *) NULL && image_info->ping == MagickFalse)
++  {
++    decoded=DestroyImageList(decoded);
++    read_info->ping=MagickFalse;
++    decoded=BlobToImage(read_info,pixels,length,exception);
++  }
++  read_info=DestroyImageInfo(read_info);
++  memory=RelinquishVirtualMemory(memory);
++  if (decoded != (Image *) NULL)
++  {
++    (void) CopyMagickString(decoded->magick,"DJVU",MagickPathExtent);
++    (void) CopyMagickString(decoded->filename,image->filename,MagickPathExtent);
++    decoded->resolution.x=(double) density;
++    decoded->resolution.y=(double) density;
++    decoded->units=PixelsPerInchResolution;
++  }
++  (void) CloseBlob(image);
++  image=DestroyImageList(image);
++  return(decoded);
++}
+ #endif
+ 
+ /*
+@@ -962,9 +1068,7 @@
+   (void) ConcatenateMagickString(version,DJVU_LIBDJVU_VER_STRING,MagickPathExtent);
+ #endif
+   entry=AcquireMagickInfo("DJVU","DJVU","Deja vu");
+-#if defined(MAGICKCORE_DJVU_DELEGATE)
+   entry->decoder=(DecodeImageHandler *) ReadDJVUImage;
+-#endif
+   entry->magick=(IsImageFormatHandler *) IsDJVU;
+   entry->flags|=CoderRawSupportFlag;
+   entry->flags^=CoderAdjoinFlag;
+--- a/coders/coders-list.h
++++ b/coders/coders-list.h
+@@ -41,9 +41,7 @@
+ AddMagickCoder(DDS)
+ AddMagickCoder(DEBUG)
+ AddMagickCoder(DIB)
+-#if defined(MAGICKCORE_DJVU_DELEGATE)
+-  AddMagickCoder(DJVU)
+-#endif
++AddMagickCoder(DJVU)
+ #if defined(MAGICKCORE_DMR_DELEGATE)
+   AddMagickCoder(DMR)
+ #endif
+--- a/Makefile.in
++++ b/Makefile.in
+@@ -704,7 +704,7 @@
+ @WIN32_NATIVE_BUILD_TRUE@am__objects_2 = MagickCore/libMagickCore_@MAGICK_MAJOR_VERSION@_@MAGICK_ABI_SUFFIX@_la-nt-base.lo \
+ @WIN32_NATIVE_BUILD_TRUE@	MagickCore/libMagickCore_@MAGICK_MAJOR_VERSION@_@MAGICK_ABI_SUFFIX@_la-nt-feature.lo
+ @DPS_DELEGATE_TRUE@am__objects_3 = coders/MagickCore_libMagickCore_@MAGICK_MAJOR_VERSION@_@MAGICK_ABI_SUFFIX@_la-dps.lo
+-@DJVU_DELEGATE_TRUE@am__objects_4 = coders/MagickCore_libMagickCore_@MAGICK_MAJOR_VERSION@_@MAGICK_ABI_SUFFIX@_la-djvu.lo
++am__objects_4 = coders/MagickCore_libMagickCore_@MAGICK_MAJOR_VERSION@_@MAGICK_ABI_SUFFIX@_la-djvu.lo
+ @DMR_DELEGATE_TRUE@am__objects_5 = coders/MagickCore_libMagickCore_@MAGICK_MAJOR_VERSION@_@MAGICK_ABI_SUFFIX@_la-dmr.lo
+ @OPENEXR_DELEGATE_TRUE@am__objects_6 = coders/MagickCore_libMagickCore_@MAGICK_MAJOR_VERSION@_@MAGICK_ABI_SUFFIX@_la-exr.lo
+ @FLIF_DELEGATE_TRUE@am__objects_7 = coders/MagickCore_libMagickCore_@MAGICK_MAJOR_VERSION@_@MAGICK_ABI_SUFFIX@_la-flif.lo
+@@ -1089,8 +1089,8 @@
+ 	$(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=link $(CCLD) \
+ 	$(AM_CFLAGS) $(CFLAGS) $(coders_djvu_la_LDFLAGS) $(LDFLAGS) -o \
+ 	$@
+-@DJVU_DELEGATE_TRUE@@WITH_MODULES_TRUE@am_coders_djvu_la_rpath =  \
+-@DJVU_DELEGATE_TRUE@@WITH_MODULES_TRUE@	-rpath $(codersdir)
++@WITH_MODULES_TRUE@am_coders_djvu_la_rpath =  \
++@WITH_MODULES_TRUE@	-rpath $(codersdir)
+ coders_dmr_la_DEPENDENCIES = $(MAGICKCORE_LIBS) $(am__DEPENDENCIES_1)
+ am_coders_dmr_la_OBJECTS = coders/dmr_la-dmr.lo
+ coders_dmr_la_OBJECTS = $(am_coders_dmr_la_OBJECTS)
+@@ -3855,8 +3855,8 @@
+ codersdir = $(CODER_PATH)
+ @DPS_DELEGATE_TRUE@MAGICKCORE_DPS_MODULES = coders/dps.la
+ @DPS_DELEGATE_TRUE@MAGICKCORE_DPS_SRCS = coders/dps.c
+-@DJVU_DELEGATE_TRUE@MAGICKCORE_DJVU_MODULES = coders/djvu.la
+-@DJVU_DELEGATE_TRUE@MAGICKCORE_DJVU_SRCS = coders/djvu.c
++MAGICKCORE_DJVU_MODULES = coders/djvu.la
++MAGICKCORE_DJVU_SRCS = coders/djvu.c
+ @OPENEXR_DELEGATE_TRUE@MAGICKCORE_EXR_MODULES = coders/exr.la
+ @OPENEXR_DELEGATE_TRUE@MAGICKCORE_EXR_SRCS = coders/exr.c
+ @FLIF_DELEGATE_TRUE@MAGICKCORE_FLIF_MODULES = coders/flif.la
+--- a/coders/coders.h
++++ b/coders/coders.h
+@@ -44,9 +44,7 @@
+ #include "coders/dds.h"
+ #include "coders/debug.h"
+ #include "coders/dib.h"
+-#if defined(MAGICKCORE_DJVU_DELEGATE)
+-  #include "coders/djvu.h"
+-#endif
++#include "coders/djvu.h"
+ #if defined(MAGICKCORE_DMR_DELEGATE)
+   #include "coders/dmr.h"
+ #endif

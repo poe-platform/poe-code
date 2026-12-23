@@ -3817,7 +3817,7 @@ const syncExtraRuntimeMethods = {
       } else if ( command.words.length === 2 && command.words[0]!.plain === "local" && state.locals.length > 0 && !hasShellFunction(state, "local") && !state.extensions?.builtins.has("local") && (!guestArrays(state) || (guestArrays(state)!.watches.size === 0 && guestArrays(state)!.bindings.size === 1 && guestArrays(state)!.bindings.has("BASH_REMATCH")))) {
         const w1 = command.words[1]!;
         const assignment = !getArrayAssignment(w1) ? this.assignment(w1) : undefined;
-        if ( assignment && !assignment.append && assignment.name !== "OPTIND" && !assignment.name.includes("[") && !state.readonlyVariables?.has(assignment.name) && !state.variableAttributes?.get(assignment.name) && !arrayStore(state)?.get(assignment.name)) {
+        if ( assignment && !assignment.append && assignment.name !== "OPTIND" && assignment.name !== "BASH_SOURCE" && !assignment.name.includes("[") && !state.readonlyVariables?.has(assignment.name) && !state.variableAttributes?.get(assignment.name) && !arrayStore(state)?.get(assignment.name)) {
           let fastAssigned: ShellValue | undefined;
           let fastFailed = false;
           try {

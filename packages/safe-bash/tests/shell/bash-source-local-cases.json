@@ -1,0 +1,100 @@
+[
+  {
+    "cmd": "source /dev/stdin; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"",
+    "stdin": "f() { local BASH_SOURCE; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"; }; f; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"\n",
+    "status": 0,
+    "stdout": "1:</dev/stdin>:</dev/stdin /dev/stdin>:2:0 1\n0:</dev/stdin>:</dev/stdin>:1:0\n0:<>:<>:0:\n",
+    "stderr": "/dev/stdin: line 1: local: BASH_SOURCE: variable may not be assigned value\n"
+  },
+  {
+    "cmd": "source /dev/stdin; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"",
+    "stdin": "f() { local BASH_SOURCE; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"; }; g() { f; }; g; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"\n",
+    "status": 0,
+    "stdout": "1:</dev/stdin>:</dev/stdin /dev/stdin /dev/stdin>:3:0 1 2\n0:</dev/stdin>:</dev/stdin>:1:0\n0:<>:<>:0:\n",
+    "stderr": "/dev/stdin: line 1: local: BASH_SOURCE: variable may not be assigned value\n"
+  },
+  {
+    "cmd": "source /dev/stdin; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"",
+    "stdin": "f() { local BASH_SOURCE=hello; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"; }; f; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"\n",
+    "status": 0,
+    "stdout": "1:</dev/stdin>:</dev/stdin /dev/stdin>:2:0 1\n0:</dev/stdin>:</dev/stdin>:1:0\n0:<>:<>:0:\n",
+    "stderr": "/dev/stdin: line 1: local: BASH_SOURCE: variable may not be assigned value\n"
+  },
+  {
+    "cmd": "source /dev/stdin; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"",
+    "stdin": "f() { local BASH_SOURCE=hello; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"; }; g() { f; }; g; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"\n",
+    "status": 0,
+    "stdout": "1:</dev/stdin>:</dev/stdin /dev/stdin /dev/stdin>:3:0 1 2\n0:</dev/stdin>:</dev/stdin>:1:0\n0:<>:<>:0:\n",
+    "stderr": "/dev/stdin: line 1: local: BASH_SOURCE: variable may not be assigned value\n"
+  },
+  {
+    "cmd": "source /dev/stdin; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"",
+    "stdin": "f() { local -a BASH_SOURCE=(a b); echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"; }; f; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"\n",
+    "status": 0,
+    "stdout": "1:</dev/stdin>:</dev/stdin /dev/stdin>:2:0 1\n0:</dev/stdin>:</dev/stdin>:1:0\n0:<>:<>:0:\n",
+    "stderr": "/dev/stdin: line 1: f: BASH_SOURCE: variable may not be assigned value\n/dev/stdin: line 1: local: BASH_SOURCE: variable may not be assigned value\n"
+  },
+  {
+    "cmd": "source /dev/stdin; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"",
+    "stdin": "f() { local -a BASH_SOURCE=(a b); echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"; }; g() { f; }; g; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"\n",
+    "status": 0,
+    "stdout": "1:</dev/stdin>:</dev/stdin /dev/stdin /dev/stdin>:3:0 1 2\n0:</dev/stdin>:</dev/stdin>:1:0\n0:<>:<>:0:\n",
+    "stderr": "/dev/stdin: line 1: f: BASH_SOURCE: variable may not be assigned value\n/dev/stdin: line 1: local: BASH_SOURCE: variable may not be assigned value\n"
+  },
+  {
+    "cmd": "source /dev/stdin; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"",
+    "stdin": "f() { local BASH_SOURCE; unset BASH_SOURCE; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"; }; f; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"\n",
+    "status": 0,
+    "stdout": "1:</dev/stdin>:</dev/stdin /dev/stdin>:2:0 1\n0:</dev/stdin>:</dev/stdin>:1:0\n0:<>:<>:0:\n",
+    "stderr": "/dev/stdin: line 1: local: BASH_SOURCE: variable may not be assigned value\n/dev/stdin: line 1: unset: BASH_SOURCE: cannot unset\n"
+  },
+  {
+    "cmd": "source /dev/stdin; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"",
+    "stdin": "f() { local BASH_SOURCE; unset BASH_SOURCE; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"; }; g() { f; }; g; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"\n",
+    "status": 0,
+    "stdout": "1:</dev/stdin>:</dev/stdin /dev/stdin /dev/stdin>:3:0 1 2\n0:</dev/stdin>:</dev/stdin>:1:0\n0:<>:<>:0:\n",
+    "stderr": "/dev/stdin: line 1: local: BASH_SOURCE: variable may not be assigned value\n/dev/stdin: line 1: unset: BASH_SOURCE: cannot unset\n"
+  },
+  {
+    "cmd": "source /dev/stdin; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"",
+    "stdin": ":; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"\n",
+    "status": 0,
+    "stdout": "0:</dev/stdin>:</dev/stdin>:1:0\n0:</dev/stdin>:</dev/stdin>:1:0\n0:<>:<>:0:\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "source /dev/stdin; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"",
+    "stdin": "BASH_SOURCE=ignored; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"\n",
+    "status": 0,
+    "stdout": "0:</dev/stdin>:</dev/stdin>:1:0\n0:</dev/stdin>:</dev/stdin>:1:0\n0:<>:<>:0:\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "source /dev/stdin; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"",
+    "stdin": "export BASH_SOURCE=other; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"; echo \"$?:<$BASH_SOURCE>:<${BASH_SOURCE[*]}>:${#BASH_SOURCE[@]}:${!BASH_SOURCE[@]}\"\n",
+    "status": 0,
+    "stdout": "0:</dev/stdin>:</dev/stdin>:1:0\n0:</dev/stdin>:</dev/stdin>:1:0\n0:<>:<>:0:\n",
+    "stderr": ""
+  },
+  {
+    "cmd": "source /dev/stdin",
+    "stdin": "f() { local before=ok BASH_SOURCE after=yes; echo \"$?:${v-unset}:$before:$after:${BASH_SOURCE[*]}\"; }; f; echo \"${before-unset}:${after-unset}:${BASH_SOURCE[*]}\"\n",
+    "status": 0,
+    "stdout": "1:unset:ok:yes:/dev/stdin /dev/stdin\nunset:unset:/dev/stdin\n",
+    "stderr": "/dev/stdin: line 1: local: BASH_SOURCE: variable may not be assigned value\n"
+  },
+  {
+    "cmd": "source /dev/stdin",
+    "stdin": "f() { local -a before=(ok) BASH_SOURCE=(\"${v:=expanded}\") after=(yes); echo \"$?:${v-unset}:$before:$after:${BASH_SOURCE[*]}\"; }; f; echo \"${before-unset}:${after-unset}:${BASH_SOURCE[*]}\"\n",
+    "status": 0,
+    "stdout": "1:expanded:ok:yes:/dev/stdin /dev/stdin\nunset:unset:/dev/stdin\n",
+    "stderr": "/dev/stdin: line 1: f: BASH_SOURCE: variable may not be assigned value\n/dev/stdin: line 1: local: BASH_SOURCE: variable may not be assigned value\n"
+  },
+  {
+    "cmd": "source /dev/stdin",
+    "stdin": "f() { typeset -a BASH_SOURCE=(a b); echo \"$?:${v-unset}:$before:$after:${BASH_SOURCE[*]}\"; }; f; echo \"${before-unset}:${after-unset}:${BASH_SOURCE[*]}\"\n",
+    "status": 0,
+    "stdout": "1:unset:::/dev/stdin /dev/stdin\nunset:unset:/dev/stdin\n",
+    "stderr": "/dev/stdin: line 1: f: BASH_SOURCE: variable may not be assigned value\n/dev/stdin: line 1: typeset: BASH_SOURCE: variable may not be assigned value\n"
+  }
+]

@@ -11670,7 +11670,15 @@ export class Runtime {
         if (!match && !indexed) { await this.diagnostic(context, `${command}: \`${arg}': not a valid identifier`); status = 1; continue; }
         const name = indexed?.name ?? match![1]!;
         if (localDeclaration && name === "BASH_SOURCE") {
-          await this.diagnostic(context, `${command}: ${name}: variable may not be assigned value`);
+          // Call frames own this stack; rejecting a local must not discard the source line.
+          const compound = context[declarationArrays]?.get(declarationOffset + declarationIndex);
+          if (compound) {
+            for (const entry of compound.entries) {
+              await this.valueWord(compoundEntryWords.get(entry) ?? entry.value, state, context, true);
+            }
+            await this.diagnostic(context, `${state.functionNames![0]}: ${name}: variable may not be assigned value`);
+          }
+          await this.diagnostic(context, `${context.command}: ${name}: variable may not be assigned value`);
           status = 1;
           continue;
         }

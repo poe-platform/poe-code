@@ -1,0 +1,12 @@
+--- a/coders/png.c
++++ b/coders/png.c
+@@ -2650,6 +2650,9 @@
+     {
+       if (png_get_sRGB(ping,ping_info,&intent))
+       {
++        /* libpng no longer synthesizes gAMA from an sRGB declaration. */
++        image->gamma=0.45455;
++
+         if (image->rendering_intent == UndefinedIntent)
+           image->rendering_intent=
+              Magick_RenderingIntent_from_PNG_RenderingIntent (intent);

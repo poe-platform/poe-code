@@ -1045,7 +1045,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     const sectionBreak = document.writerPageGeometry === true && previousPage !== undefined && previousPage.sectionIndex !== page.sectionIndex &&
       page.sectionType === undefined && pageBreak === "before";
     const newLayout = !previousPage || !sameDocxPageSize(previousPage, page) || previousPage.orientation !== page.orientation || nextPageNumberFormat !== pageNumberFormat ||
-      previousPage.lineGrid?.pitch !== page.lineGrid?.pitch || previousPage.lineGrid?.lines !== page.lineGrid?.lines;
+      previousPage.lineGrid?.pitch !== page.lineGrid?.pitch || previousPage.lineGrid?.lines !== page.lineGrid?.lines ||
+      previousPage.lineGrid?.character?.width !== page.lineGrid?.character?.width || previousPage.lineGrid?.character?.snap !== page.lineGrid?.character?.snap;
     if (newLayout || sectionBreak) {
       pageNumberFormat = nextPageNumberFormat;
       // Replace Writer's built-in default so deleting the first block keeps its layout.
@@ -1061,7 +1062,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         const grid = page.lineGrid;
         hasLineGrid ||= Boolean(grid);
         // Keep the imported effective count: a 24pt DOCX grid fits 26 lines, not 27.
-        const gridProperties = grid ? ` style:layout-grid-mode="line" style:layout-grid-lines="${grid.lines}" style:layout-grid-base-height="${grid.pitch}pt" style:layout-grid-ruby-height="0pt" style:layout-grid-display="false" style:layout-grid-print="false"` : "";
+        const gridProperties = grid ? ` style:layout-grid-mode="${grid.character ? "both" : "line"}"${grid.character ? ` style:layout-grid-base-width="${grid.character.width}pt" style:layout-grid-snap-to="${grid.character.snap}"` : ""} style:layout-grid-lines="${grid.lines}" style:layout-grid-base-height="${grid.pitch}pt" style:layout-grid-ruby-height="0pt" style:layout-grid-display="false" style:layout-grid-print="false"` : "";
         // Keep letter-sync before num-format: Writer merges these in import order.
         await append(styles, `<style:page-layout style:name="Layout${block}"${stories?.mirrorMargins ? ' style:page-usage="mirrored"' : ""}><style:page-layout-properties${pageNumberFormat === "lowerLetter" || pageNumberFormat === "upperLetter" ? ' style:num-letter-sync="true"' : ""} style:num-format="${["1", "i", "I", "a", "A"][docxPageNumberFormats.indexOf(pageNumberFormat)]}" fo:page-width="${page.width}pt" fo:page-height="${page.height}pt" style:print-orientation="${page.orientation}" fo:margin-top="${(stories?.header.length ? margins.header : margins.top) + (gutterAtTop ? gutter : 0)}pt" fo:margin-bottom="${stories?.footer.length ? margins.footer : margins.bottom}pt" fo:margin-left="${margins.left + (gutterAtTop || rightGutter ? 0 : gutter)}pt" fo:margin-right="${margins.right + (rightGutter ? gutter : 0)}pt"${gutter ? ` loext:margin-gutter="${gutter}pt"` : ""}${rightGutter ? ' style:writing-mode="lr-tb"' : ""}${gridProperties}/>`);
         if (stories?.header.length) await append(styles, `<style:header-style><style:header-footer-properties fo:min-height="${Math.max(0, margins.top - margins.header)}pt"/></style:header-style>`);

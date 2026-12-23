@@ -1,0 +1,187 @@
+[
+  {
+    "name": "plain",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Jump</p><p>Destination</p></body></html>",
+    "inputSHA256": "4a65a35104177c94f6434b6aaad0900507b768c47087c4ed70f9340738d64150",
+    "referenceDocxSHA256": "ecaa712161fe81b50474a3360a1ff58fd25b51c4ea1225642789c05ab21ed8e5",
+    "text": [
+      "Jump",
+      "Destination"
+    ],
+    "targets": [],
+    "links": []
+  },
+  {
+    "name": "paragraph-id",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p><a href=\"#section\">Jump</a></p><p id=\"section\">Destination</p></body></html>",
+    "inputSHA256": "99b7fe3a87738311b2820f818dc9f61228b49743c8d0d22e552224a1ad7e7f23",
+    "referenceDocxSHA256": "7d75136d275f4f986d8c4ee46191b9f1b30a9046ba93ab190d24f8b51365415e",
+    "text": [
+      "Jump",
+      "Destination"
+    ],
+    "targets": [
+      {
+        "name": "section",
+        "paragraph": 1,
+        "text": "Destination"
+      }
+    ],
+    "links": [
+      {
+        "paragraph": 0,
+        "uri": "#section",
+        "text": "Jump"
+      }
+    ]
+  },
+  {
+    "name": "heading-id",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p><a href=\"#section\">Jump</a></p><h2 id=\"section\">Destination</h2></body></html>",
+    "inputSHA256": "a869e5d751bfda69cfbba051c1915457905713dc179228dd63b81fdf2cc1dc2d",
+    "referenceDocxSHA256": "5fecc817915307c19aa73e46b1d2fdfc00c7078a11b17576b4fc91565d555e9e",
+    "text": [
+      "Jump",
+      "Destination"
+    ],
+    "targets": [
+      {
+        "name": "section",
+        "paragraph": 1,
+        "text": "Destination"
+      }
+    ],
+    "links": [
+      {
+        "paragraph": 0,
+        "uri": "#section",
+        "text": "Jump"
+      }
+    ]
+  },
+  {
+    "name": "anchor-name",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p><a href=\"#section\">Jump</a></p><p><a name=\"section\"></a>Destination</p></body></html>",
+    "inputSHA256": "26d4b8a8a5d42af13f4df017da6716d6e7e1d1d03177713f1aedd4ace47a8ad3",
+    "referenceDocxSHA256": "0c1c0de658710ab8937d3b5e69c9a7f809e9d93dae8b081a1bec3c4586629e68",
+    "text": [
+      "Jump",
+      "Destination"
+    ],
+    "targets": [
+      {
+        "name": "section",
+        "paragraph": 1,
+        "text": "Destination"
+      }
+    ],
+    "links": [
+      {
+        "paragraph": 0,
+        "uri": "#section",
+        "text": "Jump"
+      }
+    ]
+  },
+  {
+    "name": "anchor-id",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p><a href=\"#section\">Jump</a></p><p><a id=\"section\">Destination</a></p></body></html>",
+    "inputSHA256": "acc7467c3157781023d83f9b4d6244902a5fd1c0eb4c09b577a1c2e6fa9e4462",
+    "referenceDocxSHA256": "7d75136d275f4f986d8c4ee46191b9f1b30a9046ba93ab190d24f8b51365415e",
+    "text": [
+      "Jump",
+      "Destination"
+    ],
+    "targets": [
+      {
+        "name": "section",
+        "paragraph": 1,
+        "text": "Destination"
+      }
+    ],
+    "links": [
+      {
+        "paragraph": 0,
+        "uri": "#section",
+        "text": "Jump"
+      }
+    ]
+  },
+  {
+    "name": "mixed",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p><a href=\"#first\">First jump</a> / <a href=\"#second\">Second jump</a></p><p id=\"first\">First destination</p><p id=\"second\">Second destination</p></body></html>",
+    "inputSHA256": "0a78f812672fea126ac21687061dac910a78825b05028011e29dd42b1af9f004",
+    "referenceDocxSHA256": "6956f3c866415d7e53d30b7845ccd706f74696702d78d2ab2f4fd19013b63431",
+    "text": [
+      "First jump / Second jump",
+      "First destination",
+      "Second destination"
+    ],
+    "targets": [
+      {
+        "name": "first",
+        "paragraph": 1,
+        "text": "First destination"
+      },
+      {
+        "name": "second",
+        "paragraph": 2,
+        "text": "Second destination"
+      }
+    ],
+    "links": [
+      {
+        "paragraph": 0,
+        "uri": "#first",
+        "text": "First jump"
+      },
+      {
+        "paragraph": 0,
+        "uri": "#second",
+        "text": "Second jump"
+      }
+    ]
+  },
+  {
+    "name": "second-page",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p><a href=\"#section\">Jump</a></p><p id=\"section\" style=\"page-break-before:always\">Destination</p></body></html>",
+    "inputSHA256": "efb975cf6e30275832a1a078e092332605e21801a2ad5944aa448fcb29972f16",
+    "referenceDocxSHA256": "8318b232373fecd8067b3f9131d962650829dbe57e9e06a9fe5e28cc5093d5a7",
+    "text": [
+      "Jump",
+      "Destination"
+    ],
+    "targets": [
+      {
+        "name": "section",
+        "paragraph": 1,
+        "text": "Destination"
+      }
+    ],
+    "links": [
+      {
+        "paragraph": 0,
+        "uri": "#section",
+        "text": "Jump"
+      }
+    ]
+  },
+  {
+    "name": "target-only",
+    "html": "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body><p>Jump</p><p id=\"section\">Destination</p></body></html>",
+    "inputSHA256": "ce205c081daf608f4ecd48832339abb6025876697dbaba0dbb19efe8676d8d03",
+    "referenceDocxSHA256": "52f28bf32ed9c9f8da7d9463dfcf16035709a4248ca5d403c2ebbe15f7179a5c",
+    "text": [
+      "Jump",
+      "Destination"
+    ],
+    "targets": [
+      {
+        "name": "section",
+        "paragraph": 1,
+        "text": "Destination"
+      }
+    ],
+    "links": []
+  }
+]

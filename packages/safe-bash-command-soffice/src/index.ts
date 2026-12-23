@@ -5996,7 +5996,10 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf
       text += escapeText(value.slice(offset), offset);
       return text;
     };
-    const text = styledText(b.text ?? "", b.styles);
+    // Match the retained DOCX HTML writer: named targets belong to their
+    // existing paragraph, outside any clickable or styled text runs.
+    const destinations = (b.bookmarks ?? []).filter(mark => mark.start).map(mark => `<a name="${escapeHtmlText(mark.name)}"></a>`).join("");
+    const text = destinations + styledText(b.text ?? "", b.styles);
     const css = [
       b.alignment === "center" || b.alignment === "right" ? `text-align:${b.alignment}` : "",
       !authoredFonts && b.indent?.left ? `margin-left:${b.indent.left}pt` : "",

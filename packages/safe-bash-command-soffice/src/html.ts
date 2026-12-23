@@ -443,6 +443,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
   let spacing: ReturnType<typeof paragraphStyle> = {};
   let paragraphCss = "";
   let styles: NonNullable<DocBlock["styles"]> = [];
+  let bookmarks: NonNullable<DocBlock["bookmarks"]> = [];
   const tables: { caption: boolean; blockIndex: number; vertical: string; rowVertical: string; cellVerticals: DocxCellVertical[][]; padding: number; rows: string[][]; row: string[]; cell: string | undefined; styles: NonNullable<DocBlock["styles"]>; cellStyles: NonNullable<DocBlock["cellStyles"]>; paragraphs: NonNullable<DocBlock["cellParagraphs"]>; offset: number; styleOffset: number; top: number; lineSpacing: DocxLineSpacing | undefined }[] = [];
   const cellContent = (table: typeof tables[number], offset = 0, styleIndex = 0) => {
     const source = table.cell ?? "";
@@ -494,16 +495,21 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
   };
   const flush = () => {
     const value = preformatted ? text : text.split("\n").map(line => line.replace(/[\t\r\f ]+/g, " ").trim()).join("\n");
-    if (value) {
+    if (value || bookmarks.length) {
       const block: DocBlock = preformatted ? { kind, text: marker + value, preformatted: true } : { kind, text: marker + value };
       if (kind === "heading") block.outline = {level: headingLevel, title: marker + value};
       if (alignment) block.alignment = alignment;
       Object.assign(block, spacing);
       if (leftMargin || firstLine !== undefined) block.indent = {...block.indent, left: leftMargin, firstLine: firstLine ?? 0};
-      if (styles.length) {
+      if (styles.length || bookmarks.length) {
         const normalized: NonNullable<DocBlock["styles"]> = [];
-        let sourceOffset = 0, outputOffset = marker.length, styleIndex = 0;
+        const marks: NonNullable<DocBlock["bookmarks"]> = [];
+        let sourceOffset = 0, outputOffset = marker.length, styleIndex = 0, bookmarkIndex = 0;
         const retainStyle = (offset: number) => {
+          while (bookmarks[bookmarkIndex] && bookmarks[bookmarkIndex]!.offset <= offset) {
+            const mark = bookmarks[bookmarkIndex++]!;
+            marks.push({...mark, offset: outputOffset}, {...mark, offset: outputOffset, start: false});
+          }
           while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
           const active = styles[styleIndex];
           const previous = normalized.at(-1);
@@ -523,6 +529,8 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
           }
           sourceOffset += line.length + 1;
         }
+        for (const mark of bookmarks.slice(bookmarkIndex)) marks.push({...mark, offset: outputOffset}, {...mark, offset: outputOffset, start: false});
+        if (marks.length) block.bookmarks = marks;
         if (normalized.length) block.styles = normalized;
       }
       if (block.styles?.every(style => style.image) && value === "\ufffc".repeat(block.styles.length)) {
@@ -538,6 +546,7 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
     }
     text = "";
     styles = [];
+    bookmarks = [];
     script = "language";
   };
   const appendRun = (value: string, style: InlineStyle = {}) => {
@@ -795,6 +804,12 @@ export function parseHtmlBlocks(source: string | Node, images = false, noteBodie
       table.caption = !exit;
       if (exit && !("attrs" in node && node.attrs.some(attr => attr.name === "align" && attr.value.toLowerCase() === "bottom")))
         table.blockIndex = blocks.length;
+    }
+    if (!exit && "attrs" in node && (!tables.length || tables.at(-1)!.caption) && (tag === "p" || headings.has(tag) || tag === "pre" || tag === "a" || tag === "span")) {
+      const id = node.attrs.find(attr => attr.name === "id")?.value;
+      const name = tag === "a" && !node.attrs.some(attr => attr.name === "href") ? node.attrs.find(attr => attr.name === "name")?.value : undefined;
+      // HTML destinations are point bookmarks, even on text-bearing anchors.
+      for (const target of new Set([id, name])) if (target) bookmarks.push({name: target, offset: text.length, start: true});
     }
     if (!exit && "childNodes" in node) {
       stack.push({ node, exit: true, style: inherited, left });

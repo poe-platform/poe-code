@@ -1,0 +1,118 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 (LibreOfficeDev 24.8.8.0.0 Emscripten)",
+  "edit": "Change only common Effect style:text-emphasize to none. Recorded repaired originals and edits match reference pixels at 144 dpi.",
+  "cases": [
+    {
+      "name": "dot-inherited",
+      "sha256": "e1f31e31c64be09bd5759b0a7e150084a508c7a21f157003bbeb4af007911d7f",
+      "commonEmphasis": "dot above",
+      "originalEmphasis": "dot above",
+      "editedEmphasis": "none"
+    },
+    {
+      "name": "dot-child",
+      "sha256": "5337ba7bce2e20e70054e3944147e20d230739a783615644fd8058c0bc692c45",
+      "commonEmphasis": "dot above",
+      "originalEmphasis": "dot above",
+      "editedEmphasis": "none"
+    },
+    {
+      "name": "dot-direct-same",
+      "sha256": "02cbf511a1003a4720807cc878c0d4c6558bea10703e6302b539a1338e8aeff2",
+      "commonEmphasis": "dot above",
+      "originalEmphasis": "dot above",
+      "editedEmphasis": "dot above"
+    },
+    {
+      "name": "dot-direct-off",
+      "sha256": "8b2136be0a8d9c07b08595f411038ef1415769f6991cfacb21f7e6eb19e2526b",
+      "commonEmphasis": "dot above",
+      "originalEmphasis": "none",
+      "editedEmphasis": "none"
+    },
+    {
+      "name": "circle-inherited",
+      "sha256": "129fb4f858c8fd07de1073fc38facb9021adcad00549ac026b5ab49f7b89666b",
+      "commonEmphasis": "circle above",
+      "originalEmphasis": "circle above",
+      "editedEmphasis": "none"
+    },
+    {
+      "name": "circle-child",
+      "sha256": "85e1eb00c59544d07f3b07e2758603d0ece616ec16bee0c33a1de237177faf2a",
+      "commonEmphasis": "circle above",
+      "originalEmphasis": "circle above",
+      "editedEmphasis": "none"
+    },
+    {
+      "name": "circle-direct-same",
+      "sha256": "3d9c39b3ee4961faeb7562cf8314d7efe0080fba8988501b7754a4da80fc1e41",
+      "commonEmphasis": "circle above",
+      "originalEmphasis": "circle above",
+      "editedEmphasis": "circle above"
+    },
+    {
+      "name": "circle-direct-off",
+      "sha256": "26867e7d9f4e6f4814a8a2673389cf1a3ba6c73e61e8bfb2fce462c33232cdf8",
+      "commonEmphasis": "circle above",
+      "originalEmphasis": "none",
+      "editedEmphasis": "none"
+    },
+    {
+      "name": "comma-inherited",
+      "sha256": "43185bfcd4c09f6aa96fe60c3ec33409437b6e7d155bce8aa3826d253520aa30",
+      "commonEmphasis": "accent above",
+      "originalEmphasis": "accent above",
+      "editedEmphasis": "none"
+    },
+    {
+      "name": "comma-child",
+      "sha256": "826e0aed6c9decb357cfc4c610d8328f7a942338781bd814af81d7ca6463f90d",
+      "commonEmphasis": "accent above",
+      "originalEmphasis": "accent above",
+      "editedEmphasis": "none"
+    },
+    {
+      "name": "comma-direct-same",
+      "sha256": "4e9b6d1bbe361188ec02751dbc0a7c59708f29834416cf1f667b3f5d48027ecc",
+      "commonEmphasis": "accent above",
+      "originalEmphasis": "accent above",
+      "editedEmphasis": "accent above"
+    },
+    {
+      "name": "comma-direct-off",
+      "sha256": "218b632c6a329aaebb7fedc417bacab27c3018c5e939bdb950cf19c8e7a0876a",
+      "commonEmphasis": "accent above",
+      "originalEmphasis": "none",
+      "editedEmphasis": "none"
+    },
+    {
+      "name": "underDot-inherited",
+      "sha256": "5a83a70261c541e31ab4ea360c75185d7213e2c51747cb2ea019f14d8c62ddd8",
+      "commonEmphasis": "dot below",
+      "originalEmphasis": "dot below",
+      "editedEmphasis": "none"
+    },
+    {
+      "name": "underDot-child",
+      "sha256": "dc6b19e9134ed5049af375a815965547580b7261d682bbc67e73298cc94562f3",
+      "commonEmphasis": "dot below",
+      "originalEmphasis": "dot below",
+      "editedEmphasis": "none"
+    },
+    {
+      "name": "underDot-direct-same",
+      "sha256": "993bcc25656a6551415d82d78373555802beeae1724965a9adf8ec8aef35d1cc",
+      "commonEmphasis": "dot below",
+      "originalEmphasis": "dot below",
+      "editedEmphasis": "dot below"
+    },
+    {
+      "name": "underDot-direct-off",
+      "sha256": "59d5fcfd7d1937c5b227f2668886722da4b8e95a7453823855e701945c241241",
+      "commonEmphasis": "dot below",
+      "originalEmphasis": "none",
+      "editedEmphasis": "none"
+    }
+  ]
+}

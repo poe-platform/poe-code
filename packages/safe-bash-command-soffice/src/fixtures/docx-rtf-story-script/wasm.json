@@ -1,0 +1,221 @@
+{
+  "reference": "LibreOffice WASM 24.8.8, @matbee/libreoffice-converter 2.7.2; supplied property-only repairs match full-page reference pixels at 144 DPI. Baseline/reset cases preserve previous command output, not full reference parity.",
+  "cases": [
+    {
+      "name": "editable-story-script-superscript-body-on",
+      "story": "body",
+      "property": "superscript",
+      "mode": "on",
+      "sha256": "7cdcd36fdf537ad0eebbe8d05db6c238e437a757da14dcdc6669966cfcc4bb3a",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\super\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "expectedSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Header}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\super\\f1\\fs36 Mixed Case}{\\cf1\\kerning0\\f1\\fs36  Normal}}\\par}\n}\n"
+    },
+    {
+      "name": "editable-story-script-superscript-body-off",
+      "story": "body",
+      "property": "superscript",
+      "mode": "off",
+      "sha256": "e3de2ab0ced21c143d45f2be123a4bf3be56a336c6671d244330636ecebf1ba4",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "expectedSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Header}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Mixed Case}{\\cf1\\kerning0\\f1\\fs36  Normal}}\\par}\n}\n"
+    },
+    {
+      "name": "editable-story-script-superscript-body-inherited",
+      "story": "body",
+      "property": "superscript",
+      "mode": "inherited",
+      "sha256": "28f42b726894afc36e796fa68df23f53472bc0f9c96f5bfb4816f112a867e6ac",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\super\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "expectedSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Header}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\super\\f1\\fs36 Mixed Case}{\\cf1\\kerning0\\f1\\fs36  Normal}}\\par}\n}\n"
+    },
+    {
+      "name": "editable-story-script-superscript-body-inherited-reset",
+      "story": "body",
+      "property": "superscript",
+      "mode": "inherited-reset",
+      "sha256": "9351f4e2f116b44e20deef7aa1b16acd98bc8e8e113592b6d4597507c6df6162",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\super\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "expectedSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Header}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Mixed Case}{\\cf1\\kerning0\\f1\\fs36  Normal}}\\par}\n}\n"
+    },
+    {
+      "name": "editable-story-script-superscript-header-on",
+      "story": "header",
+      "property": "superscript",
+      "mode": "on",
+      "sha256": "418fee2b7fb285e573f7e84838e11f6c3998a0cfa720a1e6a93fcef6eed69b7a",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\super\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "expectedSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36\\super Mixed Case}{\\plain\\kerning0\\cf1\\f1\\fs36  Normal}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n"
+    },
+    {
+      "name": "editable-story-script-superscript-header-off",
+      "story": "header",
+      "property": "superscript",
+      "mode": "off",
+      "sha256": "a050bb9a95a0d58bf49468e73f2c949d30c8b22e75c1997b2a165336b0ce6ea8",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "expectedSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Mixed Case Normal}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n"
+    },
+    {
+      "name": "editable-story-script-superscript-header-inherited",
+      "story": "header",
+      "property": "superscript",
+      "mode": "inherited",
+      "sha256": "6df0d6920c09f9a5ae946754a913137df024688b7147a1a1a4529ad8ff046f51",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\super\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "expectedSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36\\super Mixed Case}{\\plain\\kerning0\\cf1\\f1\\fs36  Normal}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n"
+    },
+    {
+      "name": "editable-story-script-superscript-header-inherited-reset",
+      "story": "header",
+      "property": "superscript",
+      "mode": "inherited-reset",
+      "sha256": "d874e5057a74a73e8bef29cfa8a1c03024ff10098262f21b1818fee73d381f5b",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\super\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "expectedSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Mixed Case Normal}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n"
+    },
+    {
+      "name": "editable-story-script-superscript-footer-on",
+      "story": "footer",
+      "property": "superscript",
+      "mode": "on",
+      "sha256": "384184b2a97345062a8ef95a26043f24f4cd0c0a322480f02bad110b93b6b713",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\super\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "expectedSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\footery360{\\footer \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36\\super Mixed Case}{\\plain\\kerning0\\cf1\\f1\\fs36  Normal}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n"
+    },
+    {
+      "name": "editable-story-script-superscript-footer-off",
+      "story": "footer",
+      "property": "superscript",
+      "mode": "off",
+      "sha256": "15ea6c4fcf17d10f4f1cdf18539e32264b722ba2caab435af41511bea0c1f718",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "expectedSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\footery360{\\footer \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Mixed Case Normal}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n"
+    },
+    {
+      "name": "editable-story-script-superscript-footer-inherited",
+      "story": "footer",
+      "property": "superscript",
+      "mode": "inherited",
+      "sha256": "bda89b519d45861aaddf9c2754ec53619fff5d5f728c207c8890aeab9f65d4ce",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\super\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "expectedSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\footery360{\\footer \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36\\super Mixed Case}{\\plain\\kerning0\\cf1\\f1\\fs36  Normal}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n"
+    },
+    {
+      "name": "editable-story-script-superscript-footer-inherited-reset",
+      "story": "footer",
+      "property": "superscript",
+      "mode": "inherited-reset",
+      "sha256": "7c3c2214bd8cd00100c3f0ba54b7953b29ad9ce32d5df5c00665f3453bb674cf",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\super\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "expectedSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\footery360{\\footer \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Mixed Case Normal}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n"
+    },
+    {
+      "name": "editable-story-script-subscript-body-on",
+      "story": "body",
+      "property": "subscript",
+      "mode": "on",
+      "sha256": "8fce17ac5a026419cc275c38c0e083fafdb84e338e3c10b098b635da51525f01",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\sub\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "expectedSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Header}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\sub\\f1\\fs36 Mixed Case}{\\cf1\\kerning0\\f1\\fs36  Normal}}\\par}\n}\n"
+    },
+    {
+      "name": "editable-story-script-subscript-body-off",
+      "story": "body",
+      "property": "subscript",
+      "mode": "off",
+      "sha256": "e3de2ab0ced21c143d45f2be123a4bf3be56a336c6671d244330636ecebf1ba4",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "expectedSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Header}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Mixed Case}{\\cf1\\kerning0\\f1\\fs36  Normal}}\\par}\n}\n"
+    },
+    {
+      "name": "editable-story-script-subscript-body-inherited",
+      "story": "body",
+      "property": "subscript",
+      "mode": "inherited",
+      "sha256": "8f4ccc22511298e58f6c4f2169abbad2c41e8a024d55dbed6e8601229273773c",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\sub\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "expectedSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Header}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\sub\\f1\\fs36 Mixed Case}{\\cf1\\kerning0\\f1\\fs36  Normal}}\\par}\n}\n"
+    },
+    {
+      "name": "editable-story-script-subscript-body-inherited-reset",
+      "story": "body",
+      "property": "subscript",
+      "mode": "inherited-reset",
+      "sha256": "e9b459e6fe69653bc4ef49c374a89a59105c59f412e5142fcef25f0b0265a36d",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\sub\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "expectedSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Header}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Mixed Case}{\\cf1\\kerning0\\f1\\fs36  Normal}}\\par}\n}\n"
+    },
+    {
+      "name": "editable-story-script-subscript-header-on",
+      "story": "header",
+      "property": "subscript",
+      "mode": "on",
+      "sha256": "8268acb26c7da69f49ef6fb3c9353ced7ca1042ac80a6f3297f341ddcd1810ed",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\sub\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "expectedSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36\\sub Mixed Case}{\\plain\\kerning0\\cf1\\f1\\fs36  Normal}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n"
+    },
+    {
+      "name": "editable-story-script-subscript-header-off",
+      "story": "header",
+      "property": "subscript",
+      "mode": "off",
+      "sha256": "a050bb9a95a0d58bf49468e73f2c949d30c8b22e75c1997b2a165336b0ce6ea8",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "expectedSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Mixed Case Normal}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n"
+    },
+    {
+      "name": "editable-story-script-subscript-header-inherited",
+      "story": "header",
+      "property": "subscript",
+      "mode": "inherited",
+      "sha256": "de1474d58e607baf9c6631a2b9ae62b62f215ab0541c75ba082760707f88cbb0",
+      "referenceRun": "{\\rtlch\\af7 \\ltrch\\hich\\af5\\loch\\cs15\\loch\\sub\\cf17\\fs36\\f5\\dbch\\af7\\loch\nMixed Case}",
+      "expectedSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36\\sub Mixed Case}{\\plain\\kerning0\\cf1\\f1\\fs36  Normal}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n"
+    },
+    {
+      "name": "editable-story-script-subscript-header-inherited-reset",
+      "story": "header",
+      "property": "subscript",
+      "mode": "inherited-reset",
+      "sha256": "7c1b98921b39562d7105579d285bdc997e123686ca59fcbc2be901b3fe3f0b67",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\sub\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "expectedSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\headery360{\\header \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Mixed Case Normal}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n"
+    },
+    {
+      "name": "editable-story-script-subscript-footer-on",
+      "story": "footer",
+      "property": "subscript",
+      "mode": "on",
+      "sha256": "1f1456e44e5395057a28329c90a0c8947cfe542adddc38bcfbe4185f11f3a625",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\sub\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "expectedSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\footery360{\\footer \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36\\sub Mixed Case}{\\plain\\kerning0\\cf1\\f1\\fs36  Normal}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n"
+    },
+    {
+      "name": "editable-story-script-subscript-footer-off",
+      "story": "footer",
+      "property": "subscript",
+      "mode": "off",
+      "sha256": "9f3e406ac342e382d5034c894ea7d4458570d0d8de932cce49e9e3ea34eaa00c",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "expectedSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\footery360{\\footer \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Mixed Case Normal}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n"
+    },
+    {
+      "name": "editable-story-script-subscript-footer-inherited",
+      "story": "footer",
+      "property": "subscript",
+      "mode": "inherited",
+      "sha256": "e4396f1424bb7d00d2973e25f8b54a28e66696e6eed5ff9513a88b1a258b1a8b",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\sub\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "expectedSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\footery360{\\footer \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36\\sub Mixed Case}{\\plain\\kerning0\\cf1\\f1\\fs36  Normal}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n"
+    },
+    {
+      "name": "editable-story-script-subscript-footer-inherited-reset",
+      "story": "footer",
+      "property": "subscript",
+      "mode": "inherited-reset",
+      "sha256": "d7865ba7d7232d52cdd550a948264b579e1203cb7935fdf018358c3946167530",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\sub\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}",
+      "expectedSection": "\\sectd\\pgwsxn12240\\pghsxn15840\\marglsxn1080\\margrsxn1080\\margtsxn3600\\margbsxn3600\n\\footery360{\\footer \\pard\\plain \\pard\\plain\\s2\\ql\\sb0\\sa0\\sl240\\slmult1 {\\plain\\kerning0\\cf1\\f1\\fs36 Mixed Case Normal}{\\plain\\kerning0\\cf0 \\par\n}}\n{\\pard\\plain\\kerning0\\s1\\ql\\sb0\\sa0\\sl240\\slmult1\\fs20 {\\plain\\kerning0 {\\cf1\\kerning0\\f1\\fs36 Body}}\\par}\n}\n"
+    }
+  ]
+}

@@ -625,10 +625,12 @@ export function processAudio(
         const values = effectArgs();
         const attachedDb = values[0]?.toLowerCase().endsWith("db");
         const separateDb = values.length === 2 && values[1]!.toLowerCase() === "db";
+        const power = values.length === 2 && values[1] === "power";
         const amount = numeric(attachedDb ? values[0]!.slice(0, -2) : values[0], "vol gain");
-        if (values.length !== 1 && !(separateDb && !attachedDb))
-          throw new Error("vol accepts an amplitude gain or a gain in dB; other forms are unsupported");
-        const gain = attachedDb || separateDb ? 10 ** (amount / 20) : amount;
+        if (values.length !== 1 && !((separateDb || power) && !attachedDb))
+          throw new Error("vol accepts an amplitude gain, a gain in dB, or a signed power ratio; other forms are unsupported");
+        const gain = power ? Math.sign(amount) * Math.sqrt(Math.abs(amount))
+          : attachedDb || separateDb ? 10 ** (amount / 20) : amount;
         if (!Number.isFinite(gain)) throw new Error("vol gain is out of range");
         // The effect traversal is charged above before allocating these channels.
         pcm = {

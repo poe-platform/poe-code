@@ -1,6 +1,5 @@
 import { pathBytes } from "./paths.js";
-import { base64Text } from "safe-bash-byte-engine";
-import { bytesFrom, concatBytes } from "safe-bash-byte-engine";
+import { bytesFrom, concatBytes, latin1Text } from "safe-bash-byte-engine";
 import type { Match } from "./matcher.js";
 import { SearchError, type Arguments } from "./options.js";
 import { Limits, type Line } from "./shared.js";
@@ -15,7 +14,7 @@ export interface Stats { elapsed: ReturnType<typeof elapsed>; searches: number; 
 export const stats = (): Stats => ({ elapsed: elapsed(0), searches: 0, searches_with_match: 0, bytes_searched: 0, bytes_printed: 0, matched_lines: 0, matches: 0 });
 export function data(bytes: Uint8Array): { text: string } | { bytes: string } {
   try { return { text: new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes) }; }
-  catch { return { bytes: base64Text(bytesFrom(bytes)) }; }
+  catch { return { bytes: btoa(latin1Text(bytes)) }; }
 }
 
 export class Printer {

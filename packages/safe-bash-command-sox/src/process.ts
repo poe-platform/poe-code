@@ -3,7 +3,7 @@ import { bendAudio } from "./bend.js";
 import { spectrogram } from "./spectrogram.js";
 import { chorusAudio } from "./chorus.js";
 import { sincAudio } from "./sinc.js";
-import { reduceSilentNoise } from "./noisered.js";
+import { reduceNoise } from "./noisered.js";
 import { noiseProfile } from "./noiseprof.js";
 import { flangerAudio } from "./flanger.js";
 import { echosAudio } from "./echos.js";
@@ -379,7 +379,7 @@ export function processAudio(
         const profile = options.noiseProfiles?.get(values[0] ?? "-");
         if (!profile) throw new Error("Missing noisered profile");
         checkWavOutput(Math.max(0, frames() - 1024) * pcm.channels.length, pcm.channels.length, outputBytes);
-        pcm = reduceSilentNoise(pcm, profile, bound, charge, options.signal, memory);
+        pcm = reduceNoise(pcm, profile, amount, bound, charge, options.signal, memory);
       } else if (effect === "spectrogram") {
         if (profiles.length >= (limits.maxFiles ?? 64)) throw new Error("Output file limit exceeded");
         const image = spectrogram(pcm, effectArgs(), bound, charge,

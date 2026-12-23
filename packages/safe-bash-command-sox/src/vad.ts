@@ -1,6 +1,6 @@
 import type { PcmAudio } from "@poe-code/audio-ast";
 import { AudioMemory } from "./memory.js";
-import { vadTransform } from "./vad-spectrum.js";
+import { transformSpectrum } from "./spectrum.js";
 
 export function vadAudio(
   pcm: PcmAudio,
@@ -86,7 +86,7 @@ export function vadAudio(
           if (i % 1024 === 0) { signal?.throwIfAborted(); charge(0); }
           real[i] = history[index]! * window[i]!;
         }
-        vadTransform(real, imaginary, transform, charge, signal);
+        transformSpectrum(real, imaginary, transform, charge, signal);
         const multiplier = boot >= 0 ? boot / (1 + boot) : smooth;
         for (let i = spectrumStart; i < spectrumEnd; i++) {
           if (i % 1024 === 0) { signal?.throwIfAborted(); charge(0); }
@@ -100,7 +100,7 @@ export function vadAudio(
         }
         real.fill(0, 0, spectrumStart);
         real.fill(0, spectrumEnd, transform / 2);
-        vadTransform(real, imaginary, transform / 2, charge, signal);
+        transformSpectrum(real, imaginary, transform / 2, charge, signal);
         let energy = 0;
         for (let i = cepstrumStart; i < cepstrumEnd; i++)
           energy += real[i]! ** 2 + imaginary[i]! ** 2;

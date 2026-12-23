@@ -91,8 +91,8 @@ it.each([
   { args: ["noisered", "profile.txt"], text: "Channel 0: 0\n", samples: new Float64Array(1280), error: "profile" },
   { args: ["noisered", "profile.txt"], text: profile.replace("Channel 0", "Channel 1"), samples: new Float64Array(1280), error: "profile" },
   { args: ["noisered", "profile.txt"], text: profile.replace("0.000000", "NaN"), samples: new Float64Array(1280), error: "profile" },
-  { args: ["noisered", "profile.txt"], text: profile + profile, samples: new Float64Array(1280), error: "profile" },
-  { args: ["noisered", "profile.txt"], text: profile, samples: Float64Array.of(.25), error: "silent mono" }
+  { args: ["noisered", "profile.txt"], text: profile.replace("0.000000", "1e39"), samples: new Float64Array(1280), error: "profile" },
+  { args: ["noisered", "profile.txt"], text: profile + profile, samples: new Float64Array(1280), error: "profile" }
 ])("rejects unsupported input without side effects: $error", async ({ args, text, samples, error }) => {
   const result = await run(args, {}, samples, text);
   expect(result.exitCode).toBe(1);
@@ -101,21 +101,21 @@ it.each([
 });
 
 it.each(["samples", "work"])("rejects %s admission before profile or output allocation", async (limit) => {
-  const { reduceSilentNoise } = await import("./noisered.js");
+  const { reduceNoise } = await import("./noisered.js");
   const pcm = { sampleRate: 8000, channels: [new Float64Array(1280)] };
   const bytes = new TextEncoder().encode(profile);
   const decode = vi.spyOn(TextDecoder.prototype, "decode");
   const allocate = vi.spyOn(globalThis, "Float64Array");
   const reason = new Error(`${limit} limit`);
   const reject = () => { throw reason; };
-  expect(() => reduceSilentNoise(pcm, bytes, limit === "samples" ? reject : () => {},
+  expect(() => reduceNoise(pcm, bytes, .5, limit === "samples" ? reject : () => {},
     limit === "work" ? reject : () => {})).toThrow(reason);
   expect(decode).not.toHaveBeenCalled();
   expect(allocate).not.toHaveBeenCalled();
 });
 
 it.each([2, 7])("checks cancellation between bounded profile/audio blocks at check %i", async (cancelAt) => {
-  const { reduceSilentNoise } = await import("./noisered.js");
+  const { reduceNoise } = await import("./noisered.js");
   const pcm = { sampleRate: 8000, channels: [new Float64Array(1280)] };
   const bytes = new TextEncoder().encode(profile);
   const controller = new AbortController();
@@ -127,13 +127,13 @@ it.each([2, 7])("checks cancellation between bounded profile/audio blocks at che
     checkAbort();
   });
   const allocate = vi.spyOn(globalThis, "Float64Array");
-  expect(() => reduceSilentNoise(pcm, bytes, () => {}, () => {}, controller.signal)).toThrow(reason);
+  expect(() => reduceNoise(pcm, bytes, .5, () => {}, () => {}, controller.signal)).toThrow(reason);
   expect(checks).toBe(cancelAt);
   expect(allocate).not.toHaveBeenCalled();
 });
 
 it("rejects multichannel audio instead of claiming multichannel drain parity", async () => {
-  const { reduceSilentNoise } = await import("./noisered.js");
-  expect(() => reduceSilentNoise({ sampleRate: 8000, channels: [Float64Array.of(0), Float64Array.of(0)] },
-    new TextEncoder().encode(profile), () => {}, () => {})).toThrow("silent mono");
+  const { reduceNoise } = await import("./noisered.js");
+  expect(() => reduceNoise({ sampleRate: 8000, channels: [Float64Array.of(0), Float64Array.of(0)] },
+    new TextEncoder().encode(profile), .5, () => {}, () => {})).toThrow("mono");
 });

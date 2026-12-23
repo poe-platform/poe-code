@@ -60,7 +60,7 @@ export type RtfTextStep =
   | { readonly kind: "page-break" }
   | { readonly kind: "page-number-start"; readonly value: number }
   | { readonly kind: "default-tab-stop"; readonly value: number }
-  | { readonly kind: "page-size"; readonly value: { width: number; height: number; orientation: "portrait" | "landscape" } }
+  | { readonly kind: "page-size"; readonly value: { width: number; height: number; orientation: "portrait" | "landscape"; columnCount: number } }
   | { readonly kind: "row-start" | "cell-end" | "row-end" }
   | { readonly kind: "cell-edge"; readonly value: number }
   | { readonly kind: "header" | "footer"; readonly active: boolean }
@@ -142,7 +142,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   let formFieldDepth = 0, formFieldType = -1, formFieldResult = 0;
   let inRow = false;
   let storyKind: "header" | "footer" = "header";
-  let width = 612, height = 792, landscape = false;
+  let width = 612, height = 792, landscape = false, columnCount = 1;
   // PAPERW/PAPERH update both lifetimes; PGWSXN/PGHSXN last until SECTD.
   let defaultWidth = width, defaultHeight = height, defaultLandscape = landscape;
   const defaultMargins = {left: 72, right: 72, top: 72, bottom: 72};
@@ -1240,15 +1240,16 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           else if (word === "sect" && !storyDepth && !noteDepth && !resultDepth) {
             // A section closes its body paragraph, but an existing PAR already did so.
             if (!paragraphStart) yield* text("\n", undefined, true);
-            yield {kind: "page-size", value: {width, height, orientation: landscape ? "landscape" : "portrait"}};
+            yield {kind: "page-size", value: {width, height, orientation: landscape ? "landscape" : "portrait", columnCount}};
             yield {kind: "section-end"};
             pendingSection = true;
           }
           else if (word === "sectd") {
-            width = defaultWidth; height = defaultHeight; landscape = defaultLandscape; sectionType = "nextPage";
+            width = defaultWidth; height = defaultHeight; landscape = defaultLandscape; columnCount = 1; sectionType = "nextPage";
             for (const side of ["left", "right", "top", "bottom"] as const)
               yield {kind: "margin", side, value: defaultMargins[side]};
           }
+          else if (word === "cols" && hasParameter) columnCount = Math.max(1, parameter);
           else if (word === "sbkpage") sectionType = "nextPage";
           else if (word === "sbkodd") sectionType = "oddPage";
           else if (word === "sbkeven") sectionType = "evenPage";
@@ -1290,7 +1291,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   if (pending) yield pending;
   if (defaultTabStop !== undefined) yield {kind: "default-tab-stop", value: 0};
   // The final section keeps its authored axes, including in landscape.
-  yield {kind: "page-size", value: {width, height, orientation: landscape ? "landscape" : "portrait"}};
+  yield {kind: "page-size", value: {width, height, orientation: landscape ? "landscape" : "portrait", columnCount}};
 }
 
 /** Bookmark-text REF only; page, number and other switches remain opaque. */

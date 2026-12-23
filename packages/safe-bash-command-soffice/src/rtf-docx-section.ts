@@ -10,5 +10,6 @@ export function rtfDocxSection(pageSize: DocxPageSize | undefined, stories: Docx
   const size = width !== 12240 || height !== 15840 || orientation ? `<w:pgSz w:w="${width}" w:h="${height}"${orientation}/>` : "";
   const margins = pageSize.margins;
   const margin = margins && (references || margins.left !== 72 || margins.right !== 72 || margins.top !== 72 || margins.bottom !== 72) ? `<w:pgMar w:left="${Math.round(margins.left * 20)}" w:right="${Math.round(margins.right * 20)}" w:top="${Math.round(margins.top * 20)}" w:bottom="${Math.round(margins.bottom * 20)}"${stories?.header.length ? ` w:header="${Math.round(stories.margins.header * 20)}"` : ""}${stories?.footer.length ? ` w:footer="${Math.round(stories.margins.footer * 20)}"` : ""}/>` : "";
-  return nextPage || size || margin || references ? `<w:sectPr>${references}${nextPage ? '<w:type w:val="nextPage"/>' : ""}${size}${margin}</w:sectPr>` : "";
+  const columns = (pageSize.columnCount ?? 1) > 1 ? `<w:cols w:num="${pageSize.columnCount}" w:space="720"/>` : "";
+  return nextPage || size || margin || columns || references ? `<w:sectPr>${references}${nextPage ? '<w:type w:val="nextPage"/>' : ""}${size}${margin}${columns}</w:sectPr>` : "";
 }

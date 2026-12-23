@@ -111,9 +111,10 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   const paragraphLists = new Map<XmlElement, NonNullable<DocBlock["list"]>>();
   const listStyles = new Map<number, string>();
   const sectionPages = new Map<string, NonNullable<DocBlock["pageSize"]>>(), sectionParagraphs = new Map<XmlElement, string>();
+  const columnSections = new Map<XmlElement, NonNullable<DocBlock["pageSize"]>>(), sectionColumnCounts = new Set<number>();
   const pageBreaks = new Set<XmlElement>(), bodyParts: (XmlElement | boolean)[] = [];
   let blankPageStyle: string | undefined;
-  if (blocks.some(block => block.kind === "pageBreak" || block.kind === "pageBreakBefore" || block.list || block.outline || block.bookmarks?.length || block.paragraphStyle)) {
+  if (blocks.some(block => block.kind === "pageBreak" || block.kind === "pageBreakBefore" || block.list || block.outline || block.bookmarks?.length || block.paragraphStyle || (block.pageSize?.columnCount ?? 1) > 1)) {
     let index = 0, pendingBreak = false, pendingSection: string | undefined;
     for (const [blockIndex, block] of blocks.entries()) {
       signal.throwIfAborted();
@@ -129,6 +130,10 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
         else {
           const node = body.children[index++];
           if (!node) throw new Error("RTF ODT page-break paragraph mismatch");
+          if (block.pageSize) {
+            columnSections.set(node, block.pageSize);
+            if ((block.pageSize.columnCount ?? 1) > 1) sectionColumnCounts.add(block.pageSize.columnCount!);
+          }
           let paragraph = node;
           while (paragraph.name === "text:section" && paragraph.children.length === 1) paragraph = paragraph.children[0]!;
           if (pendingSection) {sectionParagraphs.set(paragraph, pendingSection); pendingSection = undefined;}
@@ -678,8 +683,18 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   if (bodyParts.length) {
     let content = "", active = 0, depth = 0, serial = 0;
     const previous = new Map<number, number>();
+    let section: DocBlock["pageSize"], columnSection = false, columnSerial = 0;
     for (const part of bodyParts) {
       signal.throwIfAborted();
+      const nextSection = typeof part === "boolean" ? section : columnSections.get(part);
+      if (section !== nextSection) {
+        while (depth > 0) {content += "</text:list-item></text:list>"; depth--;}
+        active = 0;
+        if (columnSection) content += "</text:section>";
+        section = nextSection;
+        columnSection = (section?.columnCount ?? 1) > 1;
+        if (columnSection) content += `<text:section text:name="RtfColumns${++columnSerial}" text:style-name="RtfColumns${section!.columnCount}">`;
+      }
       const list = typeof part === "boolean" ? undefined : paragraphLists.get(part);
       const targetDepth = list?.id === active ? list.level + 1 : 0;
       while (depth > targetDepth) {content += "</text:list-item></text:list>"; depth--;}
@@ -696,6 +711,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
       content += typeof part === "boolean" ? part ? `<text:p text:style-name="${blankPageStyle}"/>` : "<text:p/>" : serialize(part);
     }
     while (depth--) content += "</text:list-item></text:list>";
+    if (columnSection) content += "</text:section>";
     replacements.set(body, tag(body, content));
   }
   const width = pageSize && docxPageDimension(String(Math.round(pageSize.width * 20)), 612);
@@ -704,7 +720,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
   const orientation = pageSize?.orientation === "landscape" ? ' style:print-orientation="landscape"' : "";
   const margins = pageSize?.margins;
   const margined = margins !== undefined && (["left", "right", "top", "bottom"] as const).some(side => Math.round(margins[side] * 2540 / 72) !== 2000);
-  const formatted = sequences.size || bookmarkParagraphs.size || outlineLevels.size || listStyles.size || notes.length || rubyStyles.size || formText || checkbox || dropdowns || bibliography || families.size || sizes.size || colors.size || highlights.size || kerning.size || doubleUnderline || wordUnderline || waveUnderline || doubleStrike || paragraphFormats.size || textFormats.size || tableFormats.size || plainLink;
+  const formatted = sectionColumnCounts.size || sequences.size || bookmarkParagraphs.size || outlineLevels.size || listStyles.size || notes.length || rubyStyles.size || formText || checkbox || dropdowns || bibliography || families.size || sizes.size || colors.size || highlights.size || kerning.size || doubleUnderline || wordUnderline || waveUnderline || doubleStrike || paragraphFormats.size || textFormats.size || tableFormats.size || plainLink;
   const tabbed = elements.some(node => node.name === "text:tab");
   const tabDistance = tabbed || defaultTabStop !== undefined;
   const storyXml = {header: "", footer: ""}, storyStyles = new Map<string, string>();
@@ -727,7 +743,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
     if ([...textFormats.keys()].some(properties => properties.includes("loext:border")) && !root.attributes.some(attribute => attribute.name === "xmlns:loext"))
       root = {...root, attributes: [...root.attributes, {name: "xmlns:loext", localName: "loext", namespace: "http://www.w3.org/2000/xmlns/", value: "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"}]};
     if (sequences.size) root = {...root, attributes: [...root.attributes, {name: "xmlns:ooow", localName: "ooow", namespace: "http://www.w3.org/2000/xmlns/", value: "http://openoffice.org/2004/writer"}]};
-    replacements.set(automatic, tag(automatic, [...characterFormats.values()].map(({name, parent, weight}) => `<style:style style:name="${name}" style:family="text" style:parent-style-name="${parent}"><style:text-properties fo:font-weight="${weight}"/></style:style>`).join("") + [...listStyles.values()].join("") + automatic.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + [...rubyStyles].map(([alignment, name]) => `<style:style style:name="${name}" style:family="ruby"><style:ruby-properties style:ruby-align="${alignment}" style:ruby-position="above"/></style:style>`).join("") + [...families].map(([family, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-family="${escape(family)}"/></style:style>`).join("") + [...sizes].map(([size, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-size="${escape(size)}"/></style:style>`).join("") + [...colors].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties ${color === "auto" ? 'style:use-window-font-color="true"' : `fo:color="${escape(color)}"`}/></style:style>`).join("") + [...highlights].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:background-color="${escape(color)}"/></style:style>`).join("") + [...kerning].map(([value, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties style:letter-kerning="${escape(value)}"/></style:style>`).join("") + (doubleUnderline ? `<style:style style:name="${doubleUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-type="double"/></style:style>` : "") + (wordUnderline ? `<style:style style:name="${wordUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-mode="skip-white-space"/></style:style>` : "") + (waveUnderline ? `<style:style style:name="${waveUnderline}" style:family="text"><style:text-properties style:text-underline-style="wave"/></style:style>` : "") + (doubleStrike ? `<style:style style:name="${doubleStrike}" style:family="text"><style:text-properties style:text-line-through-style="solid" style:text-line-through-type="double"/></style:style>` : "") + [...paragraphFormats.values()].map(({properties, name, parent, master}) => `<style:style style:name="${name}" style:family="paragraph"${master ? ` style:master-page-name="${master}"` : ""}${parent ? ` style:parent-style-name="${parent}"` : ""}>${properties}</style:style>`).join("") + [...textFormats].map(([properties, name]) => `<style:style style:name="${name}" style:family="text">${properties}</style:style>`).join("") + [...tableFormats].map(([width, name]) => `<style:style style:name="${name}" style:family="table"><style:table-properties style:width="${width}pt" table:align="left"/></style:style>`).join("") + [...columnFormats].map(([width, name]) => `<style:style style:name="${name}" style:family="table-column"><style:table-column-properties style:column-width="${width}pt"/></style:style>`).join("")));
+    replacements.set(automatic, tag(automatic, [...sectionColumnCounts].map(count => `<style:style style:name="RtfColumns${count}" style:family="section"><style:section-properties text:dont-balance-text-columns="true"><style:columns fo:column-count="${count}" fo:column-gap="36pt"/></style:section-properties></style:style>`).join("") + [...characterFormats.values()].map(({name, parent, weight}) => `<style:style style:name="${name}" style:family="text" style:parent-style-name="${parent}"><style:text-properties fo:font-weight="${weight}"/></style:style>`).join("") + [...listStyles.values()].join("") + automatic.content.map(child => child.kind === "element" ? serialize(child) : child.kind === "text" ? escape(child.text) : "").join("") + [...rubyStyles].map(([alignment, name]) => `<style:style style:name="${name}" style:family="ruby"><style:ruby-properties style:ruby-align="${alignment}" style:ruby-position="above"/></style:style>`).join("") + [...families].map(([family, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-family="${escape(family)}"/></style:style>`).join("") + [...sizes].map(([size, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:font-size="${escape(size)}"/></style:style>`).join("") + [...colors].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties ${color === "auto" ? 'style:use-window-font-color="true"' : `fo:color="${escape(color)}"`}/></style:style>`).join("") + [...highlights].map(([color, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties fo:background-color="${escape(color)}"/></style:style>`).join("") + [...kerning].map(([value, name]) => `<style:style style:name="${name}" style:family="text"><style:text-properties style:letter-kerning="${escape(value)}"/></style:style>`).join("") + (doubleUnderline ? `<style:style style:name="${doubleUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-type="double"/></style:style>` : "") + (wordUnderline ? `<style:style style:name="${wordUnderline}" style:family="text"><style:text-properties style:text-underline-style="solid" style:text-underline-mode="skip-white-space"/></style:style>` : "") + (waveUnderline ? `<style:style style:name="${waveUnderline}" style:family="text"><style:text-properties style:text-underline-style="wave"/></style:style>` : "") + (doubleStrike ? `<style:style style:name="${doubleStrike}" style:family="text"><style:text-properties style:text-line-through-style="solid" style:text-line-through-type="double"/></style:style>` : "") + [...paragraphFormats.values()].map(({properties, name, parent, master}) => `<style:style style:name="${name}" style:family="paragraph"${master ? ` style:master-page-name="${master}"` : ""}${parent ? ` style:parent-style-name="${parent}"` : ""}>${properties}</style:style>`).join("") + [...textFormats].map(([properties, name]) => `<style:style style:name="${name}" style:family="text">${properties}</style:style>`).join("") + [...tableFormats].map(([width, name]) => `<style:style style:name="${name}" style:family="table"><style:table-properties style:width="${width}pt" table:align="left"/></style:style>`).join("") + [...columnFormats].map(([width, name]) => `<style:style style:name="${name}" style:family="table-column"><style:table-column-properties style:column-width="${width}pt"/></style:style>`).join("")));
     parts.set("content.xml", new TextEncoder().encode(`<?xml version="1.0" encoding="UTF-8"?>${serialize(root)}`));
   }
   if (sectionPages.size || sized || orientation || margined || tabDistance || header || footer || plainLink || rubyTextStyles.size || endnotes || namedStyles.length) {

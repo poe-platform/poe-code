@@ -172,14 +172,15 @@ export class RetainedRtfText {
     const bookmarkNames = new RetainedSpans(storage, signal), bookmarkPoints = new RetainedSpans(storage, signal);
     let firstBookmarkName = 0, firstBookmarkPoint = 0;
     const firstPage = this.page, firstBlock = this.count;
-    let sectionBlock = firstBlock, pageOrientation = 0n, sectionParity = 0n;
+    let sectionBlock = firstBlock, pageOrientation = 0n, sectionParity = 0n, sectionColumns = 1;
     const saveSection = async () => {
-      const at = BigInt(sectionBlock * 5);
+      const at = BigInt(sectionBlock * 6);
       await this.pageSizes.set(at, BigInt(Math.round(pageWidth * 20)));
       await this.pageSizes.set(at + 1n, BigInt(Math.round(pageHeight * 20)));
       await this.pageSizes.set(at + 2n, pageOrientation);
       await this.pageSizes.set(at + 3n, sectionParity);
       await this.pageSizes.set(at + 4n, BigInt(firstBlock));
+      await this.pageSizes.set(at + 5n, BigInt(sectionColumns));
       for (const [index, side] of (["left", "right", "top", "bottom", "header", "footer"] as const).entries())
         await this.margins.set(BigInt(sectionBlock * 7 + index), BigInt(Math.round(margins[side] * 20)));
     };
@@ -640,6 +641,7 @@ export class RetainedRtfText {
       else if (step.kind === "page-size") {
         pageWidth = step.value.width; pageHeight = step.value.height;
         pageOrientation = step.value.orientation === "landscape" ? 1n : 0n;
+        sectionColumns = step.value.columnCount;
         next = steps.next();
       }
       else if (step.kind === "color-read") {
@@ -894,11 +896,12 @@ export class RetainedRtfText {
     return {id: Number(id), level: Number(await this.lists.get(row + 1n)), number: Number(await this.lists.get(row + 2n)), levels: JSON.parse(json + decoder.decode())};
   }
   async sectionStories(index: number): Promise<DocxStories<never>> {
-    index = Number(await this.pageSizes.get(BigInt(index * 5 + 4)) ?? BigInt(index));
+    const columnCount = Number(await this.pageSizes.get(BigInt(index * 6 + 5)) ?? 1n);
+    index = Number(await this.pageSizes.get(BigInt(index * 6 + 4)) ?? BigInt(index));
     const size = Number(await this.storySections.get(BigInt(index * 2 + 1)));
-    if (!size) return this.stories;
     const position = Number(await this.storySections.get(BigInt(index * 2)));
-    return JSON.parse(new TextDecoder().decode(await this.storage.read(position, size)));
+    const stories = size ? JSON.parse(new TextDecoder().decode(await this.storage.read(position, size))) : this.stories;
+    return {...stories, ...(columnCount > 1 ? {columnCount, columnGap: 36} : {})};
   }
   async endnoteSeparator(snapshot: RetainedTextSnapshot, index: number): Promise<number | undefined> {
     return await this.endnoteBlocks.get(BigInt(snapshot.firstBlock + index)) ? 0 : undefined;
@@ -946,12 +949,12 @@ export class RetainedRtfText {
   async pageSizeAt(snapshot: RetainedTextSnapshot, index = 0) {
     const section = Number(await this.sectionGeometry.get(BigInt(snapshot.firstBlock + index)) ?? BigInt(snapshot.firstBlock));
     const at = BigInt(section * 7);
-    const size = BigInt(section * 5);
+    const size = BigInt(section * 6);
     const parity = await this.pageSizes.get(size + 3n);
     const endnote = await this.endnoteBlocks.get(BigInt(snapshot.firstBlock + index));
     const margin = Math.round(2 * 72 / 2.54 * 20) / 20;
     return {width: Number(await this.pageSizes.get(size)) / 20, height: Number(await this.pageSizes.get(size + 1n)) / 20,
-      sectionIndex: section, ...(parity ? {sectionType: parity === 1n ? "oddPage" as const : "evenPage" as const} : {}),
+      sectionIndex: section, columnCount: Number(await this.pageSizes.get(size + 5n) ?? 1n), ...(parity ? {sectionType: parity === 1n ? "oddPage" as const : "evenPage" as const} : {}),
       orientation: await this.pageSizes.get(size + 2n) ? "landscape" as const : "portrait" as const, margins: endnote ? {left: margin, right: margin, top: margin, bottom: margin, header: 0, footer: 0} : {
       left: Number(await this.margins.get(at)) / 20, right: Number(await this.margins.get(at + 1n)) / 20,
       top: Number(await this.margins.get(at + 2n)) / 20, bottom: Number(await this.margins.get(at + 3n)) / 20,

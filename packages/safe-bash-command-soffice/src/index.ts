@@ -6144,7 +6144,10 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
   if (blocks[0] && pageNumberStart !== undefined) blocks[0].pageNumberStart = pageNumberStart;
   if (blocks[0] && defaultTabStop !== undefined && blocks.some(block => block.kind === "paragraph" || block.kind === "image" || block.kind === "pageBreak")) blocks[0].defaultTabStop = defaultTabStop;
   for (const kind of ["footnote", "endnote"] as const) if (notesXml[kind]) notesXml[kind] = docxNotesPrefix(kind) + notesXml[kind] + `</w:${kind}s>`;
-  return {namedStyles: [...paragraphStyles.values(), ...characterStyles.values()], trackRevisions, pageReferences, blocks, stories: Array.from({length: pageSize.sectionIndex + 1}, () => stories), notesXml, footnotesHtml, comments};
+  const storySections = Array.from({length: pageSize.sectionIndex + 1}, () => stories);
+  for (const block of blocks) if ((block.pageSize?.columnCount ?? 1) > 1 && storySections[block.pageSize!.sectionIndex ?? 0] === stories)
+    storySections[block.pageSize!.sectionIndex ?? 0] = {...stories, columnCount: block.pageSize!.columnCount!, columnGap: 36};
+  return {namedStyles: [...paragraphStyles.values(), ...characterStyles.values()], trackRevisions, pageReferences, blocks, stories: storySections, notesXml, footnotesHtml, comments};
 }
 
 function buildDocxFromBlocks(blocks: readonly DocBlock[], rtf = false, stories?: DocxStories, notesXml?: Record<"footnote" | "endnote", string>, comments?: RtfDocxComments, trackRevisions = false, namedStyles?: readonly RtfStyle[]): Uint8Array {

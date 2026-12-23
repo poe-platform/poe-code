@@ -4,7 +4,8 @@ import type { CommandContext } from "safe-bash-contracts/command";
 import { FsError } from "safe-bash-contracts/errors";
 import { readBytes, type ByteSource } from "safe-bash-contracts/io";
 import { assertCommandRequirements, type CommandFileSystemRequirement } from "safe-bash-contracts/command-requirements";
-import { input, pathOf } from "../../internal.js";
+import { input } from "../../input.js";
+import { pathOf } from "safe-bash-contracts/path";
 import { inputRequirements } from "../../portable-requirements.js";
 
 export const grepRequirements: readonly CommandFileSystemRequirement[] = [

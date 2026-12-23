@@ -1,10 +1,10 @@
-import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from 'poe-code/safe-fs';
+import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from 'poe-code/safe-fs';
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import * as config from "poe-code/config";
-import { openMemory, startMemoryMcpServer } from "poe-code/memory";
+import { computeTokenStats, openMemory, startMemoryMcpServer } from "poe-code/memory";
 import { FsError } from "poe-code/safe-fs";
 import { FsError as PublicFsError } from "@poe-platform/safe-fs/core";
 
@@ -64,6 +64,12 @@ try {
   const pages = await session.handleMessage("tools/call", { name: "list_pages", arguments: {} });
   assert.equal(pages.error, undefined);
   assert.deepEqual(pages.result.structuredContent, { pages: [] });
+  await mkdirFusePath(fs, "/notes/pages", { recursive: true });
+  await writeFuseFile(fs, "/notes/pages/hello.md", new TextEncoder().encode("hello world"));
+  assert.deepEqual(await computeTokenStats("/notes", { fs }), {
+    memoryTokens: 2, sourceTokens: 0, reductionRatio: 0, missingSources: []
+  });
+  assert.equal(existsSync(new URL("../../../tokenfill/package.json", import.meta.resolve("poe-code"))), false);
   await writeFuseFile(fs, "/copy", await readFuseFile(fs, "/input"));
   assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/copy")), "hello");
   await assert.rejects(readFuseFile(fs, "/missing"), error => error instanceof FsError && error.code === "ENOENT" && error.errno < 0);

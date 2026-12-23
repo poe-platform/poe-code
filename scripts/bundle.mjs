@@ -54,6 +54,8 @@ const {
 // aliases bypass package exports and otherwise pull desktop OAuth into Workers.
 const portableWorkspaceGraph = await resolveBundleGraph(rootDir, packageJsons, undefined, ["workerd", "browser"]);
 const portableConsumerGraph = resolveConsumerGraph(portableWorkspaceGraph, canonicalFs, sharedWorkspaces);
+// Poe Code uses token counting only; the full entry eagerly loads a 12 MB corpus.
+workspaceAliases.tokenfill = path.join(rootDir, "packages/tokenfill/src/tokenizer.ts");
 workspaceAliases["safe-bash-command-rg"] = "#poe-code-search";
 portableConsumerGraph.alias["safe-bash-command-rg"] = "#poe-code-search";
 const installedExports = [];

@@ -551,7 +551,8 @@
     "ts-morph": "^27.0.2",
     "safe-bash-command-rg": "npm:@poe-platform/safe-bash-command-rg@0.0.50",
     "gray-matter": "^4.0.3",
-    "mcp-oauth": "npm:@poe-platform/mcp-oauth@0.0.14"
+    "mcp-oauth": "npm:@poe-platform/mcp-oauth@0.0.14",
+    "tokenfill": "^0.0.14"
   },
   "version": "0.0.0-dev",
   "repository": {
@@ -607,13 +608,6 @@
     "#poe-code-search": "./dist/shared/search.js"
   },
   "main": "./dist/index.js",
-  "poeCode": {
-    "bundle": {
-      "external": [
-        "tokenfill"
-      ]
-    }
-  },
   "overrides": {
     "eslint-visitor-keys": "4.2.1",
     "esbuild": "0.28.1",
@@ -650,7 +644,6 @@
     "smol-toml": "^1.7.1",
     "turndown": "^7.2.4",
     "yaml": "2.9.0",
-    "tokenfill": "^0.0.14",
     "@noble/hashes": "2.4.0",
     "@mixmark-io/domino": "2.2.0",
     "ipaddr.js": "^2.5.0",
@@ -677,7 +670,8 @@
     "tiny-mcp-client": "https://registry.npmjs.org/tiny-mcp-client/-/tiny-mcp-client-1.0.18.tgz",
     "@poe-code/remote-execution": "npm:@poe-platform/remote-execution@0.0.14",
     "@poe-code/providers": "npm:@poe-platform/providers@0.0.12",
-    "@poe-code/safe-playwright": "npm:@poe-platform/safe-playwright@0.0.1"
+    "@poe-code/safe-playwright": "npm:@poe-platform/safe-playwright@0.0.1",
+    "tiktoken": "https://registry.npmjs.org/tiktoken/-/tiktoken-1.0.22.tgz"
   },
   "description": "CLI tool to configure Poe API for developer workflows.",
   "packageManager": "npm@10.9.2",

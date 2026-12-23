@@ -12,10 +12,10 @@ it('keeps standalone shell and agent harness commands outside Poe Code', () => {
 });
 
 
-it('ships tokenfill as a separate dependency without its corpus copies', () => {
+it('ships token counting without the tokenfill corpus', () => {
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
-  expect(manifest.dependencies.tokenfill).toBe('^0.0.14');
-  expect(manifest.devDependencies).not.toHaveProperty('tokenfill');
+  expect(manifest.dependencies).not.toHaveProperty('tokenfill');
+  expect(manifest.devDependencies.tokenfill).toBe('^0.0.14');
   expect(manifest.files).not.toContain('packages/tokenfill/dist');
   expect(manifest.files).toContain('!dist/corpus');
   expect(manifest.files).toContain('!packages/memory/dist/corpus');
@@ -84,7 +84,7 @@ it('keeps standalone execution and document runtimes out of Poe Code', () => {
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   const removed = [
     '@poe-code/safe-js', '@poe-platform/safe-bash', 'mcp-protocol-rust', 'safe-bash-command-rg',
-    'gray-matter', 'console-table-printer', 'mustache', 'ignore', 'tiktoken',
+    'gray-matter', 'console-table-printer', 'mustache', 'ignore', 'tokenfill',
     '@poe-code/pdf-ast', '@poe-code/image-ast', '@poe-code/spreadsheet-ast',
     'safe-bash-command-csvkit', 'safe-bash-command-xan',
     'safe-bash-command-exiftool', 'safe-bash-media-engine'

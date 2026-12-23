@@ -1,0 +1,106 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, gitHead b72a3d584bc28c5111afafcf25def7a24fb5fcb0, LibreOffice 24.8.8.0.0 Emscripten d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1",
+  "archiveSha256": "513e82d496ab54277d16a528ebb87b4b48be5bb67f97e6f51e81f912bcff17a8",
+  "limitations": [
+    "The reference RTF importer ignores embo; reread pixels cannot prove emboss preservation.",
+    "The actual reference RTF exports also reintroduce inherited emboss after direct w:emboss=0 in all three regions. Keep the source reset rather than reproducing that exporter defect."
+  ],
+  "cases": [
+    {
+      "name": "body-on",
+      "region": "body",
+      "emboss": true,
+      "sha256": "a996d902d6cafa92273cf63538b56e78485b219e6b5050e8b5dc91c89fdbbd14",
+      "referenceSha256": "0e8e92b0dd6f2e6ced1fbdf3cbcfd92f4775db12b43a33de4521e2f27b25eef4",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\embo\\f6\\dbch\\af8\\loch\nMixed Case}"
+    },
+    {
+      "name": "body-off",
+      "region": "body",
+      "emboss": false,
+      "sha256": "50ee99891d9a0593c3a896fbae9d996dc4328a31adcbe9b713e777a94648a7f5",
+      "referenceSha256": "ee6772ee5e463d52e069d2de0870316a4ddf9f901e967fca5f18a3b2475558af",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}"
+    },
+    {
+      "name": "body-inherited",
+      "region": "body",
+      "emboss": true,
+      "sha256": "1be64c160d934c74f882f0283b8ac33fa885d524d9f27660fe145742ccaec388",
+      "referenceSha256": "fe8c33f13836042e93571f1a60620fcd16955804d96238b449023ea67e7faadf",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\embo\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}"
+    },
+    {
+      "name": "body-inherited-reset",
+      "region": "body",
+      "emboss": false,
+      "sha256": "9c91433708ad2a3b038ac99ae9642ba2eb406e196b06b0097fa584f0239c5bcb",
+      "referenceSha256": "2290fcdf2a16044e65513cf45435b3f465379dfd81792baeb581abf48778d77d",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\embo\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}"
+    },
+    {
+      "name": "header-on",
+      "region": "header",
+      "emboss": true,
+      "sha256": "dd0a2f3a8746c9e72d5a344c53d424bf455690e91304af74f7481578f4c14df2",
+      "referenceSha256": "fa940444d95f1988e05ae066d8e3b7294a59846e9f0c5571b1a2764f57756bbb",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\embo\\f6\\dbch\\af8\\loch\nMixed Case}"
+    },
+    {
+      "name": "header-off",
+      "region": "header",
+      "emboss": false,
+      "sha256": "d656a4b8dae63160391e4830a931e92e893af82d39e2c242ba0b5ed556ca0057",
+      "referenceSha256": "23d07afc2f37ab57c3e89d673af4122ba8efa3c7bd72ab9a28e923b3ed9e7e56",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}"
+    },
+    {
+      "name": "header-inherited",
+      "region": "header",
+      "emboss": true,
+      "sha256": "69b710cbd7d66bc38b1c5e37560740a20540c966df83303b86cf3798a5e56eec",
+      "referenceSha256": "b4859f754b23e58ec6020049c50b4764b6172d2217c0ddbd0da3b3a17be31a5d",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\embo\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}"
+    },
+    {
+      "name": "header-inherited-reset",
+      "region": "header",
+      "emboss": false,
+      "sha256": "5c368d1db638bdc40eb298ed191a9936b6779d1057341b80cd8689fb836f25f6",
+      "referenceSha256": "b4859f754b23e58ec6020049c50b4764b6172d2217c0ddbd0da3b3a17be31a5d",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\embo\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}"
+    },
+    {
+      "name": "footer-on",
+      "region": "footer",
+      "emboss": true,
+      "sha256": "136df28a3054113bfa6bf1042f603c7cceb371d993bd70ef5f1ffbe1729bf70f",
+      "referenceSha256": "f247ccd19e194ff0cbb9a64bc7cdf7f65449569f48016fb85f7f18da30392975",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\embo\\f6\\dbch\\af8\\loch\nMixed Case}"
+    },
+    {
+      "name": "footer-off",
+      "region": "footer",
+      "emboss": false,
+      "sha256": "933d0957d0a70976755926bb943912df5f7dabdb150e954bd8771e6f15c2090d",
+      "referenceSha256": "a871e6962c8f5d75ba6ac30323ce8853b2e4ce5157e878295a0e9fc05dfad3fb",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}"
+    },
+    {
+      "name": "footer-inherited",
+      "region": "footer",
+      "emboss": true,
+      "sha256": "242277ceda9ca73977d2c92eca3263e233ec554fedb166fa1c0f096fc69f8527",
+      "referenceSha256": "516b638e5ec2811e6e63f54ce079ba71d0fab6db8eb0fe8f8c382e03b55910b1",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\embo\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}"
+    },
+    {
+      "name": "footer-inherited-reset",
+      "region": "footer",
+      "emboss": false,
+      "sha256": "c0dac2261d0b1c8c0275d0b6d56f870206afbdc2cca6389f45ce068945ef64fc",
+      "referenceSha256": "516b638e5ec2811e6e63f54ce079ba71d0fab6db8eb0fe8f8c382e03b55910b1",
+      "referenceRun": "{\\rtlch\\af8 \\ltrch\\hich\\af6\\loch\\cs15\\loch\\embo\\cf17\\fs36\\f6\\dbch\\af8\\loch\nMixed Case}"
+    }
+  ]
+}

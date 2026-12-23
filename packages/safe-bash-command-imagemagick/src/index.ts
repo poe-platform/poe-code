@@ -9807,6 +9807,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
                     stderr: ""
                 };
             }
+            if (listType === "compress") {
+                return { exitCode: 0, stdout: "B44A\nB44\nBZip\nDWAA\nDWAB\nDXT1\nDXT3\nDXT5\nBC7\nFax\nGroup4\nJBIG1\nJBIG2\nJPEG2000\nJPEG\nLERC\nLosslessJPEG\nLossless\nLZMA\nLZW\nNone\nPiz\nPxr24\nRLE\nRunlengthEncoded\nWebP\nZipS\nZip\nZstd\n", stderr: "" };
+            }
             if (listType === "complex") {
                 return { exitCode: 0, stdout: "Add\nConjugate\nDivide\nMagnitudePhase\nMultiply\nRealImaginary\nSubtract\n", stderr: "" };
             }

@@ -18,6 +18,9 @@ it("describes supported settings and operators without decoding images or access
     expect(result.stderr).toBe("");
     expect(result.stdout).toContain("Image Settings:\n");
     expect(result.stdout).toContain("Image Operators:\n");
+    for (const section of ["Image Channel Operators:", "Image Sequence Operators:", "Image Stack Operators:", "Miscellaneous Options:"]) {
+        expect(result.stdout).toContain(section);
+    }
     expect(result.stdout).toMatch(/-resize geometry\s+resize the image/);
     expect(result.stdout).toMatch(/-crop geometry\s+cut out a rectangular region/);
     expect(result.stdout).toMatch(/-rotate degrees\s+rotate the image/);
@@ -30,6 +33,11 @@ it("describes supported settings and operators without decoding images or access
         expect(runMagickCliSync(argv, files)).toEqual(result);
         expect(await runMagickCli(argv, files)).toEqual(result);
         expect(await runMagickCli(argv, { filesystem: fs, cwd: "/" })).toEqual(result);
+        expect(await runMagickCli(argv, {
+            get filesystem(): never { throw new Error("unexpected filesystem access"); },
+            get stdin(): never { throw new Error("unexpected stdin access"); },
+            cwd: "/",
+        })).toEqual(result);
     }
     expect(decode).not.toHaveBeenCalled();
     expect(open).not.toHaveBeenCalled();

@@ -19226,7 +19226,7 @@ async function tryConvertFiles(argv: readonly string[], input: ConvertFileInput,
     }
 }
 async function tryConvertFilesResult(argv: readonly string[], input: ConvertFileInput, stdinBytes: Uint8Array | undefined, signal: AbortSignal, analysis: ReturnType<typeof createConvertAnalysis>): Promise<ImageMagickCliResult | undefined> {
-    if (argv.length === 1 && argv[0] === "-usage" || argv.length <= 2 && argv[0] === "-list") {
+    if (argv.length === 0 || argv.length === 1 && ["-usage", "-help", "--help", "-h"].includes(argv[0]!) || argv.length <= 2 && argv[0] === "-list") {
         return drainSteps(runConvertCliSteps(argv, new Map(), stdinBytes, signal, analysis.composite), signal);
     }
     const outSpec = argv.at(-1) ?? "";

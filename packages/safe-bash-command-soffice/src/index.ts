@@ -5638,7 +5638,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
     } else if (value || empty || comments.marks.has(blocks.length) || styles.some(style => style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox")) blocks.push({kind: "paragraph", text: value, ...(paragraphFont ? {paragraphFont} : {}), ...(paragraphTabs?.length ? {tabStops: paragraphTabs} : {}), pageSize, lineSpacing, keepLines, keepNext, widowControl, indent: pdf || html || editable === "docx" || editable === "odt" ? {left: leftIndent / 20, firstLine: firstLineIndent / 20, right: rightIndent / 20} : undefined, alignment, spaceBefore, spaceAfter,
       // RTF hyperlink ownership ends a Writer layout portion even when its
       // font properties are unchanged. Reuse the PDF painter's portion cursor.
-      ...(pdf ? {bodyGlyphOriginOffset: 0.1, portionBoundaries: styles.filter((style, index) => index > 0 && styles[index - 1]!.uri !== style.uri).map(style => style.start)} : {}),
+      ...(pdf ? {defaultTabStop: defaultTabStop ?? 36, bodyGlyphOriginOffset: 0.1, portionBoundaries: styles.filter((style, index) => index > 0 && styles[index - 1]!.uri !== style.uri).map(style => style.start)} : {}),
       styles: styles.filter(style => empty && (pdf || editable === "docx") || style.start < value.length || style.documentField?.name === "form-text" || style.documentField?.name === "form-checkbox").map(style => ({...style, end: Math.min(style.end, value.length)})),
       ...(paragraphNotes.length ? {footnotes: paragraphNotes} : {}), ...(endnotesStarted ? {endnoteSeparator: 0} : {})});
     paragraphNotes = [];
@@ -5662,7 +5662,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       const dropdown = dropdownFields.get(step.dropdown);
       if (dropdown) step = {...step, value: dropdown.choices[dropdown.selection]!};
     }
-    if (editable === "odt") {
+    if (pdf || editable === "odt") {
       if (step.kind === "tab-control" && !story && (step.control === "pard" || step.control === "intbl")) tabs.bodyParagraph = step.control === "pard";
       if (step.kind === "tab-group") {
         if (step.active) {
@@ -5679,6 +5679,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
           if (tabs.shared) { tabs.stops = tabs.stops.slice(); tabs.shared = false; }
           const position = step.value! / 20, stop = {position, alignment: tabs.alignment, leader: tabs.leader};
           const at = tabs.stops.findIndex(value => value.position >= position);
+          if (pdf && tabs.stops[at]?.position !== position && tabs.stops.length >= 64) throw new Error("Unsupported RTF tab stops: more than 64 stops");
           if (at < 0) tabs.stops.push(stop);
           else tabs.stops.splice(at, tabs.stops[at]!.position === position ? 1 : 0, stop);
           tabs.alignment = "left"; tabs.leader = undefined;
@@ -5688,7 +5689,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         if (!inRow || step.kind !== "text" || !step.paragraphEnd) paragraphStyle ??= tabs.style;
         if (!inRow && step.kind !== "picture" && paragraphTabs === undefined) { paragraphTabs = tabs.stops; tabs.shared = true; }
       }
-      if (!story && inRow && table && (step.kind === "cell-end" || step.kind === "text" && step.paragraphEnd)) {
+      if (editable === "odt" && !story && inRow && table && (step.kind === "cell-end" || step.kind === "text" && step.paragraphEnd)) {
         const rowParagraphs = table.cellParagraphs![table.rows!.length] ??= [];
         // Keep the last live run: subsequent text may extend it across PAR.
         while (cellStyleStart + 1 < styles.length && styles[cellStyleStart]!.end <= cellParagraphStart) cellStyleStart++;
@@ -5749,7 +5750,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
       else if (step.kind === "uri-end") { if (step.valid && uriText) uris.set(step.index, uriText); uriText = ""; }
       else if (step.kind === "group-write") groups[step.index] = step.value;
       else if (step.kind === "page-number-start") pageNumberStart = step.value;
-      else if (step.kind === "default-tab-stop" && editable === "odt") {
+      else if (step.kind === "default-tab-stop" && (pdf || editable === "odt")) {
         // Writer keeps its 1.25cm document default (709 twips) when RTF settings are not applied.
         defaultTabStop = step.value > 0 ? step.value : 709 / 20;
       }
@@ -5831,7 +5832,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         }
         paragraph(txt && step.paragraphEnd || editable !== undefined && blocks.at(-1)?.kind === "pageBreak");
       }
-      else if (step.kind === "text" && (txt || step.formField || text.length || step.value.trim() || (pdf || html || editable && !inRow) && step.value === "\n" || editable && !inRow && step.value === "\t" || (pdf || editable) && !inRow && step.value === " ")) {
+      else if (step.kind === "text" && (txt || step.formField || text.length || step.value.trim() || (pdf || html || editable && !inRow) && step.value === "\n" || (pdf || editable) && !inRow && step.value === "\t" || (pdf || editable) && !inRow && step.value === " ")) {
         if (!inRow) table = undefined;
         const start = text.length;
         text += emptyParagraph ? "" : step.value;

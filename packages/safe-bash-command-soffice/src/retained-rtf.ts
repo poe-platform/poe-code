@@ -6,6 +6,7 @@ import {footnoteHeight, type FootnoteLine} from "./docx-footnotes.js";
 import type {DocxRuby} from "./docx-ruby.js";
 import { readJpegMetadataFromSource } from "@poe-code/image-ast";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
+import {docxTabAlignments, type DocxTabStop} from "./docx-tab-stops.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { docxFontFamilies } from "./docx-run-font.js";
@@ -23,6 +24,9 @@ import type { RetainedTable, RetainedTextSnapshot } from "./retained-blocks.js";
 export class RetainedRtfText {
   readonly bodyGlyphOriginOffset = 0.1;
   defaultTabStop?: number;
+  private readonly tabDefinitions: IntegerTable;
+  private readonly paragraphTabs: IntegerTable;
+  private tabCount = 0;
   readonly stories = {header: [], footer: [], margins: {left: 72, right: 72, top: 72, bottom: 72, header: 36, footer: 36}};
   private readonly pdfNotes: IntegerTable;
   private readonly endnoteBlocks: IntegerTable;
@@ -62,6 +66,8 @@ export class RetainedRtfText {
   private page = 0;
   private count = 0;
   constructor(private readonly storage: PagedStorage, private readonly signal: AbortSignal) {
+    this.tabDefinitions = new IntegerTable(storage);
+    this.paragraphTabs = new IntegerTable(storage);
     this.pdfNotes = new IntegerTable(storage);
     this.endnoteBlocks = new IntegerTable(storage);
     this.commentRecords = new RetainedDocxComments(storage, signal);
@@ -88,7 +94,7 @@ export class RetainedRtfText {
   }
   async retain(position: number, size: number, pdf = false, html = false, docx = false, txt = false): Promise<RetainedTextSnapshot> {
     const { storage, signal, groups, pages, blocks, runs } = this;
-    if (docx) this.defaultTabStop = 36;
+    if (pdf || docx) this.defaultTabStop = 36;
     else delete this.defaultTabStop;
     const margins = {...this.stories.margins};
     let pageWidth = 612, pageHeight = 792, pdfNote: RtfPdfFootnote | undefined;
@@ -160,6 +166,8 @@ export class RetainedRtfText {
       await pages.set(BigInt(this.page++), BigInt(at)); used = 0;
     };
     let inRow = false, tableBlock: number | undefined, rowFirst = 0, columnCount = 0, edge = 0;
+    const tabGroups = new IntegerTable(storage);
+    let tabDepth = 0, tabHead = 0, tabAlignment = 0, tabLeader = false, paragraphTabHead: number | undefined;
     const paragraph = async (pageBreak = false) => {
       if (pageBreak) start = end = length;
       if (start === undefined) return;
@@ -175,6 +183,7 @@ export class RetainedRtfText {
         paragraphNotes = [];
       }
       if (!inRow && !pageBreak) {
+        if (paragraphTabHead) await this.paragraphTabs.set(BigInt(this.count), BigInt(paragraphTabHead));
         if (widowControl) await this.widows.set(BigInt(this.count), 1n);
         if (keepNext) { await this.keptNext.set(BigInt(this.count), 1n); this.hasKeepNext = true; }
         if (keepLines) { await this.keptLines.set(BigInt(this.count), 1n); this.hasKeepLines = true; }
@@ -195,6 +204,7 @@ export class RetainedRtfText {
       await target.set(row + 4n, pageBreak ? 1n : 0n);
       await target.set(row + 5n, alignment === "both" ? 3n : alignment === "right" ? 2n : alignment === "center" ? 1n : 0n);
       firstRun = this.runCount; start = undefined;
+      paragraphTabHead = undefined;
     };
     const comments = new RetainedRtfComments(storage, signal, this.commentRecords);
     const steps = rtfTextSteps(size, pdf, docx ? "docx" : undefined, txt, html);
@@ -315,7 +325,42 @@ export class RetainedRtfText {
       } else if (step.kind === "group-read") next = steps.next(Number(await groups.get(BigInt(step.index)) ?? 0n));
       else if (step.kind === "group-write") { await groups.set(BigInt(step.index), BigInt(step.value)); next = steps.next(); }
       else if (step.kind === "page-number-start") { pageNumberStart = step.value; next = steps.next(); }
-      else if (step.kind === "default-tab-stop" || step.kind === "tab-group" || step.kind === "tab-control" || step.kind === "tab-content" || step.kind === "paragraph-style" || step.kind === "paragraph-style-select") next = steps.next();
+      else if (step.kind === "default-tab-stop") {
+        if (pdf) this.defaultTabStop = step.value > 0 ? step.value : 709 / 20;
+        next = steps.next();
+      }
+      else if (step.kind === "tab-group") {
+        if (pdf) {
+          if (step.active) {
+            await tabGroups.set(BigInt(tabDepth * 2), BigInt(tabHead));
+            await tabGroups.set(BigInt(tabDepth++ * 2 + 1), BigInt(tabAlignment * 2 + (tabLeader ? 1 : 0)));
+          } else {
+            tabHead = Number(await tabGroups.get(BigInt(--tabDepth * 2)) ?? 0n);
+            const flags = Number(await tabGroups.get(BigInt(tabDepth * 2 + 1)) ?? 0n);
+            tabAlignment = Math.floor(flags / 2); tabLeader = !!(flags % 2);
+          }
+        }
+        next = steps.next();
+      }
+      else if (step.kind === "tab-control") {
+        if (pdf && !story && !inRow) {
+          if (step.control === "pard") {tabHead = 0; tabAlignment = 0; tabLeader = false;}
+          else if (step.control === "tldot") tabLeader = true;
+          else if (step.control === "tx") {
+            const row = BigInt(++this.tabCount * 3), value = step.value!;
+            await this.tabDefinitions.set(row, BigInt(tabHead));
+            await this.tabDefinitions.set(row + 1n, BigInt(Math.abs(value) * 2 + (value < 0 ? 1 : 0)));
+            await this.tabDefinitions.set(row + 2n, BigInt(tabAlignment * 2 + (tabLeader ? 1 : 0)));
+            tabHead = this.tabCount; tabAlignment = 0; tabLeader = false;
+          } else if (step.control !== "intbl") tabAlignment = step.control === "tqr" ? 1 : step.control === "tqc" ? 2 : 3;
+        }
+        next = steps.next();
+      }
+      else if (step.kind === "tab-content") {
+        if (pdf && !story && !inRow) paragraphTabHead ??= tabHead;
+        next = steps.next();
+      }
+      else if (step.kind === "paragraph-style" || step.kind === "paragraph-style-select") next = steps.next();
       else if (step.kind === "margin") { margins[step.side] = step.value; next = steps.next(); }
       else if (step.kind === "page-size") {
         pageWidth = step.value.width; pageHeight = step.value.height;
@@ -407,7 +452,11 @@ export class RetainedRtfText {
         }
         next = steps.next();
       }
-      else if (step.kind === "page-break") { tableBlock = undefined; await paragraph(); await paragraph(true); next = steps.next(); }
+      else if (step.kind === "page-break") {
+        const currentTabs = paragraphTabHead ?? tabHead;
+        tableBlock = undefined; await paragraph(); await paragraph(true);
+        paragraphTabHead = currentTabs; next = steps.next();
+      }
       else if (step.kind === "picture") {
         const inline = pdf || html || docx && !story && step.format === "png";
         if (inline) await finishRun(); else await paragraph();
@@ -450,6 +499,7 @@ export class RetainedRtfText {
         next = steps.next();
       }
       else if (step.kind === "text") {
+        if (pdf && !inRow) paragraphTabHead ??= tabHead;
         lineSpacing = step.lineSpacing; keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl;
         alignment = step.alignment; before = step.before; after = step.after; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent;
         if (!inRow) tableBlock = undefined;
@@ -460,7 +510,7 @@ export class RetainedRtfText {
         }
         else {
           const whitespace = step.value.trim().length === 0;
-          if (txt || step.formField || start !== undefined || !whitespace || (pdf || html || docx && !inRow) && step.value === "\n" || docx && !inRow && (step.value === "\t" || step.value === " ") || pdf && !inRow && step.value === " ") {
+          if (txt || step.formField || start !== undefined || !whitespace || (pdf || html || docx && !inRow) && step.value === "\n" || (pdf || docx) && !inRow && step.value === "\t" || docx && !inRow && step.value === " " || pdf && !inRow && step.value === " ") {
             start ??= length;
             const dropdown = step.dropdown ? Number(await dropdownIds.get(BigInt(step.dropdown)) ?? 0n) : 0;
             const citation = step.uri ? Number(await citationIds.get(BigInt(step.uri)) ?? 0n) : 0;
@@ -490,7 +540,7 @@ export class RetainedRtfText {
             }
             // A zero-length run retains the paragraph mark or empty editable result.
             if (emptyParagraph || step.formField && !step.value) await finishRun(true);
-            if (txt || step.formField || !whitespace || (pdf || docx && !inRow) && step.value === "\n" || docx && !inRow && (step.value === "\t" || step.value === " ")) end = length;
+            if (txt || step.formField || !whitespace || (pdf || docx && !inRow) && step.value === "\n" || (pdf || docx) && !inRow && step.value === "\t" || docx && !inRow && step.value === " ") end = length;
             if (emptyParagraph) await paragraph();
           }
         }
@@ -518,6 +568,22 @@ export class RetainedRtfText {
     if (pageNumberStart !== undefined) await this.margins.set(BigInt(firstBlock * 7 + 6), BigInt(pageNumberStart));
     await comments.finish();
     return { firstPage, firstBlock, count: this.count - firstBlock };
+  }
+  async tabStops(snapshot: RetainedTextSnapshot, index: number): Promise<DocxTabStop[]> {
+    let head = Number(await this.paragraphTabs.get(BigInt(snapshot.firstBlock + index)) ?? 0n);
+    const stops = new Map<number, DocxTabStop>();
+    while (head) {
+      this.signal.throwIfAborted();
+      const row = BigInt(head * 3), encoded = Number(await this.tabDefinitions.get(row + 1n));
+      const position = Math.floor(encoded / 2) * (encoded % 2 ? -1 : 1) / 20;
+      if (!stops.has(position)) {
+        if (stops.size >= 64) throw new Error("Unsupported RTF tab stops: more than 64 stops");
+        const flags = Number(await this.tabDefinitions.get(row + 2n));
+        stops.set(position, {position, alignment: docxTabAlignments[Math.floor(flags / 2)]!, ...(flags % 2 ? {leader: "dot" as const} : {})});
+      }
+      head = Number(await this.tabDefinitions.get(row) ?? 0n);
+    }
+    return [...stops.values()].sort((a, b) => a.position - b.position);
   }
   async sectionStories(index: number): Promise<DocxStories<never>> {
     const position = Number(await this.storySections.get(BigInt(index * 2)));

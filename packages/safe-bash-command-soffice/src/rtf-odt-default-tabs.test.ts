@@ -16,7 +16,7 @@ const hash = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("h
 const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};
 
 for (const mode of ["plain", "pdf", "html", "docx"] as const) for (const empty of [false, true])
-it(`advances retained RTF past default metadata without changing ${mode} state (${empty ? "empty" : "text"})`, async () => {
+it(`advances retained RTF past default metadata with ${mode} state (${empty ? "empty" : "text"})`, async () => {
   const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
   let checks = 0;
   Object.defineProperty(signal, "throwIfAborted", {value() {
@@ -30,7 +30,7 @@ it(`advances retained RTF past default metadata without changing ${mode} state (
     let value = "";
     for await (const chunk of text.stream(snapshot)) value += new TextDecoder().decode(chunk);
     assert.equal(value, empty ? "" : "ABC");
-    assert.equal(text.defaultTabStop, mode === "docx" ? 36 : undefined);
+    assert.equal(text.defaultTabStop, mode === "docx" ? 36 : mode === "pdf" ? empty ? 709 / 20 : 54 : undefined);
     const runs = [];
     for await (const style of text.styles(snapshot, 0)) runs.push(style.bold);
     assert.deepEqual(runs, empty ? [] : [false, true, false]);
@@ -57,7 +57,7 @@ it(`advances retained ${name} RTF past default metadata in ${mode}`, async () =>
       assert.deepEqual([image.width, image.height, image.crop], [12, 12, [0, 0, 0, 0]]);
       assert.equal(hash(await storage.read(image.position, image.size)), "4ff6ab670a58c14270e034e2090d9a432caa263a14e0a25785386b0c12f880b5");
     } else assert.equal(await text.pageBreak(snapshot, 0), "always");
-    assert.equal(text.defaultTabStop, mode === "docx" ? 36 : undefined);
+    assert.equal(text.defaultTabStop, mode === "docx" ? 36 : mode === "pdf" ? 54 : undefined);
     assert.deepEqual(new Uint8Array(await storage.read(position, source.length)), source);
   } finally {await storage.close(); await fs.destroy();}
 });

@@ -1,0 +1,33 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "cases": [
+    {
+      "story": "body",
+      "inputSha256": "987a595eeaa7f3fe4bc2b1a28ebb6c4552d870127048fc4b289a8d5f524029dc",
+      "mediaSha256": "2eb35ffe714113c32a89e4e11129169a2032d7973fa58639c42cc55776461450",
+      "extension": "gif",
+      "mediaType": "image/gif",
+      "widthInches": 0.6665,
+      "heightInches": 0.3335
+    },
+    {
+      "story": "header",
+      "inputSha256": "d490727141e4d4d578a775906d5c7b4bb49e473621960516e8f5b0c16aff3eda",
+      "mediaSha256": "2eb35ffe714113c32a89e4e11129169a2032d7973fa58639c42cc55776461450",
+      "extension": "gif",
+      "mediaType": "image/gif",
+      "widthInches": 0.6665,
+      "heightInches": 0.3335
+    },
+    {
+      "story": "footer",
+      "inputSha256": "c28452af02913eea20d56f0e71e687b1b0923b9ac16b6706c698ec0ff5722055",
+      "mediaSha256": "2eb35ffe714113c32a89e4e11129169a2032d7973fa58639c42cc55776461450",
+      "extension": "gif",
+      "mediaType": "image/gif",
+      "widthInches": 0.6665,
+      "heightInches": 0.3335
+    }
+  ],
+  "fixture": "Original document, picture, and story parts; unrelated styles, metadata, themes, and settings removed."
+}

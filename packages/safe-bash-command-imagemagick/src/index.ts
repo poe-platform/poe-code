@@ -9044,6 +9044,7 @@ function inferOutputFormat(spec: string, fallback: ImageFormat = "png", inputFor
   if (prefixMatch) {
     const prefix = prefixMatch[1]!.toLowerCase();
     const rest = prefixMatch[2]!;
+    if (prefix === "group4") return { format: "group4", path: rest, singleImage: true };
     if (prefix === "inline") return { ...inferOutputFormat("-", fallback, inputFormat, analysis), path: rest, inline: true, singleImage: true };
     if (unavailableOutputFormats.has(prefix)) throw new Error(`no encode delegate for this image format '${prefix.toUpperCase()}'`);
     // RGB565 is read-only: native retains the full filename and writes PGM.

@@ -16,6 +16,7 @@ export function spectrogram(
   memory = new AudioMemory()
 ): { name: string; bytes: Uint8Array } {
   let width = 0, height = 513, raw = false, light = false, name = "spectrogram.png";
+  let highColour = false;
   let density: number | undefined, duration: number | undefined;
   let adjustment = 0;
   let slack = false;
@@ -25,6 +26,7 @@ export function spectrogram(
     const option = args[index]!;
     if (option === "-r") raw = true;
     else if (option === "-l") light = true;
+    else if (option === "-h") highColour = true;
     else if (option === "-s") slack = true;
     else if (option === "-S") {
       const position = seconds(args[++index], pcm.sampleRate) * pcm.sampleRate;
@@ -180,9 +182,19 @@ export function spectrogram(
         : [0, 0, 0, 255, 255, 255, 191, 191, 191, 127, 127, 127], start);
       for (let i = 0; i <= 250; i++) {
         const x = i / 250;
-        const red = x < .13 ? 0 : x < .73 ? Math.sin((x - .13) / .60 * Math.PI / 2) : 1;
-        const green = x < .60 ? 0 : x < .91 ? Math.sin((x - .60) / .31 * Math.PI / 2) : 1;
-        const blue = x < .60 ? .5 * Math.sin(x / .60 * Math.PI) : x < .78 ? 0 : (x - .78) / .22;
+        let red: number, green: number, blue: number;
+        if (highColour) {
+          // SoX's seven phases: black, magenta, blue, cyan, green, yellow, red, white.
+          const phase = Math.min(Math.floor(7 * x), 6), t = 7 * x - phase;
+          const sine = Math.sin(t * Math.PI / 2), cosine = Math.cos(t * Math.PI / 2);
+          red = phase === 0 ? t : phase === 1 ? 1 - t : phase < 4 ? 0 : phase === 4 ? sine : 1;
+          green = phase < 2 ? 0 : phase === 2 || phase === 6 ? sine : phase < 5 ? 1 : cosine;
+          blue = phase === 0 ? t : phase < 3 ? 1 : phase === 3 ? cosine : phase < 6 ? 0 : sine;
+        } else {
+          red = x < .13 ? 0 : x < .73 ? Math.sin((x - .13) / .60 * Math.PI / 2) : 1;
+          green = x < .60 ? 0 : x < .91 ? Math.sin((x - .60) / .31 * Math.PI / 2) : 1;
+          blue = x < .60 ? .5 * Math.sin(x / .60 * Math.PI) : x < .78 ? 0 : (x - .78) / .22;
+        }
         output.set([Math.round(255 * red), Math.round(255 * green), Math.round(255 * blue)], start + 12 + (light ? 250 - i : i) * 3);
       }
     });

@@ -1,0 +1,87 @@
+{
+  "provenance": {
+    "tool": "Ubuntu SoX 14.4.2+git20190427-4build4",
+    "input": "PCM16 mono 8kHz: trunc((0.1+0.6*i/(frames-1))*(10000*sin(2*pi*1000*i/8000)+3000*sin(2*pi*1500*i/8000)))",
+    "command": "sox -D in.wav -b 16 out.wav spectrogram -r -x 100 -y 65 [-h] [-l] -o out.png",
+    "verification": "Recorded PNG CRCs, independent inflate/unfilter and full RGB SHA256. No native executable in tests."
+  },
+  "cases": [
+    {
+      "name": "128/h/0",
+      "frames": 128,
+      "silent": false,
+      "high": false,
+      "light": false,
+      "inputSha256": "0a5ecd0a0f95f7d83e23e5566ed1c3034e319508a32d10a9187a3bd1f3c2648b",
+      "rgbSha256": "0c47140fd9d8d7c08d3a4cf935cfe278f4c298d1effefc9514eea3e620eee262",
+      "colors": 213,
+      "paletteSha256": "2cbc459f6779cdd54565b8884aa427f17afac29f5728b775e25353280026164e"
+    },
+    {
+      "name": "128/h/1",
+      "frames": 128,
+      "silent": false,
+      "high": true,
+      "light": false,
+      "inputSha256": "0a5ecd0a0f95f7d83e23e5566ed1c3034e319508a32d10a9187a3bd1f3c2648b",
+      "rgbSha256": "ff22214fe6fb516bc4fd1a45b00ba191e6a6dcb1f0a07cdd02ffee3cb83e911c",
+      "colors": 209,
+      "paletteSha256": "4d182541d46d68c7756f1e019b148e2e9b5fb0ef32e3074ed9cf3c7074acfb13"
+    },
+    {
+      "name": "128/h/light",
+      "frames": 128,
+      "silent": false,
+      "high": true,
+      "light": true,
+      "inputSha256": "0a5ecd0a0f95f7d83e23e5566ed1c3034e319508a32d10a9187a3bd1f3c2648b",
+      "rgbSha256": "054382f4859e8caecf5877dce4d35c076bcbc740183e66835ec0abe9ed0ef78a",
+      "colors": 208,
+      "paletteSha256": "31f1f1e7eec3f18216a319996690fa7f1d2ec923456f14eede1e31b2dc2f887b"
+    },
+    {
+      "name": "800/h/0",
+      "frames": 800,
+      "silent": false,
+      "high": false,
+      "light": false,
+      "inputSha256": "4ea12cced3bf29371c28ec2adab95faded60ba2ec603ef7a81f2c0da9a3f8d1e",
+      "rgbSha256": "0563caef3c81ff1ab6a1d7c83de2d7d5a9f6376a5b9087d201edfe286e0c0914",
+      "colors": 214,
+      "paletteSha256": "2cbc459f6779cdd54565b8884aa427f17afac29f5728b775e25353280026164e"
+    },
+    {
+      "name": "800/h/1",
+      "frames": 800,
+      "silent": false,
+      "high": true,
+      "light": false,
+      "inputSha256": "4ea12cced3bf29371c28ec2adab95faded60ba2ec603ef7a81f2c0da9a3f8d1e",
+      "rgbSha256": "ade0187bd5311492e2ea191472d96aaf33755fa229a9b171ab1143db2d05a8f6",
+      "colors": 210,
+      "paletteSha256": "4d182541d46d68c7756f1e019b148e2e9b5fb0ef32e3074ed9cf3c7074acfb13"
+    },
+    {
+      "name": "800/silent/baseline",
+      "frames": 800,
+      "silent": true,
+      "high": false,
+      "light": false,
+      "inputSha256": "e61f41d57db208c5f92a35c4ce7198570924a3fc87eeba83441fceee5d6a2865",
+      "rgbSha256": "a044c9b18fc0196e85cfb2cd58d9956586a4ec81c32a04928c6e76ea3b57a83b",
+      "colors": 1,
+      "paletteSha256": "2cbc459f6779cdd54565b8884aa427f17afac29f5728b775e25353280026164e"
+    },
+    {
+      "name": "800/silent/h",
+      "frames": 800,
+      "silent": true,
+      "high": true,
+      "light": false,
+      "inputSha256": "e61f41d57db208c5f92a35c4ce7198570924a3fc87eeba83441fceee5d6a2865",
+      "rgbSha256": "a044c9b18fc0196e85cfb2cd58d9956586a4ec81c32a04928c6e76ea3b57a83b",
+      "colors": 1,
+      "paletteSha256": "4d182541d46d68c7756f1e019b148e2e9b5fb0ef32e3074ed9cf3c7074acfb13"
+    }
+  ]
+}

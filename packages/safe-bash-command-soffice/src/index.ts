@@ -6493,7 +6493,8 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false, editabl
         const start = text.length;
         const sourceFontFamily = fontNames.get(step.font);
         const fontFamilyCs = fontNames.get(step.fontCs) ?? "Noto Sans";
-        const fontFamily = docxFontFamilies[fonts.get(step.font) ?? 0]!, color = editable && step.autoColor ? undefined : step.color.toString(16).padStart(6, "0");
+        // Unauthored PDF body fonts use the bundled Times New Roman / Liberation Serif face.
+        const fontFamily = docxFontFamilies[fonts.get(step.font) ?? (pdf ? 7 : 0)]!, color = editable && step.autoColor ? undefined : step.color.toString(16).padStart(6, "0");
         text += emptyParagraph ? "" : !pdf && !fields.has(step.uri) && step.expandedSpace && fontFamily !== "Courier" ? "\u2006 " : pdf && step.caps ? docxDisplayUppercase(step.value) : step.value;
         const verticalAlign = editable !== undefined && !inRow ? step.script === 1 ? "superscript" : step.script === 2 ? "subscript" : undefined : undefined;
         const {size, baselineRise} = step.position ? {size: step.size, ...docxPosition(step.position, step.size, step.bold, step.italic, fontFamily)} : step.script && !verticalAlign ? (step.script === 1 ? rtfSuperscript : rtfSubscript)(step.size, step.bold, step.italic, fontFamily) : {size: step.size, baselineRise: step.baselineRise};

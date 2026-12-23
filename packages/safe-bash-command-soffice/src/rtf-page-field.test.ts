@@ -61,9 +61,9 @@ for (const mode of ["sync", "async", "command", "file"] as const) {
     const pdf = await convert(String.raw`{\rtf1 Before {\field{\*\fldinst  page \\* MERGEFORMAT }{\fldrslt {\b\fs36 9}9}} after 99}`);
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), "Before 1 after 99");
-    assert.equal(glyphs[7]!.fontName, "Helvetica-Bold");
+    assert.equal(glyphs[7]!.fontName, "LiberationSerif-Bold");
     assert.equal(glyphs[7]!.fontSize, 18);
-    assert.ok(glyphs.slice(8).every(g => g.fontName === "Helvetica" && g.fontSize === 12));
+    assert.ok(glyphs.slice(8).every(g => g.fontName === "LiberationSerif" && g.fontSize === 12));
   });
 
   it(`preserves unsupported PAGE instructions beside live decimal fields (${mode})`, async () => {
@@ -83,8 +83,8 @@ for (const mode of ["sync", "async", "command", "file"] as const) {
       const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
       const start = page === 0 ? "Before " : "";
       assert.equal(glyphs.map(g => g.unicode).join(""), `${start}${cached} after ${page + 1}`);
-      assert.ok(glyphs.slice(start.length, start.length + cached.length).filter(g => g.unicode !== " ").every(g => g.fontName === "Helvetica-Bold" && g.fontSize === 18));
-      assert.ok(glyphs.slice(start.length + cached.length).every(g => g.fontName === "Helvetica" && g.fontSize === 12));
+      assert.ok(glyphs.slice(start.length, start.length + cached.length).filter(g => g.unicode !== " ").every(g => g.fontName === "LiberationSerif-Bold" && g.fontSize === 18));
+      assert.ok(glyphs.slice(start.length + cached.length).every(g => g.fontName === "LiberationSerif" && g.fontSize === 12));
     }
   });
 

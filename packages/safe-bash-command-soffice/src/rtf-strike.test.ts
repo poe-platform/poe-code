@@ -59,10 +59,10 @@ for (const mode of ["sync", "async", "command"] as const) {
       }).length, marked[index] ? 1 : 0);
     }
     if (name === "mixed styles and plain reset") {
-      assert.equal(glyphs[2]!.fontName, "Helvetica-BoldOblique");
+      assert.equal(glyphs[2]!.fontName, "LiberationSerif-BoldItalic");
       assert.equal(glyphs[2]!.fontSize, 15);
       assert.deepEqual(glyphs[2]!.color, {r: 1, g: 0, b: 0});
-      assert.equal(glyphs[3]!.fontName, "Helvetica");
+      assert.equal(glyphs[3]!.fontName, "LiberationSerif");
       assert.equal(glyphs[3]!.fontSize, 12);
     }
   });

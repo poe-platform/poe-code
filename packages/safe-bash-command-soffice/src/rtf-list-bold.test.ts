@@ -106,11 +106,11 @@ for (const route of ["sync", "file"] as const) it(`keeps explicit list b0 and se
   const source = String.raw`{\rtf1\dntblnsbdb{\*\listtable{\list{\listlevel\levelnfc0\b}\listid1}{\list{\listlevel\levelnfc0\b\b0}\listid2}}{\*\listoverridetable{\listoverride\listid1\ls1}{\listoverride\listid2\ls2}}\pard\ls1 First\par\pard\ls2\b Second\par\pard\b0 AFTER\par}`;
   const glyphs = PdfDocument.load(await convert(source, "pdf", route)).getPage(0).evaluateDisplayList().glyphs;
   const lines = [...new Set(glyphs.map(g => g.baselineY))].map(y => glyphs.filter(g => g.baselineY === y));
-  assert.equal(lines[0]![0]!.fontName, "Helvetica-Bold");
-  assert.equal(lines[0]!.find(g => g.unicode === "F")!.fontName, "Helvetica");
-  assert.equal(lines[1]![0]!.fontName, "Helvetica");
-  assert.equal(lines[1]!.find(g => g.unicode === "S")!.fontName, "Helvetica-Bold");
-  assert.ok(lines[2]!.every(g => g.fontName === "Helvetica"));
+  assert.equal(lines[0]![0]!.fontName, "LiberationSerif-Bold");
+  assert.equal(lines[0]!.find(g => g.unicode === "F")!.fontName, "LiberationSerif");
+  assert.equal(lines[1]![0]!.fontName, "LiberationSerif");
+  assert.equal(lines[1]!.find(g => g.unicode === "S")!.fontName, "LiberationSerif-Bold");
+  assert.ok(lines[2]!.every(g => g.fontName === "LiberationSerif"));
   if (route === "file") {
     const files = new Map([["/input.odt", await convert(source, "odt", route)]]);
     const result = await runSofficeCli(["--convert-to", "docx", "/input.odt"], files);
@@ -126,8 +126,8 @@ for (const route of ["sync", "file"] as const) it(`keeps label bold on its autho
   const source = String.raw`{\rtf1\dntblnsbdb{\*\listtable{\list{\listlevel\levelnfc0\b}{\listlevel\levelnfc0\b0}{\listlevel\levelnfc0}\listid1}}{\*\listoverridetable{\listoverride\listid1\ls1}}\pard\ls1 Parent\par\pard\ls1\ilvl1 Child\par\pard\ls1\ilvl2 Third\par\pard\ls1 Parent\par\pard AFTER\par}`;
   const glyphs = PdfDocument.load(await convert(source, "pdf", route)).getPage(0).evaluateDisplayList().glyphs;
   const lines = [...new Set(glyphs.map(g => g.baselineY))].map(y => glyphs.filter(g => g.baselineY === y));
-  assert.deepEqual(lines.map(line => line[0]!.fontName), ["Helvetica-Bold", "Helvetica", "Helvetica", "Helvetica-Bold", "Helvetica"]);
-  assert.ok(lines.every(line => line.slice(2).every(g => g.fontName === "Helvetica")));
+  assert.deepEqual(lines.map(line => line[0]!.fontName), ["LiberationSerif-Bold", "LiberationSerif", "LiberationSerif", "LiberationSerif-Bold", "LiberationSerif"]);
+  assert.ok(lines.every(line => line.slice(2).every(g => g.fontName === "LiberationSerif")));
   const parts = readZipArchiveEntries(await convert(source, "docx", route));
   const levels = [...elements(parseXml(decode(parts.get("word/numbering.xml"))))].filter(n => n.name === "w:lvl");
   const bold = levels.map(level => [...elements(level)].find(n => n.name === "w:b"));

@@ -839,7 +839,8 @@ export class RetainedRtfText {
             start ??= length;
             const dropdown = step.dropdown ? Number(await dropdownIds.get(BigInt(step.dropdown)) ?? 0n) : 0;
             const uri = step.uri ? Number(await links.get(BigInt(step.uri)) ?? 0n) : 0;
-            const font = Number(await fonts.get(BigInt(step.font)) ?? 0n);
+            // Unauthored PDF body fonts use the bundled Times New Roman / Liberation Serif face.
+            const font = Number(await fonts.get(BigInt(step.font)) ?? (pdf ? 7n : 0n));
             const fontPosition = Number(await fontNames.get(BigInt(step.font * 2)) ?? 0n), fontSize = Number(await fontNames.get(BigInt(step.font * 2 + 1)) ?? 0n);
             const fontPositionCs = step.fontCs < 0 ? 0 : Number(await fontNames.get(BigInt(step.fontCs * 2)) ?? 0n);
             const fontSizeCs = step.fontCs < 0 ? 0 : Number(await fontNames.get(BigInt(step.fontCs * 2 + 1)) ?? 0n);

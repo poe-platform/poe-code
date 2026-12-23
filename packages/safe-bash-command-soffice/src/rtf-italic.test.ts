@@ -7,10 +7,10 @@ import { createSofficeCommand, runSofficeCli, runSofficeCliSync } from "./index.
 
 for (const mode of ["sync", "async", "command"] as const) {
   for (const [name, source, runs] of [
-    ["scoped italic", String.raw`{\rtf1 Plain {\i Italic} Plain}`, [["Plain ", 12, "Helvetica"], ["Italic", 12, "Helvetica-Oblique"], [" Plain", 12, "Helvetica"]]],
-    ["nested groups and i0", String.raw`{\rtf1\i A{\i0 B{\i C}D}E\i0 F}`, [["A", 12, "Helvetica-Oblique"], ["B", 12, "Helvetica"], ["C", 12, "Helvetica-Oblique"], ["D", 12, "Helvetica"], ["E", 12, "Helvetica-Oblique"], ["F", 12, "Helvetica"]]],
-    ["bold, size and plain reset", String.raw`{\rtf1\b\fs30 A\i B{\plain C}D\i0 E\plain F}`, [["A", 15, "Helvetica-Bold"], ["B", 15, "Helvetica-BoldOblique"], ["C", 12, "Helvetica"], ["D", 15, "Helvetica-BoldOblique"], ["E", 15, "Helvetica-Bold"], ["F", 12, "Helvetica"]]],
-    ["escaped text and hidden state", String.raw`{\rtf1{\*\unknown\i Hidden}A{\i \'e9\{\}\\}B}`, [["A", 12, "Helvetica"], ["é{}\\", 12, "Helvetica-Oblique"], ["B", 12, "Helvetica"]]]
+    ["scoped italic", String.raw`{\rtf1 Plain {\i Italic} Plain}`, [["Plain ", 12, "LiberationSerif"], ["Italic", 12, "LiberationSerif-Italic"], [" Plain", 12, "LiberationSerif"]]],
+    ["nested groups and i0", String.raw`{\rtf1\i A{\i0 B{\i C}D}E\i0 F}`, [["A", 12, "LiberationSerif-Italic"], ["B", 12, "LiberationSerif"], ["C", 12, "LiberationSerif-Italic"], ["D", 12, "LiberationSerif"], ["E", 12, "LiberationSerif-Italic"], ["F", 12, "LiberationSerif"]]],
+    ["bold, size and plain reset", String.raw`{\rtf1\b\fs30 A\i B{\plain C}D\i0 E\plain F}`, [["A", 15, "LiberationSerif-Bold"], ["B", 15, "LiberationSerif-BoldItalic"], ["C", 12, "LiberationSerif"], ["D", 15, "LiberationSerif-BoldItalic"], ["E", 15, "LiberationSerif-Bold"], ["F", 12, "LiberationSerif"]]],
+    ["escaped text and hidden state", String.raw`{\rtf1{\*\unknown\i Hidden}A{\i \'e9\{\}\\}B}`, [["A", 12, "LiberationSerif"], ["é{}\\", 12, "LiberationSerif-Italic"], ["B", 12, "LiberationSerif"]]]
   ] as const) it(`preserves RTF ${name} (${mode})`, async () => {
     const input = new TextEncoder().encode(source), original = input.slice();
     let output: Uint8Array;

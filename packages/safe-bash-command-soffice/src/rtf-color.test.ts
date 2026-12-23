@@ -28,11 +28,11 @@ for (const mode of ["command", "async", "sync"] as const) {
     assert.equal(result.exitCode, 0, result.stderr);
     const glyphs = PdfDocument.load(result.output).getPage(0).evaluateDisplayList().glyphs;
     const runs = [
-      ["Before ", [0, 0, 0], "Helvetica"], ["Red", [255, 0, 0], "Helvetica"],
-      ["Green", [0, 255, 0], "Helvetica-Bold"], ["Blue", [0, 0, 255], "Helvetica-BoldOblique"],
-      ["Green", [0, 255, 0], "Helvetica-Bold"], ["Red", [255, 0, 0], "Helvetica"],
-      ["Auto", [0, 0, 0], "Helvetica"], ["Red", [255, 0, 0], "Helvetica"],
-      ["Plain After", [0, 0, 0], "Helvetica"]
+      ["Before ", [0, 0, 0], "LiberationSerif"], ["Red", [255, 0, 0], "LiberationSerif"],
+      ["Green", [0, 255, 0], "LiberationSerif-Bold"], ["Blue", [0, 0, 255], "LiberationSerif-BoldItalic"],
+      ["Green", [0, 255, 0], "LiberationSerif-Bold"], ["Red", [255, 0, 0], "LiberationSerif"],
+      ["Auto", [0, 0, 0], "LiberationSerif"], ["Red", [255, 0, 0], "LiberationSerif"],
+      ["Plain After", [0, 0, 0], "LiberationSerif"]
     ] as const;
     assert.deepEqual(glyphs.map(g => [g.unicode, [g.color.r, g.color.g, g.color.b].map(c => Math.round(c * 255)), g.fontName]),
       runs.flatMap(([text, color, font]) => [...text].map(char => [char, color, font])));
@@ -68,4 +68,3 @@ for (const failure of ["output limit", "cancellation"] as const) it(`keeps color
   assert.deepEqual(await readFuseFile(fs, "/input.rtf"), input);
   assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
 });
-

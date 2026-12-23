@@ -23,7 +23,7 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) for (const { name, sou
     assert.equal(result.exitCode, 0, result.stderr);
     const glyphs = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs;
     assert.deepEqual(glyphs.map(g => [g.unicode, g.fontSize, g.fontName]),
-      runs.flatMap(([text, size, bold]) => [...text].map(char => [char, size, bold ? "Helvetica-Bold" : "Helvetica"])));
+      runs.flatMap(([text, size, bold]) => [...text].map(char => [char, size, source.includes("\\fonttbl") ? bold ? "Helvetica-Bold" : "Helvetica" : bold ? "LiberationSerif-Bold" : "LiberationSerif"])));
     assert.deepEqual(files.get("/input.rtf"), original);
   });
 }
@@ -39,7 +39,7 @@ for (const {name, source, runs} of cases) it(`preserves RTF ${name} through the 
   assert.equal(result.exitCode, 0);
   const glyphs = PdfDocument.load(await readFuseFile(fs, "/output/input.pdf")).getPage(0).evaluateDisplayList().glyphs;
   assert.deepEqual(glyphs.map(g => [g.unicode, g.fontSize, g.fontName]),
-    runs.flatMap(([text, size, bold]) => [...text].map(char => [char, size, bold ? "Helvetica-Bold" : "Helvetica"])));
+    runs.flatMap(([text, size, bold]) => [...text].map(char => [char, size, source.includes("\\fonttbl") ? bold ? "Helvetica-Bold" : "Helvetica" : bold ? "LiberationSerif-Bold" : "LiberationSerif"])));
   assert.deepEqual(await readFuseFile(fs, "/input.rtf"), input);
 });
 
@@ -76,7 +76,7 @@ it("keeps run offsets across retained pages and separates multiple RTF inputs", 
     const pdf = PdfDocument.load(await readFuseFile(fs, `/${index}.pdf`));
     const glyphs = Array.from({length: pdf.pageCount}, (_, page) => pdf.getPage(page).evaluateDisplayList().glyphs).flat();
     assert.deepEqual(glyphs.map(g => [g.unicode, g.fontSize, g.fontName]),
-      runs.flatMap(([text, size, bold]) => [...text].map(char => [char, size, bold ? "Helvetica-Bold" : "Helvetica"])));
+      runs.flatMap(([text, size, bold]) => [...text].map(char => [char, size, bold ? "LiberationSerif-Bold" : "LiberationSerif"])));
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, `/${index}.rtf`)), sources[index]);
   }
 });

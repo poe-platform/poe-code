@@ -1,0 +1,94 @@
+{
+  "reference": "LibreOffice WASM 24.8.8, @matbee/libreoffice-converter@2.7.2; ODT to RTF, then RTF to PDF. Text and font sizes only; identical stories on every page.",
+  "cases": [
+    {
+      "name": "size-span",
+      "sha256": "25280a1d444b118e0f93027da6bc81f5688451fcec31c7b621731e544b4502c5",
+      "referenceRtfSha256": "650a31375b1c74b4d51320ce39a47e8e8c8e9be70cfd0e37bfb5a8710b052313",
+      "referenceRereadPdfSha256": "8c11980bf78d4b149d250b0b90710e260da0b5ea75bf4a911a6369a3ba71a630",
+      "pages": 3,
+      "header": [
+        [
+          "HDR[First ",
+          11.0
+        ],
+        [
+          "Middle",
+          24.0
+        ],
+        [
+          " Last]",
+          11.0
+        ]
+      ],
+      "footer": [
+        [
+          "FTR[First ",
+          11.0
+        ],
+        [
+          "Middle",
+          24.0
+        ],
+        [
+          " Last]",
+          11.0
+        ]
+      ]
+    },
+    {
+      "name": "size-paragraph",
+      "sha256": "676357cca4f6f17cc1c65a5126660587016aceb015234d588f5895b6027fdc4d",
+      "referenceRtfSha256": "eae653a7012d7f40ea16b44bf67b23ca9d05328b20cdb1939b07ce0c5b26c2f2",
+      "referenceRereadPdfSha256": "a4b7dc214214d1f586f3b42999ee19a82b002a3ff621bb8c565c57ab06f0ad15",
+      "pages": 3,
+      "header": [
+        [
+          "HDR[First ",
+          24.0
+        ],
+        [
+          "Middle",
+          11.0
+        ],
+        [
+          " Last]",
+          24.0
+        ]
+      ],
+      "footer": [
+        [
+          "FTR[First ",
+          24.0
+        ],
+        [
+          "Middle",
+          11.0
+        ],
+        [
+          " Last]",
+          24.0
+        ]
+      ]
+    },
+    {
+      "name": "plain-span",
+      "sha256": "938039f031d58cfa9eaa383017fe4735e8753f9cfad61a78134652589a592a1a",
+      "referenceRtfSha256": "4b4f5b3e419acf3c489975eb47a5fb6b932c12cb8b5d8b8bef781afd040213ca",
+      "referenceRereadPdfSha256": "7e89a73e9c8ae4386c6425c53108094059e68fb483bbfc77180c2036fda06948",
+      "pages": 3,
+      "header": [
+        [
+          "HDR[First Middle Last]",
+          11.0
+        ]
+      ],
+      "footer": [
+        [
+          "FTR[First Middle Last]",
+          11.0
+        ]
+      ]
+    }
+  ]
+}

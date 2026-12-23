@@ -1,0 +1,419 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 WASM; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "cases": [
+    {
+      "name": "docx-plain",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before idi istanbul after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+      "inputSHA256": "034026ad5be44cb44b2c12c99192713191f7892d3ba7a5ba0c51042cd9450833",
+      "referenceSHA256": "153e081298496448215c0a5645224df23ab44e3adf30a6c6cfa394c06c160db8",
+      "runs": [
+        {
+          "text": "Before idi istanbul after.Second reset.",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "zh-CN",
+            "bidi": "hi-IN"
+          }
+        }
+      ]
+    },
+    {
+      "name": "docx-asian-japanese",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\langfe1041 Before idi istanbul after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+      "inputSHA256": "c9af28e36f438dbcf60a682bedd76f891e060e950c51f38f483c2d04c42bf141",
+      "referenceSHA256": "969214bbb093e3353efb9a08b17ee1b93412dc33c18ab3360cb095340773aa97",
+      "runs": [
+        {
+          "text": "Before idi istanbul after.",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "ja-JP",
+            "bidi": "hi-IN"
+          }
+        },
+        {
+          "text": "Second reset.",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "zh-CN",
+            "bidi": "hi-IN"
+          }
+        }
+      ]
+    },
+    {
+      "name": "docx-asian-japanese-state",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\dbch\\lang1041\\loch Before idi istanbul after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+      "inputSHA256": "bad14870c338803ec3af71375e416acb68e97190b85dfae2915325d843c1cf75",
+      "referenceSHA256": "969214bbb093e3353efb9a08b17ee1b93412dc33c18ab3360cb095340773aa97",
+      "runs": [
+        {
+          "text": "Before idi istanbul after.",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "ja-JP",
+            "bidi": "hi-IN"
+          }
+        },
+        {
+          "text": "Second reset.",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "zh-CN",
+            "bidi": "hi-IN"
+          }
+        }
+      ]
+    },
+    {
+      "name": "docx-asian-chinese",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\langfe2052 Before idi istanbul after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+      "inputSHA256": "a22a9eac6dd6acf13177eec753bf8e6519766e7e45625e7b51545a382863fdbf",
+      "referenceSHA256": "416acb86fbdb0f27311810f273c604b7f4296bdb6b8fcc0e4893c963d3719feb",
+      "runs": [
+        {
+          "text": "Before idi istanbul after.Second reset.",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "zh-CN",
+            "bidi": "hi-IN"
+          }
+        }
+      ]
+    },
+    {
+      "name": "docx-asian-nested",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\langfe1041 idi {\\langfe2052 KeepPlain} istanbul} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+      "inputSHA256": "5842b5ee442fd851f23c8e24a375293e5003ed6c7767e605eca40b8315e85e4f",
+      "referenceSHA256": "5020c10d5995f81d5744eb9c76be676daaca99ffd02bf7e5e2ed58ff379330cb",
+      "runs": [
+        {
+          "text": "Before ",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "zh-CN",
+            "bidi": "hi-IN"
+          }
+        },
+        {
+          "text": "idi ",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "ja-JP",
+            "bidi": "hi-IN"
+          }
+        },
+        {
+          "text": "KeepPlain",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "zh-CN",
+            "bidi": "hi-IN"
+          }
+        },
+        {
+          "text": " istanbul",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "ja-JP",
+            "bidi": "hi-IN"
+          }
+        },
+        {
+          "text": " after.Second reset.",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "zh-CN",
+            "bidi": "hi-IN"
+          }
+        }
+      ]
+    },
+    {
+      "name": "docx-asian-plain",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\langfe1041 idi {\\plain\\f0\\fs22\\kerning1 KeepPlain} istanbul} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+      "inputSHA256": "4d943ea11ee63e4448c7ac69992c5943e3d55f99691d00a92d729e9ab50fd1b7",
+      "referenceSHA256": "de8b7b7191a63c89f288d539ed60583438eb27f399138ed7fd1dc8111c50a0ad",
+      "runs": [
+        {
+          "text": "Before ",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "zh-CN",
+            "bidi": "hi-IN"
+          }
+        },
+        {
+          "text": "idi ",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "ja-JP",
+            "bidi": "hi-IN"
+          }
+        },
+        {
+          "text": "KeepPlain",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "zh-CN",
+            "bidi": "hi-IN"
+          }
+        },
+        {
+          "text": " istanbul",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "ja-JP",
+            "bidi": "hi-IN"
+          }
+        },
+        {
+          "text": " after.Second reset.",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "zh-CN",
+            "bidi": "hi-IN"
+          }
+        }
+      ]
+    },
+    {
+      "name": "docx-combined",
+      "format": "docx",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\lang1036\\rtlch\\lang1025\\ltrch\\langfe1041 Before idi istanbul after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second reset.\\par}",
+      "inputSHA256": "1e643d49b10fd838c72fcd9b4de007bdb4bb96c0abf93f318a4488ea9a4d8431",
+      "referenceSHA256": "a83f98334e776b6e3393c022b68869e66e4a4de90c3f62d7e4846ad29abc273b",
+      "runs": [
+        {
+          "text": "Before idi istanbul after.",
+          "languages": {
+            "val": "fr-FR",
+            "eastAsia": "ja-JP",
+            "bidi": "ar-SA"
+          }
+        },
+        {
+          "text": "Second reset.",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "zh-CN",
+            "bidi": "hi-IN"
+          }
+        }
+      ]
+    },
+    {
+      "name": "odt-plain",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before idi istanbul after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+      "inputSHA256": "99319e46721157a86bd558c992ef383fb2fc2d40e48ebf1ba6b650715a3a5e6a",
+      "referenceSHA256": "80562e1d4cf59e927937863e362a3183e320d1cf5213d7d223779b9a2463cf66",
+      "runs": [
+        {
+          "text": "Before idi istanbul after.Second reset.",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "zh-CN",
+            "bidi": "hi-IN"
+          }
+        }
+      ]
+    },
+    {
+      "name": "odt-asian-japanese",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\langfe1041 Before idi istanbul after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+      "inputSHA256": "47749261f3900d5fe6747855905cf63219af88925871eab8dbf29dfde4fbb8ee",
+      "referenceSHA256": "4e55d6d129898bbcef6ae46472fdcd4e1a725e0dad4579ea2f21f1319aa5562b",
+      "runs": [
+        {
+          "text": "Before idi istanbul after.",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "ja-JP",
+            "bidi": "hi-IN"
+          }
+        },
+        {
+          "text": "Second reset.",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "zh-CN",
+            "bidi": "hi-IN"
+          }
+        }
+      ]
+    },
+    {
+      "name": "odt-asian-japanese-state",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\dbch\\lang1041\\loch Before idi istanbul after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+      "inputSHA256": "14ebe8b7895337587bb032977d7c7a13ca166b3d5ac7a80e0d92eda58dc3afad",
+      "referenceSHA256": "df17f7c6cb248f713461aab287f532d3d356d71347f57b67dcf12c05abf357de",
+      "runs": [
+        {
+          "text": "Before idi istanbul after.",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "ja-JP",
+            "bidi": "hi-IN"
+          }
+        },
+        {
+          "text": "Second reset.",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "zh-CN",
+            "bidi": "hi-IN"
+          }
+        }
+      ]
+    },
+    {
+      "name": "odt-asian-chinese",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\langfe2052 Before idi istanbul after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+      "inputSHA256": "b06d1f06266115cbcda08339275a74dab4810024a5bd9526cdbc00b565aa99e6",
+      "referenceSHA256": "478174d481a6e5e0c744cef0f73c2813bc10e60738207cb8023e60b498d85067",
+      "runs": [
+        {
+          "text": "Before idi istanbul after.Second reset.",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "zh-CN",
+            "bidi": "hi-IN"
+          }
+        }
+      ]
+    },
+    {
+      "name": "odt-asian-nested",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\langfe1041 idi {\\langfe2052 KeepPlain} istanbul} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+      "inputSHA256": "101358d227f29ac5489ba2dd72dbb75993a3f693dcd54d3a3a832a4ac27b6848",
+      "referenceSHA256": "d68b9c8a9e1c9d22853e9bef7a81dd55b9fd5c4e36350f89a647e7ecb024c73f",
+      "runs": [
+        {
+          "text": "Before ",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "zh-CN",
+            "bidi": "hi-IN"
+          }
+        },
+        {
+          "text": "idi ",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "ja-JP",
+            "bidi": "hi-IN"
+          }
+        },
+        {
+          "text": "KeepPlain",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "zh-CN",
+            "bidi": "hi-IN"
+          }
+        },
+        {
+          "text": " istanbul",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "ja-JP",
+            "bidi": "hi-IN"
+          }
+        },
+        {
+          "text": " after.Second reset.",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "zh-CN",
+            "bidi": "hi-IN"
+          }
+        }
+      ]
+    },
+    {
+      "name": "odt-asian-plain",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\langfe1041 idi {\\plain\\f0\\fs24\\kerning0 KeepPlain} istanbul} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+      "inputSHA256": "9f94aa376cb9c8246d0c4ba16f01b5b91b9079dd73bf1a4cc4e31ae388d1b640",
+      "referenceSHA256": "7bf5d53a2a0a9c816d28de2774edf4e1f04ef1574aea9f1bed9835dc71b340a6",
+      "runs": [
+        {
+          "text": "Before ",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "zh-CN",
+            "bidi": "hi-IN"
+          }
+        },
+        {
+          "text": "idi ",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "ja-JP",
+            "bidi": "hi-IN"
+          }
+        },
+        {
+          "text": "KeepPlain",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "zh-CN",
+            "bidi": "hi-IN"
+          }
+        },
+        {
+          "text": " istanbul",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "ja-JP",
+            "bidi": "hi-IN"
+          }
+        },
+        {
+          "text": " after.Second reset.",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "zh-CN",
+            "bidi": "hi-IN"
+          }
+        }
+      ]
+    },
+    {
+      "name": "odt-combined",
+      "format": "odt",
+      "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}{\\f1 Arial;}{\\f2 DejaVu Sans;}{\\f3 Noto Sans;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\lang1036\\rtlch\\lang1025\\ltrch\\langfe1041 Before idi istanbul after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second reset.\\par}",
+      "inputSHA256": "52c1e9f838bb3ec6089964cf43f60826d086f849193fc2e7e29937a8ceed8edd",
+      "referenceSHA256": "7b0e0b4849e37780677f1d707489383ff43fc14f3de242c2e1505fec1c92b896",
+      "runs": [
+        {
+          "text": "Before idi istanbul after.",
+          "languages": {
+            "val": "fr-FR",
+            "eastAsia": "ja-JP",
+            "bidi": "ar-SA"
+          }
+        },
+        {
+          "text": "Second reset.",
+          "languages": {
+            "val": "en-US",
+            "eastAsia": "zh-CN",
+            "bidi": "hi-IN"
+          }
+        }
+      ]
+    }
+  ]
+}

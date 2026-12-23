@@ -136,7 +136,7 @@ export class RetainedRtfText {
     let runScript = 0, runExpandedSpace = false, runAutoKerning = true, runStart = 0, runSize = 12, runSizeCs = 12, runRise = 0, runPosition = 0, runBold = false, runItalicCs = false, runBoldCs = false, runItalic = false, runStrike: boolean | "double" = false, runUnderline = 0, runFont = 0, runColor = 0, runHighlight = 0;
     let runCharacterSpacing: number | undefined;
     let runHorizontalScale: number | undefined;
-    let runLanguage = 0, runLanguageCsId = 0;
+    let runLanguageAsian = 0, runLanguage = 0, runLanguageCsId = 0;
     let runSmallCaps: boolean | undefined;
     let runOutline: boolean | undefined;
     let runImprint: boolean | undefined;
@@ -176,7 +176,7 @@ export class RetainedRtfText {
       await runs.set(row + 17n, BigInt(Math.abs(runPosition) * 2 + (runPosition < 0 ? 1 : 0)));
       await runs.set(row + 20n, BigInt(runSizeCs * 2));
       await runs.set(row + 18n, BigInt(runFontPositionCs)); await runs.set(row + 19n, BigInt(runFontSizeCs));
-      await runs.set(row + 21n, BigInt(runLanguage));
+      await runs.set(row + 21n, BigInt(runLanguageAsian * 65536 + runLanguage));
       await runs.set(row + 22n, BigInt(runLanguageCsId));
       runStart = length;
     };
@@ -584,8 +584,8 @@ export class RetainedRtfText {
             const expandedSpace = pdf && !!step.expandedSpace && docxFontFamilies[font] !== "Courier";
             // Multiples of three retain text fields; offsets one/two retain unchecked/checked fields.
             const formField = step.formField ? step.formField.id * 3 + (step.formField.name === "form-checkbox" ? step.formField.checked ? 2 : 1 : 0) : 0;
-            if (runSizeCs !== step.sizeCs || runFontPositionCs !== fontPositionCs || runFontSizeCs !== fontSizeCs || runHorizontalScale !== step.horizontalScale || runCharacterSpacing !== step.characterSpacing || runShadow !== step.shadow || runLanguageCsId !== step.languageCsId || runLanguage !== step.languageId || runPosition !== (step.position ?? 0) || runOutline !== step.outline || runSmallCaps !== step.smallCaps || runRuby?.id !== step.ruby?.id || runRuby?.annotation !== step.ruby?.annotation || runDropdown !== (pdf ? 0 : dropdown) || runFormField !== formField || runScript !== script || runCitation !== citation || runFontPosition !== fontPosition || runFontSize !== fontSize || runExpandedSpace !== expandedSpace || runCaps !== step.caps || runAutoKerning !== step.autoKerning || runUri !== uri || step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runItalicCs !== step.italicCs || runBoldCs !== step.boldCs || runBold !== step.bold || runItalic !== step.italic || runImprint !== step.imprint || runStrike !== step.strike || runUnderline !== step.underline || runColor !== color || runHighlight !== step.highlight) {
-              await finishRun(); runSizeCs = step.sizeCs; runFontPositionCs = fontPositionCs; runFontSizeCs = fontSizeCs; runHorizontalScale = step.horizontalScale; runCharacterSpacing = step.characterSpacing; runShadow = step.shadow; runLanguageCsId = step.languageCsId; runLanguage = step.languageId; runPosition = step.position ?? 0; runOutline = step.outline; runCaps = step.caps; runSmallCaps = step.smallCaps; runRuby = step.ruby; runDropdown = pdf ? 0 : dropdown; runFormField = formField; runScript = script; runCitation = citation; runFontPosition = fontPosition; runFontSize = fontSize; runExpandedSpace = expandedSpace; runAutoKerning = step.autoKerning; runUri = uri; runField = step.pageField; runSize = size; runRise = baselineRise; runItalicCs = step.italicCs; runBoldCs = step.boldCs; runBold = step.bold; runItalic = step.italic; runImprint = step.imprint; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = color; runHighlight = step.highlight;
+            if (runSizeCs !== step.sizeCs || runFontPositionCs !== fontPositionCs || runFontSizeCs !== fontSizeCs || runHorizontalScale !== step.horizontalScale || runCharacterSpacing !== step.characterSpacing || runShadow !== step.shadow || runLanguageCsId !== step.languageCsId || runLanguageAsian !== step.languageAsianId || runLanguage !== step.languageId || runPosition !== (step.position ?? 0) || runOutline !== step.outline || runSmallCaps !== step.smallCaps || runRuby?.id !== step.ruby?.id || runRuby?.annotation !== step.ruby?.annotation || runDropdown !== (pdf ? 0 : dropdown) || runFormField !== formField || runScript !== script || runCitation !== citation || runFontPosition !== fontPosition || runFontSize !== fontSize || runExpandedSpace !== expandedSpace || runCaps !== step.caps || runAutoKerning !== step.autoKerning || runUri !== uri || step.pageField || runField !== step.pageField || runRise !== baselineRise || runFont !== font || runSize !== size || runItalicCs !== step.italicCs || runBoldCs !== step.boldCs || runBold !== step.bold || runItalic !== step.italic || runImprint !== step.imprint || runStrike !== step.strike || runUnderline !== step.underline || runColor !== color || runHighlight !== step.highlight) {
+              await finishRun(); runSizeCs = step.sizeCs; runFontPositionCs = fontPositionCs; runFontSizeCs = fontSizeCs; runHorizontalScale = step.horizontalScale; runCharacterSpacing = step.characterSpacing; runShadow = step.shadow; runLanguageCsId = step.languageCsId; runLanguageAsian = step.languageAsianId; runLanguage = step.languageId; runPosition = step.position ?? 0; runOutline = step.outline; runCaps = step.caps; runSmallCaps = step.smallCaps; runRuby = step.ruby; runDropdown = pdf ? 0 : dropdown; runFormField = formField; runScript = script; runCitation = citation; runFontPosition = fontPosition; runFontSize = fontSize; runExpandedSpace = expandedSpace; runAutoKerning = step.autoKerning; runUri = uri; runField = step.pageField; runSize = size; runRise = baselineRise; runItalicCs = step.italicCs; runBoldCs = step.boldCs; runBold = step.bold; runItalic = step.italic; runImprint = step.imprint; runStrike = step.strike; runUnderline = step.underline; runFont = font; runColor = color; runHighlight = step.highlight;
             }
             if (pdf && dropdown) {
               const row = BigInt(dropdown * 5);
@@ -826,7 +826,8 @@ export class RetainedRtfText {
         characterSpacing,
         shadow: flags & 1048576n ? true : flags & 2097152n ? false : undefined,
         ...(flags & 6144n ? {outline: !!(flags & 4096n)} : {}),
-        language: rtfLanguages[Number(await this.runs.get(at + 21n))], languageCs: rtfLanguages[Number(await this.runs.get(at + 22n))],
+        language: rtfLanguages[Number(await this.runs.get(at + 21n)) % 65536],
+        languageAsian: rtfLanguages[Math.floor(Number(await this.runs.get(at + 21n)) / 65536)], languageCs: rtfLanguages[Number(await this.runs.get(at + 22n))],
         smallCaps: flags & 1024n ? true : flags & 512n ? false : undefined,
         ...(flags & 64n ? {caps: !!(flags & 128n)} : {}),
         verticalAlign: flags & 16n ? "superscript" as const : flags & 32n ? "subscript" as const : undefined,

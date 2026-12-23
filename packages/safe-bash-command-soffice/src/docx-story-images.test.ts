@@ -19,7 +19,7 @@ function document(kinds: readonly string[], problem = "", crowded = false) {
   entries["word/_rels/document.xml.rels"] = encode(`<Relationships>${kinds.map(kind => `<Relationship Id="${kind}" Type="${r}/${kind}" Target="stories/${kind}.xml"/>`).join("")}<Relationship Id="rId7" Type="${r}/image" Target="missing-body-image.png"/></Relationships>`);
   for (const kind of kinds) {
     const tag = kind === "header" ? "hdr" : "ftr";
-    const drawing = `<w:drawing><wp:inline><wp:extent cx="1828800" cy="${problem === "oversized" ? 100000000 : 914400}"/><a:graphic><a:graphicData><a:blip r:embed="rId7"/></a:graphicData></a:graphic></wp:inline></w:drawing>`;
+    const drawing = `<w:drawing><wp:inline distL="0" distR="0"><wp:extent cx="1828800" cy="${problem === "oversized" ? 100000000 : 914400}"/><a:graphic><a:graphicData><a:blip r:embed="rId7"/></a:graphicData></a:graphic></wp:inline></w:drawing>`;
     entries[`word/stories/${kind}.xml`] = encode(`<w:${tag} ${namespaces}><w:p><w:r><w:t>Before${problem === "wrap" ? " Wide".repeat(14) : ""}</w:t>${drawing}<w:t>After</w:t></w:r></w:p><w:p><w:r><w:t>Company ${kind}</w:t></w:r></w:p></w:${tag}>`);
     if (problem !== "missing-rels") entries[`word/stories/_rels/${kind}.xml.rels`] = encode(`<Relationships><Relationship Id="rId7" Type="${r}/${problem === "wrong-type" ? "header" : "image"}" Target="${problem === "missing-media" ? "missing.png" : "../media/image.png"}"${problem === "external" ? ' TargetMode="External"' : ""}/></Relationships>`);
   }

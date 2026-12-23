@@ -22,7 +22,7 @@ import { docxRunFont, DocxRunFonts, type DocxFontFamily } from "./docx-run-font.
 import { docxStyleFonts } from "./docx-style-fonts.js";
 import { continuesRunKerning, runKerning } from "./pptx-kerning.js";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
-import { docxImageDimension } from "./docx-image-size.js";
+import { docxDefaultInlineDistance, docxImageDimension } from "./docx-image-size.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { DocxStoryTable } from "./docx-story-table.js";
 import { docxPortionTracking, docxTextTracking, docxCharacterSpacing, docxRunPosition, docxRunSize, docxRunWidth } from "./docx-run-size.js";
@@ -154,7 +154,7 @@ export class DocxStoryContent<Image = never> {
     // Floating frames consume no line space, so bound their descriptors separately.
     if (pagePosition) {
       if (++this.floatingImages > 1024) throw new Error("DOCX header/footer floating picture limit exceeded");
-    } else this.bounds.addImage(image, width, height);
+    } else this.bounds.addImage(image, width, height, margins);
     this.parts.push({image, width, height, ...(margins ? {margins} : {}), ...(pagePosition ? {pagePosition} : {}), ...(title ? {title} : {}), ...(description ? {description} : {}), ...(name ? {name} : {})});
   }
   add(text: string, style: DocxStoryStyle & {chapterLevel?: number} = {}): void {
@@ -316,7 +316,12 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
     for (; index < parts.length; index++, offset = 0) {
       const part = parts[index]!;
       if ("alignment" in part || "row" in part) break;
-      if ("image" in part) { if (part.pagePosition) continue; advance += Math.min(part.width, width); previous = ""; previousStyle = undefined; continue; }
+      if ("image" in part) {
+        if (part.pagePosition) continue;
+        const distance = (part.margins?.left ?? 0) + (part.margins?.right ?? 0);
+        advance += Math.min(part.width, Math.max(1, width - distance)) + distance;
+        previous = ""; previousStyle = undefined; continue;
+      }
       const text = "text" in part ? part.text.slice(offset) : fieldText(part);
       if ("field" in part) { previous = ""; previousStyle = undefined; }
       for (const segment of storyDisplayText(text, part)) for (const char of segment.text) {
@@ -367,7 +372,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
       add(part.text.slice(start), part);
     }
     else if ("field" in part) lines.addField(fieldText(part), part);
-    else if ("image" in part) { if (!part.pagePosition) lines.addImage(part.image, part.width, part.height); }
+    else if ("image" in part) { if (!part.pagePosition) lines.addImage(part.image, part.width, part.height, part.margins); }
     else {
       finishParagraph();
       appendLines();
@@ -762,15 +767,17 @@ export class DocxStoryLines<Image = never> {
     this.add(text, style);
     this.flushText(); this.textX = this.width; this.previousCharacter = "";
   }
-  addImage(image: Image, width: number, height: number): void {
+  addImage(image: Image, width: number, height: number, margins?: OdtImageMargins): void {
     this.changeBorder();
     if (this.overflowingSpace) this.endLine(undefined, true);
-    if (width > this.maximum) { height *= this.maximum / width; width = this.maximum; }
-    if (this.width + width > this.maximum && (this.line || this.runs.length)) this.endLine();
+    const left = margins?.left ?? 0, right = margins?.right ?? 0;
+    const available = Math.max(1, this.maximum - left - right);
+    if (width > available) { height *= available / width; width = available; }
+    if (this.width + left + width + right > this.maximum && (this.line || this.runs.length)) this.endLine();
     this.flushText();
-    this.runs.push({image, x: this.width, width, height});
+    this.runs.push({image, x: this.width + left, width, height});
     this.previousCharacter = "";
-    this.width += width; this.textX = this.width; this.lineHeight = Math.max(this.lineHeight, 15, height + 4);
+    this.width += left + width + right; this.textX = this.width; this.lineHeight = Math.max(this.lineHeight, 15, height + 4);
     if (this.usedHeight + this.lineHeight > this.height) throw new Error("DOCX header/footer does not fit on the page");
   }
   endLine(height = this.lineHeight || 15, justify = this.alignment === "distribute"): void {
@@ -1338,6 +1345,11 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
           for (const item of drawing) validateDocxStoryImageElement(item.localName, name => attribute(item, name));
           const blip = drawing.find(item => item.localName === "blip"), id = blip && attribute(blip, "embed");
           const extent = drawing.find(item => item.localName === "extent");
+          const inline = drawing.find(item => item.localName === "inline")!;
+          const margins = {
+            left: attribute(inline, "distL") === undefined ? docxDefaultInlineDistance : 0,
+            right: attribute(inline, "distR") === undefined ? docxDefaultInlineDistance : 0
+          };
           const relPath = path.slice(0, path.lastIndexOf("/") + 1) + "_rels/" + path.slice(path.lastIndexOf("/") + 1) + ".rels";
           const relBytes = entries.get(relPath);
           const matches = relBytes ? [...elements(parseXml(new TextDecoder().decode(relBytes)))].filter(item => item.localName === "Relationship" && id && attribute(item, "Id") === id) : [];
@@ -1348,7 +1360,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
           if (!image) throw new Error(`Missing referenced DOCX ${kind} image`);
           const properties = drawing.find(item => item.localName === "docPr");
           const title = properties && attribute(properties, "title"), description = properties && attribute(properties, "descr");
-          content.addImage(image, docxImageDimension(extent && attribute(extent, "cx"), 432), docxImageDimension(extent && attribute(extent, "cy"), 226.8), title ? new TextEncoder().encode(title) : undefined, description ? new TextEncoder().encode(description) : undefined);
+          content.addImage(image, docxImageDimension(extent && attribute(extent, "cx"), 432), docxImageDimension(extent && attribute(extent, "cy"), 226.8), title ? new TextEncoder().encode(title) : undefined, description ? new TextEncoder().encode(description) : undefined, undefined, undefined, margins);
           return;
         }
         if (element.localName === "t") { content.add(element.text, style); return; }

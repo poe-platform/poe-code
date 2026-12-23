@@ -18,7 +18,8 @@ let japanese: ResolvedPageFont | undefined;
 // Unicode spaces retain their advances when a face has no glyph. Figure space
 // has no fixed em ratio: its fallback uses the selected face's digit width.
 // Hair-space fallback is 1/16 em; faces with a glyph retain their own advance.
-export const docxTypographicSpaces = new Map<string, number | undefined>([["\u2002", 0.5], ["\u2003", 1], ["\u2004", 1 / 3], ["\u2005", 0.25], ["\u2006", 1 / 6], ["\u2007", undefined], ["\u2009", 0.2], ["\u200a", 1 / 16], ["\u202f", 0.2]]);
+// Medium mathematical space uses Writer's measured 222/1000-em advance.
+export const docxTypographicSpaces = new Map<string, number | undefined>([["\u2002", 0.5], ["\u2003", 1], ["\u2004", 1 / 3], ["\u2005", 0.25], ["\u2006", 1 / 6], ["\u2007", undefined], ["\u2009", 0.2], ["\u200a", 1 / 16], ["\u202f", 0.2], ["\u205f", 0.222]]);
 
 export function docxEmbeddedFont(style: keyof typeof calcFontData | "UnicodeBold" | keyof typeof docxItalicUnicodeFontData, family?: DocxFontFamily, bodyPaint = false): ParsedTrueTypeFont {
   if (family === "Symbol" || family === "Wingdings") return docxListSymbolFont(family);

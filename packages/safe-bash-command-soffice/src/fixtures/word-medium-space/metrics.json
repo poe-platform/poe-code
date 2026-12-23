@@ -1,0 +1,326 @@
+[
+  {
+    "file": "word-typographic-spaces-Courier-New-12-205f.odt",
+    "inputSHA256": "6ddaae01bf4385f75df30c5a4ed774916e2c9ef2403ceb78836c2d0aee63cf5c",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationMono",
+        "size": 12,
+        "x": 54.1,
+        "y": 728
+      },
+      {
+        "text": " ",
+        "font": "LiberationMono",
+        "size": 12,
+        "x": 61.300000000000004,
+        "y": 728
+      },
+      {
+        "text": "B",
+        "font": "LiberationMono",
+        "size": 12,
+        "x": 63.964,
+        "y": 728
+      }
+    ]
+  },
+  {
+    "file": "word-typographic-spaces-Courier-New-24-205f.odt",
+    "inputSHA256": "e023b26809f128c80e4e98fb1a3e47eafab74c7cdd31f76121fecece0b4030a9",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationMono",
+        "size": 24,
+        "x": 54.1,
+        "y": 718
+      },
+      {
+        "text": " ",
+        "font": "LiberationMono",
+        "size": 24,
+        "x": 68.5,
+        "y": 718
+      },
+      {
+        "text": "B",
+        "font": "LiberationMono",
+        "size": 24,
+        "x": 73.828,
+        "y": 718
+      }
+    ]
+  },
+  {
+    "file": "word-typographic-spaces-Arial-12-205f.odt",
+    "inputSHA256": "be1e4ac377faf9824032a915aa39088637b37b2e9dfa2fd848deea1cd11d0532",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationSans",
+        "size": 12,
+        "x": 54.1,
+        "y": 726.75
+      },
+      {
+        "text": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "x": 62.092,
+        "y": 726.75
+      },
+      {
+        "text": "B",
+        "font": "LiberationSans",
+        "size": 12,
+        "x": 64.756,
+        "y": 726.75
+      }
+    ]
+  },
+  {
+    "file": "word-typographic-spaces-Arial-24-205f.odt",
+    "inputSHA256": "6a900f4de9c4f09bacd5ee2faaa263cd361ae3cdd26d69d0949d8e91b8833c26",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationSans",
+        "size": 24,
+        "x": 54.1,
+        "y": 715.45
+      },
+      {
+        "text": " ",
+        "font": "LiberationSans",
+        "size": 24,
+        "x": 70.084,
+        "y": 715.45
+      },
+      {
+        "text": "B",
+        "font": "LiberationSans",
+        "size": 24,
+        "x": 75.412,
+        "y": 715.45
+      }
+    ]
+  },
+  {
+    "file": "word-typographic-spaces-Times-New-Roman-12-205f.odt",
+    "inputSHA256": "b2675d2885ebd058b636fdced9dfca379667f164203d0050af510fdeb8d0eb80",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationSerif",
+        "size": 12,
+        "x": 54.1,
+        "y": 726.8
+      },
+      {
+        "text": " ",
+        "font": "LiberationSerif",
+        "size": 12,
+        "x": 62.764,
+        "y": 726.8
+      },
+      {
+        "text": "B",
+        "font": "LiberationSerif",
+        "size": 12,
+        "x": 65.42800000000001,
+        "y": 726.8
+      }
+    ]
+  },
+  {
+    "file": "word-typographic-spaces-Times-New-Roman-24-205f.odt",
+    "inputSHA256": "744713908821d8d9c51b5ca9022bcf208cb0f2609c65627d13a901e2d4403b82",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationSerif",
+        "size": 24,
+        "x": 54.1,
+        "y": 715.6
+      },
+      {
+        "text": " ",
+        "font": "LiberationSerif",
+        "size": 24,
+        "x": 71.428,
+        "y": 715.6
+      },
+      {
+        "text": "B",
+        "font": "LiberationSerif",
+        "size": 24,
+        "x": 76.756,
+        "y": 715.6
+      }
+    ]
+  },
+  {
+    "file": "word-typographic-spaces-Courier-New-12-205f.docx",
+    "inputSHA256": "c989cff9d2d0fa394388550695e2907186e2b073bee3bef3411365f2ef0c942c",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationMono",
+        "size": 12,
+        "x": 54.1,
+        "y": 728
+      },
+      {
+        "text": " ",
+        "font": "LiberationMono",
+        "size": 12,
+        "x": 61.300000000000004,
+        "y": 728
+      },
+      {
+        "text": "B",
+        "font": "LiberationMono",
+        "size": 12,
+        "x": 63.964,
+        "y": 728
+      }
+    ]
+  },
+  {
+    "file": "word-typographic-spaces-Courier-New-24-205f.docx",
+    "inputSHA256": "ce20435abe7e41fa08b584db5b52a1fa56a2f2519103da81134b625d00252ddf",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationMono",
+        "size": 24,
+        "x": 54.1,
+        "y": 718
+      },
+      {
+        "text": " ",
+        "font": "LiberationMono",
+        "size": 24,
+        "x": 68.5,
+        "y": 718
+      },
+      {
+        "text": "B",
+        "font": "LiberationMono",
+        "size": 24,
+        "x": 73.828,
+        "y": 718
+      }
+    ]
+  },
+  {
+    "file": "word-typographic-spaces-Arial-12-205f.docx",
+    "inputSHA256": "362caeee4958dccba8240dae152cd9d60cf86c827419b5ff5ae2d4b666f96deb",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationSans",
+        "size": 12,
+        "x": 54.1,
+        "y": 726.75
+      },
+      {
+        "text": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "x": 62.092,
+        "y": 726.75
+      },
+      {
+        "text": "B",
+        "font": "LiberationSans",
+        "size": 12,
+        "x": 64.756,
+        "y": 726.75
+      }
+    ]
+  },
+  {
+    "file": "word-typographic-spaces-Arial-24-205f.docx",
+    "inputSHA256": "b3ead39908be9ddf6b00d51e664d9654a7be52e5ff6a9acc513e200cad4bd069",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationSans",
+        "size": 24,
+        "x": 54.1,
+        "y": 715.45
+      },
+      {
+        "text": " ",
+        "font": "LiberationSans",
+        "size": 24,
+        "x": 70.084,
+        "y": 715.45
+      },
+      {
+        "text": "B",
+        "font": "LiberationSans",
+        "size": 24,
+        "x": 75.412,
+        "y": 715.45
+      }
+    ]
+  },
+  {
+    "file": "word-typographic-spaces-Times-New-Roman-12-205f.docx",
+    "inputSHA256": "692ed0e1d6986c111735bdb3f088c5d7da1eb977f5aa89874081c2682d2675cf",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationSerif",
+        "size": 12,
+        "x": 54.1,
+        "y": 726.8
+      },
+      {
+        "text": " ",
+        "font": "LiberationSerif",
+        "size": 12,
+        "x": 62.764,
+        "y": 726.8
+      },
+      {
+        "text": "B",
+        "font": "LiberationSerif",
+        "size": 12,
+        "x": 65.42800000000001,
+        "y": 726.8
+      }
+    ]
+  },
+  {
+    "file": "word-typographic-spaces-Times-New-Roman-24-205f.docx",
+    "inputSHA256": "33803b099e6278667d3a87f4ac4ce5768d0d6419ffdbc3163bcf96f23211fe3f",
+    "glyphs": [
+      {
+        "text": "A",
+        "font": "LiberationSerif",
+        "size": 24,
+        "x": 54.1,
+        "y": 715.6
+      },
+      {
+        "text": " ",
+        "font": "LiberationSerif",
+        "size": 24,
+        "x": 71.428,
+        "y": 715.6
+      },
+      {
+        "text": "B",
+        "font": "LiberationSerif",
+        "size": 24,
+        "x": 76.756,
+        "y": 715.6
+      }
+    ]
+  }
+]

@@ -1,0 +1,89 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, LibreOfficeDev 24.8.8.0.0 Emscripten; original 80x40 bitmap, 48x24pt frame, two pages; all eight crop metadata transplants reread pixel-exactly to direct DOCX PDFs. Fixtures retain original document/story XML and media, with unrelated parts removed and empty run defaults to keep regression parsing bounded.",
+  "cases": [
+    {
+      "story": "header",
+      "mode": "plain",
+      "clip": "rect(0in, 0in, 0in, 0in)",
+      "originalSha256": "98a2cbcabe76481c063044ce5d65d47953c4f067b85998e1381cd6c0e65a5932",
+      "sha256": "41e4ecc756d4ff002209d45bfe52768e520ba37ce53b21981f357584f20275f8"
+    },
+    {
+      "story": "header",
+      "mode": "zero",
+      "clip": "rect(0in, 0in, 0in, 0in)",
+      "originalSha256": "94f80503881b0ed50ab5a0a1f83bccd1d449c6ad349959b4b476a87daf7a36e3",
+      "sha256": "8fa151bf181601709f8e5a8cda36614af6dbbb2cbe2d2e5203aba06caff170cf"
+    },
+    {
+      "story": "header",
+      "mode": "crop-left",
+      "clip": "rect(0in, 0in, 0in, 0.2083in)",
+      "originalSha256": "bcf677c4a0b72d5cd831b9ac94c959a9875383cbb2abbfc2235548cb7939d3f6",
+      "sha256": "2126385ac1f068ac115bfc731afee942f6192d3749563e6c16d5c61bf6259b6e"
+    },
+    {
+      "story": "header",
+      "mode": "crop-top",
+      "clip": "rect(0.1043in, 0in, 0in, 0in)",
+      "originalSha256": "a6c495f6d42ad3d735bc811a982e61a33096166c4fd0e06d8f9c545062386d71",
+      "sha256": "51da41eadc3e46b381aa694677739be50234e348acacc083f3d203b04bcbab64"
+    },
+    {
+      "story": "header",
+      "mode": "crop-right",
+      "clip": "rect(0in, 0.2083in, 0in, 0in)",
+      "originalSha256": "0d2541662a35b2af7d9c526cb6d849fccab680ff7161e3b01efae85c54a78f2e",
+      "sha256": "6423d221485c462a17b6682a8ae850b8113c0bc5626250e28c391fb87569fb00"
+    },
+    {
+      "story": "header",
+      "mode": "crop-bottom",
+      "clip": "rect(0in, 0in, 0.1043in, 0in)",
+      "originalSha256": "94b4d81977001e693385fa1080502f5154c7e0231c8ff2eee79c00b92097753e",
+      "sha256": "764d64124d6499efd1f6e364174f48462b9b0d22ce0a1669809297641d5e04d2"
+    },
+    {
+      "story": "footer",
+      "mode": "plain",
+      "clip": "rect(0in, 0in, 0in, 0in)",
+      "originalSha256": "19966f7263ff9a293442bf32c619fb82cdbbf33a0ae28904efb7a41ff6955392",
+      "sha256": "49e9c56a3d51401dc09ec260270e05c9936e13f5dbe063333eb83aed159a2fe1"
+    },
+    {
+      "story": "footer",
+      "mode": "zero",
+      "clip": "rect(0in, 0in, 0in, 0in)",
+      "originalSha256": "c9fd743b0b377080c907bdb530be042cac62b4364defda847a09740a001dbc34",
+      "sha256": "2b2d11a78c59f0a553e562460b585572911971b48e468665660c1054e407e3eb"
+    },
+    {
+      "story": "footer",
+      "mode": "crop-left",
+      "clip": "rect(0in, 0in, 0in, 0.2083in)",
+      "originalSha256": "80d4039dd4b70a1b8980444b84fb3c233673a4d915adedcb844b929bc1200ec7",
+      "sha256": "bab31bb50c5464748decc0df0ee602a051bb5088dca9023a035804baa26fc634"
+    },
+    {
+      "story": "footer",
+      "mode": "crop-top",
+      "clip": "rect(0.1043in, 0in, 0in, 0in)",
+      "originalSha256": "8628864e7cf3c8e07a7c4457e32d22b8c708df40d833b283db5be14f562c3651",
+      "sha256": "f2ba610c9c3ba2de7544cb541901fb259dfea67e5cf238e8fdbcef4d4c898db6"
+    },
+    {
+      "story": "footer",
+      "mode": "crop-right",
+      "clip": "rect(0in, 0.2083in, 0in, 0in)",
+      "originalSha256": "ba1bba771f92b1171242cdb5e395eb6e49f6a808cff775b822e4d56841f157b5",
+      "sha256": "45f29b009544e74ad6caf6ed36dd68c9b8c2e3ff2fe44350d184ebdf2cd8f132"
+    },
+    {
+      "story": "footer",
+      "mode": "crop-bottom",
+      "clip": "rect(0in, 0in, 0.1043in, 0in)",
+      "originalSha256": "364c79654653887f4e3cd255ed8e3111322270ac858376950ce3d69ff6a9e0dd",
+      "sha256": "26de1606babe114f870813292e35303a8081500f83e530239a184a83ae3d7a50"
+    }
+  ]
+}

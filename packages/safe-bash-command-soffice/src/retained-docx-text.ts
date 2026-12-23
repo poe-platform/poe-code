@@ -2339,7 +2339,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       const attributes: Record<string, string | undefined> = {};
                       for (const key of name === "xfrm" ? ["rot", "flipH", "flipV"] : ["srcRect", "fillRect"].includes(name) ? ["l", "t", "r", "b"] : [])
                         attributes[key] = await value(story, item, key);
-                      if (name !== "anchor" || !pagePosition) validateDocxStoryImageElement(name, key => attributes[key]);
+                      // Only inline editable ODT stories currently retain crop metadata.
+                      if ((name !== "anchor" || !pagePosition) && (name !== "srcRect" || !documentBlocks.preserveTextCase || pagePosition))
+                        validateDocxStoryImageElement(name, key => attributes[key]);
                     }
                     if (inline !== (pagePosition ? 0 : 1) || blips !== 1) throw new Error("Unsupported DOCX header/footer image: expected one inline or supported floating picture");
                     const relPath = path!.slice(0, path!.lastIndexOf("/") + 1) + "_rels/" + path!.slice(path!.lastIndexOf("/") + 1) + ".rels";
@@ -2365,7 +2367,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       if (descriptionRange) description = await retain(story.xml.value(descriptionRange, true));
                       break;
                     }
-                    content.addImage(media, width, height, title, description, name, pagePosition, margins);
+                    const crop = documentBlocks.preserveTextCase && !pagePosition ? await docxImageCrop(story, drawing) : undefined;
+                    if (crop?.some(edge => edge < 0)) throw new Error("Unsupported DOCX header/footer image crop: negative source edge");
+                    content.addImage(media, width, height, title, description, name, pagePosition, margins, crop);
                     index = drawing.end; break;
                   }
                 } else if (["pPr", "rPr", "t", "noBreakHyphen", "softHyphen", "fldSimple", "fldChar", "instrText"].includes(name)) {

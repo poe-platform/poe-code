@@ -1,4 +1,5 @@
 import { readRicohRmeta } from "./jpeg-rmeta.js";
+import { readFlashPix } from "./jpeg-flashpix.js";
 import { inspectIcc } from "./icc.js";
 import { inspectXmp } from "./xmp.js";
 import { iptcTags, kodakMetaTags, stimTags } from "./jpeg-tags.js";
@@ -6,6 +7,7 @@ import { inspectExif, printExposureTime, type AddJpegTag } from "./jpeg-exif.js"
 import type { Resources } from "./resources.js";
 
 export function readJpegApp(parts: readonly { marker: number; start: number; payload: Uint8Array }[], resources: Resources, add: AddJpegTag): void {
+  readFlashPix(parts, resources, add);
   const profiles = new Map<number, Uint8Array>();
   let profileCount = 0, profileLength = 0, profileOffset = 0;
   const packets: Uint8Array[] = [];

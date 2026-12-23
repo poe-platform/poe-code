@@ -48,6 +48,8 @@ Photo Mechanic JPEG trailers expose `Rotation` as 0, 90, 180 or 270 degrees; `-n
 
 Ricoh JPEG APP5 records expose `Condition` from the RMETA directory. Use `-n` or `-Condition#` for the stored numeric value and `-G1` for the `RMETA` group.
 
+JPEG APP2 FlashPix streams expose SummaryInformation text and integer properties, including `Title`, `Author`, `Comments`, and `Pages`. Streams may span multiple APP2 segments. Use `-G1 -s -Title -Author` for the `FlashPix` group or `-j -n -Pages` for numeric JSON. This reader does not decode pixels or edit FlashPix streams.
+
 JPEG SPIFF headers expose `SPIFFVersion` and `ProfileID`. Use `-n -ProfileID` for the numeric profile code. SPIFF 1.2 `XResolution`, `YResolution`, and `ResolutionUnit` take precedence over JFIF and EXIF; use `-a -G1` to see all copies and `-n` for numeric units.
 
 Read JPEG Print Image Matching versions with `-PrintIMVersion`. JSON keeps the four-character string, including leading zeroes, with or without `-n`; `-G1` identifies its `PrintIM` group. Use `-b -PrintIM` to extract the original block.

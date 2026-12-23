@@ -1,0 +1,172 @@
+{
+  "files": {
+    "single.jpg": "ffd8ffe2003a465058520000010001000000a8002f000500530075006d006d0061007200790049006e0066006f0072006d006100740069006f006e000000ffe200b746505852000002000000000000feff0000060002000000000000000000000000000000000001000000e0859ff2f94f6810ab9108002b27b3d930000000780000000500000001000000300000000200000038000000040000004c00000006000000580000000e0000007000000002000000e40400001e0000000b000000426c756520636861727400001e000000030000004a6f00001e0000000e0000004c6f63616c20666978747572650000000300000003000000ffe000104a46494600010100000100010000ffdb004300030202020202030202020303030304060404040404080606050609080a0a090809090a0c0f0c0a0b0e0b09090d110d0e0f101011100a0c12131210130f101010ffdb00430103030304030408040408100b090b1010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010ffc00011080003000303011100021101031101ffc40014000100000000000000000000000000000007ffc4001c1000020202030000000000000000000000010302040005111221ffc4001501010100000000000000000000000000000607ffc4001f1101010001030501000000000000000000010203040611000507122115ffda000c03010002110311003f003fdbd0a89dadc4a93d60bb0c844727c02440c2da7f286ecec31f99a0d6338712cc8ce3b491783dae6a903e02bc001c00757edb3e30da7bdfb16837277cd199357aac1872e5b2af19792f1455dfa63a881aa5aaf5939557eaf5ffd9",
+    "split.jpg": "ffd8ffe2003a465058520000010001000000a8002f000500530075006d006d0061007200790049006e0066006f0072006d006100740069006f006e000000ffe2003746505852000002000000000000feff0000060002000000000000000000000000000000000001000000e0859ff2f94f6810ab910800ffe2008f465058520000020000000000282b27b3d930000000780000000500000001000000300000000200000038000000040000004c00000006000000580000000e0000007000000002000000e40400001e0000000b000000426c756520636861727400001e000000030000004a6f00001e0000000e0000004c6f63616c20666978747572650000000300000003000000ffe000104a46494600010100000100010000ffdb004300030202020202030202020303030304060404040404080606050609080a0a090809090a0c0f0c0a0b0e0b09090d110d0e0f101011100a0c12131210130f101010ffdb00430103030304030408040408100b090b1010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010ffc00011080003000303011100021101031101ffc40014000100000000000000000000000000000007ffc4001c1000020202030000000000000000000000010302040005111221ffc4001501010100000000000000000000000000000607ffc4001f1101010001030501000000000000000000010203040611000507122115ffda000c03010002110311003f003fdbd0a89dadc4a93d60bb0c844727c02440c2da7f286ecec31f99a0d6338712cc8ce3b491783dae6a903e02bc001c00757edb3e30da7bdfb16837277cd199357aac1872e5b2af19792f1455dfa63a881aa5aaf5939557eaf5ffd9",
+    "plain.jpg": "ffd8ffe000104a46494600010100000100010000ffdb004300030202020202030202020303030304060404040404080606050609080a0a090809090a0c0f0c0a0b0e0b09090d110d0e0f101011100a0c12131210130f101010ffdb00430103030304030408040408100b090b1010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010ffc00011080003000303011100021101031101ffc40014000100000000000000000000000000000007ffc4001c1000020202030000000000000000000000010302040005111221ffc4001501010100000000000000000000000000000607ffc4001f1101010001030501000000000000000000010203040611000507122115ffda000c03010002110311003f003fdbd0a89dadc4a93d60bb0c844727c02440c2da7f286ecec31f99a0d6338712cc8ce3b491783dae6a903e02bc001c00757edb3e30da7bdfb16837277cd199357aac1872e5b2af19792f1455dfa63a881aa5aaf5939557eaf5ffd9"
+  },
+  "cases": [
+    {
+      "name": "single/identity",
+      "args": [
+        "-j",
+        "-FileType",
+        "-ImageWidth",
+        "-ImageHeight",
+        "single.jpg"
+      ],
+      "stdout": "[{\n  \"SourceFile\": \"single.jpg\",\n  \"FileType\": \"JPEG\",\n  \"ImageWidth\": 3,\n  \"ImageHeight\": 3\n}]\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "single/title-json",
+      "args": [
+        "-j",
+        "-Title",
+        "-Author",
+        "single.jpg"
+      ],
+      "stdout": "[{\n  \"SourceFile\": \"single.jpg\",\n  \"Title\": \"Blue chart\",\n  \"Author\": \"Jo\"\n}]\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "single/title-text",
+      "args": [
+        "-s",
+        "-Title",
+        "-Author",
+        "single.jpg"
+      ],
+      "stdout": "Title                           : Blue chart\nAuthor                          : Jo\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "single/numeric",
+      "args": [
+        "-j",
+        "-n",
+        "-Pages",
+        "-CodePage",
+        "single.jpg"
+      ],
+      "stdout": "[{\n  \"SourceFile\": \"single.jpg\",\n  \"Pages\": 3,\n  \"CodePage\": 1252\n}]\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "single/group-text",
+      "args": [
+        "-G1",
+        "-s",
+        "-Title",
+        "-Author",
+        "single.jpg"
+      ],
+      "stdout": "[FlashPix]      Title                           : Blue chart\n[FlashPix]      Author                          : Jo\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "split/identity",
+      "args": [
+        "-j",
+        "-FileType",
+        "-ImageWidth",
+        "-ImageHeight",
+        "split.jpg"
+      ],
+      "stdout": "[{\n  \"SourceFile\": \"split.jpg\",\n  \"FileType\": \"JPEG\",\n  \"ImageWidth\": 3,\n  \"ImageHeight\": 3\n}]\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "split/title-json",
+      "args": [
+        "-j",
+        "-Title",
+        "-Author",
+        "split.jpg"
+      ],
+      "stdout": "[{\n  \"SourceFile\": \"split.jpg\",\n  \"Title\": \"Blue chart\",\n  \"Author\": \"Jo\"\n}]\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "split/title-text",
+      "args": [
+        "-s",
+        "-Title",
+        "-Author",
+        "split.jpg"
+      ],
+      "stdout": "Title                           : Blue chart\nAuthor                          : Jo\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "split/numeric",
+      "args": [
+        "-j",
+        "-n",
+        "-Pages",
+        "-CodePage",
+        "split.jpg"
+      ],
+      "stdout": "[{\n  \"SourceFile\": \"split.jpg\",\n  \"Pages\": 3,\n  \"CodePage\": 1252\n}]\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "split/group-text",
+      "args": [
+        "-G1",
+        "-s",
+        "-Title",
+        "-Author",
+        "split.jpg"
+      ],
+      "stdout": "[FlashPix]      Title                           : Blue chart\n[FlashPix]      Author                          : Jo\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "plain/identity",
+      "args": [
+        "-j",
+        "-FileType",
+        "-ImageWidth",
+        "-ImageHeight",
+        "plain.jpg"
+      ],
+      "stdout": "[{\n  \"SourceFile\": \"plain.jpg\",\n  \"FileType\": \"JPEG\",\n  \"ImageWidth\": 3,\n  \"ImageHeight\": 3\n}]\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "plain/title-json",
+      "args": [
+        "-j",
+        "-Title",
+        "-Author",
+        "plain.jpg"
+      ],
+      "stdout": "[{\n  \"SourceFile\": \"plain.jpg\"\n}]\n",
+      "stderr": "",
+      "exitCode": 0
+    },
+    {
+      "name": "plain/title-text",
+      "args": [
+        "-s",
+        "-Title",
+        "-Author",
+        "plain.jpg"
+      ],
+      "stdout": "",
+      "stderr": "",
+      "exitCode": 0
+    }
+  ]
+}

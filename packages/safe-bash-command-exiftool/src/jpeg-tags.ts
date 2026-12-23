@@ -94,8 +94,13 @@ export const iccTags: Readonly<Record<string, string>> = {
 
 };
 export const stimTags: Readonly<Record<number, string>> = { 2: "ImageArrangement" };
+export const flashPixTags: Readonly<Record<number, string>> = {
+  1: "CodePage", 2: "Title", 3: "Subject", 4: "Author", 5: "Keywords", 6: "Comments",
+  7: "Template", 8: "LastModifiedBy", 9: "RevisionNumber", 14: "Pages", 15: "Words", 16: "Characters", 18: "Software",
+};
 export const kodakMetaTags: Readonly<Record<number, string>> = { 0xc359: "FrameNumber" };
 export const jpegMetadataTags = [
+  ...Object.values(flashPixTags),
   "CanonVRD",
   "Condition",
   ...Object.values(kodakMetaTags),

@@ -42,10 +42,12 @@ for (const scenario of route === "sync" || route === "file" ? scenarios : scenar
   // Authored body: 265 - 61 - 54 = 150pt. Six 22pt rows + 6pt clearance
   // fit after the 11pt body-baseline inset. Both painters restore that inset
   // to place the table at the top margin. Arial 10pt ascent is 9.4pt.
-  const firstBaseline = 194.6, capacity = 6;
+  // Measure from the published page edge after Writer's MM100 rounding.
+  const firstBaseline = pdf.getPage(0).height - 61 - 9.4, capacity = 6;
   expectedPages.push({rows: remaining.splice(0, capacity), top: firstBaseline});
   while (remaining.length) expectedPages.push({rows: [...firstRows.slice(0, scenario.repeats), ...remaining.splice(0, capacity - scenario.repeats)], top: firstBaseline});
-  if (following) expectedPages.push({rows: secondRows.slice(0, 5), top: firstBaseline - 17.65}, {rows: secondRows.slice(5), top: firstBaseline});
+  // The empty page-break paragraph consumes one 11pt font line (12.65pt).
+  if (following) expectedPages.push({rows: secondRows.slice(0, 5), top: firstBaseline - 12.65}, {rows: secondRows.slice(5), top: firstBaseline});
   assert.equal(pdf.pageCount, expectedPages.length);
   let headerGeometry: unknown;
   for (const [pageIndex, expected] of expectedPages.entries()) {
@@ -58,7 +60,8 @@ for (const scenario of route === "sync" || route === "file" ? scenarios : scenar
       for (const [column, cell] of cells.entries()) {
         const run = glyphs.slice(offset, offset + cell.length);
         assert.equal(run.map(g => g.unicode).join(""), cell);
-        assert.equal(run[0]!.matrix[4], 60 + column * 252);
+        // Writer paints LTR text one 720dpi device pixel after its layout origin.
+        assert.equal(run[0]!.matrix[4], 60.1 + column * 252);
         assert.ok(run.every(g => Math.abs(g.baselineY - baseline) < 0.002 && g.fontSize === 10), `page ${pageIndex + 1}, row ${rowIndex}: baseline ${run[0]!.baselineY} != ${baseline}`);
         offset += cell.length;
       }
@@ -98,7 +101,7 @@ for (const kind of ["near bottom", "headers only", "oversized"] as const) it(`ke
     if (kind === "near bottom") assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs.map(g => g.unicode).join(""), "Before".repeat(5));
     const glyphs = pdf.getPage(pdf.pageCount - 1).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), "Header 1ValueHeader 2Value" + (body ? "DataOne" : ""));
-    assert.equal(glyphs[0]!.baselineY, 194.6);
+    assert.ok(Math.abs(pdf.getPage(pdf.pageCount - 1).height - glyphs[0]!.baselineY - 70.4) < 0.002);
   }
   assert.deepEqual(files.get("/input.docx"), input);
   assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);

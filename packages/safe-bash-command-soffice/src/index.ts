@@ -5762,15 +5762,24 @@ function parseOdtBlocks(zipBytes: Uint8Array, pdf = false, plainText = false, ht
     const text = (element: XmlElement): string => {
       if ((element.localName === "ruby-text" || element.localName === "note-body") && element.namespace === "urn:oasis:names:tc:opendocument:xmlns:text:1.0") return "";
       if (element.localName === "annotation" && element.namespace === "urn:oasis:names:tc:opendocument:xmlns:office:1.0") return "";
+      if (element.namespace === "urn:oasis:names:tc:opendocument:xmlns:text:1.0") {
+        if (element.localName === "line-break") return "\n";
+        if (element.localName === "tab") return "\t";
+        if (element.localName === "s") {
+          const count = Number(element.attributes.find(attribute => attribute.localName === "c" && attribute.namespace === element.namespace)?.value ?? 1);
+          if (!Number.isSafeInteger(count) || count < 1 || count > 16384) throw new Error("ODF space count exceeds limit");
+          return " ".repeat(count);
+        }
+      }
       return element.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" || part.kind === "cdata" ? part.text : "").join("");
     };
     const pending = [root];
     while (pending.length) {
       const element = pending.pop()!;
-      if (element.name === "text:p" || element.name === "text:h") {
-        const value = text(element).trim();
-        blocks.push({kind: element.name === "text:h" ? "heading" : "paragraph", text: value});
-      } else if (element.name === "table:table") {
+      if (element.namespace === "urn:oasis:names:tc:opendocument:xmlns:text:1.0" && (element.localName === "p" || element.localName === "h")) {
+        const value = text(element);
+        blocks.push({kind: element.localName === "h" ? "heading" : "paragraph", text: value});
+      } else if (element.namespace === "urn:oasis:names:tc:opendocument:xmlns:table:1.0" && element.localName === "table") {
         const rows = [...pptxElements(element, "table-row")].map(row =>
           [...pptxElements(row, "table-cell")].map(cell => text(cell).trim())).filter(row => row.length);
         if (rows.length) blocks.push({kind: "table", rows});

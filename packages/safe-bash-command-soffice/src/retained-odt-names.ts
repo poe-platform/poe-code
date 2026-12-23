@@ -3,10 +3,15 @@ import { openRetainedXmlDocument, type RetainedXml } from "@poe-code/office-xml"
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { RetainedSofficeContext } from "./retained-input.js";
 
-export const odtTableNames = ["", "table:table", "table:table-row", "table:table-cell"];
+export const odtNames = ["", "table:table", "table:table-row", "table:table-cell", "text:p", "text:h", "text:line-break", "text:s", "text:tab", "text:ruby-text", "text:note-body", "office:annotation", "text:c"];
+const namespaces = {
+  table: "urn:oasis:names:tc:opendocument:xmlns:table:1.0",
+  text: "urn:oasis:names:tc:opendocument:xmlns:text:1.0",
+  office: "urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+};
 
-/** Resolve table names by source position, retaining namespace scope in paged storage. */
-export async function retainOdtTableNames(xml: RetainedXml, storage: PagedStorage, context: RetainedSofficeContext) {
+/** Resolve ODF names by source position, retaining namespace scope in paged storage. */
+export async function retainOdtNames(xml: RetainedXml, storage: PagedStorage, context: RetainedSofficeContext, plainText = false) {
   const small = async (source: AsyncIterable<Uint8Array>) => {
     let value = "";
     for await (const bytes of source) {
@@ -33,10 +38,18 @@ export async function retainOdtTableNames(xml: RetainedXml, storage: PagedStorag
     for await (const node of document.elements(document.root)) {
       if (++work % 256 === 0) await yieldTurn(context.signal);
       const name = await small(document.raw(node.localName));
-      const kind = odtTableNames.indexOf(`table:${name}`);
+      const kind = odtNames.findIndex(value => value.slice(value.indexOf(":") + 1) === name);
       if (kind < 1) continue;
+      const prefix = odtNames[kind]!.split(":")[0] as keyof typeof namespaces;
+      if (!plainText && prefix !== "table") continue;
       const namespace = await small(document.namespace(node));
-      await names.set(BigInt(node.name.start), namespace === "urn:oasis:names:tc:opendocument:xmlns:table:1.0" ? BigInt(kind) : 0n);
+      await names.set(BigInt(node.name.start), namespace === namespaces[prefix] ? BigInt(kind) : 0n);
+      if (plainText && name === "s" && namespace === namespaces.text) {
+        for await (const attribute of document.attributes(node)) {
+          if (await small(document.raw(attribute.localName)) !== "c") continue;
+          await names.set(BigInt(attribute.name.start), await small(document.namespace(attribute)) === namespaces.text ? BigInt(odtNames.indexOf("text:c")) : 0n);
+        }
+      }
     }
     failed = false;
   } finally { await document.close().catch(error => { if (!failed) throw error; }); }
@@ -45,10 +58,10 @@ export async function retainOdtTableNames(xml: RetainedXml, storage: PagedStorag
   let depth = 0;
   for await (const token of xml.tokens()) {
     if (++work % 256 === 0) await yieldTurn(context.signal);
-    if (token.kind === "start-name") await scopes.set(BigInt(depth++), await names.get(BigInt(token.range.start)) ?? BigInt(odtTableNames.length));
+    if (token.kind === "start-name") await scopes.set(BigInt(depth++), await names.get(BigInt(token.range.start)) ?? BigInt(odtNames.length));
     else if (token.kind === "end-name") {
       const kind = await scopes.get(BigInt(--depth));
-      if (kind !== undefined && kind < BigInt(odtTableNames.length)) await names.set(BigInt(token.range.start), kind);
+      if (kind !== undefined && kind < BigInt(odtNames.length)) await names.set(BigInt(token.range.start), kind);
     } else if (token.kind === "start-end" && token.empty) depth--;
   }
   return names;

@@ -1,0 +1,264 @@
+[
+  {
+    "name": "docx-mark-only",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 First visible.\\v\\par\\v0 Second visible.\\par}",
+    "inputSHA256": "96f5f4c5cee0d8588e74bf08a56565e9f4d58bcefee6ecaae3db00cfcfcbc13d",
+    "paragraphs": [
+      {
+        "text": "First visible.",
+        "hidden": true
+      },
+      {
+        "text": "Second visible.",
+        "hidden": false
+      }
+    ],
+    "pdfLines": [
+      "First visible.Second visible."
+    ],
+    "firstBaseline": 82.70000000000005
+  },
+  {
+    "name": "docx-mark-off",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 First visible.\\v\\v0\\par\\v0 Second visible.\\par}",
+    "inputSHA256": "75e4bdacc05d233b25d6781a9f04774684460a773f3b2f96805d2298dfa69748",
+    "paragraphs": [
+      {
+        "text": "First visible.",
+        "hidden": false
+      },
+      {
+        "text": "Second visible.",
+        "hidden": false
+      }
+    ],
+    "pdfLines": [
+      "First visible.",
+      "Second visible."
+    ],
+    "firstBaseline": 82.70000000000005
+  },
+  {
+    "name": "docx-paragraph-hidden",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\v Draft paragraph.\\par\\pard\\plain\\f0\\fs22\\kerning1 Visible paragraph.\\par}",
+    "inputSHA256": "678fffeab36e95fc1508c1a0c89dc49a8c87f175928279f725c48c68f15fa218",
+    "paragraphs": [
+      {
+        "text": "Draft paragraph.",
+        "hidden": true
+      },
+      {
+        "text": "Visible paragraph.",
+        "hidden": false
+      }
+    ],
+    "pdfLines": [
+      "Visible paragraph."
+    ],
+    "firstBaseline": 82.70000000000005
+  },
+  {
+    "name": "docx-across-paragraphs",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before {\\v draft\\par more} after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "c1372ff827dd73a9c1b286404d8e3a745fda2a1535c7b1f2dcc49640d619fb26",
+    "paragraphs": [
+      {
+        "text": "Before draft",
+        "hidden": true
+      },
+      {
+        "text": "more after.",
+        "hidden": false
+      },
+      {
+        "text": "Second visible.",
+        "hidden": false
+      }
+    ],
+    "pdfLines": [
+      "Before  after.",
+      "Second visible."
+    ],
+    "firstBaseline": 82.70000000000005
+  },
+  {
+    "name": "docx-pard-keeps",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1\\v Draft paragraph.\\par\\pard Still hidden.\\par\\v0 Visible paragraph.\\par}",
+    "inputSHA256": "7f030cc2dbc8a427b0eacd33b8cb4ae6687bfebe3d306fe61faa98b4032efcec",
+    "paragraphs": [
+      {
+        "text": "Draft paragraph.",
+        "hidden": true
+      },
+      {
+        "text": "Still hidden.",
+        "hidden": true
+      },
+      {
+        "text": "Visible paragraph.",
+        "hidden": false
+      }
+    ],
+    "pdfLines": [
+      "Visible paragraph."
+    ],
+    "firstBaseline": 82.70000000000005
+  },
+  {
+    "name": "docx-plain",
+    "format": "docx",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1 Before draft after.\\par\\pard\\plain\\f0\\fs22\\kerning1 Second visible.\\par}",
+    "inputSHA256": "c9815f550066f5acf5a27ac0153d860dffde2d2c89bd351e26cabaee4894bddf",
+    "paragraphs": [
+      {
+        "text": "Before draft after.",
+        "hidden": false
+      },
+      {
+        "text": "Second visible.",
+        "hidden": false
+      }
+    ],
+    "pdfLines": [
+      "Before draft after.",
+      "Second visible."
+    ],
+    "firstBaseline": 82.70000000000005
+  },
+  {
+    "name": "odt-mark-only",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 First visible.\\v\\par\\v0 Second visible.\\par}",
+    "inputSHA256": "2791f04cc854fbc0d1e314db0a117209aa0e0b5b0f23e06e10583b9875a5f5ee",
+    "paragraphs": [
+      {
+        "text": "First visible.",
+        "hidden": true
+      },
+      {
+        "text": "Second visible.",
+        "hidden": false
+      }
+    ],
+    "pdfLines": [
+      "First visible.Second visible."
+    ],
+    "firstBaseline": 67.89999999999998
+  },
+  {
+    "name": "odt-mark-off",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 First visible.\\v\\v0\\par\\v0 Second visible.\\par}",
+    "inputSHA256": "b8fba40fd08582026a7f223fdfa800e5602fc57e91b5ee0ad99066a8c1e51123",
+    "paragraphs": [
+      {
+        "text": "First visible.",
+        "hidden": false
+      },
+      {
+        "text": "Second visible.",
+        "hidden": false
+      }
+    ],
+    "pdfLines": [
+      "First visible.",
+      "Second visible."
+    ],
+    "firstBaseline": 67.89999999999998
+  },
+  {
+    "name": "odt-paragraph-hidden",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\v Draft paragraph.\\par\\pard\\plain\\f0\\fs24\\kerning0 Visible paragraph.\\par}",
+    "inputSHA256": "73e945625918d2d946dee37d06d31bba037c4c3b696fb5f5c2bc220c9c9baf16",
+    "paragraphs": [
+      {
+        "text": "Draft paragraph.",
+        "hidden": true
+      },
+      {
+        "text": "Visible paragraph.",
+        "hidden": false
+      }
+    ],
+    "pdfLines": [
+      "Visible paragraph."
+    ],
+    "firstBaseline": 67.89999999999998
+  },
+  {
+    "name": "odt-across-paragraphs",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before {\\v draft\\par more} after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "7116a884a32019abb76f1cd3009b7972ceac02d1f736a7501ea31283d5ef1e2f",
+    "paragraphs": [
+      {
+        "text": "Before draft",
+        "hidden": true
+      },
+      {
+        "text": "more after.",
+        "hidden": false
+      },
+      {
+        "text": "Second visible.",
+        "hidden": false
+      }
+    ],
+    "pdfLines": [
+      "Before  after.",
+      "Second visible."
+    ],
+    "firstBaseline": 67.89999999999998
+  },
+  {
+    "name": "odt-pard-keeps",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0\\v Draft paragraph.\\par\\pard Still hidden.\\par\\v0 Visible paragraph.\\par}",
+    "inputSHA256": "b25a65eba2b0c15a32009dd64c751d107d07778c0881972fba5d67b3a7339a55",
+    "paragraphs": [
+      {
+        "text": "Draft paragraph.",
+        "hidden": true
+      },
+      {
+        "text": "Still hidden.",
+        "hidden": true
+      },
+      {
+        "text": "Visible paragraph.",
+        "hidden": false
+      }
+    ],
+    "pdfLines": [
+      "Visible paragraph."
+    ],
+    "firstBaseline": 67.89999999999998
+  },
+  {
+    "name": "odt-plain",
+    "format": "odt",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0 Before draft after.\\par\\pard\\plain\\f0\\fs24\\kerning0 Second visible.\\par}",
+    "inputSHA256": "a1eac93af5210b406094dde4828674afb23cc327f6983aa1956631c4af13add5",
+    "paragraphs": [
+      {
+        "text": "Before draft after.",
+        "hidden": false
+      },
+      {
+        "text": "Second visible.",
+        "hidden": false
+      }
+    ],
+    "pdfLines": [
+      "Before draft after.",
+      "Second visible."
+    ],
+    "firstBaseline": 67.89999999999998
+  }
+]

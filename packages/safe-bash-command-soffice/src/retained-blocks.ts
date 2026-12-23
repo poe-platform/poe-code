@@ -117,6 +117,7 @@ export interface RetainedTextBlocks {
   lineSpacing?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxLineSpacing | undefined>;
   readonly hasKeepLines?: boolean;
   suppressLineNumbers?(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;
+  paragraphMarkHidden?(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;
   widowControl?(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;
   keepLines?(snapshot: RetainedTextSnapshot, index: number): Promise<boolean>;
   footnotes?(snapshot: RetainedTextSnapshot, index: number): Promise<FootnoteLine[]>;

@@ -49,6 +49,7 @@ export class RetainedRtfText {
   private readonly keptLines: IntegerTable;
   private readonly keptNext: IntegerTable;
   private readonly widows: IntegerTable;
+  private readonly hiddenMarks: IntegerTable;
   private readonly outlines: IntegerTable;
   hasKeepNext = false;
   hasKeepLines = false;
@@ -94,6 +95,7 @@ export class RetainedRtfText {
     this.keptLines = new IntegerTable(storage);
     this.keptNext = new IntegerTable(storage);
     this.widows = new IntegerTable(storage);
+    this.hiddenMarks = new IntegerTable(storage);
     this.outlines = new IntegerTable(storage);
     this.indents = new IntegerTable(storage);
     this.pageSizes = new IntegerTable(storage);
@@ -234,7 +236,7 @@ export class RetainedRtfText {
     let labelOffset = 0;
     const tabGroups = new IntegerTable(storage);
     let tabDepth = 0, tabHead = 0, tabAlignment = 0, tabLeader = 0, paragraphTabHead: number | undefined;
-    const paragraph = async (pageBreak = false) => {
+    const paragraph = async (pageBreak = false, paragraphMarkHidden = false) => {
       if (pageBreak) start = end = length;
       if (start === undefined) return;
       await finishRun();
@@ -273,6 +275,7 @@ export class RetainedRtfText {
         }
         if (paragraphTabHead) await this.paragraphTabs.set(BigInt(this.count), BigInt(paragraphTabHead));
         if (outlineLevel) await this.outlines.set(BigInt(this.count), BigInt(outlineLevel));
+        if (paragraphMarkHidden) await this.hiddenMarks.set(BigInt(this.count), 1n);
         if (widowControl) await this.widows.set(BigInt(this.count), 1n);
         if (keepNext) { await this.keptNext.set(BigInt(this.count), 1n); this.hasKeepNext = true; }
         if (keepLines) { await this.keptLines.set(BigInt(this.count), 1n); this.hasKeepLines = true; }
@@ -651,7 +654,7 @@ export class RetainedRtfText {
         const emptyParagraph = (pdf || docx) && !inRow && start === undefined && step.paragraphEnd;
         if (step.value === "\n" && !inRow && !emptyParagraph && (!(pdf || html || docx) || step.paragraphEnd)) {
           if (txt && step.paragraphEnd && start === undefined) start = end = length;
-          await paragraph();
+          await paragraph(false, step.paragraphMarkHidden);
         }
         else {
           const citation = step.uri ? Number(await fieldIds.get(BigInt(step.uri)) ?? 0n) : 0;
@@ -690,7 +693,7 @@ export class RetainedRtfText {
             // A zero-length run retains the paragraph mark or empty editable result.
             if (emptyParagraph || (citation || step.sequenceField || step.formField) && !step.value) await finishRun(true);
             if (txt || step.sequenceField || step.formField || !whitespace || (pdf || docx && !inRow) && step.value === "\n" || (pdf || docx) && !inRow && step.value === "\t" || docx && !inRow && step.value === " ") end = length;
-            if (emptyParagraph) await paragraph();
+            if (emptyParagraph) await paragraph(false, step.paragraphMarkHidden);
           }
         }
         next = steps.next();
@@ -818,6 +821,9 @@ export class RetainedRtfText {
   }
   async keepLines(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {
     return await this.keptLines.get(BigInt(snapshot.firstBlock + index)) === 1n;
+  }
+  async paragraphMarkHidden(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {
+    return await this.hiddenMarks.get(BigInt(snapshot.firstBlock + index)) === 1n;
   }
   async widowControl(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {
     return await this.widows.get(BigInt(snapshot.firstBlock + index)) === 1n;

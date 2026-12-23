@@ -44,6 +44,7 @@ export interface DocBlock {
   direction?: "ltr" | "rtl" | undefined;
   /** Writer body glyph paint only; layout and decorations keep their origins. */
   bodyGlyphOriginOffset?: number;
+  paragraphMarkHidden?: boolean;
   paragraphFont?: {size: number | undefined; bold: boolean; italic: boolean; fontFamily: DocxFontFamily | undefined; sourceFontFamily?: string | undefined; color?: string | undefined; autoKerning?: boolean | undefined};
   outline?: {level: number; title: string};
   pageSize?: DocxPageSize;

@@ -192,8 +192,7 @@ for (const [columns, flags, expected] of [
 
 // Recorded csvkit 2.2.0 diagnostics; CLI and SDK use the same renderer.
 test("CLI and SDK preserve column diagnostics and valid open ranges", async () => {
-  for (const sdk of [false, true]) {
-  for (const [columns, status, output, error] of [
+  for (const sdk of [false, true]) for (const [columns, status, output, error] of [
     ["1:", 0, "x,y\na,a\n", ""],
     ["1:3", 1, "", "ColumnIdentifierError: Column 3 is invalid. The last column is 'y' at index 2.\n"],
     ["1-3", 1, "", "ColumnIdentifierError: Column 3 is invalid. The last column is 'y' at index 2.\n"],
@@ -209,7 +208,6 @@ test("CLI and SDK preserve column diagnostics and valid open ranges", async () =
     assert.equal(f.error(), error);
     assert.equal(result.accounting.retainedBytes, 0);
     assert.equal(f.closed(), 1);
-  }
   }
 });
 

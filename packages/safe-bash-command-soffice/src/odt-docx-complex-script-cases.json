@@ -1,0 +1,51 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0, direct WASM conversion. All three w:lang channels. The stripped Arab input changes only style:script-complex and produces ks-Deva-IN in the reference; the existing pair-only writer retains ks-IN. Deva is a negative script control, not an independent positive.",
+  "cases": [
+    {
+      "name": "complex-kashmiri-arab",
+      "sourceSha256": "04296c85d4c88ffa9217a72e83389baeaba386f447e078f12e9760cf048fb532",
+      "docxSha256": "17e870da5a7a8ce6c75122a6f51c971ad1d6e368b785ca8af2cf9025452e699d",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-CN",
+            "ks-Arab-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    },
+    {
+      "name": "complex-kashmiri-deva",
+      "sourceSha256": "4c25205e15254b51e20925b56bab1697dcab5cbddcc6a636b3dad5b9b82632e8",
+      "docxSha256": "8fb0ad84e295f933afbad93dec09b41ff463bda097e43cd777fd501ef94eebec",
+      "paragraphs": [
+        [
+          [
+            "Before idi istanbul after.",
+            "en-US",
+            "zh-CN",
+            "ks-Deva-IN"
+          ]
+        ],
+        [
+          [
+            "Second reset.",
+            "en-US",
+            "zh-CN",
+            "hi-IN"
+          ]
+        ]
+      ]
+    }
+  ]
+}

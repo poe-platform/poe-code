@@ -81,7 +81,7 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       for (const [languageAttribute, countryAttribute, languageProperty, countryProperty, rfcAttribute, scriptAttribute] of [
         ["language", "country", "westernLanguage", "westernCountry", "rfc-language-tag", "script"],
         ["language-asian", "country-asian", "asianLanguage", "asianCountry", "rfc-language-tag-asian", "script-asian"],
-        ["language-complex", "country-complex", "complexLanguage", "complexCountry", "rfc-language-tag-complex", undefined]
+        ["language-complex", "country-complex", "complexLanguage", "complexCountry", "rfc-language-tag-complex", "script-complex"]
       ] as const) {
         const rfcLanguage = rfcAttribute && await value(owner, properties, rfcAttribute);
         const tag = rfcLanguage && rfcLanguage !== "none" ? rfcLanguage : undefined;
@@ -96,9 +96,10 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
             try {
               const locale = new Intl.Locale(languageValue + (country && country !== "none" ? `-${country}` : ""));
               const scripted = new Intl.Locale(locale, {script});
-              // Keep nondefault scripts in the existing bounded language span.
-              // Default-script aliases use Word's ordinary language/country form.
-              if (scripted.script !== locale.maximize().script) languageValue += `-${scripted.script}`;
+              // Word's complex-script defaults can differ from Intl's likely
+              // scripts, so retain the explicit choice in this channel.
+              // Other channels keep their ordinary default-script aliases.
+              if (languageProperty === "complexLanguage" || scripted.script !== locale.maximize().script) languageValue += `-${scripted.script}`;
             } catch (error) {
               if (!(error instanceof RangeError)) throw error;
             }

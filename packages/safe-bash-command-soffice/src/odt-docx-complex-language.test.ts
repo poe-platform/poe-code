@@ -7,6 +7,7 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries} from "./index.js";
 import recorded from "./odt-docx-complex-language-cases.json" with {type: "json"};
 import rfcRecorded from "./odt-docx-complex-rfc-cases.json" with {type: "json"};
+import scriptRecorded from "./odt-docx-complex-script-cases.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
@@ -63,6 +64,14 @@ for (const entry of rfcRecorded.cases) it(`preserves recorded complex-script RFC
   const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-docx-complex-rfc/${entry.name}.odt`, import.meta.url)));
   inspect(await convert(input), entry.paragraphs);
 });
+for (const entry of scriptRecorded.cases) it(`preserves recorded complex-script script: ${entry.name}`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/odt-docx-complex-script/${entry.name}.odt`, import.meta.url)));
+  inspect(await convert(input), entry.paragraphs);
+});
+it("keeps the stripped complex-script control pair-only", async () => {
+  const input = new Uint8Array(await readFile(new URL("./fixtures/odt-docx-complex-script/complex-kashmiri-arab-without-script.odt", import.meta.url)));
+  inspect(await convert(input), [[["Before idi istanbul after.", "en-US", "zh-CN", "ks-IN"]], [["Second reset.", "en-US", "zh-CN", "hi-IN"]]]);
+});
 const ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"';
 function document(body: string, automatic: string, named = "") {
   return createStoredZipArchive({
@@ -82,7 +91,8 @@ for (const failure of ["output limit", "cancellation"] as const) it(`keeps langu
 });
 for (const [attributes, locale] of [
   ['style:language-complex="he" style:country-complex="IL"', "he-IL"],
-  ['style:rfc-language-tag-complex="fa-IR-u-nu-arabext"', "fa-IR-u-nu-arabext"]
+  ['style:rfc-language-tag-complex="fa-IR-u-nu-arabext"', "fa-IR-u-nu-arabext"],
+  ['style:language-complex="ks" style:script-complex="Arab" style:country-complex="IN"', "ks-Arab-IN"]
 ] as const) it(`keeps ${locale} across paged UTF-8 text and preserves other run properties`, async () => {
   const text = "é".repeat(8200) + "&amp;&lt;中Z";
   const properties = 'fo:font-weight="bold" fo:font-style="italic" fo:font-size="14pt" fo:color="#123456" style:text-underline-style="solid" style:text-underline-type="single"';
@@ -103,4 +113,16 @@ it("inherits full complex-script tags through defaults and restores nested pair-
     style("Hebrew", "text", 'style:language-complex="he" style:country-complex="IL"') + style("Tag", "text", 'style:rfc-language-tag-complex="ar-SA-u-nu-arab"') + style("None", "text", 'style:rfc-language-tag-complex="none"') + style("Empty", "text", 'style:rfc-language-tag-complex=""'),
     '<style:default-style style:family="paragraph"><style:text-properties style:rfc-language-tag-complex="ar-SA-u-nu-latn" style:language-complex="hi" style:country-complex="IN"/></style:default-style>');
   inspect(await convert(input), [[["A", "en-US", "zh-CN", "ar-SA-u-nu-latn"], ["B", "en-US", "zh-CN", "he-IL"], ["C", "en-US", "zh-CN", "ar-SA-u-nu-arab"], ["D", "en-US", "zh-CN", "he-IL"], ["EFGH", "en-US", "zh-CN", "ar-SA-u-nu-latn"]]]);
+});
+it("inherits complex scripts and restores nested pair and full-tag overrides", async () => {
+  const input = document('<text:p>A</text:p><text:p text:style-name="Child">B<text:span text:style-name="Pair">C<text:span text:style-name="Tag">D</text:span>E</text:span>F<text:span text:style-name="Pair"/>G</text:p><text:p>H</text:p>',
+    style("Child", "paragraph", "", "Parent") + style("Pair", "text", 'style:language-complex="hi" style:country-complex="IN"') + style("Tag", "text", 'style:script-complex="Arab" style:country-complex="IN" style:language-complex="ks" style:rfc-language-tag-complex="fa-IR-u-nu-arabext"'),
+    '<style:default-style style:family="paragraph"><style:text-properties style:language-complex="ks" style:script-complex="Arab" style:country-complex="IN"/></style:default-style>' + style("Parent", "paragraph", 'style:script-complex="Deva" style:country-complex="IN" style:language-complex="sd"'));
+  inspect(await convert(input), [[["A", "en-US", "zh-CN", "ks-Arab-IN"]], [["B", "en-US", "zh-CN", "sd-Deva-IN"], ["C", "en-US", "zh-CN", "hi-IN"], ["D", "en-US", "zh-CN", "fa-IR-u-nu-arabext"], ["E", "en-US", "zh-CN", "hi-IN"], ["FG", "en-US", "zh-CN", "sd-Deva-IN"]], [["H", "en-US", "zh-CN", "ks-Arab-IN"]]]);
+});
+it("preserves an authored Punjabi script without the reference's lossy alias", async () => {
+  inspect(await convert(document('<text:p text:style-name="P">A</text:p>', style("P", "paragraph", 'style:language-complex="pa" style:script-complex="Guru" style:country-complex="PK"'))), [[["A", "en-US", "zh-CN", "pa-Guru-PK"]]]);
+});
+for (const script of ["none", "", "invalid", "Arab-extra", "1rab", "x".repeat(65)]) it(`ignores an invalid or absent complex script: ${script}`, async () => {
+  inspect(await convert(document('<text:p text:style-name="P">A</text:p>', style("P", "paragraph", `style:language-complex="ks" style:country-complex="IN" style:script-complex="${script}"`))), [[["A", "en-US", "zh-CN", "ks-IN"]]]);
 });

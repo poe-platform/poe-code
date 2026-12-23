@@ -118,7 +118,7 @@ export async function retainTextDocx(storage: PagedStorage, text: RetainedTextBl
       const line = await text.lineSpacing?.(snapshot, block);
       const pageSize = await text.pageSizeAt?.(snapshot, block);
       const width = (pageSize?.width ?? 612) - (pageSize?.margins?.left ?? 72) - (pageSize?.margins?.right ?? 72);
-      const tabs = (text.defaultTabStop === 36 ? await text.tabStops?.(snapshot, block, width) ?? [] : []).map(stop => `<w:tab w:val="${stop.alignment}" w:pos="${Math.round(stop.position * 20)}"${stop.leader === "dot" ? ' w:leader="dot"' : ""}/>`).join("");
+      const tabs = (text.defaultTabStop === 36 ? await text.tabStops?.(snapshot, block, width) ?? [] : []).map(stop => `<w:tab w:val="${stop.alignment}" w:pos="${Math.round(stop.position * 20)}"${stop.leader ? ` w:leader="${stop.leader}"` : ""}/>`).join("");
 
       const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
       const marks = text.commentMarks?.(snapshot, block)[Symbol.asyncIterator]();

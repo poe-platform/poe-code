@@ -173,7 +173,7 @@ export class RetainedRtfText {
     const listDefinitions = new IntegerTable(storage);
     let list: RtfList | undefined;
     const tabGroups = new IntegerTable(storage);
-    let tabDepth = 0, tabHead = 0, tabAlignment = 0, tabLeader = false, paragraphTabHead: number | undefined;
+    let tabDepth = 0, tabHead = 0, tabAlignment = 0, tabLeader = 0, paragraphTabHead: number | undefined;
     const paragraph = async (pageBreak = false) => {
       if (pageBreak) start = end = length;
       if (start === undefined) return;
@@ -365,25 +365,26 @@ export class RetainedRtfText {
         if (pdf || docx) {
           if (step.active) {
             await tabGroups.set(BigInt(tabDepth * 2), BigInt(tabHead));
-            await tabGroups.set(BigInt(tabDepth++ * 2 + 1), BigInt(tabAlignment * 2 + (tabLeader ? 1 : 0)));
+            await tabGroups.set(BigInt(tabDepth++ * 2 + 1), BigInt(tabAlignment * 4 + tabLeader));
           } else {
             tabHead = Number(await tabGroups.get(BigInt(--tabDepth * 2)) ?? 0n);
             const flags = Number(await tabGroups.get(BigInt(tabDepth * 2 + 1)) ?? 0n);
-            tabAlignment = Math.floor(flags / 2); tabLeader = !!(flags % 2);
+            tabAlignment = Math.floor(flags / 4); tabLeader = flags % 4;
           }
         }
         next = steps.next();
       }
       else if (step.kind === "tab-control") {
         if ((pdf || docx) && !story && !inRow) {
-          if (step.control === "pard") {tabHead = 0; tabAlignment = 0; tabLeader = false;}
-          else if (step.control === "tldot") tabLeader = true;
+          if (step.control === "pard") {tabHead = 0; tabAlignment = 0; tabLeader = 0;}
+          else if (step.control === "tldot") tabLeader = 1;
+          else if (step.control === "tlul" || step.control === "tlth") tabLeader = 2;
           else if (step.control === "tx") {
             const row = BigInt(++this.tabCount * 3), value = step.value!;
             await this.tabDefinitions.set(row, BigInt(tabHead));
             await this.tabDefinitions.set(row + 1n, BigInt(Math.abs(value) * 2 + (value < 0 ? 1 : 0)));
-            await this.tabDefinitions.set(row + 2n, BigInt(tabAlignment * 2 + (tabLeader ? 1 : 0)));
-            tabHead = this.tabCount; tabAlignment = 0; tabLeader = false;
+            await this.tabDefinitions.set(row + 2n, BigInt(tabAlignment * 4 + tabLeader));
+            tabHead = this.tabCount; tabAlignment = 0; tabLeader = 0;
           } else if (step.control !== "intbl") tabAlignment = step.control === "tqr" ? 1 : step.control === "tqc" ? 2 : 3;
         }
         next = steps.next();
@@ -612,7 +613,7 @@ export class RetainedRtfText {
       if (!stops.has(position)) {
         if (stops.size >= 64) throw new Error("Unsupported RTF tab stops: more than 64 stops");
         const flags = Number(await this.tabDefinitions.get(row + 2n));
-        stops.set(position, {position, alignment: docxTabAlignments[Math.floor(flags / 2)]!, ...(flags % 2 ? {leader: "dot" as const} : {})});
+        stops.set(position, {position, alignment: docxTabAlignments[Math.floor(flags / 4)]!, ...(flags % 4 ? {leader: flags % 4 === 1 ? "dot" as const : "underscore" as const} : {})});
       }
       head = Number(await this.tabDefinitions.get(row) ?? 0n);
     }

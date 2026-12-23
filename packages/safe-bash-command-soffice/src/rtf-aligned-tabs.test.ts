@@ -11,6 +11,7 @@ import right from "./fixtures/rtf-right-tabs.json" with {type: "json"};
 import center from "./fixtures/rtf-center-tabs.json" with {type: "json"};
 import decimal from "./fixtures/rtf-decimal-tabs.json" with {type: "json"};
 import dotted from "./fixtures/rtf-dotted-tabs.json" with {type: "json"};
+import underline from "./fixtures/rtf-underline-tabs.json" with {type: "json"};
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const attr = (node: XmlElement, name: string) => node.attributes.find(a => a.name === name)?.value;
@@ -20,6 +21,8 @@ function inspect(bytes: Uint8Array, target: string) {
   assert.ok(!nodes.some(n => n.name === "w:jc" && attr(n, "w:val") === "center" || attr(n, "fo:text-align") === "center"), "tab alignment must not center the paragraph");
   const styles = new Map(nodes.filter(n => n.name === "style:style").map(n => [attr(n, "style:name"), n]));
   const paragraphs = nodes.filter(n => n.name === (target === "docx" ? "w:p" : "text:p"));
+  const appliedStyles = nodes.flatMap(n => styles.get(attr(n, "text:style-name"))?.children ?? []);
+  assert.ok(!nodes.some(n => n.name === "w:u") && !appliedStyles.some(n => attr(n, "style:text-underline-style") && attr(n, "style:text-underline-style") !== "none"), "tab leaders must not underline body text");
   const text = (node: XmlElement): string => node.name === "w:pPr" ? "" : node.name === "w:tab" || node.name === "text:tab" ? "\t" : node.name === "text:s" ? " ".repeat(Number(attr(node, "text:c") ?? 1)) : node.content.map(c => c.kind === "element" ? text(c) : c.kind === "text" ? c.text : "").join("");
   return {paragraphs: paragraphs.map(text), nativeTabs: nodes.filter(n => n.name === (target === "docx" ? "w:tab" : "text:tab") && !attr(n, "w:pos")).length,
     stops: paragraphs.map(p => {
@@ -28,8 +31,9 @@ function inspect(bytes: Uint8Array, target: string) {
     })};
 }
 const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}}};
-for (const [alignment, control, recorded] of [["right", "tqr", right], ["center", "tqc", center], ["decimal", "tqdec", decimal], ["left", "tldot", dotted]] as const) {
-  const feature = control === "tldot" ? "dotted" : alignment;
+for (const [alignment, control, recorded] of [["right", "tqr", right], ["center", "tqc", center], ["decimal", "tqdec", decimal], ["left", "tldot", dotted], ["left", "tlul", underline]] as const) {
+  const feature = control === "tldot" ? "dotted" : control === "tlul" ? "underline" : alignment;
+  const leader = control === "tldot" ? "dot" : control === "tlul" ? "underscore" : "none";
   for (const route of ["command", "sync", "async", "file"] as const)
   for (const sample of recorded.records.filter(r => route === "command" || route === "sync" || r.target === "docx"))
   it(`preserves recorded ${feature} stops in ${sample.target} (${route})`, async () => {
@@ -55,9 +59,9 @@ for (const [alignment, control, recorded] of [["right", "tqr", right], ["center"
         const pdf = PdfDocument.load(output), glyphs = pdf.getPage(0).evaluateDisplayList().glyphs.filter(g => g.unicode.trim()), expected = sample.glyphs.filter(g => g.c.trim());
         assert.equal(pdf.pageCount, 1);
         assert.equal(glyphs.map(g => g.unicode).join(""), expected.map(g => g.c).join(""));
-        // Dotted portions retain the separately owned 0.1pt PDF origin offset.
+        // Leader portions retain the separately owned 0.1pt PDF origin offset.
         for (const [i, glyph] of glyphs.entries()) {
-          assert.ok(Math.abs(glyph.matrix[4] - expected[i]!.x) < (control === "tldot" ? 0.11 : 0.06), `glyph ${i} x: ${glyph.matrix[4]} vs ${expected[i]!.x}`);
+          assert.ok(Math.abs(glyph.matrix[4] - expected[i]!.x) < (leader !== "none" ? 0.11 : 0.06), `glyph ${i} x: ${glyph.matrix[4]} vs ${expected[i]!.x}`);
           assert.ok(Math.abs(792 - glyph.baselineY - expected[i]!.y) < 0.06, `glyph ${i} y`);
         }
       } else assert.deepEqual(inspect(output, sample.target), {paragraphs: sample.paragraphs, stops: sample.stops, nativeTabs: sample.nativeTabs});
@@ -74,7 +78,7 @@ for (const [alignment, control, recorded] of [["right", "tqr", right], ["center"
       [[alignment, "2880"], ["left", "4320"]], [["left", "1440"]], [[alignment, "2880"], ["left", "4320"]], [], [["left", "2880"]], [["left", "2880"]]
     ]);
     assert.deepEqual(actual.stops.map(stops => stops.map(s => s.leader)), [
-      [control === "tldot" ? "dot" : "none", "none"], ["none"], [control === "tldot" ? "dot" : "none", "none"], [], ["none"], ["none"]
+      [leader, "none"], ["none"], [leader, "none"], [], ["none"], ["none"]
     ]);
     assert.deepEqual(actual.paragraphs, ["A\tB\tC", "D\tE", "F\tG", "H\tI", "J\tK", "L\tM"]);
     assert.deepEqual(files.get("/input.rtf"), input);
@@ -112,7 +116,7 @@ for (const [alignment, control, recorded] of [["right", "tqr", right], ["center"
   });
 
   for (const target of ["docx", "odt"] as const)
-  for (const route of control === "tldot" ? ["sync", "async"] as const : ["async"] as const)
+  for (const route of leader !== "none" ? ["sync", "async"] as const : ["async"] as const)
   it(`keeps the recorded ${feature} glyph offsets when reopening ${target} as PDF (${route})`, async () => {
     const sample = recorded.records.find(r => r.target === target)!;
     const input = encode(sample.rtf), files = new Map([["/input.rtf", input]]);
@@ -122,14 +126,30 @@ for (const [alignment, control, recorded] of [["right", "tqr", right], ["center"
     assert.equal((route === "sync" ? runSofficeCliSync(args, files) : await runSofficeCli(args, files)).exitCode, 0);
     const glyphs = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs.filter(g => g.unicode.trim()), expected = sample.glyphs.filter(g => g.c.trim());
     // Shaped text and generated leaders are separate PDF paint operations.
-    if (control === "tldot") glyphs.sort((a, b) => Math.round(b.baselineY * 10) - Math.round(a.baselineY * 10) || a.matrix[4] - b.matrix[4]);
+    if (leader !== "none") glyphs.sort((a, b) => Math.round(b.baselineY * 10) - Math.round(a.baselineY * 10) || a.matrix[4] - b.matrix[4]);
     assert.equal(glyphs.map(g => g.unicode).join(""), expected.map(g => g.c).join(""));
     // Tab placement is relative to the body origin; ODT page-margin export and
-    // the dotted portion's 0.1pt PDF origin offset are separate.
+    // the leader portion's 0.1pt PDF origin offset are separate.
     for (const [i, glyph] of glyphs.entries()) {
       const offset = glyph.matrix[4] - glyphs[0]!.matrix[4], reference = expected[i]!.x - expected[0]!.x;
-      assert.ok(Math.abs(offset - reference) < (control === "tldot" ? 0.11 : 0.06), `glyph ${i} offset: ${offset} vs ${reference}`);
+      assert.ok(Math.abs(offset - reference) < (leader !== "none" ? 0.11 : 0.06), `glyph ${i} offset: ${offset} vs ${reference}`);
     }
     assert.deepEqual(files.get(`/input.${target}`), editable); assert.deepEqual(files.get("/input.rtf"), input);
   });
 }
+
+for (const route of ["sync", "async"] as const)
+it(`treats tlth as an underline leader and restores pending alignment and leader after groups (${route})`, async () => {
+  const input = encode(String.raw`{\rtf1\ansi\tqr\tlth{\tldot\tx1440 A\tab B\par}\tx2880 C\tab D\par\tx4320 E\tab F\par\pard G\tab H\par}`);
+  const files = new Map([["/input.rtf", input]]), args = ["--convert-to", "docx", "/input.rtf"];
+  assert.equal((route === "sync" ? runSofficeCliSync(args, files) : await runSofficeCli(args, files)).exitCode, 0);
+  assert.deepEqual(inspect(files.get("/input.docx")!, "docx"), {
+    paragraphs: ["A\tB", "C\tD", "E\tF", "G\tH"], nativeTabs: 4,
+    stops: [
+      [{val: "right", pos: "1440", leader: "dot"}],
+      [{val: "right", pos: "2880", leader: "underscore"}],
+      [{val: "right", pos: "2880", leader: "underscore"}, {val: "left", pos: "4320", leader: "none"}], []
+    ]
+  });
+  assert.deepEqual(files.get("/input.rtf"), input);
+});

@@ -9,16 +9,19 @@ import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, run
 import {rtfTextSteps} from "./rtf-text.js";
 import reference from "./fixtures/docx-story-external-links/reference.json" with {type: "json"};
 import rtfReference from "./fixtures/docx-story-external-links/rtf-reference.json" with {type: "json"};
+import internalReference from "./fixtures/docx-odt-story-internal-links/reference.json" with {type: "json"};
+import internalRtfReference from "./fixtures/docx-odt-story-internal-links/rtf-reference.json" with {type: "json"};
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array) => new TextDecoder().decode(value);
 const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`./fixtures/docx-story-external-links/${name}.docx`, import.meta.url)));
 
 function inspect(output: Uint8Array) {
-  const parser = rtfTextSteps(output.length), groups = new Map<number, number>(), colors = new Map<number, number>();
+  const parser = rtfTextSteps(output.length, true), groups = new Map<number, number>(), colors = new Map<number, number>();
   const links = new Map<number, {uri: string; story: string; text: string}>();
   const runs: {text: string; story: string; linked: boolean; bold: boolean; italic: boolean; color: number}[] = [];
-  let story = "body", uri = "", step = parser.next();
+  const bookmarks: {name: string; start: boolean; story: string; offset: number}[] = [];
+  let bookmark = "", story = "body", uri = "", step = parser.next();
   while (!step.done) {
     const event = step.value;
     let value: number | undefined;
@@ -28,6 +31,11 @@ function inspect(output: Uint8Array) {
     else if (event.kind === "color-write") colors.set(event.index, event.value);
     else if (event.kind === "color-read") value = colors.get(event.index);
     else if (event.kind === "header" || event.kind === "footer") story = event.active ? event.kind : "body";
+    else if (event.kind === "bookmark-text") bookmark += event.value;
+    else if (event.kind === "bookmark-end") {
+      bookmarks.push({name: bookmark, start: event.start, story, offset: runs.filter(run => run.story === story).map(run => run.text).join("").length});
+      bookmark = "";
+    }
     else if (event.kind === "uri-text") uri += event.value;
     else if (event.kind === "uri-end") {
       assert.ok(event.valid);
@@ -38,7 +46,7 @@ function inspect(output: Uint8Array) {
     }
     step = parser.next(value);
   }
-  return {links: [...links.values()], runs};
+  return {links: [...links.values()], runs, bookmarks};
 }
 
 async function convert(input: Uint8Array) {
@@ -48,6 +56,36 @@ async function convert(input: Uint8Array) {
   assert.deepEqual(files.get("/input.docx"), input);
   return files.get("/input.rtf")!;
 }
+
+for (const recorded of internalRtfReference) it(`retains the recorded internal ${recorded.story} link and its body bookmark destination`, async t => {
+  const sample = internalReference.cases.find(sample => sample.name === `internal-${recorded.story}-element`)!;
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-story-internal-links/${sample.fixture}`, import.meta.url)));
+  const fs = createMemoryFuseFileSystem();
+  t.after(() => fs.destroy());
+  assert.equal(createHash("sha256").update(input).digest("hex"), sample.inputSHA256);
+  await writeFuseFile(fs, "/input.docx", input);
+  const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+    ...createCommandArguments(["--headless", "--convert-to", "rtf", "--outdir", "/output", "/input.docx"]),
+    signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
+    stderr: {async write(bytes) {assert.fail(decode(bytes));}}});
+  assert.equal(result.exitCode, 0);
+  const output = await readFuseFile(fs, "/output/input.rtf"), actual = inspect(output);
+  assert.deepEqual(actual.links, [{uri: "#Topic", story: recorded.story, text: "Open guide"}]);
+  assert.deepEqual(actual.links, inspect(encode(`{\\rtf1{\\colortbl;\\red0\\green0\\blue0;}{\\${recorded.story} ${recorded.field}}}`)).links);
+  assert.equal(actual.runs.filter(run => run.story === recorded.story && !run.linked).map(run => run.text).join("").trim(), "Before  after.");
+  assert.ok(actual.runs.filter(run => run.linked).every(run => !run.bold && !run.italic && run.color === 0));
+  for (const marker of ["bkmkstart", "bkmkend"]) assert.equal(decode(output).split(`{\\*\\${marker} Topic}`).length - 1, 1);
+
+  const body = actual.runs.filter(run => run.story === "body").map(run => run.text).join("");
+  const offset = body.indexOf("Destination");
+  assert.ok(offset > 0);
+  assert.deepEqual(actual.bookmarks, [
+    {name: "Topic", start: true, story: "body", offset},
+    {name: "Topic", start: false, story: "body", offset: offset + "Destination".length}
+  ]);
+  assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
+  assert.deepEqual((await readFuseDirectory(fs, "/output")).map(entry => decode(entry.name)), ["input.rtf"]);
+});
 
 // Recorded WASM emits HYPERLINK with this exact query/fragment and only Open
 // guide in fldrslt, within the original header/footer. Its RTF-to-PDF reread
@@ -101,11 +139,25 @@ it("streams a story destination across storage chunks without splitting Unicode"
   assert.deepEqual(actual.links, [{uri: encodeURI(target), story: "header", text: "Open guide"}]);
 });
 
-for (const mode of ["output limit", "storage failure", "cancellation"] as const)
-it(`keeps story hyperlink output atomic and releases storage on ${mode}`, async t => {
+it("streams an internal story anchor across chunks while preserving styled label boundaries", async () => {
+  const anchor = "目é".repeat(5000) + '&quot;{\\}';
+  const parts = readZipArchiveEntries(fixture("external-header-element"));
+  parts.set("word/parity-header.xml", encode(`<w:hdr xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:p><w:r><w:t>Before</w:t></w:r><w:hyperlink w:anchor="${anchor}"><w:r><w:rPr><w:b/></w:rPr><w:t>Open</w:t></w:r><w:r><w:rPr><w:i/><w:color w:val="123456"/></w:rPr><w:t xml:space="preserve"> guide</w:t></w:r></w:hyperlink><w:r><w:t>After</w:t></w:r></w:p></w:hdr>`));
+  const actual = inspect(await convert(createStoredZipArchive(Object.fromEntries(parts))));
+  assert.deepEqual(actual.links, [{story: "header", text: "Open guide", uri: encodeURI("#" + anchor.replace("&quot;", '"'))}]);
+  assert.equal(actual.runs.filter(run => run.story === "header" && !run.linked).map(run => run.text).join("").trim(), "BeforeAfter");
+  assert.deepEqual(actual.runs.filter(run => run.linked).map(({text, bold, italic, color}) => ({text, bold, italic, color})), [
+    ...Array.from("Open", text => ({text, bold: true, italic: false, color: 0})),
+    ...Array.from(" guide", text => ({text, bold: false, italic: true, color: 0x123456}))
+  ]);
+});
+
+for (const kind of ["external", "internal"]) for (const mode of ["output limit", "storage failure", "cancellation"] as const)
+it(`keeps ${kind} story hyperlink output atomic and releases storage on ${mode}`, async t => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
   t.after(() => fs.destroy());
-  const input = fixture("external-header-element"), previous = encode("existing RTF"), scratch = new Set<unknown>();
+  const input = kind === "external" ? fixture("external-header-element") : new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-story-internal-links/internal-header-element.docx", import.meta.url)));
+  const previous = encode("existing RTF"), scratch = new Set<unknown>();
   const limit = (await convert(input)).length - 1;
   const write = PagedStorage.prototype.write;
   let reached = false;

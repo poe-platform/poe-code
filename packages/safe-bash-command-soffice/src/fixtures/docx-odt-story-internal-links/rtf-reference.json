@@ -1,0 +1,86 @@
+[
+  {
+    "story": "header",
+    "rtfSHA256": "2537217c446d6d6d37ca0eaee512a308973e4ad95e480644609deb938d49c79d",
+    "field": "{\\field{\\*\\fldinst HYPERLINK \"#Topic\" }{\\fldrslt {\\loch\\hich\\af4\\loch\\cf1\\f4\\fs24\\cf1\\fs24\\loch\nOpen guide}{}}}",
+    "rereadPdfSHA256": "e27a8ba3eea609ac880eb1834337329412c66b7e97664768dd1ef76b5cea4878",
+    "pages": [
+      [
+        {
+          "page": 1,
+          "rect": [
+            128.693,
+            742.2,
+            190.807,
+            756
+          ],
+          "destination": [
+            "/XYZ",
+            162.7,
+            720,
+            0
+          ]
+        }
+      ],
+      [
+        {
+          "page": 1,
+          "rect": [
+            128.693,
+            742.2,
+            190.807,
+            756
+          ],
+          "destination": [
+            "/XYZ",
+            162.7,
+            720,
+            0
+          ]
+        }
+      ]
+    ]
+  },
+  {
+    "story": "footer",
+    "rtfSHA256": "d37c795ab6f95862c8af2025be4e04e1130eb2d7e0718bd140deae0b13fa54a5",
+    "field": "{\\field{\\*\\fldinst HYPERLINK \"#Topic\" }{\\fldrslt {\\loch\\hich\\af4\\loch\\cf1\\f4\\fs24\\cf1\\fs24\\loch\nOpen guide}{}}}",
+    "rereadPdfSHA256": "75588ce5c562440881e7f43be80750eb575df5109715c38a4afdb86944ac422f",
+    "pages": [
+      [
+        {
+          "page": 1,
+          "rect": [
+            128.693,
+            48.05,
+            190.807,
+            61.85
+          ],
+          "destination": [
+            "/XYZ",
+            162.7,
+            720,
+            0
+          ]
+        }
+      ],
+      [
+        {
+          "page": 1,
+          "rect": [
+            128.693,
+            48.05,
+            190.807,
+            61.85
+          ],
+          "destination": [
+            "/XYZ",
+            162.7,
+            720,
+            0
+          ]
+        }
+      ]
+    ]
+  }
+]

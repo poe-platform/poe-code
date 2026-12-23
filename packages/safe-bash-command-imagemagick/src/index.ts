@@ -9800,6 +9800,13 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
                 };
             }
             const listType = category.toLowerCase();
+            if (listType === "alpha") {
+                return {
+                    exitCode: 0,
+                    stdout: "Activate\nAssociate\nBackground\nCopy\nDeactivate\nDiscrete\nDisassociate\nExtract\nOff\nOffIfOpaque\nOn\nOpaque\nRemove\nSet\nShape\nTransparent\n",
+                    stderr: ""
+                };
+            }
             if (listType === "colorspace") {
                 return {
                     exitCode: 0,

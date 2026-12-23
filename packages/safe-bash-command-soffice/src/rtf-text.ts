@@ -160,6 +160,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
   let listSelection = 0, listLevel = 0, paragraphStart = true;
   let legacyDepth = 0, legacyBody = false, legacyDecimal = false, legacyBullet = false, legacySelected = 0;
   let bulletId = 1, bulletText = "", bulletFont: number | undefined;
+  let legacyStart = 1;
   let paragraphList: RtfList | undefined;
   let levelTextDepth = 0, levelText = "", listText = "";
   let pending: Extract<RtfTextStep, { kind: "text" }> | undefined;
@@ -387,7 +388,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           // Definition 1 keeps the decimal counter across paragraph-local PN groups.
           if (!(yield {kind: "list-read", index: row})) {
             yield {kind: "list-write", index: row, value: 1};
-            yield {kind: "list-write", index: row + 8, value: 1};
+            yield {kind: "list-write", index: row + 8, value: legacyBullet ? 1 : legacyStart};
             yield {kind: "list-write", index: row + 9, value: legacyBullet ? 23 : 0};
             yield {kind: "list-write", index: row + 11, value: label.length};
             if (legacyBullet) yield {kind: "list-write", index: row + 8 + 259, value: (listFont ?? font) + 1};
@@ -576,7 +577,7 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
         }
         if (word === "pn" && !legacyDepth && !storyDepth && !noteDepth && depth &&
             !(yield {kind: "group-read", index: (depth - 1) * 23})) {
-          legacyDepth = depth; legacyBody = legacyDecimal = legacyBullet = false; hidden = true;
+          legacyDepth = depth; legacyBody = legacyDecimal = legacyBullet = false; legacyStart = 1; hidden = true;
           listText = ""; listFont = font;
         }
         if (legacyDepth) {
@@ -585,6 +586,11 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           if (depth === legacyDepth && word === "pnlvlblt") legacyBullet = true;
           if (depth === legacyDepth && word === "pnf" && hasParameter && Number.isSafeInteger(parameter) && parameter >= 0) listFont = parameter;
           if (legacyBullet && word === "pntxtb" && depth === legacyDepth + 1) {levelTextDepth = depth; levelText = "";}
+          if (depth === legacyDepth && word === "pnstart") {
+            if (!hasParameter || !Number.isInteger(parameter) || parameter < 0 || parameter > 2147483647)
+              throw new RangeError("Invalid RTF list value");
+            legacyStart = parameter;
+          }
           if (word === "bin" && Number.isSafeInteger(parameter) && parameter > 0) {position += parameter; continue;}
           if (!levelTextDepth && word !== "uc") continue;
         }

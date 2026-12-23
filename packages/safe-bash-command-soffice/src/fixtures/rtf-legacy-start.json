@@ -1,0 +1,64 @@
+[
+  {
+    "target": "docx",
+    "variant": "decimal",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart1{\\pntxta.}}First item.\\par\\pard\\plain\\f0\\fs22\\kerning1{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart1{\\pntxta.}}Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "0747aafa71c55ac553a668553d9604736001fd5803aa813efb466b160d258586",
+    "start": 1,
+    "paragraphs": [
+      "First item.",
+      "Second item.",
+      "AFTER."
+    ]
+  },
+  {
+    "target": "docx",
+    "variant": "start7",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Calibri;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs22\\kerning1{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart7{\\pntxta.}}First item.\\par\\pard\\plain\\f0\\fs22\\kerning1{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart7{\\pntxta.}}Second item.\\par\\pard\\plain\\f0\\fs22\\kerning1 AFTER.\\par}",
+    "sha256": "9140fa60b799ed2f875a1434619fe929a8d764edb468490e21be1be015024e0b",
+    "start": 7,
+    "paragraphs": [
+      "First item.",
+      "Second item.",
+      "AFTER."
+    ]
+  },
+  {
+    "target": "odt",
+    "variant": "decimal",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart1{\\pntxta.}}First item.\\par\\pard\\plain\\f0\\fs24\\kerning0{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart1{\\pntxta.}}Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "bb0b76ed59fe35cbd6546121dfedadba9f376b50efcd9fa958bd7fac5f64635d",
+    "start": 1,
+    "paragraphs": [
+      "First item.",
+      "Second item.",
+      "AFTER."
+    ]
+  },
+  {
+    "target": "odt",
+    "variant": "start7",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1134\\margr1134\\margt1134\\margb1134\\pard\\plain\\f0\\fs24\\kerning0{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart7{\\pntxta.}}First item.\\par\\pard\\plain\\f0\\fs24\\kerning0{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart7{\\pntxta.}}Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "bb7b1d34a46a14124f363948fbd5d93cc1adcb2a013f8c5e32f2df277ade4299",
+    "start": 7,
+    "paragraphs": [
+      "First item.",
+      "Second item.",
+      "AFTER."
+    ]
+  },
+  {
+    "target": "pdf",
+    "variant": "decimal",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart1{\\pntxta.}}First item.\\par\\pard\\plain\\f0\\fs24\\kerning0{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart1{\\pntxta.}}Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "a5476a39050a88f54f5788f4bf52824c5c19a3207acbee17ed1c0b438fdaec8d",
+    "text": "1.First item.2.Second item.AFTER."
+  },
+  {
+    "target": "pdf",
+    "variant": "start7",
+    "rtf": "{\\rtf1\\ansi\\ansicpg1252\\deff0{\\fonttbl{\\f0 Times New Roman;}}\\dntblnsbdb\\paperw12240\\paperh15840\\margl1440\\margr1440\\margt1440\\margb1440\\pard\\plain\\f0\\fs24\\kerning0{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart7{\\pntxta.}}First item.\\par\\pard\\plain\\f0\\fs24\\kerning0{\\*\\pn\\pnlvlbody\\pndec\\pnf0\\pnstart7{\\pntxta.}}Second item.\\par\\pard\\plain\\f0\\fs24\\kerning0 AFTER.\\par}",
+    "sha256": "fe9c3282fe59a298241f3af5c5bc9ef079e1497eea1bd4fa90501a2906d7681c",
+    "text": "7.First item.8.Second item.AFTER."
+  }
+]

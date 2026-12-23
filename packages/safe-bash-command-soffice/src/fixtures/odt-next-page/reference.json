@@ -1,0 +1,318 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, actual WASM; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "archives": [
+    "6f77ed3131096414a26fcaf0bf1236da7c7bb642ae1f4103ef8be8be973330d2",
+    "575efa540cc6705b06cea208920fc0d5a45300127647e73767b16f1aee152e25"
+  ],
+  "cases": {
+    "next": {
+      "sha256": "4fe993f3c614003538d0f6dd5d158b081c51df93336c4c83f370ee41937f7055",
+      "txt": "\ufeffP1 [2] literal 99\nP2 [3] literal 99\nP3 [] literal 99\n",
+      "pages": [
+        {
+          "text": "P1 [2] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P2 [3] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P3 [] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ]
+    },
+    "next-adjust-minus1": {
+      "sha256": "929703f7d765e1a4b046d62e46ec5db7658e66bc26b4ad09d5e80ec7ad2d8bb3",
+      "txt": "\ufeffP1 [1] literal 99\nP2 [2] literal 99\nP3 [] literal 99\n",
+      "pages": [
+        {
+          "text": "P1 [1] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P2 [2] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P3 [] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ]
+    },
+    "current-default": {
+      "sha256": "f67476c2ee0c5b0ef6aa75c296a23309c01fde5818a7241be9fd2c80c8230481",
+      "txt": "\ufeffP1 [1] literal 99\nP2 [2] literal 99\nP3 [3] literal 99\n",
+      "pages": [
+        {
+          "text": "P1 [1] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P2 [2] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P3 [3] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ]
+    },
+    "current-explicit": {
+      "sha256": "fb09c222f17b9ae6df7a468304b5a5b6e4018c8fe2cb0f8a8fd0f00e3b06a746",
+      "txt": "\ufeffP1 [1] literal 99\nP2 [2] literal 99\nP3 [3] literal 99\n",
+      "pages": [
+        {
+          "text": "P1 [1] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P2 [2] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P3 [3] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ]
+    },
+    "next-cache7": {
+      "sha256": "b67e5e054861e05dcce49d178f7fa7f0899a47b1ba4f62d2f2966be5c375960b",
+      "txt": "\ufeffP1 [2] literal 99\nP2 [3] literal 99\nP3 [] literal 99\n",
+      "pages": [
+        {
+          "text": "P1 [2] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P2 [3] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P3 [] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ]
+    },
+    "next-one": {
+      "sha256": "687a146368abab91098855d5eac45fe10af218579c9b2e1b233fda2236aeabb5",
+      "txt": "\ufeffP1 [] literal 99\n",
+      "pages": [
+        {
+          "text": "P1 [] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ]
+    },
+    "next-I": {
+      "sha256": "5b01a35afd81669162e7aae884471b50bff0b3ffabf5462680056b7ccb6ef54e",
+      "txt": "\ufeffP1 [II] literal 99\nP2 [III] literal 99\nP3 [] literal 99\n",
+      "pages": [
+        {
+          "text": "P1 [II] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P2 [III] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P3 [] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ]
+    },
+    "next-plus1": {
+      "sha256": "e239ca3025a48ad83f0718253d9a21dc07be01e0cf1b704119f1c9bd983ea0c5",
+      "txt": "\ufeffP1 [3] literal 99\nP2 [] literal 99\nP3 [] literal 99\n",
+      "pages": [
+        {
+          "text": "P1 [3] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P2 [] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P3 [] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ]
+    },
+    "literal99": {
+      "sha256": "10e3b084c3596a267da17cb9f1d03d821955859e382d734eba2c7267bc6854e6",
+      "txt": "\ufeffP1 [99] literal 99\nP2 [99] literal 99\nP3 [99] literal 99\n",
+      "pages": [
+        {
+          "text": "P1 [99] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P2 [99] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "P3 [99] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ]
+    },
+    "story-next": {
+      "sha256": "26e8ae0121f8305bbaa3105a8c1bac1b37e9a518c9760d8a2e30bb6d6542bbb5",
+      "pages": [
+        {
+          "text": "HDR [2] literal 99\nBODY 1\nFTR [2] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "HDR [3] literal 99\nBODY 2\nFTR [3] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "HDR [] literal 99\nBODY 3\nFTR [] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ]
+    },
+    "story-page": {
+      "sha256": "25f27a8618eaa560624a552f9613cb0f4b0a38af26c4c7de99fcef4b52cfe421",
+      "pages": [
+        {
+          "text": "HDR [1] literal 99\nBODY 1\nFTR [1] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "HDR [2] literal 99\nBODY 2\nFTR [2] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "HDR [3] literal 99\nBODY 3\nFTR [3] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "txt": "\ufeffBODY 1\nBODY 2\nBODY 3\n"
+    },
+    "story-plain": {
+      "sha256": "1e08464173bebe1a4858180e397de0e2b1640e2298117311b2b5efef32c7062b",
+      "pages": [
+        {
+          "text": "HDR [99] literal 99\nBODY 1\nFTR [99] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "HDR [99] literal 99\nBODY 2\nFTR [99] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        },
+        {
+          "text": "HDR [99] literal 99\nBODY 3\nFTR [99] literal 99\n",
+          "size": [
+            612.0,
+            792.0
+          ]
+        }
+      ],
+      "txt": "\ufeffBODY 1\nBODY 2\nBODY 3\n"
+    }
+  }
+}

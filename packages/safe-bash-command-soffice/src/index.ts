@@ -7036,6 +7036,8 @@ export function runSofficeCliSync(
           const xml = entries.get(name);
           if (!xml) continue;
           for (const field of pptxElements(parseXml(new TextDecoder().decode(xml)), "page-number")) {
+            if (field.attributes.some(attribute => attribute.localName === "select-page" && attribute.value === "next"))
+              return {exitCode: 1, stdout: "", stderr: "Error: ODT next-page fields require the asynchronous runSofficeCli API\n"};
             if (Number(field.attributes.find(attribute => attribute.localName === "page-adjust")?.value ?? 0) !== 0)
               return {exitCode: 1, stdout: "", stderr: "Error: adjusted ODT page fields require the asynchronous runSofficeCli API\n"};
           }

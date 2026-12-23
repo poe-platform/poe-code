@@ -2417,7 +2417,20 @@ export function* sliceMp4Steps(doc: MediaDocument, options: SliceMediaOptions = 
     // Packet timestamps include encoder delay; requested times start at audible audio.
     const encoderDelay = (track.samples[0]?.skipSamples ?? 0) * ts /
       (track.codecDescriptions[0]?.sampleRate ?? ts);
-    const sourceOrigin = Math.max(0, track.editList?.[0]?.mediaTime ?? encoderDelay);
+    let sourceOrigin = Math.max(0, track.editList?.[0]?.mediaTime ?? encoderDelay);
+    if (options.copyAudio && track.type === "audio" && !track.decodedAudio) {
+      // Leading empty edits delay audio on the movie timeline. A negative media
+      // origin keeps that gap in both packet selection and rebased timestamps.
+      let emptyDuration = 0;
+      for (const edit of track.editList ?? []) {
+        if (++work % 256 === 0) yield;
+        if (edit.mediaTime >= 0) {
+          sourceOrigin = edit.mediaTime - Math.round(emptyDuration * ts / movieTimescale);
+          break;
+        }
+        emptyDuration += edit.segmentDuration;
+      }
+    }
     const startTick = sourceOrigin + Math.round(startSec * ts);
     const endTick = sourceOrigin + Math.round(Math.min(endSec, track.duration / ts) * ts);
 

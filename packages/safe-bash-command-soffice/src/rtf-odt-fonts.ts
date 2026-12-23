@@ -123,7 +123,7 @@ export async function rtfOdtFonts(html: Uint8Array, signal: AbortSignal, blocks:
             paragraphLists.set(node, block.list);
             if (!listStyles.has(block.list.id)) {
               const tag = block.list.format === 23 ? "text:list-level-style-bullet" : "text:list-level-style-number";
-              const properties = block.list.format === 23 ? `text:bullet-char="${escape(block.list.bullet!)}"` : `style:num-format="${block.list.format === 4 ? "a" : "1"}"${block.list.format === 4 ? ' style:num-letter-sync="true"' : ""} style:num-suffix="." text:start-value="${block.list.start}"`;
+              const properties = block.list.format === 23 ? `text:bullet-char="${escape(block.list.bullet!)}"` : `style:num-format="${block.list.format === 1 ? "I" : block.list.format === 4 ? "a" : "1"}"${block.list.format === 4 ? ' style:num-letter-sync="true"' : ""} style:num-suffix="." text:start-value="${block.list.start}"`;
               listStyles.set(block.list.id, `<text:list-style style:name="RtfList${block.list.id}"><${tag} text:level="1" ${properties}><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="0.5in" fo:text-indent="0in" fo:margin-left="0in"/></style:list-level-properties></${tag}></text:list-style>`);
             }
           }

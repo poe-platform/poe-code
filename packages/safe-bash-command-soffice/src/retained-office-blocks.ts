@@ -99,6 +99,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   /** DOCX caption index start block -> end block, category storage position and size. */
   illustrationIndexes?: IntegerTable;
   documentCustomProperties?: SofficeSnapshot | undefined;
+  documentVariableDeclarations?: SofficeSnapshot | undefined;
   docxCustomProperties?: SofficeSnapshot | undefined;
   documentKeywords?: SofficeSnapshot | undefined;
   documentSubject?: SofficeSnapshot | undefined;

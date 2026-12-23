@@ -1,0 +1,22 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2; LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "wrapper": "b72a3d584bc28c5111afafcf25def7a24fb5fcb0",
+  "inputSHA256": "cfb4d95925869541ef15e90b189630c78f6eb100f2445ccd0f2c4a47fe8ad468",
+  "outputSHA256": "60036957ec7ae2131e05668b7d7c290bf784014c5d726b201cb951748a57957b",
+  "declarations": [
+    {
+      "name": "ProjectLabel",
+      "value": "Approved plan",
+      "type": "string"
+    },
+    {
+      "name": "UnusedLabel",
+      "value": "Keep this value",
+      "type": "string"
+    }
+  ],
+  "paragraphs": [
+    "Project: Old variable End.",
+    "Body page two."
+  ]
+}

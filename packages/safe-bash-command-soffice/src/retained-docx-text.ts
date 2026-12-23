@@ -17,6 +17,7 @@ import { runKerning } from "./pptx-kerning.js";
 import { docxDisplayUppercase, docxSmallCaps } from "./docx-small-caps.js";
 import { noRunBorder, unpackRunBorder } from "./docx-run-border.js";
 import { docxCustomProperties, retainDocxCustomProperties } from "./retained-docx-custom-properties.js";
+import { retainDocxVariables } from "./retained-docx-variables.js";
 import { retainDocumentProperty } from "./retained-document-property.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
 import { readBookmarkRanges, RetainedDocxBookmarks } from "./retained-docx-bookmarks.js";
@@ -3492,6 +3493,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const theme = (documentBlocks || html) && fontTheme ? await open(fontTheme) : undefined;
     try {
       settings = settingsPart ? await open(settingsPart) : undefined;
+      if (settings && documentBlocks) documentBlocks.documentVariableDeclarations = await retainDocxVariables(settings, storage, signal);
       if (settings) for await (const option of settings.elements(0, settings.count, ["autoHyphenation"], true)) {
         const val = await settings.attribute(option, "val");
         let value = "";

@@ -1570,6 +1570,11 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     if (dataStyles.has("N0")) yield encoder.encode('<number:number-style style:name="N0"><number:number number:min-integer-digits="1"/></number:number-style>');
     if (dataStyles.has("N99")) yield encoder.encode('<number:boolean-style style:name="N99"><number:boolean/></number:boolean-style>');
     yield encoder.encode("</office:automatic-styles><office:body><office:text>");
+    if (document.documentVariableDeclarations?.size) {
+      yield encoder.encode("<text:user-field-decls>");
+      yield* read(document.documentVariableDeclarations);
+      yield encoder.encode("</text:user-field-decls>");
+    }
     const assignments = await variableDeclarations.finish();
     if (assignments.size) {
       yield encoder.encode("<text:variable-decls>"); yield* read(assignments); yield encoder.encode("</text:variable-decls>");

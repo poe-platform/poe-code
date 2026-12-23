@@ -242,7 +242,8 @@ for (const complex of [false, true]) it(`binds REF only after the matching SET, 
   assert.deepEqual(fields.map(node => [attr(node, "text:name"), attr(node, "office:string-value")]), [["Customer", "Ada Lovelace"], ["Other", "Other value"], ["Customer", "Grace Hopper"]]);
   assert.deepEqual(declarations.map(node => attr(node, "text:name")), ["Customer", "Other"]);
   assert.deepEqual(paragraphs, ["Before assignmentBefore case assignment", "Old customerOld customer twoOther cacheAdjacent cacheBookmark valueBookmark cacheDifferent case"]);
-  assert.deepEqual(nodes.filter(node => node.name.startsWith("text:bookmark")).map(node => [node.name, attr(node, "text:name")]), [["text:bookmark-start", "Bookmark"], ["text:bookmark-end", "Bookmark"]]);
+  assert.deepEqual(nodes.filter(node => ["text:bookmark-start", "text:bookmark-end"].includes(node.name)).map(node => [node.name, attr(node, "text:name")]), [["text:bookmark-start", "Bookmark"], ["text:bookmark-end", "Bookmark"]]);
+  assert.deepEqual(nodes.filter(node => node.name === "text:bookmark-ref").map(node => [attr(node, "text:ref-name"), text(node)]), [["Customer", "Before assignment"], ["customer", "Before case assignment"], ["Bookmark", "Bookmark cache"]]);
   const input = document(body), files = new Map([["/source.docx", input]]);
   const txt = await runSofficeCli(["--convert-to", "txt", "/source.docx"], files);
   assert.equal(txt.exitCode, 0, txt.stderr);

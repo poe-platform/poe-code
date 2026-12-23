@@ -1,0 +1,30 @@
+[
+  {
+    "name": "body-ref-complex-target-first",
+    "inputSHA256": "4e1eb70ef0b9cf4c9b0242d434b5a420c53f139240f6a985c5ffe67900c7e00d",
+    "referenceSHA256": "63bfa259e74915e3118c722d249f6021c006a01125792e1db906511369caf6b0",
+    "target": "Topic",
+    "cache": "Old reference"
+  },
+  {
+    "name": "body-ref-complex-target-later",
+    "inputSHA256": "36f5cb2ab3e8fc51bcdb45d17d8017139f8a243084969b7490e2c1d20726d63d",
+    "referenceSHA256": "8bed7b8d1c451b8939d87bf79759d3b8e0dcf432040c38d9a3356ab30af8c65f",
+    "target": "Topic",
+    "cache": "Old reference"
+  },
+  {
+    "name": "body-ref-simple-missing",
+    "inputSHA256": "a55610d83f8bfd835e4494317f8cdb61e7bf347e4a96153685ffd4f9b343d539",
+    "referenceSHA256": "09f4596790c8ac703891d8677cd488527cfabfbcd29da217131bf5bc2712b4d5",
+    "target": "Missing",
+    "cache": "Old reference"
+  },
+  {
+    "name": "body-ref-simple-target-later",
+    "inputSHA256": "77378603828e82589c69b4c4b5c4eb3eeb420f498142f78f9a2039251294bf1b",
+    "referenceSHA256": "03e35aa79d22e282506e680251d9f255f61f2ccdacc7583c138f0ae13d5aa138",
+    "target": "Topic",
+    "cache": "Old reference"
+  }
+]

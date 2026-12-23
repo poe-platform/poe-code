@@ -35,7 +35,7 @@ for (const api of ["memory", "sync", "filesystem"]) {
         output = mode === "cat" ? encode(result.stdout) : files.get(`/out/input.${mode}`)!;
       }
       if (mode === "html") assert.equal(output[0], 60);
-      else assert.deepEqual(output, encode((extension === "docx" ? "\uFEFF" : "") + "One\n"));
+      else assert.deepEqual(output, encode((extension === "docx" || mode === "txt" ? "\uFEFF" : "") + "One\n"));
     });
   }
 }

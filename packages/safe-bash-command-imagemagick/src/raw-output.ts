@@ -292,7 +292,7 @@ export function encodeImage(image: RawImage, options: OutputEncodeOptions): Retu
     if (format === "pal") return { data: encodePalImage(image), format: "raw", channels: 3 };
     if (format === "mono") return { data: encodeMonoImage(image, options.endian), format: "raw", channels: 1 };
     if (format === "map") return { data: encodeMapImage(image), format: "raw", channels: 3 };
-    if (!isRawCoder(format)) {
+    if (format !== "strimg" && !isRawCoder(format)) {
         if (format === "webp" && options.lossless === false && (options.webpTargetSize ?? 0) > 0) {
             const search = webpTargetQualities(options);
             let next = search.next();
@@ -626,7 +626,7 @@ export async function* encodeStoredImage(image: StoredRawImage, storage: ImageBy
         for await (const chunk of encodeMapFromStorage(image, storage, signal)) { size += chunk.length; yield chunk; }
         return { format: "raw", width: image.width, height: image.height, channels: 3, premultiplied: false, size };
     }
-    if (options.format !== "farbfeld" && !isRawCoder(options.format)) {
+    if (options.format !== "strimg" && options.format !== "farbfeld" && !isRawCoder(options.format)) {
         let quality = options.quality ?? 92;
         if (options.format === "webp" && options.lossless === false && (options.webpTargetSize ?? 0) > 0) {
             const search = webpTargetQualities(options);

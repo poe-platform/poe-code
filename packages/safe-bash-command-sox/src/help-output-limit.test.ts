@@ -7,7 +7,9 @@ const cases = [
   { args: ["--help"], text: "Usage: sox " },
   { args: ["--version"], text: "sox: SoX 14.4.2-compatible subset (Safe Bash)\n" },
   // Recorded SoX 14.4.2 syntax, as exposed by the supported subset.
-  { args: ["--help-effect", "trim"], text: "trim {position}\n" }
+  { args: ["--help-effect", "trim"], text: "trim {position}\n" },
+  { args: ["--help-effect", "all"], text: "trim {position}\n" },
+  { args: ["--help-effect=all"], text: "speed factor[c]\n" }
 ];
 
 function outputContext(args: string[], signal = new AbortController().signal) {

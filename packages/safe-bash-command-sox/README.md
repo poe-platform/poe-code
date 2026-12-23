@@ -24,7 +24,7 @@ flowchart LR
 
 | Task                       | Command                                                                     |
 | -------------------------- | --------------------------------------------------------------------------- |
-| Show effect syntax         | `sox --help-effect speed` (also `--help-effect=speed`; all supported effects, no audio is read) |
+| Show effect syntax         | `sox --help-effect speed`; use `sox --help-effect all` to list every supported effect alphabetically (both accept `--help-effect=NAME`; no audio is read) |
 | Show WAV capabilities      | `sox --help-format wav` (also `--help-format=WAV`; format names are case-insensitive, no audio is read) |
 | Trim and normalize         | `sox input.wav output.wav trim 1 2 norm -3`                                 |
 | Reduce gain                | `sox input.wav output.wav gain -6`                                          |

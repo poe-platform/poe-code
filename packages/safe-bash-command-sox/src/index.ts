@@ -426,7 +426,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
           if (option === "--help-effect") {
             const name = separator < 0 ? args[++index] : arg.slice(separator + 1);
             if (!name) throw new Error("Missing --help-effect name");
-            const usage = effects.get(name);
+            const usage = name === "all" ? [...effects.values()].sort().join("\n") : effects.get(name);
             if (usage === undefined) throw new Error(`Unknown effect ${name}`);
             const bytes = new TextEncoder().encode(usage + "\n");
             if (bytes.length > limits.maxOutputBytes) throw new Error("Output byte limit exceeded");

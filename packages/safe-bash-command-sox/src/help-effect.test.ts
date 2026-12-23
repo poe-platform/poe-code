@@ -40,6 +40,19 @@ it.each(reference.cases)("prints supported $name syntax in both flag forms witho
   }
 });
 
+it.each([
+  { args: ["--help-effect", "all"] },
+  { args: ["--help-effect=all"] }
+])("lists every supported effect once in alphabetical order ($args)", async ({ args }) => {
+  const { stdout, stderr, accessInput, context } = await fixture(args);
+  expect(await createSoxCommand().execute(context)).toEqual({ exitCode: 0 });
+  const expected = reference.cases.map(({ nativeUsage, supportedUsage }) => supportedUsage ?? nativeUsage).sort();
+  expect(Buffer.concat(stdout.mock.calls.map(([chunk]) => chunk)).toString()).toBe(expected.join("\n") + "\n");
+  expect(stdout).toHaveBeenCalledOnce();
+  expect(stderr).not.toHaveBeenCalled();
+  expect(accessInput).not.toHaveBeenCalled();
+});
+
 // Keep the established successful-help status; native SoX exits 1 even for known names.
 it.each([
   ["--help-effect", "trim"],
@@ -80,8 +93,8 @@ it.each(["trim", "speed", "compand"])("bounds %s help output before writing", as
   expect(accessInput).not.toHaveBeenCalled();
 });
 
-it("cancels blocked effect help without waiting for stdout", async () => {
-  const { stdout, stderr, accessInput, context } = await fixture(["--help-effect", "speed"]);
+it.each(["speed", "all"])("cancels blocked %s help without waiting for stdout", async name => {
+  const { stdout, stderr, accessInput, context } = await fixture(["--help-effect", name]);
   const controller = new AbortController();
   const reason = new Error("stop effect help");
   let release!: () => void;

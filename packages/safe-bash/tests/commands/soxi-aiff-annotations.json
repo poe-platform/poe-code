@@ -1,0 +1,23 @@
+{
+  "reference": "SoX 14.4.2; authored AIFF, 32 mono signed PCM16 frames at 8000 Hz; repeated soxi and sox --i default/-a output.",
+  "cases": [
+    {
+      "name": "plain1.aiff",
+      "hex": "464f524d0000006e41494646434f4d4d000000120001000000200010400bfa0000000000000053534e44000000480000000000000000f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18",
+      "annotations": "",
+      "summary": "\nInput File     : 'plain1.aiff'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.00 = 32 samples ~ 0.3 CDDA sectors\nFile Size      : 118\nBit Rate       : 236k\nSample Encoding: 16-bit Signed Integer PCM\n\n"
+    },
+    {
+      "name": "annotation.aiff",
+      "hex": "464f524d0000007c41494646434f4d4d000000120001000000200010400bfa00000000000000414e4e4f0000000568656c6c6f0053534e44000000480000000000000000f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18",
+      "annotations": "hello\n",
+      "summary": "\nInput File     : 'annotation.aiff'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.00 = 32 samples ~ 0.3 CDDA sectors\nFile Size      : 132\nBit Rate       : 264k\nSample Encoding: 16-bit Signed Integer PCM\nComment        : 'hello'\n\n"
+    },
+    {
+      "name": "annotation-utf8.aiff",
+      "hex": "464f524d0000007c41494646434f4d4d000000120001000000200010400bfa00000000000000414e4e4f00000005636166c3a90053534e44000000480000000000000000f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18000003e807d0f830fc18",
+      "annotations": "café\n",
+      "summary": "\nInput File     : 'annotation-utf8.aiff'\nChannels       : 1\nSample Rate    : 8000\nPrecision      : 16-bit\nDuration       : 00:00:00.00 = 32 samples ~ 0.3 CDDA sectors\nFile Size      : 132\nBit Rate       : 264k\nSample Encoding: 16-bit Signed Integer PCM\nComment        : 'café'\n\n"
+    }
+  ]
+}

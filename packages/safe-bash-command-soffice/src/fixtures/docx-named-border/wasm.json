@@ -1,0 +1,131 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2, LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "description": "Recorded property-only ownership repairs: original and edited ODT rereads pixel-exact against WASM at 144 dpi. Retains existing point serialization. Edit changes common Effect border and padding only.",
+  "cases": [
+    {
+      "name": "double-child",
+      "sha256": "34acce779040ab5dee91b1155934b08392fe531a87492bfc5ca93a066fa58bf0",
+      "common": {
+        "border": "4.5pt double #0044cc",
+        "padding": "3pt",
+        "border-line-width": "1.5pt 1.5pt 1.5pt"
+      },
+      "edited": {
+        "border": "none",
+        "padding": "0pt"
+      }
+    },
+    {
+      "name": "double-direct-nil",
+      "sha256": "500e8a703e242c617f4ed94c849f30bdcd241c19d712d34a1808ae2cb459d477",
+      "common": {
+        "border": "4.5pt double #0044cc",
+        "padding": "3pt",
+        "border-line-width": "1.5pt 1.5pt 1.5pt"
+      },
+      "edited": {
+        "border": "none",
+        "padding": "0pt"
+      }
+    },
+    {
+      "name": "double-direct-off",
+      "sha256": "0481dfb25582291de2fbec5d4f31e730b2aff80470064513dfe34128df0f4e11",
+      "common": {
+        "border": "4.5pt double #0044cc",
+        "padding": "3pt",
+        "border-line-width": "1.5pt 1.5pt 1.5pt"
+      },
+      "edited": {
+        "border": "none",
+        "padding": "0pt"
+      }
+    },
+    {
+      "name": "double-direct-same",
+      "sha256": "760e3e89b1a762978addc48e6024df0c63334f83d8dbf2666eae9cadd2f19619",
+      "common": {
+        "border": "4.5pt double #0044cc",
+        "padding": "3pt",
+        "border-line-width": "1.5pt 1.5pt 1.5pt"
+      },
+      "edited": {
+        "border": "none",
+        "padding": "0pt"
+      }
+    },
+    {
+      "name": "double-inherited",
+      "sha256": "8d782ba386847fb8e6d8067959c177a4eb674ce6ddac408c80a10a4a2a62dd24",
+      "common": {
+        "border": "4.5pt double #0044cc",
+        "padding": "3pt",
+        "border-line-width": "1.5pt 1.5pt 1.5pt"
+      },
+      "edited": {
+        "border": "none",
+        "padding": "0pt"
+      }
+    },
+    {
+      "name": "single-child",
+      "sha256": "5e2b2d2c9e7f7d4e9ec62c06525e07cc18e957df500b9f255056953c7e8b8651",
+      "common": {
+        "border": "1.5pt solid #0044cc",
+        "padding": "3pt"
+      },
+      "edited": {
+        "border": "none",
+        "padding": "0pt"
+      }
+    },
+    {
+      "name": "single-direct-nil",
+      "sha256": "2c28ac1f4c9659f18d8c4a043953c1c4e50116b6457eb781613cb57df099b09d",
+      "common": {
+        "border": "1.5pt solid #0044cc",
+        "padding": "3pt"
+      },
+      "edited": {
+        "border": "none",
+        "padding": "0pt"
+      }
+    },
+    {
+      "name": "single-direct-off",
+      "sha256": "58e646eecd5d6d997eca6fdeb3917809fbe0a7a06fd735aae72ed493ed0cdac7",
+      "common": {
+        "border": "1.5pt solid #0044cc",
+        "padding": "3pt"
+      },
+      "edited": {
+        "border": "none",
+        "padding": "0pt"
+      }
+    },
+    {
+      "name": "single-direct-same",
+      "sha256": "4e2692c1c0665d71639e441263d5e875502ed823901befa251e0ceda63c392fe",
+      "common": {
+        "border": "1.5pt solid #0044cc",
+        "padding": "3pt"
+      },
+      "edited": {
+        "border": "none",
+        "padding": "0pt"
+      }
+    },
+    {
+      "name": "single-inherited",
+      "sha256": "358fdc9304fe18fa2f5636b4e73285bf904975ab80d94dcffdfc5efa35f74b9e",
+      "common": {
+        "border": "1.5pt solid #0044cc",
+        "padding": "3pt"
+      },
+      "edited": {
+        "border": "none",
+        "padding": "0pt"
+      }
+    }
+  ]
+}

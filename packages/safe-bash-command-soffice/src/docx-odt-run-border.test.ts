@@ -76,10 +76,18 @@ it("keeps inherited borders and explicit resets in streamed table cells", async 
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(inspect(files.get("/source.odt")!), [
     {text: "Before ", border: undefined, padding: undefined, widths: undefined},
-    {text: value, border: "4.5pt double #0044cc", padding: "3pt", widths: "1.5pt 1.5pt 1.5pt"},
+    {text: value, border: undefined, padding: undefined, widths: undefined},
     {text: "NoneNil", border: "none", padding: "0pt", widths: undefined},
     {text: " After", border: undefined, padding: undefined, widths: undefined}
   ]);
+  const styles = [...elements(parseXml(decode(readZipArchiveEntries(files.get("/source.odt")!).get("styles.xml"))))];
+  const base = styles.find(node => node.localName === "style" && attr(node, "display-name") === "Base")!;
+  const child = styles.find(node => node.localName === "style" && attr(node, "display-name") === "Child")!;
+  assert.equal(attr(child, "parent-style-name"), attr(base, "name"));
+  const properties = base.children.find(node => node.localName === "text-properties")!;
+  assert.equal(attr(properties, "border"), "4.5pt double #0044cc");
+  assert.equal(attr(properties, "padding"), "3pt");
+  assert.equal(attr(properties, "border-line-width"), "1.5pt 1.5pt 1.5pt");
 });
 for (const mode of ["file", "command", "storage", "cancel storage"] as const) it(`keeps character border export bounded and publication atomic (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);

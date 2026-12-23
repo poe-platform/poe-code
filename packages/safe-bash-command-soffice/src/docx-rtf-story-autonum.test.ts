@@ -125,7 +125,7 @@ for (const kind of ["header", "footer"] as const) for (const complex of [false, 
 it(`scopes empty ${kind} AUTONUM fields, explicit formats and outer styles (${complex})`, async () => {
   const surrounding = '<w:rFonts w:ascii="Arial"/><w:sz w:val="24"/>';
   const styled = '<w:rFonts w:ascii="Courier New"/><w:sz w:val="37"/><w:b/><w:i/><w:u w:val="single"/><w:strike/><w:color w:val="FF0000"/><w:kern w:val="2"/>';
-  const control = '<w:rFonts w:ascii="Times New Roman"/><w:sz w:val="19"/>';
+  const control = '<w:rFonts w:ascii="Times New Roman"/><w:sz w:val="19"/><w:kern w:val="0"/>';
   const input = source(kind, textRun("Before ", surrounding)
     + field('AUTONUM \\* ROMAN'.padEnd(256), '91 {old} \\ Ω\t\n', complex, styled)
     + field('AUTONUMLGL \\* Arabic', "92", complex, control)

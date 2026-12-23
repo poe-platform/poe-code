@@ -10,6 +10,7 @@ import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, run
 import {rtfTextSteps, type RtfTextStep} from "./rtf-text.js";
 import references from "./fixtures/docx-rtf-formtext/expected.json" with {type: "json"};
 import fillinReferences from "./fixtures/docx-odt-fillin-field/expected.json" with {type: "json"};
+import storyFillinReferences from "./fixtures/docx-odt-story-fillin/expected.json" with {type: "json"};
 
 import checkboxReferences from "./fixtures/docx-rtf-checkbox/expected.json" with {type: "json"};
 
@@ -34,7 +35,7 @@ function inspect(output: Uint8Array) {
 }
 
 function fieldGroups(rtf: string, destination = "field") {
-  const marker = destination === "field" ? "{\\field" : `{\\*\\${destination}`;
+  const marker = ["field", "header", "footer"].includes(destination) ? `{\\${destination}` : `{\\*\\${destination}`;
   const fields: Uint8Array[] = [];
   let start = rtf.indexOf(marker);
   while (start >= 0) {
@@ -145,7 +146,7 @@ it("keeps the legacy form result in ODT without using a FILLIN element", async (
   assert.ok(!content.includes("text:text-input"));
 });
 
-for (const inputName of ["docx-rtf-formtext/legacy-text", "docx-odt-fillin-field/default-body-complex", "docx-rtf-checkbox/legacy-checkbox-off"])
+for (const inputName of ["docx-rtf-formtext/legacy-text", "docx-odt-fillin-field/default-body-complex", "docx-odt-story-fillin/default-footer-complex", "docx-rtf-checkbox/legacy-checkbox-off"])
 for (const mode of ["storage failure", "cancel storage", "cancel publication", "output limit"] as const)
 it(`keeps RTF form export atomic and releases scratch storage (${inputName}, ${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
@@ -229,6 +230,75 @@ for (const reference of fillinReferences) it(`maps body FILLIN to editable FORMT
 function inputMetadata(rtf: string, name: string) {
   return fieldGroups(rtf, name).map(group => inspect(encode(decode(group).replace(`{\\*\\${name} `, "{"))).text);
 }
+
+// The same recorded reference maps header/footer FILLIN to FORMTEXT in its
+// original story. Actual RTF-to-DOCX rereads restore ffData/name and textInput;
+// actual PDF rereads display the current answer on both pages. First/default
+// stories may duplicate fields, so check each story rather than a global count.
+for (const reference of storyFillinReferences) it(`maps story FILLIN to editable FORMTEXT: ${reference.name}`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-story-fillin/${reference.name}.docx`, import.meta.url)));
+  assert.equal(createHash("sha256").update(input).digest("hex"), reference.inputSHA256);
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/source.docx", input);
+    let diagnostic = "";
+    const result = await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+      ...createCommandArguments(["--headless", "--convert-to", "rtf", "--outdir", "/output", "/source.docx"]),
+      signal: new AbortController().signal, stdin: toByteSource(""), stdout: {async write() {}},
+      stderr: {async write(bytes) {diagnostic += decode(bytes);}}});
+    assert.equal(result.exitCode, 0, diagnostic);
+    assert.equal(diagnostic, "");
+    const output = await readFuseFile(fs, "/output/source.rtf"), rtf = decode(output);
+    const stories = fieldGroups(rtf, reference.story);
+    assert.ok(stories.length > 0);
+    for (const bytes of stories) {
+      const story = decode(bytes), fields = fieldGroups(story);
+      assert.equal(fields.length, 1);
+      assert.equal(decode(fieldGroups(story, "fldinst")[0]), recordedInputInstruction);
+      assert.equal(inspect(fields[0]!).text, reference.cache);
+      const visible = inspect(encode(story.replace(`{\\${reference.story} `, "{")));
+      assert.equal(visible.text.trimEnd(), reference.storyText);
+      assert.ok(visible.runs.filter(run => run.value.trim()).every(run => run.size === 12));
+      const edited = story.replace("\\ffname Customer name", "\\ffname Client contact");
+      assert.deepEqual(inputMetadata(edited, "ffname"), ["Client contact"]);
+      assert.deepEqual(inputMetadata(edited, "ffdeftext"), [reference.cache]);
+      assert.deepEqual(fieldGroups(edited).map(group => inspect(group).text), [reference.cache]);
+    }
+    let body = rtf;
+    for (const story of stories) body = body.replace(decode(story), "");
+    assert.equal(inspect(encode(body)).text, "Body page one.\nBody page two.\n");
+    assert.ok(rtf.includes("\\fnil Arial;"));
+    assert.ok(!rtf.includes("FILLIN") && !rtf.includes("Ada Lovelace"));
+    assert.deepEqual(await readFuseFile(fs, "/source.docx"), input);
+  } finally {await fs.destroy();}
+});
+
+for (const complex of [false, true]) it(`keeps adjacent, empty and escaped story FILLIN fields and closure style (${complex})`, async () => {
+  const instruction = 'FILLIN "R&D {Client} 🚀 \\ name" \\d "Ada Lovelace"';
+  const answer = " A  & <B> {C} \\ Ω 🚀 ";
+  const cache = run(answer.slice(0, 3), "<w:b/>") + run(answer.slice(3), "<w:b/>");
+  const storyField = complex ? field(instruction, cache).replace('<w:r><w:fldChar w:fldCharType="end"/>', '<w:r><w:rPr><w:i/></w:rPr><w:fldChar w:fldCharType="end"/>')
+    : `<w:fldSimple w:instr="${escapeXml(instruction)}">${cache}</w:fldSimple>`;
+  const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const input = createStoredZipArchive({
+    "word/document.xml": encode(`<w:document ${ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p>${run("Body")}</w:p><w:sectPr><w:headerReference w:type="default" r:id="story"/></w:sectPr></w:body></w:document>`),
+    "word/_rels/document.xml.rels": encode('<Relationships><Relationship Id="story" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="story.xml"/></Relationships>'),
+    "word/story.xml": encode(`<w:hdr ${ns}><w:p>${run("Before ")}${storyField}${storyField}<w:fldSimple w:instr="FILLIN &quot;&quot;"/><w:fldSimple w:instr="FILLIN &quot;Empty answer&quot;"/>${run(" After")}<w:fldSimple w:instr="PAGE">${run("99")}</w:fldSimple></w:p></w:hdr>`)
+  });
+  const files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "rtf", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const story = decode(fieldGroups(decode(files.get("/source.rtf")), "header")[0]);
+  assert.deepEqual(inputMetadata(story, "ffname"), ["R&D {Client} 🚀 \\ name", "R&D {Client} 🚀 \\ name", "Empty answer"]);
+  assert.deepEqual(inputMetadata(story, "ffdeftext"), [answer, answer, "", ""]);
+  const fields = fieldGroups(story);
+  assert.deepEqual(fields.map(group => inspect(group).text), [answer, answer, "", "", "1"]);
+  for (const group of fields.slice(0, 2)) {
+    assert.ok(inspect(group).runs.every(run => !!run.bold === !complex && !!run.italic === complex));
+  }
+  assert.equal(inspect(encode(story.replace("{\\header ", "{"))).text.trimEnd(), `Before ${answer}${answer} After1`);
+  assert.ok(!story.includes("Ada Lovelace"));
+});
 it("keeps FILLIN prompts and current answers separate, escaped and chunk bounded", async () => {
   const cache = "x".repeat(16383) + "🚀 {old} \\ cache";
   const output = await convert(run("Before ") + field('FILLIN "R&D {Customer} 🚀 \\ name"', run(cache.slice(0, 100), "<w:b/>") + run(cache.slice(100), "<w:i/>"))

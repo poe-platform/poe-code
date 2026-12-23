@@ -633,16 +633,16 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         await append(field.end ? "}}" : `{\\field{\\*\\fldinst ${escape(field.instruction)}}{\\fldrslt `);
         continue;
       }
-      if ("text" in part && part.ruby) {
+      if ("text" in part && (part.ruby || part.fillin !== undefined)) {
         const start = index;
-        while (index + 1 < parts.length) {
+        while (part.ruby && index + 1 < parts.length) {
           const next = parts[index + 1]!;
           if (!("text" in next) || next.ruby?.id !== part.ruby.id) break;
           index++;
         }
         const end = index;
-        // Use the body/table encoder so annotation and styled base runs form
-        // one editable EQ field inside the current header/footer destination.
+        // Reuse the body/table field encoder inside the current story. Each
+        // FILLIN part owns its prompt and answer, including an empty answer.
         async function* bytes() {
           for (let at = start; at <= end; at++) {
             const run = parts[at]!;
@@ -655,7 +655,8 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
             const run = parts[at]!;
             if (!("text" in run)) continue;
             const length = encoder.encode(run.text).length;
-            yield {...run, start: position, length, bold: !!run.bold, italic: !!run.italic, underline: Number(run.underline ?? 0)};
+            yield {...run, start: position, length, bold: !!run.bold, italic: !!run.italic, underline: Number(run.underline ?? 0),
+              ...(run.fillin === undefined ? {} : {documentField: {name: "text-input", id: at, fixed: false, description: run.fillin}})};
             position += length;
           }
         }

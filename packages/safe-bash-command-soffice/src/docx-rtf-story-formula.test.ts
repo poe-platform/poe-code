@@ -12,7 +12,7 @@ import rtfReferences from "./fixtures/docx-story-formula/rtf.json" with {type: "
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (value: Uint8Array | undefined) => new TextDecoder().decode(value);
 function inspect(output: Uint8Array) {
-  const parser = rtfTextSteps(output.length, true), groups = new Map<number, number>(), colors = new Map<number, number>();
+  const parser = rtfTextSteps(output.length), groups = new Map<number, number>(), colors = new Map<number, number>();
   const runs: Extract<RtfTextStep, {kind: "text"}>[] = [];
   let step = parser.next();
   while (!step.done) {
@@ -117,9 +117,10 @@ for (const complex of [false, true]) it(`preserves story formula boundaries, esc
     const palette = groups(rtf, "{\\colortbl")[0]!;
     const story = groups(rtf, "{\\header ")[0]!;
     const fields = groups(decode(story), "{\\field");
-    assert.deepEqual(fields.map(field => decode(field).split("\\fldinst ")[1]!.split("}")[0]),
+    assert.deepEqual(fields.slice(0, 4).map(field => decode(field).split("\\fldinst ")[1]!.split("}")[0]),
       ["=(2 + 3) * 4", "=2 + 3", "SEQ Figure \\\\* ROMAN", "PAGE"]);
-    assert.deepEqual(fields.map(field => inspect(encode(decode(palette) + decode(field))).text), [cache, "88", "V", "1"]);
+    assert.ok(decode(fields[4]).includes("\\fldinst{ FORMTEXT }"));
+    assert.deepEqual(fields.map(field => inspect(encode(decode(palette) + decode(field))).text), [cache, "88", "V", "1", "Fill"]);
     assert.equal(inspect(encode(decode(palette) + decode(story))).text, `Before ${cache}88 AfterV1Fill\n`);
     for (const field of fields.slice(0, 2)) {
       assert.ok(inspect(encode(decode(palette) + decode(field))).runs.every(run => complex

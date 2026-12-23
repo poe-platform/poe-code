@@ -98,7 +98,7 @@ for (const complex of [false, true]) it(`keeps story ASK bounds and rejects unsu
     field('ASK Customer "Prompt"', run("Wide ".repeat(15000)), complex),
     ...['ASK', 'ASK "" "Prompt"', 'ASK Customer "' + "x".repeat(257) + '"']
       .map(instruction => field(instruction, run("Answer"), complex)),
-    field('ASK Customer "Prompt"', run("Grace Hopper"), complex) + field("REF Customer", run("Old customer"), complex)
+    field('ASK Customer "Prompt"', run("Grace Hopper"), complex) + field("REF Customer \\x", run("Old customer"), complex)
   ]) {
     const input = source(content), saved = encode("previous RTF"), files = new Map([["/source.docx", input], ["/source.rtf", saved]]);
     const result = await runSofficeCli(["--convert-to", "rtf", "/source.docx"], files);

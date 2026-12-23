@@ -1616,6 +1616,7 @@ export function wavAst(format: "wav" | "w64" = "wav"): MediaAstPlugin {
     },
     probe(bytes, options) {
       const header = readWavHeader(bytes, options?.ignoreLength, options?.seekable);
+      if (header.channels === 0) throw new Error("Decoder requires channel layout to be set");
       if (header.formatTag === 17 || header.dataChunks && header.dataChunks.length > 1) {
         const records = wavRecords(header, options ?? {});
         return { ...records, packets: records.packets ? Array.from(records.packets) : undefined,

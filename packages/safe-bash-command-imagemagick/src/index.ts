@@ -9800,6 +9800,9 @@ function tryHandleMagickListOption(argv: readonly string[]): ImageMagickCliResul
                 };
             }
             const listType = category.toLowerCase();
+            if (listType === "primitive") {
+                return { exitCode: 0, stdout: "Alpha\nArc\nBezier\nCircle\nColor\nEllipse\nImage\nLine\nMatte\nPath\nPoint\nPolygon\nPolyline\nRectangle\nRoundRectangle\nText\n", stderr: "" };
+            }
             if (listType === "weight") {
                 return { exitCode: 0, stdout: "Thin\nExtraLight\nUltraLight\nNormal\nRegular\nMedium\nDemiBold\nSemiBold\nBold\nExtraBold\nUltraBold\nHeavy\nBlack\n", stderr: "" };
             }

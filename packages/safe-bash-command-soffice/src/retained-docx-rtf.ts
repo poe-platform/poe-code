@@ -570,7 +570,7 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
     } else {
       const alignment = await document.alignment(snapshot, block);
       const spacing = await document.paragraphSpacing(snapshot, block);
-      await append(`{\\pard\\plain\\kerning0\\s${++paragraphStyle}\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : alignment === "both" ? "qj" : "ql"}${spacing.before === undefined ? "" : `\\sb${Math.round(spacing.before * 20)}`}${spacing.after === undefined ? "" : `\\sa${Math.round(spacing.after * 20)}`}`);
+      await append(`{\\pard\\plain\\kerning0\\s${++paragraphStyle}\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : alignment === "both" ? "qj" : alignment === "distribute" ? "qd" : "ql"}${spacing.before === undefined ? "" : `\\sb${Math.round(spacing.before * 20)}`}${spacing.after === undefined ? "" : `\\sa${Math.round(spacing.after * 20)}`}`);
       const lineSpacing = await document.lineSpacing(snapshot, block);
       if (lineSpacing) await append(`\\sl${lineSpacing.rule === "exact" ? -lineSpacing.line : lineSpacing.line}\\slmult${lineSpacing.rule === "auto" ? 1 : 0}`);
       const textAlignment = await document.textAlignment(snapshot, block);

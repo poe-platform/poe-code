@@ -84,7 +84,7 @@ export async function retainOdtFamilies(content: OfficeXml, styles: OfficeXml | 
     const token = await content.token(at);
     if (token.kind === "start-name") {
       const first = at, name = await content.name(token.range);
-      if ((name === "bibliography-mark" || name === "s" || name === "tab" || name === "page-number" || name === "line-break" || name === "placeholder") && active) await fonts.set(BigInt(at), active);
+      if ((name === "bibliography-mark" || name === "s" || name === "tab" || name === "page-number" || name === "page-count" || name === "line-break" || name === "placeholder") && active) await fonts.set(BigInt(at), active);
       while (++at < content.count && (await content.token(at)).kind !== "start-end") { /* Opening attributes. */ }
       if (at === content.count) break;
       const empty = (await content.token(at)).empty, previous = active;

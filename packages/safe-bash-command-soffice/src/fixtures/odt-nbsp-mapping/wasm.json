@@ -1,0 +1,194 @@
+[
+  {
+    "file": "odt-nonbreaking-wrap-Courier-New-wide-space.odt",
+    "sha256": "7d0fe7170383548eacccedd304fb9a684318683fc765dad9d1d5906a1caf4b4a",
+    "text": "Keep Alpha Beta\nReset\nKeep Alpha Beta\n",
+    "font": "Courier New",
+    "kind": "space",
+    "extent": "wide"
+  },
+  {
+    "file": "odt-nonbreaking-wrap-Courier-New-wide-nbsp.odt",
+    "sha256": "098b9d3413f063b1807c6f85fcdbcb4c90c09a800059cc55a48c2a2e94cf3153",
+    "text": "Keep Alpha Beta\nReset\nKeep Alpha Beta\n",
+    "font": "Courier New",
+    "kind": "nbsp",
+    "extent": "wide"
+  },
+  {
+    "file": "odt-nonbreaking-wrap-Courier-New-narrow-space.odt",
+    "sha256": "a37c84ba36dd4c2b0514d9a2d3e034a904ad8dca872e5b58fe5894b70e262c93",
+    "text": "Keep Alpha \nBeta\nReset\nKeep Alpha \nBeta\n",
+    "font": "Courier New",
+    "kind": "space",
+    "extent": "narrow"
+  },
+  {
+    "file": "odt-nonbreaking-wrap-Courier-New-narrow-nbsp.odt",
+    "sha256": "e8752fbf7e2f7450d09ef25f774e7761856fec101a9726277038abe7aa02703e",
+    "text": "Keep \nAlpha Beta\nReset\nKeep \nAlpha Beta\n",
+    "font": "Courier New",
+    "kind": "nbsp",
+    "extent": "narrow"
+  },
+  {
+    "file": "odt-nonbreaking-wrap-Arial-wide-space.odt",
+    "sha256": "95bf476bc21f1eaffad4768673bc03a494660ca9a51a9f3b3b79b53bdd08dda2",
+    "text": "Keep Alpha Beta\nReset\nKeep Alpha Beta\n",
+    "font": "Arial",
+    "kind": "space",
+    "extent": "wide"
+  },
+  {
+    "file": "odt-nonbreaking-wrap-Arial-wide-nbsp.odt",
+    "sha256": "970686adf13e1f1e615c7cf96fdf9a5c2cfd3f246c98cf6e3457822c0da7fa82",
+    "text": "Keep Alpha Beta\nReset\nKeep Alpha Beta\n",
+    "font": "Arial",
+    "kind": "nbsp",
+    "extent": "wide"
+  },
+  {
+    "file": "odt-nonbreaking-wrap-Arial-narrow-space.odt",
+    "sha256": "42592e564c545090d63c1967011825ef5f2ea187dcfc956b640d34a9536b50b6",
+    "text": "Keep Alpha\nBeta\nReset\nKeep Alpha\nBeta\n",
+    "font": "Arial",
+    "kind": "space",
+    "extent": "narrow"
+  },
+  {
+    "file": "odt-nonbreaking-wrap-Arial-narrow-nbsp.odt",
+    "sha256": "bb1df485574c7edde3baac453158fab3fe4ceec5ebbfbb27bc165a7b39402883",
+    "text": "Keep \nAlpha Beta\nReset\nKeep \nAlpha Beta\n",
+    "font": "Arial",
+    "kind": "nbsp",
+    "extent": "narrow"
+  },
+  {
+    "file": "odt-nonbreaking-wrap-Times-New-Roman-wide-space.odt",
+    "sha256": "6447945f3127cb5aada9306400114d7e3fc04de458239a8de711f9ad05e66226",
+    "text": "Keep Alpha Beta\nReset\nKeep Alpha Beta\n",
+    "font": "Times New Roman",
+    "kind": "space",
+    "extent": "wide"
+  },
+  {
+    "file": "odt-nonbreaking-wrap-Times-New-Roman-wide-nbsp.odt",
+    "sha256": "c8fa9c982fa478a969e4e1a0a10c6c156dba8f96d94129c5991d62c90fe0cbbd",
+    "text": "Keep Alpha Beta\nReset\nKeep Alpha Beta\n",
+    "font": "Times New Roman",
+    "kind": "nbsp",
+    "extent": "wide"
+  },
+  {
+    "file": "odt-nonbreaking-wrap-Times-New-Roman-narrow-space.odt",
+    "sha256": "f70b01b20ff0a9fd968035148a9112d52e150bffa2badddbd27ddb688cdbc9f3",
+    "text": "Keep Alpha\nBeta\nReset\nKeep Alpha\nBeta\n",
+    "font": "Times New Roman",
+    "kind": "space",
+    "extent": "narrow"
+  },
+  {
+    "file": "odt-nonbreaking-wrap-Times-New-Roman-narrow-nbsp.odt",
+    "sha256": "0c0c2e9d97613e0bbcc793d94fc468711c720917f3109ed88c10e199070c9b2e",
+    "text": "Keep \nAlpha Beta\nReset\nKeep \nAlpha Beta\n",
+    "font": "Times New Roman",
+    "kind": "nbsp",
+    "extent": "narrow"
+  },
+  {
+    "file": "nonbreaking-targeted-Arial-wide-space-bold.odt",
+    "sha256": "5b20ab7b366789249794a7a416def3c930c1a0e88fb9de2f14b9268ecc078c19",
+    "text": "Keep Alpha Beta\nReset\nKeep Alpha Beta\n",
+    "font": "Arial",
+    "kind": "space-bold",
+    "extent": "wide"
+  },
+  {
+    "file": "nonbreaking-targeted-Arial-wide-space-italic.odt",
+    "sha256": "9c86f68144a93636d83bb8836434962e2a77f0a8db2b52cfe3d6223f98f984c5",
+    "text": "Keep Alpha Beta\nReset\nKeep Alpha Beta\n",
+    "font": "Arial",
+    "kind": "space-italic",
+    "extent": "wide"
+  },
+  {
+    "file": "nonbreaking-targeted-Arial-wide-space-bolditalic.odt",
+    "sha256": "b43314c9e6b61b035168b683e139aa7de42ddb186ae00aef5e8644a40923471c",
+    "text": "Keep Alpha Beta\nReset\nKeep Alpha Beta\n",
+    "font": "Arial",
+    "kind": "space-bolditalic",
+    "extent": "wide"
+  },
+  {
+    "file": "nonbreaking-targeted-Arial-wide-nbsp-bold.odt",
+    "sha256": "4f46b67150eba86ed5450d5017e0a70c290b504be36aa9a2c853f4dc7beae1b8",
+    "text": "Keep Alpha Beta\nReset\nKeep Alpha Beta\n",
+    "font": "Arial",
+    "kind": "nbsp-bold",
+    "extent": "wide"
+  },
+  {
+    "file": "nonbreaking-targeted-Arial-wide-nbsp-italic.odt",
+    "sha256": "ced5c00f118402f7766933a9552cf9a7d81c0c620f0fdbdf9ebffb3780822dc0",
+    "text": "Keep Alpha Beta\nReset\nKeep Alpha Beta\n",
+    "font": "Arial",
+    "kind": "nbsp-italic",
+    "extent": "wide"
+  },
+  {
+    "file": "nonbreaking-targeted-Arial-wide-nbsp-bolditalic.odt",
+    "sha256": "c34f26fd680cc12cc66837b8f0b97f56f39db5504ed6eaa53fcd62b07515fb59",
+    "text": "Keep Alpha Beta\nReset\nKeep Alpha Beta\n",
+    "font": "Arial",
+    "kind": "nbsp-bolditalic",
+    "extent": "wide"
+  },
+  {
+    "file": "nonbreaking-targeted-Times-New-Roman-wide-space-bold.odt",
+    "sha256": "bf171c94835581a99018be7152019b32cb456ad133f9ed0560284d0dad052326",
+    "text": "Keep Alpha Beta\nReset\nKeep Alpha Beta\n",
+    "font": "Times New Roman",
+    "kind": "space-bold",
+    "extent": "wide"
+  },
+  {
+    "file": "nonbreaking-targeted-Times-New-Roman-wide-space-italic.odt",
+    "sha256": "545735cb7c7964e01d0ced9201792e6e3d0648bd192065247e7b60dd47cf66d9",
+    "text": "Keep Alpha Beta\nReset\nKeep Alpha Beta\n",
+    "font": "Times New Roman",
+    "kind": "space-italic",
+    "extent": "wide"
+  },
+  {
+    "file": "nonbreaking-targeted-Times-New-Roman-wide-space-bolditalic.odt",
+    "sha256": "ebc1ce9ef07ca64c31b21cdfc6348b7c68a37d5bd9732721d3ebe9a801a63a52",
+    "text": "Keep Alpha Beta\nReset\nKeep Alpha Beta\n",
+    "font": "Times New Roman",
+    "kind": "space-bolditalic",
+    "extent": "wide"
+  },
+  {
+    "file": "nonbreaking-targeted-Times-New-Roman-wide-nbsp-bold.odt",
+    "sha256": "829bd4c0d60da7bcb25eff1e27cfe3e8b5037fb4eaf048fab8d520dee980f511",
+    "text": "Keep Alpha Beta\nReset\nKeep Alpha Beta\n",
+    "font": "Times New Roman",
+    "kind": "nbsp-bold",
+    "extent": "wide"
+  },
+  {
+    "file": "nonbreaking-targeted-Times-New-Roman-wide-nbsp-italic.odt",
+    "sha256": "3eddf27d328d0a6d1998912ce6acf6204d11527f55f27910f9c7f28c673d4393",
+    "text": "Keep Alpha Beta\nReset\nKeep Alpha Beta\n",
+    "font": "Times New Roman",
+    "kind": "nbsp-italic",
+    "extent": "wide"
+  },
+  {
+    "file": "nonbreaking-targeted-Times-New-Roman-wide-nbsp-bolditalic.odt",
+    "sha256": "b43cdb6b77835f6d881eebd2d172ffdf89d4ca3d2cd5b9f1474f2765ed275c2a",
+    "text": "Keep Alpha Beta\nReset\nKeep Alpha Beta\n",
+    "font": "Times New Roman",
+    "kind": "nbsp-bolditalic",
+    "extent": "wide"
+  }
+]

@@ -1064,12 +1064,12 @@ export function* rtfTextSteps(size: number, pdf = false, editable?: "docx" | "od
           else if (borderEdge === 16 && characterBorder && (word.startsWith("brdr") || word === "brsp")) {
             const key = BigInt((yield {kind: "group-read", index: characterBorder}) ?? 0);
             let border = unpackRunBorder(key);
-            if (word === "brdrs" || word === "brdrdb" || word === "brdrdot") {
+            if (word === "brdrs" || word === "brdrdb" || word === "brdrdot" || word === "brdrdash") {
               border ??= {width: 1, space: 0, color: "000000"};
               // Retained double borders store both strokes and the equal-width gap.
               const width = border.width / (border.style === "double" ? 3 : 1);
               if (word === "brdrdb") {border.style = "double"; border.width = width * 3;}
-              else if (word === "brdrdot") {border.style = "dotted"; border.width = width;}
+              else if (word === "brdrdot" || word === "brdrdash") {border.style = word === "brdrdot" ? "dotted" : "dashed"; border.width = width;}
               else {delete border.style; border.width = width;}
             }
             else if (word === "brdrnone" || word === "brdrnil") border = undefined;

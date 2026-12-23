@@ -607,7 +607,7 @@ export function docxBidiText<T extends Pick<Style, "checkbox" | "documentField" 
       }
       let box: DocxShapedBorder | undefined;
       const border = style?.border;
-      if (border && (!border.style || border.style === "double" || border.style === "dotted") && glyphs.length) {
+      if (border && (!border.style || border.style === "double" || border.style === "dotted" || border.style === "dashed") && glyphs.length) {
         // RTL portions own both edges. LTR portions join matching logical
         // neighbors, including the separate complex-script trailing space.
         const joinLeft = !(level % 2) && start > first && sameRunBorder(border, selected[start - 1]?.style?.border);

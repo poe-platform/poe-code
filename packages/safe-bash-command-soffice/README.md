@@ -105,7 +105,7 @@ RTF paragraph backgrounds stay editable in DOCX and ODT and fill the paragraph
 width in PDF, independently of character shading and highlights.
 RTF paragraphs retain their selected solid, double, dotted, or dashed border edges, colors, authored widths and
 border-to-text gaps in DOCX, ODT, and PDF, including edge removal and paragraph resets.
-RTF character boxes retain their border-to-text padding in DOCX, ODT, and PDF,
+RTF character boxes retain solid, double, dotted, and dashed lines and their border-to-text padding in DOCX, ODT, and PDF,
 independently of stroke width and paragraph spacing.
 Legacy list labels retain their `\pnf` font selection in DOCX, ODT, and PDF
 without changing the body font.

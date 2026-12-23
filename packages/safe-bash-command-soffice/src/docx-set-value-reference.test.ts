@@ -12,7 +12,8 @@ function field(instruction: string, cache: string, complex: boolean) {
     : `<w:fldSimple w:instr="${escape(instruction).replaceAll("\t", "&#9;")}">${cache}</w:fldSimple>`;
 }
 function document(body: string) {
-  return createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`)});
+  return createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`),
+    "word/settings.xml": encode('<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:defaultTabStop w:val="720"/></w:settings>')});
 }
 function* elements(node: XmlElement): Generator<XmlElement> {yield node; for (const child of node.children) yield* elements(child);}
 function text(node: XmlElement): string {

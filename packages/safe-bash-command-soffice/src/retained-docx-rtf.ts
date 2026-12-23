@@ -573,6 +573,8 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
       await append(`{\\pard\\plain\\kerning0\\s${++paragraphStyle}\\${alignment === "center" ? "qc" : alignment === "right" ? "qr" : alignment === "both" ? "qj" : "ql"}${spacing.before === undefined ? "" : `\\sb${Math.round(spacing.before * 20)}`}${spacing.after === undefined ? "" : `\\sa${Math.round(spacing.after * 20)}`}`);
       const lineSpacing = await document.lineSpacing(snapshot, block);
       if (lineSpacing) await append(`\\sl${lineSpacing.rule === "exact" ? -lineSpacing.line : lineSpacing.line}\\slmult${lineSpacing.rule === "auto" ? 1 : 0}`);
+      const textAlignment = await document.textAlignment(snapshot, block);
+      if (textAlignment) await append(`\\${{auto: "faauto", top: "fahang", center: "facenter", baseline: "faroman", bottom: "favar"}[textAlignment]}`);
       const font = await document.paragraphFont(snapshot, block);
       if (font.sourceFontFamily) await append(`\\f${await fontId(font.sourceFontFamily)}`);
       if (font.size !== undefined) await append(`\\fs${font.size * 2}`);

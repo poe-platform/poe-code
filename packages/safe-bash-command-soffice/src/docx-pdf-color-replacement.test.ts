@@ -166,8 +166,8 @@ for (const cancel of [false, true]) it(`propagates ${cancel ? "cancellation" : "
   } finally {await storage.close(); await fs.destroy();}
 });
 
-it("does not apply PNG color replacement rules to BMP pictures", async () => {
-  const parts = readZipArchiveEntries(new Uint8Array(readFileSync(new URL("./fixtures/docx-pdf-bmp/body-bmp.docx", import.meta.url))));
+for (const [format, fixture] of [["BMP", "docx-pdf-bmp/body-bmp"], ["GIF", "docx-gif-pdf/body-gif-indexed"]]) it(`does not apply PNG color replacement rules to ${format} pictures`, async () => {
+  const parts = readZipArchiveEntries(new Uint8Array(readFileSync(new URL(`./fixtures/${fixture}.docx`, import.meta.url))));
   const bmp = [...parts].find(([path]) => path.startsWith("word/media/"))![1];
   const fs = createMemoryFuseFileSystem(), signal = new AbortController().signal;
   const storage = new PagedStorage({fs, cwd: "/", env: {}, signal});
@@ -178,6 +178,7 @@ it("does not apply PNG color replacement rules to BMP pictures", async () => {
     const from = pixels[0]! * 65536 + pixels[1]! * 256 + pixels[2]!;
     const changed = (await retainPdfImage(storage, {...image, colorReplacement: [from, 0xb03050]}, signal))!;
     assert.deepEqual(inflateSync(await storage.read(changed.position, changed.size)), pixels);
-    assert.equal(changed.alpha, plain.alpha);
+    assert.equal(!!changed.alpha, !!plain.alpha);
+    if (plain.alpha) assert.deepEqual(await storage.read(changed.alpha!, changed.width * changed.height), await storage.read(plain.alpha, plain.width * plain.height));
   } finally {await storage.close(); await fs.destroy();}
 });

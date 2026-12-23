@@ -81,7 +81,7 @@ export async function retainPdfImage(storage: PagedStorage, image: RetainedImage
         write: (position, bytes) => guarded(() => storage.write(position, bytes))
       }, signal, {unlimited: true});
     } catch { signal.throwIfAborted(); if (failed) throw failure; return undefined; }
-    if (!bmp && image.colorReplacement) {
+    if (signature[0] === 137 && image.colorReplacement) {
       for (let first = 0; first < decoded.width * decoded.height; first += 4096) {
         signal.throwIfAborted();
         const bytes = await storage.read(decoded.position + first * 4, Math.min(4096, decoded.width * decoded.height - first) * 4);

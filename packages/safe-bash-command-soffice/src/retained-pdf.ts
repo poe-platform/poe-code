@@ -5207,7 +5207,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             // Writer paints vertically reflected pictures over adjacent text.
             // Queue only descriptors; source pixels remain in retained storage.
             if (run.flipVertical) foregroundImages.push([image, placement, docxImagePdfCrop(run)]);
-            else await pdf.image(image, placement, docxImagePdfCrop(run));
+            else {
+              // Writer converts BorderLine2 widths to twips before fitting the
+              // bitmap inside its unchanged outer frame.
+              const border = run.border ? {width: Math.round(run.border.width * 20) / 20, color: run.border.color.toString(16).padStart(6, "0")} : undefined;
+              await pdf.image(image, placement, docxImagePdfCrop(run), undefined,
+                border ? {top: border, right: border, bottom: border, left: border} : undefined);
+            }
           }
         }
         top -= line.height;

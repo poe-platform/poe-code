@@ -70,7 +70,7 @@ export interface DocxStoryLine<Image> {
   spaceAfter?: number;
   /** Baseline below the line top; height also includes descent and spacing. */
   ascent?: number;
-  runs: ({text: string; x: number; commonUnderlineWidth?: number; tabWidth?: number; breakSpace?: number; borderSpace?: number} & DocxStoryStyle | {image: Image; x: number; width: number; height: number; crop?: RetainedImage["crop"]; flipHorizontal?: boolean; flipVertical?: boolean; rotation?: number; y?: number; shadow?: RetainedImage["shadow"]})[];
+  runs: ({text: string; x: number; commonUnderlineWidth?: number; tabWidth?: number; breakSpace?: number; borderSpace?: number} & DocxStoryStyle | {image: Image; x: number; width: number; height: number; crop?: RetainedImage["crop"]; flipHorizontal?: boolean; flipVertical?: boolean; rotation?: number; y?: number; shadow?: RetainedImage["shadow"]; border?: RetainedImage["border"]})[];
 }
 
 export interface DocxStories<Image = Uint8Array> {
@@ -155,7 +155,7 @@ export class DocxStoryContent<Image = never> {
     // Floating frames consume no line space, so bound their descriptors separately.
     if (pagePosition) {
       if (++this.floatingImages > 1024) throw new Error("DOCX header/footer floating picture limit exceeded");
-    } else this.bounds.addImage(image, width, height, margins, crop, flipHorizontal, flipVertical, rotation, shadow);
+    } else this.bounds.addImage(image, width, height, margins, crop, flipHorizontal, flipVertical, rotation, shadow, border);
     this.parts.push({image, width, height, ...(border ? {border} : {}), ...(softEdgeRadius === undefined ? {} : {softEdgeRadius}), ...(rotation ? {rotation} : {}), ...(shadow ? {shadow} : {}), ...(flipHorizontal ? {flipHorizontal} : {}), ...(flipVertical ? {flipVertical} : {}), ...(margins ? {margins} : {}), ...(pagePosition ? {pagePosition} : {}), ...(title ? {title} : {}), ...(description ? {description} : {}), ...(name ? {name} : {}), ...(crop ? {crop} : {})});
   }
   add(text: string, style: DocxStoryStyle & {chapterLevel?: number} = {}): void {
@@ -374,7 +374,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
       add(part.text.slice(start), part);
     }
     else if ("field" in part) lines.addField(fieldText(part), part);
-    else if ("image" in part) { if (!part.pagePosition) lines.addImage(part.image, part.width, part.height, part.margins, part.crop, part.flipHorizontal, part.flipVertical, part.rotation, part.shadow); }
+    else if ("image" in part) { if (!part.pagePosition) lines.addImage(part.image, part.width, part.height, part.margins, part.crop, part.flipHorizontal, part.flipVertical, part.rotation, part.shadow, part.border); }
     else {
       finishParagraph();
       appendLines();
@@ -769,7 +769,7 @@ export class DocxStoryLines<Image = never> {
     this.add(text, style);
     this.flushText(); this.textX = this.width; this.previousCharacter = "";
   }
-  addImage(image: Image, width: number, height: number, margins?: OdtImageMargins, crop?: RetainedImage["crop"], flipHorizontal = false, flipVertical = false, rotation = 0, shadow?: RetainedImage["shadow"]): void {
+  addImage(image: Image, width: number, height: number, margins?: OdtImageMargins, crop?: RetainedImage["crop"], flipHorizontal = false, flipVertical = false, rotation = 0, shadow?: RetainedImage["shadow"], border?: RetainedImage["border"]): void {
     this.changeBorder();
     if (this.overflowingSpace) this.endLine(undefined, true);
     const bounds = storyImageMargins(width, height, rotation, margins);
@@ -780,7 +780,7 @@ export class DocxStoryLines<Image = never> {
     if (width > available) { height *= available / width; width = available; }
     if (this.width + left + width + right + edge > this.maximum && (this.line || this.runs.length)) this.endLine();
     this.flushText();
-    this.runs.push({image, x: this.width + left, width, height, ...(shadow ? {shadow} : {}), ...(rotation ? {rotation, y} : {}), ...(crop ? {crop} : {}), ...(flipHorizontal ? {flipHorizontal} : {}), ...(flipVertical ? {flipVertical} : {})});
+    this.runs.push({image, x: this.width + left, width, height, ...(border ? {border} : {}), ...(shadow ? {shadow} : {}), ...(rotation ? {rotation, y} : {}), ...(crop ? {crop} : {}), ...(flipHorizontal ? {flipHorizontal} : {}), ...(flipVertical ? {flipVertical} : {})});
     this.previousCharacter = "";
     this.width += left + width + right + edge; this.textX = this.width; this.lineHeight = Math.max(this.lineHeight, 15, height + 2 * y + edge + 4);
     if (this.usedHeight + this.lineHeight > this.height) throw new Error("DOCX header/footer does not fit on the page");

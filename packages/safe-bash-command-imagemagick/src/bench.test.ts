@@ -24,7 +24,8 @@ for (const mode of ["public", "retained", "buffered", "sync"] as const) {
         if ("stdout" in result && "stderr" in result) { stdout += result.stdout; stderr += result.stderr; }
         expect(result.exitCode).toBe(0);
         expect(stdout).toBe("");
-        expect(stderr).toContain(`Performance[1]: ${count}i `);
+        if (count === 1) expect(stderr).toBe("");
+        else expect(stderr).toContain(`Performance[1]: ${count}i `);
         const retained = mode === "public" || mode === "retained";
         expect(retained ? await readFuseFile(filesystem, "/out.raw") : files.get("/out.raw")).toEqual(new Uint8Array([255, 0, 0, 255, 0, 0]));
         expect((retained ? write.mock.calls.map(([, name]) => "/" + new TextDecoder().decode(name)) : set.mock.calls.map(([path]) => path)).filter(path => path === "/out.raw")).toHaveLength(count);
@@ -45,14 +46,16 @@ it.each(["0", "-1", "1.5", "Infinity", "bad", "9007199254740992"])("rejects nonp
 });
 
 for (const mode of ["buffered", "retained", "sync"] as const) {
-    it(`preserves repeated stdout (${mode})`, async () => {
-        const args = ["-bench", "2", "-size", "2x1", "xc:red", "-depth", "8", "rgb:-"];
+    it.each([1, 2, 3])(`preserves benchmark stdout (${mode}, %i)`, async count => {
+        const args = ["-bench", String(count), "-size", "2x1", "xc:red", "-depth", "8", "rgb:-"];
         const fixtureFs1 = createMemoryFuseFileSystem();
         onTestFinished(() => fixtureFs1.destroy());
         const result = mode === "sync" ? runMagickCliSync(args, new Map())
             : await runMagickCli(args, mode === "retained" ? { filesystem: (fixtureFs1), cwd: "/" } : new Map());
         expect(result.exitCode).toBe(0);
-        expect(result.stdoutBytes).toEqual(new Uint8Array([255, 0, 0, 255, 0, 0, 255, 0, 0, 255, 0, 0]));
+        expect(result.stdoutBytes).toEqual(new Uint8Array(Array.from({ length: count * 6 }, (_, index) => index % 3 === 0 ? 255 : 0)));
+        if (count === 1) expect(result.stderr).toBe("");
+        else expect(result.stderr).toContain(`Performance[1]: ${count}i `);
     });
 }
 

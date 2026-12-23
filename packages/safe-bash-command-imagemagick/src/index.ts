@@ -18632,6 +18632,7 @@ function* benchmarkConvert(argv: readonly string[]): Generator<readonly string[]
     if (!Number.isSafeInteger(count) || count <= 0) {
         return { exitCode: 1, stdout: "", stderr: `magick: invalid argument for option '-bench': ${argv[1] ?? ""}\n` };
     }
+    if (count === 1) return yield argv.slice(2);
     const started = performance.now();
     const analysis = createConvertAnalysis();
     let result: ImageMagickCliResult = { exitCode: 0, stdout: "", stderr: "" };

@@ -223,7 +223,7 @@ export function serializeAiff(doc: MediaDocument, options: SerializeMediaOptions
     ["NAME", metadata.title], ["AUTH", metadata.custom?.author],
     ["(c) ", metadata.copyright], ["ANNO", metadata.comment]
   ].flatMap(([id, value]) => value ? [{ id: id!, data: new TextEncoder().encode(value) }] : []);
-  const compression = ima ? "ima4" : g711 ? (codec === "pcm_alaw" ? "alaw" : "ulaw") : codec === "pcm_s16le" ? "sowt" : codec.startsWith("pcm_f") ? `fl${bits}` : undefined;
+  const compression = ima ? "ima4" : g711 ? (codec === "pcm_alaw" ? "alaw" : "ulaw") : codec === "pcm_s16le" ? "sowt" : codec.startsWith("pcm_f") ? `fl${bits}` : doc.containerFormat === "aifc" ? "NONE" : undefined;
   let textOffset = compression ? 24 : 12;
   const comm = textOffset + textChunks.reduce((sum, chunk) => sum + 8 + chunk.data.length + chunk.data.length % 2, 0);
   const sound = comm + (compression ? 32 : 26);

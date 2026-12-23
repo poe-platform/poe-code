@@ -1,0 +1,34 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 (LibreOfficeDev 24.8.8.0.0 Emscripten)",
+  "edit": "Change only common Effect fo:text-shadow to none. Recorded repaired originals and edits match reference pixels at 144 dpi.",
+  "cases": [
+    {
+      "name": "inherited",
+      "sha256": "d4b48e02681c01ea488576cd5d648eda9b8b303e2b6c6a08a2be58f3d807626a",
+      "commonShadow": "1pt 1pt",
+      "originalShadow": "1pt 1pt",
+      "editedShadow": "none"
+    },
+    {
+      "name": "child",
+      "sha256": "5aeb936959e5d1edd1c9f729f10c5e5b3d034720ea5d4a6950e975956e0685a5",
+      "commonShadow": "1pt 1pt",
+      "originalShadow": "1pt 1pt",
+      "editedShadow": "none"
+    },
+    {
+      "name": "direct-same",
+      "sha256": "54650ea41df808e9975eb8f34e12df04ed951a03050ad11ddffb270c69e9f585",
+      "commonShadow": "1pt 1pt",
+      "originalShadow": "1pt 1pt",
+      "editedShadow": "1pt 1pt"
+    },
+    {
+      "name": "direct-off",
+      "sha256": "db8283a06aaacca05913e58ad789d658f700e24c6a5540f257eea9bb88222405",
+      "commonShadow": "1pt 1pt",
+      "originalShadow": "none",
+      "editedShadow": "none"
+    }
+  ]
+}

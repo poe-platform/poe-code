@@ -34,11 +34,20 @@ function inspect(output: Uint8Array) {
     const name = attr(node, "style-name");
     if (name) assert.ok([...content, ...styles].some(style => attr(style, "name") === name), name);
   }
-  return content.filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(span => {
-    const style = content.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
-    const properties = style.children.find(node => node.localName === "text-properties")!;
-    return {text: text(span), shadow: attr(properties, "text-shadow"), properties};
-  });
+  function shadow(style: XmlElement | undefined): string | undefined {
+    if (!style) return undefined;
+    const properties = style.children.find(node => node.localName === "text-properties");
+    return (properties && attr(properties, "text-shadow")) ?? shadow(styles.find(parent => parent.localName === "style" && attr(parent, "name") === attr(style, "parent-style-name")));
+  }
+  function* spans(node: XmlElement, inherited?: string): Generator<{text: string; shadow: string | undefined; properties: XmlElement}> {
+    const style = [...content, ...styles].find(style => style.localName === "style" && attr(style, "name") === attr(node, "style-name"));
+    const resolved = shadow(style) ?? inherited;
+    if (node.localName === "span" && !node.children.some(child => child.localName === "span")) {
+      const properties = style!.children.find(node => node.localName === "text-properties")!;
+      yield {text: text(node), shadow: resolved === "none" ? undefined : resolved, properties};
+    } else for (const child of node.children) yield* spans(child, resolved);
+  }
+  return [...spans(content.find(node => node.localName === "body")!)];
 }
 
 // Recorded LibreOffice WASM converter 2.7.2 ODT enables fo:text-shadow only for shadow-1.

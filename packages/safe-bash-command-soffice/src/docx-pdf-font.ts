@@ -17,7 +17,8 @@ let japanese: ResolvedPageFont | undefined;
 
 // Unicode spaces retain their advances when a face has no glyph. Figure space
 // has no fixed em ratio: its fallback uses the selected face's digit width.
-export const docxTypographicSpaces = new Map<string, number | undefined>([["\u2002", 0.5], ["\u2003", 1], ["\u2004", 1 / 3], ["\u2005", 0.25], ["\u2006", 1 / 6], ["\u2007", undefined], ["\u2009", 0.2], ["\u202f", 0.2]]);
+// Hair-space fallback is 1/16 em; faces with a glyph retain their own advance.
+export const docxTypographicSpaces = new Map<string, number | undefined>([["\u2002", 0.5], ["\u2003", 1], ["\u2004", 1 / 3], ["\u2005", 0.25], ["\u2006", 1 / 6], ["\u2007", undefined], ["\u2009", 0.2], ["\u200a", 1 / 16], ["\u202f", 0.2]]);
 
 export function docxEmbeddedFont(style: keyof typeof calcFontData | "UnicodeBold" | keyof typeof docxItalicUnicodeFontData, family?: DocxFontFamily, bodyPaint = false): ParsedTrueTypeFont {
   if (family === "Symbol" || family === "Wingdings") return docxListSymbolFont(family);
@@ -81,7 +82,7 @@ export function isDocxSimpleScript(cp: number): boolean {
   // need shaping, even when a font happens to contain an isolated glyph.
   return cp >= 32 && cp <= 126 || cp >= 160 && cp <= 0x2af || cp === 0x2c6 ||
     cp >= 0x370 && cp <= 0x52f && !(cp >= 0x483 && cp <= 0x489) ||
-    cp >= 0x1e00 && cp <= 0x1fff || cp === 0x2002 || cp === 0x2003 || cp === 0x2004 || cp === 0x2005 || cp === 0x2006 || cp === 0x2007 || cp === 0x2009 || cp >= 0x2010 && cp <= 0x2027 || cp === 0x202f || cp >= 0x2030 && cp <= 0x2bff || cp === 0xfb01 || cp === 0xfb03;
+    cp >= 0x1e00 && cp <= 0x1fff || cp === 0x2002 || cp === 0x2003 || cp === 0x2004 || cp === 0x2005 || cp === 0x2006 || cp === 0x2007 || cp === 0x2009 || cp === 0x200a || cp >= 0x2010 && cp <= 0x2027 || cp === 0x202f || cp >= 0x2030 && cp <= 0x2bff || cp === 0xfb01 || cp === 0xfb03;
 }
 
 /** Standard text, an embedded simple-script font, or the checked Japanese CMap. */

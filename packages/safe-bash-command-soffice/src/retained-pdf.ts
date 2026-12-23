@@ -1,6 +1,6 @@
 import { docxParagraphBorderPaint } from "./docx-paragraph-borders.js";
 import {DocxCharacterGrid, docxGridPaint, type GridGlyph} from "./docx-character-grid.js";
-import {formatOdtPageField} from "./odt-page-field.js";
+import {formatOdtPageField, type OdtPageField} from "./odt-page-field.js";
 import type {ZipSealedArchive} from "@poe-code/office-package";
 import {docxTextAlignmentRise} from "./docx-text-alignment.js";
 import {footnoteTableLines} from "./docx-footnote-table.js";
@@ -31,7 +31,7 @@ import { cosString, formatPdfNumber, serializeCosNodeBytes, serializeContentAst 
 import { docxShadowOffset, docxEmphasisMetrics, docxEmphasisPath, docxScript, docxPosition, odpFontMetrics, docxHighlightMetrics, docxFontHeight, docxFontAscent, docxFontDescent, docxParagraphAscent, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline, docxSingleOverline, docxDoubleOverline } from "./docx-font-height.js";
 import { docxLineAdvance, docxCompressedLineMetrics } from "./docx-line-spacing.js";
 import {docxCellVerticalOffset} from "./docx-cell-vertical.js";
-import { formatCounter } from "./retained-docx-numbering.js";
+import { formatCounter, formatDocxCounter } from "./retained-docx-numbering.js";
 import { docxPageNumberFormats, sameDocxPageSize, docxPageSizeStartsPage } from "./docx-page-size.js";
 import { retainCellLines } from "./retained-cell-lines.js";
 import { docxPageBorderPaint } from "./docx-page-borders.js";
@@ -159,6 +159,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   let pageNumberFormat = initialPageNumberFormat;
   let sectionIndex = initialSize.sectionIndex ?? 0, sectionStart = 1;
   let stories = text.sectionStories ? await text.sectionStories(sectionIndex) : text.stories;
+  // DOCX section letters repeat; explicit switches and other formats do not.
+  const formatPageField = (number: number, format: string | undefined, field?: OdtPageField) => stories?.headerFontMetrics && format === undefined
+    ? formatDocxCounter(number, pageNumberFormat) : formatOdtPageField(number, storyPageCount, format ?? pageNumberFormat, field);
   let pageBorders = await text.sectionPageBorders?.(sectionIndex) ?? text.pageBorders;
   let pageNumber = initialPageNumber, lineNumber = initialSize.lineNumbering?.start ?? 0;
   let hasPageFields = false;
@@ -1536,9 +1539,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 textPaint = nextPaint;
               }
               hasPageFields ||= !!active?.pageField;
-              if (fieldValues && value && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, active.pageFieldFormat ?? pageNumberFormat) : formatOdtPageField(pageNumber, storyPageCount, active.pageFieldFormat ?? pageNumberFormat, active.odtPageField));
+              if (fieldValues && value && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, active.pageFieldFormat ?? pageNumberFormat) : formatPageField(pageNumber, active.pageFieldFormat, active.odtPageField));
               if (value) await pdf.append(`${active?.baselineRise ?? 0} Ts\n`);
-              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, active.pageFieldFormat ?? pageNumberFormat) : formatOdtPageField(pageNumber, storyPageCount, active.pageFieldFormat ?? pageNumberFormat, active.odtPageField)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math, active?.underline, active?.strike, active?.underlineColor, active?.characterSpacing, active?.horizontalScale, active?.outline, active?.emphasis, active?.baselineRise, active?.shadow, active?.color, active?.emboss, active?.imprint, active?.border, active?.smallCaps && !active.pageField, active?.escapementSize, active?.turkishCase, active?.position, active?.image, active?.strikeWords);
+              if (value) await paint(active?.pageField ? (active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, active.pageFieldFormat ?? pageNumberFormat) : formatPageField(pageNumber, active.pageFieldFormat, active.odtPageField)) : value, !!active?.bold, active?.italic, active?.size, active?.fontFamily, active?.highlight, active?.math, active?.underline, active?.strike, active?.underlineColor, active?.characterSpacing, active?.horizontalScale, active?.outline, active?.emphasis, active?.baselineRise, active?.shadow, active?.color, active?.emboss, active?.imprint, active?.border, active?.smallCaps && !active.pageField, active?.escapementSize, active?.turkishCase, active?.position, active?.image, active?.strikeWords);
               offset += length; position += length;
             }
           }
@@ -2078,7 +2081,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const softHyphen = (discretionaryHyphens || endnotePaint) && character === "\u00ad";
         const zeroWidthBreak = (discretionaryHyphens || endnotePaint) && character === "\u200b";
         const invisible = softHyphen || zeroWidthBreak || (discretionaryHyphens || endnotePaint) && (character === "\u00ad" || character === "\u2060" || character === "\ufeff");
-        let display = invisible || active?.checkbox !== undefined ? "" : active?.pageField ? (active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, active.pageFieldFormat ?? pageNumberFormat) : formatOdtPageField(pageNumber + storyPageCount - 1, storyPageCount, active.pageFieldFormat ?? pageNumberFormat, active.odtPageField)) : active?.smallCaps ? docxDisplayUppercase(character, active.turkishCase) : character;
+        let display = invisible || active?.checkbox !== undefined ? "" : active?.pageField ? (active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, active.pageFieldFormat ?? pageNumberFormat) : formatPageField(pageNumber + storyPageCount - 1, active.pageFieldFormat, active.odtPageField)) : active?.smallCaps ? docxDisplayUppercase(character, active.turkishCase) : character;
         const script = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
         const paintSize = script.size * (!active?.pageField && active?.smallCaps && display !== character ? 0.8 : 1);
         const measureScript = !frame && active?.verticalAlign ? docxFitWidth : measureFit;
@@ -4616,8 +4619,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 }
               };
               const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
-              if (fieldValues && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, active.pageFieldFormat ?? pageNumberFormat) : formatOdtPageField(pageNumber, storyPageCount, active.pageFieldFormat ?? pageNumberFormat, active.odtPageField));
-              if (active?.pageField) await draw((active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, active.pageFieldFormat ?? pageNumberFormat) : formatOdtPageField(pageNumber, storyPageCount, active.pageFieldFormat ?? pageNumberFormat, active.odtPageField)));
+              if (fieldValues && active?.pageFieldSource !== undefined) await retainField(active.pageFieldSource, active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, active.pageFieldFormat ?? pageNumberFormat) : formatPageField(pageNumber, active.pageFieldFormat, active.odtPageField));
+              if (active?.pageField) await draw((active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, active.pageFieldFormat ?? pageNumberFormat) : formatPageField(pageNumber, active.pageFieldFormat, active.odtPageField)));
               else for await (const bytes of text.streamBlock(snapshot, block, {start: offset, length: end - offset})) {
                 const value = decoder.decode(bytes, { stream: true });
                 drawEnd += bytes.length;

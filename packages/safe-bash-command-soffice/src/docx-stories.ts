@@ -19,7 +19,7 @@ import { docxIndent, type DocxIndent } from "./docx-indent.js";
 import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
 import { docxParagraphProperties } from "./docx-paragraph-properties.js";
 import { docxLineAdvance, docxLineSpacing, type DocxLineSpacing } from "./docx-line-spacing.js";
-import { formatCounter } from "./retained-docx-numbering.js";
+import { formatCounter, formatDocxCounter } from "./retained-docx-numbering.js";
 import { docxAutomaticColumnFrames, docxColumnFrames, docxColumnGap, docxExplicitColumn, validateDocxColumnElement, validateDocxColumnImageElement } from "./docx-columns.js";
 import { docxRunFont, DocxRunFonts, type DocxFontFamily } from "./docx-run-font.js";
 import { docxStyleFonts } from "./docx-style-fonts.js";
@@ -275,7 +275,7 @@ function* storyDisplayText(text: string, style: DocxStoryStyle): Generator<{text
   } else yield {text, style};
 }
 
-export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], width: number, height: number, page: number, total: number, pageNumberFormat = "decimal", fontMetrics = false, measure = docxRunWidth, paragraphSpacing = false, signal?: AbortSignal, addParaTableSpacing = false, docxPageStory = false, repeated = false, odtFooter = false): DocxStoryLine<Image>[] {
+export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], width: number, height: number, page: number, total: number, pageNumberFormat = "decimal", fontMetrics = false, measure = docxRunWidth, paragraphSpacing = false, signal?: AbortSignal, addParaTableSpacing = false, docxPageStory = false, repeated = false, odtFooter = false, pageCounter = docxPageStory ? formatDocxCounter : formatCounter): DocxStoryLine<Image>[] {
   // Resolve display before shaping, tab measurement and wrapping; keep authored caches intact.
   if (parts.some(part => "text" in part && (part.conditional || part.sequenceValue !== undefined || repeated && part.repeatedReference !== undefined))) parts = parts.map(part => {
     if (!("text" in part)) return part;
@@ -312,6 +312,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
   };
   const fieldText = (part: Extract<DocxStoryPart<Image>, {field: string}>) => {
     const format = part.pageFieldFormat ?? (part.numberFormat === "ROMAN" ? "upperRoman" : part.numberFormat === "roman" ? "lowerRoman" : part.numberFormat === "alphabetic" ? "lowerLetter" : part.numberFormat === "ALPHABETIC" ? "upperLetter" : pageNumberFormat);
+    if (part.field === "PAGE" && part.pageFieldFormat === undefined && (!part.numberFormat || part.numberFormat === "section") && !part.odtPageField) return pageCounter(page, pageNumberFormat);
     return part.field === "PAGE" ? formatOdtPageField(page, total, format, part.odtPageField) : formatCounter(total, format);
   };
   // Measure through formatting boundaries, but never past another tab or line.
@@ -386,7 +387,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
       const row: DocxStoryLine<Image>[] = [{height: 15, runs: []}];
       let x = 0;
       for (const cell of part.row) {
-        for (const [index, line] of renderDocxStory(cell.parts, cell.width, height - usedHeight, page, total, pageNumberFormat, fontMetrics, measure, false, signal, false, false, repeated).entries()) {
+        for (const [index, line] of renderDocxStory(cell.parts, cell.width, height - usedHeight, page, total, pageNumberFormat, fontMetrics, measure, false, signal, false, false, repeated, false, pageCounter).entries()) {
           const target = row[index] ??= {height: 15, runs: []};
           if (line.ascent !== undefined) {
             const descent = Math.max(target.runs.length ? target.height - (target.ascent ?? target.height - 4) : 0, line.height - line.ascent);

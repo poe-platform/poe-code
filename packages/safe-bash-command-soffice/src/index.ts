@@ -65,7 +65,7 @@ import { odtPdfBlocks } from "./odt-blocks.js";
 import {odtTextAlignment} from "./odt-text-alignment.js";
 import { docxCellParagraphs, DocxCellRows } from "./docx-cell.js";
 import { type DocxDocumentField, DocxBodyFields, docxConditionalInstruction, docxPageField, docxPageInstruction, docxArithmeticInstruction, docxAskInstruction, docxSetInstruction } from "./docx-body-fields.js";
-import { formatCounter } from "./retained-docx-numbering.js";
+import { formatCounter, formatDocxCounter } from "./retained-docx-numbering.js";
 import { docxNumbering } from "./docx-numbering.js";
 import { docxOutline } from "./docx-outline.js";
 import { PdfOutline } from "./pdf-outline.js";
@@ -2616,7 +2616,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
           const style = styles[styleIndex], active = style && style.start <= offset ? style : undefined;
           const runSize = active?.math ? docxMathSize : active?.size ?? size;
-          const display = active?.pageField ? (active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, active.pageFieldFormat ?? pageNumberFormat) : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(char, active.turkishCase) : char;
+          const display = active?.pageField ? (active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, active.pageFieldFormat ?? pageNumberFormat) : (writerPageGeometry && active.pageFieldFormat === undefined ? formatDocxCounter : formatCounter)(doc.pageCount + pageNumberOffset + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(char, active.turkishCase) : char;
           const script = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
           const measureScript = !block.pagePosition && active?.verticalAlign ? docxFitWidth : measureFit;
           const fitSize = (!block.pagePosition && !active?.math ? script.layoutSize : script.size) * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
@@ -2759,7 +2759,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const softHyphen = (bodyPaint || endnotePaint) && char === "\u00ad";
           const zeroWidthBreak = (bodyPaint || endnotePaint) && char === "\u200b";
           const invisible = softHyphen || zeroWidthBreak || (bodyPaint || endnotePaint) && (char === "\u00ad" || char === "\u2060" || char === "\ufeff");
-          let display = invisible || active?.checkbox !== undefined ? "" : active?.pageField ? (active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, active.pageFieldFormat ?? pageNumberFormat) : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(char, active.turkishCase) : char;
+          let display = invisible || active?.checkbox !== undefined ? "" : active?.pageField ? (active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, active.pageFieldFormat ?? pageNumberFormat) : (writerPageGeometry && active.pageFieldFormat === undefined ? formatDocxCounter : formatCounter)(doc.pageCount + pageNumberOffset + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(char, active.turkishCase) : char;
           const script = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
           const paintSize = script.size * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
           const measureScript = !block.pagePosition && active?.verticalAlign ? docxFitWidth : measureFit;
@@ -4200,7 +4200,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (link?.uri !== active?.uri) finishLink();
               // Selection retains the logical cursor independently of the glyph device offset.
               if (active?.uri && !link) link = {uri: active.uri, left: bodySelection ? x + layoutLoss + commentLayoutLoss + selectionLoss : x + (rotation ? 0 : textOriginOffset), right: x};
-              let part = paintHyphen ? "-" : active?.pageField ? (active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, active.pageFieldFormat ?? pageNumberFormat) : formatCounter(doc.pageCount + pageNumberOffset, active.pageFieldFormat ?? pageNumberFormat)) : text.slice(offset, end);
+              let part = paintHyphen ? "-" : active?.pageField ? (active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, active.pageFieldFormat ?? pageNumberFormat) : (writerPageGeometry && active.pageFieldFormat === undefined ? formatDocxCounter : formatCounter)(doc.pageCount + pageNumberOffset, active.pageFieldFormat ?? pageNumberFormat)) : text.slice(offset, end);
               if (bodyPaint || endnotePaint) part = part.replaceAll("\u2011", "-");
               if (active?.checkbox !== undefined) {
                 x += paintCheckbox(x, active.checkbox, runSize, active.bold ?? heading, !!active.italic, active.fontFamily);
@@ -5041,7 +5041,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             const end = Math.min(cellText.length, active ? active.end : next?.start ?? cellText.length, tab < 0 ? Infinity : tab,
               splitHardPortions ? hardPortionAt + (hardPortion ? 1 : 0) : Infinity);
-            const source = active?.pageField ? (active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, active.pageFieldFormat ?? pageNumberFormat) : formatCounter(doc.pageCount + pageNumberOffset, active.pageFieldFormat ?? pageNumberFormat)) : active?.image ? "" : cellText.slice(offset, end);
+            const source = active?.pageField ? (active.pageField === "NUMPAGES" ? formatCounter(storyPageCount, active.pageFieldFormat ?? pageNumberFormat) : (writerPageGeometry && active.pageFieldFormat === undefined ? formatDocxCounter : formatCounter)(doc.pageCount + pageNumberOffset, active.pageFieldFormat ?? pageNumberFormat)) : active?.image ? "" : cellText.slice(offset, end);
             for (const {text, size} of active?.smallCaps && !active.pageField ? docxSmallCaps(source, active.size ?? 10, active.turkishCase) : [{text: source, size: active?.size ?? 10}]) {
             // Adapt only the PDF paint text, before selecting its current-face font.
             const value = bodyTextOriginOffset ? text.replaceAll("\u2011", "-") : text;

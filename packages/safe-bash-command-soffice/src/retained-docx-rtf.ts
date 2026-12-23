@@ -411,9 +411,9 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
         }
         if (next.value.start === position && next.value.length === 0 && next.value.documentField?.name === "form-checkbox")
           await append("{\\field{\\*\\fldinst FORMCHECKBOX}{\\fldrslt }}");
-        if (next.value.start === position && next.value.length === 0 && next.value.documentField?.name === "bookmark-ref" && field === undefined) {
+        if (next.value.start === position && next.value.length === 0 && (next.value.documentField?.name === "bookmark-ref" || next.value.documentField?.name === "bookmark-page") && field === undefined) {
           field = next.value.documentField.id;
-          await append(`{\\field{\\*\\fldinst ${escape(`REF ${next.value.documentField.target} \\h`)}}{\\fldrslt `);
+          await append(`{\\field{\\*\\fldinst ${escape(`${next.value.documentField.name === "bookmark-page" ? "PAGEREF" : "REF"} ${next.value.documentField.target} \\h`)}}{\\fldrslt `);
         }
         // Empty results retain a field boundary without placeholder text.
         if (next.value.start === position && next.value.length === 0 && (next.value.documentField?.name === "section" || next.value.documentField?.name === "section-pages" || next.value.documentField?.name === "form-text" || next.value.documentField?.name === "text-input") && field === undefined) {
@@ -467,12 +467,12 @@ export async function retainDocxRtf(storage: PagedStorage, source: SofficeSnapsh
             await append("),");
             ruby.started = true;
           }
-          if ((run.documentField?.name === "bookmark-ref" || run.documentField?.name === "style-ref" || run.documentField?.name === "character-count" || run.documentField?.name === "word-count" || run.documentField?.name === "section" || run.documentField?.name === "section-pages" || run.documentField?.name === "form-text" || run.documentField?.name === "text-input" || run.documentField?.name === "conditional-text" || run.documentField?.name === "database-display" || run.documentField?.name === "user-defined" || run.documentField?.name === "sequence" || run.documentField?.name === "table-formula" || run.documentField?.name === "bibliography-mark") && field === undefined) {
+          if ((run.documentField?.name === "bookmark-page" || run.documentField?.name === "bookmark-ref" || run.documentField?.name === "style-ref" || run.documentField?.name === "character-count" || run.documentField?.name === "word-count" || run.documentField?.name === "section" || run.documentField?.name === "section-pages" || run.documentField?.name === "form-text" || run.documentField?.name === "text-input" || run.documentField?.name === "conditional-text" || run.documentField?.name === "database-display" || run.documentField?.name === "user-defined" || run.documentField?.name === "sequence" || run.documentField?.name === "table-formula" || run.documentField?.name === "bibliography-mark") && field === undefined) {
             field = run.documentField.id;
             // Quote field operands before escaping RTF syntax.
             let instruction = "NUMWORDS";
             if (run.documentField.name === "form-text" || run.documentField.name === "text-input") instruction = "FORMTEXT";
-            else if (run.documentField.name === "bookmark-ref") instruction = `REF ${run.documentField.target} \\h`;
+            else if (run.documentField.name === "bookmark-ref" || run.documentField.name === "bookmark-page") instruction = `${run.documentField.name === "bookmark-page" ? "PAGEREF" : "REF"} ${run.documentField.target} \\h`;
             else if (run.documentField.name === "style-ref") instruction = `STYLEREF "${run.documentField.style.replaceAll('"', '\\"')}"`;
             else if (run.documentField.name === "section" || run.documentField.name === "section-pages") instruction = run.documentField.instruction;
             else if (run.documentField.name === "character-count") instruction = "NUMCHARS";

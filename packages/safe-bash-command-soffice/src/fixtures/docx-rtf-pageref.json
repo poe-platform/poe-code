@@ -1,0 +1,38 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2; LibreOfficeDev 24.8.8.0.0 Emscripten",
+  "note": "Recorded field identity and hyperlink switch. Preserve source cache and section restart 7; reference RTF loses the restart. Inputs are shared with docx-odt-pageref.",
+  "cases": [
+    {
+      "id": "simple-target-later",
+      "sourceSha256": "2f1c096334a9bab155d93dd6d5b2b86813a1b6e6143def0ed1cb4a123781437f",
+      "rtfSha256": "f64ec0d5d91fd8a981fe81e3f3e194ab879eac542ae0cdc4867f5098e170b3db",
+      "field": "{\\field{\\*\\fldinst  PAGEREF Topic \\\\h }{\\fldrslt 8}}",
+      "target": "Topic",
+      "cache": "77"
+    },
+    {
+      "id": "complex-target-later",
+      "sourceSha256": "02d5bd65a34c90f440578eed5e4eb8d1d10e0b9aa5a4e6815eacd208e6cbdbb6",
+      "rtfSha256": "f64ec0d5d91fd8a981fe81e3f3e194ab879eac542ae0cdc4867f5098e170b3db",
+      "field": "{\\field{\\*\\fldinst  PAGEREF Topic \\\\h }{\\fldrslt 8}}",
+      "target": "Topic",
+      "cache": "77"
+    },
+    {
+      "id": "complex-target-first",
+      "sourceSha256": "0c7267f07a59c7df2855967d971180d42c5b1564e1ea0b17124944438506b2c3",
+      "rtfSha256": "510975ea9fe7cc0ca7d5c5f62674ddff7753bc2cd1400c4da87c526bc08f1888",
+      "field": "{\\field{\\*\\fldinst  PAGEREF Topic \\\\h }{\\fldrslt 7}}",
+      "target": "Topic",
+      "cache": "77"
+    },
+    {
+      "id": "simple-missing",
+      "sourceSha256": "587dd37573bc1666aae85568bd7a5e8fd7fbd8b2cc62827562a865ffcc26849f",
+      "rtfSha256": "94721bc7cc62f0085628227dab7ff2b18c86eeced7377cd0e40eb5b44d59c2d3",
+      "field": "{\\field{\\*\\fldinst  PAGEREF Missing \\\\h }{\\fldrslt Error: Reference source not found}}",
+      "target": "Missing",
+      "cache": "77"
+    }
+  ]
+}

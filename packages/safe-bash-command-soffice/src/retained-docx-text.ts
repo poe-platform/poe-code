@@ -818,7 +818,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             simpleDocument = previous;
             continue;
           }
-          const pageReference = documentBlocks?.preserveTextCase ? docxPageReferenceInstruction(instruction) : undefined;
+          const pageReference = documentBlocks && !pdf ? docxPageReferenceInstruction(instruction) : undefined;
           if (pageReference !== undefined) {
             const previous = simpleDocument;
             simpleDocument = {name: "bookmark-page", id: run.first, fixed: false, target: pageReference};
@@ -1117,7 +1117,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (type === "separate" && (plainText || documentBlocks && !documentBlocks.preserveTextCase) && fields.stringInput) fields.suppress = true;
         if (type === "separate" && (stringVariables || pdf) && fields.stringInput) fields.document = fields.stringInput;
-        if (type === "separate" && documentBlocks?.preserveTextCase && fields.pageReference) fields.document = fields.pageReference;
+        if (type === "separate" && documentBlocks && !pdf && fields.pageReference) fields.document = fields.pageReference;
         const reference = type === "separate" && (stringVariables || pdfStringReferences) ? fields.stringReference : undefined;
         if (reference) {
           if (pdfStringReferences ? await pdfStringReferences.get(await literal(String(reference.id))) : await stringVariables!.get(await literal(stringVariableKey(reference.variable)))) fields.document = reference;
@@ -1150,7 +1150,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           customPdfStyles = undefined;
         }
-        if (type === "end" && (previous?.fixed || previous?.name === "word-count" || previous?.name === "character-count" || previous?.name === "bibliography-mark" || previous?.name === "conditional-text" || previous?.name === "database-display" || previous?.name === "style-ref" || previous?.name === "text-input" || previous?.name === "variable-input" || previous?.name === "sequence" || previous?.name === "user-defined" || previous?.name === "table-formula" || previous?.name === "variable-set" || previous?.name === "variable-get" || previous?.name === "bookmark-ref" || previous?.name === "bookmark-page") && !fields.document && (documentBlocks?.preserveTextCase || previous.name === "bookmark-ref" && !pdf || previous.name === "character-count" && retainCharacterCount)) fieldEnd = previous;
+        if (type === "end" && (previous?.fixed || previous?.name === "word-count" || previous?.name === "character-count" || previous?.name === "bibliography-mark" || previous?.name === "conditional-text" || previous?.name === "database-display" || previous?.name === "style-ref" || previous?.name === "text-input" || previous?.name === "variable-input" || previous?.name === "sequence" || previous?.name === "user-defined" || previous?.name === "table-formula" || previous?.name === "variable-set" || previous?.name === "variable-get" || previous?.name === "bookmark-ref" || previous?.name === "bookmark-page") && !fields.document && (documentBlocks?.preserveTextCase || (previous.name === "bookmark-ref" || previous.name === "bookmark-page") && !pdf || previous.name === "character-count" && retainCharacterCount)) fieldEnd = previous;
         if (type === "end" && pdf && (previous?.name === "bookmark-ref" || previous?.name === "character-count" || previous?.name === "word-count" || previous?.name === "variable-get" || previous?.name === "variable-set" || previous?.name === "variable-input") && !fields.document) fieldEnd = previous;
         if (type === "end" && (previous?.name === "section-pages" || previous?.name === "style-ref" || previous?.name === "form-text" || previous?.name === "section" || previous?.name === "noteref" || previous?.name === "text-input") && !fields.document && documentBlocks) { fieldEnd = previous; formText = true; }
         if (type === "end" && previous?.name === "word-count" && !fields.document && documentBlocks && !pdf) fieldEnd = previous;

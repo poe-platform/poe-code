@@ -254,7 +254,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   const bookmarks = new RetainedDocxBookmarks(storage, signal);
   // Writer chooses GetExpression only when a preceding SET created its master.
   // Retain identities in caller storage; editable exports keep the REF cache.
-  const stringVariables = documentBlocks?.preserveTextCase ? new SpanMap(storage, signal) : undefined;
+  const stringVariables = documentBlocks && !pdf ? new SpanMap(storage, signal) : undefined;
   const retainCharacterCount = documentBlocks && (documentBlocks.preserveTextCase || !pdf);
   // ASCII case changes classification only, never the authored name or value lookup.
   const stringVariableKey = (variable: string): string => {
@@ -801,13 +801,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
             continue;
           }
-          if ((plainText || documentBlocks && !documentBlocks.preserveTextCase && !pdf) && docxAskInstruction(instruction)) continue;
-          const input = stringVariables || pdf ? docxAskInstruction(instruction) : undefined;
+          const input = plainText || stringVariables || pdf ? docxAskInstruction(instruction) : undefined;
           if (input) {
             if (stringVariables) {
               const key = await literal(stringVariableKey(input.variable));
               await stringVariables.set(key, key);
             }
+            if (plainText || documentBlocks && !documentBlocks.preserveTextCase && !pdf) continue;
             const previous = simpleDocument;
             simpleDocument = {name: "variable-input", id: run.first, fixed: false, ...input};
             const start = length;
@@ -1149,7 +1149,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           customPdfStyles = undefined;
         }
-        if (type === "end" && (previous?.fixed || previous?.name === "word-count" || previous?.name === "character-count" || previous?.name === "bibliography-mark" || previous?.name === "conditional-text" || previous?.name === "database-display" || previous?.name === "style-ref" || previous?.name === "text-input" || previous?.name === "variable-input" || previous?.name === "sequence" || previous?.name === "user-defined" || previous?.name === "table-formula" || previous?.name === "variable-set" || previous?.name === "variable-get" || previous?.name === "bookmark-ref" || previous?.name === "bookmark-page") && !fields.document && (documentBlocks?.preserveTextCase || previous.name === "character-count" && retainCharacterCount)) fieldEnd = previous;
+        if (type === "end" && (previous?.fixed || previous?.name === "word-count" || previous?.name === "character-count" || previous?.name === "bibliography-mark" || previous?.name === "conditional-text" || previous?.name === "database-display" || previous?.name === "style-ref" || previous?.name === "text-input" || previous?.name === "variable-input" || previous?.name === "sequence" || previous?.name === "user-defined" || previous?.name === "table-formula" || previous?.name === "variable-set" || previous?.name === "variable-get" || previous?.name === "bookmark-ref" || previous?.name === "bookmark-page") && !fields.document && (documentBlocks?.preserveTextCase || previous.name === "bookmark-ref" && !pdf || previous.name === "character-count" && retainCharacterCount)) fieldEnd = previous;
         if (type === "end" && pdf && (previous?.name === "character-count" || previous?.name === "word-count" || previous?.name === "variable-get" || previous?.name === "variable-set" || previous?.name === "variable-input") && !fields.document) fieldEnd = previous;
         if (type === "end" && (previous?.name === "section-pages" || previous?.name === "style-ref" || previous?.name === "form-text" || previous?.name === "section" || previous?.name === "noteref" || previous?.name === "text-input") && !fields.document && documentBlocks) { fieldEnd = previous; formText = true; }
         if (type === "end" && previous?.name === "word-count" && !fields.document && documentBlocks && !pdf) fieldEnd = previous;
@@ -4487,7 +4487,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 if (emptyEndnote) break;
               }
             }
-            if (value.size || element.first !== block.first || value.formText || value.indexMark || documentBlocks?.preserveTextCase && (value.hiddenAssignment || value.variableReference) || emptyEndnote || value.comments?.size || value.bookmarks?.size || list || plainText ||
+            if (value.size || element.first !== block.first || value.formText || value.indexMark || (documentBlocks?.preserveTextCase && value.hiddenAssignment || documentBlocks && !pdf && value.variableReference) || emptyEndnote || value.comments?.size || value.bookmarks?.size || list || plainText ||
               html && !(await xml.elements(block.open + 1, block.end, ["bookmarkStart", "inline", ...htmlNotes.keys()], true).next()).done) {
               const inherited = await runProperties?.runs.get(BigInt(block.name.start)) ?? 0n;
               const marker = plainText && list?.format === "bullet" ? ["•", "◦", "▪"][list.level % 3] : documentBlocks && list?.marker && (list.caps ?? Boolean(inherited & 1n))

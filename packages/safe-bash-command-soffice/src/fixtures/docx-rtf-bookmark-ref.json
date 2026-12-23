@@ -1,0 +1,34 @@
+[
+  {
+    "name": "body-ref-complex-target-first",
+    "inputSHA256": "4e1eb70ef0b9cf4c9b0242d434b5a420c53f139240f6a985c5ffe67900c7e00d",
+    "referenceSHA256": "16351b4ad018364e36bd4a5e33dc886736fe9dcdbeb31e989b74f3d13bdffed4",
+    "target": "Topic",
+    "cache": "Old reference",
+    "field": "{\\field{\\*\\fldinst  REF Topic \\\\h }{\\fldrslt Old reference}}"
+  },
+  {
+    "name": "body-ref-complex-target-later",
+    "inputSHA256": "36f5cb2ab3e8fc51bcdb45d17d8017139f8a243084969b7490e2c1d20726d63d",
+    "referenceSHA256": "39fb2361407f365db79a072a532d8bb6e9e777b541bbf63291eedcbdce084ede",
+    "target": "Topic",
+    "cache": "Old reference",
+    "field": "{\\field{\\*\\fldinst  REF Topic \\\\h }{\\fldrslt Old reference}}"
+  },
+  {
+    "name": "body-ref-simple-missing",
+    "inputSHA256": "a55610d83f8bfd835e4494317f8cdb61e7bf347e4a96153685ffd4f9b343d539",
+    "referenceSHA256": "4618dfbc935f9a30c4999ac2a8df1adf5753480f00eb59b35075c1ec9d7c439a",
+    "target": "Missing",
+    "cache": "Old reference",
+    "field": "{\\field{\\*\\fldinst  REF Missing \\\\h }{\\fldrslt Old reference}}"
+  },
+  {
+    "name": "body-ref-simple-target-later",
+    "inputSHA256": "77378603828e82589c69b4c4b5c4eb3eeb420f498142f78f9a2039251294bf1b",
+    "referenceSHA256": "39fb2361407f365db79a072a532d8bb6e9e777b541bbf63291eedcbdce084ede",
+    "target": "Topic",
+    "cache": "Old reference",
+    "field": "{\\field{\\*\\fldinst  REF Topic \\\\h }{\\fldrslt Old reference}}"
+  }
+]

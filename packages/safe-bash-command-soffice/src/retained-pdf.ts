@@ -4976,7 +4976,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     // story text too: wrapNone pictures are background for either behindDoc value.
     for (const part of finalLayout.floatingImages) {
       signal.throwIfAborted();
-      const key = `${part.image.position}:${part.width}:${part.height}`;
+      const key = `${part.image.position}:${part.width}:${part.height}:${part.image.brightness ?? ""}:${part.image.contrast ?? ""}`;
       let image = storyImages.get(key);
       if (!image) {
         const retained = await retainPdfImage(storage, {...part.image, width: part.width, height: part.height}, signal, losslessImages, imageQuality, maxImageResolution);
@@ -5179,7 +5179,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             await pdf.append("Q\n");
           } else {
-            const key = `${run.image.position}:${run.width}:${run.height}:${run.crop?.join(",") ?? ""}:${run.image.monochromeThreshold ?? ""}:${run.softEdgeRadius ?? ""}:${run.image.colorMode ?? ""}`;
+            const key = `${run.image.position}:${run.width}:${run.height}:${run.crop?.join(",") ?? ""}:${run.image.monochromeThreshold ?? ""}:${run.softEdgeRadius ?? ""}:${run.image.colorMode ?? ""}:${run.image.brightness ?? ""}:${run.image.contrast ?? ""}`;
             let image = storyImages.get(key);
             if (!image) {
               const retained = await retainPdfImage(storage, {...run.image, width: run.width, height: run.height, ...(run.softEdgeRadius === undefined ? {} : {softEdgeRadius: run.softEdgeRadius}), ...(run.crop ? {crop: run.crop} : {})}, signal, losslessImages, imageQuality, maxImageResolution);

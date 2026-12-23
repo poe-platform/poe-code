@@ -6,6 +6,7 @@ import { yieldTurn } from "safe-bash-contracts/yield";
 import { resamplePdfImage } from "./retained-image-resample.js";
 import { gammaPicturePixels, grayscalePicturePixels, watermarkPicturePixels, monochromePicturePixels, bluePicturePixels } from "./odt-image.js";
 import type { RetainedImage } from "./retained-blocks.js";
+import {docxPictureTone} from "./docx-picture-tone.js";
 
 /** Tint the source silhouette in bounded chunks, retaining alpha and RGB off heap. */
 export async function retainPdfImageShadow(storage: PagedStorage, image: NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>, color: number, opacity: number, signal: AbortSignal) {
@@ -39,6 +40,7 @@ export async function retainPdfImageShadow(storage: PagedStorage, image: NonNull
 /** Image samples and encoded payloads remain in the document's caller backing. */
 export async function retainPdfImage(storage: PagedStorage, image: RetainedImage, signal: AbortSignal, lossless = true, quality = 90, maxResolution = 0) {
   if (image.chart) return {chart: image.chart, position: image.position, size: image.size, width: image.width, height: image.height};
+  const tone = docxPictureTone(image.brightness, image.contrast);
   const dimensions = (width: number, height: number) => {
     // LibreOffice preserves small source images even above the requested DPI.
     if (width <= 50 || height <= 50) return {width, height};
@@ -96,7 +98,7 @@ export async function retainPdfImage(storage: PagedStorage, image: RetainedImage
     const adequate = targetRatio !== undefined && components !== 4 && (width >= 32 || height >= 32)
       && maxResolution === 0 && !image.crop?.some(value => value !== 0)
       && Math.floor(400 * width * height / image.size) > targetRatio;
-    if (!image.softEdgeRadius && !image.colorInversion && (image.gamma ?? 1) === 1 && !image.blue && image.colorMode === undefined && image.monochromeThreshold === undefined && components !== 4 && (lossless || adequate) && reduced.width === width && reduced.height === height) return {width, height, components, jpeg: true, position: image.position, size: image.size, alpha: 0};
+    if (!tone && !image.softEdgeRadius && !image.colorInversion && (image.gamma ?? 1) === 1 && !image.blue && image.colorMode === undefined && image.monochromeThreshold === undefined && components !== 4 && (lossless || adequate) && reduced.width === width && reduced.height === height) return {width, height, components, jpeg: true, position: image.position, size: image.size, alpha: 0};
     decoded = await decodeJpegToStorage(source, storage, signal);
     // The decoder resolves CMYK inks to RGBA; encode those RGB samples, not CMYK.
     if (decoded.space === "cmyk") decoded = {...decoded, space: "srgb", channels: 3};
@@ -119,6 +121,9 @@ export async function retainPdfImage(storage: PagedStorage, image: RetainedImage
         ? 128 : Math.trunc(image.monochromeThreshold * 255 / 100000);
       monochromePicturePixels(bytes, threshold);
     }
+    if (tone) for (let pixel = 0; pixel < bytes.length; pixel += 4)
+      for (let channel = 0; channel < 3; channel++)
+        bytes[pixel + channel] = tone[bytes[pixel + channel]!]!;
     if (image.blue) bluePicturePixels(bytes, image.blue);
     if (image.gamma !== undefined && image.gamma !== 1) gammaPicturePixels(bytes, image.gamma);
     if (image.colorInversion) invertPicturePixels(bytes);

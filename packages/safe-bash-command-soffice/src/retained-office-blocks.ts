@@ -88,6 +88,8 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   bodyGlyphOriginOffset?: number;
   roundBodyFontHeight?: boolean;
   characterStyleDefinitions?: SofficeSnapshot | undefined;
+  /** DOCX paragraph style identity -> retained name span and parent identity. */
+  paragraphStyleDefinitions?: IntegerTable | undefined;
   /** Start block -> end block, title end block, outline depth, use index marks. */
   tablesOfContents?: IntegerTable;
   /** DOCX start block -> end block, alphabetical separators, run-in entries. */

@@ -1299,9 +1299,19 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const border = await document.bottomBorder(snapshot, block);
       const widows = await document.widowControl(snapshot, block) ? 2 : 0;
       const parent = spacing.context ? `Paragraph${spacing.context.style}` : "";
-      if (spacing.context && !await paragraphStyles.get(spacing.context.style)) {
-        await append(labelStyles, `<style:style style:name="${parent}" style:family="paragraph"/>`);
-        await paragraphStyles.set(spacing.context.style, 1n);
+      for (let id = spacing.context?.style; id !== undefined && !await paragraphStyles.get(id);) {
+        await paragraphStyles.set(id, 1n);
+        const definition = await document.paragraphStyleDefinitions?.get(id);
+        await append(labelStyles, `<style:style style:name="Paragraph${id}" style:family="paragraph"`);
+        if (!definition) {await append(labelStyles, "/>"); break;}
+        const bytes = await storage.read(Number(definition), 24), view = new DataView(bytes.buffer, bytes.byteOffset, 24);
+        const inherited = view.getFloat64(16);
+        await append(labelStyles, `${inherited ? ` style:parent-style-name="Paragraph${inherited}"` : ""} style:display-name="`);
+        const decoder = new TextDecoder();
+        for await (const chunk of read({position: view.getFloat64(0), size: view.getFloat64(8)}))
+          await append(labelStyles, escape(decoder.decode(chunk, {stream: true})));
+        await append(labelStyles, `${escape(decoder.decode())}"/>`);
+        id = inherited ? BigInt(inherited) : undefined;
       }
       const textAlignment = await document.textAlignment(snapshot, block);
       const justified = alignment === "both" || alignment === "distribute";

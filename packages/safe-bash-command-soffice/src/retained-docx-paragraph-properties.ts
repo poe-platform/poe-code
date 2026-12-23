@@ -39,6 +39,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
   const hangingPunctuation = new IntegerTable(storage);
   const hyphenation = new IntegerTable(storage);
   const contexts = new IntegerTable(storage), backgrounds = new IntegerTable(storage), bottomBorders = new IntegerTable(storage), topBorders = new IntegerTable(storage), leftBorders = new IntegerTable(storage), rightBorders = new IntegerTable(storage);
+  const styleDefinitions = new IntegerTable(storage);
   const textAlignments = new IntegerTable(storage);
   const unsnapped = new IntegerTable(storage), spacing = new IntegerTable(storage), suppressedLineNumbers = new IntegerTable(storage);
   const breaks = new IntegerTable(storage), alignments = new IntegerTable(storage), indents = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
@@ -234,7 +235,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     const paragraphSpacing = await spaces(xml, paragraph);
     let style = await lookup(xml, paragraph, "pStyle") ?? defaultStyle;
     const isDefaultStyle = style?.first === defaultStyle?.first;
-    // Retain the selected style, not its inherited formatting or parent identity.
+    // Contextual spacing compares the selected style, not its parent identity.
     const styleIdentity = style ? style.first + 1 : 0;
     for (let visited = 0; style && styles; visited++) {
       context.signal.throwIfAborted();
@@ -271,7 +272,19 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
         }
         paragraphSpacing[0] = docxHeadingBeforeSpacing(name, parent, hasImportedDefaults);
       }
-      style = await lookup(styles, style, "basedOn");
+      const parent = await lookup(styles, style, "basedOn");
+      if (!pdf && !await styleDefinitions.get(BigInt(style.first + 1))) {
+        let label: SofficeSnapshot | undefined;
+        for await (const name of styles.elements(style.open + 1, style.end, ["name"], true)) {
+          label = await key(styles, name, "val"); break;
+        }
+        label ??= await key(styles, style, "styleId");
+        const bytes = new Uint8Array(24), view = new DataView(bytes.buffer);
+        view.setFloat64(0, label?.position ?? 0); view.setFloat64(8, label?.size ?? 0);
+        view.setFloat64(16, parent ? parent.first + 1 : 0);
+        await styleDefinitions.set(BigInt(style.first + 1), BigInt(await storage.append(bytes)));
+      }
+      style = parent;
     }
     // Disabling a numbered style clears its left and first-line indents, including inherited values.
     if (paragraphNumbering === "0" && styleNumbering !== undefined && styleNumbering !== "0") {
@@ -411,7 +424,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
         type === "nextColumn" && columnCount === 1)) await breaks.set(BigInt(sectionStart), 1n);
     sectionStart = undefined; afterSection = true;
   }
-  return {textAlignments, rightBorders, leftBorders, topBorders, bottomBorders, backgrounds, breaks, paragraphBreaks, keepNext, keepLines, alignments, indents, spacing, directions, widows, widowControls, tabStops, suppressedLineNumbers, unsnapped, contexts, hyphenation, hangingPunctuation};
+  return {styleDefinitions, textAlignments, rightBorders, leftBorders, topBorders, bottomBorders, backgrounds, breaks, paragraphBreaks, keepNext, keepLines, alignments, indents, spacing, directions, widows, widowControls, tabStops, suppressedLineNumbers, unsnapped, contexts, hyphenation, hangingPunctuation};
 }
 
 /** Decode the bounded tab-stop record retained by paragraph style resolution. */

@@ -1,0 +1,101 @@
+{
+  "reference": "@matbee/libreoffice-converter 2.7.2 WASM; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; Noto Sans CJK SC f8d157532fbfaeda587e826d4cd5b21a49186f7c",
+  "samples": [
+    {
+      "name": "comma",
+      "lines": [
+        "中文中文",
+        "中、中文"
+      ],
+      "pdfSha256": "61baf6d822b0772305482174c37bb8afa9d3c8f87133b72639612516ccefd42a"
+    },
+    {
+      "name": "period",
+      "lines": [
+        "中文中文",
+        "中。中文"
+      ],
+      "pdfSha256": "73c7c3c3c3c1715d8dad3d3d69c19d5110b210314243f78cc0604d96847cd9d9"
+    },
+    {
+      "name": "full-comma",
+      "lines": [
+        "中文中文",
+        "中，中文"
+      ],
+      "pdfSha256": "1aa29cfb4991def8fcef03c857f7f2725f927e50ac86e9dacb9d2c4291718473"
+    },
+    {
+      "name": "exclamation",
+      "lines": [
+        "中文中文",
+        "中！中文"
+      ],
+      "pdfSha256": "5f3504497f56a44c5211473ee0974e6b895325101adbf17860a76bce73716f1d"
+    },
+    {
+      "name": "question",
+      "lines": [
+        "中文中文",
+        "中？中文"
+      ],
+      "pdfSha256": "a9ddc761a6494ef080a05dea35436055a73c04fc2b8a31d73ee7adf5e07c6a8d"
+    },
+    {
+      "name": "colon",
+      "lines": [
+        "中文中文",
+        "中：中文"
+      ],
+      "pdfSha256": "408f8f959533730da2e32eec0de9fb4f3d560040bca2ac0e5959e8bcc2778fc5"
+    },
+    {
+      "name": "semicolon",
+      "lines": [
+        "中文中文",
+        "中；中文"
+      ],
+      "pdfSha256": "b0e7f800afee3a8cde205f46306dbd0bc09bfc5398f66aa83ebd0e4f6f6c3f98"
+    },
+    {
+      "name": "close-paren",
+      "lines": [
+        "中文中文",
+        "中）中文"
+      ],
+      "pdfSha256": "2c772bd137263c8ec3e6b89ba3a25bee4cafdb10e8d37ab0fc2601edf553f93c"
+    },
+    {
+      "name": "close-quote",
+      "lines": [
+        "中文中文",
+        "中」中文"
+      ],
+      "pdfSha256": "c875e7c7990a48f16beb96622854de425e4610672416a7cb9f41d7568ecaa186"
+    },
+    {
+      "name": "close-book",
+      "lines": [
+        "中文中文",
+        "中》中文"
+      ],
+      "pdfSha256": "db305e8fb3416b9c4178a3fe622bc95568b302d509fb55d2d27632446fae65e0"
+    },
+    {
+      "name": "han-control",
+      "lines": [
+        "中文中文中",
+        "文中文"
+      ],
+      "pdfSha256": "0478bc41ecb5a0d27934a95b272422cc098ad901437e7f3d6c350c9286af3c1b"
+    },
+    {
+      "name": "latin-control",
+      "lines": [
+        "中文中文中",
+        "A 中文"
+      ],
+      "pdfSha256": "ab44fa16b77e91089b3c875a19dd32e4253dec8465e3ea59185e2fc3ad970c1c"
+    }
+  ]
+}

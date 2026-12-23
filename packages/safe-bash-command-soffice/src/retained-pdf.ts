@@ -1788,6 +1788,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     let hasJoinedGaps = false, joinedWordUnits = 0;
     let joinedWordMaximum: number | undefined;
     let pendingBreak: number | undefined;
+    let pendingIdeograph = false;
     let forcedSpaceUnits: number | undefined;
     let lastForcedSpaceUnits = 0, lastForcedSpaceAdjustment = 0;
     let gapUnits = 0, gapPosition = 0, whitespace = false;
@@ -1879,6 +1880,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       let offset = 0;
       for (const character of value) {
         if (offset === limit) break;
+        const point = character.codePointAt(0)!;
+        const ideograph = point >= 0x3400 && point <= 0x9fff || point >= 0xf900 && point <= 0xfaff || point >= 0x20000 && point <= 0x2fa1f;
+        const closingPunctuation = discretionaryHyphens && "、。，！？：；）」》".includes(character);
+        // Keep an ideograph and its closing punctuation in one fitted token.
+        // This state survives both retained stream and style boundaries.
+        if (pendingIdeograph && !closingPunctuation && !"\u00a0\u202f\u2011\u2060\ufeff".includes(character)) {
+          await finishWord();
+          gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position;
+        }
+        pendingIdeograph = false;
         const joinedSpace = discretionaryHyphens && !bidi && character === " " && previousSourceCharacter === "\u2060" && value[offset + 1] !== " ";
         const startsBlankSuffix = character === " " && previousSourceCharacter !== " ";
         previousSourceCharacter = character;
@@ -1909,7 +1920,6 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
           pendingBreak = undefined;
         }
-        const point = character.codePointAt(0)!;
         const bytes = point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
         while (measurementStyle && !measurementStyle.done && measurementStyle.value.start + measurementStyle.value.length <= position) measurementStyle = await measurementStyles!.next();
         if (drop && position < drop.length) {position += bytes; start = gapPosition = position; continue;}
@@ -2101,7 +2111,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             joinedWordUnits = 0; joinedWordMaximum = undefined;
             await joinedGaps.set(BigInt(count), 0n);
           }
-          if (!leadingBlanks && (columns || sized) && wordBytes && (wholeCourierPortion ? Math.round(wordFit / unitScale * 20) / 20 * unitScale : wordFit) > wordMaximum) {
+          if (!closingPunctuation && !leadingBlanks && (columns || sized) && wordBytes && (wholeCourierPortion ? Math.round(wordFit / unitScale * 20) / 20 * unitScale : wordFit) > wordMaximum) {
             await finishWord(); gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position;
             if (!afterSpace) units -= kernUnits;
           }
@@ -2219,6 +2229,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             // These boundaries need no extra glyph when a line wraps here.
             pendingBreak = 0;
           }
+          pendingIdeograph = discretionaryHyphens && !rotation && !active?.combine && !active?.ruby
+            && (closingPunctuation || ideograph);
           if (image && !image.characterPosition) { hasImage = true; await finishWord(); gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position + bytes; }
         }
         position += bytes;
